@@ -295,7 +295,7 @@ class TvShellGuardTest {
         val home = main("ui/tv/TvHomeScreen.kt")
         assertTrue(home.contains("auraPlayAllSongs(playerConnection, title, songs)") && home.contains("auraPlayAllYtSongs(playerConnection, title, items)"))
         assertEquals("the four YouTube shelves with «Reproducir todo»", 4, Regex("""playAllYt\(""").findAll(home).count())
-        // Row ROWNE4 (owner 2026-12-06): the AI list's shelf (and its «Reproducir todo») left Inicio; the list page keeps its own.
+        // Row 1001 (owner 2026-12-06): the AI list's shelf (and its «Reproducir todo») left Inicio; the list page keeps its own.
         assertEquals("the Aura Inicio's eight «Reproducir todo»", 8, Regex("""onPlayAll = """).findAll(main("ui/newui/AuraHomeScreen.kt")).count())
         assertTrue(nov.contains("novedadesPlayRelease(featured, scope, context, playerConnection)"))
         assertTrue(main("ui/newui/AuraNovedadesScreen.kt").contains("novedadesPlayRelease(album, scope, context, playerConnection)"))

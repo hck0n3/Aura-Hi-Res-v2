@@ -210,7 +210,7 @@ sealed class HomeSection(val id: String) {
     data object ForgottenFavorites : HomeSection("forgotten_favorites")
     // «Lo más escuchado este mes».
     data object MonthTop : HomeSection("month_top")
-    // Row ROWNE4 (owner 2026-12-06): «Recomendado para ti (IA)» and «Descubrimiento semanal» are no sections: they are pinned
+    // Row 1001 (owner 2026-12-06): «Recomendado para ti (IA)» and «Descubrimiento semanal» are no sections: they are pinned
     // first among the quick-access pins (`auraHomePins`).
     data object Podcasts : HomeSection("podcasts")
     data object AccountPlaylists : HomeSection("account_playlists")
@@ -325,7 +325,7 @@ fun CommunityPlaylistCard(
                         .size(100.dp)
                         .clip(RoundedCornerShape(12.dp))
                 ) {
-                    // Row ROWNE8: a list the user saved wears the list frame, as on every other screen.
+                    // Row 1002: a list the user saved wears the list frame, as on every other screen.
                     val framed = iad1tya.echo.music.ui.newui.auraGeneratedCoverFor(item.playlist)
                     if (framed != null) {
                         iad1tya.echo.music.ui.newui.AuraCover(

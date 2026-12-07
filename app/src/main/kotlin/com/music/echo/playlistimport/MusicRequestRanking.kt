@@ -35,7 +35,7 @@ object MusicRequestRanking {
      * @param artistOf el artista principal, para la separación. null o vacío = desconocido, y dos
      *   desconocidos seguidos sí se permiten (no se puede afirmar que sean el mismo).
      * @param tasteOf afinidad del usuario, 0.0 cuando no hay perfil; [avoidScore] = marcado.
-     * @param tierOf fila ROWNE9B (dueño 2026-12-06: «pedí dembow… la que seguía era de otro género»): 0 = confirmada, 1 = relleno
+     * @param tierOf fila 1000 (dueño 2026-12-06: «pedí dembow… la que seguía era de otro género»): 0 = confirmada, 1 = relleno
      *   sin confirmar. Ni el gusto ni la separación por artista adelantan un relleno a una confirmada.
      */
     fun <T> pick(
@@ -62,11 +62,11 @@ object MusicRequestRanking {
         return ordered.groupBy { tierOf(it) }.toSortedMap().values.flatMap { spacedByArtist(it, artistOf) }.take(target)
     }
 
-    /** Fila ROWNE9B: cuántas canciones de cabeza (las que suenan primero) tienen prioridad al consultar sus artistas. */
+    /** Fila 1000: cuántas canciones de cabeza (las que suenan primero) tienen prioridad al consultar sus artistas. */
     const val LOOKUP_TOP = 10
 
     /**
-     * Fila ROWNE9B (revisión): el orden en que se consultan los artistas de [items] (en su orden de origen) mientras dura la
+     * Fila 1000 (revisión): el orden en que se consultan los artistas de [items] (en su orden de origen) mientras dura la
      * espera: primero las de cabeza aún sin confirmar ([pending]), luego el resto de la cabeza, luego las demás sin confirmar y
      * al final todo lo demás. Así lo que suena primero se comprueba antes de que se acabe el tiempo.
      */

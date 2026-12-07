@@ -85,7 +85,7 @@ class GoogleSignInWordingGuardTest {
         val notUi = setOf(
             "App.kt",
             "viewmodels/HomeViewModel.kt",
-            "ui/newui/AuraFramedCover.kt", // row ROWNE8: the author of YouTube Music's own lists, as HomeViewModel
+            "ui/newui/AuraFramedCover.kt", // row 1002: the author of YouTube Music's own lists, as HomeViewModel
             "ui/screens/recognition/RecognitionScreen.kt",
             "ui/screens/search/suggestions/SuggestionsViewModel.kt",
         )

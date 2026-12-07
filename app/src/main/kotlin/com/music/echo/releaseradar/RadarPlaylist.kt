@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 /**
- * Registry ROWNE5 (owner 2026-12-06): «Radar de novedades», ONE fixed-id, read-only list made from the radar table
+ * Registry 998 (owner 2026-12-06): «Radar de novedades», ONE fixed-id, read-only list made from the radar table
  * ([RadarPlaylistPlan] decides). It lives in Novedades only: never bookmarked, so it is in neither the Library nor Inicio.
  * Novedades' own cumulative feed (rows 674/675) is only read.
  *

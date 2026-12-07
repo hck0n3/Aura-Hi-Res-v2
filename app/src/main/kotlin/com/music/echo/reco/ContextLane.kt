@@ -248,7 +248,7 @@ object ContextLane {
         /** Row 649: the context's concrete styles are known, so [families] is only a fence, never proof of the style. */
         val stylesKnown: Boolean = false,
         /**
-         * Row ROWNE9A (owner 2026-12-06: «se desvía siempre»): [families] came from the queue's SEED (its songs, its styles), not from
+         * Row 999 (owner 2026-12-06: «se desvía siempre»): [families] came from the queue's SEED (its songs, its styles), not from
          * the consensus of a batch YouTube handed over. Only then is a family-only candidate the best step (0); a batch's family is a
          * fence and its family-only candidates stay at step 1.
          */
@@ -336,7 +336,7 @@ object ContextLane {
         // are proven by the caller ([iad1tya.echo.music.playback.exactStyleFilter]); anything else needs evidence.
         if (lane.christian && !c.christian) return null
         return when {
-            // Row ROWNE9A: a family only YouTube's batch voted for is never the best step; it stays proven-enough (1) so the queue keeps it.
+            // Row 999: a family only YouTube's batch voted for is never the best step; it stays proven-enough (1) so the queue keeps it.
             exact && languageProven -> if (!matched && !lane.familyFromSeed) 1 else 0
             exact -> 1
             languageProven -> 2

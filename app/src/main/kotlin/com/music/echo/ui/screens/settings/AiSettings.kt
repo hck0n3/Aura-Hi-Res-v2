@@ -459,7 +459,7 @@ fun AiSettings(
                         aiRecsEnabled = newValue
                         // Build the playlist right away when turned ON, so the user doesn't wait a day
                         // for the first refresh (mirrors the Last.fm taste toggle).
-                        // Row ROWNE4: turned on, the list is pinned in Inicio again even if the user had unpinned it.
+                        // Row 1001: turned on, the list is pinned in Inicio again even if the user had unpinned it.
                         if (newValue) AuraListHomePin.switchedOn(context, AutoRecoPlaylistWorker.PLAYLIST_ID) { AutoRecoPlaylistWorker.runNow(context) }
                     },
                     trailingContent = {

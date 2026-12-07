@@ -172,7 +172,7 @@ internal fun TvArtistInfoPanel(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            // Row ROWNE1: each count named («28,7 M Suscriptores · 489 M oyentes mensuales»); the listeners behind their switch.
+            // Row 997: each count named («28,7 M Suscriptores · 489 M oyentes mensuales»); the listeners behind their switch.
             val counts = tvArtistCounts(
                 page?.subscriberCountText?.takeIf { it.isNotBlank() }?.let { "$it ${stringResource(R.string.subscribers)}" },
                 iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(page)?.takeIf { showMonthlyListeners }

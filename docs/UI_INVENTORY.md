@@ -570,7 +570,7 @@ diálogo pertenece a la canción para la que se abrió: si la canción cambia, s
 | **Ir a la lista** (R.string.go_to_playlist) — una lista → la abre | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1853` · `ui/newui/PlayerPlaylistRoute.kt:38-44` (`door`) | navegación | ocasional | solo si la canción está en UNA de TUS listas (`isUsersPlaylist`, `PlayerPlaylistRoute.kt:29`), suene desde donde suene |
 | **Ir a la lista** — varias listas → selector | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1862-1871` | navegación | ocasional | solo si la canción está en más de una de tus listas |
 | Selector **Ir a la lista** (nombres de tus listas) → abre `local_playlist/{id}` | Reproductor Aura > Ir a la lista | `ui/newui/AuraPlayer.kt:1030-1050` · `PlayerPlaylistRoute.kt:36` (`route`) | navegación | ocasional | en vivo: una lista de la que sale la canción con el selector abierto desaparece de él |
-| Línea «Reproduciendo desde» de la cabecera = **título de la cola** → abre la lista de la que salió (tuya o no: lista, lista de YouTube, álbum, artista, Me gusta, Descargas, Exportadas, En caché, Mi top, listas de Spotify / Apple / «This Is» / descubrimiento, «ver todos» del artista) | Reproductor Aura > cabecera, bajo la insignia de calidad | `ui/newui/AuraPlayer.kt` (`sourceDoor`, `openSource`) · `ui/newui/PlayerPlaylistRoute.kt` (`sourceRoute`) | navegación | ocasional | solo con lista de origen (que siga existiendo) y título de cola, sin Escuchar juntos, control de otro aparato ni cola tomada de otro aparato; si no, la línea es la de antes (álbum o cola) y no se toca (fila ROWNE3) |
+| Línea «Reproduciendo desde» de la cabecera = **título de la cola** → abre la lista de la que salió (tuya o no: lista, lista de YouTube, álbum, artista, Me gusta, Descargas, Exportadas, En caché, Mi top, listas de Spotify / Apple / «This Is» / descubrimiento, «ver todos» del artista) | Reproductor Aura > cabecera, bajo la insignia de calidad | `ui/newui/AuraPlayer.kt` (`sourceDoor`, `openSource`) · `ui/newui/PlayerPlaylistRoute.kt` (`sourceRoute`) | navegación | ocasional | solo con lista de origen (que siga existiendo) y título de cola, sin Escuchar juntos, control de otro aparato ni cola tomada de otro aparato; si no, la línea es la de antes (álbum o cola) y no se toca (fila 995) |
 
 ## 2.4 Reproductor > barra de progreso, tiempos e indicadores
 
@@ -5233,7 +5233,7 @@ Código nuevo: `ui/tv/` (`TvShell.kt`, `TvDesign.kt`, `TvComponents.kt`, `TvTile
 |---|---|
 | Riel ▸ Inicio / Novedades / Biblioteca / Buscar (y Juntos si no estaba arriba) | Barra de arriba ▸ Inicio · Buscar · Novedades · Tu biblioteca · Juntos (Juntos siempre, sin depender de «Escuchar juntos en la barra superior»); pulsar la pestaña ya elegida sube al principio y deja el mando en la primera fila de la pantalla (Inicio, Buscar, Novedades, Tu biblioteca; Juntos sube como en el móvil); Inicio siempre vuelve a Inicio; el deslizamiento entre pestañas sigue el orden de esta barra. Las tres zonas (chip, pestañas, «Suscripción Pro» + avatar) no se pisan en una TV de 960 dp: las pestañas conservan su ancho, el chip se queda con lo que sobra (en modo demo, a 960 dp, casi solo la portada) y el título se corta con «…» |
 | Riel ▸ «Ajustes» | Avatar ▸ menú de Aura ▸ «Ajustes» (misma regla: vuelve al `settings` de la pila, no apila otro) |
-| Riel ▸ «Reproduciendo» (abría el reproductor) | Chip de «lo que suena» arriba a la izquierda (portada, título, artista); con el reproductor abierto dice «Reproduciendo desde …» y lo cierra (y abre esa lista si la cola salió de una, fila ROWNE3) |
+| Riel ▸ «Reproduciendo» (abría el reproductor) | Chip de «lo que suena» arriba a la izquierda (portada, título, artista); con el reproductor abierto dice «Reproduciendo desde …» y lo cierra (y abre esa lista si la cola salió de una, fila 995) |
 | Riel ▸ pulsación larga en «Buscar» → Reconocimiento | Avatar ▸ menú de Aura ▸ «Reconocimiento» |
 | Cabecera de las pantallas ▸ Historial | Avatar ▸ menú de Aura ▸ «Historial» (si hay historial); también Tu biblioteca ▸ acceso «Historial» |
 | Cabecera de las pantallas ▸ Modo sin conexión | Avatar ▸ menú de Aura ▸ «Modo sin conexión» (Activado / Desactivado, mismo aviso) |
@@ -6333,7 +6333,7 @@ rellenar si le he dado me gusta a las canciones de ese artista; de lo contrario 
 ## Anexo 2026-12-06 (E3): «Reproduciendo desde» abre la lista de la que salió la cola — orden del dueño
 
 Dueño (2026-12-06): «En la exploración, si estoy en una lista mía o no, desde el reproductor me permita volver a esa lista».
-Amplía la fila 671: el chip «Ir a la lista» queda igual (fila ROWNE3).
+Amplía la fila 671: el chip «Ir a la lista» queda igual (fila 995).
 
 | Dónde | Qué cambia |
 |---|---|
@@ -6344,7 +6344,7 @@ Amplía la fila 671: el chip «Ir a la lista» queda igual (fila ROWNE3).
 ## Anexo 2026-12-06 (E1): «N oyentes mensuales» bajo el nombre de cada artista — orden del dueño (se quita un texto, por su orden)
 
 Dueño (2026-12-06): «Siempre abajo de los nombres de los artistas quiero saber sus oyentes mensuales»; sin dato en YouTube, «busca
-los de Spotify o los de Apple, y si en ninguno de esos se encuentra, pues allí no pongas nada» (fila ROWNE1).
+los de Spotify o los de Apple, y si en ninguno de esos se encuentra, pues allí no pongas nada» (fila 997).
 
 | Dónde | Qué cambia |
 |---|---|
@@ -6360,7 +6360,7 @@ los de Spotify o los de Apple, y si en ninguno de esos se encuentra, pues allí 
 
 Dueño (2026-12-06): «En Novedades quiero que allí mismo me haga una playlist que sea el Radar de novedades estilo Spotify… que se
 reemplace cada semana con nuevo contenido no repetido de los estrenos». Solo en Novedades: no sale en Biblioteca, Inicio ni la búsqueda
-local (fila ROWNE5).
+local (fila 998).
 
 | Nombre (ES) | Dónde | archivo | Tipo | Condicional |
 |---|---|---|---|---|
@@ -6370,7 +6370,7 @@ local (fila ROWNE5).
 ## Anexo 2026-12-06 (E4): «Descubrimiento semanal» y «Recomendado para ti (IA)» fijadas en Inicio, nada en Biblioteca — orden del dueño (se quitan dos estantes y su lugar en Biblioteca, a propósito)
 
 Dueño (2026-12-06): «El Descubrimiento semanal y Recomendados por IA lo quiero pineado en el Inicio, solo allí; no quiero que se
-repita en otro lado». Preguntado, eligió: «Fijadas en Inicio, nada en Biblioteca» (fila ROWNE4, que sustituye a la 955 para estas dos
+repita en otro lado». Preguntado, eligió: «Fijadas en Inicio, nada en Biblioteca» (fila 1001, que sustituye a la 955 para estas dos
 listas). Nada se pierde: las dos listas se abren y se reproducen desde su acceso fijado de Inicio, como cualquier lista fijada.
 
 | Pantalla | Qué cambia |
@@ -6389,7 +6389,7 @@ listas). Nada se pierde: las dos listas se abren y se reproducen desde su acceso
 Dueño (2026-12-06): «Todos los estilos de las listas que yo cree más las que crea YouTube Music las quiero con los marcos que te
 pedí; ¿por qué no todas salen así?» y «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño con
 marcos»; preguntado: «Aparece en» → «Con marco también»; también «Las que crea Aura» y «Guardadas de otras personas» (fila
-ROWNE8). El marco es el del anexo S6 (fila 979). Corrige del anexo S6 las filas «Aparece en … vuelven a la portada de YouTube»,
+1002). El marco es el del anexo S6 (fila 979). Corrige del anexo S6 las filas «Aparece en … vuelven a la portada de YouTube»,
 «Cabecera a sangre del teléfono: el marco sin nombre ni marca», «listas de otras personas guardadas … Sin cambios» y «Listas de
 YouTube Music (`RD…`) y listas de Aura … siguen con la portada nueva de la fila 961»; la portada en degradado de la fila 961 ya
 no se dibuja en ninguna pantalla (la sustituye el marco, que lleva la marca de Aura en todas). Solo cambia el dibujo.

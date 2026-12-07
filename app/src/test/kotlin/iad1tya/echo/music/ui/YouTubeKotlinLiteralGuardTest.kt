@@ -31,7 +31,7 @@ class YouTubeKotlinLiteralGuardTest {
         ("app/src/main/kotlin/com/music/echo/viewmodels/HomeViewModel.kt" to "YouTube Music") to
             "not UI: compared with the author name the API gives its own playlists",
         ("app/src/main/kotlin/com/music/echo/ui/newui/AuraFramedCover.kt" to "YouTube Music") to
-            "not UI: compared with the author name the API gives its own playlists (row ROWNE8, as HomeViewModel)",
+            "not UI: compared with the author name the API gives its own playlists (row 1002, as HomeViewModel)",
     )
 
     private val brand = Regex("\\b(YouTube|Youtube|YT Music)\\b")

@@ -438,7 +438,7 @@ class AutoRecoPlaylistWorker(
          * enqueue [runNow]. Best-effort; never throws. Call from [iad1tya.echo.music.App] on IO.
          */
         suspend fun enqueueIfStale(context: Context) {
-            // Row ROWNE4: no Biblioteca ▸ Fijados pin of this list (row 955's or a hand-made one), opt-in on or off.
+            // Row 1001: no Biblioteca ▸ Fijados pin of this list (row 955's or a hand-made one), opt-in on or off.
             LibraryPinsStore.dropPin(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))
             val prefs = context.dataStore.data.first()
             if (prefs[AiRecommendedPlaylistKey] != true) return
@@ -446,7 +446,7 @@ class AutoRecoPlaylistWorker(
                 .fromApplication(context.applicationContext, AutoRecoEntryPoint::class.java)
                 .database()
             val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist
-            // Row ROWNE4: a list that already exists gets its Inicio pin now, not at the next daily rebuild.
+            // Row 1001: a list that already exists gets its Inicio pin now, not at the next daily rebuild.
             if (existing != null) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, PLAYLIST_NAME)
             val last = existing?.lastUpdateTime
             val stale = last == null || last.isBefore(LocalDateTime.now().minusHours(STALE_HOURS))

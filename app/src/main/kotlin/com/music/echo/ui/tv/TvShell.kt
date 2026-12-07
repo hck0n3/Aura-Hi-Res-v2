@@ -155,7 +155,7 @@ private fun TvShellChromeContent(
         tvShowsProPill(BuildConfig.REQUIRE_SUBSCRIPTION, LicenseManager.lastResolvedState(context))
     }
     val playerOpen by remember(playerState) { derivedStateOf { !playerState.isCollapsed && !playerState.isDismissed } }
-    // Row ROWNE3 (owner 2026-12-06): «Reproduciendo desde <lista>» opens the list the queue was started from, yours or not.
+    // Row 995 (owner 2026-12-06): «Reproduciendo desde <lista>» opens the list the queue was started from, yours or not.
     val playerConnection = LocalPlayerConnection.current
     val database = LocalDatabase.current
     val listenTogetherManager = LocalListenTogetherManager.current
@@ -432,7 +432,7 @@ private fun TvTopBarTab(icon: ImageVector, label: String, selected: Boolean, onC
 /**
  * Top-left chip: what is playing (cover, title, artist, a small level glyph) and the way into the full-screen player — on
  * the TV there is no mini player at the bottom. With the player open it reads «Reproduciendo desde <cola>» and closes it, opening
- * that list when the queue was started from one (row ROWNE3).
+ * that list when the queue was started from one (row 995).
  * Hidden while nothing is loaded.
  */
 @Composable

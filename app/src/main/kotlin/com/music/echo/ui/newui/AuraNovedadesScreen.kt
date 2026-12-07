@@ -476,7 +476,7 @@ fun AuraNovedadesScreen(
                     }
                 }
 
-                // Registry ROWNE5: «Radar de novedades», this week's list of the followed artists' releases (not under a type filter).
+                // Registry 998: «Radar de novedades», this week's list of the followed artists' releases (not under a type filter).
                 val weekList = radarList
                 if (weekList != null && radarListSongs.isNotEmpty() && !filtered) {
                     item(key = "aura_novedades_radar_list", contentType = "aura_novedades_radar_list") {

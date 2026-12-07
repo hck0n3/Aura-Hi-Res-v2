@@ -1192,7 +1192,7 @@ class MusicService :
     // radio tail it already served last time — sessionPlayedIds alone only covers one running process.
     @Volatile internal var radioOriginContextId: String? = null
 
-    /** Row ROWNE3: [ListQueue.sourceRoute] of the queue [radioOriginContextId] belongs to; set and cleared with it. */
+    /** Row 995: [ListQueue.sourceRoute] of the queue [radioOriginContextId] belongs to; set and cleared with it. */
     @Volatile internal var queueSourceRoute: String? = null
 
     /**
@@ -5932,7 +5932,7 @@ class MusicService :
                         .filter { it.isNotBlank() }
                         .distinct()
                         .take(GENRE_LEARN_PER_RUN)
-                    // Row ROWNE9A (second review D-2): the seed artist's page is read NEXT TO the genre lookups and awaited in the same
+                    // Row 999 (second review D-2): the seed artist's page is read NEXT TO the genre lookups and awaited in the same
                     // bounded window (no extra wait), so the tapped song's first batch is judged with what it says.
                     val seedStudy = if (keepGenreLaneHint) startSeedArtistStudy(tappedAnchor, emptyList(), collection = false) else null
                     if (seedStudy != null) exactStyle.seedStudyAwaited.set(true)
@@ -6461,7 +6461,7 @@ class MusicService :
     }
 
     /**
-     * Row ROWNE9A (second review M-e): the continuation stood a chip down (nothing under it kept the queue's faith, see
+     * Row 999 (second review M-e): the continuation stood a chip down (nothing under it kept the queue's faith, see
      * startRadioSeamlessly): the steer is gone, and the highlight goes back to the default «Relacionado» chip, so the UI never shows a
      * chip that no longer steers anything.
      */
@@ -6532,7 +6532,7 @@ class MusicService :
                 val chipBefore = Triple(exactStyle.chipSteered, exactStyle.chipTitle, exactStyle.chipKind)
                 contextSteerActive = false
                 exactStyle.chipSteered = true // fila 354: an explicit steer — the exact-style gate stands down
-                // Row ROWNE9A (owner 2026-12-06): ...for the STYLE only; the faith of the queue's seed still holds, with a rescue search
+                // Row 999 (owner 2026-12-06): ...for the STYLE only; the faith of the queue's seed still holds, with a rescue search
                 // in that faith (row 503, see steerSearchFor). Second review D-1 («dembow cristiano» → a secular artist's chip): a chip
                 // the faith leaves NOTHING of changes nothing — the steer is undone and the highlight reverts (finally below), so the
                 // chip never shows as active without being so, and never brings that artist's secular songs in.
@@ -6583,7 +6583,7 @@ class MusicService :
                 // getInitialStatus above primed the continuation → hasNextPage() is true and the existing
                 // pagination in onMediaItemTransition keeps loading this chip's radio forever.
                 currentQueue = chipQueue
-                // Row ROWNE3: the tail is now the chip's radio, named by its title — no door to the list it replaced.
+                // Row 995: the tail is now the chip's radio, named by its title — no door to the list it replaced.
                 queueSourceRoute = ListQueue.NO_SOURCE_ROUTE
                 scheduleCrossfade()
                 applied = true
@@ -7189,7 +7189,7 @@ class MusicService :
         val items = automixItems.value
         if (items.isEmpty()) return
         val queued = liveQueueSnapshot(afterCurrent = false)
-        // Row ROWNE9A (owner 2026-12-06: «en todos los lados que se use la cola infinita»): the top-up goes through the same gate as the
+        // Row 999 (owner 2026-12-06: «en todos los lados que se use la cola infinita»): the top-up goes through the same gate as the
         // smart queue's own batches (style, family, language, faith of the seed); what it turns away is never added.
         if (keepGenreLaneHint) {
             topUpAutomixThroughGate(items.filter { !it.isHeardForSmartQueue(queued) })
@@ -7383,7 +7383,7 @@ class MusicService :
         // Row 809 (H24): while another device is controlled from here, THAT device queues the songs.
         if (deviceSync?.queueOnRemote(items, insertNext = false) == true) return
         if (refuseQueueEditInRemoteMode()) return
-        // Row ROWNE3: added to an EMPTY player (the queue was closed by swiping the player away) these songs are no list's —
+        // Row 995: added to an EMPTY player (the queue was closed by swiping the player away) these songs are no list's —
         // the closed queue's title and «Reproduciendo desde» page must not come back with them.
         if (player.mediaItemCount == 0) {
             queueTitle = null
@@ -7935,7 +7935,7 @@ class MusicService :
         // served after this list» memory (all read by this id) must not follow it. adoptExternalQueue sets the same value.
         radioOriginContextId = contextId
         queueSourceRoute = null
-        // Row ROWNE3: the previous queue's no-repeat bucket must not record this one either (row 102: no memory beats a wrong one);
+        // Row 995: the previous queue's no-repeat bucket must not record this one either (row 102: no memory beats a wrong one);
         // adoptExternalQueue sets the same value right after.
         shuffleContextId = contextId
         smartMixCoverageJob?.cancel()

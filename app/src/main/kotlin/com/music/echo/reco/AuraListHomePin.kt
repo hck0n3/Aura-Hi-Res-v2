@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Row ROWNE4 (owner 2026-12-06): «El Descubrimiento semanal y Recomendados por IA lo quiero pineado en el Inicio, solo allí; no
+ * Row 1001 (owner 2026-12-06): «El Descubrimiento semanal y Recomendados por IA lo quiero pineado en el Inicio, solo allí; no
  * quiero que se repita en otro lado» — «Fijadas en Inicio, nada en Biblioteca». Each list is put ONCE among the Inicio pins
  * (`speed_dial_item`, the same row «Fijar al inicio» writes for a local list) once it exists; one the user unpins afterwards is
  * not pinned again while its switch stays on ([HomeAutoPinnedKey]); turning the switch back on ([forget]) pins it again. Inicio draws them first and only while their switch is on and they have songs

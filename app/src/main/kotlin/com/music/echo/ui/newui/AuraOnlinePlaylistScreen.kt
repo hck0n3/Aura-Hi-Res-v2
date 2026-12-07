@@ -1056,7 +1056,7 @@ private fun AuraOnlinePlaylistHeader(
                     .padding(bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-            // Row ROWNE8 (owner 2026-12-06: «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño con
+            // Row 1002 (owner 2026-12-06: «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño con
             // marcos»): a list that wears the frame shows it whole, name and mark, as a centred card; any other keeps the hero.
             val generated = auraGeneratedCoverFor(playlist)
             if (generated != null) {

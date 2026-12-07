@@ -86,7 +86,7 @@ constructor(
     val radarCaughtUp: StateFlow<Boolean> =
         radarView.map { it?.caughtUp == true }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    /** Registry ROWNE5: «Radar de novedades» (null until it is first built) and its songs, for the card at the top. */
+    /** Registry 998: «Radar de novedades» (null until it is first built) and its songs, for the card at the top. */
     val radarPlaylist: StateFlow<Playlist?> =
         database.playlist(RadarPlaylist.PLAYLIST_ID).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val radarPlaylistSongs: StateFlow<List<Song>> =
@@ -135,7 +135,7 @@ constructor(
         val first = !entered
         entered = true
         if (ReleaseRadarWorker.isStale(context)) refreshRadar(automatic = true) else if (first) refresh()
-        // Registry ROWNE5: a «Radar de novedades» the last pass could not build (Wi-Fi only with «Ahorro de datos») is built now.
+        // Registry 998: a «Radar de novedades» the last pass could not build (Wi-Fi only with «Ahorro de datos») is built now.
         RadarPlaylist.launchIfDue(context)
     }
 

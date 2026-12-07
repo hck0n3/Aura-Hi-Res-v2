@@ -399,7 +399,7 @@ class PlayerConnection(
     val sourceContextId: String?
         get() = runCatching { service.radioOriginContextId }.getOrNull()
 
-    /** The live queue's [iad1tya.echo.music.playback.queues.ListQueue.sourceRoute] (row ROWNE3), or null. */
+    /** The live queue's [iad1tya.echo.music.playback.queues.ListQueue.sourceRoute] (row 995), or null. */
     val sourceRoute: String?
         get() = runCatching { service.queueSourceRoute }.getOrNull()
 

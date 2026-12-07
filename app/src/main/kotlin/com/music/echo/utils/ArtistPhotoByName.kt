@@ -81,7 +81,7 @@ class PhotoRetryGate(
 }
 
 /**
- * Row ROWNE7 (owner 2026-12-06: «Abajo de las playlist donde salen artistas destacados no siempre cargan todas las portadas» and
+ * Row 1003 (owner 2026-12-06: «Abajo de las playlist donde salen artistas destacados no siempre cargan todas las portadas» and
  * «En cualquier lado que deba cargar portadas de mi app tiene que cargarlas»). An artist with no YouTube channel id (a song credit
  * stored under a generated `LA…` id, an artist of the phone's files) never got a photo: every lookup asked `YouTube.artist(UC…)`.
  * Its photo is found by NAME:

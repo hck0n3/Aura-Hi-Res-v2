@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry ROWNE8 — owner 2026-12-06: «Todos los estilos de las listas que yo cree más las que crea YouTube Music las quiero con
+ * Registry 1002 — owner 2026-12-06: «Todos los estilos de las listas que yo cree más las que crea YouTube Music las quiero con
  * los marcos que te pedí; ¿por qué no todas salen así?» and «Cuando entre dentro de las playlist quiero que siempre mantenga el
  * mismo diseño con marcos»; asked, «Aparece en» → «Con marco también», plus «Las que crea Aura» and «Guardadas de otras
  * personas». Who wears the «marco», that every generated cover is drawn as it, the saved lists known on every screen, the small

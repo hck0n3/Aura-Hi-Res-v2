@@ -1718,7 +1718,7 @@ private fun AuraLocalPlaylistHeader(
                     .padding(bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Row ROWNE8 (owner 2026-12-06: «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño
+                // Row 1002 (owner 2026-12-06: «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño
                 // con marcos»): a list that wears the frame shows it whole, name, mark and ✎, as a centred card.
                 if (generated != null) {
                     // The list's top padding is 0 exactly when it has songs (see its contentPadding): then the card holds the bar.

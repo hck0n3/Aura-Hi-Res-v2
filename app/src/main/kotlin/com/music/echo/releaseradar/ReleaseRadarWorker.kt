@@ -117,7 +117,7 @@ class ReleaseRadarWorker(
     suspend fun run(automatic: Boolean = false): Boolean = PASS_LOCK.withLock {
         if (automatic && !isStale(context)) true else runLocked()
     }.also {
-        // Registry ROWNE5: «Radar de novedades» is rebuilt after the first pass of a Friday week. The worker waits for it; a pass
+        // Registry 998: «Radar de novedades» is rebuilt after the first pass of a Friday week. The worker waits for it; a pass
         // the user is watching ([notify] false) does not keep its spinner on for it.
         if (notify) RadarPlaylist.refreshIfDue(context) else RadarPlaylist.launchIfDue(context)
     }
@@ -1024,7 +1024,7 @@ class ReleaseRadarWorker(
 
         private val PASS_LOCK = Mutex()
 
-        /** Registry ROWNE5: a pass is writing the table — its last step (Apple's) runs after [LAST_RUN_KEY] is written. */
+        /** Registry 998: a pass is writing the table — its last step (Apple's) runs after [LAST_RUN_KEY] is written. */
         internal fun passRunning(): Boolean = PASS_LOCK.isLocked
 
         /**

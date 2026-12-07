@@ -49,7 +49,7 @@ import kotlinx.coroutines.withContext
  * 2×2 mosaic of row 458). A cover the user chose with the ✎ editor always wins.
  * Registry 979 overrides the first of those: the user's own lists whose cover comes from YouTube wear the «marco»
  * ([AuraCoverOrigin.Frame], AuraFramedCover.kt), as do the artist's own playlists on an artist's page.
- * Registry ROWNE8 (owner 2026-12-06: «Todos los estilos de las listas que yo cree más las que crea YouTube Music las quiero con
+ * Registry 1002 (owner 2026-12-06: «Todos los estilos de las listas que yo cree más las que crea YouTube Music las quiero con
  * los marcos») replaces this file's gradient with the «marco» for every list above, adds the lists YouTube Music's own channel
  * publishes (`PL…`, by their author) and the lists saved in the library ([AuraSavedLists]), and draws it on every list page.
  */
@@ -62,7 +62,7 @@ enum class AuraCoverOrigin { YouTubeMusic, Aura, Frame }
 data class AuraGeneratedCover(
     val origin: AuraCoverOrigin,
     val title: String,
-    /** False: only the colour and the photo (row ROWNE8: no screen asks for it since the list pages draw the frame whole). */
+    /** False: only the colour and the photo (row 1002: no screen asks for it since the list pages draw the frame whole). */
     val lettering: Boolean = true,
     /** The card draws a badge in the top-left corner (the «Fijado» pin, the type pill). */
     val badgeTopStart: Boolean = false,
@@ -169,7 +169,7 @@ internal val AURA_GENERATED_BUTTON_CLEAR = 52.dp
 
 
 /**
- * The cover drawn inside [AuraCover]'s frame (which clips it and draws the Apple edge over it). Registry ROWNE8: every list that
+ * The cover drawn inside [AuraCover]'s frame (which clips it and draws the Apple edge over it). Registry 1002: every list that
  * wears a generated cover wears the «marco» ([AuraFramedArt]), whoever made it. [frame] is that frame's width.
  */
 @Composable
@@ -185,7 +185,7 @@ internal fun AuraGeneratedArt(
 }
 
 /**
- * Registry ROWNE8, what the library knows about a list that YouTube does not say on Inicio, Buscar or its own page: [framed], the
+ * Registry 1002, what the library knows about a list that YouTube does not say on Inicio, Buscar or its own page: [framed], the
  * YouTube ids of the saved lists (the user's own and other people's) that wear the frame; [custom], those whose saved row has a
  * cover the user chose with the ✎ (a local crop, kept when its upload failed, or a custom upload); [imported], the library and
  * YouTube ids of the copies made by an import ([ImportedPlaylistIdsKey]), which are not framed as the user's own.

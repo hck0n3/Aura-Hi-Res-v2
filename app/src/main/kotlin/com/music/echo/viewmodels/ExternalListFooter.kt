@@ -83,7 +83,7 @@ class ExternalListFooter internal constructor(
      * songs (its lazy item scrolled back on screen) keeps what is shown and what is being read.
      */
     fun load(songs: List<SongItem>) {
-        // Row ROWNE7: back on screen, the photos that failed (not those answered) are asked again.
+        // Row 1003: back on screen, the photos that failed (not those answered) are asked again.
         if (songs == loadedSongs) refillPhotos()
         if (songs == loadedSongs) return
         loadedSongs = songs
@@ -92,7 +92,7 @@ class ExternalListFooter internal constructor(
         photosJob?.cancel()
         photosJob = scope.launch(Dispatchers.IO) { fillPhotos(artists) }
         if (listsJob == null) listsJob = scope.launch(Dispatchers.IO) { loadLists() }
-        // Row ROWNE7: and again when the network comes back (an event, never a timer).
+        // Row 1003: and again when the network comes back (an event, never a timer).
         if (networkJob == null) networkJob = scope.launch {
             combine(NetworkState.online, NetworkState.epoch) { online, _ -> online }.drop(1).collect { online -> if (online) refillPhotos() }
         }
@@ -113,7 +113,7 @@ class ExternalListFooter internal constructor(
 
     /**
      * The library's own photo of the artist, else (once per artist and session) its YouTube Music page's header, or for an artist
-     * without a channel id its photo by name ([ArtistPhotoByName], row ROWNE7). Only an answer is kept: a failed request is asked
+     * without a channel id its photo by name ([ArtistPhotoByName], row 1003). Only an answer is kept: a failed request is asked
      * again by [refillPhotos], at most once per network or minute ([PhotoRetryGate]).
      */
     private suspend fun photoOf(artist: ArtistItem): String? {

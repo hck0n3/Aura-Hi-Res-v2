@@ -769,7 +769,7 @@ fun MusicService.startRadioSeamlessly(
             // holds (languageOnly); only level 3 plays anything, and only after every coherent source came back empty.
             // Owner 2026-12-02 («no quiero que la cola sea cristiana en general… si la cola es secular continúa secular»):
             // level 2 is the LAST level — the genre family, language and faith always hold; there is no level 3 any more.
-            // Row ROWNE9A (owner 2026-12-06: «en todos los lados que se use la cola infinita»): a Home mood's batch (tryMood stops the
+            // Row 999 (owner 2026-12-06: «en todos los lados que se use la cola infinita»): a Home mood's batch (tryMood stops the
             // context steering) is judged too — the mood chooses the style; the seed's faith and language still hold.
             val styled = if (keepGenreLaneHint && (contextSteerActive || activeMoodParams != null)) {
                 exactStyleFilter(
@@ -1263,7 +1263,7 @@ fun MusicService.startRadioSeamlessly(
             .filterVideoSongs(dataStore.get(HideVideoSongsKey, false) || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false))
             .filterNonMusicForAutoQueue()
         // A «Pedir música» list of one artist (row 651) continues with that artist only: neither last source could add a song.
-        // Row ROWNE9A: [steerFallback] — a chip or a mood that left nothing gets the seed's own continuation (see the end).
+        // Row 999: [steerFallback] — a chip or a mood that left nothing gets the seed's own continuation (see the end).
         var steerFallback = false
         fun lastSourcesApply(): Boolean = (steerFallback || (activeMoodParams == null && !exactStyle.chipSteered)) &&
             iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) == null
@@ -1396,7 +1396,7 @@ fun MusicService.startRadioSeamlessly(
             if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed without the exact style (family, language, faith kept)")
         }
         if (!appended && !artistLockExhausted) appended = tryYouTubeAutoplay(level = 2)
-        // Row ROWNE9A (review D1): a chip or a Home mood keeps the seed's faith (row 503), so in a Christian queue every source above
+        // Row 999 (review D1): a chip or a Home mood keeps the seed's faith (row 503), so in a Christian queue every source above
         // can come back empty — that must never end the queue. The steer stands down and the seed's own continuation runs (the
         // chip's sources with the usual gate, then the two last sources); a mood stays chosen for the next batch.
         if (!appended && !artistLockExhausted && (exactStyle.chipSteered || activeMoodParams != null) && queueGeneration == seedGeneration) {

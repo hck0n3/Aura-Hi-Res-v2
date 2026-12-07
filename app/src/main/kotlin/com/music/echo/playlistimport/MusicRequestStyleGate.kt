@@ -62,7 +62,7 @@ internal object MusicRequestStyleGate {
         val excluded: Int,
         /** 0 = strict; higher = how far [judgeWithFallback] had to relax to find songs. */
         val relaxed: Int = 0,
-        /** Row ROWNE9B: the kept songs CONFIRMED in style (or named by the user); the rest of [keptIds] is only filler. */
+        /** Row 1000: the kept songs CONFIRMED in style (or named by the user); the rest of [keptIds] is only filler. */
         val confirmedIds: Set<String> = emptySet(),
     )
 

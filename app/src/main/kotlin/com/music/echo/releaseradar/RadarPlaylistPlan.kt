@@ -8,7 +8,7 @@ import java.time.LocalDateTime
 import java.time.temporal.TemporalAdjusters
 
 /**
- * Registry ROWNE5 (owner 2026-12-06): «Radar de novedades», a list in Novedades made like Spotify's: fed by the same releases
+ * Registry 998 (owner 2026-12-06): «Radar de novedades», a list in Novedades made like Spotify's: fed by the same releases
  * of the followed artists Novedades shows, NOT cumulative — replaced every Friday with releases it has not had before. Pure:
  * [RadarPlaylist] reads the table and asks YouTube, this decides.
  *

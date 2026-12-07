@@ -20,7 +20,7 @@ import org.junit.Test
  * el apartado de Biblioteca». Delegated decisions: pinned ONCE (unpinned by the user = stays unpinned), the AI one only once its opt-in is
  * ON, and the TV Library shows the pins too.
  *
- * SUPERSEDED for these two lists by row ROWNE4 (owner 2026-12-06: «Fijadas en Inicio, nada en Biblioteca»): the Library auto-pin is gone
+ * SUPERSEDED for these two lists by row 1001 (owner 2026-12-06: «Fijadas en Inicio, nada en Biblioteca»): the Library auto-pin is gone
  * and any Library pin of these two lists is taken out at every cold start; they are pinned in Inicio instead (`AuraListHomePinGuardTest`). What stays: the weekly pin
  * follows its setting, the TV puts the pins first, and the two lists do not travel to other devices.
  */
@@ -63,7 +63,7 @@ class LibraryAutoPinGuardTest {
     }
 
     @Test
-    fun `row ROWNE4 - the workers no longer pin in the Library and take any pin of the list out at every cold start`() {
+    fun `row 1001 - the workers no longer pin in the Library and take any pin of the list out at every cold start`() {
         for (file in listOf("reco/WeeklyDiscoveryWorker.kt", "reco/AutoRecoPlaylistWorker.kt")) {
             val w = main(file)
             assertTrue("$file: no Library auto-pin any more", !w.contains("autoPinOnce"))

@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWNE7 — owner 2026-12-06: «Abajo de las playlist donde salen artistas destacados no siempre cargan todas las
+ * Registry row 1003 — owner 2026-12-06: «Abajo de las playlist donde salen artistas destacados no siempre cargan todas las
  * portadas» and «En cualquier lado que deba cargar portadas de mi app tiene que cargarlas». An artist without a channel id gets a
  * photo by name; a failed lookup or cover is asked again on an event (shown again, network back), once, never in a loop.
  */

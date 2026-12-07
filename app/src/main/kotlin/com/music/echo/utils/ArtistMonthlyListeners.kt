@@ -42,7 +42,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
- * Row ROWNE1 (owner 2026-12-06): «Siempre abajo de los nombres de los artistas quiero saber sus oyentes mensuales», and when YouTube
+ * Row 997 (owner 2026-12-06): «Siempre abajo de los nombres de los artistas quiero saber sus oyentes mensuales», and when YouTube
  * has none, «busca los de Spotify o los de Apple, y si en ninguno de esos se encuentra, pues allí no pongas nada».
  *
  * One answer per artist id, in this order:
@@ -178,7 +178,7 @@ object ArtistMonthlyListeners {
 
     /**
      * What a page HEADER shows (the artist chip, the player's and TV's artist panels): [pageCount], else the number those headers
-     * already showed before row ROWNE1 ([ArtistPage.monthlyListenerCount], the header's own monthly field) so a language not read yet
+     * already showed before row 997 ([ArtistPage.monthlyListenerCount], the header's own monthly field) so a language not read yet
      * does not lose its chip. The cards never use this. Pure, for tests.
      */
     fun headerCount(page: ArtistPage?): String? =
@@ -188,7 +188,7 @@ object ArtistMonthlyListeners {
     fun asksFor(artistId: String): Boolean = artistId.startsWith("UC")
 
     /**
-     * Row ROWNE1, Spotify namesakes: the id of Spotify's FIRST artist hit only when it is named exactly [artistName] (accents and case
+     * Row 997, Spotify namesakes: the id of Spotify's FIRST artist hit only when it is named exactly [artistName] (accents and case
      * aside) and no other hit is; null otherwise, so a small artist never gets a famous namesake's listeners. Pure, for tests.
      */
     fun spotifyArtistFor(artists: List<SpotifyArtist>, artistName: String): String? {
@@ -351,7 +351,7 @@ object ArtistMonthlyListeners {
             synchronized(this) {
                 val time = System.currentTimeMillis()
                 when {
-                    // Row ROWNE1: the day's mobile downloads are used up — not asked again (search included) until tomorrow.
+                    // Row 997: the day's mobile downloads are used up — not asked again (search included) until tomorrow.
                     step is Step.DayUsedUp -> retryAt[artistId] = (time / DAY_MS + 1) * DAY_MS
                     answer == null -> retryAt[artistId] = time + RETRY_AFTER_MS
                     answer.spotifyPending -> retryAt[artistId] = maxOf(time + RETRY_AFTER_MS, spotifyPausedUntil)

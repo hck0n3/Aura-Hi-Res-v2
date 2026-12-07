@@ -32,7 +32,7 @@ internal fun NavController.navigateOnce(route: String) {
 }
 
 /**
- * Row ROWNE3: a route with a query (`artist/<id>/items?browseId=…&params=…`, the page of a list of another platform) is the
+ * Row 995: a route with a query (`artist/<id>/items?browseId=…&params=…`, the page of a list of another platform) is the
  * screen on top when its destination [pattern], filled with that screen's own arguments ([arg]), names the same path and the same
  * non-empty query values. Values in [route] may be URL-encoded; the screen's arguments are already decoded.
  */

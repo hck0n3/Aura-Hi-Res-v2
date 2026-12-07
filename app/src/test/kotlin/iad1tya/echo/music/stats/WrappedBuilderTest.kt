@@ -187,7 +187,7 @@ class WrappedBuilderTest {
         assertTrue(shareScreen.contains("internal fun auraWrappedShareArtRequest(url: String): String = upgradeAuraYoutubeCover(url).resize(512, 512)"))
         assertFalse("never the raw URL", shareScreen.contains(".data(url)"))
         val cover = code(main("ui/newui/AuraContent.kt"))
-        // Row ROWNE7: the cover's first request is now the first step of its chain (drawn at once, as before): the upgraded URL
+        // Row 1003: the cover's first request is now the first step of its chain (drawn at once, as before): the upgraded URL
         // at the screen's size, i.e. the same request as the shared card's.
         assertTrue("the screen's covers upgrade the same way", cover.contains("val chain = remember(url, fallbackUrl, decodeTo, lean) { AuraCoverChain.of(url, fallbackUrl, ::requestData) }"))
         assertTrue(cover.contains("var painted by remember(identity) { mutableStateOf(chain.steps.firstOrNull()) }"))

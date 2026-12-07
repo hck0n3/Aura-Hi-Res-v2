@@ -929,9 +929,9 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.HOME.MONTH_TOP_SONG` | Tocar una canción de «Lo más escuchado este mes» (Inicio) |
 | `UI.HOME.COMMUNITY` | Abrir una lista de la comunidad |
 | `UI.HOME.ACCOUNT_PLAYLISTS` | *(retirado 2026-12-05: Inicio del teléfono ya no tiene «Tus listas de la nube»; siguen en Biblioteca ▸ Listas)* «Sus listas de reproducción de YouTube» |
-| `UI.HOME.AI_RECS` | *(retirado 2026-12-06, fila ROWNE4: la lista ya no es una sección de Inicio; se abre desde su acceso fijado, `UI.HOME.ITEM`)* Abrir la lista «Recomendadas por IA» |
-| `UI.HOME.WEEKLY` | *(retirado 2026-12-06, fila ROWNE4: la lista ya no es un estante de Inicio; se abre desde su acceso fijado, `UI.HOME.ITEM`)* Abrir la lista «Descubrimiento semanal» (cabecera del estante de Inicio) |
-| `UI.HOME.WEEKLY_SONG` | *(retirado 2026-12-06, fila ROWNE4)* Tocar una canción de «Descubrimiento semanal» (Inicio) |
+| `UI.HOME.AI_RECS` | *(retirado 2026-12-06, fila 1001: la lista ya no es una sección de Inicio; se abre desde su acceso fijado, `UI.HOME.ITEM`)* Abrir la lista «Recomendadas por IA» |
+| `UI.HOME.WEEKLY` | *(retirado 2026-12-06, fila 1001: la lista ya no es un estante de Inicio; se abre desde su acceso fijado, `UI.HOME.ITEM`)* Abrir la lista «Descubrimiento semanal» (cabecera del estante de Inicio) |
+| `UI.HOME.WEEKLY_SONG` | *(retirado 2026-12-06, fila 1001)* Tocar una canción de «Descubrimiento semanal» (Inicio) |
 | `UI.HOME.VIDEO_SONG` | Tocar una canción (estante de vídeos) |
 | `UI.HOME.MOODS` | «Estado de ánimo y géneros» (ver todos) |
 | `UI.HOME.MOOD` | Tocar un ánimo o género (Inicio) |
@@ -1030,7 +1030,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.NOV.GRID_MENU` | *(retirado 2026-12-06: lo registraba el carrusel ancho; ahora registra `UI.NOV.MENU`)* Pulsación larga en un estreno (cuadrícula): menú |
 | `UI.NOV.GENRE` | Chip de género de «Lanzamientos por género» (Novedades) |
 | `UI.NOV.GENRE_RELEASE` | Abrir un álbum o reproducir una canción de «Lanzamientos por género» (Novedades) |
-| `UI.NOV.RADAR_LIST_OPEN` | Abrir la lista «Radar de novedades» (tarjeta de arriba de Novedades; fila ROWNE5) |
+| `UI.NOV.RADAR_LIST_OPEN` | Abrir la lista «Radar de novedades» (tarjeta de arriba de Novedades; fila 998) |
 | `UI.NOV.RADAR_LIST_PLAY` | ▶ «Reproducir todo» de la lista «Radar de novedades» (Novedades) |
 
 ### Búsqueda sin conexión
@@ -2396,7 +2396,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.MENU_TOGETHER` | Menú de Aura de la TV ▸ «Juntos» (salió de la barra de arriba el 2026-12-03) |
 | `UI.TV.NOV_PLAY` | Novedades de la TV ▸ «Reproducir» (el lanzamiento destacado, el primero de «Lanzamientos recientes») |
 | `UI.TV.NOV_REFRESH` | Novedades de la TV ▸ «Actualizar» |
-| `UI.TV.NOV_RADAR_LIST_OPEN` | Novedades de la TV ▸ abrir la lista «Radar de novedades» (fila ROWNE5) |
+| `UI.TV.NOV_RADAR_LIST_OPEN` | Novedades de la TV ▸ abrir la lista «Radar de novedades» (fila 998) |
 | `UI.TV.NOV_RADAR_LIST_PLAY` | Novedades de la TV ▸ ▶ «Reproducir todo» de «Radar de novedades» |
 | `UI.TV.PLR_INFO` | Reproductor de la TV ▸ «Información» de la canción |
 | `UI.TV.PLR_LYRICS` | Reproductor de la TV ▸ «Letra» (mostrar u ocultar) |

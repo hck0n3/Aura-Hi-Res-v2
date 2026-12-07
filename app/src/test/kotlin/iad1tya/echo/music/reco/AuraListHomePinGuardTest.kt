@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row ROWNE4 (owner 2026-12-06): «El Descubrimiento semanal y Recomendados por IA lo quiero pineado en el Inicio, solo allí; no
+ * Row 1001 (owner 2026-12-06): «El Descubrimiento semanal y Recomendados por IA lo quiero pineado en el Inicio, solo allí; no
  * quiero que se repita en otro lado» — asked to choose: «Fijadas en Inicio, nada en Biblioteca». Supersedes row 955 for these two
  * lists.
  */

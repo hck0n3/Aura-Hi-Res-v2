@@ -714,7 +714,7 @@ class MigrationViewModel @Inject constructor(
             bookmarkedAt = LocalDateTime.now(),
             isEditable = true,
         )
-        // Row ROWNE8: a copy of another service's list keeps its cover instead of the list frame of the user's own lists. Written
+        // Row 1002: a copy of another service's list keeps its cover instead of the list frame of the user's own lists. Written
         // first and never fatal: a failed write must not abort the import, and an id left in the set by a failed insert is harmless.
         runCatching {
             context.dataStore.edit { it[ImportedPlaylistIdsKey] = it[ImportedPlaylistIdsKey].orEmpty() + localId + ytmPlaylistId }

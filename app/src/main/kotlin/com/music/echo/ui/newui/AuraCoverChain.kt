@@ -1,7 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
 /**
- * Row ROWNE7: the pictures [AuraStableCoverImage] may ask for one cover, in order, as the REQUESTS Coil gets ([request] = the size
+ * Row 1003: the pictures [AuraStableCoverImage] may ask for one cover, in order, as the REQUESTS Coil gets ([request] = the size
  * rewrite of the caller): the original's steps (YouTube thumbnails step down a size), then the caller's [fallbackUrl]'s. Two steps
  * that end up as the same request are one step (`resize` maps every i.ytimg.com size back to hqdefault): Coil would see an equal
  * request, never answer again, and the chain would stop there. Pure.

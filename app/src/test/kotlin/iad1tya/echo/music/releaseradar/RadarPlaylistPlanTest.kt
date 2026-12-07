@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry ROWNE5 (owner 2026-12-06): «Radar de novedades» in Novedades — the followed artists' releases, one song each, at
+ * Registry 998 (owner 2026-12-06): «Radar de novedades» in Novedades — the followed artists' releases, one song each, at
  * most two per artist and 30 in all, replaced every Friday with releases it has not had before. Pure rules plus the wiring,
  * read from the source.
  */

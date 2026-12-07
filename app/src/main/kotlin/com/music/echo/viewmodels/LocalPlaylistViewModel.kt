@@ -68,11 +68,11 @@ private const val SHEET_SUGGESTIONS = 20
 /** «Mezcla inteligente»: the most its online top-up may make the user wait (fresh review, 2026-12-04: «~4-5 s»). */
 private const val SMART_MIX_ONLINE_TIMEOUT_MS = 5_000L
 
-/** Row ROWNE6: the most the first open keeps the shimmer waiting for the online top-up (same bound as the smart mix's). */
+/** Row 996: the most the first open keeps the shimmer waiting for the online top-up (same bound as the smart mix's). */
 private const val FIRST_SUGGESTIONS_WAIT_MS = SMART_MIX_ONLINE_TIMEOUT_MS
 
 /**
- * Row ROWNE6 (owner 2026-12-06: «cuando entro hay canciones que nada que ver; hasta que actualizo la lista salen las que sí»).
+ * Row 996 (owner 2026-12-06: «cuando entro hay canciones que nada que ver; hasta que actualizo la lista salen las que sí»).
  * Pure decisions of the suggestions' two-phase flow. Outside «Ahorro de datos», only picks that FIT the list (row 586) count
  * as filled — a pool of misfits kept because nothing fits no longer skips the online top-up — and the first open keeps its
  * shimmer while that top-up runs instead of painting recently-played / newest-library filler. «Ahorro de datos» keeps the
@@ -87,7 +87,7 @@ internal object SuggestionsFirstLoad {
 }
 
 /**
- * Row ROWNE6 (owner: save data): YouTube's related songs per seed song, kept for the whole process so reopening a list does not
+ * Row 996 (owner: save data): YouTube's related songs per seed song, kept for the whole process so reopening a list does not
  * repeat its lookups. Bounded: the [MAX_SEEDS] most recently used seeds (same bound as each screen's own memo), each for [TTL_MS];
  * an entry from a clock that went back is treated as expired. Only complete answers are put here (an empty one included).
  */
@@ -233,7 +233,7 @@ constructor(
 
     private val _isRefreshingSuggestions = MutableStateFlow(false)
 
-    /** Row ROWNE6: the first open's online top-up while the footer waits for it — the smart mix reuses it instead of
+    /** Row 996: the first open's online top-up while the footer waits for it — the smart mix reuses it instead of
      *  starting its own lookups. Written only by the (serialized) suggestions flow. */
     @Volatile
     private var firstLoadTopUp: kotlinx.coroutines.Deferred<List<Song>>? = null
@@ -283,7 +283,7 @@ constructor(
 
     /** The playlist's songs as [iad1tya.echo.music.reco.SuggestionFit] reads them (row 526). Empty until the list has loaded. */
     private suspend fun playlistEntriesForFit(@Suppress("UNUSED_PARAMETER") songIds: List<String>): List<iad1tya.echo.music.reco.SuggestionFit.Entry> =
-        // Row ROWNE6: the screen's list may not have loaded yet when the first pass runs — read it from the DB then.
+        // Row 996: the screen's list may not have loaded yet when the first pass runs — read it from the DB then.
         playlistSongs.value.ifEmpty { database.playlistSongs(playlistId).first() }.map { ps ->
             iad1tya.echo.music.reco.SuggestionFit.Entry(ps.song.song.title, ps.song.artists.map { it.name }, ps.song.album?.title)
         }
@@ -359,7 +359,7 @@ constructor(
                                         )
                                     }
                                     if (holdForTopUp) firstLoadTopUp = topped
-                                    // Row ROWNE6: a held first open paints the instant batch only if the top-up is slow.
+                                    // Row 996: a held first open paints the instant batch only if the top-up is slow.
                                     if (holdForTopUp && withTimeoutOrNull(FIRST_SUGGESTIONS_WAIT_MS) { topped.await() } == null) {
                                         emit(instant)
                                         _suggestionsLoaded.value = true
@@ -425,7 +425,7 @@ constructor(
         }
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    /** Row ROWNE7: bumped each time «Artistas destacados» comes on screen, so a photo that failed is asked again then. */
+    /** Row 1003: bumped each time «Artistas destacados» comes on screen, so a photo that failed is asked again then. */
     private val featuredArtistsShown = MutableStateFlow(0)
 
     fun onFeaturedArtistsShown() {
@@ -546,7 +546,7 @@ constructor(
      *  Only written from the (serialized) suggestions flow. */
     private var lastComputeRelatednessCount = 0
 
-    /** Row ROWNE6: the same pool, but 0 when it is only misfits kept because nothing fits the list (row 586). */
+    /** Row 996: the same pool, but 0 when it is only misfits kept because nothing fits the list (row 586). */
     private var lastComputeFittingCount = 0
 
     /** How many of the last compute's HEAD picks (the footer's [FOOTER_SUGGESTIONS]) were FRESH —
@@ -1029,7 +1029,7 @@ constructor(
         val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
         val excluded = playlistIds + sessionAddedIds + dismissedSuggestions.value
         val unavailable: (String) -> Boolean = { iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(it) }
-        // Row ROWNE6: the first open's top-up is still running — wait for it (same cap) instead of a second set of lookups.
+        // Row 996: the first open's top-up is still running — wait for it (same cap) instead of a second set of lookups.
         val pendingFirstLoad = firstLoadTopUp
         val waited = pendingFirstLoad?.let { job ->
             withTimeoutOrNull(SMART_MIX_ONLINE_TIMEOUT_MS) { runCatching { job.await() }.getOrNull() }
@@ -1091,7 +1091,7 @@ constructor(
     /** Raw online-related candidates for one seed (YouTube's own relatedness). No DB writes here —
      *  only the songs that make the FINAL list get persisted (see [resolveOnlineSong]). */
     private suspend fun onlineRelatedItems(seedId: String): List<SongItem> {
-        // Row ROWNE6: reopening a list reuses what this process already fetched for the seed (bounded, 6 h).
+        // Row 996: reopening a list reuses what this process already fetched for the seed (bounded, 6 h).
         RelatedSeedMemo.get(seedId)?.let { return it }
         val next = YouTube.next(WatchEndpoint(videoId = seedId)).getOrNull()
         val fromNext = next?.items.orEmpty()
@@ -1128,7 +1128,7 @@ constructor(
         // row drew the empty placeholder for most of them. Fetch the missing ones from YouTube, once per artist per
         // screen, and store them: the row re-emits by itself (Room invalidates the relation), and the next playlist
         // finds them already filled. Nothing user-visible is logged.
-        // Row ROWNE7 (owner 2026-12-06, «no siempre cargan todas las portadas»): an artist without a channel id is found by name
+        // Row 1003 (owner 2026-12-06, «no siempre cargan todas las portadas»): an artist without a channel id is found by name
         // (ArtistPhotoByName), and only an answer settles an artist: a failed lookup is asked again when the row is shown again or
         // the network comes back (PhotoRetryGate), never in a loop.
         viewModelScope.launch(Dispatchers.IO) {

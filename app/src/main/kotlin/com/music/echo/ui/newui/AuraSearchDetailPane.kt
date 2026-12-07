@@ -1058,7 +1058,7 @@ private fun ArtistSection.isSongList(): Boolean =
 
 @Composable
 private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, listState: LazyListState) {
-    // Row ROWNE1: kept for the listeners line and the artist page (row 992), so neither downloads it again.
+    // Row 997: kept for the listeners line and the artist page (row 992), so neither downloads it again.
     val load = rememberPaneLoad("artist:${item.id}") {
         YouTube.artist(item.id).onSuccess { iad1tya.echo.music.utils.ArtistPageCache.save(env.context, item.id, it) }
     }
@@ -1077,7 +1077,7 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
         sections.firstOrNull { it.isSongList() }?.items.orEmpty().filterIsInstance<SongItem>().map { it.toPaneTrack() }
     }
     val entry = remember(artist) { auraSearchEntry(artist) }
-    // Row ROWNE1: the same line as the artist's card (its switch, YouTube's monthly audience, else Spotify's), never subscribers.
+    // Row 997: the same line as the artist's card (its switch, YouTube's monthly audience, else Spotify's), never subscribers.
     val listeners = iad1tya.echo.music.utils.rememberArtistMonthlyListeners(
         artist.id, artist.title, page?.monthlyListenerText ?: item.audienceText,
     )

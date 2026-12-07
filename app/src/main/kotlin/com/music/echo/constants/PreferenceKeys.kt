@@ -141,7 +141,7 @@ val ImportFollowsPendingHeldV1Key = booleanPreferencesKey("import_follows_pendin
 // only this record says «an import wrote it». A follow tap takes the id out; a full restore clears it (the rows it
 // described are gone).
 val ImportFollowsWrittenByImportKey = stringSetPreferencesKey("import_follows_written_by_import")
-// Row ROWNE8: the library ids (and YouTube ids) of the lists Migration created as copies of another service's lists (Spotify,
+// Row 1002: the library ids (and YouTube ids) of the lists Migration created as copies of another service's lists (Spotify,
 // Apple, Amazon…), not the user's own, so they keep their cover instead of the list frame. Only on the device that imported.
 val ImportedPlaylistIdsKey = stringSetPreferencesKey("imported_playlist_ids")
 // Saved/pinned podcast shows (JSON array of {id,title,author,artworkUrl,feedUrl}).

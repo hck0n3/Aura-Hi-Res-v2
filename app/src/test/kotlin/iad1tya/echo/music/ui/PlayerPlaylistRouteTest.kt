@@ -21,9 +21,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry rows 445, 671 and ROWNE3. Row 445 (owner 2026-10-18) added «Ir a la lista» to the player's hidden artist row; row 671 (owner
+ * Registry rows 445, 671 and 995. Row 445 (owner 2026-10-18) added «Ir a la lista» to the player's hidden artist row; row 671 (owner
  * 2026-11-22) changed WHEN it shows: only while the song is in at least one of the user's playlists, wherever it plays from.
- * Row ROWNE3 (owner 2026-12-06) widened it: the chip stays, and the header's «Reproduciendo desde» opens the list the queue was
+ * Row 995 (owner 2026-12-06) widened it: the chip stays, and the header's «Reproduciendo desde» opens the list the queue was
  * started from, the user's or not.
  */
 class PlayerPlaylistRouteTest {
@@ -181,7 +181,7 @@ class PlayerPlaylistRouteTest {
         val add = service.substringAfter("fun addToQueue(items: List<MediaItem>) {").substringBefore("player.addMediaItems(items)")
         assertTrue(add.contains("if (player.mediaItemCount == 0) {\n            queueTitle = null\n            queueSourceRoute = ListQueue.NO_SOURCE_ROUTE\n        }"))
         // H2: an autoplay chip replaces the continuation: the line names its radio, with no door to the list.
-        assertTrue(service.substringAfter("fun selectAutoplayChip(").contains("currentQueue = chipQueue\n                // Row ROWNE3: the tail is now the chip's radio, named by its title — no door to the list it replaced.\n                queueSourceRoute = ListQueue.NO_SOURCE_ROUTE"))
+        assertTrue(service.substringAfter("fun selectAutoplayChip(").contains("currentQueue = chipQueue\n                // Row 995: the tail is now the chip's radio, named by its title — no door to the list it replaced.\n                queueSourceRoute = ListQueue.NO_SOURCE_ROUTE"))
         assertTrue("another device's queue opens no page (row 602)",
             main("devicesync/DeviceSyncEngine.kt").contains("contextId = state.contextId, sourceRoute = ListQueue.NO_SOURCE_ROUTE)"))
         // Lists of another platform carry their page, without a shuffle memory.

@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row ROWNE9A — owner (2026-12-06): «La cola inteligente infinita se desvía siempre; quiero que actúe como si tuviera IA activada.
+ * Row 999 — owner (2026-12-06): «La cola inteligente infinita se desvía siempre; quiero que actúe como si tuviera IA activada.
  * Estaba escuchando dembow dominicano cristiano y se desvió a salsa secular. Ese arreglo lo quiero en general en todos los lados
  * que se use la cola infinita». Without the AI: the queue keeps the SEED's genre, faith and language.
  */

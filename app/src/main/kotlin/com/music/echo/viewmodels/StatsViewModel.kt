@@ -351,7 +351,7 @@ constructor(
                     }
             }
         }
-        // Row ROWNE7 (owner 2026-12-06, «en cualquier lado que deba cargar portadas»): a phone or cloud artist gets its photo by
+        // Row 1003 (owner 2026-12-06, «en cualquier lado que deba cargar portadas»): a phone or cloud artist gets its photo by
         // name (ArtistPhotoByName: the library's first, else one kept search); a lookup that could not be asked waits for the network.
         // The ten most played of them only (the list has every artist of the period: rule 7, no request storm).
         viewModelScope.launch(Dispatchers.IO) {

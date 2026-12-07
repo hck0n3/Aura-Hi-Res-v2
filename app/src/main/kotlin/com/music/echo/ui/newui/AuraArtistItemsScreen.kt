@@ -531,7 +531,7 @@ internal fun AuraYtPosterGridItem(
      */
     coverCellWidth: Dp? = null,
     /**
-     * Row ROWNE8 (2.0.70-beta4, owner: «Aparece en» → «Con marco también»): the artist-page shelf the grid shows, which decides a
+     * Row 1002 (2.0.70-beta4, owner: «Aparece en» → «Con marco también»): the artist-page shelf the grid shows, which decides a
      * list's cover as on the page and the TV ([auraArtistShelfCover]); an album, EP or single keeps its artwork. Null = none.
      */
     coverShelf: AuraArtistShelfKind? = null,
@@ -615,7 +615,7 @@ internal fun auraVideoGridSubtitle(item: SongItem): String =
 
 /**
  * A similar artist of the artist page (owner 2026-12-06, row 974): the photo as a big rounded square, not a circle, then the
- * name and, row ROWNE1, its monthly listeners («489 M oyentes mensuales», [rememberArtistMonthlyListeners]; never subscribers);
+ * name and, row 997, its monthly listeners («489 M oyentes mensuales», [rememberArtistMonthlyListeners]; never subscribers);
  * the name alone when there are none. Its carousel on the page and its «Ver todo» grid draw this same card.
  */
 @Composable

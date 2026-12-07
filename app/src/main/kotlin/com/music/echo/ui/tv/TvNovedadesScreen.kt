@@ -176,7 +176,7 @@ internal fun TvNovedadesScreen(
                         )
                     }
                 }
-                // Registry ROWNE5: «Radar de novedades», as on the phone: OK opens the list, ▶ plays it.
+                // Registry 998: «Radar de novedades», as on the phone: OK opens the list, ▶ plays it.
                 val weekList = radarList
                 if (weekList != null && radarListSongs.isNotEmpty()) {
                     item(key = "tv_nov_radar_list") {

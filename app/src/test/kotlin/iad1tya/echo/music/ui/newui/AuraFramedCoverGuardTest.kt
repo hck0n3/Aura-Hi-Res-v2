@@ -62,7 +62,7 @@ class AuraFramedCoverGuardTest {
 
     @Test
     fun `everything else keeps its own cover or row 961's`() {
-        // Row ROWNE8: someone else's list saved in the library wears the frame too; Aura's lists and a saved YouTube Music mix
+        // Row 1002: someone else's list saved in the library wears the frame too; Aura's lists and a saved YouTube Music mix
         // keep their origin (drawn as the frame as well, AuraGeneratedArt).
         assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(list("LPabcdefgh", browseId = "PLtheirs", editable = false))?.origin)
         assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(list(PlaylistEntity.generateAuraPlaylistId()))?.origin)
@@ -103,7 +103,7 @@ class AuraFramedCoverGuardTest {
         for (title in listOf("Aparece en", "Featured on", "Appears on")) {
             val guest = ArtistSection(title, listOf(mix, own, included), null)
             assertEquals(title, AuraArtistShelfKind.Guest, auraArtistShelfKind(guest))
-            // Row ROWNE8 (owner: «Aparece en» → «Con marco también»), reversing row 979's «leave it alone».
+            // Row 1002 (owner: «Aparece en» → «Con marco también»), reversing row 979's «leave it alone».
             assertEquals(title, AuraCoverOrigin.Frame, auraArtistShelfCover(mix, AuraArtistShelfKind.Guest)?.origin)
             assertEquals(title, AuraCoverOrigin.Frame, auraArtistShelfCover(own, AuraArtistShelfKind.Guest)?.origin)
             assertNull("$title: Spotify and Apple tiles keep theirs", auraArtistShelfCover(included, AuraArtistShelfKind.Guest))

@@ -228,7 +228,7 @@ internal fun TvArtistScreen(
                     .padding(start = TvSpacing.Edge, end = 24.dp, bottom = TvSpacing.Edge),
             ) {
                 Text(name, style = TvType.Title, color = TvColors.OnGround, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                // Row ROWNE1: «489 M oyentes mensuales» (behind «Oyentes mensuales»); else the subscribers, named as such.
+                // Row 997: «489 M oyentes mensuales» (behind «Oyentes mensuales»); else the subscribers, named as such.
                 val meta = iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(artistPage)?.takeIf { showMonthlyListeners }
                     ?.let { stringResource(R.string.artist_monthly_listeners, it) }
                     ?: artistPage?.subscriberCountText?.takeIf { it.isNotBlank() }?.let { "$it ${stringResource(R.string.subscribers)}" }

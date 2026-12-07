@@ -264,7 +264,7 @@ fun FeaturedArtistsSection(
     modifier: Modifier = Modifier,
 ) {
     val artists by viewModel.featuredArtists.collectAsState()
-    // Row ROWNE7: coming on screen again asks again the photos that failed before.
+    // Row 1003: coming on screen again asks again the photos that failed before.
     LaunchedEffect(viewModel) { viewModel.onFeaturedArtistsShown() }
     FeaturedArtistsSection(artists = artists, navController = navController, modifier = modifier)
 }
@@ -315,7 +315,7 @@ private fun FeaturedArtistItem(
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier.size(72.dp),
         ) {
-            // Row ROWNE7: the artist glyph stays under the photo, so a photo still loading, missing or failed shows it instead of
+            // Row 1003: the artist glyph stays under the photo, so a photo still loading, missing or failed shows it instead of
             // an empty circle. A photo that failed, the first load included, is asked once more when the network comes back or
             // when the row is redrawn a minute later (AuraStableCoverImage).
             Icon(

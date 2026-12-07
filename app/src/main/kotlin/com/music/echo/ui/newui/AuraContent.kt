@@ -501,14 +501,14 @@ fun AuraStableCoverImage(
     decodeTo: Int? = 256,
     /** When this changes (track id), drop the previous bitmap so the mini never keeps the last song. */
     seed: String? = null,
-    /** Row ROWNE7: another picture of the same item (the song's own YouTube thumbnail), tried once when [url] fails. */
+    /** Row 1003: another picture of the same item (the song's own YouTube thumbnail), tried once when [url] fails. */
     fallbackUrl: String? = null,
 ) {
     val context = LocalContext.current
     val identity = seed?.takeIf { it.isNotBlank() } ?: url
     fun requestData(raw: String) =
         if (decodeTo != null) raw.resize(decodeTo, decodeTo) else raw
-    // Row ROWNE7 (owner 2026-12-06: «En cualquier lado que deba cargar portadas de mi app tiene que cargarlas»): EVERY request,
+    // Row 1003 (owner 2026-12-06: «En cualquier lado que deba cargar portadas de mi app tiene que cargarlas»): EVERY request,
     // the first one included, goes through the chain (the original's steps, then [fallbackUrl]'s while no valid cover of this item
     // is on screen), each step a distinct request. When the original's steps all failed — whether the fallback loaded or nothing
     // did — the original is asked ONCE more when the network comes back or the cover is recomposed after

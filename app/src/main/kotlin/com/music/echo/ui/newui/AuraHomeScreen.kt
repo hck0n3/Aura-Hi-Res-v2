@@ -984,7 +984,7 @@ fun AuraHomeScreen(
                                                             val visual = auraTypeVisual(item)
                                                             AuraCoverCard(
                                                                 title = auraLocalTitle(item),
-                                                                // Row ROWNE1: under an artist, its monthly listeners (none: no line).
+                                                                // Row 997: under an artist, its monthly listeners (none: no line).
                                                                 subtitle = if (item is Artist) {
                                                                     iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item.id, item.artist.name, null)
                                                                 } else {
@@ -1632,7 +1632,7 @@ private const val AURA_LOCAL_MIXES_MAX = 3
 private const val AURA_MONTH_TOP_SHOWN = 12
 
 /**
- * Row ROWNE4 (owner 2026-12-06): «El Descubrimiento semanal y Recomendados por IA lo quiero pineado en el Inicio, solo allí» —
+ * Row 1001 (owner 2026-12-06): «El Descubrimiento semanal y Recomendados por IA lo quiero pineado en el Inicio, solo allí» —
  * «Fijadas en Inicio, nada en Biblioteca». The Inicio pins ([pinned], oldest first) with those two lists FIRST (weekly, then
  * AI), each only while its switch is on and it has songs ([weeklyReady], [aiReady]). With «Mostrar accesos fijados» off
  * ([showPinned]) the user's own pins hide but these two stay: they took the place of the two sections Inicio had for them,
@@ -2333,7 +2333,7 @@ internal fun AuraTypedYtCoverCard(
         .let { byId -> if (artistShelf == null) byId else auraArtistShelfCover(item, artistShelf)?.copy(badgeTopStart = true) }
     AuraCoverCard(
         title = item.title,
-        // Row ROWNE1: under an artist, its monthly listeners (none: no line).
+        // Row 997: under an artist, its monthly listeners (none: no line).
         subtitle = if (item is ArtistItem) iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item) else auraYtSubtitle(item),
         explicit = item.explicit,
         thumbnailUrl = item.thumbnail,

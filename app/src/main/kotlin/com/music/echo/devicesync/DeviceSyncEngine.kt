@@ -786,7 +786,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         onMain {
             service.remoteRedirectBypass = true
             try {
-                // Row ROWNE3: no «Reproduciendo desde» page here — the title is the other device's name and a `PL:` id is that device's own
+                // Row 995: no «Reproduciendo desde» page here — the title is the other device's name and a `PL:` id is that device's own
                 // (row 602); the context still files the no-repeat memory as before (row 593).
                 service.playQueue(ListQueue(title = state.deviceName.ifBlank { null }, items = items, startIndex = state.index, position = position, contextId = state.contextId, sourceRoute = ListQueue.NO_SOURCE_ROUTE), playWhenReady = true)
             } finally {

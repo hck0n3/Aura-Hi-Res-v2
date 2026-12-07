@@ -60,9 +60,9 @@ import kotlin.math.roundToInt
  * Who wears it: the user's own lists whose cover comes from YouTube ([auraOwnListFramed], [auraOwnYtListFramed], through
  * [auraGeneratedCoverFor], so every screen of row 961 draws it), and on an artist's page the YouTube lists of the artist's own
  * playlists shelf ([auraArtistShelfCover]). A cover the user chose with the ✎ and a Spotify/Apple artwork keep theirs. Row
- * ROWNE8 (below) widens who wears it, «Aparece en» included.
+ * 1002 (below) widens who wears it, «Aparece en» included.
  *
- * Registry ROWNE8 — owner 2026-12-06: «Todos los estilos de las listas que yo cree más las que crea YouTube Music las quiero con
+ * Registry 1002 — owner 2026-12-06: «Todos los estilos de las listas que yo cree más las que crea YouTube Music las quiero con
  * los marcos que te pedí» and «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño con marcos»; asked,
  * «Aparece en» → «Con marco también», and also «Las que crea Aura» and «Guardadas de otras personas». Every list of row 961 wears
  * this frame (YouTube Music's, Aura's: the mark in the corner is Aura's own), plus the lists YouTube Music's channel publishes,
@@ -77,7 +77,7 @@ internal fun auraFramedCover(title: String, listId: String) = auraListCover(Aura
 
 /**
  * A library list made by the user, in Aura or on their YouTube account (editable), or someone else's list saved from YouTube
- * (its [browseId], row ROWNE8): the app's own id (`LP` + 8 letters, so not Me gusta, Descargado, the Spotify copies nor Aura's
+ * (its [browseId], row 1002): the app's own id (`LP` + 8 letters, so not Me gusta, Descargado, the Spotify copies nor Aura's
  * automatic lists) that is not Aura's mark (row 961), and a cover from YouTube. Pure, for test.
  */
 internal fun auraOwnListFramed(id: String, isEditable: Boolean, browseId: String?, thumbnailUrl: String?): Boolean =
@@ -125,7 +125,7 @@ internal fun auraArtistShelfKind(section: ArtistSection): AuraArtistShelfKind {
 }
 
 /**
- * A list's cover on an artist's page: «Aparece en» (row ROWNE8, reversing row 979's «leave it alone») and the artist's playlists
+ * A list's cover on an artist's page: «Aparece en» (row 1002, reversing row 979's «leave it alone») and the artist's playlists
  * shelf draw the frame on the lists that come from YouTube (Spotify, Apple and «This Is» tiles keep theirs), any other shelf as
  * everywhere else (row 961). Pure, for test.
  */
@@ -209,7 +209,7 @@ internal fun AuraFramedArt(
     val ground = remember(colourKey) { AuraFrameColours.ground(colourKey) }
     val ink = remember(ground) { Color(AuraFrameColours.ink(ground)) }
     val lettering = cover.lettering && frame >= AURA_GENERATED_TEXT_MIN
-    // Row ROWNE8: a small cover (a list row, a small tile) keeps the mark, so it reads as the same frame.
+    // Row 1002: a small cover (a list row, a small tile) keeps the mark, so it reads as the same frame.
     val mark = cover.lettering
     val margin = frame * AuraFrameGeometry.MARGIN
     val photo = frame * AuraFrameGeometry.PHOTO
@@ -287,7 +287,7 @@ private fun Modifier.auraReadsUpward(): Modifier = layout { measurable, constrai
 }
 
 /**
- * Row ROWNE8, a list's page on the phone: the frame whole, with its name and mark, as a square card centred under the top bar,
+ * Row 1002, a list's page on the phone: the frame whole, with its name and mark, as a square card centred under the top bar,
  * the wide pane's size ([AURA_WIDE_TOP_COVER]) or the pane's width when that is narrower; [content] gets that side. The
  * full-bleed hero would start the name inside the band that blurs and dissolves into the page, and put the mark under the status
  * bar. [statusBarInset]: the list's own padding does not already hold the status bar (a local list with songs).

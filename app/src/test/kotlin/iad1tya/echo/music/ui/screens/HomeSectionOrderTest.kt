@@ -13,7 +13,7 @@ import org.junit.Test
  * momento», «Reproducido recientemente» and «Tu mix de %s» are no longer shelves of their own, and the order is the owner's.
  * The row-432 rule (personal before generic) is unchanged.
  *
- * Updated 2026-12-06 by row ROWNE4 (owner: «Fijadas en Inicio, nada en Biblioteca»): «Recomendado para ti (IA)» and
+ * Updated 2026-12-06 by row 1001 (owner: «Fijadas en Inicio, nada en Biblioteca»): «Recomendado para ti (IA)» and
  * «Descubrimiento semanal» are no sections any more — they are pinned first in the quick access (`auraHomePins`).
  */
 class HomeSectionOrderTest {

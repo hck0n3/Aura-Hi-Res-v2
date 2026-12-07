@@ -83,7 +83,7 @@ object StyleContinuity {
         else -> "family"
     }
 
-    // Row ROWNE9B (second review D-3): a STYLE whose search finds acts filed under another family (a «cumbia» search is full of
+    // Row 1000 (second review D-3): a STYLE whose search finds acts filed under another family (a «cumbia» search is full of
     // Mexican groups filed as «Regional Mexicano»). Only that style and only a search result: salsa, merengue, bachata or vallenato
     // never take a regional act, and banda or corridos never take a tropical one.
     private val SEARCH_BRIDGES: Map<String, Set<String>> = mapOf(
@@ -123,7 +123,7 @@ object StyleContinuity {
         // artist now counts first when it plainly says another style; a parent/related style or no knowledge stays a match.
         if (c.fromSearch) {
             if (known != null && known !in styles && !isParentOf(known, styles)) return Verdict.OFF
-            // Row ROWNE9B (owner 2026-12-06: «pedí dembow… la que seguía era de otro género»): the list proves the style only for a song
+            // Row 1000 (owner 2026-12-06: «pedí dembow… la que seguía era de otro género»): the list proves the style only for a song
             // whose artist is not known to be of another FAMILY (a salsa artist in a «dembow cristiano» list), save a cumbia list's
             // Mexican groups ([SEARCH_BRIDGES]).
             val searchFamily = c.genre.family

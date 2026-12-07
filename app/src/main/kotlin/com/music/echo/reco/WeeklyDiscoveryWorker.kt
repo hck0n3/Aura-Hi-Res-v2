@@ -359,7 +359,7 @@ class WeeklyDiscoveryWorker(
          * back on, it comes back (re-bookmarked now if it had none). The rows stay, so this week's list is there again at once.
          */
         suspend fun showInLibrary(context: Context, shown: Boolean) {
-            // Row ROWNE4: turned back on, a list the user had unpinned from Inicio is pinned there again.
+            // Row 1001: turned back on, a list the user had unpinned from Inicio is pinned there again.
             if (shown) AuraListHomePin.forget(context, PLAYLIST_ID)
             val database = EntryPointAccessors
                 .fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
@@ -372,7 +372,7 @@ class WeeklyDiscoveryWorker(
 
         /** Cold-start kick when the setting is on and the list is from an earlier week (Doze can delay the periodic run). */
         suspend fun enqueueIfStale(context: Context) {
-            // Row ROWNE4: no Biblioteca ▸ Fijados pin of this list (row 955's or a hand-made one), switch on or off.
+            // Row 1001: no Biblioteca ▸ Fijados pin of this list (row 955's or a hand-made one), switch on or off.
             LibraryPinsStore.dropPin(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))
             val prefs = context.dataStore.data.first()
             if (prefs[WeeklyDiscoveryKey] == false) return
@@ -380,7 +380,7 @@ class WeeklyDiscoveryWorker(
                 .fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
                 .database()
             val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist
-            // Row ROWNE4: a list that already exists gets its Inicio pin now, not at next Monday's rebuild.
+            // Row 1001: a list that already exists gets its Inicio pin now, not at next Monday's rebuild.
             if (existing != null) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, existing.name)
             val last = existing?.lastUpdateTime
             // Row 994: an automatic kick: Wi-Fi only with «Ahorro de datos» on.

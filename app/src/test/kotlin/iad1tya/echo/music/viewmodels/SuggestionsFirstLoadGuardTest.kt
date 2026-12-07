@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row ROWNE6 (owner 2026-12-06): «Las canciones sugeridas: su resultado es según la lista, pero cuando entro hay canciones que nada
+ * Row 996 (owner 2026-12-06): «Las canciones sugeridas: su resultado es según la lista, pero cuando entro hay canciones que nada
  * que ver; hasta que actualizo la lista salen las que sí deberían salir». The first open of an own playlist painted the cache-only
  * batch at once — padded with recently played and newest-library songs — and a pool of misfits (kept because nothing fit, row 586)
  * counted as «filled», so the online top-up that a refresh does was skipped. Now only fitting picks count, the first open keeps

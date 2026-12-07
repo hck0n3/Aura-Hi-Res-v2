@@ -238,7 +238,7 @@ class InnerTube {
         query: String? = null,
         params: String? = null,
         continuation: String? = null,
-        // Row ROWNE1: an ANONYMOUS search the user did not type (no cookie, SAPISIDHASH or onBehalfOfUser; visitorData kept, as
+        // Row 997: an ANONYMOUS search the user did not type (no cookie, SAPISIDHASH or onBehalfOfUser; visitorData kept, as
         // [browse]'s noLogin), so it never reaches their search history or recommendations. The user's own searches keep login.
         noLogin: Boolean = false,
     ) = withRetry {

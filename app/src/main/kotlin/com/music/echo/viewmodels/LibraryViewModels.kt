@@ -225,7 +225,7 @@ constructor(
 
     private val refreshedArtistsThisSession = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    // Row ROWNE7: a refresh that FAILED (a request was made) is asked again when the network comes back, or when the list is shown
+    // Row 1003: a refresh that FAILED (a request was made) is asked again when the network comes back, or when the list is shown
     // again a minute and then ten after the failure — never because the list re-emitted (it does on every song write while music
     // plays). After three failures only a network change reopens it ([PhotoRetryGate]).
     private val refreshRetries = PhotoRetryGate()
@@ -238,7 +238,7 @@ constructor(
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            // Row ROWNE7 (owner 2026-12-06, «en cualquier lado que deba cargar portadas»): only an ANSWER marks an artist done. The
+            // Row 1003 (owner 2026-12-06, «en cualquier lado que deba cargar portadas»): only an ANSWER marks an artist done. The
             // old filter marked every candidate before `take(10)`, so past the first ten none was ever asked, and a failure never again.
             var lastShown = -1
             combine(allArtists, NetworkState.online, NetworkState.epoch, shown) { artists, _, _, tick -> artists to tick }.collect { (artists, tick) ->
@@ -365,7 +365,7 @@ constructor(
                 )
             }.distinctUntilChanged()
             .flatMapLatest { (sortType, descending, hideYoutubeShorts) ->
-                // Row ROWNE4 (owner 2026-12-06: «Fijadas en Inicio, nada en Biblioteca»): the two lists Aura builds live in Inicio only.
+                // Row 1001 (owner 2026-12-06: «Fijadas en Inicio, nada en Biblioteca»): the two lists Aura builds live in Inicio only.
                 database.playlists(sortType, descending).map { list ->
                     list.filterNot { it.id in iad1tya.echo.music.reco.AuraListHomePin.IDS }.filterYoutubeShorts(hideYoutubeShorts)
                 }

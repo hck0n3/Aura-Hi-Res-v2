@@ -69,7 +69,7 @@ class AuraGeneratedCoverGuardTest {
         }
     }
 
-    // Row ROWNE8 replaced this file's gradient with the «marco»: its ink's legibility is AuraFramedCoverGuardTest's.
+    // Row 1002 replaced this file's gradient with the «marco»: its ink's legibility is AuraFramedCoverGuardTest's.
 
     @Test
     fun `every screen that draws a list's cover draws the generated one`() {
@@ -86,7 +86,7 @@ class AuraGeneratedCoverGuardTest {
         assertTrue(main("ui/newui/AuraSearchSuggestions.kt").contains("generated = auraGeneratedCoverFor(item.playlist),"))
         val online = main("ui/newui/AuraOnlinePlaylistScreen.kt")
         assertTrue(online.contains("generated = auraGeneratedCoverFor(playlist),"))
-        // Row ROWNE8: the phone's list pages draw it whole (name and mark) as a card, no longer under the full-bleed hero.
+        // Row 1002: the phone's list pages draw it whole (name and mark) as a card, no longer under the full-bleed hero.
         assertTrue(online.contains("val generated = auraGeneratedCoverFor(playlist)") && online.contains("AuraFramedHeaderCard(statusBarInset = false) { side ->"))
         val local = main("ui/newui/AuraLocalPlaylistScreen.kt")
         assertTrue(local.contains("val generated = auraGeneratedCoverFor(playlist.playlist)"))
@@ -146,7 +146,7 @@ class AuraGeneratedCoverGuardTest {
         val grid = main("ui/newui/AuraSearchWide.kt").substringAfter("internal fun AuraSearchGridCard(").substringBefore("// ── The split")
         assertTrue("the type badge of Buscar a lo ancho", grid.contains("generated = entry.generated?.copy(badgeTopStart = true),"))
         assertTrue("the ✎ of the wide header", main("ui/newui/AuraLocalPlaylistScreen.kt").contains("generated = generated.copy(buttonBottomEnd = editable),"))
-        // Row ROWNE8: the frame draws every generated cover; the name ends above the ✎ there (AuraFramedCoverGuardTest).
+        // Row 1002: the frame draws every generated cover; the name ends above the ✎ there (AuraFramedCoverGuardTest).
         assertTrue(main("ui/newui/AuraFramedCover.kt").contains("if (cover.buttonBottomEnd) margin.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else margin"))
         // The ✎ (8 + 36 dp).
         assertTrue(AURA_GENERATED_BUTTON_CLEAR > 8.dp + 36.dp)
@@ -169,7 +169,7 @@ class AuraGeneratedCoverGuardTest {
 
     @Test
     fun `every generated cover is drawn as the frame, which decodes nothing for its colour`() {
-        // Row ROWNE8 replaced the gradient (and its palette reads) with the «marco» for every list.
+        // Row 1002 replaced the gradient (and its palette reads) with the «marco» for every list.
         val src = main("ui/newui/AuraGeneratedCover.kt")
         assertTrue(src.contains("AuraFramedArt(cover = cover, artUrl = artUrl, seed = seed, frame = frame, decodeTo = decodeTo, modifier = modifier)"))
         assertFalse(src.contains("extractAuraBloom"))

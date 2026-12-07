@@ -74,7 +74,7 @@ object DismissedQueueUndo {
         val index: Int,
         val positionMs: Long,
         val contextId: String?,
-        /** Row ROWNE3: the queue's «Reproduciendo desde» page (`MusicService.queueSourceRoute`). */
+        /** Row 995: the queue's «Reproduciendo desde» page (`MusicService.queueSourceRoute`). */
         val sourceRoute: String?,
         val shuffleModeEnabled: Boolean,
         val repeatMode: Int,

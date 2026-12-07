@@ -504,7 +504,7 @@ class PlaylistWidgetManager @Inject constructor(
             if (seen.add(item.key)) result += item
         }
 
-        // Row ROWNE4 (owner 2026-12-06: the two lists Aura builds live in Inicio only): never in the widget.
+        // Row 1001 (owner 2026-12-06: the two lists Aura builds live in Inicio only): never in the widget.
         val auraLists = iad1tya.echo.music.reco.AuraListHomePin.IDS
         snapshot.speedDial
             .filter { (it.type == "PLAYLIST" || it.type == "LOCAL_PLAYLIST") && it.id !in auraLists }

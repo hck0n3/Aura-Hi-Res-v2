@@ -218,7 +218,7 @@ object LibraryPinsStore {
     }
 
     /**
-     * Row ROWNE4 (owner 2026-12-06: «Fijadas en Inicio, nada en Biblioteca»): takes [key] out of Biblioteca ▸ Fijados, whoever
+     * Row 1001 (owner 2026-12-06: «Fijadas en Inicio, nada en Biblioteca»): takes [key] out of Biblioteca ▸ Fijados, whoever
      * pinned it (row 955 or the user by hand). A plain read first, so a cold start with nothing to take out writes nothing.
      */
     suspend fun dropPin(context: Context, key: String) {

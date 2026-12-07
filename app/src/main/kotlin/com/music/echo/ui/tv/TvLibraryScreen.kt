@@ -152,7 +152,7 @@ internal fun TvLibraryScreen(
     val playlists by playlistsViewModel.allPlaylists.collectAsState()
     val albums by albumsViewModel.allAlbums.collectAsState()
     val artists by artistsViewModel.allArtists.collectAsState()
-    // Row ROWNE7: shown again, the artist photos whose request failed may be asked again (after their wait).
+    // Row 1003: shown again, the artist photos whose request failed may be asked again (after their wait).
     LaunchedEffect(artistsViewModel) { artistsViewModel.onShown() }
     val pins by rememberLibraryPins()
     val topSize by rememberPreference(TopSize, "50")

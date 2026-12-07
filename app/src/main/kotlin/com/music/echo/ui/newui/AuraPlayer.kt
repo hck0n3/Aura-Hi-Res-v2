@@ -492,7 +492,7 @@ private fun AuraPlayerShape(
     // it ate ~60 dp of the artwork slot and squashed the cover into a rectangle. The FACTS it carried are not
     // lost — they move into the empty centre of this header, in the new UI's own type.
     val queueTitle by playerConnection.queueTitle.collectAsState()
-    // Row ROWNE3 (owner 2026-12-06): the page of the list the queue was started from, yours or not, so that line opens it.
+    // Row 995 (owner 2026-12-06): the page of the list the queue was started from, yours or not, so that line opens it.
     val (topSize) = rememberPreference(TopSize, "50")
     // Two indexed Room reads when the queue changes (a list deleted since, a saved YouTube list), never polled.
     val sourceRoute by produceState<String?>(null, queueWindowsForShuffle, topSize) {
@@ -1352,7 +1352,7 @@ private fun AuraPlayerShape(
                             AuraQualityDetail(techInfo.chips)
                         }
                     }
-                    // Row ROWNE3 (owner 2026-12-06): with the queue started from a list, the line names that list and opens it.
+                    // Row 995 (owner 2026-12-06): with the queue started from a list, the line names that list and opens it.
                     // Not while this player mirrors another device (row 537): this device's queue is not what is shown.
                     val sourceDoor = sourceRoute?.takeIf {
                         PlayerPlaylistRoute.sourceDoorShown(listenTogetherRole != RoomRole.NONE, remoteActive, queueTitle)
