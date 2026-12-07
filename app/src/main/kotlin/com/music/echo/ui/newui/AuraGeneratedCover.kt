@@ -110,7 +110,9 @@ internal fun auraGeneratedCoverFor(playlist: PlaylistItem, marks: AuraListMarks 
         ?: AuraCoverOrigin.Frame.takeIf {
             key !in marks.imported && (
                 auraOwnYtListFramed(playlist.id, playlist.isEditable, playlist.thumbnail) ||
-                    (key in marks.framed && auraFrameArtFromYoutube(playlist.thumbnail))
+                    (key in marks.framed && auraFrameArtFromYoutube(playlist.thumbnail)) ||
+                    // Row 1005 (owner 2026-12-07): a community list (`PL…`, made by another user) wears the frame everywhere.
+                    (!playlist.isEditable && key.startsWith("PL") && auraFrameArtFromYoutube(playlist.thumbnail, allowUpload = true))
                 )
         }
     return origin?.let { auraListCover(it, playlist.title, playlist.id) }
@@ -217,7 +219,7 @@ internal fun AuraSavedListsSync() {
                 framed = rows.filter { auraGeneratedCoverFor(it, importedIds) != null }
                     .mapNotNullTo(HashSet()) { it.browseId?.removePrefix("VL") },
                 custom = rows.filter { row ->
-                    row.thumbnailUrl?.let { it.contains("content://") || it.contains("studio_square_thumbnail") } == true
+                    row.thumbnailUrl?.let { it.contains("content://") || (row.isEditable && it.contains("studio_square_thumbnail")) } == true
                 }.mapNotNullTo(HashSet()) { it.browseId?.removePrefix("VL") },
                 imported = importedIds,
             )

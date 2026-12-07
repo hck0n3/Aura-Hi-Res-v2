@@ -49,14 +49,17 @@ class AuraFramedEverywhereGuardTest {
         // On Inicio and the artist's page the author is the subtitle's FIRST run («Playlist», an artist): any run counts.
         val homeCard = ytList("PLhome", author = "Playlist", runs = listOf("Playlist", " • ", "YouTube Music"))
         assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(homeCard, none)?.origin)
-        assertNull(auraGeneratedCoverFor(ytList("PLfan", author = "Playlist", runs = listOf("Playlist", " • ", "Alguien")), none))
-        // Someone else's list: only once it is saved in the library (by its YouTube id, with or without VL).
-        assertNull(auraGeneratedCoverFor(ytList("PLtheirs", author = "Alguien"), none))
+        // Row 1005 (owner 2026-12-07): someone else's list (a community list) wears the frame, saved or not.
+        assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("PLfan", author = "Playlist", runs = listOf("Playlist", " • ", "Alguien")), none)?.origin)
+        assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("PLtheirs", author = "Alguien"), none)?.origin)
+        assertNull("not a podcast (MPSP…) nor an album list", auraGeneratedCoverFor(ytList("MPSPPLshow", author = "Alguien"), none))
+        assertNull(auraGeneratedCoverFor(ytList("OLAK5uy_album", author = "Alguien"), none))
         val saved = AuraListMarks(framed = setOf("PLtheirs"))
         assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("PLtheirs", author = "Alguien"), saved)?.origin)
         assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("VLPLtheirs"), saved)?.origin)
-        // Never over a cover the user uploaded, nor a Spotify/Apple artwork.
-        assertNull(auraGeneratedCoverFor(ytList("PLtheirs", thumbnail = "https://yt3.ggpht.com/studio_square_thumbnail/x"), saved))
+        // The cover its creator uploaded goes inside the frame (row 1005); never a Spotify/Apple artwork.
+        assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("PLtheirs", thumbnail = "https://yt3.ggpht.com/studio_square_thumbnail/x"), saved)?.origin)
+        assertNull(auraGeneratedCoverFor(ytList("PLmine", editable = true, thumbnail = "https://yt3.ggpht.com/studio_square_thumbnail/x"), none))
         assertNull(auraGeneratedCoverFor(ytList("PLtheirs", thumbnail = "https://i.scdn.co/image/x"), saved))
         assertFalse(auraYtMusicAuthor(null))
         assertFalse(auraYtMusicAuthor("Playlist"))

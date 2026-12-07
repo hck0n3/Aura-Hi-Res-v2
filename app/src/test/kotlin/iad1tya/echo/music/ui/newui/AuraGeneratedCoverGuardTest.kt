@@ -115,7 +115,7 @@ class AuraGeneratedCoverGuardTest {
         assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(ytList("RDCLAK5uy_editorial"))?.origin)
         assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(ytList("AURA_WEEKLY"))?.origin)
         assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(ytList(PlaylistEntity.generateAuraPlaylistId()))?.origin)
-        assertNull(auraGeneratedCoverFor(ytList("PLabc123")))
+        assertEquals("row 1005: a community list", AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("PLabc123"))?.origin)
         assertNull(auraGeneratedCoverFor(ytList("LPabcdefgh")))
         assertNull("a cover the user chose wins", auraGeneratedCoverFor(ytList("AURA_WEEKLY", "content://com.echomusic.music.provider/c.jpg")))
         // Saved copies of an RD list are pinned by their local id: the library row is read, on phone and TV alike.

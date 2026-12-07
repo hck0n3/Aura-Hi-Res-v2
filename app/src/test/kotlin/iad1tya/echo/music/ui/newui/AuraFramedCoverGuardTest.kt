@@ -65,6 +65,10 @@ class AuraFramedCoverGuardTest {
         // Row 1002: someone else's list saved in the library wears the frame too; Aura's lists and a saved YouTube Music mix
         // keep their origin (drawn as the frame as well, AuraGeneratedArt).
         assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(list("LPabcdefgh", browseId = "PLtheirs", editable = false))?.origin)
+        // Row 1005: a saved community list whose creator uploaded a cover wears the frame with it inside.
+        assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(
+            list("LPabcdefgh", browseId = "PLtheirs", editable = false, thumb = "https://yt3.ggpht.com/studio_square_thumbnail/x"),
+        )?.origin)
         assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(list(PlaylistEntity.generateAuraPlaylistId()))?.origin)
         assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(list("AURA_WEEKLY", editable = false))?.origin)
         assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(list("LPabcdefgh", browseId = "RDCLAK5uy_x"))?.origin)
@@ -86,8 +90,8 @@ class AuraFramedCoverGuardTest {
         )) {
             assertNull(thumb, auraGeneratedCoverFor(list("LPabcdefgh", thumb = thumb)))
         }
-        // Online: only the account's own lists (editable), never Liked Music nor a custom upload.
-        assertNull(auraGeneratedCoverFor(ytList("PLtheirs")))
+        // Online: the account's own lists (editable), never Liked Music nor its own upload; row 1005: a community list too.
+        assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("PLtheirs"))?.origin)
         assertNull(auraGeneratedCoverFor(ytList("LM", editable = true)))
         assertNull(auraGeneratedCoverFor(ytList("VLLM", editable = true)))
         assertNull(auraGeneratedCoverFor(ytList("PLmine", editable = true, thumbnail = "https://yt3.ggpht.com/studio_square_thumbnail/x")))
@@ -136,7 +140,7 @@ class AuraFramedCoverGuardTest {
         val other = ArtistSection("Sencillos", listOf(artist, mix), null)
         assertEquals(AuraArtistShelfKind.Other, auraArtistShelfKind(other))
         assertEquals(AuraCoverOrigin.YouTubeMusic, auraArtistShelfCover(mix, AuraArtistShelfKind.Other)?.origin)
-        assertNull(auraArtistShelfCover(own, AuraArtistShelfKind.Other))
+        assertEquals("row 1005: a community list", AuraCoverOrigin.Frame, auraArtistShelfCover(own, AuraArtistShelfKind.Other)?.origin)
         assertNull(auraArtistShelfCover(artist, AuraArtistShelfKind.Playlists))
     }
 
