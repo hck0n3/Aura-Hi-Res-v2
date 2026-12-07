@@ -100,13 +100,18 @@ class AuraFramedCoverGuardTest {
         val own = ytList("PLartist")
         val included = ArtistLists.tile(ArtistLists.spotifyKey("37i9dQZF1DZ06evO4tYhX2")!!, "Se incluye", "Spotify", "https://i.scdn.co/image/x")
         val thisIs = ytList(ArtistThisIs.ID_PREFIX + "37i9dQZF1DZ06evO4tYhX2", thumbnail = "https://i.scdn.co/image/y")
+        val apple = ArtistLists.tile(
+            ArtistLists.appleKey(ArtistLists.Kind.APPLE_PLAYLIST, "us", "pl.123")!!, "Esenciales", "Apple Music", "https://is1-ssl.mzstatic.com/x",
+        )
         for (title in listOf("Aparece en", "Featured on", "Appears on")) {
             val guest = ArtistSection(title, listOf(mix, own, included), null)
             assertEquals(title, AuraArtistShelfKind.Guest, auraArtistShelfKind(guest))
             // Row 1002 (owner: «Aparece en» → «Con marco también»), reversing row 979's «leave it alone».
             assertEquals(title, AuraCoverOrigin.Frame, auraArtistShelfCover(mix, AuraArtistShelfKind.Guest)?.origin)
             assertEquals(title, AuraCoverOrigin.Frame, auraArtistShelfCover(own, AuraArtistShelfKind.Guest)?.origin)
-            assertNull("$title: Spotify and Apple tiles keep theirs", auraArtistShelfCover(included, AuraArtistShelfKind.Guest))
+            // Row 1004 (owner 2026-12-07): Spotify's «Se incluye en» lists too.
+            assertEquals(title, AuraCoverOrigin.Frame, auraArtistShelfCover(included, AuraArtistShelfKind.Guest)?.origin)
+            assertNull("$title: Apple's tiles keep theirs", auraArtistShelfCover(apple, AuraArtistShelfKind.Guest))
         }
         assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(mix)?.origin)
         // In a language the guest title is not matched in, YouTube Music's own lists (and none of the artist's) still say «Aparece en».
@@ -119,7 +124,12 @@ class AuraFramedCoverGuardTest {
         assertEquals(AuraCoverOrigin.Frame, auraArtistShelfCover(own, AuraArtistShelfKind.Playlists)?.origin)
         assertEquals(AuraCoverOrigin.Frame, auraArtistShelfCover(mix, AuraArtistShelfKind.Playlists)?.origin)
         assertNull("Spotify's «This Is» keeps its artwork", auraArtistShelfCover(thisIs, AuraArtistShelfKind.Playlists))
-        assertNull("so do the Spotify and Apple tiles", auraArtistShelfCover(included, AuraArtistShelfKind.Playlists))
+        assertNull("so do Apple's tiles", auraArtistShelfCover(apple, AuraArtistShelfKind.Playlists))
+        // Row 1004: a «Se incluye en» list wears the frame whatever the shelf (an unmatched title, Apple albums beside it).
+        assertEquals(AuraCoverOrigin.Frame, auraArtistShelfCover(included, AuraArtistShelfKind.Playlists)?.origin)
+        assertEquals(AuraCoverOrigin.Frame, auraArtistShelfCover(included, AuraArtistShelfKind.Other)?.origin)
+        assertEquals(AuraArtistShelfKind.Playlists, auraArtistShelfKind(ArtistSection("Erscheint auf", listOf(included), null)))
+        assertNull("«This Is» never, on any shelf", auraArtistShelfCover(thisIs, AuraArtistShelfKind.Guest))
 
         // Any other shelf: as everywhere else (row 961).
         val artist = ArtistItem(id = "UCx", title = "Artista", thumbnail = null, shuffleEndpoint = null, radioEndpoint = null)

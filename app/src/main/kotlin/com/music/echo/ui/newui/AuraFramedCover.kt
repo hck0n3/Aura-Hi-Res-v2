@@ -131,6 +131,10 @@ internal fun auraArtistShelfKind(section: ArtistSection): AuraArtistShelfKind {
  */
 internal fun auraArtistShelfCover(item: YTItem, kind: AuraArtistShelfKind): AuraGeneratedCover? {
     if (item !is PlaylistItem) return null
+    // Row 1004 (owner 2026-12-07): Spotify's «Se incluye en» lists, which only «Aparece en» holds, wear the frame too («This Is» does not).
+    if (item.id.startsWith(ArtistLists.ID_PREFIX) && ArtistLists.keyOf(item)?.kind == ArtistLists.Kind.SPOTIFY_PLAYLIST) {
+        return auraFramedCover(item.title, item.id)
+    }
     return when (kind) {
         AuraArtistShelfKind.Guest, AuraArtistShelfKind.Playlists ->
             if (ArtistLists.isListTile(item)) null else auraFramedCover(item.title, item.id)
