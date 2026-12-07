@@ -122,6 +122,7 @@ class AuraGeneratedCoverGuardTest {
         // Saved copies of an RD list are pinned by their local id: the library row is read, on phone and TV alike.
         val covers = main("ui/newui/AuraGeneratedCover.kt").substringAfter("internal fun rememberAuraPinnedCovers(").substringBefore("\n}\n")
         assertTrue(covers.contains("withContext(Dispatchers.IO)") && covers.contains("database.playlist(pin.id).first()"))
+        assertTrue("row 1005: read again once the marks are", covers.contains("val covers by produceState(byId, lists, marksLoaded) {"))
         assertTrue(main("ui/newui/AuraHomeLayout.kt").contains("val pinCovers = rememberAuraPinnedCovers(pins)"))
         assertTrue(main("ui/newui/AuraHomeLayout.kt").contains("generated = pinCovers[pin.id],"))
         val tvHome = main("ui/tv/TvHomeScreen.kt")

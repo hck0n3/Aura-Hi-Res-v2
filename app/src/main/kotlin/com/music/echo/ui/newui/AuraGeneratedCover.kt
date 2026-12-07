@@ -157,8 +157,10 @@ internal fun auraGeneratedCoverFor(resolved: AuraResolvedPin): AuraGeneratedCove
 internal fun rememberAuraPinnedCovers(pins: List<YTItem>): Map<String, AuraGeneratedCover> {
     val database = LocalDatabase.current
     val lists = remember(pins) { pins.filterIsInstance<PlaylistItem>() }
-    val byId = remember(lists) { lists.mapNotNull { pin -> auraGeneratedCoverFor(pin)?.let { pin.id to it } }.toMap() }
-    val covers by produceState(byId, lists) {
+    // Row 1005: read again once the library's marks are, so a community list pinned on a cold start gets its frame.
+    val marksLoaded = AuraSavedLists.marks.loaded
+    val byId = remember(lists, marksLoaded) { lists.mapNotNull { pin -> auraGeneratedCoverFor(pin)?.let { pin.id to it } }.toMap() }
+    val covers by produceState(byId, lists, marksLoaded) {
         value = try {
             withContext(Dispatchers.IO) {
                 lists.mapNotNull { pin ->
