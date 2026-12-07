@@ -359,7 +359,7 @@ constructor(
             combine(mostPlayedArtists, NetworkState.online, NetworkState.epoch) { artists, _, _ -> artists }.collect { artists ->
                 for (artist in artists.map { it.artist }.filter { !it.isYouTubeArtist }.take(10)) {
                     if (!artist.thumbnailUrl.isNullOrBlank() || artist.id in settled) continue
-                    if (ArtistPhotoByName.fill(context, database, artist) != ArtistPhotoByName.Answer.NotNow) settled += artist.id
+                    if (ArtistPhotoByName.fill(context, database, artist).settles) settled += artist.id
                 }
             }
         }

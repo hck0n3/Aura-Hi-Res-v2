@@ -1138,7 +1138,7 @@ constructor(
                 for (artist in artists) {
                     if (!artist.thumbnailUrl.isNullOrBlank() || artist.id in settled) continue
                     if (!artist.isYouTubeArtist) {
-                        if (ArtistPhotoByName.fill(context, database, artist) != ArtistPhotoByName.Answer.NotNow) settled += artist.id
+                        if (ArtistPhotoByName.fill(context, database, artist).settles) settled += artist.id
                         continue
                     }
                     if (!NetworkState.online.value || !gate.mayTry(artist.id, NetworkState.epoch.value, SystemClock.elapsedRealtime())) continue

@@ -513,7 +513,9 @@ fun AuraStableCoverImage(
     // is on screen), each step a distinct request. When the original's steps all failed — whether the fallback loaded or nothing
     // did — the original is asked ONCE more when the network comes back or the cover is recomposed after
     // [PhotoRetryGate.RETRY_AFTER_MS]: no loop, no timer.
-    val chain = AuraCoverChain.of(url, fallbackUrl, ::requestData)
+    // Built once per URL (and size bucket): its regexes never run on a plain recomposition.
+    val lean = iad1tya.echo.music.utils.LeanMode.isOn()
+    val chain = remember(url, fallbackUrl, decodeTo, lean) { AuraCoverChain.of(url, fallbackUrl, ::requestData) }
     // The request drawn underneath for this item, and whether it loaded. It starts as the first step (drawn at once, as before) and,
     // once loaded, stays under the next request until that one loads (no empty-plate flash). One that never loaded is no cover.
     var painted by remember(identity) { mutableStateOf(chain.steps.firstOrNull()) }
@@ -522,8 +524,13 @@ fun AuraStableCoverImage(
     var failedAtMs by remember(identity, url) { mutableLongStateOf(0L) }
     var failedEpoch by remember(identity, url) { mutableLongStateOf(0L) }
     var retried by remember(identity, url) { mutableStateOf(false) }
+    // Without a URL the item draws its first step (the caller's fallback, or nothing): already so on the first composition, so the
+    // picture is asked once; when an item loses its URL, what it showed gives way to that.
     LaunchedEffect(url) {
-        if (url == null) painted = null
+        if (url == null && painted != chain.steps.firstOrNull()) {
+            painted = chain.steps.firstOrNull()
+            paintedOk = false
+        }
     }
     fun failed(index: Int) {
         if (chain.originalExhaustedAt(index)) {

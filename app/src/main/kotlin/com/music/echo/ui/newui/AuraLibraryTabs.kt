@@ -1427,6 +1427,8 @@ fun AuraLibraryArtistsTab(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val artists by viewModel.filteredArtists.collectAsState()
     val subscribedEmpty = rememberSubscribedArtistsEmpty(searching = searchQuery.isNotEmpty())
+    // Row ROWNE7: shown again, the photos whose request failed may be asked again (after their wait).
+    LaunchedEffect(viewModel) { viewModel.onShown() }
     // What is already pinned to the Library shows its pin on the cover (grid view).
     val pins by rememberLibraryPins()
     val pinnedKeys = remember(pins) { pins.mapTo(HashSet()) { it.key } }

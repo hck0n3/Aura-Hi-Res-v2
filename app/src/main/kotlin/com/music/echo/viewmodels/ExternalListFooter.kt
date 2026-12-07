@@ -126,7 +126,7 @@ class ExternalListFooter internal constructor(
             return when (val answer = ArtistPhotoByName.lookup(context, database, artist.title)) {
                 is ArtistPhotoByName.Answer.Photo -> answer.url.also { capped(photos)[id] = it }
                 ArtistPhotoByName.Answer.None -> null.also { capped(photoMisses).add(id) }
-                ArtistPhotoByName.Answer.NotNow -> null
+                ArtistPhotoByName.Answer.NotNow, ArtistPhotoByName.Answer.Failed -> null
             }
         }
         if (!NetworkState.online.value || !photoRetries.mayTry(id, NetworkState.epoch.value, SystemClock.elapsedRealtime())) return null
