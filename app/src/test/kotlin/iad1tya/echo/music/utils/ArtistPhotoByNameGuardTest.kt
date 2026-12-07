@@ -37,7 +37,7 @@ class ArtistPhotoByNameGuardTest {
         assertFalse("second wait is ten minutes", gate.mayTry("a", epoch = 1, nowMs = 61_000 + 5 * 60_000))
         assertTrue(gate.mayTry("a", epoch = 1, nowMs = 61_000 + 10 * 60_000))
         gate.failed("a", epoch = 1, nowMs = 700_000)
-        assertFalse("given up for the session", gate.mayTry("a", epoch = 9, nowMs = 100_000_000))
+        assertFalse("given up on this network, whatever the wait", gate.mayTry("a", epoch = 1, nowMs = 100_000_000))
         gate.settled("a")
         assertTrue("an answer clears it", gate.mayTry("a", epoch = 1, nowMs = 700_001))
         assertEquals(60_000L, PhotoRetryGate.RETRY_AFTER_MS)
@@ -45,17 +45,29 @@ class ArtistPhotoByNameGuardTest {
     }
 
     @Test
-    fun `a gate that needs a network change never retries on time alone, the way a re-emitting list would`() {
-        val gate = PhotoRetryGate(needsNetworkChange = true)
+    fun `after three failures a network return always reopens one attempt, and its failure halves the count`() {
+        val gate = PhotoRetryGate()
+        repeat(3) { gate.failed("a", epoch = 1, nowMs = 0) }
+        assertFalse(gate.mayTry("a", epoch = 1, nowMs = 100_000_000))
+        // Weak signal, then Wi-Fi: one attempt at once.
+        assertTrue(gate.mayTry("a", epoch = 2, nowMs = 10))
+        gate.failed("a", epoch = 2, nowMs = 10)
+        // Count 3 → 2: the ten-minute wait or the next network change, not a storm.
+        assertFalse(gate.mayTry("a", epoch = 2, nowMs = 10 + 5 * 60_000))
+        assertTrue(gate.mayTry("a", epoch = 2, nowMs = 10 + 10 * 60_000))
+        assertTrue(gate.mayTry("a", epoch = 3, nowMs = 20))
+        gate.failed("a", epoch = 2, nowMs = 10 + 10 * 60_000)
+        assertFalse(gate.mayTry("a", epoch = 2, nowMs = 100_000_000))
+        assertTrue("and the next network change opens it again", gate.mayTry("a", epoch = 3, nowMs = 100_000_000))
+    }
+
+    @Test
+    fun `when time may not count (a list that only re-emitted), only a network change brings the retry`() {
+        val gate = PhotoRetryGate()
         gate.failed("a", epoch = 1, nowMs = 0)
-        assertFalse("same network, any wait", gate.mayTry("a", epoch = 1, nowMs = 3_600_000))
-        assertFalse("network back but within the wait", gate.mayTry("a", epoch = 2, nowMs = 30_000))
-        assertTrue(gate.mayTry("a", epoch = 2, nowMs = 60_000))
-        gate.failed("a", epoch = 2, nowMs = 60_000)
-        assertFalse(gate.mayTry("a", epoch = 3, nowMs = 60_000 + 5 * 60_000))
-        assertTrue(gate.mayTry("a", epoch = 3, nowMs = 60_000 + 10 * 60_000))
-        gate.failed("a", epoch = 3, nowMs = 700_000)
-        assertFalse(gate.mayTry("a", epoch = 4, nowMs = 100_000_000))
+        assertFalse("same network, any wait", gate.mayTry("a", epoch = 1, nowMs = 3_600_000, byTime = false))
+        assertTrue("re-shown after the wait", gate.mayTry("a", epoch = 1, nowMs = 60_000, byTime = true))
+        assertTrue("network back", gate.mayTry("a", epoch = 2, nowMs = 10, byTime = false))
     }
 
     @Test
@@ -85,7 +97,7 @@ class ArtistPhotoByNameGuardTest {
             ArtistItem(id = "UC$title", title = title, thumbnail = photo, shuffleEndpoint = null, radioEndpoint = null)
         val key = ArtistNameMatching.normalize("Beyoncé")
         val same: (String) -> String = { it }
-        assertEquals(ArtistPhotoByName.Answer.NotNow, ArtistPhotoByName.answerFromSearch(key, emptyList(), same))
+        assertEquals(ArtistPhotoByName.Answer.Failed, ArtistPhotoByName.answerFromSearch(key, emptyList(), same))
         assertEquals(
             ArtistPhotoByName.Answer.None,
             ArtistPhotoByName.answerFromSearch(key, listOf(artist("Beyonce Tribute", "https://p/1")), same),
@@ -95,6 +107,24 @@ class ArtistPhotoByNameGuardTest {
             ArtistPhotoByName.Answer.Photo("https://p/2"),
             ArtistPhotoByName.answerFromSearch(key, listOf(artist("Other", "https://p/1"), artist("BEYONCÉ", "https://p/2")), same),
         )
+    }
+
+    @Test
+    fun `only a photo or a definitive none settles a name`() {
+        assertTrue(ArtistPhotoByName.Answer.Photo("x").settles)
+        assertTrue(ArtistPhotoByName.Answer.None.settles)
+        assertFalse(ArtistPhotoByName.Answer.NotNow.settles)
+        assertFalse(ArtistPhotoByName.Answer.Failed.settles)
+    }
+
+    @Test
+    fun `a second search with no artist counts as none only on another start or another day`() {
+        val zone = java.time.ZoneOffset.UTC
+        val day = 86_400_000L
+        val started = 10 * day + 1_000
+        assertFalse("same start, same day", ArtistPhotoByName.noArtistSettles(started + 10, started + 3_600_000, started, zone))
+        assertTrue("an earlier start", ArtistPhotoByName.noArtistSettles(started - 10, started + 10, started, zone))
+        assertTrue("another day, same start", ArtistPhotoByName.noArtistSettles(started + 10, 11 * day + 5, started, zone))
     }
 
     @Test
@@ -122,7 +152,8 @@ class ArtistPhotoByNameGuardTest {
         // Row 646's rule: EXACTLY that name, never a partial match; a failed search is no answer.
         val search = s.substringAfter("private suspend fun search(").substringBefore("\n    }\n")
         assertTrue(search.contains("answerFromSearch(key, it.items.filterIsInstance<ArtistItem>())"))
-        assertTrue(search.contains("if (answer == Answer.NotNow) {\n            gate.failed(key, epoch, SystemClock.elapsedRealtime())"))
+        assertTrue(search.contains("if (answer == Answer.Failed) {\n            gate.failed(key, epoch, SystemClock.elapsedRealtime())"))
+        assertTrue(search.contains("if (answer == Answer.Failed && found != null && noArtistAgain(context, key)) answer = Answer.None"))
         assertTrue(search.contains("remember(context, key, (answer as? Answer.Photo)?.url)"))
         // The file is replaced whole (side file + rename).
         assertTrue(s.contains("if (!tmp.renameTo(File(dir, FILE))) tmp.delete()"))
@@ -141,7 +172,7 @@ class ArtistPhotoByNameGuardTest {
         val vm = main("viewmodels/LocalPlaylistViewModel.kt")
         assertFalse("marked as tried before the request", vm.contains("if (!attempted.add(artist.id)) continue"))
         assertTrue(vm.contains("combine(featuredArtists, NetworkState.online, NetworkState.epoch, featuredArtistsShown)"))
-        assertTrue(vm.contains("if (ArtistPhotoByName.fill(context, database, artist) != ArtistPhotoByName.Answer.NotNow) settled += artist.id"))
+        assertTrue(vm.contains("if (ArtistPhotoByName.fill(context, database, artist).settles) settled += artist.id"))
         assertTrue(vm.contains("gate.failed(artist.id, epoch, SystemClock.elapsedRealtime())"))
         val ui = main("ui/screens/playlist/AddMusicComponents.kt")
         assertTrue(ui.contains("LaunchedEffect(viewModel) { viewModel.onFeaturedArtistsShown() }"))
@@ -156,13 +187,17 @@ class ArtistPhotoByNameGuardTest {
         val footer = main("viewmodels/ExternalListFooter.kt")
         assertTrue(footer.contains("if (songs == loadedSongs) refillPhotos()"))
         assertTrue(footer.contains("ArtistPhotoByName.lookup(context, database, artist.title)"))
-        assertTrue(footer.contains("ArtistPhotoByName.Answer.NotNow -> null"))
+        assertTrue(footer.contains("ArtistPhotoByName.Answer.NotNow, ArtistPhotoByName.Answer.Failed -> null"))
         assertTrue(footer.contains("photoRetries.failed(id, epoch, SystemClock.elapsedRealtime())"))
         assertTrue(footer.contains("combine(NetworkState.online, NetworkState.epoch) { online, _ -> online }.drop(1).collect { online -> if (online) refillPhotos() }"))
         val library = main("viewmodels/LibraryViewModels.kt")
         assertFalse("every candidate marked before take(10)", library.contains("&& refreshedArtistsThisSession.add(it.id)"))
         assertTrue(library.contains("refreshRetries.failed(artist.id, epoch, SystemClock.elapsedRealtime())"))
-        assertTrue("a re-emission is never a retry", library.contains("private val refreshRetries = PhotoRetryGate(needsNetworkChange = true)"))
+        // Time counts only when the list is shown again, never on a re-emission; only a request that failed counts as a failure.
+        assertTrue(library.contains("refreshRetries.mayTry(it.id, NetworkState.epoch.value, SystemClock.elapsedRealtime(), byTime = reShown)"))
+        assertTrue(library.contains("if (answer == ArtistPhotoByName.Answer.Failed) {"))
+        assertTrue(main("ui/newui/AuraLibraryTabs.kt").contains("LaunchedEffect(viewModel) { viewModel.onShown() }"))
+        assertTrue(main("ui/tv/TvLibraryScreen.kt").contains("LaunchedEffect(artistsViewModel) { artistsViewModel.onShown() }"))
         val stats = main("viewmodels/StatsViewModel.kt")
         assertTrue(stats.contains("for (artist in artists.map { it.artist }.filter { !it.isYouTubeArtist }.take(10)) {"))
     }
@@ -204,7 +239,9 @@ class ArtistPhotoByNameGuardTest {
         val s = main("ui/newui/AuraContent.kt")
         val image = s.substringAfter("fun AuraStableCoverImage(").substringBefore("/** Upgrade ytimg URLs")
         assertTrue(image.contains("fallbackUrl: String? = null,"))
-        assertTrue(image.contains("val chain = AuraCoverChain.of(url, fallbackUrl, ::requestData)"))
+        assertTrue(image.contains("val chain = remember(url, fallbackUrl, decodeTo, lean) { AuraCoverChain.of(url, fallbackUrl, ::requestData) }"))
+        // A null URL draws its first step from the start (asked once), never cleared and asked again.
+        assertTrue(image.contains("if (url == null && painted != chain.steps.firstOrNull()) {"))
         // The first request is drawn underneath at once, and its failure moves the chain on.
         assertTrue(image.contains("var painted by remember(identity) { mutableStateOf(chain.steps.firstOrNull()) }"))
         val under = image.substringAfter("painted?.let { shown ->").substringBefore("if (current != null && current != painted) {")
