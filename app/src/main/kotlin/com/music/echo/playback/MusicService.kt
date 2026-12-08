@@ -1260,7 +1260,7 @@ class MusicService :
 
     // Fila 354 — state of the exact-style gate (ExactStyleGate.kt): the chip-steer stand-down and the
     // style search's page cursor.
-    internal val exactStyle = ExactStyleState()
+    internal val exactStyle = ExactStyleState { queueGeneration }
     private var musicRequestFillJob: Job? = null
 
     /**
@@ -6002,7 +6002,7 @@ class MusicService :
                         .take(GENRE_LEARN_PER_RUN)
                     // Row 999 (second review D-2): the seed artist's page is read NEXT TO the genre lookups and awaited in the same
                     // bounded window (no extra wait), so the tapped song's first batch is judged with what it says.
-                    val seedStudy = if (keepGenreLaneHint) startSeedArtistStudy(tappedAnchor, emptyList(), collection = false) else null
+                    val seedStudy = if (keepGenreLaneHint) startSeedArtistStudy(tappedAnchor, emptyList(), collection = false, generation = myGeneration) else null
                     if (seedStudy != null) exactStyle.seedStudyAwaited.set(true)
                     if (candidateArtists.isNotEmpty()) {
                         // Same enrich-before-score as appendSeed: anchor first, on its own failure
@@ -6047,6 +6047,7 @@ class MusicService :
                             site = "playQueue",
                             minMatches = iad1tya.echo.music.reco.StyleContinuity.MIN_MATCHES,
                             allowSearch = false,
+                            generation = myGeneration,
                         ) ?: laneKept
                     }
                     if (kept == null || kept == tail) {
@@ -6235,7 +6236,6 @@ class MusicService :
             // fresh pool on the first re-seed (startRadioSeamlessly); steering stays off until then.
             contextProfile = null
             contextSteerActive = false
-            exactStyle.resetForNewQueue()
             // Content anchor for a one-song start (see [radioAnchorId]): the song now current IS the one the
             // user started from. Collections (pool > 1) anchor on the pool instead.
             radioAnchorId = if (radioSeedPool.size <= 1) {
@@ -6599,7 +6599,7 @@ class MusicService :
                     }.getOrNull()
                 } ?: return@launch
                 val items = initialStatus.items.filter { it.mediaId != currentMediaId }
-                if (items.isEmpty()) return@launch
+                if (items.isEmpty() || queueGeneration != chipGeneration) return@launch
                 // Genre-aware continuation: a chip is an EXPLICIT user steer — it wins over the finished
                 // context, so stop context steering before this batch (and its pagination) is ordered.
                 val steerBefore = contextSteerActive
@@ -6619,8 +6619,10 @@ class MusicService :
                     site = "chip",
                     minMatches = iad1tya.echo.music.reco.StyleContinuity.MIN_MATCHES,
                     allowSearch = true,
+                    generation = chipGeneration,
                 ) ?: items
                 if (gated.isEmpty()) {
+                    if (queueGeneration != chipGeneration) return@launch
                     contextSteerActive = steerBefore
                     exactStyle.chipSteered = chipBefore.first
                     exactStyle.chipTitle = chipBefore.second
@@ -7292,6 +7294,7 @@ class MusicService :
                     site = "automix",
                     minMatches = iad1tya.echo.music.reco.StyleContinuity.MIN_MATCHES,
                     allowSearch = false,
+                    generation = generation,
                 ) ?: unheard
                 val pick = kept.firstOrNull() ?: return@launch
                 if (queueGeneration != generation || player.hasNextMediaItem()) return@launch
@@ -8877,6 +8880,7 @@ class MusicService :
                             allowSearch = !shapedPage,
                             // These pages are strict (strictNoRepeat below is true whenever styleGateQueue is).
                             excludeHeard = true,
+                            generation = pageGeneration,
                         )?.let { next = it }
                     }
                     // Phase A #2 — route the steady-state continuation through orderedByTaste() too, so it is

@@ -783,6 +783,7 @@ fun MusicService.startRadioSeamlessly(
                     allowSearch = true,
                     languageOnly = relaxLevel >= 2,
                     moodChosen = !contextSteerActive,
+                    generation = seedGeneration,
                 )
             } else {
                 null

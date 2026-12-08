@@ -52,7 +52,14 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * each radio page ([MusicService.maybeLoadMoreQueuePages]) and the tapped song's own list (playQueue). It
  * never runs on the user's own lists, on a mood, or after an autoplay chip (an explicit choice of direction).
  */
-internal class ExactStyleState {
+internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 }) {
+    /** The queue generation this state belongs to, taken by [resetForNewQueue] from the queue that starts. */
+    @Volatile var generation = 0
+        private set
+
+    /** Runs [write] for a caller of this queue (or a newer one); a call still working for a queue the user left writes nothing. */
+    fun <T> writeFor(generation: Int, write: () -> T): T? = synchronized(this) { if (generation >= this.generation) write() else null }
+
     /** An autoplay chip is an explicit steer: the gate stands down until a new queue starts. */
     @Volatile var chipSteered = false
 
@@ -137,6 +144,7 @@ internal class ExactStyleState {
 
     /** A new queue (tap, list, external queue) starts with a clean slate. Main thread. */
     fun resetForNewQueue() {
+        synchronized(this) { generation = currentGeneration() }
         chipSteered = false
         override = null
         follow.value = null
@@ -355,6 +363,8 @@ internal suspend fun MusicService.exactStyleFilter(
     excludeHeard: Boolean = allowSearch,
     // Row 999: the batch comes from a Home mood the user chose (an autoplay chip is read from [ExactStyleState.chipSteered]).
     moodChosen: Boolean = false,
+    // The queue generation the caller captured: the gate writes this queue's state only while it is still that queue's.
+    generation: Int,
 ): List<MediaItem>? = withContext(Dispatchers.IO) {
     if (!keepGenreLaneHint) return@withContext null
     val service = this@exactStyleFilter
@@ -407,9 +417,9 @@ internal suspend fun MusicService.exactStyleFilter(
     // Row 999: once per queue, what the SEED artist's own page says ([startSeedArtistStudy]). A tapped song's first batch waited
     // for it next to the genre lookups (second review D-2); otherwise ONE later batch per queue waits, bounded, only while the answer
     // is still on its way and nothing is waiting to play (review M5, second review M-a).
-    startSeedArtistStudy(anchor, pool, collection)
+    startSeedArtistStudy(anchor, pool, collection, generation)
     if (site != "playQueue" && !resumeAfterSeed && !advanceIntoRadioRequested) {
-        st.seedStudy?.takeIf { it.isActive && st.seedStudyAwaited.compareAndSet(false, true) }
+        st.writeFor(generation) { st.seedStudy?.takeIf { it.isActive && st.seedStudyAwaited.compareAndSet(false, true) } }
             ?.let { job -> kotlinx.coroutines.withTimeoutOrNull(MusicService.ENRICH_BEFORE_SCORE_MS) { job.join() } }
     }
     val seedChristian = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.christianSnapshot(service) }.getOrDefault(emptyMap())
@@ -532,19 +542,21 @@ internal suspend fun MusicService.exactStyleFilter(
         detected = detected.styles,
         heardToTheEnd = st.confirmedStyles.toSet(),
     )
-    if (stable != null && st.lockedStyles == null) st.lockedStyles = stable
+    st.writeFor(generation) { if (stable != null && st.lockedStyles == null) st.lockedStyles = stable }
     val base = requested
         ?: (if (stable != null) detected.copy(styles = stable) else detected).copy(excluded = requestTarget?.excluded.orEmpty())
     val override = st.override
     val target = StyleContinuity.applyOverride(base, override)
     // Row 999: under a chip or a mood the queue does not «follow» the seed's style, so it does not say it does.
-    if (!styleFree) st.follow.value = StyleContinuity.Follow(
-        detected = base.styles.orEmpty().sorted(),
-        applied = target.styles.orEmpty().sorted(),
-        christian = target.christian,
-        language = target.language,
-        override = override,
-    )
+    if (!styleFree) st.writeFor(generation) {
+        st.follow.value = StyleContinuity.Follow(
+            detected = base.styles.orEmpty().sorted(),
+            applied = target.styles.orEmpty().sorted(),
+            christian = target.christian,
+            language = target.language,
+            override = override,
+        )
+    }
     // Row 459 — relaxation level 2 of the engine: the style stands down, the LANGUAGE still holds.
     // Row 503: ...unless the context is Christian — then the faith alone is still worth enforcing.
     // Owner 2026-12-02 («si la cola es secular continúa secular»): with the language unknown, a family the queue knows (its
@@ -592,7 +604,7 @@ internal suspend fun MusicService.exactStyleFilter(
         // Row 580: the batch YouTube hands over is the weakest evidence there is; it decides ONCE, and the queue keeps that
         // decision until the user starts another one. Before, every refill voted again and a drifted batch moved the target.
         val chosen = iad1tya.echo.music.reco.ContextLane.lockedConsensus(st.lockedFamilies, consensusFamilies(items))
-        if (st.lockedFamilies.isNullOrEmpty() && chosen.isNotEmpty()) st.lockedFamilies = chosen
+        st.writeFor(generation) { if (st.lockedFamilies.isNullOrEmpty() && chosen.isNotEmpty()) st.lockedFamilies = chosen }
         chosen
     } else emptySet()
     if (inferredFamilies.isNotEmpty()) {
@@ -607,7 +619,7 @@ internal suspend fun MusicService.exactStyleFilter(
         stylesKnown = !gateTarget.styles.isNullOrEmpty(),
         familyFromSeed = seedFamilies.isNotEmpty(),
     )
-    if (!languageOnly && !styleFree) st.laneFamilies = lane.families
+    if (!languageOnly && !styleFree) st.writeFor(generation) { st.laneFamilies = lane.families }
     if (!gateTarget.active && lane.families.isEmpty() && !lane.christian) {
         Timber.tag(TAG).i("STYLE_GATE %s: style and language unknown, no filter applied", site)
         return@withContext null
@@ -638,7 +650,7 @@ internal suspend fun MusicService.exactStyleFilter(
         if (collection) poolTexts.isNotEmpty() && poolTexts.count { christianEvidence(it) } * 20 >= poolTexts.size
         else anchor != null && christianEvidence(anchor.trackText())
         )
-    if (contextFaith) st.faithSeen = true
+    st.writeFor(generation) { if (contextFaith) st.faithSeen = true }
     val batchFaith = items.isNotEmpty() && items.count { provenChristian(it.trackText()) } * 2 >= items.size
     // Row 999 (owner 2026-12-06): only a seed KNOWN to be secular (most of the context's songs, or the song it continues) is secular;
     // a seed nothing is known about is unknown — before, it was secular, and the proven-Christian songs were the ones turned away.
@@ -671,9 +683,11 @@ internal suspend fun MusicService.exactStyleFilter(
             val years = context.distinctBy { it.album?.id }.mapNotNull { m ->
                 songEraYear(m.album?.title, iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(m.id, m.album?.id, m.album?.title))
             }
-            if (years.size >= minKnown) st.lockedEra = contextEraOf(years, minKnown)
-            // A single song is asked about once: the next batch's anchor is whatever plays then, not what the queue started from.
-            if (years.size >= minKnown || !collection) st.eraDecided = true
+            st.writeFor(generation) {
+                if (years.size >= minKnown) st.lockedEra = contextEraOf(years, minKnown)
+                // A single song is asked about once: the next batch's anchor is whatever plays then, not what the queue started from.
+                if (years.size >= minKnown || !collection) st.eraDecided = true
+            }
         }
         st.lockedEra
     }
@@ -869,7 +883,7 @@ internal suspend fun MusicService.exactStyleFilter(
         }
         // Row 459 — still short (and, when the style is unknown, this is the ONLY source: «sin estilo no hay consulta
         // de relleno», row 440 b): the context's own artists and the artists next to them, before any weaker step.
-        if (exactCount() < minMatches && lane.extra) {
+        if (exactCount() < minMatches && lane.extra && generation >= st.generation) {
             fetched += admit(laneFillPage(seedArtists) { relatedOk(it) }, fromSearch = false, impliedStyle = null)
         }
     }
@@ -958,11 +972,13 @@ internal suspend fun MusicService.exactStyleFilter(
         { tierById[it.mediaId] },
         enough,
     )
-    if (st.gatedIds.size > GATED_IDS_CAP) st.gatedIds.clear()
-    kept.forEach { st.gatedIds.add(it.mediaId) }
-    if (st.admissions.size > GATED_IDS_CAP) st.admissions.clear()
-    kept.forEach { st.admissions[it.mediaId] = "t${tierById[it.mediaId] ?: "-"}/${basisById[it.mediaId] ?: "?"}" }
-    st.lastTarget = "styles=${gateTarget.styles?.sorted()?.joinToString("+") ?: "unknown"} lang=${gateTarget.language ?: "unknown"} christian=${gateTarget.christian}"
+    st.writeFor(generation) {
+        if (st.gatedIds.size > GATED_IDS_CAP) st.gatedIds.clear()
+        kept.forEach { st.gatedIds.add(it.mediaId) }
+        if (st.admissions.size > GATED_IDS_CAP) st.admissions.clear()
+        kept.forEach { st.admissions[it.mediaId] = "t${tierById[it.mediaId] ?: "-"}/${basisById[it.mediaId] ?: "?"}" }
+        st.lastTarget = "styles=${gateTarget.styles?.sorted()?.joinToString("+") ?: "unknown"} lang=${gateTarget.language ?: "unknown"} christian=${gateTarget.christian}"
+    }
     // Counts and style/family ids only — never a title, artist or id (AGENTS.md rule 4).
     Timber.tag(TAG).i("STYLE_GATE_BASIS %s: kept by %s", site, kept.groupingBy { basisById[it.mediaId] ?: "?" }.eachCount().entries.sortedBy { it.key }.joinToString(" ") { "${it.key}=${it.value}" }.ifEmpty { "nothing" })
     Timber.tag(TAG).i(
@@ -1001,14 +1017,15 @@ private suspend fun MusicService.laneFillPage(
     relatedOk: (String) -> Boolean,
 ): List<MediaItem> {
     val st = exactStyle
+    val owner = st.generation
     if (st.laneFillPool.isEmpty()) {
         var spent = 0
         suspend fun page(browseId: String): com.music.innertube.pages.ArtistPage? {
             if (st.laneFillRequests >= LANE_FILL_REQUEST_BUDGET || spent >= LANE_FILL_REQUESTS_PER_CALL) return null
-            if (!st.laneFillFetched.add(browseId)) return null
+            if (st.writeFor(owner) { st.laneFillFetched.add(browseId) } != true) return null
             // Row 999: the seed artist's page read for its style in this queue is not asked for again.
             st.seedArtistPage?.takeIf { it.first == browseId }?.let { return it.second }
-            st.laneFillRequests++
+            if (st.writeFor(owner) { st.laneFillRequests++ } == null) return null
             spent++
             return YouTube.artist(browseId).getOrNull()
         }
@@ -1019,7 +1036,7 @@ private suspend fun MusicService.laneFillPage(
         for ((_, id) in seedArtists) {
             val browseId = id?.takeIf { it.startsWith("UC") } ?: continue
             val artistPage = page(browseId) ?: continue
-            artistPage.songs().forEach { st.laneFillPool.add(it.toMediaItem()) }
+            st.writeFor(owner) { artistPage.songs().forEach { st.laneFillPool.add(it.toMediaItem()) } }
             artistPage.sections.firstOrNull { s -> s.items.isNotEmpty() && s.items.all { it is ArtistItem } }
                 ?.items?.filterIsInstance<ArtistItem>()?.let { related.addAll(it) }
         }
@@ -1029,12 +1046,10 @@ private suspend fun MusicService.laneFillPage(
             .take(LANE_FILL_RELATED_ARTISTS)
         for (artist in neighbours) {
             val artistPage = page(artist.id) ?: break
-            artistPage.songs().forEach { st.laneFillPool.add(it.toMediaItem()) }
+            st.writeFor(owner) { artistPage.songs().forEach { st.laneFillPool.add(it.toMediaItem()) } }
         }
     }
-    val out = ArrayList<MediaItem>()
-    while (out.size < LANE_FILL_TAKE) out.add(st.laneFillPool.poll() ?: break)
-    return out
+    return st.writeFor(owner) { generateSequence { st.laneFillPool.poll() }.take(LANE_FILL_TAKE).toList() }.orEmpty()
 }
 
 /**
@@ -1046,22 +1061,24 @@ internal fun MusicService.startSeedArtistStudy(
     anchor: iad1tya.echo.music.models.MediaMetadata?,
     pool: List<iad1tya.echo.music.models.MediaMetadata>,
     collection: Boolean,
+    generation: Int,
 ): kotlinx.coroutines.Job? {
     val st = exactStyle
-    if (st.seedStudied.compareAndSet(false, true)) {
-        val seed = if (collection && pool.isNotEmpty()) {
-            pool.mapNotNull { it.artists.firstOrNull() }.filter { it.id?.startsWith("UC") == true }
-                .groupBy { it.name.trim().lowercase() }.maxByOrNull { it.value.size }?.value?.first()
-        } else {
-            anchor?.artists?.firstOrNull()?.takeIf { it.id?.startsWith("UC") == true }
+    return st.writeFor(generation) {
+        if (st.seedStudied.compareAndSet(false, true)) {
+            val seed = if (collection && pool.isNotEmpty()) {
+                pool.mapNotNull { it.artists.firstOrNull() }.filter { it.id?.startsWith("UC") == true }
+                    .groupBy { it.name.trim().lowercase() }.maxByOrNull { it.value.size }?.value?.first()
+            } else {
+                anchor?.artists?.firstOrNull()?.takeIf { it.id?.startsWith("UC") == true }
+            }
+            val seedId = seed?.id
+            if (seed != null && seedId != null) {
+                st.seedStudy = scope.launch(Dispatchers.IO + SilentHandler) { studySeedArtist(seed.name, seedId, generation) }
+            }
         }
-        val seedId = seed?.id
-        if (seed != null && seedId != null) {
-            val generation = queueGeneration
-            st.seedStudy = scope.launch(Dispatchers.IO + SilentHandler) { studySeedArtist(seed.name, seedId, generation) }
-        }
+        st.seedStudy?.takeIf { it.isActive }
     }
-    return st.seedStudy?.takeIf { it.isActive }
 }
 
 /**
@@ -1377,7 +1394,7 @@ internal fun MusicService.setExactStyleOverride(override: StyleContinuity.Overri
         }
         if (tail.isEmpty()) return@launch
         // Int.MAX_VALUE: never "enough matches", so only what is now OFF goes — unknowns stay.
-        val kept = exactStyleFilter(tail, anchor, collection, "override", Int.MAX_VALUE, allowSearch = false)
+        val kept = exactStyleFilter(tail, anchor, collection, "override", Int.MAX_VALUE, allowSearch = false, generation = generation)
             ?: return@launch
         if (queueGeneration != generation) return@launch
         val keptIds = kept.mapTo(HashSet()) { it.mediaId }
