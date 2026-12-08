@@ -118,6 +118,15 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(header.contains("rememberAuraBluetoothHeadphone()"))
         assertTrue(header.contains("showNewDesignAudioOutput = true"))
         assertTrue("the pinned Cast keeps the corner", header.contains("Spacer(Modifier.width(CAST_TOUCH_TARGET - 8.dp))"))
+        // Its cover is TIDAL's (owner 2026-12-08, «idénticas en tamaño y estilo»): square, 24 dp side margins, even with
+        // «Inspirado en Apple Music»; every other caller keeps the default, so the previous cover is unchanged.
+        val thumbnail = main("ui/player/Thumbnail.kt")
+        assertTrue(player.contains("tidalCover = newDesignPortrait,"))
+        assertTrue(thumbnail.contains("    tidalCover: Boolean = false,\n"))
+        assertTrue(thumbnail.contains("val appleMusicCoverStyle = !useNewPlayerDesign && !tidalCover"))
+        assertTrue(thumbnail.contains("cropAlbumArt = cropAlbumArt || appleMusicCoverStyle || tidalCover,"))
+        assertTrue(thumbnail.contains("private val TIDAL_COVER_SIDE_PADDING = 24.dp"))
+        assertTrue(thumbnail.contains("appleMusicCoverStyle -> 4.dp\n                    else -> TIDAL_COVER_SIDE_PADDING"))
         // Its ground: «Predeterminado» goes plain; the user's other styles keep drawing.
         assertTrue(player.contains("recipe = auraNewDesignGroundRecipe(newDesignPortrait, ground.style, ground.recipe),"))
     }

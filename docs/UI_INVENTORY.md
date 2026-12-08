@@ -6447,27 +6447,32 @@ Interruptor: Ajustes ▸ Apariencia ▸ Reproductor ▸ **«Nuevo diseño del re
 
 | Elemento (diseño anterior) | Dónde está en el diseño nuevo | Archivo |
 |---|---|---|
-| — (nuevo) **Foto redonda del artista** | Cabecera, a la izquierda; al tocarla abre el artista (varios artistas: el elegidor de siempre) | `AuraPlayer.kt:2603` `newDesignHeader` |
-| **Salida de audio** (altavoz / auriculares, abría «Dispositivos de audio») | Cabecera, a la derecha, junto a Cast (antes en la barra de la cola) | `AuraPlayer.kt:2603` · `AuraQueue.kt:1235` `rememberAuraBluetoothHeadphone` |
+| — (nuevo) **Foto redonda del artista** | Cabecera, a la izquierda; al tocarla abre el artista (varios artistas: el elegidor de siempre) | `AuraPlayer.kt:2605` `newDesignHeader` |
+| **Salida de audio** (altavoz / auriculares, abría «Dispositivos de audio») | Cabecera, a la derecha, junto a Cast (antes en la barra de la cola) | `AuraPlayer.kt:2605` · `AuraQueue.kt:1235` `rememberAuraBluetoothHeadphone` |
 | **Cast** | Sin cambios (arriba a la derecha) | `AuraPlayer.kt` |
-| Flecha de minimizar | Menú ⋯ ▸ «Minimizar» (y el gesto de bajar, sin cambios) | `AuraPlayer.kt:2664` `newDesignMenuExtras` |
+| Flecha de minimizar | Menú ⋯ ▸ «Minimizar» (y el gesto de bajar, sin cambios) | `AuraPlayer.kt:2666` `newDesignMenuExtras` |
 | Pantalla dividida / completa (solo en ventanas anchas) | Menú ⋯ (en el panel dividido sigue el diseño anterior, con su botón) | ídem |
-| Línea «De: …» / lista de origen / Escucha compartida | Fila de abajo: «Reproduciendo desde» + la lista (al tocar abre la lista, las mismas reglas); Escucha compartida en violeta | `AuraPlayer.kt:2817` `newDesignBar` |
+| Línea «De: …» / lista de origen / Escucha compartida | Fila de abajo: «Reproduciendo desde» + la lista (al tocar abre la lista, las mismas reglas); Escucha compartida en violeta | `AuraPlayer.kt:2819` `newDesignBar` |
 | Chip «Sonando en <dispositivo>» (Continuar aquí) | Fila de abajo, en lugar de «Reproduciendo desde» | ídem |
 | Insignia de calidad y su detalle | Etiqueta central entre los tiempos de la barra (al tocar, el mismo detalle debajo) | `AuraPlayer.kt` `controlsContent` |
 | «Fundido» (crossfade) y EQ / V. SEGURO | Etiqueta central (crossfade primero; EQ / V. SEGURO cuando no hay insignia) | ídem |
 | Temporizador de apagado y chip «Sin conexión» | Menú ⋯, debajo del volumen | `AuraPlayerMenu.kt` |
 | Corazón (Me gusta) | **«+» / ✓** a la derecha del título (la misma acción) | `controlsContent` |
 | Chips de artista / álbum / suscribirse | Menú ⋯ (sus filas de siempre, que en el reproductor anterior se ocultaban por estar en la pantalla) | `AuraPlayerMenu.kt` (`artistChipsOnPlayer`) |
-| Vídeo / Canción | Menú ⋯ ▸ bloque de reproducción (mismas reglas que el chip) | `newDesignMenuExtras` |
+| Vídeo / Canción (también con el vídeo sonando: la fila dice «Canción») | Menú ⋯ ▸ bloque de reproducción (mismas reglas que el chip; la fila «Vídeo» propia del menú no se repite) | `newDesignMenuExtras` |
 | Letra · Buscar · Comentarios (si están activados) | Menú ⋯ ▸ bloque de reproducción | ídem |
 | «Mis dispositivos» | Menú ⋯ ▸ bloque de reproducción (si hay un aparato emparejado) | `AuraPlayerMenu.kt` |
 | Mezcla inteligente (añadir / quitar) · No me gusta · Añadir a playlist · Descargar / Descargada · Ir a la lista | Menú ⋯ ▸ bloque de la canción, antes de «Fijas» (Descargar con las reglas de la fila rápida; no sale en canciones del teléfono) | `newDesignMenuExtras` |
 | Compartir | Fila de abajo (no en canciones de la nube, fila 893) | `newDesignBar` |
 | Cola | Fila de abajo, a la izquierda (abre la cola como antes) | `newDesignBar` · `AuraQueue.kt` (`newDesignBar`) |
-| Más (⋯) | Fila de abajo, a la derecha: el menú del reproductor con los dos bloques nuevos arriba | `AuraPlayer.kt:2791` `openPlayerMenuFromPlayer` |
-| Portada / vídeo (con su chip de calidad y pantalla completa) · barra de progreso · transporte | Sin cambios | `AuraPlayer.kt` |
-| Fondo | Liso, del color de la portada (solo con el estilo de fondo por defecto; los demás estilos se respetan) | `AuraPlayer.kt:3712` `auraNewDesignGroundRecipe` |
+| Más (⋯) | Fila de abajo, a la derecha: el menú del reproductor con los dos bloques nuevos arriba | `AuraPlayer.kt:2793` `openPlayerMenuFromPlayer` |
+| Portada | Cuadrada, con los márgenes de 24 dp de Tidal y esquinas apenas redondeadas, también con «Inspirado en Apple Music» activado (en el diseño nuevo esa opción no cambia la portada; con el interruptor apagado, sí, como antes) | `ui/player/Thumbnail.kt` (`tidalCover`) ← `AuraPlayer.kt` |
+| Vídeo en lugar de la portada (con su chip de calidad y pantalla completa) · barra de progreso · transporte | Sin cambios | `AuraPlayer.kt` |
+| Control de volumen | Menú ⋯, arriba del todo, como siempre (no se dibuja en ninguno de los dos diseños; «Ocultar control de volumen» lo sigue quitando) | `AuraPlayerMenu.kt` (`VolumeSlider`) |
+| Velocidad y tono («Avanzado») | Menú ⋯ ▸ «Reproducción» (sección desplegable), como antes | `AuraPlayerMenu.kt` (`TempoPitchDialog`) |
+| Ecualizador (acceso) | Menú ⋯ ▸ «Fijas» ▸ «Ecualizador», como antes; el estado EQ / V.SEGURO, en la etiqueta central | `AuraPlayerMenu.kt` |
+| Línea de la letra bajo el título · «Best Part» | No existen en el reproductor (ni en el diseño anterior): la letra completa está en Menú ⋯ ▸ «Letra» | — |
+| Fondo | Liso, del color de la portada (solo con el estilo de fondo por defecto; los demás estilos se respetan) | `AuraPlayer.kt:3714` `auraNewDesignGroundRecipe` |
 
 **Inicio (teléfono y tableta)**
 

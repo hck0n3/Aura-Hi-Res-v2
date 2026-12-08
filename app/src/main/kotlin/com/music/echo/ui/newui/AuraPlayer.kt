@@ -1693,6 +1693,8 @@ private fun AuraPlayerShape(
                         // squashed sideways.
                         isLandscape = useWideShape,
                         isListenTogetherGuest = isListenTogetherGuest,
+                        // Owner 2026-12-08: the new design's cover is TIDAL's — square, 24 dp side margins, slight rounding.
+                        tidalCover = newDesignPortrait,
                         // THIS is what makes the artwork and the canvas appear at all. [Thumbnail] used to
                         // hide its whole cover/carousel/canvas block whenever the background style was
                         // APPLE_MUSIC and the layout was not landscape — a rule that belongs to the CLASSIC

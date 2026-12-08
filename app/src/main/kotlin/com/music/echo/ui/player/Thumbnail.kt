@@ -362,6 +362,11 @@ fun Thumbnail(
     host: ThumbnailHost = ThumbnailHost.OPAQUE_DARK,
     /** The error card's next step (an app route). Null: the card offers «Reintentar» only. */
     onPlaybackErrorNavigate: ((String) -> Unit)? = null,
+    /**
+     * Owner 2026-12-08 (the new player design, «las portadas idénticas en tamaño y estilo»): TIDAL's square cover with its
+     * 24 dp side margins whatever «Inspirado en Apple Music» says. false (the default): exactly the cover as before.
+     */
+    tidalCover: Boolean = false,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val context = LocalContext.current
@@ -394,7 +399,7 @@ fun Thumbnail(
     // whole layout; in the new UI (OPAQUE_DARK host) it must ONLY restyle the cover — never buttons —
     // per owner rule. See [appleMusicCoverStyle] below.
     val useNewPlayerDesign by rememberPreference(UseNewPlayerDesignKey, defaultValue = true)
-    val appleMusicCoverStyle = !useNewPlayerDesign
+    val appleMusicCoverStyle = !useNewPlayerDesign && !tidalCover
 
     // The host owns this; see [ThumbnailHost].
     val textBackgroundColor = Color.White
@@ -719,7 +724,7 @@ fun Thumbnail(
                                 itemKey = item.mediaId,
                                 dimensions = dimensions,
                                 hidePlayerThumbnail = hidePlayerThumbnail,
-                                cropAlbumArt = cropAlbumArt || appleMusicCoverStyle,
+                                cropAlbumArt = cropAlbumArt || appleMusicCoverStyle || tidalCover,
                                 textBackgroundColor = textBackgroundColor,
                                 layoutDirection = layoutDirection,
                                 onSeek = onSeekCallback,
