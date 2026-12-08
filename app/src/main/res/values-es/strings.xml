@@ -863,6 +863,7 @@
     <string name="album_description_source_apple">Fuente: Apple Music</string>
     <string name="album_apple_audio_label">En Apple Music: %1$s</string>
     <string name="artist_bio_source_spotify">Fuente: Spotify</string>
+    <string name="artist_bio_source_deezer">Fuente: Deezer</string>
     <string name="artist_spotify_monthly_listeners">%1$s oyentes mensuales en Spotify</string>
     <string name="player_about_album">Sobre el álbum</string>
     <!-- Dueño 2026-12-03: la biografía / notas del álbum traducidas; la segunda parte alterna con el original. -->

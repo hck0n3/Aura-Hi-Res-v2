@@ -226,6 +226,7 @@ internal fun TvArtistItemsScreen(
             metaNote = when (viewModel.listKind) {
                 ArtistLists.Kind.SPOTIFY_PLAYLIST, ArtistLists.Kind.SPOTIFY_RELEASE -> stringResource(R.string.artist_bio_source_spotify)
                 ArtistLists.Kind.APPLE_PLAYLIST, ArtistLists.Kind.APPLE_RELEASE -> stringResource(R.string.album_description_source_apple)
+                ArtistLists.Kind.DEEZER_RELEASE -> stringResource(R.string.artist_bio_source_deezer)
                 else -> null
             },
             backdropUrl = covers.firstOrNull(),

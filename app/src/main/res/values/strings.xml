@@ -928,6 +928,7 @@
     <string name="album_description_source_apple">Source: Apple Music</string>
     <string name="album_apple_audio_label">On Apple Music: %1$s</string>
     <string name="artist_bio_source_spotify">Source: Spotify</string>
+    <string name="artist_bio_source_deezer">Source: Deezer</string>
     <string name="artist_spotify_monthly_listeners">%1$s monthly listeners on Spotify</string>
     <string name="player_about_album">About the album</string>
     <!-- Owner 2026-12-03: the artist's bio / album notes shown translated; the second part toggles the original. -->
