@@ -1243,10 +1243,12 @@ class MainActivity : ComponentActivity() {
                 // ── Wide windows, new UI: split player (owner 2026-10-15, Spotify's behaviour) ──────────────
                 // Expanded, the player is the RIGHT PANE next to the screen you were on (default), or the
                 // full-screen player when the user flips the button at the player's top-left. Remembered.
-                val (widePlayerSplit, setWidePlayerSplit) = rememberPreference(
+                val (storedWidePlayerSplit, setWidePlayerSplit) = rememberPreference(
                     iad1tya.echo.music.constants.AuraWidePlayerSplitKey,
                     defaultValue = true,
                 )
+                // The video's «Pantalla completa» opens the whole player for as long as it lasts; the stored choice is kept.
+                val widePlayerSplit = storedWidePlayerSplit && !iad1tya.echo.music.ui.newui.AuraVideoFullScreen.locked
                 // The TV shell has no split: owner 2026-12-03 (Spotify TV's player, full screen under the top bar) replaces the
                 // 2026-12-01 right pane. Wide windows keep their split.
                 val splitActive = auraWideBottom && widePlayerSplit
@@ -1283,7 +1285,7 @@ class MainActivity : ComponentActivity() {
                     if (auraWideBottom) {
                         AuraWidePlayerMode(
                             split = widePlayerSplit,
-                            onToggle = { setWidePlayerSplit(!widePlayerSplit) },
+                            onToggle = { setWidePlayerSplit(!storedWidePlayerSplit) },
                             miniCompact = miniCompact,
                             cardTopInset = splitTopInset,
                             cardBottomInset = bottomInset,

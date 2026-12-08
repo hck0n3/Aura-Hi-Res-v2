@@ -1596,8 +1596,6 @@ private fun AuraPlayerShape(
                                     playerConnection = playerConnection,
                                     videoHeight = videoQualityHeight,
                                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
-                                    // In the right pane, full screen is the whole player first.
-                                    onFullScreen = widePlayerMode?.takeIf { it.split }?.onToggle,
                                 )
                             }
                         }

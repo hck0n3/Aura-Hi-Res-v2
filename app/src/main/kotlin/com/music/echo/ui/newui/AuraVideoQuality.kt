@@ -55,12 +55,7 @@ private val VideoButtonShape = RoundedCornerShape(10.dp)
  * side; nothing before the first frame) — a tap opens «Calidad de vídeo» — and «Pantalla completa».
  */
 @Composable
-internal fun AuraVideoCardButtons(
-    playerConnection: PlayerConnection,
-    videoHeight: Int,
-    modifier: Modifier = Modifier,
-    onFullScreen: (() -> Unit)? = null,
-) {
+internal fun AuraVideoCardButtons(playerConnection: PlayerConnection, videoHeight: Int, modifier: Modifier = Modifier) {
     val menuState = LocalMenuState.current
     val context = LocalContext.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
@@ -95,7 +90,7 @@ internal fun AuraVideoCardButtons(
                 .auraClickableInternal(
                     onClick = {
                         ActionLog.tap(ActionId.PLR_VIDEO_FULL_SCREEN)
-                        onFullScreen?.invoke() ?: AuraVideoFullScreen.enter(context)
+                        AuraVideoFullScreen.enter(context)
                     },
                     contentDescription = stringResource(R.string.video_full_screen),
                 )
