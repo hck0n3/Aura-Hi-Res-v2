@@ -50,6 +50,8 @@ import iad1tya.echo.music.ui.newui.resolveLibraryPins
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.LibraryPin
+import iad1tya.echo.music.utils.LibraryPinKind
+import iad1tya.echo.music.utils.SavedExternalList
 import iad1tya.echo.music.utils.rememberLibraryPins
 import iad1tya.echo.music.utils.rememberSavedExternalLists
 import iad1tya.echo.music.ui.newui.auraOpenDiscoveryList
@@ -118,6 +120,24 @@ internal fun tvPinnedFirst(items: List<LocalItem>, pins: List<LibraryPin>): List
     if (pinned.isEmpty()) return items
     val pinnedSet = pinned.toHashSet()
     return pinned + items.filterNot { it in pinnedSet }
+}
+
+/**
+ * Row 1006: the grid's library items ([tvPinnedFirst]) and the saved Spotify / Apple Music lists. A saved list pinned in Fijados
+ * comes first with the other pins, in the pin order; the rest follow the library's items, as before. Pure, for test.
+ */
+internal fun tvWithSavedExternal(items: List<LocalItem>, saved: List<SavedExternalList>, pins: List<LibraryPin>): List<Any> {
+    val savedByKey = saved.associateBy { it.key }
+    if (pins.none { it.kind == LibraryPinKind.EXTERNAL_LIST && it.id in savedByKey }) return items + saved
+    val pinned = resolveLibraryPins(
+        pins,
+        items.filterIsInstance<Playlist>(),
+        items.filterIsInstance<Album>(),
+        items.filterIsInstance<Artist>(),
+    ).mapNotNull { r -> r.playlist ?: r.album ?: r.artist ?: if (r.pin.kind == LibraryPinKind.EXTERNAL_LIST) savedByKey[r.pin.id] else null }
+        .distinct()
+    val pinnedSet = pinned.toHashSet()
+    return pinned + items.filterNot { it in pinnedSet } + saved.filterNot { it in pinnedSet }
 }
 
 /** The glyph of a library door: the one the Aura library's shortcut tile draws for the same place (AuraLibraryTabs.kt). */
@@ -207,6 +227,8 @@ internal fun TvLibraryScreen(
             pins,
         )
     }
+    val shownExternal = if (!offline && (filter == TvLibraryFilter.ALL || filter == TvLibraryFilter.PLAYLISTS)) savedExternal else emptyList()
+    val gridItems = remember(libraryItems, shownExternal, pins) { tvWithSavedExternal(libraryItems, shownExternal, pins) }
     val doors = when (filter) {
         TvLibraryFilter.ALL -> shortcuts
         TvLibraryFilter.PLAYLISTS -> tvLibrarySongListDoors(shortcuts)
@@ -274,16 +296,17 @@ internal fun TvLibraryScreen(
                     onClick = { ActionLog.tap(ActionId.TV_LIB_SHORTCUT); navController.navigate(door.route) },
                 )
             }
-            items(libraryItems, key = { it.javaClass.simpleName + it.id }) { item ->
-                TvCard(
-                    tile = item.toTvTile(kinds),
-                    memory = memory,
-                    onClick = { ActionLog.tap(ActionId.TV_LIB_ITEM); actions.openLocal(item) },
-                    onLongClick = { ActionLog.tap(ActionId.TV_LIB_ITEM_MENU); actions.menuLocal(item) },
-                )
-            }
-            val shownExternal = if (!offline && (filter == TvLibraryFilter.ALL || filter == TvLibraryFilter.PLAYLISTS)) savedExternal else emptyList()
-            items(shownExternal, key = { "saved_external_" + it.key }) { saved ->
+            items(gridItems, key = { if (it is LocalItem) it.javaClass.simpleName + it.id else "saved_external_" + (it as SavedExternalList).key }) { item ->
+                if (item is LocalItem) {
+                    TvCard(
+                        tile = item.toTvTile(kinds),
+                        memory = memory,
+                        onClick = { ActionLog.tap(ActionId.TV_LIB_ITEM); actions.openLocal(item) },
+                        onLongClick = { ActionLog.tap(ActionId.TV_LIB_ITEM_MENU); actions.menuLocal(item) },
+                    )
+                    return@items
+                }
+                val saved = item as SavedExternalList
                 val key = ArtistLists.parseKey(saved.key) ?: return@items
                 TvCard(
                     tile = TvTile(
@@ -300,7 +323,7 @@ internal fun TvLibraryScreen(
                     },
                 )
             }
-            if (doors.isEmpty() && libraryItems.isEmpty() && shownExternal.isEmpty()) {
+            if (doors.isEmpty() && gridItems.isEmpty()) {
                 item(key = "empty") { TvMessage(stringResource(R.string.tv_library_empty)) }
             }
         }

@@ -9,6 +9,7 @@ import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.ui.newui.AuraResolvedPin
 import iad1tya.echo.music.ui.newui.withoutHiddenWeeklyPin
 import iad1tya.echo.music.ui.tv.tvPinnedFirst
+import iad1tya.echo.music.ui.tv.tvWithSavedExternal
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -60,6 +61,19 @@ class LibraryAutoPinGuardTest {
         // Another chip: only its own kind moves up.
         assertEquals(listOf(weeklyList, yt, mix), tvPinnedFirst(listOf(mix, weeklyList, yt), pins))
         assertSame(all, tvPinnedFirst(all, emptyList()))
+    }
+
+    @Test
+    fun `the TV Library puts a pinned Spotify or Apple Music list among the pins, in the pin order`() {
+        val mix = Playlist(PlaylistEntity(id = "own", name = "own"), 0, emptyList())
+        val yt = Playlist(PlaylistEntity(id = "row9", name = "yt", browseId = "VLPLx"), 3, emptyList())
+        val spotify = SavedExternalList("sp~-~abc", "S")
+        val apple = SavedExternalList("ap~us~pl.1", "A")
+        val pins = listOf(pin("sp~-~abc", LibraryPinKind.EXTERNAL_LIST), pin("PLx"), pin("ap~us~gone", LibraryPinKind.EXTERNAL_LIST))
+        val items = tvPinnedFirst(listOf(mix, yt), pins)
+        assertEquals(listOf(spotify, yt, mix, apple), tvWithSavedExternal(items, listOf(apple, spotify), pins))
+        // Not pinned (or pinned as another kind): after the library's items, as before.
+        assertEquals(listOf(mix, yt, apple, spotify), tvWithSavedExternal(listOf(mix, yt), listOf(apple, spotify), listOf(pin("sp~-~abc"))))
     }
 
     @Test
