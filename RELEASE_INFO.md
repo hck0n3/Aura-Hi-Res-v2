@@ -26,7 +26,7 @@ Beta de prueba sobre la 2.0.70 (trae todo lo de la 2.0.70 y de las 2.0.71-beta1 
 - 11. **«No recomendar» de verdad:** después de confirmarlo, quita el me gusta de las canciones de ese artista, sus álbumes guardados y deja de seguirlo, en Aura y en tu cuenta de Google.
 - 12. **Ir al artista desde Novedades:** tocar el artista abre su página o lo busca; las tarjetas de «Próximamente» tienen «Ir al artista», y en los discos de Apple Music y Spotify se puede tocar el artista y, en el móvil, las canciones que ya escuchaste salen marcadas.
 - 13. **Borrar deslizando:** en tus listas, desliza una canción más allá de la mitad y se quita; un toque rápido sin querer ya no borra nada.
-- 14. **Radar de novedades con todas las opciones:** tiene las mismas opciones que las listas que creas tú.
+- 14. **Radar de novedades con todas las opciones:** tiene las mismas opciones que las listas que creas tú, menos «Eliminar», porque se renueva solo cada viernes.
 
 ## Artistas
 
