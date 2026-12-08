@@ -551,7 +551,10 @@ internal fun TvSearchResultScreen(
                 val podcasts = viewModel.podcastResults
                 if (podcasts.isNotEmpty()) {
                     item(key = "tv_result_podcasts") {
-                        TvShelf(title = stringResource(R.string.podcasts), modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+                        TvShelf(
+                            title = stringResource(R.string.podcasts),
+                            modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, firstShown == -1),
+                        ) {
                             items(podcasts, key = { it.id }) { show ->
                                 TvCard(
                                     tile = TvTile(show.id, show.title, show.author, show.artworkUrl),
@@ -574,7 +577,21 @@ internal fun TvSearchResultScreen(
                         (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 6
                     }.collect { nearEnd -> if (nearEnd) viewModel.loadMore() }
                 }
-                LazyVerticalGrid(
+                // The same entry as «Todo»: from below or from the right with nothing focused, the first card, not the last.
+                val firstGridId = itemsPage?.items?.firstOrNull()?.id
+                Box(
+                    Modifier
+                        .focusProperties {
+                            onEnter = {
+                                if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Left ||
+                                    requestedFocusDirection == FocusDirection.Previous
+                                ) {
+                                    tvRequestFocus(memory.top)
+                                }
+                            }
+                        }
+                        .focusGroup(),
+                ) { LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Adaptive(TvCardWidth + TvSpacing.CardGap),
                     contentPadding = PaddingValues(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = 48.dp),
@@ -584,13 +601,14 @@ internal fun TvSearchResultScreen(
                     items(itemsPage?.items.orEmpty().distinctBy { it.id }, key = { it.id }) { yt ->
                         TvCard(
                             tile = yt.toTvTile(kinds),
+                            modifier = Modifier.tvTop(memory, yt.id == firstGridId),
                             memory = memory,
                             active = yt.id == mediaMetadata?.id,
                             onClick = { ActionLog.tap(ActionId.TV_SEARCH_RESULT); actions.openYt(yt) },
                             onLongClick = { ActionLog.tap(ActionId.TV_SEARCH_RESULT_MENU); actions.menuYt(yt) },
                         )
                     }
-                }
+                } }
             }
         }
     }
