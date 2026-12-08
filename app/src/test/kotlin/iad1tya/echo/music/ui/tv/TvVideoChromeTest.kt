@@ -28,6 +28,21 @@ class TvVideoChromeTest {
         assertFalse(tvVideoChromeArmed(videoShown = true, playing = false, playerOpen = true, overlayOpen = false))
         assertFalse(tvVideoChromeArmed(videoShown = true, playing = true, playerOpen = false, overlayOpen = false))
         assertFalse(tvVideoChromeArmed(videoShown = true, playing = true, playerOpen = true, overlayOpen = true))
+        assertFalse("a tap could not bring it back", tvVideoChromeArmed(true, true, true, overlayOpen = false, touchscreen = true))
+    }
+
+    @Test
+    fun `a held key does nothing more than the first press, and play-pause still pauses`() {
+        val right = 22 // KEYCODE_DPAD_RIGHT
+        TvVideoChrome.hidden = true
+        assertTrue(TvVideoChrome.onKey(right, down = true))
+        assertTrue("its auto-repeats are swallowed too", TvVideoChrome.onKey(right, down = true, repeat = true))
+        assertTrue(TvVideoChrome.onKey(right, down = false))
+        val playPause = 85 // KEYCODE_MEDIA_PLAY_PAUSE
+        TvVideoChrome.hidden = true
+        assertFalse("shown, and the key still does its job", TvVideoChrome.onKey(playPause, down = true))
+        assertFalse(TvVideoChrome.hidden)
+        assertFalse(TvVideoChrome.onKey(playPause, down = false))
     }
 
     @Test
@@ -54,5 +69,6 @@ class TvVideoChromeTest {
         val shell = main("ui/tv/TvShell.kt")
         assertTrue(shell.contains("modifier = Modifier.tvVideoChromeKeys()"))
         assertTrue(shell.contains("TvNowPlayingChip(playerOpen = playerOpen && !chromeHidden, onClick = onNowPlayingClick)"))
+        assertTrue("«Suscripción Pro» over the player keeps it", shell.contains("TvVideoChrome.shellOverlayOpen = showSubscribe || showMenu"))
     }
 }

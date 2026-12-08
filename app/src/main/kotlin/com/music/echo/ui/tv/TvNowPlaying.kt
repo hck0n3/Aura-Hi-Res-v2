@@ -348,11 +348,16 @@ private fun TvNowPlaying(
 
     // Owner 2026-12-08: the video's chrome fades out after TvVideoChrome.HIDE_AFTER_MS without a key (TvVideoChrome). One wait per
     // key press, nothing polled; with anything over the video, paused, or the player closing, it shows at once.
+    val touchscreen = remember(context) {
+        context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)
+    }
     val chromeArmed = tvVideoChromeArmed(
         videoShown = showVideo && videoFrameShown,
         playing = effectiveIsPlaying,
         playerOpen = state.isExpanded,
-        overlayOpen = showLyrics || queueOpen || infoOpen || menuState.isVisible || bottomSheetPageState.isVisible,
+        overlayOpen = showLyrics || queueOpen || infoOpen || menuState.isVisible || bottomSheetPageState.isVisible ||
+            TvVideoChrome.shellOverlayOpen,
+        touchscreen = touchscreen,
     )
     LaunchedEffect(chromeArmed) {
         if (!chromeArmed) {

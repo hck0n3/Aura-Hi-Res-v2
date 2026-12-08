@@ -16,6 +16,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -164,6 +165,8 @@ private fun TvShellChromeContent(
     val topSize by rememberPreference(TopSize, "50")
     val sourceScope = rememberCoroutineScope()
     var barFocused by remember { mutableStateOf(false) }
+    // Owner 2026-12-08: with «Suscripción Pro» or the Aura menu over the player, a video's chrome never hides (TvVideoChrome).
+    SideEffect { TvVideoChrome.shellOverlayOpen = showSubscribe || showMenu }
     // Android TV's Back on a tab (the JetStream sample): from the tab's content, Back first lifts the remote to the selected tab;
     // with the remote on the bar, Back does what it always did (a screen's own Back, then Inicio, then out of the app). Declared
     // before the player's and «Suscripción Pro»'s own Back, which come later and so win while they are up.
