@@ -132,6 +132,8 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.glow), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.slide), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.karaoke), "Apariencia", "settings/appearance"),
+            Triple(stringResource(R.string.aura_new_design_title), "Apariencia", "settings/appearance"),
+            Triple(stringResource(R.string.aura_new_design_desc), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.apple_music_style), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.apple_music_style_letter), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.echomusic_1), "Apariencia", "settings/appearance"),
