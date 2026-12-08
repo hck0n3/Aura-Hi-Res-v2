@@ -1281,11 +1281,18 @@ class MainActivity : ComponentActivity() {
                         AuraWideNavGap - iad1tya.echo.music.ui.newui.AuraFloatingInset * 2
                 }
                 val miniCompact = miniPillWidth < 460.dp
-                val widePlayerMode = remember(auraWideBottom, widePlayerSplit, miniCompact, splitTopInset, bottomInset) {
+                val widePlayerMode = remember(auraWideBottom, widePlayerSplit, storedWidePlayerSplit, miniCompact, splitTopInset, bottomInset) {
                     if (auraWideBottom) {
                         AuraWidePlayerMode(
                             split = widePlayerSplit,
-                            onToggle = { setWidePlayerSplit(!storedWidePlayerSplit) },
+                            onToggle = {
+                                // During «Pantalla completa» the button only leaves it: the stored choice is not flipped.
+                                if (iad1tya.echo.music.ui.newui.AuraVideoFullScreen.locked) {
+                                    iad1tya.echo.music.ui.newui.AuraVideoFullScreen.leave(this@MainActivity)
+                                } else {
+                                    setWidePlayerSplit(!storedWidePlayerSplit)
+                                }
+                            },
                             miniCompact = miniCompact,
                             cardTopInset = splitTopInset,
                             cardBottomInset = bottomInset,

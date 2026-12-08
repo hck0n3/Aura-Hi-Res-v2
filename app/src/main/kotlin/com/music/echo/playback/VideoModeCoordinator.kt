@@ -220,7 +220,8 @@ class VideoModeCoordinator(private val service: MusicService) {
             androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(service).bitrateEstimate
         }.getOrDefault(0L)
         return VideoModePlanning.phoneVideoHeight(
-            chosenPhoneVideoHeight(), estimate, activeLinkMetered(), defaultDisplayShortSidePx(), phoneMaxVideoDim(),
+            chosenPhoneVideoHeight(), estimate, activeLinkMetered(), service.dataSaverEnabled, defaultDisplayShortSidePx(),
+            phoneMaxVideoDim(),
         )
     }
 

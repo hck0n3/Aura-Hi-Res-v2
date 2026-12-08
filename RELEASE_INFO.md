@@ -4,7 +4,7 @@ Beta de prueba sobre la 2.0.70 (trae todo lo de la 2.0.70 y de las 2.0.71-beta1 
 
 ## Vídeo
 
-- 1. **Calidad de vídeo:** en el móvil y la tableta el vídeo sale en una tarjeta redondeada con un botón que dice su calidad (4K, FullHD, HD…); al tocarlo eliges «Automática» o una de las calidades de ese vídeo, y se recuerda para todos los vídeos. Con wifi, «Automática» puede subir de HD si tu conexión lo permite.
+- 1. **Calidad de vídeo:** en el móvil y la tableta el vídeo sale en una tarjeta redondeada con un botón que dice su calidad (4K, FullHD, HD…); al tocarlo eliges «Automática» o una de las calidades de ese vídeo, y se recuerda para todos los vídeos. «Automática» elige según la velocidad de tu conexión, como YouTube; con datos móviles y el ahorro de datos encendido se queda baja.
 - 2. **Pantalla completa:** un botón junto a la calidad pone el vídeo a pantalla completa, en el móvil y en la tableta.
 
 ## TV

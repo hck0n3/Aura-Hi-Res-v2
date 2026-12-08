@@ -112,23 +112,31 @@ object VideoModePlanning {
 
     /**
      * The phone's video height: the one the user chose ([chosenHeight] > 0), never above what this device's track selector
-     * shows; «Auto» — as YouTube — on Wi-Fi what the measured link sustains ([bandwidthAwareVideoHeight]) but never below
-     * the 720 it had, up to the screen's own height ([displayShortSidePx], 0 = unknown) and the device's cap; on mobile
-     * data ([metered]) the 360 it had.
+     * shows; «Auto» — as YouTube — what the measured link sustains ([bandwidthAwareVideoHeight]), on Wi-Fi never below the
+     * 720 it had, up to the screen's own height ([displayShortSidePx], 0 = unknown) and the device's cap; on mobile data
+     * ([metered]) with the data saver on ([dataSaver]), the 360 it had.
      */
-    fun phoneVideoHeight(chosenHeight: Int, estimateBps: Long, metered: Boolean, displayShortSidePx: Int, maxVideoDim: Int): Int {
+    fun phoneVideoHeight(
+        chosenHeight: Int,
+        estimateBps: Long,
+        metered: Boolean,
+        dataSaver: Boolean,
+        displayShortSidePx: Int,
+        maxVideoDim: Int,
+    ): Int {
         val deviceCap = heightCapForDim(maxVideoDim)
         if (chosenHeight > 0) return minOf(chosenHeight, deviceCap)
-        if (metered) return minOf(PHONE_METERED_HEIGHT, deviceCap)
+        if (metered && dataSaver) return minOf(PHONE_METERED_HEIGHT, deviceCap)
         val screenCap = if (displayShortSidePx > 0) {
             VIDEO_QUALITY_HEIGHTS.firstOrNull { it <= displayShortSidePx } ?: VIDEO_QUALITY_HEIGHTS.last()
         } else {
             deviceCap
         }
-        return minOf(maxOf(bandwidthAwareVideoHeight(estimateBps), PHONE_WIFI_FLOOR_HEIGHT), screenCap, deviceCap)
+        val floor = if (metered) 0 else PHONE_WIFI_FLOOR_HEIGHT
+        return minOf(maxOf(bandwidthAwareVideoHeight(estimateBps), floor), screenCap, deviceCap)
     }
 
-    /** «Auto» on mobile data, and the least it asks on Wi-Fi: the phone's heights before «Calidad de vídeo» (YTPlayerUtils). */
+    /** «Auto» on mobile data with the data saver, and the least it asks on Wi-Fi: the phone's heights before «Calidad de vídeo». */
     const val PHONE_METERED_HEIGHT = 360
     const val PHONE_WIFI_FLOOR_HEIGHT = 720
 
