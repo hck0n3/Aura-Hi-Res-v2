@@ -202,6 +202,24 @@ class AuraAppearanceTest {
         assertEquals(0f, recipe.film, 0f)
     }
 
+    // Owner 2026-12-08 (the new player design): «Predeterminado» paints only the cover-tinted ground; every other style the
+    // user picked, and the previous design, draw exactly as before.
+    @Test
+    fun `the new design flattens DEFAULT only, and only when it is on`() {
+        val shipped = auraGroundRecipe(PlayerBackgroundStyle.DEFAULT, hasCover = true, motion = true)
+        val flat = auraNewDesignGroundRecipe(true, PlayerBackgroundStyle.DEFAULT, shipped)
+        assertEquals(0f, flat.bloom, 0f)
+        assertEquals(0f, flat.cover, 0f)
+        assertEquals(0f, flat.wash, 0f)
+        assertEquals(0f, flat.lobes, 0f)
+        assertEquals(0f, flat.film, 0f)
+        assertEquals(shipped, auraNewDesignGroundRecipe(false, PlayerBackgroundStyle.DEFAULT, shipped))
+        PlayerBackgroundStyle.entries.filter { it != PlayerBackgroundStyle.DEFAULT }.forEach { style ->
+            val recipe = auraGroundRecipe(style, hasCover = true, motion = true)
+            assertEquals("$style keeps drawing", recipe, auraNewDesignGroundRecipe(true, style, recipe))
+        }
+    }
+
     @Test
     fun `the flat artwork ceiling is the redesign's own hairline, not an invented number`() {
         // The brightest imaginable cover, at the ceiling, over the ground.

@@ -2638,6 +2638,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AppearanceSetti
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
+| **Nuevo diseño del reproductor y de Inicio** — desc. «… Apagado: el diseño anterior» (dueño 2026-12-08, fila 1018; ver el anexo 2026-12-08 «diseño nuevo del reproductor e Inicio») | Ajustes > Apariencia (primera fila del grupo) | AppearanceSettings.kt:1135 (`AuraNewDesignKey`) | conmutador | rara | oculto en TV y coche (la TV no cambia); ENCENDIDO por defecto |
 | Inspirado en Apple Music (hardcoded) | Ajustes > Apariencia | AppearanceSettings.kt:1120 | conmutador | ocasional | siempre |
 | Ocultar control de volumen (hardcoded) — desc. «Oculta el control de volumen en el reproductor estilo Apple Music» (hardcoded) | Ajustes > Apariencia | AppearanceSettings.kt:1151 | conmutador | rara | solo si `!useNewPlayerDesign` |
 | Estilo de fondo del reproductor | Ajustes > Apariencia | AppearanceSettings.kt:1172 | navegación (diálogo enum) | ocasional | siempre |
@@ -6437,3 +6438,41 @@ no se dibuja en ninguna pantalla (la sustituye el marco, que lleva la marca de A
 |---|---|---|---|---|
 | **Menú de una lista de Spotify o Apple Music guardada** (cabecera con portada, nombre y «Spotify» / «Apple Music»): **«Fijar playlist al inicio» / «Quitar del inicio»**, **«Anclar en Biblioteca» / «Quitar de Biblioteca»** y, mientras está guardada, **«Quitar de la biblioteca»** | Biblioteca ▸ Listas (mantener la tarjeta), Biblioteca ▸ Fijados (mantener o ⋯), Inicio ▸ accesos fijados (mantener); en la TV, «Tu biblioteca» y los fijados de Inicio | `ui/menu/SavedExternalListMenu.kt` · `AuraLibraryTabs.kt` · `TvLibraryScreen.kt` · `AuraHomeScreen.kt` · `ui/tv/TvTiles.kt` | menú | sustituye al diálogo «Quitar de la biblioteca» / «Cancelar» (nada se pierde: la acción sigue en el menú). Quitarla de la biblioteca no quita sus fijados (como las demás listas) |
 | **La lista fijada en Biblioteca ▸ Fijados** («Playlist · Fuente: Spotify» / «Playlist · Fuente: Apple Music», nombre entero, filtro «Listas») y **en los accesos fijados de Inicio** (móvil y TV) | Biblioteca ▸ Fijados · Inicio | `AuraLibraryPins.kt` · `HomeViewModel.kt` | tarjeta | al tocarla abre la misma página que desde Biblioteca ▸ Listas (se vuelve a leer de su plataforma); portada original, sin marco. En Biblioteca ▸ Listas, la tarjeta de una lista anclada lleva el pin. No sale en el widget de listas (solo muestra las listas de YouTube y las tuyas) |
+
+### Anexo 2026-12-08 — diseño nuevo del reproductor e Inicio (fila 1018; orden del dueño: «quiero este diseño sí o sí … y que en apariencia me permita volver al diseño anterior»; «para el modo tv no lo cambies, todo lo que no tiene la nueva interfaz ponlo en el menú de los tres puntos») — no se quitó nada: lo que sale de la pantalla está en el menú ⋯
+
+Interruptor: Ajustes ▸ Apariencia ▸ Reproductor ▸ **«Nuevo diseño del reproductor y de Inicio»** (`AuraNewDesignKey`, encendido por defecto; oculto en TV y coche). **Apagado = exactamente el reproductor y el Inicio de antes.** La TV y el coche no cambian. El reproductor nuevo solo se dibuja en el teléfono en vertical (`newDesignPortrait`, `AuraPlayer.kt:887`): la tableta o el plegable a lo ancho, el reproductor en pantalla dividida (conserva su flecha para minimizar), el vídeo a pantalla completa y el canvas a pantalla completa siguen como antes. Con la letra abierta (o a pantalla completa) vuelve la disposición anterior sobre el mismo fondo, para poder cerrarla (`newDesignPlayer`, `:889`).
+
+**Reproductor (teléfono en vertical): dónde quedó cada elemento**
+
+| Elemento (diseño anterior) | Dónde está en el diseño nuevo | Archivo |
+|---|---|---|
+| — (nuevo) **Foto redonda del artista** | Cabecera, a la izquierda; al tocarla abre el artista (varios artistas: el elegidor de siempre) | `AuraPlayer.kt:2603` `newDesignHeader` |
+| **Salida de audio** (altavoz / auriculares, abría «Dispositivos de audio») | Cabecera, a la derecha, junto a Cast (antes en la barra de la cola) | `AuraPlayer.kt:2603` · `AuraQueue.kt:1235` `rememberAuraBluetoothHeadphone` |
+| **Cast** | Sin cambios (arriba a la derecha) | `AuraPlayer.kt` |
+| Flecha de minimizar | Menú ⋯ ▸ «Minimizar» (y el gesto de bajar, sin cambios) | `AuraPlayer.kt:2664` `newDesignMenuExtras` |
+| Pantalla dividida / completa (solo en ventanas anchas) | Menú ⋯ (en el panel dividido sigue el diseño anterior, con su botón) | ídem |
+| Línea «De: …» / lista de origen / Escucha compartida | Fila de abajo: «Reproduciendo desde» + la lista (al tocar abre la lista, las mismas reglas); Escucha compartida en violeta | `AuraPlayer.kt:2817` `newDesignBar` |
+| Chip «Sonando en <dispositivo>» (Continuar aquí) | Fila de abajo, en lugar de «Reproduciendo desde» | ídem |
+| Insignia de calidad y su detalle | Etiqueta central entre los tiempos de la barra (al tocar, el mismo detalle debajo) | `AuraPlayer.kt` `controlsContent` |
+| «Fundido» (crossfade) y EQ / V. SEGURO | Etiqueta central (crossfade primero; EQ / V. SEGURO cuando no hay insignia) | ídem |
+| Temporizador de apagado y chip «Sin conexión» | Menú ⋯, debajo del volumen | `AuraPlayerMenu.kt` |
+| Corazón (Me gusta) | **«+» / ✓** a la derecha del título (la misma acción) | `controlsContent` |
+| Chips de artista / álbum / suscribirse | Menú ⋯ (sus filas de siempre, que en el reproductor anterior se ocultaban por estar en la pantalla) | `AuraPlayerMenu.kt` (`artistChipsOnPlayer`) |
+| Vídeo / Canción | Menú ⋯ ▸ bloque de reproducción (mismas reglas que el chip) | `newDesignMenuExtras` |
+| Letra · Buscar · Comentarios (si están activados) | Menú ⋯ ▸ bloque de reproducción | ídem |
+| «Mis dispositivos» | Menú ⋯ ▸ bloque de reproducción (si hay un aparato emparejado) | `AuraPlayerMenu.kt` |
+| Mezcla inteligente (añadir / quitar) · No me gusta · Añadir a playlist · Descargar / Descargada · Ir a la lista | Menú ⋯ ▸ bloque de la canción, antes de «Fijas» (Descargar con las reglas de la fila rápida; no sale en canciones del teléfono) | `newDesignMenuExtras` |
+| Compartir | Fila de abajo (no en canciones de la nube, fila 893) | `newDesignBar` |
+| Cola | Fila de abajo, a la izquierda (abre la cola como antes) | `newDesignBar` · `AuraQueue.kt` (`newDesignBar`) |
+| Más (⋯) | Fila de abajo, a la derecha: el menú del reproductor con los dos bloques nuevos arriba | `AuraPlayer.kt:2791` `openPlayerMenuFromPlayer` |
+| Portada / vídeo (con su chip de calidad y pantalla completa) · barra de progreso · transporte | Sin cambios | `AuraPlayer.kt` |
+| Fondo | Liso, del color de la portada (solo con el estilo de fondo por defecto; los demás estilos se respetan) | `AuraPlayer.kt:3712` `auraNewDesignGroundRecipe` |
+
+**Inicio (teléfono y tableta)**
+
+| Elemento | Dónde | Archivo | Notas |
+|---|---|---|---|
+| **«Videos musicales»** (estante de vídeos) | Inicio, después de la portada destacada | `AuraHomeScreen.kt:408` · `HomeViewModel.kt:1308` `loadMusicVideos` | una búsqueda de vídeos por artista (hasta 4) al cargar Inicio, nunca al redibujar; no sale con «Ocultar vídeos» activado ni en TV / coche; sin «Reproducir todo» (cada vídeo se toca suelto; mantener abre su menú) |
+| Bloques de canciones (secciones de solo canciones de YouTube Music, «Favoritos olvidados», mix diario, mix por género, top del mes y los estantes de canciones agrupados) | Páginas de **4 canciones** que se deslizan a la derecha, como «Top canciones» del artista | `AuraHomeScreen.kt:874`, `:1195`, `:1416`, `:1607`, `:2033` y `AuraHomeLocalSongPages` (`:2455`, mix por género `:1253` y top del mes `:1450`) | antes, renglones en columnas; las mismas canciones, nada se quitó |
+| Carátulas de vídeos, canciones / álbumes y artistas | 248 dp los vídeos, 150 dp el resto | `AuraHomeScreen.kt:2153` `auraNewHomeCardWidth` | estantes de una sola fila en el diseño nuevo |

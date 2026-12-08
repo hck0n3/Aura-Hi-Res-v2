@@ -117,6 +117,30 @@ class AuraHomeLayoutTest {
         assertTrue(home.contains("auraGreetingFor(accountName)"))
     }
 
+    /**
+     * Owner 2026-12-08: the new Inicio (Ajustes ▸ Apariencia, on by default, never on a TV or car screen) draws each of those
+     * three blocks as pages of four rows that slide sideways, as an artist's top songs. The previous design keeps its
+     * two-column helper — the count above — so turning the switch off gives back exactly the previous Inicio.
+     */
+    @Test
+    fun `in the new design the song blocks are pages of four, and the previous design keeps the two columns`() {
+        val home = main("ui/newui/AuraHomeScreen.kt")
+        assertTrue(home.contains("val newHomeScale: Float? = if (newDesignOn && !rememberIsTvOrCar()) {"))
+        val paged = Regex("""if \(newHome\) \{\s*AuraSongPages\(itemCount = songRows\.size, itemContent = songRow\)\s*\} else \{\s*AuraRowsInColumns\(""")
+        assertEquals("the same three blocks, each with both paths", 3, paged.findAll(home).count())
+        // Every card at one size and one row; the previous sizes untouched when the switch is off.
+        assertEquals(150.dp, auraNewHomeCardWidth(AuraContentKind.Album, 1f))
+        assertEquals(150.dp, auraNewHomeCardWidth(AuraContentKind.Artist, 1f))
+        assertEquals(248.dp, auraNewHomeCardWidth(AuraContentKind.Video, 1f))
+        assertTrue(home.contains("if (group.size >= 4 && newHomeScale == null) {"))
+        // «Videos musicales»: loaded by the view model with the rest of Inicio, never asked for while composing.
+        assertTrue(home.contains("val videosShown = remember(musicVideos, feed, newHome) { if (newHome) auraHomeMusicVideos(musicVideos, feed) else null }"))
+        assertFalse(home.contains("YouTube.search("))
+        val vm = main("viewmodels/HomeViewModel.kt")
+        assertTrue(vm.contains("if (!lean && musicVideosWanted()) launch(Dispatchers.IO) {"))
+        assertTrue(vm.contains("!iad1tya.echo.music.utils.DeviceForm.isTvOrCar(context)"))
+    }
+
     @Test
     fun `the new strings exist in English and Spanish`() {
         assertTrue(res("values/echo_strings.xml").contains("name=\"home_quick_surprise_hint\""))
