@@ -31,6 +31,7 @@ import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -89,6 +90,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
@@ -532,6 +536,14 @@ private fun AuraPlayerShape(
     // It is ALSO the D-pad gate: [tvFocusable] is a no-op (returns the receiver unchanged) while false,
     // so every ring below costs a phone exactly nothing.
     val isTvOrCar = rememberIsTvOrCar()
+    // Owner 2026-12-08 («quiero este diseño sí o sí… y que en apariencia me permita volver al diseño anterior»): the new
+    // player design, Ajustes ▸ Apariencia. Phone and tablet only — a TV or car screen keeps this player exactly as it is.
+    val (newDesignOn) = rememberPreference(
+        iad1tya.echo.music.constants.AuraNewDesignKey,
+        iad1tya.echo.music.constants.AuraNewDesignDefault,
+    )
+    // «Comentarios» (the queue bar's switch of the same name): in the new design its row moves into the ⋯ menu.
+    val (showCommentButton) = rememberPreference(iad1tya.echo.music.constants.ShowCommentButtonKey, defaultValue = false)
 
     // ── QUÉ FORMA ─────────────────────────────────────────────────────────────────────────────────
     // Read unconditionally and branch only at the ARRANGEMENT, never around a `remember` or an effect —
@@ -868,6 +880,14 @@ private fun AuraPlayerShape(
         }
     }
 
+    // ── EL DISEÑO NUEVO (owner 2026-12-08) ────────────────────────────────────────────────────────
+    // The PORTRAIT shape only: the wide shape, the split pane, the full-screen video and the full-screen canvas stay as they
+    // are (the split pane keeps the chevron the user minimizes it with, rows 390-391). While the
+    // lyrics are open the previous arrangement comes back (its header and the bar's «Letra» are how they close), on the
+    // same plain ground, so opening them does not repaint the screen.
+    val newDesignPortrait = newDesignOn && !isTvOrCar && !useWideShape && !inSplitPane && !immersiveVideo && immersiveCanvasArtwork == null
+    val newDesignPlayer = newDesignPortrait && !showInlineLyrics && !isFullScreen
+
     // Published by the fullscreen video so the pinned Cast button follows its tap-to-hide controls,
     // exactly as the classic player's `immersiveControlsVisible` does. Lives in the BODY, not in the
     // branch, so it is not a `remember` that appears and disappears with the orientation.
@@ -1148,6 +1168,21 @@ private fun AuraPlayerShape(
     // ([AuraQueueBar], AuraQueue.kt), which is on screen at the bottom of the player the whole time the
     // player is expanded. This player used to draw a second speaker button, ~40 dp above the first one,
     // wired to a second copy of the same [AudioDeviceBottomSheet] — "no quiero botones repetidos".
+    //
+    // Owner 2026-12-08: the new design does not draw that bar; its output button sits at the top right of the player, so
+    // the sheet opens from here then — still from ONE button on screen.
+    var showNewDesignAudioOutput by remember { mutableStateOf(false) }
+    if (showNewDesignAudioOutput) {
+        iad1tya.echo.music.echomusic.AudioDeviceBottomSheet(onDismiss = { showNewDesignAudioOutput = false })
+    }
+    // Likewise the bar's «Comentarios»: in the new design a row of the ⋯ menu opens the same sheet.
+    var showNewDesignComments by rememberSaveable { mutableStateOf(false) }
+    if (showNewDesignComments) {
+        iad1tya.echo.music.ui.screens.CommentSheet(
+            videoId = mediaMetadata?.id ?: "",
+            onDismiss = { showNewDesignComments = false },
+        )
+    }
 
     // ── Queue sheet ───────────────────────────────────────────────────────────────────────────────
     val dismissedBound = QueuePeekHeight +
@@ -1188,6 +1223,7 @@ private fun AuraPlayerShape(
                     Modifier
                 },
                 motion = AURA_PLAYER_GROUND_MOTION,
+                recipe = auraNewDesignGroundRecipe(newDesignPortrait, ground.style, ground.recipe),
             )
         },
         // DESTRUCTIVE GESTURE, PRESERVED VERBATIM: dragging the sheet below the dismiss threshold stops
@@ -1276,6 +1312,47 @@ private fun AuraPlayerShape(
                     queueSheetState.performFling(-velocityTracker.calculateVelocity().y, null)
                 }
             }
+        }
+
+        // One door for every navigation that starts in the player (album, artist, playlist). Owner 2026-10-18:
+        // «que la exploración sea lo más lógica posible». Going to the page you are ALREADY on used to push a
+        // second copy of it, so Back needed two presses to leave; now the player just folds away over it.
+        // (Hoisted 2026-12-08 so the new design's header and menu share it with the controls.)
+        val navigateFromPlayer: (String) -> Unit = { route ->
+            navController.navigateOnce(route)
+            state.collapseAfterNavigate()
+        }
+        // The player's one way to an artist: the artist line (controls) and the new design's header photo (owner 2026-12-08).
+        val goToArtistOf: (MediaMetadata) -> Unit = { meta ->
+            val named = meta.artists.filter { it.name.isNotBlank() }
+            if (named.size > 1) {
+                chooserSongId = meta.id
+                showSelectArtistDialog = true
+            } else if (named.isNotEmpty()) {
+                val artist = named.first()
+                coroutineScope.launch {
+                    val browseId = if (needsOnlineBrowseResolution(artist.id)) {
+                        withContext(Dispatchers.IO) {
+                            resolveOnlineArtistBrowseId(artist.name)
+                        }
+                    } else {
+                        artist.id
+                    }
+                    if (!browseId.isNullOrBlank()) {
+                        navigateFromPlayer("artist/$browseId")
+                    } else {
+                        navController.navigate(
+                            "search/${URLEncoder.encode(artist.name, "UTF-8")}"
+                        )
+                        state.collapseAfterNavigate()
+                    }
+                }
+            }
+        }
+        // «Ir a la lista» with several of your lists: the chooser, tied to its song (the chip and the new design's menu).
+        val openSongPlaylistChooser: (MediaMetadata) -> Unit = { meta ->
+            chooserSongId = meta.id
+            showSongPlaylistChooser = true
         }
 
         // ── Cabecera ──────────────────────────────────────────────────────────────────────────────
@@ -1679,13 +1756,6 @@ private fun AuraPlayerShape(
                     // Owner 2026-10-09 ("el me gusta del corazón lo veo desalineado"): the reveal state and
                     // the two navigations are hoisted above the row so the artist chips can open UNDER it.
                     val hasArtists = meta.artists.any { it.name.isNotBlank() }
-                    // One door for every navigation that starts in the player (album, artist, playlist). Owner 2026-10-18:
-                    // «que la exploración sea lo más lógica posible». Going to the page you are ALREADY on used to push a
-                    // second copy of it, so Back needed two presses to leave; now the player just folds away over it.
-                    val navigateFromPlayer: (String) -> Unit = { route ->
-                        navController.navigateOnce(route)
-                        state.collapseAfterNavigate()
-                    }
                     val goToAlbumFromArtists: () -> Unit = {
                         resolvedAlbum?.let { album ->
                             coroutineScope.launch {
@@ -1712,32 +1782,7 @@ private fun AuraPlayerShape(
                             }
                         }
                     }
-                    val goToArtist: () -> Unit = {
-                        val named = meta.artists.filter { it.name.isNotBlank() }
-                        if (named.size > 1) {
-                            chooserSongId = meta.id
-                            showSelectArtistDialog = true
-                        } else if (named.isNotEmpty()) {
-                            val artist = named.first()
-                            coroutineScope.launch {
-                                val browseId = if (needsOnlineBrowseResolution(artist.id)) {
-                                    withContext(Dispatchers.IO) {
-                                        resolveOnlineArtistBrowseId(artist.name)
-                                    }
-                                } else {
-                                    artist.id
-                                }
-                                if (!browseId.isNullOrBlank()) {
-                                    navigateFromPlayer("artist/$browseId")
-                                } else {
-                                    navController.navigate(
-                                        "search/${URLEncoder.encode(artist.name, "UTF-8")}"
-                                    )
-                                    state.collapseAfterNavigate()
-                                }
-                            }
-                        }
-                    }
+                    val goToArtist: () -> Unit = { goToArtistOf(meta) }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -1852,7 +1897,10 @@ private fun AuraPlayerShape(
                     val titleRowLiked = currentSong?.song?.liked == true
                     val heartGlyph = if (dense) 24.dp else 26.dp
                     AuraIconButton(
-                        icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
+                        // Owner 2026-12-08: the new design draws Tidal's «+» here — the same like, the same tap.
+                        icon = if (newDesignPlayer) {
+                            if (titleRowLiked) AuraIcons.Check else AuraIcons.Plus
+                        } else if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
                         contentDescription = stringResource(R.string.action_like),
                         onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
                         firstTap = true,
@@ -1871,7 +1919,8 @@ private fun AuraPlayerShape(
                     }
                     // The artist actions open BELOW the title row, not inside it: inside, the row grew and
                     // the CenterVertically heart slid down to the middle of the chips (owner 2026-10-09).
-                    if (hasArtists) {
+                    // Owner 2026-12-08: the new design has no row here — the same actions are rows of its ⋯ menu.
+                    if (hasArtists && !newDesignPlayer) {
                         // Owner 2026-12-02: «que siempre estén visibles» — ir al artista, ir al álbum, suscribirme y, cuando la canción
                         // está en una de tus listas, ir a la lista. The row no longer waits for a tap on the artist line.
                         run {
@@ -1982,8 +2031,7 @@ private fun AuraPlayerShape(
                                         selected = false,
                                         onClick = {
                                             ActionLog.tap(ActionId.PLR_GO_PLAYLIST)
-                                            chooserSongId = meta.id
-                                            showSongPlaylistChooser = true
+                                            openSongPlaylistChooser(meta)
                                         },
                                         firstTap = true,
                                     )
@@ -2002,7 +2050,8 @@ private fun AuraPlayerShape(
                     val hasVideo = (meta.hasCompatibleVideo &&
                         SongModePlanning.offerSongOption(videoMode, meta.isVideoSong, meta.id in songBlockedIds)) ||
                         !meta.podcastVideoUrl.isNullOrEmpty()
-                    if (isCrossfading || hasVideo) {
+                    // Owner 2026-12-08: in the new design «Vídeo» is a row of the ⋯ menu and the crossfade the centre label.
+                    if (!newDesignPlayer && (isCrossfading || hasVideo)) {
                         Spacer(Modifier.height(if (dense) 6.dp else 10.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -2115,7 +2164,37 @@ private fun AuraPlayerShape(
                         // the player now sits between the times, so the cover gets that height back.
                         // Owner 2026-12-02: with a quality badge it lives behind the badge instead; without one
                         // ("mostrar códec" off) it stays here, so it is never lost.
-                        if (!dense && techInfo.badge == null) {
+                        if (newDesignPlayer) {
+                            // Owner 2026-12-08: the new design's centre slot — the crossfade while it runs, else the quality
+                            // badge (the header's, which this design has not got: its tap opens the format read-out under
+                            // the times), else EQ / V.SEGURO as before.
+                            val centreBadge = techInfo.badge
+                            if (isCrossfading) {
+                                AuraTechnicalText(text = stringResource(R.string.crossfading), color = AuraPalette.Blue)
+                            } else if (centreBadge != null) {
+                                val toggleCentreDetail: () -> Unit = {
+                                    ActionLog.tap(ActionId.PLR_QUALITY_BADGE)
+                                    showQualityDetail = !showQualityDetail
+                                }
+                                AuraTechnicalText(
+                                    text = centreBadge,
+                                    color = if (techInfo.isHiRes) AuraPalette.Teal else AuraPalette.OnGroundMuted,
+                                    modifier = Modifier
+                                        .unstealableClick(toggleCentreDetail)
+                                        .clickable(role = Role.Button, onClick = toggleCentreDetail)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(AuraPalette.OnGround.copy(alpha = 0.08f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            } else if (!dense) {
+                                val eqOn = rememberEqEnabledReadOnly()
+                                val safeVolumeOn by rememberPreference(SafeVolumeEnabledKey, true)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    AuraEngineStat(label = "EQ", value = if (eqOn) "ON" else "OFF", on = eqOn)
+                                    AuraEngineStat(label = "V.SEGURO", value = if (safeVolumeOn) "ON" else "OFF", on = safeVolumeOn)
+                                }
+                            }
+                        } else if (!dense && techInfo.badge == null) {
                             val eqOn = rememberEqEnabledReadOnly()
                             val safeVolumeOn by rememberPreference(SafeVolumeEnabledKey, true)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2127,6 +2206,18 @@ private fun AuraPlayerShape(
                             text = if (duration != C.TIME_UNSET) makeTimeString(duration) else "",
                             style = AuraType.Timecode,
                         )
+                    }
+                    if (newDesignPlayer) {
+                        // The format read-out (and EQ / V.SEGURO) the centre badge opens, under the times.
+                        AnimatedVisibility(
+                            visible = showQualityDetail && techInfo.badge != null,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                AuraQualityDetail(techInfo.chips)
+                            }
+                        }
                     }
                 }
 
@@ -2289,7 +2380,8 @@ private fun AuraPlayerShape(
                 val isLocalTrack = meta.id.isLocalMediaId() || currentSong?.song?.isLocal == true
                 // Row 893: a cloud song is the user's own file, but it downloads like an online one (it is not on the phone).
                 val isPhoneTrack = isLocalTrack && !meta.id.isCloudMediaId()
-                Row(
+                // Owner 2026-12-08: the new design has no quick row — its buttons are rows of the ⋯ menu, share is in the bottom row.
+                if (!newDesignPlayer) Row(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
@@ -2500,6 +2592,348 @@ private fun AuraPlayerShape(
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
                 }
+            }
+        }
+
+        // ── EL DISEÑO NUEVO (owner 2026-12-08): cabecera, menú ⋯ y fila de abajo ────────────────────
+        // Composed only while [newDesignPlayer] holds, so the previous design pays nothing for them (no receiver, no photo).
+
+        // Cabecera: the artist's round photo on the left (it opens the artist, as the artist line does), the output picker on
+        // the right, next to the pinned Cast button.
+        val newDesignHeader: @Composable (Modifier) -> Unit = { headerModifier ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = headerModifier) {
+                val meta = mediaMetadata
+                val named = meta?.artists.orEmpty().filter { it.name.isNotBlank() }
+                if (meta != null && named.isNotEmpty()) {
+                    val firstArtist = named.first()
+                    // The library's photo, else one artist-page read per artist per run (cached) — never per frame.
+                    val photo = iad1tya.echo.music.ui.tv.rememberTvArtistPhoto(firstArtist.id)
+                    val artistLabel = stringResource(R.string.go_to_artist)
+                    val openArtist: () -> Unit = {
+                        ActionLog.tap(ActionId.PLR_ARTISTS)
+                        goToArtistOf(meta)
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(AuraSpacing.MinTouchTarget)
+                            .clip(CircleShape)
+                            .unstealableClick(openArtist)
+                            .clickable(role = Role.Button, onClickLabel = artistLabel, onClick = openArtist)
+                            .auraButtonName(artistLabel),
+                    ) {
+                        AuraCover(
+                            thumbnailUrl = photo,
+                            size = 34.dp,
+                            seed = firstArtist.id ?: firstArtist.name,
+                            shape = CircleShape,
+                            decodeTo = 96,
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                // The app's audio-output picker (it lived on the queue bar, which this design does not draw).
+                val bluetooth by rememberAuraBluetoothHeadphone()
+                val outputLabel = stringResource(R.string.cd_audio_output)
+                val openOutput: () -> Unit = {
+                    ActionLog.tap(ActionId.QBAR_OUTPUT)
+                    showNewDesignAudioOutput = true
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(AuraSpacing.MinTouchTarget)
+                        .clip(CircleShape)
+                        .unstealableClick(openOutput)
+                        .clickable(role = Role.Button, onClickLabel = outputLabel, onClick = openOutput)
+                        .auraButtonName(outputLabel),
+                ) {
+                    androidx.compose.material3.Icon(
+                        painter = painterResource(if (bluetooth) R.drawable.headset_applemusic else R.drawable.speaker_apple),
+                        contentDescription = null,
+                        tint = AuraPalette.OnGround.copy(alpha = 0.85f),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                // The pinned Cast button (below, unchanged) takes the last slot of this row.
+                Spacer(Modifier.width(CAST_TOUCH_TARGET - 8.dp))
+            }
+        }
+
+        // Menú ⋯: everything this design leaves off its screen, playback first, then the song's own actions.
+        val newDesignMenuExtras: @Composable () -> AuraPlayerMenuExtras = extras@{
+            val meta = mediaMetadata ?: return@extras AuraPlayerMenuExtras(emptyList(), emptyList(), playsHere = !isCasting)
+            val songBlockedIds by SongModeAvailability.blocked.collectAsState()
+            val offersVideo = (meta.hasCompatibleVideo &&
+                SongModePlanning.offerSongOption(videoMode, meta.isVideoSong, meta.id in songBlockedIds)) ||
+                !meta.podcastVideoUrl.isNullOrEmpty()
+            val playback = mutableListOf<AuraPlayerMenuRow>()
+            playback += AuraPlayerMenuRow(AuraIcons.Lyrics, stringResource(R.string.queue_tab_lyrics)) {
+                ActionLog.tap(ActionId.QBAR_LYRICS)
+                showInlineLyrics = true
+            }
+            if (offersVideo) {
+                playback += AuraPlayerMenuRow(
+                    icon = if (videoMode) AuraIcons.Music else AuraIcons.Video,
+                    label = stringResource(if (videoMode) R.string.music else R.string.video),
+                    active = videoMode,
+                ) {
+                    ActionLog.tap(ActionId.PLR_VIDEO)
+                    playerConnection.toggleVideoMode()
+                }
+            }
+            playback += AuraPlayerMenuRow(AuraIcons.Search, stringResource(R.string.search)) {
+                ActionLog.tap(ActionId.PLR_SEARCH)
+                bottomSheetPageState.show(spotlight = true) {
+                    AuraPlayerQuickSearchContent(
+                        navController = navController,
+                        onDismiss = bottomSheetPageState::dismiss,
+                        onBrowseAway = {
+                            bottomSheetPageState.dismiss()
+                            state.collapseAfterNavigate()
+                        },
+                        isListenTogetherGuest = isListenTogetherGuest,
+                    )
+                }
+            }
+            if (showCommentButton) {
+                playback += AuraPlayerMenuRow(ImageVector.vectorResource(R.drawable.chat_msg), stringResource(R.string.comments)) {
+                    ActionLog.tap(ActionId.QBAR_COMMENTS)
+                    showNewDesignComments = true
+                }
+            }
+            if (widePlayerMode != null) {
+                // Owner 2026-10-15: the split pane / full-screen flip (the previous header's top-left button).
+                playback += AuraPlayerMenuRow(
+                    icon = if (widePlayerMode.split) AuraIcons.FullView else AuraIcons.SplitView,
+                    label = stringResource(if (widePlayerMode.split) R.string.cd_player_full_view else R.string.cd_player_split_view),
+                ) { widePlayerMode.onToggle() }
+            }
+            // The chevron's minimize. This design is never the split pane (newDesignPortrait), so the split-aware collapse
+            // always minimizes here, and SplitPlayerNavigationGuardTest keeps the chevron as the one plain collapse.
+            playback += AuraPlayerMenuRow(AuraIcons.ChevronDown, stringResource(R.string.cd_minimize_player)) { state.collapseAfterNavigate() }
+
+            val song = mutableListOf<AuraPlayerMenuRow>()
+            val mixSource = smartMixSource
+            if (mixSource != null && mixSource.isPending(meta) && !isListenTogetherGuest) {
+                // «Mezcla inteligente» (the chip that opened the previous design's row under the title).
+                song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add, mixSource.name)) {
+                    ActionLog.tap(ActionId.PLR_SMART_MIX_ADD)
+                    addSmartMixSuggestion(coroutineScope, context, database, mixSource, meta)
+                }
+                song += AuraPlayerMenuRow(AuraIcons.ThumbDown, stringResource(R.string.smart_mix_remove)) {
+                    ActionLog.tap(ActionId.PLR_SMART_MIX_REMOVE)
+                    val player = playerConnection.player
+                    if (SmartMix.isSuggestion(player.currentMediaItem)) player.removeMediaItem(player.currentMediaItemIndex)
+                }
+            }
+            song += AuraPlayerMenuRow(AuraIcons.ThumbDown, stringResource(R.string.action_dislike), active = disliked) {
+                ActionLog.tap(ActionId.PLR_DISLIKE)
+                playerConnection.toggleDislikeCurrentSong()
+            }
+            song += AuraPlayerMenuRow(AuraIcons.PlaylistAdd, stringResource(R.string.add_to_playlist)) {
+                ActionLog.tap(ActionId.PLR_ADD_PLAYLIST)
+                showChoosePlaylistDialog = true
+            }
+            // The download button's own rules (the quick row's, row 505): a song that is downloading, held, downloaded or
+            // exported opens the sheet that says so; otherwise «Exportar como MP3» off downloads straight away.
+            val phoneTrack = (meta.id.isLocalMediaId() || currentSong?.song?.isLocal == true) && !meta.id.isCloudMediaId()
+            if (!phoneTrack) {
+                val audioDl = download
+                val videoDl = videoCompanionDownload
+                val isVideo = meta.isVideoSong
+                val exporting = exportingSongIds.split(',').any { it.trim() == meta.id }
+                val exported = exportedSongIds.split(',').any { it.trim() == meta.id } ||
+                    exportedVideoIds.split(',').any { it.trim() == meta.id }
+                val deferred = meta.id in pendingDownloadIds
+                val active = !downloadsPaused && (
+                    audioDl?.state == Download.STATE_QUEUED || audioDl?.state == Download.STATE_DOWNLOADING ||
+                        (isVideo && (videoDl?.state == Download.STATE_QUEUED || videoDl?.state == Download.STATE_DOWNLOADING))
+                    )
+                val held = deferred || (downloadsPaused && (
+                    (audioDl != null && audioDl.state != Download.STATE_COMPLETED && audioDl.state != Download.STATE_FAILED) ||
+                        (isVideo && videoDl != null && videoDl.state != Download.STATE_COMPLETED && videoDl.state != Download.STATE_FAILED)
+                    ))
+                val done = audioDl?.state == Download.STATE_COMPLETED
+                val doneChrome = done || (exported && !active && !exporting && !deferred)
+                song += AuraPlayerMenuRow(
+                    icon = if (doneChrome) AuraIcons.Downloaded else AuraIcons.Download,
+                    label = stringResource(if (doneChrome) R.string.filter_downloaded else R.string.action_download),
+                    active = doneChrome,
+                ) {
+                    ActionLog.tap(ActionId.PLR_DOWNLOAD)
+                    when {
+                        exporting -> Unit
+                        active || deferred || done || held || exported -> showDownloadOrExportDialog = true
+                        !enableExportAsMp3 -> downloadDirectly()
+                        else -> showDownloadOrExportDialog = true
+                    }
+                }
+            }
+            // «Ir a la lista» while the song is in one of YOUR playlists (owner 2026-11-22): one opens it, several ask which.
+            val songPlaylists by remember(meta.id) { database.playlistsContainingSong(meta.id) }
+                .collectAsState(initial = emptyList())
+            when (val door = PlayerPlaylistRoute.door(songPlaylists)) {
+                PlayerPlaylistRoute.Door.None -> Unit
+                is PlayerPlaylistRoute.Door.Open -> song += AuraPlayerMenuRow(AuraIcons.Library, stringResource(R.string.go_to_playlist)) {
+                    ActionLog.tap(ActionId.PLR_GO_PLAYLIST)
+                    navigateFromPlayer(door.route)
+                }
+                is PlayerPlaylistRoute.Door.Choose -> song += AuraPlayerMenuRow(AuraIcons.Library, stringResource(R.string.go_to_playlist)) {
+                    ActionLog.tap(ActionId.PLR_GO_PLAYLIST)
+                    openSongPlaylistChooser(meta)
+                }
+            }
+            AuraPlayerMenuExtras(playback = playback, song = song, playsHere = !isCasting)
+        }
+
+        // The full player menu, from the queue bar's ⋯ (and, in the new design, from its bottom row's).
+        val openPlayerMenuFromPlayer: () -> Unit = {
+            menuState.show {
+                PlayerMenuHost(
+                    mediaMetadata = mediaMetadata,
+                    navController = navController,
+                    playerBottomSheetState = state,
+                    onShowDetailsDialog = {
+                        mediaMetadata?.id?.let { id ->
+                            // Dismiss the menu BEFORE opening the page: with the menu
+                            // composing on top of the page (z-order fix 2026-09-04), leaving
+                            // it open would keep the menu's panel over the info page during
+                            // its fade-out — the info page must land on top.
+                            menuState.dismiss()
+                            bottomSheetPageState.show { ShowMediaInfo(id) }
+                        }
+                    },
+                    onDismiss = menuState::dismiss,
+                    followDoor = followDoor,
+                    fromPlayer = true,
+                    playerExtras = if (newDesignPlayer) newDesignMenuExtras else null,
+                )
+            }
+        }
+
+        // Fila de abajo, where the queue bar was: the queue, «Reproduciendo desde», share and ⋯. [interactive] is the bar's
+        // own rule — the strip sits, invisible, over the top of the expanded queue, and must not take those taps.
+        val newDesignBar: @Composable (Boolean, () -> Unit) -> Unit = { interactive, openQueue ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 18.dp)
+                    .wrapContentHeight(Alignment.CenterVertically),
+            ) {
+                AuraIconButton(
+                    icon = AuraIcons.Queue,
+                    contentDescription = stringResource(R.string.cd_open_queue),
+                    onClick = { ActionLog.tap(ActionId.QBAR_QUEUE); openQueue() },
+                    size = 21.dp,
+                    interactive = interactive,
+                    firstTap = true,
+                    modifier = Modifier.background(AuraPalette.OnGround.copy(alpha = 0.12f), CircleShape),
+                )
+                Column(
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 12.dp),
+                ) {
+                    val remote = remoteTarget
+                    if (remote != null) {
+                        // Row 537: «Sonando en <dispositivo>»; a tap brings the playback to this device, from the same second.
+                        val continueHere: () -> Unit = {
+                            ActionLog.tap(ActionId.PLR_CONTINUE_HERE)
+                            RemotePlayback.continueHere()
+                        }
+                        AuraTechnicalText(
+                            text = stringResource(R.string.device_sync_remote_chip, remote.deviceName.ifBlank { "—" }).uppercase(),
+                            color = AuraPalette.Teal,
+                            modifier = if (interactive) Modifier.clickable(role = Role.Button, onClick = continueHere) else Modifier,
+                        )
+                    } else {
+                        // The previous header's line, the same rules: a live session first, else the list the queue started
+                        // from (a tap opens it), else the album or the queue's title.
+                        val fromDoor = sourceRoute?.takeIf {
+                            PlayerPlaylistRoute.sourceDoorShown(listenTogetherRole != RoomRole.NONE, remoteActive, queueTitle)
+                        }
+                        val fromLine = when (listenTogetherRole) {
+                            RoomRole.HOST -> "ESCUCHA COMPARTIDA · ANFITRIÓN"
+                            RoomRole.GUEST -> "ESCUCHA COMPARTIDA"
+                            else -> (if (fromDoor != null) queueTitle else (mediaMetadata?.album?.title ?: queueTitle))
+                                ?.takeIf { it.isNotBlank() }
+                        }
+                        if (fromLine != null) {
+                            val openFrom: () -> Unit = {
+                                ActionLog.tap(ActionId.PLR_SOURCE_LIST)
+                                fromDoor?.let { navController.navigateOnce(it) }
+                                state.collapseAfterNavigate()
+                            }
+                            val inRoom = listenTogetherRole != RoomRole.NONE
+                            Column(
+                                modifier = if (fromDoor == null || !interactive) Modifier else Modifier
+                                    .unstealableClick(openFrom)
+                                    .clickable(role = Role.Button, onClick = openFrom),
+                            ) {
+                                if (!inRoom) {
+                                    Text(
+                                        text = stringResource(R.string.tv_playing_from),
+                                        style = AuraType.RowSubtitle,
+                                        color = AuraPalette.OnGroundMuted,
+                                        maxLines = 1,
+                                        overflow = AuraDefaultOverflow,
+                                    )
+                                }
+                                Text(
+                                    text = fromLine,
+                                    style = AuraType.RowTitle,
+                                    color = if (inRoom) AuraPalette.Violet else AuraPalette.OnGround,
+                                    maxLines = 1,
+                                    overflow = AuraDefaultOverflow,
+                                )
+                            }
+                        }
+                    }
+                }
+                val meta = mediaMetadata
+                // Row 893: a cloud song has nothing to share (no link, no phone file).
+                if (meta != null && !meta.id.isCloudMediaId()) {
+                    AuraIconButton(
+                        icon = AuraIcons.Share,
+                        contentDescription = stringResource(R.string.share),
+                        onClick = {
+                            ActionLog.tap(ActionId.PLR_SHARE)
+                            coroutineScope.launch {
+                                // The quick row's own call (local → exported → link): one implementation.
+                                shareSong(
+                                    context = context,
+                                    songId = meta.id,
+                                    title = meta.title,
+                                    artists = meta.artists.map { it.name },
+                                    isLocalTrack = meta.id.isLocalMediaId() || currentSong?.song?.isLocal == true,
+                                    isExported = exportedSongIds.split(',').any { it.trim() == meta.id } ||
+                                        exportedVideoIds.split(',').any { it.trim() == meta.id },
+                                    isExportedVideo = exportedVideoIds.split(',').any { it.trim() == meta.id },
+                                    album = meta.album?.title.orEmpty(),
+                                    thumbnailUrl = meta.thumbnailUrl.orEmpty(),
+                                    hasVideo = meta.isVideoSong,
+                                )
+                            }
+                        },
+                        size = 21.dp,
+                        tint = AuraPalette.OnGround.copy(alpha = 0.85f),
+                        interactive = interactive,
+                        firstTap = true,
+                    )
+                }
+                AuraIconButton(
+                    icon = AuraIcons.More,
+                    contentDescription = stringResource(R.string.more_options),
+                    onClick = { ActionLog.tap(ActionId.QBAR_MORE); openPlayerMenuFromPlayer() },
+                    size = 21.dp,
+                    tint = AuraPalette.OnGround.copy(alpha = 0.85f),
+                    interactive = interactive,
+                    firstTap = true,
+                )
             }
         }
 
@@ -2750,7 +3184,14 @@ private fun AuraPlayerShape(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        headerContent(
+                        if (newDesignPlayer) {
+                            newDesignHeader(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                    .padding(horizontal = 8.dp),
+                            )
+                        } else headerContent(
                             Modifier
                                 .fillMaxWidth()
                                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
@@ -2758,6 +3199,7 @@ private fun AuraPlayerShape(
                         )
                         artworkContent(Modifier.weight(1f).fillMaxWidth())
                         controlsContent(denseControls)
+                        if (newDesignPlayer) Spacer(Modifier.height(if (denseControls) 4.dp else 12.dp))
                         // Engine status now lives between the timeline's times (TIDAL-style centre label).
                     }
                 }
@@ -2840,29 +3282,9 @@ private fun AuraPlayerShape(
                 // being handed the parameter's DEFAULT while the player drew something else.
                 playerBackground = ground.style,
                 onToggleLyrics = { showInlineLyrics = !showInlineLyrics },
-                onMore = {
-                    menuState.show {
-                        PlayerMenuHost(
-                            mediaMetadata = mediaMetadata,
-                            navController = navController,
-                            playerBottomSheetState = state,
-                            onShowDetailsDialog = {
-                                mediaMetadata?.id?.let { id ->
-                                    // Dismiss the menu BEFORE opening the page: with the menu
-                                    // composing on top of the page (z-order fix 2026-09-04), leaving
-                                    // it open would keep the menu's panel over the info page during
-                                    // its fade-out — the info page must land on top.
-                                    menuState.dismiss()
-                                    bottomSheetPageState.show { ShowMediaInfo(id) }
-                                }
-                            },
-                            onDismiss = menuState::dismiss,
-                            followDoor = followDoor,
-                            fromPlayer = true,
-                        )
-                    }
-                },
+                onMore = openPlayerMenuFromPlayer,
                 followDoor = followDoor,
+                newDesignBar = if (newDesignPlayer) newDesignBar else null,
             )
         }
         }
@@ -3281,6 +3703,17 @@ internal data class AuraGroundRecipe(
  * breathe this much, and the drifting lobes / turning mesh take 1/this as long per cycle. Colours untouched.
  */
 internal const val AURA_PLAYER_GROUND_MOTION = 0.35f
+
+/**
+ * Owner 2026-12-08 (the new player design: «fondo liso teñido de la portada»): with «Predeterminado», the new design paints
+ * only the cover-tinted ground — no bloom, no lobes, nothing moving. Any other «Fondo del reproductor» the user picked keeps
+ * drawing as it does; the previous design is untouched. Pure, for test.
+ */
+internal fun auraNewDesignGroundRecipe(
+    newDesign: Boolean,
+    style: PlayerBackgroundStyle,
+    recipe: AuraGroundRecipe,
+): AuraGroundRecipe = if (newDesign && style == PlayerBackgroundStyle.DEFAULT) AuraGroundRecipe() else recipe
 
 /** A [motion]-scaled cycle: slower movement, same loop. Pure, for test. */
 internal fun auraGroundMotionPeriodMs(baseMs: Int, motion: Float): Int =

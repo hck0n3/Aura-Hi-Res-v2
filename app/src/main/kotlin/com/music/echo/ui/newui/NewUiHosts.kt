@@ -79,6 +79,7 @@ fun PlayerMenuHost(
     onDismiss: () -> Unit,
     followDoor: PlayerFollowDoor? = null,
     fromPlayer: Boolean = false,
+    playerExtras: (@Composable () -> AuraPlayerMenuExtras)? = null,
 ) {
     AuraPaletteSync()
     // Row 897: the menu's own rows draw the TV remote's focus ring (nothing on touch).
@@ -91,6 +92,7 @@ fun PlayerMenuHost(
             onDismiss = onDismiss,
             followDoor = followDoor,
             fromPlayer = fromPlayer,
+            playerExtras = playerExtras,
         )
     }
 }
@@ -118,6 +120,7 @@ fun QueueHost(
     onToggleLyrics: () -> Unit = {},
     onMore: () -> Unit = {},
     followDoor: PlayerFollowDoor? = null,
+    newDesignBar: (@Composable (interactive: Boolean, openQueue: () -> Unit) -> Unit)? = null,
 ) {
     AuraPaletteSync()
     AuraQueue(
@@ -136,6 +139,7 @@ fun QueueHost(
         onToggleLyrics = onToggleLyrics,
         onMore = onMore,
         followDoor = followDoor,
+        newDesignBar = newDesignBar,
     )
 }
 

@@ -1130,10 +1130,38 @@ fun AppearanceSettings(
         
         var showSensitivityDialog by rememberSaveable { mutableStateOf(false) }
         var showThumbnailCornerRadiusDialog by rememberSaveable { mutableStateOf(false) }
+        // Owner 2026-12-08: «que en apariencia me permita volver al diseño anterior». Phone and tablet only: a TV keeps
+        // its own player and Inicio, so the row would change nothing there.
+        val (auraNewDesign, onAuraNewDesignChange) = rememberPreference(
+            iad1tya.echo.music.constants.AuraNewDesignKey,
+            defaultValue = iad1tya.echo.music.constants.AuraNewDesignDefault,
+        )
+        val newDesignRowShown = !iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
 
         Material3SettingsGroup(
             title = stringResource(R.string.player),
             items = listOfNotNull(
+                if (newDesignRowShown) Material3SettingsItem(
+                    icon = painterResource(R.drawable.palette),
+                    title = { Text(stringResource(R.string.aura_new_design_title)) },
+                    description = { Text(stringResource(R.string.aura_new_design_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = auraNewDesign,
+                            onCheckedChange = onAuraNewDesignChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (auraNewDesign) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onAuraNewDesignChange(!auraNewDesign) }
+                ) else null,
                 // "Inspirado en Apple Music" (UseNewPlayerDesignKey). It ONLY restyles the cover
                 // (Thumbnail.kt appleMusicCoverStyle) — never buttons/controls (owner rule).
                 Material3SettingsItem(

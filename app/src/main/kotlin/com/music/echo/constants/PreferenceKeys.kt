@@ -1422,3 +1422,10 @@ val LoudnessCompensationIntensityKey = floatPreferencesKey("loudness_compensatio
 
 /** The ONE default of [LoudnessCompensationIntensityKey]. */
 const val LoudnessCompensationIntensityDefault = 1f
+
+// Owner 2026-12-08: the new player (square cover, controls in one row, «Reproduciendo desde» at the foot) and the new Inicio
+// (one-size covers in one row, «Videos musicales», song lists in pages of four). Ajustes ▸ Apariencia; off = the previous design.
+val AuraNewDesignKey = booleanPreferencesKey("aura_new_design_2026_12")
+
+/** The ONE default of [AuraNewDesignKey]: on («quiero este diseño sí o sí»). */
+const val AuraNewDesignDefault = true

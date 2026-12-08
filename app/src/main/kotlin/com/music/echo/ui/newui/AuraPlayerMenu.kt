@@ -102,6 +102,25 @@ private const val SECTION_PLAYBACK = "playback"
 private const val SECTION_LIBRARY = "library"
 private const val SECTION_MORE = "more"
 
+/** Owner 2026-12-08: one control of the full-screen player that the new design moves off the screen and into its ⋯ menu. */
+class AuraPlayerMenuRow(
+    val icon: ImageVector,
+    val label: String,
+    val active: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/**
+ * Owner 2026-12-08 («todo lo que no tiene la nueva interfaz ponlo en el menú de los tres puntos, que todo reordénalo allí»):
+ * what the new player design leaves off its screen. [playback] comes first (right under the volume), then [song], the
+ * song's own actions; [playsHere] is the offline notice's «this device plays» (false while casting or mirroring).
+ */
+class AuraPlayerMenuExtras(
+    val playback: List<AuraPlayerMenuRow>,
+    val song: List<AuraPlayerMenuRow>,
+    val playsHere: Boolean,
+)
+
 /**
  * # "Interfaz nueva" — Menú del reproductor (acordeón)
  *
@@ -121,8 +140,12 @@ fun AuraPlayerMenu(
     followDoor: PlayerFollowDoor? = null,
     /** Opened from the full-screen player's own ⋮: the rows for controls that player already shows are left out. */
     fromPlayer: Boolean = false,
+    /** The new player design's off-screen controls ([AuraPlayerMenuExtras]); null everywhere else. */
+    playerExtras: (@Composable () -> AuraPlayerMenuExtras)? = null,
 ) {
     mediaMetadata ?: return
+    // Read live, so a row's state («No me gusta», «Descargada») follows the song while the menu is open.
+    val extras = playerExtras?.invoke()
     val context = LocalContext.current
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -305,7 +328,8 @@ fun AuraPlayerMenu(
         !mediaMetadata.podcastVideoUrl.isNullOrEmpty()
     val hasVideo = videoChipOnPlayer || isExportedVideo
     // The player's chips («Ver álbum», «Ir al artista», «Suscribirme») are drawn whenever the song names an artist.
-    val artistChipsOnPlayer = fromPlayer && mediaMetadata.artists.any { it.name.isNotBlank() }
+    // The new design has no chips under the title, so its menu keeps the artist, subscribe and album rows.
+    val artistChipsOnPlayer = fromPlayer && extras == null && mediaMetadata.artists.any { it.name.isNotBlank() }
     // Sheet already paints FrostFill ([BottomSheetMenu] + LocalAuraFloatingChrome).
     val floatingChrome = LocalAuraFloatingChrome.current
 
@@ -404,11 +428,59 @@ fun AuraPlayerMenu(
         // Streaming quality cycling (Opus / Saavn / Qobuz) removed — Opus is the only stream path.
         item { Spacer(Modifier.height(6.dp)) }
 
+        if (extras != null) {
+            // The new design's header has no room for them: a running sleep timer (row 734) and the offline notice (row 795).
+            item {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = AuraSpacing.Gutter),
+                ) {
+                    AuraSleepTimerChip(visible = true)
+                    AuraOfflinePlaybackChip(playsHere = extras.playsHere)
+                }
+            }
+            item { Spacer(Modifier.height(6.dp)) }
+        }
+
         // Row 734 (UX audit P22C): the sleep timer in one tap. The «Reproducción» row below still opens the full dialog.
         item {
             AuraSleepTimerPresets(onPicked = onDismiss, modifier = Modifier.padding(horizontal = AuraSpacing.Gutter))
         }
         item { Spacer(Modifier.height(12.dp)) }
+
+        if (extras != null) {
+            // Playback first (letra, vídeo, búsqueda, comentarios, mis dispositivos…), then the song's own actions.
+            item {
+                val pairedBy by iad1tya.echo.music.devicesync.DeviceSyncHub.pairedBy.collectAsState()
+                val bottomSheetPageState = iad1tya.echo.music.ui.component.LocalBottomSheetPageState.current
+                AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
+                    SlabRowsColumn {
+                        extras.playback.forEach { extra -> extraRow(extra, onDismiss) }
+                        // Mis dispositivos (rows 528 / 535): only while this device is paired, as on the old bar.
+                        if (pairedBy != iad1tya.echo.music.devicesync.DeviceSyncHub.PairedBy.None) row(
+                            icon = AuraIcons.Device,
+                            label = stringResource(R.string.device_sync_sheet_title),
+                            onClick = {
+                                ActionLog.tap(ActionId.QBAR_DEVICES)
+                                onDismiss()
+                                bottomSheetPageState.show {
+                                    AuraDevicesSheetContent(navController = navController, onDismiss = bottomSheetPageState::dismiss)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(12.dp)) }
+            if (extras.song.isNotEmpty()) {
+                item {
+                    AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
+                        SlabRowsColumn { extras.song.forEach { extra -> extraRow(extra, onDismiss) } }
+                    }
+                }
+                item { Spacer(Modifier.height(12.dp)) }
+            }
+        }
 
         // ── Fijas (siempre visibles): UNA losa de cristal, como el menú ⋯ de una canción ────────────
         item {
@@ -847,6 +919,19 @@ private class SlabRows {
         trailing: (@Composable () -> Unit)? = null,
     ) {
         rows.add { AuraGlassVectorRow(title = label, onClick = onClick, icon = icon, iconTint = iconTint, trailing = trailing) }
+    }
+
+    /** One [AuraPlayerMenuRow]: the menu closes first, then the player's own action runs. */
+    fun extraRow(extra: AuraPlayerMenuRow, onDismiss: () -> Unit) {
+        row(
+            icon = extra.icon,
+            label = extra.label,
+            onClick = {
+                onDismiss()
+                extra.onClick()
+            },
+            iconTint = if (extra.active) AuraPalette.Teal else AuraPalette.OnGround.copy(alpha = 0.75f),
+        )
     }
 }
 

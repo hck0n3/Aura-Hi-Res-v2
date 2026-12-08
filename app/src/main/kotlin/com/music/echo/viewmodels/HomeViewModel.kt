@@ -205,6 +205,9 @@ class HomeViewModel @Inject constructor(
     val newFromArtists = MutableStateFlow<List<AlbumItem>?>(null)
     // "Tu mix de [Género]": your own songs from your top genre (via on-device GenreCache), ranked by taste.
     val genreMix = MutableStateFlow<GenreMix?>(null)
+    // Owner 2026-12-08 («que en inicio hayan videos musicales»): music videos of the artists the user plays and follows, for the
+    // new Inicio ([iad1tya.echo.music.constants.AuraNewDesignKey]). Null = not loaded.
+    val musicVideos = MutableStateFlow<List<SongItem>?>(null)
     // Owner 2026-12-02: the signed-in home feed's shelves by role (see [planYtmHome]); null when signed out, in lean
     // mode or when the feed failed — Inicio then uses its own local shelves.
     val ytmShelves = MutableStateFlow<YtmHomeShelves?>(null)
@@ -1296,6 +1299,48 @@ class HomeViewModel @Inject constructor(
         return out
     }
 
+    /**
+     * «Videos musicales» of the new Inicio: up to four of the user's most-played or followed YouTube artists, each searched for its
+     * videos without the user's account (a search he did not type, as row 997), interleaved one per artist so no artist fills the
+     * shelf. Explicit and «No me gusta» apply as on every other shelf. Loaded with the rest of the network phase, kept in the
+     * snapshot; a failed or empty search keeps what was there.
+     */
+    private suspend fun loadMusicVideos(hideExplicit: Boolean) {
+        val fromTimeStamp = System.currentTimeMillis() - 86400000L * 30
+        val artists = (database.mostPlayedArtists(fromTimeStamp, limit = 8).first() + database.artistsBookmarkedByCreateDateAsc().first())
+            .filter { it.artist.isYouTubeArtist && it.artist.name.isNotBlank() }
+            .distinctBy { it.id }
+            .take(4)
+        if (artists.isEmpty()) return
+        val perArtist = coroutineScope {
+            artists.map { artist ->
+                async(Dispatchers.IO) {
+                    YouTube.search(artist.artist.name, YouTube.SearchFilter.FILTER_VIDEO, anonymous = true).getOrNull()
+                        ?.items.orEmpty()
+                        .filterIsInstance<SongItem>()
+                        .filter { song -> song.artists.any { it.name.equals(artist.artist.name, ignoreCase = true) } }
+                        .take(6)
+                }
+            }.awaitAll()
+        }
+        val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+        val videos = buildList {
+            for (i in 0 until (perArtist.maxOfOrNull { it.size } ?: 0)) perArtist.forEach { list -> list.getOrNull(i)?.let(::add) }
+        }
+            .filterExplicit(hideExplicit)
+            .filterDisliked(dislikedNow)
+            .filterIsInstance<SongItem>()
+            .distinctBy { it.id }
+            .take(20)
+        if (videos.isNotEmpty()) musicVideos.value = videos
+    }
+
+    /** The new Inicio is on, videos are not hidden, and this is a phone or tablet (TV and car never draw the shelf). */
+    private suspend fun musicVideosWanted(): Boolean =
+        context.dataStore.get(iad1tya.echo.music.constants.AuraNewDesignKey, iad1tya.echo.music.constants.AuraNewDesignDefault) &&
+            !context.dataStore.get(HideVideoSongsKey, false) &&
+            !iad1tya.echo.music.utils.DeviceForm.isTvOrCar(context)
+
     private suspend fun loadNetworkDataPhase() {
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
 
@@ -1329,6 +1374,9 @@ class HomeViewModel @Inject constructor(
             }
             if (YouTube.cookie != null) {
                 launch(Dispatchers.IO) { loadAccountPlaylists() }
+            }
+            if (!lean && musicVideosWanted()) launch(Dispatchers.IO) {
+                runCatching { loadMusicVideos(hideExplicit) }.onFailure { reportException(it) }
             }
         }
         }
@@ -1398,6 +1446,7 @@ class HomeViewModel @Inject constructor(
         explorePage.value = null
         newFromArtists.value = emptyList()
         genreMix.value = null
+        musicVideos.value = null
         ytmShelves.value = null
         allLocalItems.value = emptyList()
         allYtItems.value = emptyList()
@@ -1467,6 +1516,7 @@ class HomeViewModel @Inject constructor(
             communityPlaylists = communityPlaylists.value,
             newFromArtists = newFromArtists.value,
             genreMix = genreMix.value,
+            musicVideos = musicVideos.value,
             ytmShelves = ytmShelves.value,
             allLocalItems = allLocalItems.value,
             allYtItems = allYtItems.value,
@@ -1499,6 +1549,7 @@ class HomeViewModel @Inject constructor(
             val communityPlaylists: List<CommunityPlaylistItem>?,
             val newFromArtists: List<AlbumItem>?,
             val genreMix: GenreMix?,
+            val musicVideos: List<SongItem>?,
             val ytmShelves: YtmHomeShelves?,
             val allLocalItems: List<LocalItem>,
             val allYtItems: List<YTItem>,
@@ -1642,6 +1693,7 @@ class HomeViewModel @Inject constructor(
             communityPlaylists.value = restored.communityPlaylists
             newFromArtists.value = restored.newFromArtists
             genreMix.value = restored.genreMix
+            musicVideos.value = restored.musicVideos
             ytmShelves.value = restored.ytmShelves
             feedLoadedAtMs = restored.savedAtMs
             allLocalItems.value = restored.allLocalItems
@@ -1671,6 +1723,7 @@ class HomeViewModel @Inject constructor(
                             communityPlaylists = communityPlaylists.value,
                             newFromArtists = newFromArtists.value,
                             genreMix = genreMix.value,
+                            musicVideos = musicVideos.value,
                             ytmShelves = ytmShelves.value,
                             allLocalItems = allLocalItems.value,
                             allYtItems = allYtItems.value,

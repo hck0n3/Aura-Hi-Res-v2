@@ -70,6 +70,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -221,6 +222,12 @@ fun AuraQueue(
     onMore: () -> Unit = {},
     /** The player's «Suscribirme» door, for the same menu opened from this sheet's header ⋮ (row 860). */
     followDoor: PlayerFollowDoor? = null,
+    /**
+     * Owner 2026-12-08 (the new player design): the player's own bottom row — queue, «Reproduciendo desde», share, ⋯ — in
+     * place of [AuraQueueBar]. Handed whether the strip may take touches (as the bar's `interactive`) and how to open the
+     * queue. Null: the bar, exactly as before.
+     */
+    newDesignBar: (@Composable (interactive: Boolean, openQueue: () -> Unit) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -231,49 +238,8 @@ fun AuraQueue(
 
     var showAudioDeviceBottomSheet by remember { mutableStateOf(false) }
 
-    // Verbatim from the classic queue: the headset/speaker glyph of the audio-output button must follow
-    // the real device state, so the same receiver + AudioDeviceCallback pair feeds it.
-    val isBluetoothConnected by produceState(initialValue = isBluetoothHeadphoneConnected(context)) {
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                value = isBluetoothHeadphoneConnected(context)
-            }
-        }
-
-        val callback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            object : android.media.AudioDeviceCallback() {
-                override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>?) {
-                    value = isBluetoothHeadphoneConnected(context)
-                }
-
-                override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>?) {
-                    value = isBluetoothHeadphoneConnected(context)
-                }
-            }
-        } else null
-
-        val filter = IntentFilter().apply {
-            addAction(AudioManager.ACTION_HEADSET_PLUG)
-            addAction("android.bluetooth.adapter.action.STATE_CHANGED")
-            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
-            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
-            addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-        }
-
-        context.registerReceiver(receiver, filter)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && callback != null) {
-            audioManager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
-        }
-
-        awaitDispose {
-            context.unregisterReceiver(receiver)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && callback != null) {
-                audioManager.unregisterAudioDeviceCallback(callback)
-            }
-        }
-    }
+    // Verbatim from the classic queue — see [rememberAuraBluetoothHeadphone].
+    val isBluetoothConnected by rememberAuraBluetoothHeadphone()
 
     val listenTogetherManager = LocalListenTogetherManager.current
     val listenTogetherRoleState = listenTogetherManager?.role?.collectAsState(initial = RoomRole.NONE)
@@ -402,7 +368,7 @@ fun AuraQueue(
         // [BottomSheet]'s `collapsedContentHeight`.
         collapsedContentHeight = state.dismissedBound,
         collapsedContent = {
-            AuraQueueBar(
+            if (newDesignBar != null) newDesignBar(state.isCollapsed) { state.expandSoft() } else AuraQueueBar(
                 // Owner 2026-10-15 (*"no me gusta que cuando toque un botón accione otra cosa"*): this
                 // strip is pre-composed and sits, invisible, over the TOP of the expanded queue. Its four
                 // buttons must not exist for the touch then, or a tap on the queue's header lands on
@@ -1257,6 +1223,57 @@ fun AuraQueue(
             videoId = mediaMetadata?.id ?: "",
             onDismiss = { showCommentSheet = false },
         )
+    }
+}
+
+/**
+ * The headset/speaker glyph of the audio-output button must follow the real device state, so the classic queue's
+ * receiver + AudioDeviceCallback pair feeds it (events, never polled). Shared by the queue bar and, owner 2026-12-08,
+ * the new player design's output button; each registers only while it is composed.
+ */
+@Composable
+internal fun rememberAuraBluetoothHeadphone(): State<Boolean> {
+    val context = LocalContext.current
+    return produceState(initialValue = isBluetoothHeadphoneConnected(context)) {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                value = isBluetoothHeadphoneConnected(context)
+            }
+        }
+
+        val callback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            object : android.media.AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>?) {
+                    value = isBluetoothHeadphoneConnected(context)
+                }
+
+                override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>?) {
+                    value = isBluetoothHeadphoneConnected(context)
+                }
+            }
+        } else null
+
+        val filter = IntentFilter().apply {
+            addAction(AudioManager.ACTION_HEADSET_PLUG)
+            addAction("android.bluetooth.adapter.action.STATE_CHANGED")
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        }
+
+        context.registerReceiver(receiver, filter)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && callback != null) {
+            audioManager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+        }
+
+        awaitDispose {
+            context.unregisterReceiver(receiver)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && callback != null) {
+                audioManager.unregisterAudioDeviceCallback(callback)
+            }
+        }
     }
 }
 

@@ -256,8 +256,21 @@ fun AuraHomeScreen(
     val referenceScale = twoColumnWidth / 156.dp
 
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
-    val cardScale = referenceScale * (if (homeRichLayout) 1.35f else 1f / 1.25f) *
-        (if (gridItemSize == GridItemSize.BIG) 1.15f else 104f / 128f)
+    // Owner 2026-12-08 («que las carátulas de los videos y de las canciones y los artistas sigan este tamaño»): the new design
+    // (Ajustes ▸ Apariencia, phone and tablet) draws every card at one fixed size, in one row; «Inicio enriquecido» and the
+    // grid size still scale it (1 at their defaults). Off, or on a TV / car screen: exactly the previous Inicio.
+    val (newDesignOn) = rememberPreference(iad1tya.echo.music.constants.AuraNewDesignKey, iad1tya.echo.music.constants.AuraNewDesignDefault)
+    val newHomeScale: Float? = if (newDesignOn && !rememberIsTvOrCar()) {
+        (if (homeRichLayout) 1f else 1f / 1.25f) * (if (gridItemSize == GridItemSize.BIG) 1f else 104f / 128f)
+    } else null
+    val newHome = newHomeScale != null
+    val cardScale = if (newHomeScale != null) {
+        auraNewHomeCardWidth(AuraContentKind.Album, newHomeScale) / AuraAlbumShelfWidth
+    } else {
+        referenceScale * (if (homeRichLayout) 1.35f else 1f / 1.25f) *
+            (if (gridItemSize == GridItemSize.BIG) 1.15f else 104f / 128f)
+    }
+    val musicVideos by viewModel.musicVideos.collectAsState()
 
     val pullRefreshState = rememberPullToRefreshState()
     val listState = rememberLazyListState()
@@ -391,6 +404,8 @@ fun AuraHomeScreen(
         )
     }
     val heroCarouselSongs = feed.hero
+    // Once per change of the videos or of the feed, never per recomposition.
+    val videosShown = remember(musicVideos, feed, newHome) { if (newHome) auraHomeMusicVideos(musicVideos, feed) else null }
 
     // ── Owner 2026-12-03: the discovery shelves (Apple Music / Spotify / YouTube Music) ──────────────────────────
     // Asked for only once Inicio's own shelves are there (they never wait for these), never in Performance mode (lean Inicio,
@@ -828,10 +843,7 @@ fun AuraHomeScreen(
                                 )
                                 if (isSongsOnly && !preferVideoShelf) {
                                     val songRows = sectionSongs.distinctBy { it.id }.take(8)
-                                    AuraRowsInColumns(
-                                        count = songRows.size,
-                                        modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
-                                    ) { index ->
+                                    val songRow: @Composable (Int) -> Unit = { index ->
                                         val song = songRows[index]
                                         val dbSong by database.song(song.id).collectAsState(initial = null)
                                         AuraSongRow(
@@ -857,10 +869,21 @@ fun AuraHomeScreen(
                                             onMenuClick = { ytItemMenu(song) },
                                         )
                                     }
+                                    // Owner 2026-12-08: in the new design four rows a page, the rest one swipe away (as an artist's top songs).
+                                    if (newHome) {
+                                        AuraSongPages(itemCount = songRows.size, itemContent = songRow)
+                                    } else {
+                                        AuraRowsInColumns(
+                                            count = songRows.size,
+                                            modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
+                                            row = songRow,
+                                        )
+                                    }
                                 } else {
                                     AuraGroupedYtItemShelves(
                                         items = sectionData.items,
                                         cardScale = cardScale,
+                                        newHomeScale = newHomeScale,
                                         isPlaying = isPlaying,
                                         activeId = mediaMetadata?.id,
                                         activeAlbumId = mediaMetadata?.album?.id,
@@ -910,6 +933,32 @@ fun AuraHomeScreen(
                                 onClick = playSong,
                                 onLongClick = songMenu,
                             )
+                        }
+                    }
+                }
+
+                // «Videos musicales» (owner 2026-12-08: «que en inicio hayan videos musicales»), new design only, right under the
+                // hero. Loaded with the rest of Inicio ([HomeViewModel.musicVideos]); nothing already on Inicio is repeated.
+                if (newHomeScale != null && videosShown != null) {
+                    item(key = "aura_home_music_videos", contentType = "aura_home_music_videos") {
+                        val videosTitle = stringResource(R.string.artist_music_videos)
+                        val videoScale = auraNewHomeCardWidth(AuraContentKind.Video, newHomeScale) /
+                            auraTypeVisual(AuraContentKind.Video).shelfWidth
+                        Column(Modifier.animateItem()) {
+                            // No «Reproducir todo» here: a tap plays one video (TvShellGuardTest counts Inicio's eight).
+                            AuraSectionHeader(title = videosTitle)
+                            AuraShelf {
+                                items(videosShown, key = { it.id }) { video ->
+                                    AuraTypedYtCoverCard(
+                                        item = video,
+                                        cardScale = videoScale,
+                                        isActive = video.id == mediaMetadata?.id,
+                                        isPlaying = isPlaying,
+                                        onClick = { openYtItem(video) },
+                                        onLongClick = { ytItemMenu(video) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -977,6 +1026,7 @@ fun AuraHomeScreen(
                                         AuraGroupedYtItemShelves(
                                             items = listenAgain,
                                             cardScale = cardScale,
+                                            newHomeScale = newHomeScale,
                                             isPlaying = isPlaying,
                                             activeId = mediaMetadata?.id,
                                             activeAlbumId = mediaMetadata?.album?.id,
@@ -1023,7 +1073,8 @@ fun AuraHomeScreen(
                                                                     (item as? Album)?.album?.explicit == true,
                                                                 thumbnailUrl = auraLocalThumbnail(item),
                                                                 seed = item.id,
-                                                                width = visual.shelfWidth * cardScale,
+                                                                width = newHomeScale?.let { auraNewHomeCardWidth(visual.kind, it) }
+                                                                    ?: (visual.shelfWidth * cardScale),
                                                                 ratio = visual.ratio,
                                                                 shape = visual.shape,
                                                                 isActive = item.id == mediaMetadata?.id,
@@ -1111,6 +1162,7 @@ fun AuraHomeScreen(
                                         AuraGroupedYtItemShelves(
                                             items = feedMixes,
                                             cardScale = cardScale,
+                                            newHomeScale = newHomeScale,
                                             isPlaying = isPlaying,
                                             activeId = mediaMetadata?.id,
                                             activeAlbumId = mediaMetadata?.album?.id,
@@ -1138,7 +1190,28 @@ fun AuraHomeScreen(
                                                         auraPlayAllYtSongs(playerConnection, title, mix.items.map { it.recommendation })
                                                     },
                                                 )
-                                                AuraShelf {
+                                                val mixSongs = mix.items.map { it.recommendation }.filterIsInstance<SongItem>()
+                                                if (newHome && mixSongs.size == mix.items.size) {
+                                                    AuraSongPages(itemCount = mixSongs.size) { index ->
+                                                        val yt = mixSongs[index]
+                                                        AuraSongRow(
+                                                            title = yt.title,
+                                                            subtitle = yt.artists.joinToString { it.name },
+                                                            thumbnailUrl = yt.thumbnail,
+                                                            seed = yt.id,
+                                                            isActive = yt.id == mediaMetadata?.id,
+                                                            isPlaying = isPlaying,
+                                                            explicit = yt.explicit,
+                                                            onClick = {
+                                                                playerConnection.playQueue(
+                                                                    YouTubeQueue(yt.endpoint ?: WatchEndpoint(videoId = yt.id), yt.toMediaMetadata()),
+                                                                )
+                                                            },
+                                                            onLongClick = if (perfOn) null else ({ ytItemMenu(yt) }),
+                                                            onMenuClick = { ytItemMenu(yt) },
+                                                        )
+                                                    }
+                                                } else AuraShelf {
                                                     items(mix.items, key = { it.recommendation.id }) { entry ->
                                                         val yt = entry.recommendation
                                                         AuraTypedYtCoverCard(
@@ -1176,7 +1249,15 @@ fun AuraHomeScreen(
                                                     title = mixTitle,
                                                     onPlayAll = { playAllSongs(mixTitle, mix.songs) },
                                                 )
-                                                AuraShelf {
+                                                if (newHome) {
+                                                    AuraHomeLocalSongPages(
+                                                        songs = mix.songs.distinctBy { it.id },
+                                                        activeId = mediaMetadata?.id,
+                                                        isPlaying = isPlaying,
+                                                        onClick = playSong,
+                                                        onLongClick = songMenu,
+                                                    )
+                                                } else AuraShelf {
                                                     items(mix.songs.distinctBy { it.id }, key = { it.id }) { song ->
                                                         AuraSongShelfCard(
                                                             song = song,
@@ -1206,6 +1287,7 @@ fun AuraHomeScreen(
                                         AuraGroupedYtItemShelves(
                                             items = lists,
                                             cardScale = cardScale,
+                                            newHomeScale = newHomeScale,
                                             isPlaying = isPlaying,
                                             activeId = mediaMetadata?.id,
                                             activeAlbumId = mediaMetadata?.album?.id,
@@ -1227,6 +1309,7 @@ fun AuraHomeScreen(
                                             AuraGroupedYtItemShelves(
                                                 items = shelf,
                                                 cardScale = cardScale,
+                                                newHomeScale = newHomeScale,
                                                 isPlaying = isPlaying,
                                                 activeId = mediaMetadata?.id,
                                                 activeAlbumId = mediaMetadata?.album?.id,
@@ -1270,6 +1353,7 @@ fun AuraHomeScreen(
                                             AuraGroupedYtItemShelves(
                                                 items = recommendation.items,
                                                 cardScale = cardScale,
+                                                newHomeScale = newHomeScale,
                                                 isPlaying = isPlaying,
                                                 activeId = mediaMetadata?.id,
                                                 activeAlbumId = mediaMetadata?.album?.id,
@@ -1303,10 +1387,7 @@ fun AuraHomeScreen(
                                             onPlayAll = { playAllSongs(title, favorites) },
                                         )
                                         val songRows = visibleFavorites
-                                        AuraRowsInColumns(
-                                            count = songRows.size,
-                                            modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
-                                        ) { index ->
+                                        val songRow: @Composable (Int) -> Unit = { index ->
                                             val originalSong = songRows[index]
                                             val song by database.song(originalSong.id)
                                                 .collectAsState(initial = originalSong)
@@ -1330,6 +1411,16 @@ fun AuraHomeScreen(
                                                 onMenuClick = { songMenu(current) },
                                             )
                                         }
+                                        // Owner 2026-12-08: in the new design four rows a page, the rest one swipe away (as an artist's top songs).
+                                        if (newHome) {
+                                            AuraSongPages(itemCount = songRows.size, itemContent = songRow)
+                                        } else {
+                                            AuraRowsInColumns(
+                                                count = songRows.size,
+                                                modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
+                                                row = songRow,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1345,23 +1436,32 @@ fun AuraHomeScreen(
                                             title = monthTitle,
                                             onPlayAll = { playAllSongs(monthTitle, shown) },
                                         )
-                                        AuraShelf {
+                                        val playMonthTop: (Song) -> Unit = { song ->
+                                            ActionLog.tap(ActionId.HOME_MONTH_TOP_SONG)
+                                            playerConnection.playQueue(
+                                                ListQueue(
+                                                    title = monthTitle,
+                                                    items = shown.map { it.toMediaItem() },
+                                                    startIndex = shown.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
+                                                ),
+                                            )
+                                        }
+                                        if (newHome) {
+                                            AuraHomeLocalSongPages(
+                                                songs = shown,
+                                                activeId = mediaMetadata?.id,
+                                                isPlaying = isPlaying,
+                                                onClick = playMonthTop,
+                                                onLongClick = songMenu,
+                                            )
+                                        } else AuraShelf {
                                             items(shown, key = { it.id }) { song ->
                                                 AuraSongShelfCard(
                                                     song = song,
                                                     cardScale = cardScale,
                                                     isActive = song.id == mediaMetadata?.id,
                                                     isPlaying = isPlaying,
-                                                    onClick = {
-                                                        ActionLog.tap(ActionId.HOME_MONTH_TOP_SONG)
-                                                        playerConnection.playQueue(
-                                                            ListQueue(
-                                                                title = monthTitle,
-                                                                items = shown.map { it.toMediaItem() },
-                                                                startIndex = shown.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
-                                                            ),
-                                                        )
-                                                    },
+                                                    onClick = { playMonthTop(song) },
                                                     onLongClick = { songMenu(song) },
                                                 )
                                             }
@@ -1476,10 +1576,7 @@ fun AuraHomeScreen(
                                         )
                                         if (isSongsOnly && !preferVideoShelf) {
                                             val songRows = sectionSongs.distinctBy { it.id }.take(8)
-                                            AuraRowsInColumns(
-                                                count = songRows.size,
-                                                modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
-                                            ) { index ->
+                                            val songRow: @Composable (Int) -> Unit = { index ->
                                                 val song = songRows[index]
                                                 val dbSong by database.song(song.id).collectAsState(initial = null)
                                                 AuraSongRow(
@@ -1505,12 +1602,23 @@ fun AuraHomeScreen(
                                                     onMenuClick = { ytItemMenu(song) },
                                                 )
                                             }
+                                            // Owner 2026-12-08: in the new design four rows a page, the rest one swipe away (as an artist's top songs).
+                                            if (newHome) {
+                                                AuraSongPages(itemCount = songRows.size, itemContent = songRow)
+                                            } else {
+                                                AuraRowsInColumns(
+                                                    count = songRows.size,
+                                                    modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
+                                                    row = songRow,
+                                                )
+                                            }
                                         } else {
                                             // Mixed artists / videos / albums / songs: group by kind so
                                             // 16:9 and squares never share one grid (owner: desorden + huecos).
                                             AuraGroupedYtItemShelves(
                                                 items = shelfItems,
                                                 cardScale = cardScale,
+                                                newHomeScale = newHomeScale,
                                                 isPlaying = isPlaying,
                                                 activeId = mediaMetadata?.id,
                                                 activeAlbumId = mediaMetadata?.album?.id,
@@ -1878,6 +1986,11 @@ internal fun AuraGroupedYtItemShelves(
     modifier: Modifier = Modifier,
     /** Row 348: the ▶ on an album's cover (see [AuraCoverCard.onPlay]). Null = none, as Inicio. */
     onPlay: ((AlbumItem) -> Unit)? = null,
+    /**
+     * Owner 2026-12-08: the new Inicio's scale ([auraNewHomeCardWidth]); null = the previous design. With it every card has its
+     * fixed size, every shelf is one row, and songs are pages of four rows that slide sideways ([AuraSongPages]).
+     */
+    newHomeScale: Float? = null,
 ) {
     val groups = remember(items) { items.groupedByAuraKind { auraContentKind(it) } }
     val showGroupLabels = groups.size > 1
@@ -1899,7 +2012,11 @@ internal fun AuraGroupedYtItemShelves(
                 )
             }
             val visual = auraTypeVisual(kind)
-            val baseScale = if (kind == AuraContentKind.Video) cardScale * 1.12f else cardScale
+            val baseScale = when {
+                newHomeScale != null -> auraNewHomeCardWidth(kind, newHomeScale) / visual.shelfWidth
+                kind == AuraContentKind.Video -> cardScale * 1.12f
+                else -> cardScale
+            }
             // Row 522 (owner 2026-10-29, Galaxy Tab S12 Ultra: «lo mismo pasa en la pantalla de inicio»): a shelf of five
             // albums or artists drew five phone-sized cards and left 40 % of a tablet row empty. On a wide pane the cards
             // of a SHORT shelf grow (up to 1.5×) until the row fills; a phone and a long shelf are exactly as before.
@@ -1910,11 +2027,29 @@ internal fun AuraGroupedYtItemShelves(
                 else -> 1f
             }
             val scale = baseScale * shelfBoost
-            when (kind) {
-                AuraContentKind.Album, AuraContentKind.Ep, AuraContentKind.Single,
-                AuraContentKind.Playlist, AuraContentKind.Artist, AuraContentKind.Podcast,
+            val newHomeSongs = if (newHomeScale != null && kind == AuraContentKind.Song) group.filterIsInstance<SongItem>() else null
+            when {
+                newHomeSongs != null && newHomeSongs.size == group.size -> {
+                    AuraSongPages(itemCount = newHomeSongs.size) { index ->
+                        val song = newHomeSongs[index]
+                        AuraSongRow(
+                            title = song.title,
+                            subtitle = song.artists.joinToString { it.name },
+                            thumbnailUrl = song.thumbnail,
+                            seed = song.id,
+                            isActive = song.id == activeId,
+                            isPlaying = isPlaying,
+                            explicit = song.explicit,
+                            onClick = { onClick(song) },
+                            onLongClick = { onLongClick(song) },
+                            onMenuClick = { onLongClick(song) },
+                        )
+                    }
+                }
+                kind == AuraContentKind.Album || kind == AuraContentKind.Ep || kind == AuraContentKind.Single ||
+                    kind == AuraContentKind.Playlist || kind == AuraContentKind.Artist || kind == AuraContentKind.Podcast
                 -> {
-                    if (group.size >= 4) {
+                    if (group.size >= 4 && newHomeScale == null) {
                         val w = visual.shelfWidth * scale
                         AuraDoubleRowShelf(
                             rowHeight = auraShelfCardStackHeight(w, visual.ratio),
@@ -1994,6 +2129,30 @@ internal fun auraWideShelfBoost(
 
 internal val AURA_WIDE_SHELF_MIN_WIDTH = 800.dp
 internal const val AURA_WIDE_SHELF_MAX_BOOST = 1.5f
+
+/** Owner 2026-12-08 (his screenshot): the new Inicio's cards at 100 % — square covers and artists 150 dp, 16:9 videos 248 dp. */
+internal val AURA_NEW_HOME_COVER_WIDTH = 150.dp
+internal val AURA_NEW_HOME_VIDEO_WIDTH = 248.dp
+internal val AURA_NEW_HOME_ARTIST_WIDTH = 150.dp
+
+/**
+ * The new Inicio's «Videos musicales»: the loaded [videos] minus every song Inicio already shows ([auraHomeFeedKeys], the same
+ * title-and-artist rule as the discovery shelves); hidden (null) with fewer than three left, as every other shelf.
+ */
+internal fun auraHomeMusicVideos(videos: List<SongItem>?, feed: AuraHomeFeed): List<SongItem>? {
+    if (videos.isNullOrEmpty()) return null
+    val shown = auraHomeFeedKeys(feed)
+    return videos
+        .filterNot { iad1tya.echo.music.utils.discovery.DiscoveryRules.songKey(it.title, it.artists.firstOrNull()?.name.orEmpty()) in shown }
+        .takeIf { it.size >= 3 }
+}
+
+/** The new Inicio's card width for [kind] at [userScale] («Inicio enriquecido» × the grid size, 1 at their defaults). Pure. */
+internal fun auraNewHomeCardWidth(kind: AuraContentKind, userScale: Float): androidx.compose.ui.unit.Dp = when (kind) {
+    AuraContentKind.Video -> AURA_NEW_HOME_VIDEO_WIDTH
+    AuraContentKind.Artist -> AURA_NEW_HOME_ARTIST_WIDTH
+    else -> AURA_NEW_HOME_COVER_WIDTH
+} * userScale
 
 /** The render's horizontal shelf: gutter-aligned, 8 px gaps, sitting under a section rule. */
 @Composable
@@ -2290,6 +2449,38 @@ private fun AuraCarouselDots(count: Int, current: Int, modifier: Modifier = Modi
 }
 
 private const val AURA_DOTS_VISIBLE = 5
+
+/** Owner 2026-12-08: a list of local songs in the new Inicio — four rows a page, the rest one swipe away ([AuraSongPages]). */
+@Composable
+private fun AuraHomeLocalSongPages(
+    songs: List<Song>,
+    activeId: String?,
+    isPlaying: Boolean,
+    onClick: (Song) -> Unit,
+    onLongClick: (Song) -> Unit,
+) {
+    AuraSongPages(itemCount = songs.size) { index ->
+        val song = songs[index]
+        AuraSongRow(
+            title = song.song.title,
+            subtitle = song.artists.joinToString { it.name },
+            thumbnailUrl = song.song.thumbnailUrl,
+            seed = song.id,
+            isActive = song.id == activeId,
+            isPlaying = isPlaying,
+            liked = song.song.liked,
+            explicit = song.song.explicit,
+            inLibrary = song.song.inLibrary != null,
+            downloadId = song.id,
+            format = song.format,
+            playedInShuffle = song.song.totalPlayTime > 0L,
+            swipeMediaItem = song.toMediaItem(),
+            onClick = { onClick(song) },
+            onLongClick = { onLongClick(song) },
+            onMenuClick = { onLongClick(song) },
+        )
+    }
+}
 
 /** A local [Song] as a shelf card — videos use 16:9 (same language as artist shelves). */
 @Composable
