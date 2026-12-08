@@ -50,4 +50,15 @@ class NoRepeatKeyTest {
         assertNotEquals(key("Hello", "Adele"), key("Hello", "Lionel Richie"))
         assertNotEquals(key("Un - Dos"), key("Un"))
     }
+
+    private fun queueKey(title: String, artist: String? = "Artist") = NoRepeatKey.queueOf(title, artist)
+
+    @Test
+    fun `en la cola, el prefijo del artista, VEVO con espacios y los creditos juntos son lo mismo`() {
+        assertEquals(queueKey("Hello", "Bad Bunny"), queueKey("Hello", "BadBunnyVEVO"))
+        assertEquals(queueKey("Hello", "Adele"), queueKey("Adele - Hello (Letra)", "Adele"))
+        assertEquals(queueKey("Hello", "Adele"), queueKey("Hello", "Adele & Someone"))
+        assertEquals(queueKey("Hello", "Adele"), queueKey("Hello", "Adele, Someone"))
+        assertNotEquals(queueKey("Hello", "Adele"), queueKey("Hello", "Lionel Richie"))
+    }
 }

@@ -48,6 +48,23 @@ object NoRepeatKey {
     fun of(title: String, primaryArtist: String?): String =
         "${normalizeTitle(title)}|${normalizeArtist(primaryArtist)}"
 
+    /**
+     * The smart queue's identity (owner 2026-12-08): [of], where the uploader's own «Artist - Song» prefix is dropped, and the
+     * artist is the first of a joined byline («A & B», «A, B») compared without spaces («BadBunnyVEVO» = «Bad Bunny»).
+     */
+    fun queueOf(title: String, primaryArtist: String?): String {
+        val artist = queueArtist(primaryArtist)
+        var t = fold(title)
+        val prefix = artistPrefix.find(t)
+        if (prefix != null && artist.isNotEmpty() && queueArtist(prefix.groupValues[1]) == artist) t = prefix.groupValues[2]
+        return "${normalizeTitle(t)}|$artist"
+    }
+
+    private fun queueArtist(raw: String?): String {
+        val first = raw.orEmpty().split('&', ',').firstOrNull { it.isNotBlank() }
+        return normalizeArtist(first).replace(" ", "")
+    }
+
     private fun fold(s: String): String =
         Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(combiningMarks, "")
 
@@ -80,6 +97,8 @@ object NoRepeatKey {
         if (a.length > 5 && vevoSuffix.containsMatchIn(a)) a = vevoSuffix.replace(a, "").trim()
         return a
     }
+
+    private val artistPrefix = Regex("""^(.+?)\s[-–—]\s(.+)$""")
 
     private val distinguishing = listOf(
         "live", "en vivo", "acoustic", "acustic", "remix", "instrumental", "karaoke", "cover",

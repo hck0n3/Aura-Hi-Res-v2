@@ -1430,16 +1430,39 @@ class MusicService :
             }
         )
     )
+    /** Owner 2026-12-08: what was actually played or skipped this session, apart from [sessionPlayedIds] — a long list the user
+     *  starts fills that one's 4000 slots at once and pushed out the songs heard before it. */
+    internal val sessionHeardIds: MutableSet<String> = java.util.Collections.synchronizedSet(
+        java.util.Collections.newSetFromMap(
+            object : java.util.LinkedHashMap<String, Boolean>(4096, 0.75f, false) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 4000
+                override fun put(key: String, value: Boolean): Boolean? =
+                    super.put(key, value).also { if (it == null) noRepeatVersion.incrementAndGet() }
+            }
+        )
+    )
+    internal val sessionHeardDedupKeys: MutableSet<String> = java.util.Collections.synchronizedSet(
+        java.util.Collections.newSetFromMap(
+            object : java.util.LinkedHashMap<String, Boolean>(4096, 0.75f, false) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 4000
+                override fun put(key: String, value: Boolean): Boolean? =
+                    super.put(key, value).also { if (it == null) noRepeatVersion.incrementAndGet() }
+            }
+        )
+    )
+    internal fun inSessionMemory(id: String?): Boolean = id != null && (id in sessionPlayedIds || id in sessionHeardIds)
+    internal fun inSessionKeys(key: String?): Boolean = key != null && (key in sessionPlayedDedupKeys || key in sessionHeardDedupKeys)
     internal fun MediaItem.dedupKeyOrNull(): String? {
         val md = metadata ?: return null
-        return NoRepeatKey.of(md.title, md.artists.firstOrNull()?.name)
+        return NoRepeatKey.queueOf(md.title, md.artists.firstOrNull()?.name)
     }
     @Volatile private var persistedNoRepeatIds: Set<String> = emptySet()
     @Volatile private var persistedNoRepeatKeys: Set<String> = emptySet()
     @Volatile private var persistedNoRepeatReady = false
-    private fun noRepeatSnapshot(stored: Set<String>, session: MutableSet<String>): ArrayList<String> {
+    private fun noRepeatSnapshot(stored: Set<String>, session: MutableSet<String>, heard: MutableSet<String>): ArrayList<String> {
         val merged = LinkedHashSet<String>(stored)
         merged.addAll(synchronized(session) { ArrayList(session) })
+        merged.addAll(synchronized(heard) { ArrayList(heard) })
         val all = ArrayList(merged)
         return if (all.size > PERSISTED_NO_REPEAT_LIMIT) ArrayList(all.subList(all.size - PERSISTED_NO_REPEAT_LIMIT, all.size)) else all
     }
@@ -1473,8 +1496,8 @@ class MusicService :
                     writePersistedFileAtomically(
                         PERSISTENT_NO_REPEAT_FILE,
                         arrayListOf(
-                            noRepeatSnapshot(persistedNoRepeatIds, sessionPlayedIds),
-                            noRepeatSnapshot(persistedNoRepeatKeys, sessionPlayedDedupKeys),
+                            noRepeatSnapshot(persistedNoRepeatIds, sessionPlayedIds, sessionHeardIds),
+                            noRepeatSnapshot(persistedNoRepeatKeys, sessionPlayedDedupKeys, sessionHeardDedupKeys),
                         ),
                     )
                     noRepeatSavedVersion = current
@@ -1493,7 +1516,11 @@ class MusicService :
         noteOfflineQueueTransition(id)
         if (id.isNullOrBlank()) return
         sessionPlayedIds.add(id) // NO-REPEAT: session-wide memory of everything actually played
-        if (!dedupKey.isNullOrBlank()) sessionPlayedDedupKeys.add(dedupKey)
+        sessionHeardIds.add(id)
+        if (!dedupKey.isNullOrBlank()) {
+            sessionPlayedDedupKeys.add(dedupKey)
+            sessionHeardDedupKeys.add(dedupKey)
+        }
         synchronized(recentRadioIds) {
             recentRadioIds.remove(id) // move-to-most-recent
             recentRadioIds.add(id)
@@ -4850,7 +4877,7 @@ class MusicService :
             artistIds = context?.artists.orEmpty().mapNotNullTo(HashSet()) { it.id?.takeIf(String::isNotBlank) },
             random = kotlin.random.Random.Default,
         )
-        return OfflineQueuePlan.fill(ordered, count, ahead, lastIndexInQueue, { it in sessionPlayedIds }, playable, lastResort)
+        return OfflineQueuePlan.fill(ordered, count, ahead, lastIndexInQueue, { inSessionMemory(it) }, playable, lastResort)
             .mapNotNull { library[it]?.toMediaItem() }
     }
 
@@ -6037,7 +6064,13 @@ class MusicService :
                 everPlayedIds()
                 val split = laneStatus.mediaItemIndex.coerceIn(0, laneStatus.items.size - 1) + 1
                 val tail = laneStatus.items.subList(split, laneStatus.items.size)
-                val kept = tail.filterNot { it.isHeardForSmartQueue(null) }
+                val seenIds = laneStatus.items.subList(0, split).mapTo(HashSet()) { it.mediaId }
+                val seenKeys = laneStatus.items.subList(0, split).mapNotNullTo(HashSet()) { it.dedupKeyOrNull() }
+                val kept = tail.filterNot { it.isHeardForSmartQueue(null) }.filter { item ->
+                    val key = item.dedupKeyOrNull()
+                    item.mediaId !in seenIds && (key == null || key !in seenKeys) &&
+                        seenIds.add(item.mediaId) && (key == null || seenKeys.add(key))
+                }
                 if (kept.isEmpty() && tail.isNotEmpty()) heardFilterEmptiedGeneration = myGeneration
                 if (kept.size == tail.size) laneStatus else laneStatus.copy(items = laneStatus.items.subList(0, split) + kept)
             } else {
@@ -6789,7 +6822,7 @@ class MusicService :
         cachedEverPlayedKeys?.let { if (now - cachedEverPlayedKeysAt < 5 * 60_000L) return it }
         val keys = runCatching {
             withContext(Dispatchers.IO) {
-                database.recentPlayedTitleArtists(NO_REPEAT_HISTORY_LIMIT).mapTo(HashSet<String>()) { NoRepeatKey.of(it.title, it.artist) }
+                database.recentPlayedTitleArtists(NO_REPEAT_HISTORY_LIMIT).mapTo(HashSet<String>()) { NoRepeatKey.queueOf(it.title, it.artist) }
             }
         }.getOrDefault(emptySet())
         cachedEverPlayedKeys = keys
@@ -7004,10 +7037,10 @@ class MusicService :
             // session), broadened beyond the last-~120 [recentSnapshot] and the ~5-min DB [playedHistory].
             // Ronda 10: also caught by TITLE+artist ([sessionPlayedDedupKeys]) so a different upload of a
             // song already heard (same name, different mediaId) counts as heard too.
-            val dedupKey = m?.let { NoRepeatKey.of(it.title, it.artists.firstOrNull()?.name) }
+            val dedupKey = m?.let { NoRepeatKey.queueOf(it.title, it.artists.firstOrNull()?.name) }
             val heard = m != null && (
-                m.id in sessionPlayedIds || m.id in recentSnapshot || m.id in playedHistory || m.id in everPlayed ||
-                    dedupKey in sessionPlayedDedupKeys ||
+                inSessionMemory(m.id) || m.id in recentSnapshot || m.id in playedHistory || m.id in everPlayed ||
+                    inSessionKeys(dedupKey) ||
                     (strictNoRepeat && (m.id in persistedNoRepeatIds || dedupKey in persistedNoRepeatKeys)) ||
                     (strictNoRepeat && dedupKey in playedKeyHistory) ||
                     (queued != null && (m.id in queued.ids || dedupKey in queued.keys))
@@ -7270,12 +7303,12 @@ class MusicService :
     internal fun MediaItem.isHeardForSmartQueue(queued: LiveQueueSnapshot?): Boolean {
         val id = mediaId
         if (id.isNotEmpty() && (
-                id in sessionPlayedIds || id in persistedNoRepeatIds || cachedPlayedIds?.contains(id) == true ||
+                inSessionMemory(id) || id in persistedNoRepeatIds || cachedPlayedIds?.contains(id) == true ||
                     cachedEverPlayedIds?.contains(id) == true || queued?.ids?.contains(id) == true
                 )
         ) return true
         val key = dedupKeyOrNull() ?: return false
-        return key in sessionPlayedDedupKeys || key in persistedNoRepeatKeys || queued?.keys?.contains(key) == true ||
+        return inSessionKeys(key) || key in persistedNoRepeatKeys || queued?.keys?.contains(key) == true ||
             cachedEverPlayedKeys?.contains(key) == true
     }
 
@@ -8270,7 +8303,7 @@ class MusicService :
         rememberRecentRadioId(
             mediaItem?.mediaId ?: player.currentMetadata?.id,
             mediaItem?.dedupKeyOrNull() ?: player.currentMetadata?.let {
-                NoRepeatKey.of(it.title, it.artists.firstOrNull()?.name)
+                NoRepeatKey.queueOf(it.title, it.artists.firstOrNull()?.name)
             },
         )
         // Automatic YouTube radio only: skip non-music uploads (tutorials/how-tos) with null musicVideoType.
@@ -8615,6 +8648,9 @@ class MusicService :
      * onMediaItemTransition, so a long YouTube playlist/album never pulled its next page and fell into
      * the infinite-radio safety net instead of continuing the list the user actually chose.
      */
+    private var queuePageJob: Job? = null
+    private var queuePageJobGeneration = -1
+
     internal fun maybeLoadMoreQueuePages(isRepeatTransition: Boolean) {
         val remainingInPlaybackOrder = run {
             val timeline = player.currentTimeline
@@ -8641,6 +8677,7 @@ class MusicService :
             !isRepeatTransition &&
             !PlaybackOfflineSession.isActive &&
             remainingInPlaybackOrder <= 5 &&
+            !(queuePageJob?.isActive == true && queuePageJobGeneration == queueGeneration) &&
             currentQueue.hasNextPage() &&
             !(disableLoadMoreWhenRepeatAllHint && player.repeatMode == REPEAT_MODE_ALL)
         ) {
@@ -8688,7 +8725,8 @@ class MusicService :
             // Owner-approved «Radio de artista mejorada»: a shaped page (the artist radio's 1-to-2 mix) keeps its order and gets no
             // searched songs; every filter below still applies (dislikes, no-repeat, lane, exact style).
             val shapedPage = (currentQueue as? YouTubeQueue)?.isShaped == true
-            scope.launch(SilentHandler) {
+            queuePageJobGeneration = pageGeneration
+            queuePageJob = scope.launch(SilentHandler) {
                 val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
                 val mediaItems = withContext(Dispatchers.IO) {
                     var next = currentQueue.nextPage()
@@ -8818,7 +8856,7 @@ class MusicService :
                         emptySet()
                     }
                     next = next.filterNot {
-                        it.mediaId in sessionPlayedIds || it.dedupKeyOrNull() in sessionPlayedDedupKeys ||
+                        inSessionMemory(it.mediaId) || inSessionKeys(it.dedupKeyOrNull()) ||
                             it.mediaId in playedBefore ||
                             // Owner 2026-10-06: a song known to be unavailable would only fail and skip.
                             iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(it.mediaId)
@@ -8856,7 +8894,16 @@ class MusicService :
                     // Diagnostic only — see the identical note on the playQueue()/appendSeed guards.
                     Timber.tag(TAG).i("QUEUE_RACE_GUARD maybeLoadMoreQueuePages aborted stale mine=%d now=%d", pageGeneration, queueGeneration)
                 }
-                if (player.playbackState != STATE_IDLE && mediaItems.isNotEmpty() && queueGeneration == pageGeneration) {
+                // Owner 2026-12-08: anything another append queued or the user heard while this page was fetched.
+                val freshIds = HashSet<String>()
+                val freshKeys = HashSet<String>()
+                val fresh = mediaItems.filter { item ->
+                    val key = item.dedupKeyOrNull()
+                    !inSessionMemory(item.mediaId) && !inSessionKeys(key) &&
+                        freshIds.add(item.mediaId) && (key == null || freshKeys.add(key))
+                }
+                if (player.playbackState != STATE_IDLE && fresh.isNotEmpty() && queueGeneration == pageGeneration) {
+                    val mediaItems = fresh
                     player.addMediaItems(mediaItems)
                     sessionPlayedIds.addAll(mediaItems.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
                     sessionPlayedDedupKeys.addAll(mediaItems.mapNotNull { it.dedupKeyOrNull() })
