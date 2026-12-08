@@ -201,13 +201,22 @@ internal fun TvArtistItemsScreen(
         val savedLists by rememberSavedExternalLists()
         val savedEntry = savedKey?.let { key -> savedLists.firstOrNull { it.key == key.value } }
         val context = androidx.compose.ui.platform.LocalContext.current
+        val releaseArtist = remember(pageItems, viewModel.listKind) {
+            when (viewModel.listKind) {
+                ArtistLists.Kind.APPLE_RELEASE, ArtistLists.Kind.SPOTIFY_RELEASE -> ExternalListFooter.featuredOf(
+                    pageItems.filterIsInstance<SongItem>().filterNot { ArtistListResolver.isMissingRow(it) },
+                    1,
+                ).firstOrNull()
+                else -> null
+            }
+        }
         TvCollectionLayout(
             coverUrl = covers.firstOrNull(),
             seed = listTitle,
             title = listTitle,
-            artistName = null,
+            artistName = releaseArtist?.title,
             artistAvatar = null,
-            onArtistClick = null,
+            onArtistClick = releaseArtist?.let { artist -> { ActionLog.tap(ActionId.TV_COL_ARTIST); navController.navigateOnce("artist/${artist.id}") } },
             meta = pluralStringResource(R.plurals.n_song, playableCount, playableCount),
             // Where a list of another platform comes from, as its Aura page says it.
             metaNote = when (viewModel.listKind) {

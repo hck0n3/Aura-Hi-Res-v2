@@ -83,6 +83,7 @@ import iad1tya.echo.music.utils.rememberLeanMode
 import iad1tya.echo.music.viewmodels.ArtistItemsViewModel
 import iad1tya.echo.music.viewmodels.ArtistListResolver
 import iad1tya.echo.music.viewmodels.ExternalListFooter
+import iad1tya.echo.music.ui.component.rememberHeardSongIds
 
 /**
  * Owner 2026-12-05: a list Aura brings from another platform (an artist-page list, [ArtistLists.Key]) opens on the playlist
@@ -129,6 +130,7 @@ internal fun AuraExternalListScreen(
     }
     // What every action works on: a track still looked for ([ArtistListResolver.isMissingRow]) is not a song.
     val songs = remember(rows) { rows.filterNot { ArtistListResolver.isMissingRow(it) } }
+    val heardIds = rememberHeardSongIds(songs.map { it.id })
 
     val lazyListState = rememberLazyListState()
     // Row 876: in two columns the header has a list of its own.
@@ -184,6 +186,12 @@ internal fun AuraExternalListScreen(
         ArtistLists.Kind.SPOTIFY_PLAYLIST, ArtistLists.Kind.SPOTIFY_RELEASE -> stringResource(R.string.artist_bio_source_spotify)
         ArtistLists.Kind.APPLE_PLAYLIST, ArtistLists.Kind.APPLE_RELEASE -> stringResource(R.string.album_description_source_apple)
         else -> null
+    }
+    val releaseArtist = remember(songs, viewModel.listKind) {
+        when (viewModel.listKind) {
+            ArtistLists.Kind.APPLE_RELEASE, ArtistLists.Kind.SPOTIFY_RELEASE -> ExternalListFooter.featuredOf(songs, 1).firstOrNull()
+            else -> null
+        }
     }
 
     val playFrom: (SongItem) -> Unit = { song ->
@@ -265,6 +273,8 @@ internal fun AuraExternalListScreen(
                                 AuraExternalListHeader(
                                     title = shownTitle,
                                     origin = origin,
+                                    artistName = releaseArtist?.title,
+                                    onOpenArtist = { releaseArtist?.let { navController.navigateOnce("artist/${it.id}") } },
                                     coverUrl = viewModel.listCover,
                                     songs = songs,
                                     filling = listFilling,
@@ -392,6 +402,7 @@ internal fun AuraExternalListScreen(
                                     liked = likedSong?.song?.liked == true,
                                     explicit = song.explicit,
                                     downloadId = song.id,
+                                    playedInShuffle = song.id in heardIds && mediaMetadata?.id != song.id,
                                     durationLabel = auraAppleDurationLabel(song.duration),
                                     showQualityBadge = false,
                                     appleLayout = true,
@@ -568,6 +579,8 @@ internal fun rememberAuraSongItemsDownloadState(songs: List<SongItem>): Int {
 private fun AuraExternalListHeader(
     title: String,
     origin: String?,
+    artistName: String?,
+    onOpenArtist: () -> Unit,
     coverUrl: String?,
     songs: List<SongItem>,
     filling: Boolean,
@@ -636,6 +649,21 @@ private fun AuraExternalListHeader(
             overflow = AuraDefaultOverflow,
             modifier = Modifier.padding(horizontal = textPad),
         )
+
+        if (artistName != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = artistName,
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier
+                    .padding(horizontal = textPad)
+                    .auraClickableInternal(onClick = onOpenArtist, contentDescription = artistName)
+                    .tvFocusable(isTvOrCar, scaleFocused = 1f),
+            )
+        }
 
         if (origin != null) {
             Spacer(Modifier.height(4.dp))
