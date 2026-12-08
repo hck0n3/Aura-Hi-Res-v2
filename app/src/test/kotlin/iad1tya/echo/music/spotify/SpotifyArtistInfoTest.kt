@@ -141,4 +141,30 @@ class SpotifyArtistInfoTest {
         assertTrue(byName.values.all { it.artwork?.startsWith("https://i.scdn.co/image/") == true })
         assertTrue(SpotifyArtistInfo.discographyOf(null).isEmpty())
     }
+
+    @Test
+    fun `Spotify's Aparece en is each record's first release with its primary artists, once`() {
+        // The shape of `queryArtistAppearsOn` (relatedContent.appearsOn) as open-source clients read it; not a recorded answer.
+        val union = Json.parseToJsonElement(
+            """
+            {"relatedContent":{"appearsOn":{"totalCount":3,"items":[
+              {"releases":{"items":[{"id":"r1","uri":"spotify:album:r1","name":"Tu Fidelidad","type":"ALBUM",
+                "date":{"year":2019,"month":5,"day":3,"precision":"DAY"},
+                "coverArt":{"sources":[{"url":"https://i.scdn.co/s","width":64},{"url":"https://i.scdn.co/l","width":640}]},
+                "artists":{"items":[{"uri":"spotify:artist:a","profile":{"name":"Danilo Montero"}},{"profile":{"name":"Marcos Witt"}}]}}]}},
+              {"releases":{"items":[{"id":"r1","uri":"spotify:album:r1","name":"Tu Fidelidad"}]}},
+              {"releases":{"items":[]}}
+            ]}}}
+            """.trimIndent(),
+        ).jsonObject
+        val appearsOn = SpotifyArtistInfo.appearsOnOf(union)
+        assertEquals(1, appearsOn.size)
+        assertEquals("r1", appearsOn[0].release.id)
+        assertEquals("Tu Fidelidad", appearsOn[0].release.name)
+        assertEquals("2019-05-03", appearsOn[0].release.releaseDate)
+        assertEquals("https://i.scdn.co/l", appearsOn[0].release.artwork)
+        assertEquals(listOf("Danilo Montero", "Marcos Witt"), appearsOn[0].artists)
+        assertTrue(SpotifyArtistInfo.appearsOnOf(null).isEmpty())
+        assertTrue("the trimmed overview fixture carries none", SpotifyArtistInfo.appearsOnOf(overview()).isEmpty())
+    }
 }

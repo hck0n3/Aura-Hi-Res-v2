@@ -1482,6 +1482,34 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `Spotify's Aparece en joins Apple's after it, each record once, never the artist's own`() {
+        fun appears(id: String, name: String, vararg artists: String) =
+            SpotifyArtistInfo.AppearsOn(SpotifyArtistInfo.Release(id, name, null, 2020, "https://i.scdn.co/$id", "ALBUM"), artists.toList())
+        val apple = AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(),
+            appearsOn = listOf(AppleMusicArtistPage.Album("a1", "Gloria", "Marcos Witt & Coalo Zamorano")),
+            similarArtists = emptyList(),
+        )
+        val merged = ArtistExtraSources.withSpotifyAppearsOn(
+            apple,
+            listOf(
+                appears("1", "Gloria", "Marcos Witt", "Coalo Zamorano"), // Apple's own copy
+                appears("2", "Tu Fidelidad", "Danilo Montero", "Marcos Witt"),
+                appears("3", "Mi Disco", "Alex Campos"), // the artist's own record
+                appears("4", "Tu Fidelidad", "Danilo Montero"), // the same record twice
+                appears("5", "Gloria", "Jesús Adrián Romero"), // another record of that title
+                appears("6", " ", "Danilo Montero"),
+            ),
+            "Alex Campos",
+        )
+        assertEquals(apple.appearsOn, merged.appearsOn.take(1))
+        assertEquals(listOf("sp:2", "sp:5"), merged.appearsOn.drop(1).map { it.appleId })
+        assertEquals("Danilo Montero, Marcos Witt", merged.appearsOn[1].subtitle)
+        assertEquals("https://i.scdn.co/2", merged.appearsOn[1].artwork)
+        assertSame(apple, ArtistExtraSources.withSpotifyAppearsOn(apple, emptyList(), "Alex Campos"))
+    }
+
+    @Test
     fun `a Spotify-only release goes to the shelf its type says`() {
         fun release(id: String, name: String, year: Int, kind: String?) = SpotifyArtistInfo.Release(id, name, null, year, null, kind)
         val apple = AppleMusicArtistPage.Sections(

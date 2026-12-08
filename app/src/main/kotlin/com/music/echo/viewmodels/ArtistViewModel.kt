@@ -555,7 +555,11 @@ class ArtistViewModel @Inject constructor(
                 // Review fix: a read that failed this visit (its job over, nothing cached) cannot change before the next one.
                 spotifyFailed = !spotifyRead && spotifyJob?.isActive != true
                 val resolved = ArtistExtraSources.resolve(
-                    apple = ArtistExtraSources.withSpotifyReleases(apple, spotifyInfoCache[artistId]?.info?.discography.orEmpty(), name),
+                    apple = ArtistExtraSources.withSpotifyAppearsOn(
+                        ArtistExtraSources.withSpotifyReleases(apple, spotifyInfoCache[artistId]?.info?.discography.orEmpty(), name),
+                        spotifyInfoCache[artistId]?.info?.appearsOn.orEmpty(),
+                        name,
+                    ),
                     artistName = name,
                     artistChannelId = page.artist.id,
                     sections = sections,

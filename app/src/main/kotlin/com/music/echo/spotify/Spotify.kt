@@ -1686,6 +1686,24 @@ object Spotify {
                 ?: throw SpotifyException(500, "Invalid queryArtistOverview response")
         }
 
+    /**
+     * Owner 2026-12-08: the records of other artists [artistId] appears on (Spotify's «Aparece en»), one page of [limit]: the raw
+     * `artistUnion` of `queryArtistAppearsOn` (its `relatedContent.appearsOn`), read by [iad1tya.echo.music.spotify.SpotifyArtistInfo].
+     * No `order` variable: the query refuses one.
+     */
+    suspend fun artistAppearsOn(artistId: String, limit: Int = 50): Result<JsonObject> =
+        runCatching {
+            val vars =
+                buildJsonObject {
+                    put("uri", "spotify:artist:$artistId")
+                    put("offset", 0)
+                    put("limit", limit)
+                }
+            graphqlPost(operationName = "queryArtistAppearsOn", variables = vars)
+                .obj("data")?.obj("artistUnion")
+                ?: throw SpotifyException(500, "Invalid queryArtistAppearsOn response")
+        }
+
     suspend fun artist(artistId: String): Result<SpotifyArtist> =
         runCatching {
             val vars =

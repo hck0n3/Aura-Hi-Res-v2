@@ -971,6 +971,38 @@ object ArtistExtraSources {
         )
     }
 
+    /**
+     * Owner 2026-12-08 («que se combine el "Se incluye en" de Spotify con el "Aparece en" de Apple, sin repetir»): [apple] with Spotify's
+     * «Aparece en» records ([spotify]) its own «Aparece en» lacks, after Apple's, as Apple-like entries (id [SPOTIFY_ID_PREFIX] + Spotify's,
+     * the primary artists as the subtitle) — so [resolve] matches them on YouTube Music the same way and the page's own guest shelf, its own
+     * releases and Apple's copy of a record each keep it from showing twice. Never one of the artist's own records (he is its first
+     * artist), nor one without a title.
+     */
+    fun withSpotifyAppearsOn(
+        apple: AppleMusicArtistPage.Sections,
+        spotify: List<iad1tya.echo.music.spotify.SpotifyArtistInfo.AppearsOn>,
+        artistName: String,
+    ): AppleMusicArtistPage.Sections {
+        if (spotify.isEmpty()) return apple
+        val artist = ArtistDiscography.fold(artistName)
+        fun primary(credit: String?) = ArtistDiscography.fold(credit?.split(CREDIT_SPLIT)?.firstOrNull()?.trim().orEmpty())
+        val appleKeys = apple.appearsOn.mapTo(HashSet()) { albumKey(it.title) + "|" + primary(it.subtitle) }
+        val appleTitles = apple.appearsOn.mapTo(HashSet()) { albumKey(it.title) }
+        val added = spotify.mapNotNull { entry ->
+            val key = albumKey(entry.release.name)
+            val credit = entry.artists.joinToString(", ")
+            val lead = primary(credit)
+            when {
+                key.isEmpty() -> null
+                artist.isNotEmpty() && ArtistDiscography.fold(entry.artists.firstOrNull().orEmpty()) == artist -> null
+                "$key|$lead" in appleKeys || (lead.isEmpty() && key in appleTitles) -> null
+                else -> AppleMusicArtistPage.Album(SPOTIFY_ID_PREFIX + entry.release.id, entry.release.name, credit.ifEmpty { null }, entry.release.artwork)
+            }
+        }.distinctBy { albumKey(it.title) + "|" + primary(it.subtitle) }
+        if (added.isEmpty()) return apple
+        return apple.copy(appearsOn = apple.appearsOn + added)
+    }
+
     /** The YouTube Music album of one of the artist's own Apple releases: the same release, credited to this artist. */
     internal fun pickReleaseMatch(
         apple: AppleMusicArtistPage.Album,

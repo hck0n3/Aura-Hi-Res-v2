@@ -48,7 +48,13 @@ object SpotifyArtistInfo {
          * overview carries no more), newest first, each once ([discographyOf]).
          */
         val discography: List<Release> = emptyList(),
+        /** Owner 2026-12-08: Spotify's «Aparece en» — other artists' records with this one on them ([appearsOnOf]), in Spotify's order. */
+        val appearsOn: List<AppearsOn> = emptyList(),
     )
+
+    /** One record of Spotify's «Aparece en»: the release and its primary artists, as Spotify credits them. */
+    @kotlinx.serialization.Serializable
+    data class AppearsOn(val release: Release, val artists: List<String>)
 
     /** One release of the artist's Spotify discography: [releaseDate] is `yyyy-MM-dd` when Spotify knows the day, else null. */
     @kotlinx.serialization.Serializable
@@ -168,6 +174,18 @@ object SpotifyArtistInfo {
             .maxWithOrNull(compareBy<Release>({ it.year ?: Int.MIN_VALUE }, { it.releaseDate != null }, { it.releaseDate.orEmpty() }))
     }
 
+    /** `relatedContent.appearsOn` of an `artistUnion` (overview or [Spotify.artistAppearsOn]): each item's first release, once by id. */
+    internal fun appearsOnOf(artistUnion: JsonObject?): List<AppearsOn> {
+        val items = artistUnion?.get("relatedContent").obj()?.get("appearsOn").obj()?.get("items").arr().orEmpty()
+        return items.mapNotNull { item ->
+            val node = item.obj()?.get("releases").obj()?.get("items").arr()?.firstOrNull().obj() ?: return@mapNotNull null
+            val release = releaseOf(node) ?: return@mapNotNull null
+            val artists = node["artists"].obj()?.get("items").arr().orEmpty()
+                .mapNotNull { it.obj()?.get("profile").obj()?.get("name").str()?.trim() }
+            AppearsOn(release, artists)
+        }.distinctBy { it.release.id }
+    }
+
     /** The parts of one `artistUnion` (see [Spotify.artistOverview]) the artist page uses; null when it is not an artist. */
     fun parseOverview(artistUnion: JsonObject, spotifyId: String, artistName: String): Info? = runCatching {
         if (artistUnion["profile"].obj() == null) return@runCatching null
@@ -187,6 +205,7 @@ object SpotifyArtistInfo {
             latestRelease = latestReleaseOf(artistUnion["discography"].obj()),
             relatedArtists = iad1tya.echo.music.utils.discovery.DiscoveryParsers.spotifyRelatedArtists(artistUnion),
             discography = discographyOf(artistUnion["discography"].obj()),
+            appearsOn = appearsOnOf(artistUnion),
         )
     }.getOrNull()
 
@@ -201,7 +220,11 @@ object SpotifyArtistInfo {
             ?: return Outcome(null, failed = true)
         val id = pickArtistId(found.artists?.items.orEmpty(), name) ?: return Outcome(null, failed = false)
         val overview = withReadToken(context) { Spotify.artistOverview(id) } ?: return Outcome(null, failed = true)
-        return Outcome(parseOverview(overview, id, name), failed = false)
+        val info = parseOverview(overview, id, name)
+        // Owner 2026-12-08: the overview may not carry «Aparece en»; then one page of its own query. Unanswered: the page goes on without it.
+        if (info == null || info.appearsOn.isNotEmpty()) return Outcome(info, failed = false)
+        val appearsOn = withReadToken(context) { Spotify.artistAppearsOn(id) }?.let(::appearsOnOf).orEmpty()
+        return Outcome(if (appearsOn.isEmpty()) info else info.copy(appearsOn = appearsOn), failed = false)
     }
 
     /**
