@@ -1807,7 +1807,8 @@ internal fun buildAuraHomeFeed(
                     }
                 }
             }
-            HomeSection.Seasonal -> seasonalShown = shown.claim(seasonal) { it.id }
+            // Claimed after every other shelf (below): it arrives late, and must not take lists from a shelf already on screen.
+            HomeSection.Seasonal -> Unit
             HomeSection.Discover -> {
                 ytm?.discover.orEmpty().forEach { shelf -> shown.claim(shelf) { it.id }?.let { discoverYt += it } }
                 if (discoverYt.isEmpty()) {
@@ -1828,6 +1829,7 @@ internal fun buildAuraHomeFeed(
             HomeSection.MoodAndGenres -> Unit
         }
     }
+    if (HomeSection.Seasonal in sections) seasonalShown = shown.claim(seasonal) { it.id }
     return AuraHomeFeed(
         hero = hero,
         heroKind = heroKind,
