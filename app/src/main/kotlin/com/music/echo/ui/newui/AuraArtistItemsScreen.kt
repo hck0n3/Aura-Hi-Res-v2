@@ -129,6 +129,16 @@ fun AuraArtistItemsScreen(
     val playableCount = pageItems.count { !(it is SongItem && ArtistListResolver.isMissingRow(it)) }
     val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&
         pageItems.filterIsInstance<SongItem>().none { it.isVideoSong })
+    // Owner 2026-12-08 («cuando entre a ver todas las playlist de un artista que también pueda buscar entre ellas, encontré un artista con
+    // 120 playlist»): a list of the artist's playlists has a search field; while it holds text every page is loaded, so it finds them all.
+    val playlistsOnly = pageItems.isNotEmpty() && pageItems.all { it is PlaylistItem }
+    var playlistQuery by rememberSaveable { mutableStateOf("") }
+    val playlistSearchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val foldedQuery = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(playlistQuery)
+    LaunchedEffect(foldedQuery.isNotEmpty(), itemsPage?.continuation) {
+        if (playlistsOnly && foldedQuery.isNotEmpty() && itemsPage?.continuation != null) viewModel.loadMore()
+    }
 
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
     // Only ONE of the two states is attached to a list (asSongList picks), so report the active one.
@@ -392,9 +402,23 @@ fun AuraArtistItemsScreen(
                                 onBack = navController::navigateUp,
                             )
                         }
+                        if (playlistsOnly) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "aura_artist_items_search") {
+                                AuraInlineSearchField(
+                                    value = playlistQuery,
+                                    onValueChange = { playlistQuery = it },
+                                    placeholder = stringResource(R.string.search),
+                                    focusRequester = playlistSearchFocus,
+                                    onSearch = { focusManager.clearFocus() },
+                                )
+                            }
+                        }
                         items(
                             // Round 2: an Apple release built from its songs sorts by the year it carries.
-                            items = pageItems.sortedByDescending { ArtistExtraSources.releaseYear(it) ?: 0 },
+                            items = pageItems
+                                .filter { !playlistsOnly || foldedQuery.isEmpty() ||
+                                    iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(it.title).contains(foldedQuery) }
+                                .sortedByDescending { ArtistExtraSources.releaseYear(it) ?: 0 },
                             key = { it.id },
                         ) { item ->
                             AuraYtPosterGridItem(
