@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -248,7 +249,7 @@ fun YouTubeAlbumMenu(
             title = { Text(text = stringResource(R.string.do_not_recommend)) },
             content = {
                 Text(
-                    text = stringResource(R.string.do_not_recommend_drop_artist, likedCount, dropArtist?.name.orEmpty()),
+                    text = pluralStringResource(R.plurals.do_not_recommend_drop_artist, likedCount, likedCount, dropArtist?.name.orEmpty()),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 18.dp),
                 )

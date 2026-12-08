@@ -213,6 +213,38 @@ object AccountPush {
         scope.launch { runCatching { drive(key, force = true) } }
     }
 
+    /** How many actions [sendInOrder] should be given at a time: one [flush]'s worth. */
+    const val BULK_CHUNK = MAX_PER_FLUSH
+
+    /**
+     * Owner 2026-12-08 («No recomendar» in Novedades, dislike/ArtistDrop.kt): the actions of ONE tap that touch many songs or
+     * albums. Recorded like [submit], then sent one after another with the [flush] spacing, never as a burst. True when every
+     * one reached the account or had nothing to send (signed out, not a YouTube id); false leaves the rest pending, retried
+     * like any [submit].
+     */
+    suspend fun sendInOrder(items: List<Pair<AccountPushPolicy.Op, String>>): Boolean {
+        if (appContext == null || !isSignedIn()) return true
+        val keys = synchronized(lock) {
+            ensureLoaded()
+            adoptAccount()
+            val now = System.currentTimeMillis()
+            items.mapNotNull { (op, id) ->
+                if (id.isBlank() || ((op.group == "r" || op.group == "l") && !VIDEO_ID.matches(id))) return@mapNotNull null
+                val key = keyOf(op, id)
+                entries[key] = Entry(key = key, op = op, id = id, seq = seq.incrementAndGet(), createdAt = now)
+                key
+            }.also {
+                trim()
+                persist()
+            }
+        }
+        for (k in keys) {
+            drive(k, force = true)
+            delay(FLUSH_SPACING_MS)
+        }
+        return synchronized(lock) { keys.all { (entries[it]?.confirmedAt ?: 1L) != 0L } }
+    }
+
     /**
      * The live artist unsubscribe finished (see `ArtistEntity.toggleLike`). On failure the DB marker
      * `unfollowedByUserAt` is already the durable instruction; what was missing was something that
