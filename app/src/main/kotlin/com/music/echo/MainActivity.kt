@@ -1429,13 +1429,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                DisposableEffect(playerConnection, playerBottomSheetState) {
+                DisposableEffect(playerConnection, playerBottomSheetState, tvShell) {
                     val player = playerConnection?.player ?: return@DisposableEffect onDispose { }
+                    var lastMediaId = player.currentMediaItem?.mediaId
                     val listener = object : Player.Listener {
                         override fun onMediaItemTransition(
                             mediaItem: MediaItem?,
                             reason: Int,
                         ) {
+                            val newTrack = mediaItem?.mediaId != lastMediaId
+                            lastMediaId = mediaItem?.mediaId
                             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
                                 mediaItem != null &&
                                 playerBottomSheetState.isDismissed
@@ -1444,6 +1447,16 @@ class MainActivity : ComponentActivity() {
                             }
                             // Video full-player expand waits for videoMode (LaunchedEffect below).
                             // Expanding on isVideoSong alone raced the audio→video swap (play→stop→resume).
+                            // Owner 2026-12-08 (TV): a video picked while video mode is still on from the last one keeps video
+                            // mode on, so that effect never fires again: a new queue on another video opens the full player here.
+                            if (tvShell && newTrack &&
+                                reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
+                                mediaItem?.metadata?.isVideoSong == true &&
+                                playerConnection?.videoMode?.value == true
+                            ) {
+                                Timber.tag("MainActivity").i("PLAYER_EXPAND tvVideoPick")
+                                playerBottomSheetState.expandSoft()
+                            }
                         }
                     }
                     player.addListener(listener)
