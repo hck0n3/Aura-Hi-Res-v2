@@ -87,18 +87,22 @@ class TvShellGuardTest {
             if (tabs + right + 2 * gap > width) continue
             for (chipWanted in listOf(0, 120, 600)) {
                 val chip = minOf(chipWanted, tvTopBarChipMaxWidth(width, tabs, right, gap, cap = 600))
-                val x = tvTopBarTabsX(width, tabs, chip, width - right, gap)
-                assertTrue("tabs after the chip ($width/$tabs/$right/$chip)", x >= chip + gap)
-                assertTrue("tabs before the right zone ($width/$tabs/$right/$chip)", x + tabs + gap <= width - right)
+                // Owner 2026-12-08: the chip at the top right, just before the right zone; the tabs before the chip.
+                val chipX = width - right - gap - chip
+                val x = tvTopBarTabsX(width, tabs, -gap, chipX, gap)
+                assertTrue("tabs after the left edge ($width/$tabs/$right/$chip)", x >= 0)
+                assertTrue("tabs before the chip ($width/$tabs/$right/$chip)", x + tabs + gap <= chipX)
             }
         }
         // Room on both sides: exactly centred.
-        assertEquals((3456 - 1134) / 2, tvTopBarTabsX(3456, 1134, 200, 3456 - 92, 12))
+        assertEquals((3456 - 1134) / 2, tvTopBarTabsX(3456, 1134, -12, 3456 - 92 - 12 - 200, 12))
         assertEquals(0, tvTopBarChipMaxWidth(1000, 900, 200, 12, cap = 600))
         assertEquals(600, tvTopBarChipMaxWidth(3456, 1134, 92, 12, cap = 600))
         val shell = main("ui/tv/TvShell.kt")
         assertTrue(shell.contains("val chipMax = tvTopBarChipMaxWidth(width, tabs.width, right.width, gap, TvNowPlayingChipMaxWidth.roundToPx())"))
-        assertTrue(shell.contains("val tabsX = tvTopBarTabsX(width, tabs.width, chip.width, width - right.width, gap)"))
+        assertTrue(shell.contains("val chipX = width - right.width - gap - chip.width"))
+        assertTrue(shell.contains("val tabsX = tvTopBarTabsX(width, tabs.width, -gap, chipX, gap)"))
+        assertTrue(shell.contains("chip.placeRelative(chipX, (height - chip.height) / 2)"))
         assertFalse("no zone laid over another any more", shell.contains("Modifier.align(Alignment.Center)"))
     }
 

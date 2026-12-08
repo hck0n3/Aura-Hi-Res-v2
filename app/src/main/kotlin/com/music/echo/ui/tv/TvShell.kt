@@ -320,11 +320,12 @@ internal fun TvTopBar(
     ) {
         // Three zones that never overlap (a 960 dp TV is the design target): the tabs keep their full width, the right zone
         // («Suscripción Pro» in demo mode and the avatar) its own, and the chip gets what is left (up to [TvNowPlayingChipMaxWidth];
-        // its title ellipsizes). The tabs sit centred on the screen when that leaves room, else between the chip and the right zone.
+        // its title ellipsizes). Owner 2026-12-08: the chip sits at the top RIGHT, just before the right zone. The tabs sit centred on
+        // the screen when that leaves room, else between the left edge and the chip.
         Layout(
             modifier = Modifier.fillMaxSize(),
             content = {
-                Box(contentAlignment = Alignment.CenterStart) {
+                Box(contentAlignment = Alignment.CenterEnd) {
                     TvNowPlayingChip(playerOpen = playerOpen && !chromeHidden, onClick = onNowPlayingClick)
                 }
                 Row(
@@ -380,9 +381,10 @@ internal fun TvTopBar(
             val tabs = measurables[1].measure(loose.copy(maxWidth = (width - right.width - 2 * gap).coerceAtLeast(0)))
             val chipMax = tvTopBarChipMaxWidth(width, tabs.width, right.width, gap, TvNowPlayingChipMaxWidth.roundToPx())
             val chip = measurables[0].measure(loose.copy(maxWidth = chipMax))
-            val tabsX = tvTopBarTabsX(width, tabs.width, chip.width, width - right.width, gap)
+            val chipX = width - right.width - gap - chip.width
+            val tabsX = tvTopBarTabsX(width, tabs.width, -gap, chipX, gap)
             layout(width, height) {
-                chip.placeRelative(0, (height - chip.height) / 2)
+                chip.placeRelative(chipX, (height - chip.height) / 2)
                 tabs.placeRelative(tabsX, (height - tabs.height) / 2)
                 right.placeRelative(width - right.width, (height - right.height) / 2)
             }
