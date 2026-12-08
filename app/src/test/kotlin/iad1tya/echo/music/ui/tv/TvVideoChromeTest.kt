@@ -1,0 +1,58 @@
+package iad1tya.echo.music.ui.tv
+
+import java.io.File
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Owner 2026-12-08 («a los 5 segundos se oculte todo y quede el mini reproductor animado con el título; al pulsar el mando vuelve a
+ * aparecer todo»): the video chrome of the TV player.
+ */
+class TvVideoChromeTest {
+
+    private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
+        .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+
+    private fun main(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
+
+    @After
+    fun tearDown() = TvVideoChrome.reset()
+
+    @Test
+    fun `it hides only over a playing video with nothing on top, the player open`() {
+        assertTrue(tvVideoChromeArmed(videoShown = true, playing = true, playerOpen = true, overlayOpen = false))
+        assertFalse(tvVideoChromeArmed(videoShown = false, playing = true, playerOpen = true, overlayOpen = false))
+        assertFalse(tvVideoChromeArmed(videoShown = true, playing = false, playerOpen = true, overlayOpen = false))
+        assertFalse(tvVideoChromeArmed(videoShown = true, playing = true, playerOpen = false, overlayOpen = false))
+        assertFalse(tvVideoChromeArmed(videoShown = true, playing = true, playerOpen = true, overlayOpen = true))
+    }
+
+    @Test
+    fun `the first key only brings the chrome back, press and release, and the next ones act`() {
+        val ok = 23 // KEYCODE_DPAD_CENTER
+        val before = TvVideoChrome.presses.intValue
+        TvVideoChrome.hidden = true
+        assertTrue("the press that shows is consumed", TvVideoChrome.onKey(ok, down = true))
+        assertFalse(TvVideoChrome.hidden)
+        assertTrue("and its release", TvVideoChrome.onKey(ok, down = false))
+        assertFalse("the next press reaches the button", TvVideoChrome.onKey(ok, down = true))
+        assertFalse(TvVideoChrome.onKey(ok, down = false))
+        assertEquals("every press restarts the wait", before + 2, TvVideoChrome.presses.intValue)
+    }
+
+    @Test
+    fun `the wait is 5 seconds, the controls are only faded, and both the player and the bar see the keys`() {
+        assertEquals(5_000L, TvVideoChrome.HIDE_AFTER_MS)
+        val player = main("ui/tv/TvNowPlaying.kt")
+        assertTrue(player.contains(".tvVideoChromeKeys()"))
+        assertTrue(player.contains("if (TvVideoChrome.hidden) BackHandler { TvVideoChrome.show() }"))
+        assertTrue(player.contains(".graphicsLayer { alpha = chromeAlpha.value }"))
+        assertFalse("never a per-frame loop", player.contains("while (TvVideoChrome"))
+        val shell = main("ui/tv/TvShell.kt")
+        assertTrue(shell.contains("modifier = Modifier.tvVideoChromeKeys()"))
+        assertTrue(shell.contains("TvNowPlayingChip(playerOpen = playerOpen && !chromeHidden, onClick = onNowPlayingClick)"))
+    }
+}

@@ -125,6 +125,7 @@ import iad1tya.echo.music.utils.rememberDeviceThrottle
 import iad1tya.echo.music.utils.rememberPowerSaveMode
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 
@@ -345,6 +346,28 @@ private fun TvNowPlaying(
     LaunchedEffect(showVideo) { if (showVideo) showLyrics = false }
     if (showLyrics) BackHandler { showLyrics = false }
 
+    // Owner 2026-12-08: the video's chrome fades out after TvVideoChrome.HIDE_AFTER_MS without a key (TvVideoChrome). One wait per
+    // key press, nothing polled; with anything over the video, paused, or the player closing, it shows at once.
+    val chromeArmed = tvVideoChromeArmed(
+        videoShown = showVideo && videoFrameShown,
+        playing = effectiveIsPlaying,
+        playerOpen = state.isExpanded,
+        overlayOpen = showLyrics || queueOpen || infoOpen || menuState.isVisible || bottomSheetPageState.isVisible,
+    )
+    LaunchedEffect(chromeArmed) {
+        if (!chromeArmed) {
+            TvVideoChrome.hidden = false
+            return@LaunchedEffect
+        }
+        snapshotFlow { TvVideoChrome.presses.intValue }.collectLatest {
+            delay(TvVideoChrome.HIDE_AFTER_MS)
+            TvVideoChrome.hidden = true
+        }
+    }
+    DisposableEffect(Unit) { onDispose { TvVideoChrome.reset() } }
+    if (TvVideoChrome.hidden) BackHandler { TvVideoChrome.show() }
+    val chromeAlpha = animateFloatAsState(if (TvVideoChrome.hidden) 0f else 1f, tween(TV_VIDEO_CHROME_FADE_MS), label = "tvVideoChrome")
+
     // The ground (Spotify on TV, owner 2026-12-03: «no quiero el color, quiero la portada del artista»): the ARTIST's photo
     // full-bleed behind the player, the song's cover when the artist has none.
     val artistPhoto = rememberTvArtistPhoto(mediaMetadata?.artists?.firstOrNull()?.id)
@@ -390,7 +413,8 @@ private fun TvNowPlaying(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(TvColors.Ground),
+            .background(TvColors.Ground)
+            .tvVideoChromeKeys(),
     ) {
         val maxH = maxHeight
         if (!showVideo) TvPlayerBackdrop(url = backdropUrl)
@@ -405,6 +429,7 @@ private fun TvNowPlaying(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .graphicsLayer { alpha = chromeAlpha.value }
                     .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))),
             )
             if (!videoFrameShown) TvPlayerBackdrop(url = backdropUrl)
@@ -415,6 +440,8 @@ private fun TvNowPlaying(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                // Owner 2026-12-08: faded out with the video's chrome, never removed (the focus stays on its button).
+                .graphicsLayer { alpha = chromeAlpha.value }
                 .padding(top = TvTopBarHeight, start = TvSpacing.Edge, end = TvSpacing.Edge, bottom = TvSpacing.Edge)
                 // The player is the only thing the remote can walk inside while it is up; Up from its top leaves for the
                 // top bar (the screen under the player never takes the focus, see `tvBlockFocusWhile`).
@@ -767,6 +794,9 @@ private fun TvPlayerScrims() {
             .background(Brush.horizontalGradient(*tvEasedStops(0f, 0.6f, shade.copy(alpha = 0.5f), TvGroundClear).toTypedArray())),
     )
 }
+
+/** How long the video's chrome takes to fade out or back in (TvVideoChrome). */
+private const val TV_VIDEO_CHROME_FADE_MS = 400
 
 /** Pixels asked for the player's full-screen background: 16:9, as the TV. */
 internal const val TV_PLAYER_BACKDROP_WIDTH_PX = 1280

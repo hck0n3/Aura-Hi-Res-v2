@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.graphics.graphicsLayer
 import coil3.compose.AsyncImage
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalListenTogetherManager
@@ -211,6 +213,8 @@ private fun TvShellChromeContent(
             onAvatarClick = { showMenu = true },
             focus = focus,
             onBarFocusChanged = { barFocused = it },
+            // Owner 2026-12-08: a key on the bar brings a hidden video chrome back too (TvVideoChrome).
+            modifier = Modifier.tvVideoChromeKeys(),
         )
     }
     if (showMenu) {
@@ -288,6 +292,10 @@ internal fun TvTopBar(
 ) {
     // The tab of the screen on show: entering the tabs from anywhere lands on it (Android TV's tab row).
     val selectedTab = remember { FocusRequester() }
+    // Owner 2026-12-08: over a playing video the tabs and the right zone fade out with the player's chrome (TvVideoChrome); the
+    // chip stays, in its closed look. Only drawn transparent: the focus and the layout never move.
+    val chromeHidden = TvVideoChrome.hidden
+    val chromeAlpha = animateFloatAsState(if (chromeHidden) 0f else 1f, tween(TV_TOP_BAR_CHROME_FADE_MS), label = "tvBarChrome")
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -314,13 +322,14 @@ internal fun TvTopBar(
             modifier = Modifier.fillMaxSize(),
             content = {
                 Box(contentAlignment = Alignment.CenterStart) {
-                    TvNowPlayingChip(playerOpen = playerOpen, onClick = onNowPlayingClick)
+                    TvNowPlayingChip(playerOpen = playerOpen && !chromeHidden, onClick = onNowPlayingClick)
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     // Entering the tabs lands on the selected one (else on the one the remote left from).
                     modifier = Modifier
+                        .graphicsLayer { alpha = chromeAlpha.value }
                         .focusRequester(focus.topBar)
                         .focusProperties {
                             onEnter = {
@@ -348,6 +357,7 @@ internal fun TvTopBar(
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.graphicsLayer { alpha = chromeAlpha.value },
                 ) {
                     if (showPro) {
                         TvProPill(onClick = { ActionLog.tap(ActionId.TV_TOPBAR_PRO); onProClick() })
@@ -376,6 +386,9 @@ internal fun TvTopBar(
         }
     }
 }
+
+/** How long the bar's tabs and right zone take to fade with the video's chrome (the player's own fade). */
+private const val TV_TOP_BAR_CHROME_FADE_MS = 400
 
 /** The bar's content starts this far below the screen's edge (Android TV's safe area: the chip ≥ 24 dp from the top). */
 internal val TvTopBarTopInset: Dp = 10.dp
