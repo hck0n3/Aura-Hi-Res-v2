@@ -7306,13 +7306,13 @@ class MusicService :
     internal fun MediaItem.isHeardForSmartQueue(queued: LiveQueueSnapshot?): Boolean {
         val id = mediaId
         if (id.isNotEmpty() && (
-                inSessionMemory(id) || id in persistedNoRepeatIds || cachedPlayedIds?.contains(id) == true ||
-                    cachedEverPlayedIds?.contains(id) == true || queued?.ids?.contains(id) == true
+                id in sessionPlayedIds || id in persistedNoRepeatIds || cachedPlayedIds?.contains(id) == true ||
+                    cachedEverPlayedIds?.contains(id) == true || queued?.ids?.contains(id) == true || id in sessionHeardIds
                 )
         ) return true
         val key = dedupKeyOrNull() ?: return false
-        return inSessionKeys(key) || key in persistedNoRepeatKeys || queued?.keys?.contains(key) == true ||
-            cachedEverPlayedKeys?.contains(key) == true
+        return key in sessionPlayedDedupKeys || key in persistedNoRepeatKeys || queued?.keys?.contains(key) == true ||
+            cachedEverPlayedKeys?.contains(key) == true || key in sessionHeardDedupKeys
     }
 
     fun playNextAutomix(
