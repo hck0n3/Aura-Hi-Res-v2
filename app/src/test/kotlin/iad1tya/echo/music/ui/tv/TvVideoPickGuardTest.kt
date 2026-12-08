@@ -108,6 +108,7 @@ class TvVideoPickGuardTest {
             ),
             "ui/tv/TvArtistScreen.kt" to listOf("tvPlayVideo(scope, playerConnection, yt.id) { openItem(yt) }"),
             "ui/tv/TvTiles.kt" to listOf(
+                "if (tvPicksVideo(item.isVideoSong, item.id)) {",
                 "tvPlayVideo(scope, connection, item.id, play)",
                 "if (tvPicksVideo(item.song.isVideo, item.id) && playerConnection != null) {",
             ),

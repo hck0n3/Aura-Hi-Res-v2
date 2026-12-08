@@ -162,7 +162,7 @@ internal fun rememberTvItemActions(navController: NavController): TvItemActions 
                         }
                         // Owner 2026-12-08: on the TV a video the user picks shows as a video at once (full screen, the player
                         // opens by itself), as the artist's music-video shelf already does. A song stays music first (row 219).
-                        if (item.isVideoSong) {
+                        if (tvPicksVideo(item.isVideoSong, item.id)) {
                             tvPlayVideo(scope, connection, item.id, play)
                         } else {
                             play()
