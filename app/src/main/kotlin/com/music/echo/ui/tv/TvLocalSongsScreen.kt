@@ -179,7 +179,7 @@ internal fun TvLocalSongsScreen(
                     onClick = {
                         ActionLog.tap(ActionId.LOCAL_SONG)
                         memory.key = song.id
-                        if (song.song.isVideo) {
+                        if (tvPicksVideo(song.song.isVideo, song.id)) {
                             tvPlayVideo(scope, playerConnection, song.id) { playFrom(index) }
                         } else if (song.id == mediaMetadata?.id) {
                             playerConnection.togglePlayPause()

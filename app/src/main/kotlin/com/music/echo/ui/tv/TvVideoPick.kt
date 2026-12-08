@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.tv
 
 import iad1tya.echo.music.playback.PlayerConnection
+import iad1tya.echo.music.playback.VideoCompatibility
 import iad1tya.echo.music.ui.newui.playArtistMusicVideo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -20,5 +21,8 @@ internal object TvPlayerOpen {
     }
 }
 
+/** A row that opens as a video: a video, unless its formats already failed on this device ([VideoCompatibility]). */
+internal fun tvPicksVideo(isVideo: Boolean, id: String): Boolean = isVideo && !VideoCompatibility.isKnownIncompatible(id)
+
 internal fun tvPlayVideo(scope: CoroutineScope, playerConnection: PlayerConnection, videoId: String, play: () -> Unit) =
-    playArtistMusicVideo(scope, playerConnection, videoId, play, openPlayer = TvPlayerOpen::request)
+    playArtistMusicVideo(scope, playerConnection, videoId, TvPlayerOpen::request, play)

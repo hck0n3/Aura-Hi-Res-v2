@@ -145,7 +145,11 @@ internal fun TvArtistItemsScreen(
     val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&
         pageItems.filterIsInstance<SongItem>().none { it.isVideoSong })
     val playSongFromPage: (SongItem) -> Unit = { song ->
-        if (song.id == mediaMetadata?.id) {
+        if (tvPicksVideo(song.isVideoSong, song.id)) {
+            tvPlayVideo(scope, playerConnection, song.id) {
+                auraArtistItemsPlayFrom(playerConnection, title, pageItems, song, viewModel.sourceRoute)
+            }
+        } else if (song.id == mediaMetadata?.id) {
             playerConnection.togglePlayPause()
         } else {
             auraArtistItemsPlayFrom(playerConnection, title, pageItems, song, viewModel.sourceRoute)

@@ -194,7 +194,7 @@ internal fun TvHistoryScreen(
                             onClick = {
                                 ActionLog.tap(ActionId.HISTORY_REMOTE_SONG)
                                 memory.key = rowKey
-                                if (song.isVideoSong) {
+                                if (tvPicksVideo(song.isVideoSong, song.id)) {
                                     tvPlayVideo(scope, playerConnection, song.id) {
                                         playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
                                     }
@@ -247,7 +247,7 @@ internal fun TvHistoryScreen(
                                         ),
                                     )
                                 }
-                                if (event.song.song.isVideo) {
+                                if (tvPicksVideo(event.song.song.isVideo, event.song.id)) {
                                     tvPlayVideo(scope, playerConnection, event.song.id, playDay)
                                 } else if (event.song.id == mediaMetadata?.id) {
                                     playerConnection.togglePlayPause()

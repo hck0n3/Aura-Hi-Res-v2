@@ -205,7 +205,7 @@ internal fun rememberTvItemActions(navController: NavController): TvItemActions 
             openLocal = { item ->
                 when (item) {
                     is Song -> {
-                        if (item.song.isVideo && playerConnection != null) {
+                        if (tvPicksVideo(item.song.isVideo, item.id) && playerConnection != null) {
                             tvPlayVideo(scope, playerConnection, item.id) {
                                 playerConnection.playQueue(YouTubeQueue.radio(item.toMediaMetadata()))
                             }

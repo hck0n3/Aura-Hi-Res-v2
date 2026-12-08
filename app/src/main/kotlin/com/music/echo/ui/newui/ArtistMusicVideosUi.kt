@@ -47,8 +47,8 @@ internal fun playArtistMusicVideo(
     scope: CoroutineScope,
     playerConnection: PlayerConnection,
     videoId: String,
-    play: () -> Unit,
     openPlayer: (() -> Unit)? = null,
+    play: () -> Unit,
 ) {
     val current = playerConnection.mediaMetadata.value?.id
     if (current == videoId) {

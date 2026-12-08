@@ -726,7 +726,7 @@ internal fun TvOnlinePlaylistScreen(
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)
                         memory.key = rowKey
-                        if (song.isVideoSong) {
+                        if (tvPicksVideo(song.isVideoSong, song.id)) {
                             tvPlayVideo(scope, playerConnection, song.id) { playFrom(index) }
                         } else if (song.id == mediaMetadata?.id) {
                             playerConnection.togglePlayPause()
@@ -902,7 +902,7 @@ internal fun TvLocalPlaylistScreen(
                         ActionLog.tap(ActionId.TV_COL_SONG)
                         memory.key = rowKey
                         val playRow = { playFrom(songs.indexOfFirst { it.map.id == song.map.id }) }
-                        if (song.song.song.isVideo) {
+                        if (tvPicksVideo(song.song.song.isVideo, song.song.id)) {
                             tvPlayVideo(scope, playerConnection, song.song.id, playRow)
                         } else if (song.song.id == mediaMetadata?.id) {
                             playerConnection.togglePlayPause()
@@ -1042,10 +1042,14 @@ private fun TvSongListPage(
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)
                         memory.key = song.id
-                        if (!videos && song.song.isVideo) {
+                        if (!videos && tvPicksVideo(song.song.isVideo, song.id)) {
                             tvPlayVideo(scope, playerConnection, song.id) { playFrom(list.indexOfFirst { it.id == song.id }) }
                         } else {
-                            if (song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playFrom(list.indexOfFirst { it.id == song.id })
+                            if (song.id == mediaMetadata?.id) {
+                                if (videos && playerConnection.videoMode.value) TvPlayerOpen.request() else playerConnection.togglePlayPause()
+                            } else {
+                                playFrom(list.indexOfFirst { it.id == song.id })
+                            }
                             // The Aura page's rule for exported videos: a row always opens in video mode.
                             if (videos) playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
                         }

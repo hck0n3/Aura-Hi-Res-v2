@@ -381,5 +381,5 @@ internal fun auraArtistSectionPlaySong(
         )
     }
     // Owner-approved «Videos musicales»: a music video plays in video mode.
-    if (musicVideos) playArtistMusicVideo(scope, playerConnection, item.id, play, openPlayer) else play()
+    if (musicVideos) playArtistMusicVideo(scope, playerConnection, item.id, openPlayer, play) else play()
 }
