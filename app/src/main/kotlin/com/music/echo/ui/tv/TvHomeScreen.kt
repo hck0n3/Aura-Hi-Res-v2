@@ -123,7 +123,7 @@ internal fun TvHomeScreen(
     val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, false)
     val (showSpeedDial) = rememberPreference(ShowSpeedDialKey, true)
     val (tasteOnlyHome) = rememberPreference(HomeTasteOnlyKey, true)
-    val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, false)
+    val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, true)
     val topSize by rememberPreference(TopSize, "50")
     var randomSeed by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
 

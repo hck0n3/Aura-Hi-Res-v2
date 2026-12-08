@@ -69,8 +69,8 @@ fun AiSettings(
 ) {
     val context = LocalContext.current
     var aiPlaylistEnabled by rememberPreference(AiPlaylistEnabledKey, true)
-    // Opt-in daily "Recomendado para ti (IA)" playlist (default OFF — zero network/battery until enabled).
-    var aiRecsEnabled by rememberPreference(AiRecommendedPlaylistKey, false)
+    // Daily "Recomendado para ti (IA)" playlist (default ON since 2026-12-08; off = zero network/battery).
+    var aiRecsEnabled by rememberPreference(AiRecommendedPlaylistKey, true)
     var aiProvider by rememberPreference(AiProviderKey, "OpenRouter")
     var openRouterApiKey by rememberPreference(OpenRouterApiKey, "")
     var openRouterBaseUrl by rememberPreference(OpenRouterBaseUrlKey, "https://openrouter.ai/api/v1/chat/completions")

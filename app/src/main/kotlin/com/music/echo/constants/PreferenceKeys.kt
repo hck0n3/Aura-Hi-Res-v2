@@ -906,8 +906,8 @@ val TranslateArtistAlbumInfoKey = booleanPreferencesKey("translateArtistAlbumInf
 val LyricsEsLatamAutoTranslateV1AppliedKey = booleanPreferencesKey("lyrics_es_latam_auto_translate_v1_applied")
 // AI text-to-playlist feature toggle (Library → "Lista AI"). Kill-switch, defaults on.
 val AiPlaylistEnabledKey = booleanPreferencesKey("ai_playlist_enabled")
-// Opt-in (default false): daily worker that rebuilds the ONE persistent "Recomendado para ti (IA)"
-// playlist from the user's listening history (AutoRecoPlaylistWorker). Off = zero network/battery cost.
+// Default ON since 2026-12-08 (owner: «necesito que esté activada»), read as `!= false`: daily worker that rebuilds the ONE
+// persistent "Recomendado para ti (IA)" playlist from the user's listening history (AutoRecoPlaylistWorker). Off = zero network/battery cost.
 val AiRecommendedPlaylistKey = booleanPreferencesKey("aiRecommendedPlaylist")
 // «Descubrimiento semanal» (WeeklyDiscoveryWorker), default ON — read as `!= false`. The ids of its last weeks
 // (WeeklyDiscoveryPlan.pushHistory) and when a non-forced run last tried, so a failing week does not retry on every start.

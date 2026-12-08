@@ -49,7 +49,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Daily background worker that rebuilds the ONE persistent "Recomendado para ti (IA)" playlist from the
  * user's listening history (recent most-played first + liked songs, fully on-device input —
- * [RecoTasteSeeds]). It ONLY runs when the opt-in toggle ([AiRecommendedPlaylistKey], default OFF) is ON; otherwise it is a no-op.
+ * [RecoTasteSeeds]). It ONLY runs while its toggle ([AiRecommendedPlaylistKey], default ON since 2026-12-08) is on; otherwise it is a no-op.
  * Scheduling shape: daily, network required, schedule-always / gate-in-doWork.
  *
  * The AI ask goes through the exact same keyless chain as "Lista AI" ([AiPlaylistService]: user key →
@@ -86,7 +86,7 @@ class AutoRecoPlaylistWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
             val prefs = applicationContext.dataStore.data.first()
-            if (prefs[AiRecommendedPlaylistKey] != true) return@withContext Result.success()
+            if (prefs[AiRecommendedPlaylistKey] == false) return@withContext Result.success()
 
             val entryPoint = EntryPointAccessors
                 .fromApplication(context.applicationContext, AutoRecoEntryPoint::class.java)
@@ -441,7 +441,7 @@ class AutoRecoPlaylistWorker(
             // Row 1001: no Biblioteca ▸ Fijados pin of this list (row 955's or a hand-made one), opt-in on or off.
             LibraryPinsStore.dropPin(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))
             val prefs = context.dataStore.data.first()
-            if (prefs[AiRecommendedPlaylistKey] != true) return
+            if (prefs[AiRecommendedPlaylistKey] == false) return
             val database = EntryPointAccessors
                 .fromApplication(context.applicationContext, AutoRecoEntryPoint::class.java)
                 .database()

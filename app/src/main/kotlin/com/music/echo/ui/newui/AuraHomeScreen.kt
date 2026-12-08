@@ -319,7 +319,7 @@ fun AuraHomeScreen(
 
     // Owner 2026-12-03: the «Tu año en Aura» chip of the chips row, while the recap banner's window is open (hidden banner or not).
     val wrappedChipYear = rememberAuraWrappedChipYear()
-    val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, false)
+    val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, true)
     val aiSongs = if (aiRecsEnabled) aiRecommendedSongs else null
     val (weeklyEnabled) = rememberPreference(iad1tya.echo.music.constants.WeeklyDiscoveryKey, true)
     val weeklySongs = if (weeklyEnabled) weeklyDiscoverySongs else null

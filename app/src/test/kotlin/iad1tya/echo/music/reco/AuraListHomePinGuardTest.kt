@@ -69,11 +69,12 @@ class AuraListHomePinGuardTest {
         assertTrue(show.contains("if (shown) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, existing.name)"))
 
         val a = main("reco/AutoRecoPlaylistWorker.kt")
-        assertTrue(a.contains("if (prefs[AiRecommendedPlaylistKey] != true) return@withContext Result.success()"))
+        // Default ON since 2026-12-08 (owner): read as `== false` like the weekly list.
+        assertTrue(a.contains("if (prefs[AiRecommendedPlaylistKey] == false) return@withContext Result.success()"))
         val aiRefresh = a.substringAfter("private suspend fun refresh(").substringBefore("private suspend fun buildTasteFallback(")
         assertTrue(aiRefresh.indexOf("AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, PLAYLIST_NAME)") > aiRefresh.indexOf("database.withTransaction {"))
         val aiKick = a.substringAfter("suspend fun enqueueIfStale(context: Context) {")
-        assertTrue(aiKick.indexOf("if (existing != null) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, PLAYLIST_NAME)") > aiKick.indexOf("[AiRecommendedPlaylistKey] != true) return"))
+        assertTrue(aiKick.indexOf("if (existing != null) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, PLAYLIST_NAME)") > aiKick.indexOf("[AiRecommendedPlaylistKey] == false) return"))
     }
 
     @Test
