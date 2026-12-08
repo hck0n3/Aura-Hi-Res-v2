@@ -55,7 +55,12 @@ private val VideoButtonShape = RoundedCornerShape(10.dp)
  * side; nothing before the first frame) — a tap opens «Calidad de vídeo» — and «Pantalla completa».
  */
 @Composable
-internal fun AuraVideoCardButtons(playerConnection: PlayerConnection, videoHeight: Int, modifier: Modifier = Modifier) {
+internal fun AuraVideoCardButtons(
+    playerConnection: PlayerConnection,
+    videoHeight: Int,
+    modifier: Modifier = Modifier,
+    onFullScreen: (() -> Unit)? = null,
+) {
     val menuState = LocalMenuState.current
     val context = LocalContext.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
@@ -90,7 +95,7 @@ internal fun AuraVideoCardButtons(playerConnection: PlayerConnection, videoHeigh
                 .auraClickableInternal(
                     onClick = {
                         ActionLog.tap(ActionId.PLR_VIDEO_FULL_SCREEN)
-                        AuraVideoFullScreen.enter(context)
+                        onFullScreen?.invoke() ?: AuraVideoFullScreen.enter(context)
                     },
                     contentDescription = stringResource(R.string.video_full_screen),
                 )
@@ -191,7 +196,7 @@ internal object AuraVideoFullScreen {
 
     fun enter(context: Context) {
         val activity = context.findActivity() ?: return
-        if (locked) return
+        leave(context)
         val turns = !activity.isInMultiWindowMode &&
             (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || activity.resources.configuration.smallestScreenWidthDp < 600)
         if (turns) {
@@ -230,6 +235,8 @@ internal fun AuraVideoFullScreenExit() {
 @Composable
 internal fun AuraVideoFullScreenRelease(videoOn: Boolean, collapsed: Boolean) {
     val context = LocalContext.current
-    LaunchedEffect(videoOn, collapsed) { if (!videoOn || collapsed) AuraVideoFullScreen.leave(context) }
+    LaunchedEffect(videoOn, collapsed, AuraVideoFullScreen.locked) {
+        if (!videoOn || collapsed) AuraVideoFullScreen.leave(context)
+    }
     DisposableEffect(Unit) { onDispose { AuraVideoFullScreen.leave(context) } }
 }

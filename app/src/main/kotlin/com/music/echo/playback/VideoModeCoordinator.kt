@@ -242,7 +242,9 @@ class VideoModeCoordinator(private val service: MusicService) {
                 !isVideoDownloadComplete(id) && !id.startsWith("http", ignoreCase = true) && !id.isLocalMediaId() &&
                 !service.dataStore.get(OfflineModeKey, false)
             ) {
-                applyVideoToCurrent(swapGeneration = videoSwapGeneration.incrementAndGet(), forceExplicit = true, keepVideoOnFailure = true)
+                // Kept only if a picture is on screen: one still loading gets the usual failure handling.
+                val keep = !service._videoUrl.value.isNullOrEmpty()
+                applyVideoToCurrent(swapGeneration = videoSwapGeneration.incrementAndGet(), forceExplicit = true, keepVideoOnFailure = keep)
             }
         }
     }
@@ -1316,6 +1318,7 @@ class VideoModeCoordinator(private val service: MusicService) {
                         excludeItags = excludedVideoItags[id].orEmpty(),
                     )
                     .getOrNull()
+                if (stamp != videoQualityStamp) return@launch
                 if (picked != null && picked.url.isNotEmpty()) {
                     url = picked.url
                     videoItagForId[id] = picked.itag
@@ -1452,6 +1455,7 @@ class VideoModeCoordinator(private val service: MusicService) {
                         excludeItags = excludedVideoItags[id].orEmpty(),
                     )
                     .getOrNull()
+                if (stamp != videoQualityStamp) return@launch
                 if (picked != null && picked.url.isNotEmpty()) {
                     url = picked.url
                     videoItagForId[id] = picked.itag

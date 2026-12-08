@@ -786,7 +786,8 @@ private fun AuraPlayerShape(
         videoSurfaceVisible = showVideoSurface,
     )
     // «Pantalla completa» where the screen cannot be turned (AuraVideoFullScreen.inPlace): the same full-screen video, upright.
-    val immersiveVideo = (useWideShape || AuraVideoFullScreen.inPlace) && showVideoSurface
+    // It holds through the next song's resolve (no URL yet): the surface just waits, black.
+    val immersiveVideo = (useWideShape && showVideoSurface) || (AuraVideoFullScreen.inPlace && videoMode)
     AuraVideoFullScreenRelease(videoOn = videoMode && !isCasting, collapsed = state.isCollapsed)
     // F-012 (owner 2026-11-22): «Fondo animado a pantalla completa en horizontal», off by default (registry #48).
     val immersiveCanvasOnRotate by rememberPreference(iad1tya.echo.music.constants.ImmersiveCanvasOnRotateKey, false)
@@ -1595,6 +1596,8 @@ private fun AuraPlayerShape(
                                     playerConnection = playerConnection,
                                     videoHeight = videoQualityHeight,
                                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                                    // In the right pane, full screen is the whole player first.
+                                    onFullScreen = widePlayerMode?.takeIf { it.split }?.onToggle,
                                 )
                             }
                         }
@@ -2972,7 +2975,8 @@ private fun AuraImmersiveVideo(
             PlayerVideoSurface(
                 playerConnection = playerConnection,
                 modifier = Modifier.fillMaxSize(),
-                fillCrop = true,
+                // Upright (AuraVideoFullScreen.inPlace) the whole 16:9 picture, letterboxed; turned, it fills the screen.
+                fillCrop = !AuraVideoFullScreen.inPlace,
                 videoUrl = videoUrl,
             )
             // The fullscreen TextureView can swallow taps, so a transparent layer over it keeps
