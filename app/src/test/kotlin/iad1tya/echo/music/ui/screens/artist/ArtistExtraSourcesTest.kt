@@ -1605,4 +1605,41 @@ class ArtistExtraSourcesTest {
         )
         assertSame(mj, ArtistExtraSources.withSpotifyReleases(mj, listOf(release("Love Never Felt So Good (David Morales and Eric Kupper Def Mix)", 2014, "SINGLE")), "Michael Jackson"))
     }
+
+    @Test
+    fun `a Deezer-only release joins its shelf once, never one Apple or Spotify already has`() {
+        // Owner 2026-12-08 («compara todas las fuentes… y ahora Deezer, sin repetir ningún lanzamiento»).
+        fun release(id: String, name: String, year: Int?, kind: String?) = SpotifyArtistInfo.Release(id, name, null, year, null, kind)
+        val apple = AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(),
+            appearsOn = emptyList(),
+            similarArtists = emptyList(),
+            studioAlbums = listOf(apple("Acústico (El Sonido del Silencio)", "2006")),
+        )
+        val withSpotify = ArtistExtraSources.withSpotifyReleases(apple, listOf(release("sp1", "Te Necesito", 2025, "SINGLE")), "Alex Campos")
+        val merged = ArtistExtraSources.withDeezerReleases(
+            withSpotify,
+            listOf(
+                release("1", "Acústico - El Sonido del Silencio", 2006, "ALBUM"), // Apple's, written otherwise
+                release("2", "Te Necesito", 2025, "SINGLE"), // Spotify's
+                release("3", "Te Necesito", 2025, "EP"), // the same title and year: the same release, as for Spotify's
+                release("4", "Lenguaje de Amor", 2010, "ALBUM"),
+                release("5", "Lenguaje de Amor", 2010, "ALBUM"), // its explicit / clean twin
+                release("6", "Mis Favoritas", 2015, "COMPILATION"),
+                release("7", "Regreso a Casa (En Vivo)", 2012, "ALBUM"),
+                release("8", "Gloria (feat. Alex Campos)", 2019, "SINGLE"), // another artist's record he is a guest on
+                release("9", "Al Taller del Maestro", 2004, null), // no type: an album, as Spotify's
+            ),
+            "Alex Campos",
+        )
+        assertEquals(withSpotify.studioAlbums, merged.studioAlbums.take(withSpotify.studioAlbums.size))
+        assertEquals(listOf("dz:4", "dz:9"), merged.studioAlbums.drop(withSpotify.studioAlbums.size).map { it.appleId })
+        assertEquals(listOf("sp:sp1"), merged.singles.map { it.appleId })
+        assertEquals(listOf("dz:6"), merged.compilations.map { it.appleId })
+        assertEquals(listOf("dz:7"), merged.liveAlbums.map { it.appleId })
+        assertEquals(2010, merged.studioAlbums.first { it.appleId == "dz:4" }.year)
+        assertSame("no Deezer read: the shelves as they were", withSpotify, ArtistExtraSources.withDeezerReleases(withSpotify, emptyList(), "Alex Campos"))
+        // A Deezer-only release is never read as an Apple list (no iTunes lookup of a Deezer id): only its YouTube Music album shows.
+        assertNull(ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, "us", ArtistExtraSources.DEEZER_ID_PREFIX + "4"))
+    }
 }

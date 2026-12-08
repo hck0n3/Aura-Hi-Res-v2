@@ -511,6 +511,16 @@ class ArtistViewModel @Inject constructor(
                 firstPage?.let(::recordAppleBio)
             }
             var apple = firstPage ?: return@launch
+            // Owner 2026-12-08 («compara todas las fuentes… y ahora Deezer»): Deezer's releases, read at most once per page open and
+            // kept for the session, alongside Apple's «See All» pages; never waited for (as Spotify's) and never an error on screen.
+            val deezerJob = if (deezerReleasesCache.containsKey(artistId)) {
+                null
+            } else {
+                launch {
+                    val outcome = iad1tya.echo.music.utils.DeezerDiscography.fetch(name)
+                    if (!outcome.failed) deezerReleasesCache[artistId] = outcome.releases
+                }
+            }
             iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.keep(artistId, apple.musicVideos)
             loadMusicVideos(page)
             // Round 2 («Esenciales de Apple»): where each editorial playlist's songs are read from once it is opened. Round 4 («quiero
@@ -547,6 +557,7 @@ class ArtistViewModel @Inject constructor(
             // What the last pass left: Apple and YouTube Music answered ([restComplete]); Spotify's read failed for this visit.
             var restComplete = false
             var spotifyFailed = false
+            var deezerPending = false
             suspend fun pass(): Boolean {
                 val base = previous
                 // A pass run before Spotify answered is not the last one: the next takes its releases. Review fix: nor one after a read
@@ -554,9 +565,15 @@ class ArtistViewModel @Inject constructor(
                 val spotifyRead = spotifyInfoCache[artistId] != null
                 // Review fix: a read that failed this visit (its job over, nothing cached) cannot change before the next one.
                 spotifyFailed = !spotifyRead && spotifyJob?.isActive != true
+                // Nor one before Deezer answered; a Deezer read that failed is no Deezer data (it holds no pass back).
+                deezerPending = deezerJob?.isActive == true
                 val resolved = ArtistExtraSources.resolve(
                     apple = ArtistExtraSources.withSpotifyAppearsOn(
-                        ArtistExtraSources.withSpotifyReleases(apple, spotifyInfoCache[artistId]?.info?.discography.orEmpty(), name),
+                        ArtistExtraSources.withDeezerReleases(
+                            ArtistExtraSources.withSpotifyReleases(apple, spotifyInfoCache[artistId]?.info?.discography.orEmpty(), name),
+                            deezerReleasesCache[artistId].orEmpty(),
+                            name,
+                        ),
                         spotifyInfoCache[artistId]?.info?.appearsOn.orEmpty(),
                         name,
                     ),
@@ -642,14 +659,14 @@ class ArtistViewModel @Inject constructor(
                 )
                 // A partial run keeps what an earlier one found. Owner 2026-12-04: a complete run that checks the copy kept on the phone
                 // replaces it — what Apple no longer lists goes — never with nothing.
-                val checked = checkingKept && resolved.complete && completed.complete && spotifyRead && !resolved.extras.isEmpty
+                val checked = checkingKept && resolved.complete && completed.complete && spotifyRead && !deezerPending && !resolved.extras.isEmpty
                 if (checked) checkingKept = false
                 val extras = if (checked) resolved.extras else base?.let { resolved.extras + it } ?: resolved.extras
                 previous = extras
                 artistExtrasCache[artistId] = extras
                 _artistExtras.value = extras
                 restComplete = resolved.complete && completed.complete
-                return restComplete && spotifyRead
+                return restComplete && spotifyRead && !deezerPending
             }
             var complete = pass()
             if (!complete) artistExtrasRetryOwed.add(artistId)
@@ -660,7 +677,7 @@ class ArtistViewModel @Inject constructor(
             // is open — only that: [appleMatchMemo] keeps every answer. Still unanswered after the last one: asked again on the next visit.
             for (pause in APPLE_RESUME_DELAYS_MS) {
                 // Review fix: only Spotify's failed read left — no pass can change it this visit; the debt stays for the next one.
-                if (complete || (restComplete && spotifyFailed)) break
+                if (complete || (restComplete && spotifyFailed && !deezerPending)) break
                 kotlinx.coroutines.delay(pause)
                 awaitOnScreen()
                 if (!completed.complete) {
@@ -1287,6 +1304,12 @@ class ArtistViewModel @Inject constructor(
         // songs of its lists are kept by [ArtistListResolver].
         internal val spotifyInfoCache =
             java.util.concurrent.ConcurrentHashMap<String, iad1tya.echo.music.spotify.SpotifyArtistInfo.Outcome>()
+
+        // Owner 2026-12-08: Deezer's releases of each artist read this session, keyed by the navigated artistId (empty = Deezer has no
+        // artist of exactly that name, or two). A read that went unanswered is not kept: the next page open that matches Apple's shelves
+        // asks again.
+        private val deezerReleasesCache =
+            java.util.concurrent.ConcurrentHashMap<String, List<iad1tya.echo.music.spotify.SpotifyArtistInfo.Release>>()
 
         // Session cache of the «Populares en orden real» ranking, keyed by the navigated artistId.
         private val popularRankingCache = java.util.concurrent.ConcurrentHashMap<String, ArtistPopularOrder.Ranking>()

@@ -906,6 +906,31 @@ object ArtistExtraSources {
         apple: AppleMusicArtistPage.Sections,
         spotify: List<iad1tya.echo.music.spotify.SpotifyArtistInfo.Release>,
         artistName: String,
+    ): AppleMusicArtistPage.Sections = withStoreReleases(apple, spotify, artistName, SPOTIFY_ID_PREFIX)
+
+    /**
+     * The id prefix of a Deezer release among the Apple ones ([withDeezerReleases]): `dz:<Deezer album id>`. Its `:` is not route-safe, so
+     * no list is ever built from it ([ArtistLists.parseKey]): a Deezer-only release is shown only as the YouTube Music album [resolve] finds.
+     */
+    const val DEEZER_ID_PREFIX = "dz:"
+
+    /**
+     * Owner 2026-12-08 («completa las discografías comparando todas las fuentes… y ahora Deezer, sin repetir ningún lanzamiento»): [apple]
+     * (Spotify's releases already in it) with the Deezer releases ([deezer], [iad1tya.echo.music.utils.DeezerDiscography]) none of its
+     * shelves has — the same comparison, shelves and order as [withSpotifyReleases] — as Apple-like entries (id [DEEZER_ID_PREFIX] +
+     * Deezer's), so [resolve] looks each one up on YouTube Music the same way.
+     */
+    fun withDeezerReleases(
+        apple: AppleMusicArtistPage.Sections,
+        deezer: List<iad1tya.echo.music.spotify.SpotifyArtistInfo.Release>,
+        artistName: String,
+    ): AppleMusicArtistPage.Sections = withStoreReleases(apple, deezer, artistName, DEEZER_ID_PREFIX)
+
+    private fun withStoreReleases(
+        apple: AppleMusicArtistPage.Sections,
+        spotify: List<iad1tya.echo.music.spotify.SpotifyArtistInfo.Release>,
+        artistName: String,
+        idPrefix: String,
     ): AppleMusicArtistPage.Sections {
         if (spotify.isEmpty()) return apple
         val known = apple.studioAlbums + apple.singles + apple.liveAlbums + apple.compilations
@@ -958,7 +983,7 @@ object ArtistExtraSources {
         val added = spotify.filter { release -> albumKey(release.name).isNotEmpty() && !guestOn(release) && !known(release) }
             .distinctBy { key(it.name) + "|" + markers(it.name) + "|" + it.year }
             .map { release ->
-                release to AppleMusicArtistPage.Album(SPOTIFY_ID_PREFIX + release.id, release.name, release.year?.toString(), release.artwork)
+                release to AppleMusicArtistPage.Album(idPrefix + release.id, release.name, release.year?.toString(), release.artwork)
             }
         if (added.isEmpty()) return apple
         fun of(predicate: (iad1tya.echo.music.spotify.SpotifyArtistInfo.Release) -> Boolean) = added.filter { predicate(it.first) }.map { it.second }
