@@ -1429,8 +1429,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                DisposableEffect(playerConnection, playerBottomSheetState, tvShell) {
-                    val player = playerConnection?.player ?: return@DisposableEffect onDispose { }
+                // Row 770: the crossfade and the instant video swap replace the service's ExoPlayer; the listener follows the live one.
+                val livePlayer by remember(playerConnection) {
+                    playerConnection?.service?.playerFlow
+                        ?: kotlinx.coroutines.flow.MutableStateFlow<androidx.media3.exoplayer.ExoPlayer?>(null)
+                }.collectAsState()
+                DisposableEffect(playerConnection, playerBottomSheetState, tvShell, livePlayer) {
+                    val player = livePlayer ?: playerConnection?.player ?: return@DisposableEffect onDispose { }
                     var lastMediaId = player.currentMediaItem?.mediaId
                     val listener = object : Player.Listener {
                         override fun onMediaItemTransition(
