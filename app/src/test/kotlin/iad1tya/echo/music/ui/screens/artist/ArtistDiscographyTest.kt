@@ -148,4 +148,12 @@ class ArtistDiscographyTest {
         )
         assertEquals(listOf("A", "B"), out.map { it.id })
     }
+
+    @Test
+    fun aListListedFirstDoesNotTakeThePlaceOfTheDatedAlbums() {
+        val out = ArtistDiscography.dedupeReleases(
+            listOf(list("PL1", "Chayanne"), album("A", "Chayanne", 1987, "Chayanne"), album("B", "Chayanne", 1988, "Chayanne")),
+        )
+        assertEquals(listOf("A", "B"), out.map { it.id })
+    }
 }

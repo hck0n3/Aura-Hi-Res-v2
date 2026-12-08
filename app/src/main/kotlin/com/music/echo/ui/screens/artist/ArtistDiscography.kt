@@ -66,29 +66,43 @@ object ArtistDiscography {
      * Owner 2026-12-08 («en algunos artistas entro a álbumes y veo hasta 4 álbumes repetidos»): an artist's own release list (the «Ver todos»
      * of its albums or singles) without the same release twice. Unlike [dedupe] a release with no year matches one of any year (a list
      * standing in for a release YouTube has no album for carries none, and is the same release as an album of that title); two that both
-     * carry a year and differ in it stay apart («Chayanne» 1987 and 1988, self-titled albums), as row 612 keeps them. Songs, videos and
+     * carry a year and differ in it stay apart («Chayanne» 1987 and 1988, self-titled albums), as row 612 keeps them, and a dated album
+     * wins over a yearless one of its title wherever it stands. Songs, videos and
      * artists are only de-duplicated by id. The first one listed is kept, in its place.
      */
     fun dedupeReleases(items: List<YTItem>): List<YTItem> {
+        fun keyOf(item: YTItem): Triple<String, String, Int?>? = when (item) {
+            is AlbumItem -> Triple(fold(item.title), fold(item.artists?.firstOrNull()?.name.orEmpty()), item.year)
+            // A list's author is whoever uploaded it, not the artist: it matches an album of any artist of that title.
+            is PlaylistItem -> Triple(fold(item.title), "", null)
+            else -> null
+        }?.takeIf { it.first.isNotEmpty() }
+        fun sameArtist(a: String, b: String) = a.isEmpty() || b.isEmpty() || a == b
+        // The dated releases decide first, wherever a yearless one stands: a list listed before «X» 1987 and «X» 1988 must not take
+        // the place of both.
+        val dated = HashMap<String, MutableList<Pair<String, Int>>>()
+        val seenDatedIds = HashSet<String>()
+        val keepDated = HashSet<String>()
+        for (item in items) {
+            val (title, artist, year) = keyOf(item) ?: continue
+            if (year == null || !seenDatedIds.add(item.id)) continue
+            val kept = dated.getOrPut(title) { ArrayList() }
+            if (kept.none { (a, y) -> y == year && sameArtist(a, artist) }) {
+                kept.add(artist to year)
+                keepDated.add(item.id)
+            }
+        }
         val seenIds = HashSet<String>()
-        // Folded title → the (artist, year) of each release kept under it; "" / null = unknown, which matches any.
-        val seenReleases = HashMap<String, MutableList<Pair<String, Int?>>>()
+        val yearless = HashMap<String, MutableList<String>>()
         return items.filter { item ->
             if (!seenIds.add(item.id)) return@filter false
-            val (artist, year) = when (item) {
-                is AlbumItem -> fold(item.artists?.firstOrNull()?.name.orEmpty()) to item.year
-                // A list's author is whoever uploaded it, not the artist: it matches an album of any artist of that title.
-                is PlaylistItem -> "" to null
-                else -> return@filter true
-            }
-            val title = fold(item.title)
-            if (title.isEmpty()) return@filter true
-            val kept = seenReleases.getOrPut(title) { ArrayList() }
-            val repeated = kept.any { (a, y) ->
-                (a.isEmpty() || artist.isEmpty() || a == artist) && (y == null || year == null || y == year)
-            }
-            if (!repeated) kept.add(artist to year)
-            !repeated
+            val (title, artist, year) = keyOf(item) ?: return@filter true
+            if (year != null) return@filter item.id in keepDated
+            if (dated[title].orEmpty().any { (a, _) -> sameArtist(a, artist) }) return@filter false
+            val kept = yearless.getOrPut(title) { ArrayList() }
+            if (kept.any { sameArtist(it, artist) }) return@filter false
+            kept.add(artist)
+            true
         }
     }
 
