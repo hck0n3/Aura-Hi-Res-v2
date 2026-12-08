@@ -82,4 +82,22 @@ class HomeSectionOrderTest {
         assertEquals(personal + HomeSection.MoodAndGenres, tasteOnly)
         assertEquals(listOf(HomeSection.Mixes), order(perfOn = true))
     }
+
+    /** Owner 2026-12-08: the seasonal playlists, a personal shelf (built from the user's listening), right after «Tus mixes». */
+    @Test
+    fun `the seasonal shelf follows the mixes, also with taste-only, and stays out in perf mode`() {
+        fun seasonal(tasteOnly: Boolean = false, perfOn: Boolean = false) = computeHomeSections(
+            randomizeHomeOrder = false, randomSeed = 0L, tasteOnlyHome = tasteOnly, perfOn = perfOn,
+            hasKeepListening = true, hasNewFromArtists = true, hasMixes = true, hasDiscover = true,
+            hasForgottenFavorites = true, hasMonthTop = true, hasPodcasts = true, hasAccountPlaylists = true,
+            hasCommunity = true, homePageSectionIndexes = listOf(2), hasMoodAndGenres = true, hasSeasonal = true,
+        )
+        for (tasteOnly in listOf(false, true)) {
+            val sections = seasonal(tasteOnly = tasteOnly)
+            assertEquals(sections.indexOf(HomeSection.Mixes) + 1, sections.indexOf(HomeSection.Seasonal))
+            assertEquals(sections.indexOf(HomeSection.Seasonal) + 1, sections.indexOf(HomeSection.Discover))
+        }
+        assertEquals(listOf(HomeSection.Mixes), seasonal(perfOn = true))
+        assertTrue(HomeSection.Seasonal !in order())
+    }
 }

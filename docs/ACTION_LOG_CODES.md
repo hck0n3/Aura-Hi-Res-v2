@@ -1150,6 +1150,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.HOME.DISCOVERY_CHART_SONG` | Inicio ▸ «Lo más escuchado en tu país»: reproducir una canción |
 | `UI.HOME.DISCOVERY_CHART_ALBUM` | Inicio ▸ «Lo más escuchado en tu país»: abrir un álbum |
 | `UI.HOME.DISCOVERY_CHART_PLAY_ALL` | Inicio ▸ «Lo más escuchado en tu país»: «Reproducir todo» |
+| `UI.HOME.SEASONAL` | Inicio ▸ estante de la época del año: tocar una lista (empieza a sonar al momento) |
 | `UI.SEARCHTAB.CATEGORY` | Buscar ▸ Explorar: baldosa de categoría (abre sus listas) |
 | `UI.SEARCHTAB.CATEGORY_PLAYLIST` | Buscar ▸ Explorar ▸ hoja de una categoría: abrir una lista (sin reproducir) |
 | `UI.SEARCH.TRENDING` | *(retirado 2026-12-03: el dueño no quiere las tendencias en Buscar)* Buscar (campo vacío) ▸ «Tendencias de búsqueda»: buscar esa tendencia |
@@ -2383,6 +2384,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.HOME_REQUEST` | Inicio de la TV ▸ «Pedir música» (abre su panel) |
 | `UI.TV.HOME_SEE_ALL` | Inicio de la TV: «Ver todo» al final de un estante |
 | `UI.TV.HOME_SURPRISE` | Inicio de la TV ▸ «Aleatorio» (mezcla de tu gusto; otra pulsación la cancela) |
+| `UI.TV.HOME_SEASONAL` | Inicio de la TV ▸ estante de la época del año: OK en una lista (empieza a sonar al momento) |
 | `UI.TV.INFO_BIO` | «Información» del reproductor de la TV ▸ la biografía del artista (desplegar o plegar) |
 | `UI.TV.INFO_DETAILS` | «Información» del reproductor de la TV ▸ «Detalles de la canción» (formato, la hoja de siempre) |
 | `UI.TV.INFO_FOLLOW` | «Información» del reproductor de la TV ▸ «Suscribirme» / «Suscrito» (seguir al artista) |

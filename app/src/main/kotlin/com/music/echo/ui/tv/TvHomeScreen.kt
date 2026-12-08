@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalPlayerConnection
@@ -63,6 +64,8 @@ import iad1tya.echo.music.ui.newui.AuraWrappedHomeCard
 import iad1tya.echo.music.ui.newui.auraPlayAllSongs
 import iad1tya.echo.music.ui.newui.auraHomePins
 import iad1tya.echo.music.ui.newui.auraPlayAllYtSongs
+import iad1tya.echo.music.ui.newui.auraPlaySeasonalList
+import iad1tya.echo.music.ui.newui.auraSeasonTitle
 import iad1tya.echo.music.ui.newui.buildAuraHomeFeed
 import iad1tya.echo.music.ui.newui.rememberAuraPinnedCovers
 import iad1tya.echo.music.ui.screens.DownloadedOnlyView
@@ -75,6 +78,7 @@ import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.HomeViewModel
+import iad1tya.echo.music.viewmodels.SeasonalHomeViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -148,10 +152,18 @@ internal fun TvHomeScreen(
     val aiReady = !aiSongs.isNullOrEmpty()
     val pins = remember(speedDialItems, showSpeedDial, weeklyReady, aiReady) { auraHomePins(speedDialItems, showSpeedDial, weeklyReady, aiReady) }
     val pinCovers = rememberAuraPinnedCovers(pins)
+    // Owner 2026-12-08: the season's playlists, as on the phone: once Inicio's own shelves are there, never in Performance mode
+    // nor offline.
+    val seasonalViewModel: SeasonalHomeViewModel = hiltViewModel()
+    val seasonalShelf by seasonalViewModel.shelf.collectAsState()
+    val seasonalOn = !perfOn && !offlineState.offline && (homePage != null || quickPicks != null)
+    LaunchedEffect(seasonalOn) {
+        if (seasonalOn) seasonalViewModel.load()
+    }
     val homeSections = remember(
         randomizeHomeOrder, randomSeed, tasteOnlyHome, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
         genreMix, similarRecommendations, forgottenFavorites, monthTop, pinnedPodcasts, accountPlaylists,
-        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres,
+        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf,
     ) {
         val used = ytmShelves?.usedSections.orEmpty()
         computeHomeSections(
@@ -170,12 +182,13 @@ internal fun TvHomeScreen(
             hasCommunity = !communityPlaylists.isNullOrEmpty(),
             homePageSectionIndexes = homePage?.sections.orEmpty().indices.filter { it !in used },
             hasMoodAndGenres = explorePage?.moodAndGenres != null,
+            hasSeasonal = !seasonalShelf?.playlists.isNullOrEmpty(),
         )
     }
     val feed = remember(
         homeSections, pins, ytmShelves, quickPicks, timeOfDayMix, aiRecommendedSongs, recentlyPlayed,
         keepListening, newFromArtists, dailyMixes, genreMix, similarRecommendations, forgottenFavorites, monthTop,
-        accountPlaylists, communityPlaylists, homePage?.sections, perfOn,
+        accountPlaylists, communityPlaylists, homePage?.sections, perfOn, seasonalShelf,
     ) {
         buildAuraHomeFeed(
             sections = homeSections,
@@ -196,6 +209,7 @@ internal fun TvHomeScreen(
             community = communityPlaylists,
             homePageSections = homePage?.sections,
             perfOn = perfOn,
+            seasonal = seasonalShelf?.playlists,
         )
     }
 
@@ -300,7 +314,16 @@ internal fun TvHomeScreen(
                         memory = memory,
                         active = yt.id == mediaMetadata?.id || yt.id == mediaMetadata?.album?.id,
                         onFocused = { focus.value = tile; chosen = true },
-                        onClick = { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openYt(yt) },
+                        onClick = {
+                            // Owner 2026-12-08: a list of the seasonal shelf starts playing at once; every other card opens.
+                            if (key == TV_SEASONAL_KEY && yt is PlaylistItem) {
+                                ActionLog.tap(ActionId.TV_HOME_SEASONAL)
+                                auraPlaySeasonalList(playerConnection, yt)
+                            } else {
+                                ActionLog.tap(ActionId.TV_HOME_ITEM)
+                                actions.openYt(yt)
+                            }
+                        },
                         onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuYt(yt) },
                     )
                 }
@@ -340,6 +363,7 @@ internal fun TvHomeScreen(
     val keepTitle = stringResource(R.string.keep_listening)
     val newFromTitle = stringResource(R.string.home_new_from_artists)
     val mixesTitle = stringResource(R.string.home_your_mixes)
+    val seasonalTitle = seasonalShelf?.season?.let { stringResource(auraSeasonTitle(it)) }
     val discoverTitle = stringResource(R.string.home_discover)
     val similarTitle = stringResource(R.string.similar_to)
     val forgottenTitle = stringResource(R.string.forgotten_favorites)
@@ -525,6 +549,9 @@ internal fun TvHomeScreen(
                                 mix.genre?.let { genre -> songShelf("tv_genre_mix_$i", title, genre.songs, null) }
                             }
                         }
+                        HomeSection.Seasonal -> feed.seasonal?.let { lists ->
+                            seasonalTitle?.let { title -> ytShelf(TV_SEASONAL_KEY, title, lists, null, null) }
+                        }
                         HomeSection.Discover -> {
                             feed.discoverYt.forEachIndexed { i, shelf -> ytShelf("tv_discover_$i", discoverTitle, shelf, null, null) }
                             feed.discoverLocal.forEachIndexed { i, rec ->
@@ -610,6 +637,9 @@ internal val TvHomeHeroHeight = 200.dp
 
 /** 982 (T19): the slot type all of Inicio's shelves share, so a shelf scrolled away is reused by another shelf only. */
 private const val TV_HOME_SHELF = "tv_home_shelf"
+
+/** The seasonal shelf's key: its cards play their list instead of opening it (owner 2026-12-08). */
+private const val TV_SEASONAL_KEY = "tv_seasonal"
 
 /** Inicio's focused card across navigation: what the backdrop and the hero draw of it (its glyph is drawn by the card only). */
 internal val TvFocusTileSaver = listSaver<TvTile?, Any?>(

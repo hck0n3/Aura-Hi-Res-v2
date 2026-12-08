@@ -538,4 +538,13 @@
     <string name="ytm_upload_count_at_least">Al menos %1$d sincronizadas · lista incompleta</string>
     <string name="ytm_upload_list_incomplete">Lista incompleta</string>
     <string name="ytm_upload_incomplete_summary">Tu cuenta de Google no devolvió entera alguna de tus listas, así que esos números son un mínimo. Vuelve a sincronizar para ver los reales.</string>
+    <string name="home_season_new_year">Para recibir el Año Nuevo</string>
+    <string name="home_season_winter">Música para el invierno</string>
+    <string name="home_season_valentine">Para San Valentín</string>
+    <string name="home_season_holy_week">Para Semana Santa</string>
+    <string name="home_season_spring">Música para la primavera</string>
+    <string name="home_season_mothers_day">Para el Día de las Madres</string>
+    <string name="home_season_summer">Música para el verano</string>
+    <string name="home_season_autumn">Música para el otoño</string>
+    <string name="home_season_christmas">Para esta Navidad</string>
 </resources>

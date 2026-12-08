@@ -98,8 +98,10 @@ import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.queues.ListQueue
+import iad1tya.echo.music.playback.queues.YouTubePlaylistQueue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.reco.AutoRecoPlaylistWorker
+import iad1tya.echo.music.reco.SeasonalShelf
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
 import iad1tya.echo.music.ui.menu.AlbumMenu
@@ -129,6 +131,7 @@ import iad1tya.echo.music.stats.ListeningStats
 import iad1tya.echo.music.stats.WrappedBuilder
 import iad1tya.echo.music.viewmodels.DiscoveryViewModel
 import iad1tya.echo.music.viewmodels.HomeViewModel
+import iad1tya.echo.music.viewmodels.SeasonalHomeViewModel
 import java.time.LocalTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -326,10 +329,13 @@ fun AuraHomeScreen(
     val weeklyReady = !weeklySongs.isNullOrEmpty()
     val aiReady = !aiSongs.isNullOrEmpty()
     val pins = remember(speedDialItems, showSpeedDial, weeklyReady, aiReady) { auraHomePins(speedDialItems, showSpeedDial, weeklyReady, aiReady) }
+    // Owner 2026-12-08: the season's playlists (loaded below, once Inicio's own shelves are there).
+    val seasonalViewModel: SeasonalHomeViewModel = hiltViewModel()
+    val seasonalShelf by seasonalViewModel.shelf.collectAsState()
     val homeSections = remember(
         randomizeHomeOrder, randomSeed, tasteOnlyHome, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
         genreMix, similarRecommendations, forgottenFavorites, monthTop, pinnedPodcasts, accountPlaylists,
-        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres,
+        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf,
     ) {
         val used = ytmShelves?.usedSections.orEmpty()
         computeHomeSections(
@@ -348,6 +354,7 @@ fun AuraHomeScreen(
             hasCommunity = !communityPlaylists.isNullOrEmpty(),
             homePageSectionIndexes = homePage?.sections.orEmpty().indices.filter { it !in used },
             hasMoodAndGenres = explorePage?.moodAndGenres != null,
+            hasSeasonal = !seasonalShelf?.playlists.isNullOrEmpty(),
         )
     }
 
@@ -357,7 +364,7 @@ fun AuraHomeScreen(
     val feed = remember(
         homeSections, pins, ytmShelves, quickPicks, timeOfDayMix, aiRecommendedSongs, recentlyPlayed,
         keepListening, newFromArtists, dailyMixes, genreMix, similarRecommendations, forgottenFavorites, monthTop,
-        accountPlaylists, communityPlaylists, homePage?.sections, perfOn,
+        accountPlaylists, communityPlaylists, homePage?.sections, perfOn, seasonalShelf,
     ) {
         buildAuraHomeFeed(
             sections = homeSections,
@@ -378,6 +385,7 @@ fun AuraHomeScreen(
             community = communityPlaylists,
             homePageSections = homePage?.sections,
             perfOn = perfOn,
+            seasonal = seasonalShelf?.playlists,
         )
     }
     val heroCarouselSongs = feed.hero
@@ -392,6 +400,11 @@ fun AuraHomeScreen(
     val homeReady = !isLoading && (homePage != null || quickPicks != null)
     LaunchedEffect(discoveryOn, homeReady) {
         if (discoveryOn && homeReady) discoveryViewModel.loadHome()
+    }
+    // The seasonal shelf, like the discovery shelves: once, after Inicio's own shelves, never in Performance mode nor offline.
+    val seasonalOn = !perfOn && !offlineMode
+    LaunchedEffect(seasonalOn, homeReady) {
+        if (seasonalOn && homeReady) seasonalViewModel.load()
     }
     // «Solo mi gusto» / «Híbrido» / «Todo» (AuraHomeMode): the country's top and the week's releases only outside «Solo mi gusto».
     val homeMode = AuraHomeMode.of(tasteOnlyHome, homeHybrid)
@@ -521,6 +534,13 @@ fun AuraHomeScreen(
         }
     }
     val playAllSongs: (String, List<Song>) -> Unit = { title, songs -> auraPlayAllSongs(playerConnection, title, songs) }
+    // Owner 2026-12-08: «desde que toque la playlist se empieza a reproducir».
+    val playSeasonalList: (YTItem) -> Unit = { item ->
+        if (item is PlaylistItem) {
+            ActionLog.tap(ActionId.HOME_SEASONAL)
+            auraPlaySeasonalList(playerConnection, item)
+        }
+    }
     // «Aleatorio» of the quick-access block (UI_INVENTORY §10, the five-dot button): «Mezcla de tu gusto». Owner 2026-10-20
     // («lo vuelvo a tocar y repite el contenido… no me gusta que salga nada repetido»): each tap builds a FRESH queue from the
     // user's library weighted by their taste and never contains what an earlier tap already served or played
@@ -1166,6 +1186,28 @@ fun AuraHomeScreen(
                             }
                         }
 
+                        // Owner 2026-12-08: the season's playlists; a tap plays the list at once, a long press opens its usual menu.
+                        HomeSection.Seasonal -> {
+                            val lists = feed.seasonal
+                            val season = seasonalShelf?.season
+                            if (lists != null && season != null) {
+                                item(key = "aura_seasonal", contentType = "aura_seasonal") {
+                                    Column(Modifier.animateItem()) {
+                                        AuraSectionHeader(title = stringResource(auraSeasonTitle(season)))
+                                        AuraGroupedYtItemShelves(
+                                            items = lists,
+                                            cardScale = cardScale,
+                                            isPlaying = isPlaying,
+                                            activeId = mediaMetadata?.id,
+                                            activeAlbumId = mediaMetadata?.album?.id,
+                                            onClick = playSeasonalList,
+                                            onLongClick = ytItemMenu,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         // «Descubre»: up to two other feed shelves, or up to two «Similares a…» rows.
                         HomeSection.Discover -> {
                             if (feed.discoverYt.isNotEmpty()) {
@@ -1623,6 +1665,8 @@ internal class AuraHomeFeed(
     val rawSections: Map<Int, List<YTItem>>,
     /** The quick access's pins, claimed first: kept so the discovery shelves do not repeat them either ([auraHomeFeedKeys]). */
     val pins: List<YTItem> = emptyList(),
+    /** Owner 2026-12-08: the season's playlists ([SeasonalHomeViewModel]). */
+    val seasonal: List<PlaylistItem>? = null,
 )
 
 /** Local mixes «Tus mixes» shows at most (one in perf mode, as the old daily-mix cap). */
@@ -1666,6 +1710,27 @@ internal fun auraPlayAllYtSongs(playerConnection: PlayerConnection, title: Strin
 }
 
 /**
+ * Owner 2026-12-08 («desde que toque la playlist se empieza a reproducir»): a list of the seasonal shelf plays from its first song,
+ * its page read by the queue itself. Shared by the Aura Inicio and the TV Inicio.
+ */
+internal fun auraPlaySeasonalList(playerConnection: PlayerConnection, playlist: PlaylistItem) {
+    playerConnection.playQueue(YouTubePlaylistQueue(playlistId = playlist.id, playlistTitle = playlist.title))
+}
+
+/** The seasonal shelf's title. Shared by the Aura Inicio and the TV Inicio. */
+internal fun auraSeasonTitle(season: SeasonalShelf.Season): Int = when (season) {
+    SeasonalShelf.Season.NEW_YEAR -> R.string.home_season_new_year
+    SeasonalShelf.Season.WINTER -> R.string.home_season_winter
+    SeasonalShelf.Season.VALENTINE -> R.string.home_season_valentine
+    SeasonalShelf.Season.HOLY_WEEK -> R.string.home_season_holy_week
+    SeasonalShelf.Season.SPRING -> R.string.home_season_spring
+    SeasonalShelf.Season.MOTHERS_DAY -> R.string.home_season_mothers_day
+    SeasonalShelf.Season.SUMMER -> R.string.home_season_summer
+    SeasonalShelf.Season.AUTUMN -> R.string.home_season_autumn
+    SeasonalShelf.Season.CHRISTMAS -> R.string.home_season_christmas
+}
+
+/**
  * Owner 2026-12-02 («no quiero contenido repetitivo»): Inicio is claimed top to bottom against ONE «already shown» set
  * ([AuraHomeShown]) — first the pinned playlists of the quick access, then the hero, then each section in [sections] order.
  * Each id appears once; a shelf left with fewer than three items is hidden, never refilled with what was already shown.
@@ -1691,6 +1756,7 @@ internal fun buildAuraHomeFeed(
     community: List<iad1tya.echo.music.viewmodels.CommunityPlaylistItem>?,
     homePageSections: List<com.music.innertube.pages.HomePage.Section>?,
     perfOn: Boolean,
+    seasonal: List<PlaylistItem>? = null,
 ): AuraHomeFeed {
     val shown = iad1tya.echo.music.viewmodels.AuraHomeShown()
     shown.markAll(pins.map { it.id })
@@ -1715,6 +1781,7 @@ internal fun buildAuraHomeFeed(
     var monthTopShown: List<Song>? = null
     var accountShown: List<PlaylistItem>? = null
     var communityShown: List<iad1tya.echo.music.viewmodels.CommunityPlaylistItem>? = null
+    var seasonalShown: List<PlaylistItem>? = null
     val raw = HashMap<Int, List<YTItem>>()
 
     for (section in sections) {
@@ -1740,6 +1807,7 @@ internal fun buildAuraHomeFeed(
                     }
                 }
             }
+            HomeSection.Seasonal -> seasonalShown = shown.claim(seasonal) { it.id }
             HomeSection.Discover -> {
                 ytm?.discover.orEmpty().forEach { shelf -> shown.claim(shelf) { it.id }?.let { discoverYt += it } }
                 if (discoverYt.isEmpty()) {
@@ -1777,6 +1845,7 @@ internal fun buildAuraHomeFeed(
         community = communityShown,
         rawSections = raw,
         pins = pins,
+        seasonal = seasonalShown,
     )
 }
 
