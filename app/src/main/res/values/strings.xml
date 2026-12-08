@@ -160,8 +160,8 @@
     <string name="do_not_recommend_artist_desc">Hide this artist from your recommendations</string>
     <string name="do_not_recommend_album_desc">Hide this album from your recommendations</string>
     <plurals name="do_not_recommend_drop_artist">
-        <item quantity="one">This also removes your %1$d like of songs by %2$s and their saved albums, and unfollows them in Aura and on YouTube Music. Continue?</item>
-        <item quantity="other">This also removes your %1$d likes of songs by %2$s and their saved albums, and unfollows them in Aura and on YouTube Music. Continue?</item>
+        <item quantity="one">This also removes your %1$d like of songs by %2$s and their saved albums, and unfollows them in Aura and on your Google account. Continue?</item>
+        <item quantity="other">This also removes your %1$d likes of songs by %2$s and their saved albums, and unfollows them in Aura and on your Google account. Continue?</item>
     </plurals>
     <string name="go_to_podcast">Go to podcast</string>
     <string name="view_artist">View artist</string>
