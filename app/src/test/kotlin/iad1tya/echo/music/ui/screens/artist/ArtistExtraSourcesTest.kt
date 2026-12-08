@@ -1629,6 +1629,7 @@ class ArtistExtraSourcesTest {
                 release("7", "Regreso a Casa (En Vivo)", 2012, "ALBUM"),
                 release("8", "Gloria (feat. Alex Campos)", 2019, "SINGLE"), // another artist's record he is a guest on
                 release("9", "Al Taller del Maestro", 2004, null), // no type: an album, as Spotify's
+                release("10", "Te Necesito", 2019, "SINGLE"), // a title already listed, Deezer dating it otherwise: the same release
             ),
             "Alex Campos",
         )

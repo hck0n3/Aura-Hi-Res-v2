@@ -78,7 +78,8 @@ object DeezerDiscography {
 
     /**
      * The releases of one `/artist/<id>/albums` page: `id`, `title`, `release_date` (`yyyy-MM-dd`; Deezer writes `0000-00-00` when it
-     * does not know it), `cover_xl` and `record_type`. No row is left out for its `explicit_lyrics` or for any availability field.
+     * does not know it), `cover_xl` and `record_type`. A compilation (`compile`) is left out; no row is left out for its `explicit_lyrics` or for any
+     * availability field.
      */
     internal fun releasesOf(page: JsonObject): List<SpotifyArtistInfo.Release> = page.rows().mapNotNull { row ->
         val id = row.str("id")?.takeIf { it.all(Char::isDigit) } ?: return@mapNotNull null
@@ -86,7 +87,11 @@ object DeezerDiscography {
         val date = row.str("release_date")?.let { DATE.matchEntire(it.trim()) }
         val year = date?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
         val day = date?.takeIf { year != null && it.groupValues[2] != "00" && it.groupValues[3] != "00" }?.value
-        SpotifyArtistInfo.Release(id, title, day, year, row.str("cover_xl"), kindOf(row.str("record_type")))
+        val kind = kindOf(row.str("record_type"))
+        // Review fix: Deezer lists the various-artists compilations the artist only appears on as `compile`; each would cost a YouTube
+        // Music search that almost never matches the artist.
+        if (kind == "COMPILATION") return@mapNotNull null
+        SpotifyArtistInfo.Release(id, title, day, year, row.str("cover_xl"), kind)
     }
 
     /** The page after [page] (`next`), only when it is Deezer's API. */

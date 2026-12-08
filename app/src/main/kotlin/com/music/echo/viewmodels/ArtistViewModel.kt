@@ -565,8 +565,10 @@ class ArtistViewModel @Inject constructor(
                 val spotifyRead = spotifyInfoCache[artistId] != null
                 // Review fix: a read that failed this visit (its job over, nothing cached) cannot change before the next one.
                 spotifyFailed = !spotifyRead && spotifyJob?.isActive != true
-                // Nor one before Deezer answered; a Deezer read that failed is no Deezer data (it holds no pass back).
+                // Nor one before Deezer answered, nor (review fix, as Spotify's) one after a Deezer read that failed: the next visit asks
+                // again, and a check of the copy kept on the phone never drops what Deezer added the day before.
                 deezerPending = deezerJob?.isActive == true
+                val deezerRead = deezerReleasesCache.containsKey(artistId)
                 val resolved = ArtistExtraSources.resolve(
                     apple = ArtistExtraSources.withSpotifyAppearsOn(
                         ArtistExtraSources.withDeezerReleases(
@@ -659,14 +661,14 @@ class ArtistViewModel @Inject constructor(
                 )
                 // A partial run keeps what an earlier one found. Owner 2026-12-04: a complete run that checks the copy kept on the phone
                 // replaces it — what Apple no longer lists goes — never with nothing.
-                val checked = checkingKept && resolved.complete && completed.complete && spotifyRead && !deezerPending && !resolved.extras.isEmpty
+                val checked = checkingKept && resolved.complete && completed.complete && spotifyRead && deezerRead && !resolved.extras.isEmpty
                 if (checked) checkingKept = false
                 val extras = if (checked) resolved.extras else base?.let { resolved.extras + it } ?: resolved.extras
                 previous = extras
                 artistExtrasCache[artistId] = extras
                 _artistExtras.value = extras
                 restComplete = resolved.complete && completed.complete
-                return restComplete && spotifyRead && !deezerPending
+                return restComplete && spotifyRead && deezerRead
             }
             var complete = pass()
             if (!complete) artistExtrasRetryOwed.add(artistId)
@@ -677,7 +679,8 @@ class ArtistViewModel @Inject constructor(
             // is open — only that: [appleMatchMemo] keeps every answer. Still unanswered after the last one: asked again on the next visit.
             for (pause in APPLE_RESUME_DELAYS_MS) {
                 // Review fix: only Spotify's failed read left — no pass can change it this visit; the debt stays for the next one.
-                if (complete || (restComplete && spotifyFailed && !deezerPending)) break
+                // Review fix: nor while only failed reads (Spotify's, Deezer's) are left.
+                if (complete || (restComplete && (spotifyFailed || spotifyInfoCache[artistId] != null) && !deezerPending)) break
                 kotlinx.coroutines.delay(pause)
                 awaitOnScreen()
                 if (!completed.complete) {

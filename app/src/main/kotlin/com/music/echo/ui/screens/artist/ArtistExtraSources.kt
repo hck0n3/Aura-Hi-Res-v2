@@ -924,13 +924,16 @@ object ArtistExtraSources {
         apple: AppleMusicArtistPage.Sections,
         deezer: List<iad1tya.echo.music.spotify.SpotifyArtistInfo.Release>,
         artistName: String,
-    ): AppleMusicArtistPage.Sections = withStoreReleases(apple, deezer, artistName, DEEZER_ID_PREFIX)
+    ): AppleMusicArtistPage.Sections = withStoreReleases(apple, deezer, artistName, DEEZER_ID_PREFIX, anyYear = true)
 
     private fun withStoreReleases(
         apple: AppleMusicArtistPage.Sections,
         spotify: List<iad1tya.echo.music.spotify.SpotifyArtistInfo.Release>,
         artistName: String,
         idPrefix: String,
+        // Review fix (Deezer only): a title already listed is that release whatever the year — Deezer may date the digital reissue,
+        // and a second entry of the same title costs Apple's own release its one-title match (a disc twice in Álbumes).
+        anyYear: Boolean = false,
     ): AppleMusicArtistPage.Sections {
         if (spotify.isEmpty()) return apple
         val known = apple.studioAlbums + apple.singles + apple.liveAlbums + apple.compilations
@@ -957,6 +960,7 @@ object ArtistExtraSources {
             val wanted = key(release.name)
             val same = byKey[wanted].orEmpty().filter { markers(it.title) == markers(release.name) }
             if (same.any { near(it, release.year) }) return true
+            if (anyYear && same.isNotEmpty()) return true
             // Apple dates a reissue or a re-delivered compilation by the original («Bad 25th Anniversary» 1987 there, 2012 on Spotify;
             // «The Complete Remix Suite» 2013 there, 2009 on Spotify): the only one of that title is it then — never a plain release of
             // another year («Vida», a 2024 single, is not the 1995 album «Vida»).

@@ -109,7 +109,7 @@ class DeezerDiscographyTest {
             }
         }
         assertFalse(outcome.failed)
-        assertEquals(listOf("51174732", "422233537", "3", "4", "6"), outcome.releases.map { it.id })
+        assertEquals(listOf("51174732", "422233537", "3", "4"), outcome.releases.map { it.id })
         assertEquals(
             listOf(
                 "https://api.deezer.com/search/artist?q=Lauren+Daigle&limit=5",
