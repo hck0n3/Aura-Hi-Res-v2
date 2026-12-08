@@ -309,4 +309,56 @@ internal object OfflineQueuePlan {
      */
     fun probeTarget(original: List<String>, needsNetwork: Set<Int>, heard: Set<String>, currentId: String?): Int? =
         original.indices.firstOrNull { it in needsNetwork && original[it] !in heard && original[it] != currentId }
+
+    /** One player call: the queue's items [from, to) become [items] (each an index of the queue as read, or -1-k: new item k). */
+    class Splice(val from: Int, val to: Int, val items: IntArray)
+
+    /**
+     * Owner 2026-12-08 (a 6000-song queue froze the phone): the few player calls that turn a queue of [size] items into
+     * [target] (each slot an index of the queue as read, or -1-k for the k-th new item), instead of one call per run of
+     * removals. [anchors] are indices left as they are — the first (the current song) always, the others (the next one in
+     * play order, which keeps its preload) only while they keep their order in [target]. Between two anchors one call at most,
+     * trimmed of what stays at both ends. Highest first, so every index is still the one read when its call is made. Null
+     * when the first anchor is not in [target].
+     */
+    fun splices(size: Int, target: IntArray, anchors: List<Int>): List<Splice>? {
+        val at = HashMap<Int, Int>(target.size * 2)
+        target.forEachIndexed { p, v -> if (v >= 0) at[v] = p }
+        val first = anchors.firstOrNull()?.takeIf { it in 0 until size && at[it] != null } ?: return null
+        var kept = listOf(first)
+        for (a in anchors.drop(1)) {
+            if (a !in 0 until size || a in kept || at[a] == null) continue
+            val trial = (kept + a).sorted()
+            if (trial.zipWithNext().all { (x, y) -> at.getValue(x) < at.getValue(y) }) kept = trial
+        }
+        val out = ArrayList<Splice>()
+        var oldFrom = 0
+        var newFrom = 0
+        for (k in 0..kept.size) {
+            var oldTo = if (k < kept.size) kept[k] else size
+            var newTo = if (k < kept.size) at.getValue(kept[k]) else target.size
+            var o = oldFrom
+            var n = newFrom
+            while (o < oldTo && n < newTo && target[n] == o) { o++; n++ }
+            while (oldTo > o && newTo > n && target[newTo - 1] == oldTo - 1) { oldTo--; newTo-- }
+            if (o < oldTo || n < newTo) out.add(Splice(o, oldTo, target.copyOfRange(n, newTo)))
+            if (k < kept.size) {
+                oldFrom = kept[k] + 1
+                newFrom = at.getValue(kept[k]) + 1
+            }
+        }
+        return out.asReversed()
+    }
+
+    /** The queue [restorePlan]'s ops leave, as [splices] reads it: indices of the queue as read, -1-k for original song k. */
+    fun targetOf(size: Int, ops: List<Op>): IntArray? = runCatching {
+        val list = ArrayList<Int>(size + ops.size)
+        for (i in 0 until size) list.add(i)
+        for (op in ops) when (op) {
+            is Op.Remove -> list.removeAt(op.index)
+            is Op.Move -> list.add(op.to, list.removeAt(op.from))
+            is Op.Insert -> list.add(op.index, -1 - op.originalIndex)
+        }
+        list.toIntArray()
+    }.getOrNull()
 }

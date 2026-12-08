@@ -328,7 +328,7 @@ class OfflineFallbackGuardTest {
         }
         // One predicate (rows 666/690) for the kept songs and for the library.
         val memo = service.substring(service.indexOf("private suspend fun offlinePlayableMemo()")).substringBefore("\n    }\n")
-        assertTrue(memo.contains("offlinePlayableSource(id, exportedUris) != null"))
+        assertTrue(memo.contains("offlinePlayableSource(id, exportedUris, keysBySong) != null"))
         // Applied only to the queue that was read (P1: one more try), one read on IO, no timer, no loop (rule 7).
         val switch = service.substring(service.indexOf("private suspend fun switchQueueToOffline(")).substringBefore("\n    }\n")
         assertTrue(switch.contains("repeat(2) { attempt ->"))

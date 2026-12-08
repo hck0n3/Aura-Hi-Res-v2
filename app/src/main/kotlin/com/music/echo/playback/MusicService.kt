@@ -4419,7 +4419,11 @@ class MusicService :
         offlinePlayableSource(mediaId, exportedUris) != null
 
     /** [OfflinePlayability] fed from this service's caches — the one "plays with zero network" test. */
-    internal fun offlinePlayableSource(mediaId: String, exportedUris: Map<String, String>): OfflinePlayability.Source? =
+    internal fun offlinePlayableSource(
+        mediaId: String,
+        exportedUris: Map<String, String>,
+        keysBySong: Map<String, Set<String>>? = null,
+    ): OfflinePlayability.Source? =
         runCatching {
             OfflinePlayability.source(
                 isLocal = mediaId.isLocalMediaId() && !mediaId.isCloudMediaId(),
@@ -4428,7 +4432,7 @@ class MusicService :
                     exportedUris[mediaId]?.takeIf { it.isNotBlank() }?.let { exportedFileUriExists(this, it) } == true
                 },
                 downloadHasAnySpan = { downloadCache.getCachedSpans(mediaId).isNotEmpty() },
-                listenCacheComplete = { fullyCachedListenUri(mediaId, null) != null },
+                listenCacheComplete = { fullyCachedListenUri(mediaId, null, keysBySong) != null },
             )
         }.getOrNull()
 
@@ -4679,7 +4683,35 @@ class MusicService :
         return out
     }
 
+    /**
+     * Owner 2026-12-08: the queue becomes [target] (OfflineQueuePlan.splices: indices of the queue now, -1-k = [newItems][k])
+     * in one player call per stretch between the current song and the next one in play order, which are never touched — one
+     * call per run froze a 6000-song queue (every call a timeline change the session, the UI and the notification answer).
+     * False when it cannot be planned: the caller keeps its own way.
+     */
+    private fun applyQueueTarget(target: IntArray, newItems: List<MediaItem>): Boolean {
+        val current = player.currentMediaItemIndex
+        if (current == C.INDEX_UNSET) return false
+        val next = player.currentTimeline.takeUnless { it.isEmpty }
+            ?.getNextWindowIndex(current, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+            ?.takeIf { it != C.INDEX_UNSET }
+        val splices = OfflineQueuePlan.splices(player.mediaItemCount, target, listOfNotNull(current, next)) ?: return false
+        // Every item read before the first call: a splice may take one from a stretch another call already changed.
+        val items = splices.map { s -> s.items.map { if (it >= 0) player.getMediaItemAt(it) else newItems[-1 - it] } }
+        splices.forEachIndexed { i, s ->
+            when {
+                items[i].isEmpty() -> player.removeMediaItems(s.from, s.to)
+                s.from == s.to -> player.addMediaItems(s.from, items[i])
+                else -> player.replaceMediaItems(s.from, s.to, items[i])
+            }
+        }
+        return true
+    }
+
     private fun removeMediaItemsAt(indices: List<Int>) {
+        val dropped = indices.toHashSet()
+        val target = (0 until player.mediaItemCount).filter { it !in dropped }.toIntArray()
+        if (applyQueueTarget(target, emptyList())) return
         val sorted = indices.sortedDescending()
         var i = 0
         while (i < sorted.size) {
@@ -4694,8 +4726,14 @@ class MusicService :
         }
     }
 
-    /** Applies a [OfflineQueuePlan.restorePlan], one player call per run of neighbouring removals or insertions. */
+    /**
+     * Applies a [OfflineQueuePlan.restorePlan] through [applyQueueTarget]; only if that cannot be planned, one player call per
+     * run of neighbouring removals or insertions.
+     */
     private fun applyOfflineQueueOps(ops: List<OfflineQueuePlan.Op>, original: List<MediaItem>) {
+        if (ops.isEmpty()) return
+        val target = OfflineQueuePlan.targetOf(player.mediaItemCount, ops)
+        if (target != null && applyQueueTarget(target, original)) return
         var i = 0
         while (i < ops.size) {
             when (val op = ops[i]) {
@@ -4757,8 +4795,10 @@ class MusicService :
     /** IO. One memoised [OfflinePlayability] answer per id for one build (a listen-cache scan is not free). */
     private suspend fun offlinePlayableMemo(): (String) -> Boolean {
         val exportedUris = parseExportedFileUriMap(dataStore.data.first()[ExportedFileUrisKey].orEmpty())
+        // One snapshot of the listen cache's keys for the whole build, not one copy per song (owner 2026-12-08).
+        val keysBySong = runCatching { StreamCacheKeys.bySong(playerCache.keys) }.getOrNull()
         val checked = HashMap<String, Boolean>()
-        return { id -> checked.getOrPut(id) { offlinePlayableSource(id, exportedUris) != null } }
+        return { id -> checked.getOrPut(id) { offlinePlayableSource(id, exportedUris, keysBySong) != null } }
     }
 
     /** IO. The offline library, once each (rows 225/485: downloads, local files, listen-cache copies, exported MP3s). */

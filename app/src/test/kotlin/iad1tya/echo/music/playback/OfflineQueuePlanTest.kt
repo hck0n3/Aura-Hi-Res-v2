@@ -364,4 +364,83 @@ class OfflineQueuePlanTest {
         assertEquals(3, OfflineQueuePlan.probeTarget(original, network, setOf("A", "n1"), "x"))
         assertNull(OfflineQueuePlan.probeTarget(original, network, setOf("A", "n1"), "n2"))
     }
+
+    // ---- few player calls (owner 2026-12-08: a 6000-song queue froze the phone) ---------------------------------
+
+    /** Plays the splices the way media3 does, highest first, on items read before the first call; checks the anchors. */
+    private fun play(size: Int, target: IntArray, anchors: List<Int>, newItems: List<String> = emptyList()): Pair<List<String>, Int> {
+        val splices = OfflineQueuePlan.splices(size, target, anchors)!!
+        val old = (0 until size).map { "o$it" }
+        val list = old.toMutableList()
+        assertTrue("highest first", splices.zipWithNext().all { (a, b) -> a.from >= b.to })
+        for (s in splices) {
+            val items = s.items.map { if (it >= 0) old[it] else newItems[-1 - it] }
+            repeat(s.to - s.from) { list.removeAt(s.from) }
+            list.addAll(s.from, items)
+        }
+        val expected = target.map { if (it >= 0) old[it] else newItems[-1 - it] }
+        assertEquals(expected, list)
+        return list to splices.size
+    }
+
+    @Test
+    fun `the switch of a long queue is at most one call per side of the current song`() {
+        val size = 6000
+        val current = 1000
+        // Every third song plays offline; the rest goes.
+        val target = (0 until size).filter { it <= current || it % 3 == 0 }.toIntArray()
+        val splices = OfflineQueuePlan.splices(size, target, listOf(current, 1002))!!
+        assertTrue("one call after the current song, the next one untouched", splices.size <= 2)
+        play(size, target, listOf(current, 1002))
+    }
+
+    @Test
+    fun `the current song and the next one in play order are never touched`() {
+        val target = intArrayOf(0, 2, 3, 5, 7, 9)
+        val splices = OfflineQueuePlan.splices(10, target, listOf(3, 7))!!
+        for (s in splices) {
+            assertTrue("current untouched", 3 !in s.from until s.to)
+            assertTrue("next untouched", 7 !in s.from until s.to)
+        }
+        play(10, target, listOf(3, 7))
+    }
+
+    @Test
+    fun `nothing changes, no call`() {
+        assertEquals(0, OfflineQueuePlan.splices(5, intArrayOf(0, 1, 2, 3, 4), listOf(2))!!.size)
+    }
+
+    @Test
+    fun `a next song moved before the current one is no longer kept still, the current one always is`() {
+        val target = intArrayOf(0, 4, 1, 2, 3)
+        play(5, target, listOf(2, 4))
+        assertNull(OfflineQueuePlan.splices(5, intArrayOf(0, 1, 3, 4), listOf(2)))
+    }
+
+    @Test
+    fun `the way back gives the same queue as its ops, in a few calls`() {
+        val entries = q("p1" to P, "x" to K, "f1" to F, "k1" to K, "f2" to F, "f3" to F)
+        val original = listOf("n1", "k1", "n2", "n3")
+        val plan = OfflineQueuePlan.restorePlan(
+            entries = entries,
+            currentIndex = 1,
+            heard = emptySet(),
+            original = original,
+            shuffle = false,
+            repeatAll = false,
+            playOrder = null,
+        )
+        val expected = replay(entries, plan.ops, original)
+        val target = OfflineQueuePlan.targetOf(entries.size, plan.ops)!!
+        val viaSplices = target.map { if (it >= 0) entries[it].id else original[-1 - it] }
+        assertEquals(expected, viaSplices)
+        val splices = OfflineQueuePlan.splices(entries.size, target, listOf(1))!!
+        assertTrue(splices.size <= 2)
+        play(entries.size, target, listOf(1), original)
+    }
+
+    @Test
+    fun `ops that do not fit the queue give no target`() {
+        assertNull(OfflineQueuePlan.targetOf(2, listOf(OfflineQueuePlan.Op.Remove(5))))
+    }
 }

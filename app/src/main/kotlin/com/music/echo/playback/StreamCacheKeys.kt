@@ -64,4 +64,17 @@ object StreamCacheKeys {
      */
     fun keysOf(keys: Set<String>, songId: String): Set<String> =
         if (songId.isBlank()) emptySet() else keys.filterTo(mutableSetOf()) { belongsTo(it, songId) }
+
+    /**
+     * [keysOf] for every song at once, from ONE snapshot of the keys: a build that checks thousands of songs (the offline
+     * queue switch, owner 2026-12-08) used to copy and scan the whole key set once per song.
+     */
+    fun bySong(keys: Set<String>): Map<String, Set<String>> {
+        val out = HashMap<String, MutableSet<String>>()
+        for (key in keys) {
+            val songId = songIdOf(key)?.takeIf { it.isNotBlank() } ?: continue
+            out.getOrPut(songId) { mutableSetOf() }.add(key)
+        }
+        return out
+    }
 }

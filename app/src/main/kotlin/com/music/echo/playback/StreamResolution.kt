@@ -450,13 +450,18 @@ internal fun MusicService.refreshUrlIfNearExpiry(mediaId: String, cached: Cached
     }
 }
 
-internal fun MusicService.fullyCachedListenUri(mediaId: String, preferredItag: Int?): android.net.Uri? {
+/** [keysBySong]: one StreamCacheKeys.bySong snapshot shared by a build that checks many songs; null reads the cache now. */
+internal fun MusicService.fullyCachedListenUri(
+    mediaId: String,
+    preferredItag: Int?,
+    keysBySong: Map<String, Set<String>>? = null,
+): android.net.Uri? {
     fun complete(key: String): Boolean {
         val length = androidx.media3.datasource.cache.ContentMetadata
             .getContentLength(playerCache.getContentMetadata(key))
         return length > 0 && playerCache.isCached(key, 0, length)
     }
-    val streamKeys = StreamCacheKeys.keysOf(playerCache.keys, mediaId)
+    val streamKeys = if (keysBySong != null) keysBySong[mediaId].orEmpty() else StreamCacheKeys.keysOf(playerCache.keys, mediaId)
     val preferredKey = preferredItag?.let { StreamCacheKeys.build(mediaId, it.toString()) }
     val completeKey = preferredKey?.takeIf { it in streamKeys && complete(it) }
         ?: streamKeys.firstOrNull { complete(it) }
