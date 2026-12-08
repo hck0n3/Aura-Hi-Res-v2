@@ -45,6 +45,8 @@ import iad1tya.echo.music.ui.newui.auraPlayAllSongs
 import iad1tya.echo.music.ui.newui.novedadesPlayRelease
 import iad1tya.echo.music.ui.newui.novedadesVisitEnds
 import iad1tya.echo.music.ui.newui.upcomingStatusLabel
+import iad1tya.echo.music.ui.component.LocalMenuState
+import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberOfflineState
@@ -68,6 +70,7 @@ internal fun TvNovedadesScreen(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState(initial = false)
     val actions = rememberTvItemActions(navController)
+    val menuState = LocalMenuState.current
     val kinds = rememberTvKinds()
     val memory = rememberTvFocusMemory()
     val radar by viewModel.radarReleases.collectAsState()
@@ -219,7 +222,17 @@ internal fun TvNovedadesScreen(
                                         active = mediaMetadata?.album?.id == album.id,
                                         onFocused = { focus.value = tile },
                                         onClick = { ActionLog.tap(ActionId.NOV_OPEN); actions.openYt(album) },
-                                        onLongClick = { ActionLog.tap(ActionId.NOV_MENU); actions.menuYt(album) },
+                                        onLongClick = {
+                                            ActionLog.tap(ActionId.NOV_MENU)
+                                            menuState.show {
+                                                YouTubeAlbumMenu(
+                                                    albumItem = album,
+                                                    navController = navController,
+                                                    onDismiss = menuState::dismiss,
+                                                    dropArtistToo = true,
+                                                )
+                                            }
+                                        },
                                     )
                                 }
                             }

@@ -264,7 +264,7 @@ fun AuraNovedadesScreen(
         menuState.show {
             when (item) {
                 is SongItem -> YouTubeSongMenu(item, navController, menuState::dismiss)
-                is AlbumItem -> YouTubeAlbumMenu(item, navController, menuState::dismiss)
+                is AlbumItem -> YouTubeAlbumMenu(item, navController, menuState::dismiss, dropArtistToo = true)
                 is PlaylistItem -> YouTubePlaylistMenu(
                     playlist = item,
                     coroutineScope = scope,

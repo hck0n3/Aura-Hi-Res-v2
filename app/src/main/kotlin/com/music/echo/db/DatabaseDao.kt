@@ -263,6 +263,21 @@ interface DatabaseDao {
     )
     fun artistPageLibrarySongs(artistId: String, artistName: String): Flow<List<Song>>
 
+    /** Owner 2026-12-08: the saved albums of an artist, by id or by the same name as [artistPageLibrarySongs] (dislike/ArtistDrop.kt). */
+    @Query(
+        """
+        SELECT DISTINCT album.* FROM album_artist_map
+        JOIN album ON album_artist_map.albumId = album.id
+        JOIN artist ON artist.id = album_artist_map.artistId
+        WHERE album.bookmarkedAt IS NOT NULL
+          AND (
+            album_artist_map.artistId = :artistId
+            OR (:artistName != '' AND LOWER(artist.name) = LOWER(:artistName))
+          )
+        """,
+    )
+    fun savedAlbumsOfArtist(artistId: String, artistName: String): List<AlbumEntity>
+
     fun artistSongs(
         artistId: String,
         sortType: ArtistSongSortType,

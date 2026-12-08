@@ -32,6 +32,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -65,6 +66,8 @@ import iad1tya.echo.music.LocalDownloadUtil
 import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.applicationScope
+import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.constants.ListItemHeight
 import iad1tya.echo.music.constants.ListThumbnailSize
 import iad1tya.echo.music.db.entities.AlbumWithSongs
@@ -97,6 +100,8 @@ fun YouTubeAlbumMenu(
     albumItem: AlbumItem,
     navController: NavController,
     onDismiss: () -> Unit,
+    /** Owner 2026-12-08, Novedades only: «No recomendar» also takes back the artist's likes and subscription (dislike/ArtistDrop.kt). */
+    dropArtistToo: Boolean = false,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -232,6 +237,41 @@ fun YouTubeAlbumMenu(
                 SongListItem(song = song)
             }
         }
+    }
+
+    val dropArtist = remember(albumItem) { albumItem.artists?.firstOrNull { it.name.isNotBlank() } }
+    // The artist's resolved id and its liked-song count, while the confirmation is shown.
+    var dropTarget by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    dropTarget?.let { (artistId, likedCount) ->
+        DefaultDialog(
+            onDismiss = { dropTarget = null },
+            title = { Text(text = stringResource(R.string.do_not_recommend)) },
+            content = {
+                Text(
+                    text = stringResource(R.string.do_not_recommend_drop_artist, likedCount, dropArtist?.name.orEmpty()),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+            },
+            buttons = {
+                TextButton(onClick = { dropTarget = null }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+                TextButton(
+                    onClick = {
+                        dropTarget = null
+                        val artistName = dropArtist?.name.orEmpty()
+                        context.applicationScope.launch {
+                            iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).dislikeAlbum(albumItem.id)
+                            iad1tya.echo.music.dislike.ArtistDrop.apply(database, artistId, artistName)
+                        }
+                        onDismiss()
+                    },
+                ) {
+                    Text(text = stringResource(android.R.string.ok))
+                }
+            },
+        )
     }
 
     var showSelectArtistDialog by rememberSaveable {
@@ -467,10 +507,19 @@ fun YouTubeAlbumMenu(
                         },
                         onClick = {
                             ActionLog.tap(ActionId.YTALBUMMENU_DO_NOT_RECOMMEND)
-                            coroutineScope.launch {
-                                iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).dislikeAlbum(albumItem.id)
+                            val artist = dropArtist
+                            if (dropArtistToo && artist != null) {
+                                coroutineScope.launch {
+                                    val artistId = artist.id?.takeIf { it.isNotBlank() }
+                                        ?: withContext(Dispatchers.IO) { database.artistByName(artist.name)?.id }.orEmpty()
+                                    dropTarget = artistId to iad1tya.echo.music.dislike.ArtistDrop.likedSongCount(database, artistId, artist.name)
+                                }
+                            } else {
+                                coroutineScope.launch {
+                                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).dislikeAlbum(albumItem.id)
+                                }
+                                onDismiss()
                             }
-                            onDismiss()
                         }
                     ),
                     Material3MenuItemData(

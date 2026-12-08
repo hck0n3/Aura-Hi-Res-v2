@@ -70,6 +70,7 @@
     <string name="do_not_recommend_playlist_desc">Ocultar esta lista de tus recomendaciones</string>
     <string name="do_not_recommend_artist_desc">Ocultar este artista de tus recomendaciones</string>
     <string name="do_not_recommend_album_desc">Ocultar este álbum de tus recomendaciones</string>
+    <string name="do_not_recommend_drop_artist">También se quitarán tus %1$d me gusta de canciones de %2$s y sus álbumes guardados, y dejarás de seguirlo en Aura y en YouTube Music. ¿Continuar?</string>
     <string name="go_to_podcast">Ir al podcast</string>
     <string name="view_artist">Ver artista</string>
     <string name="go_to_playlist">Ir a la lista</string>

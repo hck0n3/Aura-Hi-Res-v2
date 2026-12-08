@@ -6056,6 +6056,16 @@ tendría que quitar y no volver a recomendar». Mismo menú, mismo texto, ningú
 | Notificación del radar | No avisa de un estreno oculto. |
 | Ajustes ▸ Contenido ▸ Ocultos | Deshacer el álbum (o el artista) lo devuelve a Novedades al momento. |
 
+## Anexo 2026-12-08: Novedades — «No recomendar» también quita los me gusta del artista y la suscripción — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-08): «Cuando le dé en Novedades "No recomendar", que quite todos los me gusta de ese artista y que me desuscriba
+[…] de todo lado de Aura y de mi cuenta de YouTube», con aviso antes, también las canciones donde colabora y sus álbumes guardados.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Novedades (teléfono, tableta, plegable y TV) ▸ ⋯ o pulsación larga de un estreno ▸ «No recomendar» | Antes de nada sale un aviso nuevo: «También se quitarán tus N me gusta de canciones de <artista> y sus álbumes guardados, y dejarás de seguirlo en Aura y en YouTube Music. ¿Continuar?» con «Cancelar» y «Aceptar». Con «Aceptar» se oculta el estreno (como antes), se quitan los me gusta de sus canciones (también donde colabora), se quitan sus álbumes guardados y se deja de seguir al artista, en Aura y en la cuenta. «Cancelar» no hace nada. |
+| El resto de «No recomendar» (Inicio, búsqueda, artista, listas) | Sin cambios: solo oculta. |
+
 ## Anexo 2026-12-06 (967): «Tu año en Aura» — una lista por cada género más escuchado — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «En tu año en Aura quiero una lista por cada género más escuchado y que esa lista tenga las canciones que
