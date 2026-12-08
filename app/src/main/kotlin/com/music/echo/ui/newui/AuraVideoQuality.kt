@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.OfflineModeKey
@@ -65,6 +66,7 @@ internal fun AuraVideoCardButtons(playerConnection: PlayerConnection, videoHeigh
                 style = AuraType.RowSubtitle,
                 color = Color.White,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .clip(VideoButtonShape)
                     .background(Color.Black.copy(alpha = 0.45f))
@@ -129,7 +131,7 @@ private fun AuraVideoQualitySheet(playerConnection: PlayerConnection, playingHei
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).padding(horizontal = AuraSpacing.Gutter),
         ) {
-            item(key = "auto") {
+            item(key = "auto", contentType = "auto") {
                 AuraVideoQualityRow(
                     name = stringResource(R.string.video_quality_auto),
                     detail = if (playingHeight > 0) VideoModePlanning.videoQualityName(playingHeight) else null,
@@ -161,8 +163,8 @@ private fun AuraVideoQualityRow(name: String, detail: String?, selected: Boolean
             .auraClickableInternal(onClick = onClick, contentDescription = name)
             .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
-        Text(text = name, style = AuraType.RowTitle, color = AuraPalette.OnGround, maxLines = 1, modifier = Modifier.weight(1f))
-        if (detail != null) Text(text = detail, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 1)
+        Text(text = name, style = AuraType.RowTitle, color = AuraPalette.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (detail != null) Text(text = detail, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (selected) {
             Icon(
                 imageVector = AuraIcons.Check,

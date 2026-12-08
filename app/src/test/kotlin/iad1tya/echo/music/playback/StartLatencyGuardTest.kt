@@ -85,7 +85,8 @@ class StartLatencyGuardTest {
         assertTrue("successful, still-wanted results only", extract.contains("if (streams.isNotEmpty() && stillWanted())"))
         assertTrue("bounded", extract.contains("while (newPipeMemo.size > NEWPIPE_MEMO_MAX)"))
         // The audio path never reads the memo: an error re-resolve after a 403 must get a fresh URL.
-        assertEquals("definition + the two video rungs", 3, Regex("""newPipeStreamsForVideo\(""").findAll(src).count())
+        assertEquals("definition + the two video rungs + the video quality menu's heights (row 1011)", 4, Regex("""newPipeStreamsForVideo\(""").findAll(src).count())
+        assertTrue(body(src, "fun availableVideoHeights(").contains("newPipeStreamsForVideo(videoId)"))
         assertTrue(body(src, "fun adaptiveVideoStreamNewPipe(").contains("val streams = newPipeStreamsForVideo(videoId)"))
         assertTrue(body(src, "fun adaptiveVideoStreamNewPipeBroadFormat(").contains("val streams = newPipeStreamsForVideo(videoId)"))
         assertFalse(body(src, "suspend fun findUrlOrNull(").contains("newPipeStreamsForVideo("))
