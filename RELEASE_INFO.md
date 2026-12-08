@@ -30,7 +30,7 @@ Beta de prueba sobre la 2.0.70 (trae todo lo de la 2.0.70 y de las 2.0.71-beta1 
 
 ## Artistas
 
-- 15. **Discografía más completa:** Deezer se suma a YouTube Music, Apple Music y Spotify para completar la discografía, y cada álbum sale una sola vez.
+- 15. **Discografía más completa:** Deezer se suma a YouTube Music, Apple Music y Spotify para completar la discografía, y cada álbum sale una sola vez; un disco que solo está en Deezer también aparece y se abre con sus canciones.
 - 16. **Discografía sin repetidos:** los álbumes que se llaman igual pero son de otro año se conservan, y los EP y sencillos ya no se repiten dentro de los álbumes.
 - 17. **Sin listas que no tienen nada que ver:** para completar un álbum que falta solo se usa una lista que de verdad es de ese artista.
 - 18. **Buscar entre las listas de un artista:** en «Ver todos» de sus listas hay un buscador.
