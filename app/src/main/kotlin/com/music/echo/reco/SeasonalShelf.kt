@@ -67,17 +67,20 @@ object SeasonalShelf {
     class Play(val songId: String, val playTimeMs: Long)
 
     /**
-     * The Christian part and the whole of the listening, in ms of play time (negatives as 0). When no listen carries time (a listen
-     * another device heard arrives with 0, row 558) every listen counts as one instead.
+     * The Christian part and the whole of the listening whose faith is known, in ms of play time (negatives as 0). When no listen
+     * carries time (a listen another device heard arrives with 0, row 558) every listen counts as one instead. [isChristian] answers
+     * null for a song nothing is known of: it is left out of both (row 999: unknown faith is not secular).
      */
-    fun christianShare(plays: List<Play>, isChristian: (String) -> Boolean): Pair<Long, Long> {
+    fun christianShare(plays: List<Play>, isChristian: (String) -> Boolean?): Pair<Long, Long> {
         val timed = plays.any { it.playTimeMs > 0 }
         var christian = 0L
         var total = 0L
         for (play in plays) {
             val weight = if (timed) play.playTimeMs.coerceAtLeast(0L) else 1L
+            if (weight <= 0) continue
+            val faith = isChristian(play.songId) ?: continue
             total += weight
-            if (weight > 0 && isChristian(play.songId)) christian += weight
+            if (faith) christian += weight
         }
         return christian to total
     }

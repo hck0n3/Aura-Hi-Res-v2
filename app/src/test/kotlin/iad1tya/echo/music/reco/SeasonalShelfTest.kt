@@ -83,6 +83,15 @@ class SeasonalShelfTest {
     }
 
     @Test
+    fun `a song whose faith is unknown is left out of the share, never counted as secular`() {
+        val plays = listOf(SeasonalShelf.Play("c1", 60_000), SeasonalShelf.Play("u1", 600_000), SeasonalShelf.Play("s1", 30_000))
+        val faith = mapOf("c1" to true, "s1" to false)
+        assertEquals(60_000L to 90_000L, SeasonalShelf.christianShare(plays) { faith[it] })
+        assertEquals(Taste.CHRISTIAN, SeasonalShelf.tasteOf(60_000L, 90_000L))
+        assertEquals("nothing known: both", 0L to 0L, SeasonalShelf.christianShare(listOf(SeasonalShelf.Play("u1", 1))) { null })
+    }
+
+    @Test
     fun `the searches follow the taste and the language`() {
         assertEquals(listOf("música cristiana de navidad"), SeasonalShelf.queries(Season.CHRISTMAS, Taste.CHRISTIAN, spanish = true))
         assertEquals(listOf("música navideña"), SeasonalShelf.queries(Season.CHRISTMAS, Taste.SECULAR, spanish = true))

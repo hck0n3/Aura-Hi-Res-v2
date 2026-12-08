@@ -95,17 +95,24 @@ class SeasonalHomeViewModel @Inject constructor(
         val genres = runCatching { GenreCache.snapshot(context) }.getOrDefault(emptyMap())
         val christianTags = runCatching { ArtistTagStyles.christianSnapshot(context) }.getOrDefault(emptyMap())
         val seedChristian = runCatching { SeedArtistStudy.christianSnapshot(context) }.getOrDefault(emptyMap())
-        val christianSongs = HashMap<String, Boolean>()
-        val isChristian: (String) -> Boolean = { songId ->
+        // Row 999: unknown faith is not secular. A song counts as secular only when its artist is KNOWN not to be Christian (their
+        // iTunes genre, or Last.fm's answer); with nothing known it is left out of the share.
+        val christianSongs = HashMap<String, Boolean?>()
+        val isChristian: (String) -> Boolean? = { songId ->
             christianSongs.getOrPut(songId) {
                 val song = songs[songId]
                 if (song == null) {
-                    false
+                    null
                 } else {
                     val primary = artists[songId]?.minByOrNull { it.position }?.name
                     val text = listOfNotNull(song.title, song.albumName).joinToString(" ")
-                    GenreLane.laneOfTrack(genres, primary, text, null) == GenreLane.CHRISTIAN ||
-                        ArtistStyleMemory.key(primary)?.let { christianTags[it] == true || seedChristian[it] == true } == true
+                    val key = ArtistStyleMemory.key(primary)
+                    when {
+                        GenreLane.laneOfTrack(genres, primary, text, null) == GenreLane.CHRISTIAN ||
+                            key?.let { christianTags[it] == true || seedChristian[it] == true } == true -> true
+                        GenreLane.lookupGenre(genres, primary) != null || key?.let { christianTags[it] == false } == true -> false
+                        else -> null
+                    }
                 }
             }
         }
