@@ -271,6 +271,13 @@ fun AuraHomeScreen(
             (if (gridItemSize == GridItemSize.BIG) 1.15f else 104f / 128f)
     }
     val musicVideos by viewModel.musicVideos.collectAsState()
+    // The shelf is asked for only while this Inicio draws it — the TV's Inicio shares the view model and never does.
+    androidx.compose.runtime.DisposableEffect(newHome) {
+        viewModel.setMusicVideosShelfShown(newHome)
+        onDispose { viewModel.setMusicVideosShelfShown(false) }
+    }
+    // «Ocultar vídeos» turned on after the videos loaded hides the shelf at once (nothing reloads).
+    val hideVideoSongs by rememberPreference(iad1tya.echo.music.constants.HideVideoSongsKey, false)
 
     val pullRefreshState = rememberPullToRefreshState()
     val listState = rememberLazyListState()
@@ -405,7 +412,9 @@ fun AuraHomeScreen(
     }
     val heroCarouselSongs = feed.hero
     // Once per change of the videos or of the feed, never per recomposition.
-    val videosShown = remember(musicVideos, feed, newHome) { if (newHome) auraHomeMusicVideos(musicVideos, feed) else null }
+    val videosShown = remember(musicVideos, feed, newHome, hideVideoSongs) {
+        if (newHome && !hideVideoSongs) auraHomeMusicVideos(musicVideos, feed) else null
+    }
 
     // ── Owner 2026-12-03: the discovery shelves (Apple Music / Spotify / YouTube Music) ──────────────────────────
     // Asked for only once Inicio's own shelves are there (they never wait for these), never in Performance mode (lean Inicio,
@@ -1013,7 +1022,7 @@ fun AuraHomeScreen(
                 homeSections.forEach { section ->
                     // «Estado de ánimo y géneros» closes Inicio: the discovery shelves with no section of their kind go before it.
                     if (discoveryOn && section == HomeSection.MoodAndGenres) {
-                        auraDiscoveryHomeItems(null, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions, discoveryWorking)
+                        auraDiscoveryHomeItems(null, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions, discoveryWorking, songPages = newHome)
                     }
                     when (section) {
                         // «Seguir escuchando»: the feed's listen-again shelf, or the albums / artists played lately.
@@ -1662,11 +1671,11 @@ fun AuraHomeScreen(
                     }
                     // Owner 2026-12-03: the discovery shelves that belong right after this section ([auraDiscoveryAnchors]).
                     if (discoveryOn) {
-                        auraDiscoveryHomeItems(section, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions, discoveryWorking)
+                        auraDiscoveryHomeItems(section, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions, discoveryWorking, songPages = newHome)
                     }
                 }
                 if (discoveryOn && HomeSection.MoodAndGenres !in homeSections) {
-                    auraDiscoveryHomeItems(null, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions, discoveryWorking)
+                    auraDiscoveryHomeItems(null, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions, discoveryWorking, songPages = newHome)
                 }
 
                 // Initial load: shimmer shelves instead of a bare "CARGANDO…" label. Once any
@@ -2020,7 +2029,8 @@ internal fun AuraGroupedYtItemShelves(
             // Row 522 (owner 2026-10-29, Galaxy Tab S12 Ultra: «lo mismo pasa en la pantalla de inicio»): a shelf of five
             // albums or artists drew five phone-sized cards and left 40 % of a tablet row empty. On a wide pane the cards
             // of a SHORT shelf grow (up to 1.5×) until the row fills; a phone and a long shelf are exactly as before.
-            val shelfBoost = when (kind) {
+            // Owner 2026-12-08: the new design keeps every card at its one size (150 / 248 dp), on a tablet too.
+            val shelfBoost = if (newHomeScale != null) 1f else when (kind) {
                 AuraContentKind.Album, AuraContentKind.Ep, AuraContentKind.Single,
                 AuraContentKind.Playlist, AuraContentKind.Artist, AuraContentKind.Podcast,
                 -> auraWideShelfBoost(group.size, paneWidth, visual.shelfWidth * baseScale)

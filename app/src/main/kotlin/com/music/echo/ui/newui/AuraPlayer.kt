@@ -881,12 +881,14 @@ private fun AuraPlayerShape(
     }
 
     // ── EL DISEÑO NUEVO (owner 2026-12-08) ────────────────────────────────────────────────────────
-    // The PORTRAIT shape only: the wide shape, the split pane, the full-screen video and the full-screen canvas stay as they
-    // are (the split pane keeps the chevron the user minimizes it with, rows 390-391). While the
-    // lyrics are open the previous arrangement comes back (its header and the bar's «Letra» are how they close), on the
-    // same plain ground, so opening them does not repaint the screen.
-    val newDesignPortrait = newDesignOn && !isTvOrCar && !useWideShape && !inSplitPane && !immersiveVideo && immersiveCanvasArtwork == null
-    val newDesignPlayer = newDesignPortrait && !showInlineLyrics && !isFullScreen
+    // The PHONE's portrait shape only: a wide window (tablet, unfolded foldable — whose wide shape turns off while a video
+    // shows, so the design would flip with the video), the wide shape, the split pane (it keeps the chevron the user
+    // minimizes it with, rows 390-391), the full-screen video and the full-screen canvas stay as they are. With the lyrics
+    // open the design stays: its header then carries the lyrics' own controls (close, full screen, lyrics menu); only the
+    // full-screen lyrics overlay draws its own screen.
+    val newDesignPortrait = newDesignOn && !isTvOrCar && !isWideLayout && !useWideShape && !inSplitPane && !immersiveVideo &&
+        immersiveCanvasArtwork == null
+    val newDesignPlayer = newDesignPortrait && !isFullScreen
 
     // Published by the fullscreen video so the pinned Cast button follows its tap-to-hide controls,
     // exactly as the classic player's `immersiveControlsVisible` does. Lives in the BODY, not in the
@@ -1355,6 +1357,26 @@ private fun AuraPlayerShape(
             showSongPlaylistChooser = true
         }
 
+        // The lyrics' own menu (offset, provider…), from either design's header while the lyrics are open.
+        val openLyricsMenu: () -> Unit = {
+            ActionLog.tap(ActionId.PLR_LYRICS_MENU)
+            mediaMetadata?.let { meta ->
+                menuState.show {
+                    iad1tya.echo.music.ui.menu.LyricsMenu(
+                        lyricsProvider = { currentLyrics },
+                        songProvider = { currentSong?.song },
+                        mediaMetadataProvider = { meta },
+                        onDismiss = menuState::dismiss,
+                        onShowOffsetDialog = {
+                            bottomSheetPageState.show {
+                                ShowOffsetDialog(songProvider = { currentSong?.song })
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
         // ── Cabecera ──────────────────────────────────────────────────────────────────────────────
         val headerContent: @Composable (Modifier) -> Unit = { headerModifier ->
             Row(
@@ -1501,23 +1523,7 @@ private fun AuraPlayerShape(
                     AuraIconButton(
                         icon = AuraIcons.More,
                         contentDescription = stringResource(R.string.cd_lyrics_menu),
-                        onClick = {
-                            ActionLog.tap(ActionId.PLR_LYRICS_MENU)
-                            val meta = mediaMetadata ?: return@AuraIconButton
-                            menuState.show {
-                                iad1tya.echo.music.ui.menu.LyricsMenu(
-                                    lyricsProvider = { currentLyrics },
-                                    songProvider = { currentSong?.song },
-                                    mediaMetadataProvider = { meta },
-                                    onDismiss = menuState::dismiss,
-                                    onShowOffsetDialog = {
-                                        bottomSheetPageState.show {
-                                            ShowOffsetDialog(songProvider = { currentSong?.song })
-                                        }
-                                    },
-                                )
-                            }
-                        },
+                        onClick = openLyricsMenu,
                         firstTap = true,
                         size = 22.dp,
                         tint = AuraPalette.OnGround.copy(alpha = 0.6f),
@@ -1789,7 +1795,7 @@ private fun AuraPlayerShape(
                     Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = meta.title,
-                        style = AuraType.PlayerTitle,
+                        style = if (newDesignPlayer) AuraType.NewDesignPlayerTitle else AuraType.PlayerTitle,
                         color = AuraPalette.OnGround,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
@@ -1863,7 +1869,7 @@ private fun AuraPlayerShape(
                         // de canción. Si no, quedaría abierta apuntando al álbum de la canción anterior.
                         Text(
                             text = artistText,
-                            style = AuraType.PlayerArtist,
+                            style = if (newDesignPlayer) AuraType.NewDesignPlayerArtist else AuraType.PlayerArtist,
                             color = AuraPalette.OnGroundMuted,
                             maxLines = 1,
                             overflow = AuraDefaultOverflow,
@@ -2606,7 +2612,17 @@ private fun AuraPlayerShape(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = headerModifier) {
                 val meta = mediaMetadata
                 val named = meta?.artists.orEmpty().filter { it.name.isNotBlank() }
-                if (meta != null && named.isNotEmpty()) {
+                if (showInlineLyrics) {
+                    // The lyrics close where the photo was (the previous design closed them from the queue bar's «Letra»).
+                    AuraIconButton(
+                        icon = AuraIcons.ChevronDown,
+                        contentDescription = stringResource(R.string.cd_close_lyrics),
+                        onClick = { ActionLog.tap(ActionId.QBAR_LYRICS); showInlineLyrics = false },
+                        firstTap = true,
+                        size = 22.dp,
+                        tint = AuraPalette.OnGround.copy(alpha = 0.6f),
+                    )
+                } else if (meta != null && named.isNotEmpty()) {
                     val firstArtist = named.first()
                     // The library's photo, else one artist-page read per artist per run (cached) — never per frame.
                     val photo = iad1tya.echo.music.ui.tv.rememberTvArtistPhoto(firstArtist.id)
@@ -2634,6 +2650,25 @@ private fun AuraPlayerShape(
                     }
                 }
                 Spacer(Modifier.weight(1f))
+                if (showInlineLyrics) {
+                    // The previous header's lyrics controls: full screen and the lyrics menu.
+                    AuraIconButton(
+                        icon = AuraIcons.Lyrics,
+                        contentDescription = stringResource(R.string.cd_lyrics_full_screen),
+                        onClick = { ActionLog.tap(ActionId.PLR_LYRICS_FULL); isFullScreen = !isFullScreen },
+                        firstTap = true,
+                        size = 20.dp,
+                        tint = if (isFullScreen) AuraPalette.Teal else AuraPalette.OnGround.copy(alpha = 0.6f),
+                    )
+                    AuraIconButton(
+                        icon = AuraIcons.More,
+                        contentDescription = stringResource(R.string.cd_lyrics_menu),
+                        onClick = openLyricsMenu,
+                        firstTap = true,
+                        size = 22.dp,
+                        tint = AuraPalette.OnGround.copy(alpha = 0.6f),
+                    )
+                }
                 // The app's audio-output picker (it lived on the queue bar, which this design does not draw).
                 val bluetooth by rememberAuraBluetoothHeadphone()
                 val outputLabel = stringResource(R.string.cd_audio_output)
@@ -2657,8 +2692,8 @@ private fun AuraPlayerShape(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-                // The pinned Cast button (below, unchanged) takes the last slot of this row.
-                Spacer(Modifier.width(CAST_TOUCH_TARGET - 8.dp))
+                // The pinned Cast button (below, unchanged) takes the last slot of this row; it hides with the lyrics open.
+                if (!showInlineLyrics) Spacer(Modifier.width(CAST_TOUCH_TARGET - 8.dp))
             }
         }
 
@@ -2670,9 +2705,9 @@ private fun AuraPlayerShape(
                 SongModePlanning.offerSongOption(videoMode, meta.isVideoSong, meta.id in songBlockedIds)) ||
                 !meta.podcastVideoUrl.isNullOrEmpty()
             val playback = mutableListOf<AuraPlayerMenuRow>()
-            playback += AuraPlayerMenuRow(AuraIcons.Lyrics, stringResource(R.string.queue_tab_lyrics)) {
+            playback += AuraPlayerMenuRow(AuraIcons.Lyrics, stringResource(R.string.queue_tab_lyrics), active = showInlineLyrics) {
                 ActionLog.tap(ActionId.QBAR_LYRICS)
-                showInlineLyrics = true
+                showInlineLyrics = !showInlineLyrics
             }
             if (offersVideo) {
                 playback += AuraPlayerMenuRow(
@@ -2757,11 +2792,61 @@ private fun AuraPlayerShape(
                         (isVideo && videoDl != null && videoDl.state != Download.STATE_COMPLETED && videoDl.state != Download.STATE_FAILED)
                     ))
                 val done = audioDl?.state == Download.STATE_COMPLETED
-                val doneChrome = done || (exported && !active && !exporting && !deferred)
+                // The quick row's display, as it was: the same glyph, teal when done, a softer teal while queued, and a
+                // ring (with its percentage when known) while it downloads or exports.
+                val transferring = active || exporting
+                val queuedOnly = deferred && !active
+                val doneChrome = done || (exported && !transferring && !queuedOnly)
+                val fraction = when {
+                    exporting -> liveExportProgress[meta.id]?.takeIf { it >= 0f }?.let { (it / 100f).coerceIn(0f, 1f) }
+                    active -> {
+                        val audioPct = liveDownloadProgress[meta.id] ?: audioDl?.percentDownloaded ?: -1f
+                        val videoPct = if (isVideo) {
+                            liveDownloadProgress[videoDownloadMediaId(meta.id)] ?: videoDl?.percentDownloaded ?: -1f
+                        } else -1f
+                        when {
+                            isVideo && audioPct >= 0f && videoPct >= 0f -> ((audioPct + videoPct) / 2f / 100f).coerceIn(0f, 1f)
+                            audioPct >= 0f -> (audioPct / 100f).coerceIn(0f, 1f)
+                            isVideo && videoPct >= 0f -> (videoPct / 100f).coerceIn(0f, 1f)
+                            else -> null
+                        }
+                    }
+                    else -> null
+                }
                 song += AuraPlayerMenuRow(
-                    icon = if (doneChrome) AuraIcons.Downloaded else AuraIcons.Download,
-                    label = stringResource(if (doneChrome) R.string.filter_downloaded else R.string.action_download),
+                    icon = AuraIcons.Download,
+                    label = stringResource(
+                        when {
+                            doneChrome -> R.string.filter_downloaded
+                            transferring -> R.string.downloading
+                            else -> R.string.action_download
+                        },
+                    ),
                     active = doneChrome,
+                    tint = if (queuedOnly) AuraPalette.Teal.copy(alpha = 0.85f) else null,
+                    trailing = if (!transferring) null else {
+                        {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (fraction != null) {
+                                    AuraTechnicalText(text = "${(fraction * 100).toInt()} %", color = AuraPalette.Teal)
+                                    CircularProgressIndicator(
+                                        progress = { fraction },
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = AuraPalette.Teal,
+                                        trackColor = AuraPalette.OnGround.copy(alpha = 0.18f),
+                                    )
+                                } else {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = AuraPalette.Teal,
+                                        trackColor = AuraPalette.OnGround.copy(alpha = 0.18f),
+                                    )
+                                }
+                            }
+                        }
+                    },
                 ) {
                     ActionLog.tap(ActionId.PLR_DOWNLOAD)
                     when {
@@ -3287,6 +3372,8 @@ private fun AuraPlayerShape(
                 onMore = openPlayerMenuFromPlayer,
                 followDoor = followDoor,
                 newDesignBar = if (newDesignPlayer) newDesignBar else null,
+                // The queue's ground is the player's: plain with «Predeterminado» in the new design, as the player's.
+                newDesignGround = newDesignPortrait,
             )
         }
         }

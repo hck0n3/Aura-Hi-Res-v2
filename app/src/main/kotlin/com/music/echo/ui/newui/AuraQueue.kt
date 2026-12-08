@@ -228,6 +228,8 @@ fun AuraQueue(
      * queue. Null: the bar, exactly as before.
      */
     newDesignBar: (@Composable (interactive: Boolean, openQueue: () -> Unit) -> Unit)? = null,
+    /** The new player design's plain ground ([auraNewDesignGroundRecipe]): the queue matches the player under it. */
+    newDesignGround: Boolean = false,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -527,7 +529,11 @@ fun AuraQueue(
         // one that carries the sheet's translation, so the ground travels with the sheet, exactly as
         // the ground this replaces did.
         Box(modifier = Modifier.fillMaxSize()) {
-            AuraGroundLayer(ground, intensity = 0.45f)
+            AuraGroundLayer(
+                ground,
+                intensity = 0.45f,
+                recipe = auraNewDesignGroundRecipe(newDesignGround, ground.style, ground.recipe),
+            )
             Column(
                 modifier = Modifier.fillMaxSize(),
             ) {

@@ -6441,7 +6441,7 @@ no se dibuja en ninguna pantalla (la sustituye el marco, que lleva la marca de A
 
 ### Anexo 2026-12-08 — diseño nuevo del reproductor e Inicio (fila 1018; orden del dueño: «quiero este diseño sí o sí … y que en apariencia me permita volver al diseño anterior»; «para el modo tv no lo cambies, todo lo que no tiene la nueva interfaz ponlo en el menú de los tres puntos») — no se quitó nada: lo que sale de la pantalla está en el menú ⋯
 
-Interruptor: Ajustes ▸ Apariencia ▸ Reproductor ▸ **«Nuevo diseño del reproductor y de Inicio»** (`AuraNewDesignKey`, encendido por defecto; oculto en TV y coche). **Apagado = exactamente el reproductor y el Inicio de antes.** La TV y el coche no cambian. El reproductor nuevo solo se dibuja en el teléfono en vertical (`newDesignPortrait`, `AuraPlayer.kt:887`): la tableta o el plegable a lo ancho, el reproductor en pantalla dividida (conserva su flecha para minimizar), el vídeo a pantalla completa y el canvas a pantalla completa siguen como antes. Con la letra abierta (o a pantalla completa) vuelve la disposición anterior sobre el mismo fondo, para poder cerrarla (`newDesignPlayer`, `:889`).
+Interruptor: Ajustes ▸ Apariencia ▸ Reproductor ▸ **«Nuevo diseño del reproductor y de Inicio»** (`AuraNewDesignKey`, encendido por defecto; oculto en TV y coche). **Apagado = exactamente el reproductor y el Inicio de antes.** La TV y el coche no cambian. El reproductor nuevo solo se dibuja en el teléfono en vertical (`newDesignPortrait`, `AuraPlayer.kt:889`): la tableta (también en vertical) y el plegable abierto, el reproductor en pantalla dividida (conserva su flecha para minimizar), el vídeo a pantalla completa y el canvas a pantalla completa siguen como antes. **Con la letra abierta se mantiene el diseño nuevo**: la cabecera cambia la foto del artista por «Cerrar letra» (flecha hacia abajo) y añade, a la derecha, «Letra a pantalla completa» y el menú de la letra; Menú ⋯ ▸ «Letra» también la cierra. Solo la letra a pantalla completa vuelve a la disposición anterior (`newDesignPlayer`, `:891`).
 
 **Reproductor (teléfono en vertical): dónde quedó cada elemento**
 
@@ -6460,9 +6460,9 @@ Interruptor: Ajustes ▸ Apariencia ▸ Reproductor ▸ **«Nuevo diseño del re
 | Corazón (Me gusta) | **«+» / ✓** a la derecha del título (la misma acción) | `controlsContent` |
 | Chips de artista / álbum / suscribirse | Menú ⋯ (sus filas de siempre, que en el reproductor anterior se ocultaban por estar en la pantalla) | `AuraPlayerMenu.kt` (`artistChipsOnPlayer`) |
 | Vídeo / Canción (también con el vídeo sonando: la fila dice «Canción») | Menú ⋯ ▸ bloque de reproducción (mismas reglas que el chip; la fila «Vídeo» propia del menú no se repite) | `newDesignMenuExtras` |
-| Letra · Buscar · Comentarios (si están activados) | Menú ⋯ ▸ bloque de reproducción | ídem |
+| Letra · Buscar · Comentarios (si están activados) | Menú ⋯ ▸ bloque de reproducción («Letra» abre y cierra; con la letra abierta, sus controles —cerrar, pantalla completa, menú de la letra— están en la cabecera) | ídem · `AuraPlayer.kt:2611` |
 | «Mis dispositivos» | Menú ⋯ ▸ bloque de reproducción (si hay un aparato emparejado) | `AuraPlayerMenu.kt` |
-| Mezcla inteligente (añadir / quitar) · No me gusta · Añadir a playlist · Descargar / Descargada · Ir a la lista | Menú ⋯ ▸ bloque de la canción, antes de «Fijas» (Descargar con las reglas de la fila rápida; no sale en canciones del teléfono) | `newDesignMenuExtras` |
+| Mezcla inteligente (añadir / quitar) · No me gusta · Añadir a playlist · Descargar / Descargada · Ir a la lista | Menú ⋯ ▸ bloque de la canción, antes de «Fijas» (Descargar con las reglas y el mismo estado de la fila rápida: «Descargando» con porcentaje y anillo de progreso, icono turquesa si está en cola, «Descargada» al terminar; no sale en canciones del teléfono) | `newDesignMenuExtras` |
 | Compartir | Fila de abajo (no en canciones de la nube, fila 893) | `newDesignBar` |
 | Cola | Fila de abajo, a la izquierda (abre la cola como antes) | `newDesignBar` · `AuraQueue.kt` (`newDesignBar`) |
 | Más (⋯) | Fila de abajo, a la derecha: el menú del reproductor con los dos bloques nuevos arriba | `AuraPlayer.kt:2793` `openPlayerMenuFromPlayer` |
@@ -6472,12 +6472,14 @@ Interruptor: Ajustes ▸ Apariencia ▸ Reproductor ▸ **«Nuevo diseño del re
 | Velocidad y tono («Avanzado») | Menú ⋯ ▸ «Reproducción» (sección desplegable), como antes | `AuraPlayerMenu.kt` (`TempoPitchDialog`) |
 | Ecualizador (acceso) | Menú ⋯ ▸ «Fijas» ▸ «Ecualizador», como antes; el estado EQ / V.SEGURO, en la etiqueta central | `AuraPlayerMenu.kt` |
 | Línea de la letra bajo el título · «Best Part» | No existen en el reproductor (ni en el diseño anterior): la letra completa está en Menú ⋯ ▸ «Letra» | — |
-| Fondo | Liso, del color de la portada (solo con el estilo de fondo por defecto; los demás estilos se respetan) | `AuraPlayer.kt:3714` `auraNewDesignGroundRecipe` |
+| Título y artista | A la izquierda, título en negrita ~22 sp y artista atenuado ~17 sp (estilos propios del diseño nuevo; el anterior no cambia) | `AuraType.kt` `NewDesignPlayerTitle` / `NewDesignPlayerArtist` |
+| Fondo | Liso, del color de la portada (solo con el estilo de fondo por defecto; los demás estilos se respetan), también en la cola abierta desde el reproductor | `AuraPlayer.kt:3801` `auraNewDesignGroundRecipe` · `AuraQueue.kt:232` `newDesignGround` |
 
 **Inicio (teléfono y tableta)**
 
 | Elemento | Dónde | Archivo | Notas |
 |---|---|---|---|
-| **«Videos musicales»** (estante de vídeos) | Inicio, después de la portada destacada | `AuraHomeScreen.kt:408` · `HomeViewModel.kt:1308` `loadMusicVideos` | una búsqueda de vídeos por artista (hasta 4) al cargar Inicio, nunca al redibujar; no sale con «Ocultar vídeos» activado ni en TV / coche; sin «Reproducir todo» (cada vídeo se toca suelto; mantener abre su menú) |
+| **«Videos musicales»** (estante de vídeos) | Inicio, después de la portada destacada | `AuraHomeScreen.kt:415` · `HomeViewModel.kt:1314` `loadMusicVideos` | solo vídeos; una búsqueda de vídeos por artista (hasta 4) al cargar Inicio, nunca al redibujar, y solo si esta pantalla dibuja el estante (`setMusicVideosShelfShown`; la TV no busca nada); no sale con «Ocultar vídeos» activado ni en TV / coche, y si se activa después desaparece al momento; sin «Reproducir todo» (cada vídeo se toca suelto; mantener abre su menú) |
 | Bloques de canciones (secciones de solo canciones de YouTube Music, «Favoritos olvidados», mix diario, mix por género, top del mes y los estantes de canciones agrupados) | Páginas de **4 canciones** que se deslizan a la derecha, como «Top canciones» del artista | `AuraHomeScreen.kt:874`, `:1195`, `:1416`, `:1607`, `:2033` y `AuraHomeLocalSongPages` (`:2455`, mix por género `:1253` y top del mes `:1450`) | antes, renglones en columnas; las mismas canciones, nada se quitó |
-| Carátulas de vídeos, canciones / álbumes y artistas | 248 dp los vídeos, 150 dp el resto | `AuraHomeScreen.kt:2153` `auraNewHomeCardWidth` | estantes de una sola fila en el diseño nuevo |
+| «Top canciones del país» (descubrimiento) | Páginas de **4 canciones** que se deslizan, como los demás bloques | `AuraDiscoveryShelves.kt:345` (`songPages`) | antes, una fila de carátulas; mismas canciones y misma acción al tocar |
+| Carátulas de vídeos, canciones / álbumes y artistas | 248 dp los vídeos, 150 dp el resto | `AuraHomeScreen.kt:2153` `auraNewHomeCardWidth` | estantes de una sola fila en el diseño nuevo; en tableta, el mismo tamaño (sin el aumento de `shelfBoost`, `:2033`) |

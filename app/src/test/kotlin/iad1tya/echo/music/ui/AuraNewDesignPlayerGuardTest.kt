@@ -42,10 +42,26 @@ class AuraNewDesignPlayerGuardTest {
     }
 
     @Test
-    fun `the new player is the portrait phone and tablet shape only, and the lyrics bring back the previous arrangement`() {
+    fun `the new player is the phone's portrait shape only, and it stays with the lyrics open`() {
         val player = main("ui/newui/AuraPlayer.kt")
-        assertTrue(player.contains("val newDesignPortrait = newDesignOn && !isTvOrCar && !useWideShape && !inSplitPane && !immersiveVideo && immersiveCanvasArtwork == null"))
-        assertTrue(player.contains("val newDesignPlayer = newDesignPortrait && !showInlineLyrics && !isFullScreen"))
+        // Never on a wide window: there the wide shape turns off while a video shows, and the design must not flip with it.
+        assertTrue(player.contains("val newDesignPortrait = newDesignOn && !isTvOrCar && !isWideLayout && !useWideShape && !inSplitPane && !immersiveVideo &&\n        immersiveCanvasArtwork == null"))
+        assertTrue(player.contains("val newDesignPlayer = newDesignPortrait && !isFullScreen"))
+        // With the lyrics open the new header carries their controls: close, full screen and the lyrics menu (one body for
+        // both headers); the menu's «Letra» opens and closes them.
+        val header = player.substringAfter("val newDesignHeader: @Composable (Modifier) -> Unit = {").substringBefore("val newDesignMenuExtras")
+        assertTrue(header.contains("contentDescription = stringResource(R.string.cd_close_lyrics),"))
+        assertTrue(header.contains("onClick = { ActionLog.tap(ActionId.PLR_LYRICS_FULL); isFullScreen = !isFullScreen },"))
+        assertTrue(header.contains("onClick = openLyricsMenu,"))
+        assertTrue(header.contains("if (!showInlineLyrics) Spacer(Modifier.width(CAST_TOUCH_TARGET - 8.dp))"))
+        assertEquals("one lyrics-menu body", 1, Regex("""LyricsMenu\(""").findAll(player).count())
+        assertTrue(player.contains("showInlineLyrics = !showInlineLyrics\n            }"))
+        // The queue under the player wears the same plain ground.
+        assertTrue(player.contains("newDesignGround = newDesignPortrait,"))
+        assertTrue(main("ui/newui/AuraQueue.kt").contains("recipe = auraNewDesignGroundRecipe(newDesignGround, ground.style, ground.recipe),"))
+        // Its own title and artist type; the previous design keeps AuraType.PlayerTitle / PlayerArtist.
+        assertTrue(player.contains("style = if (newDesignPlayer) AuraType.NewDesignPlayerTitle else AuraType.PlayerTitle,"))
+        assertTrue(player.contains("style = if (newDesignPlayer) AuraType.NewDesignPlayerArtist else AuraType.PlayerArtist,"))
         // The previous header is still drawn whenever the new one is not.
         assertTrue(player.contains("} else headerContent(\n"))
         // The queue bar comes back whenever the new row is not handed down.
@@ -74,6 +90,10 @@ class AuraNewDesignPlayerGuardTest {
         // The download row keeps the button's rules (row 505: never removes on a tap; row 348: «Exportar como MP3» off).
         assertTrue(song.contains("active || deferred || done || held || exported -> showDownloadOrExportDialog = true"))
         assertTrue(song.contains("!enableExportAsMp3 -> downloadDirectly()"))
+        // …and its display: «Descargando» with the ring and the percentage, the queued tint, «Descargada» when done.
+        assertTrue(song.contains("transferring -> R.string.downloading"))
+        assertTrue(song.contains("tint = if (queuedOnly) AuraPalette.Teal.copy(alpha = 0.85f) else null,"))
+        assertTrue(song.contains("CircularProgressIndicator(\n                                        progress = { fraction },"))
         assertTrue(player.contains("playerExtras = if (newDesignPlayer) newDesignMenuExtras else null,"))
         // «Minimizar» is the split-aware collapse (the chevron stays the one plain collapse, rows 390-391), and the doors out
         // of the player are the ones both designs share — not copies.

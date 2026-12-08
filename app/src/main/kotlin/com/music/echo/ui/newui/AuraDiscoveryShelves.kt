@@ -254,6 +254,8 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
     actions: AuraDiscoveryActions,
     /** [DiscoveryViewModel.working]: the card being matched. */
     working: String?,
+    /** The new Inicio (owner 2026-12-08): the country's top songs as pages of four rows, as every other song list there. */
+    songPages: Boolean = false,
 ) {
     for (shelf in AuraDiscoveryShelf.entries) {
         if (anchors[shelf] != anchor) continue
@@ -340,7 +342,19 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                             leading = if (working == AuraDiscoveryTapKeys.CHART_ALL) ({ AuraDiscoverySpinner() }) else null,
                         )
                         home.chartSongs?.let { songs ->
-                            AuraShelf {
+                            if (songPages) {
+                                AuraSongPages(itemCount = songs.size) { index ->
+                                    val song = songs[index]
+                                    AuraSongRow(
+                                        title = song.title,
+                                        subtitle = song.artist,
+                                        thumbnailUrl = song.artworkUrl,
+                                        seed = song.title + song.artist,
+                                        leading = if (working == AuraDiscoveryTapKeys.chartSong(song)) ({ AuraDiscoverySpinner() }) else null,
+                                        onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_CHART_SONG); actions.playChartSong(song) },
+                                    )
+                                }
+                            } else AuraShelf {
                                 items(songs, key = { "chs_" + DiscoveryRules.songKey(it.title, it.artist) }) { song ->
                                     AuraCoverCard(
                                         title = song.title,

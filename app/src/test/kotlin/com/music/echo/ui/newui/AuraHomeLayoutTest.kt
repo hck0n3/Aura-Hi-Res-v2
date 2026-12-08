@@ -134,11 +134,20 @@ class AuraHomeLayoutTest {
         assertEquals(248.dp, auraNewHomeCardWidth(AuraContentKind.Video, 1f))
         assertTrue(home.contains("if (group.size >= 4 && newHomeScale == null) {"))
         // «Videos musicales»: loaded by the view model with the rest of Inicio, never asked for while composing.
-        assertTrue(home.contains("val videosShown = remember(musicVideos, feed, newHome) { if (newHome) auraHomeMusicVideos(musicVideos, feed) else null }"))
+        assertTrue(home.contains("val videosShown = remember(musicVideos, feed, newHome, hideVideoSongs) {\n        if (newHome && !hideVideoSongs) auraHomeMusicVideos(musicVideos, feed) else null"))
+        // Asked for only while this Inicio draws the shelf (the TV's Inicio shares the view model and never asks).
+        assertTrue(home.contains("viewModel.setMusicVideosShelfShown(newHome)"))
+        // Every song list of the new Inicio pages by four, the country's top included; no card grows on a tablet.
+        assertEquals(3, Regex(Regex.escape("discoveryActions, discoveryWorking, songPages = newHome)")).findAll(home).count())
+        assertTrue(main("ui/newui/AuraDiscoveryShelves.kt").contains("if (songPages) {\n                                AuraSongPages(itemCount = songs.size)"))
+        assertTrue(home.contains("val shelfBoost = if (newHomeScale != null) 1f else when (kind) {"))
         assertFalse(home.contains("YouTube.search("))
         val vm = main("viewmodels/HomeViewModel.kt")
-        assertTrue(vm.contains("if (!lean && musicVideosWanted()) launch(Dispatchers.IO) {"))
-        assertTrue(vm.contains("!iad1tya.echo.music.utils.DeviceForm.isTvOrCar(context)"))
+        assertTrue(vm.contains("if (!lean && musicVideosWanted()) launch(Dispatchers.IO) { loadMusicVideosOnce(hideExplicit) }"))
+        assertTrue(vm.contains("musicVideosShelfShown.value && !context.dataStore.get(HideVideoSongsKey, false)"))
+        assertFalse("the screen's rule, not the device's", vm.contains("DeviceForm.isTvOrCar(context)"))
+        assertTrue("a video shelf holds videos only", vm.contains(".filter { it.isVideoSong }"))
+        assertTrue(vm.contains("if (!musicVideosLoading.compareAndSet(false, true)) return"))
     }
 
     @Test

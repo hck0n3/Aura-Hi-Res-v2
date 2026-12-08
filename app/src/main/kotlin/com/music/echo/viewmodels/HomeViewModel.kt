@@ -208,6 +208,12 @@ class HomeViewModel @Inject constructor(
     // Owner 2026-12-08 («que en inicio hayan videos musicales»): music videos of the artists the user plays and follows, for the
     // new Inicio ([iad1tya.echo.music.constants.AuraNewDesignKey]). Null = not loaded.
     val musicVideos = MutableStateFlow<List<SongItem>?>(null)
+    // Whether a screen that draws «Videos musicales» is showing Inicio right now: set by the new Inicio itself with the UI's
+    // own rule ([iad1tya.echo.music.ui.utils.rememberIsTvOrCar] — boxes without touch and «Tipo de aparato ▸ TV» included).
+    // The TV's Inicio, which shares this view model, never sets it, so it never pays for the searches.
+    private val musicVideosShelfShown = MutableStateFlow(false)
+    // One load at a time, whichever asked (the network phase or the screen turning the shelf on).
+    private val musicVideosLoading = java.util.concurrent.atomic.AtomicBoolean(false)
     // Owner 2026-12-02: the signed-in home feed's shelves by role (see [planYtmHome]); null when signed out, in lean
     // mode or when the feed failed — Inicio then uses its own local shelves.
     val ytmShelves = MutableStateFlow<YtmHomeShelves?>(null)
@@ -1318,13 +1324,15 @@ class HomeViewModel @Inject constructor(
                     YouTube.search(artist.artist.name, YouTube.SearchFilter.FILTER_VIDEO, anonymous = true).getOrNull()
                         ?.items.orEmpty()
                         .filterIsInstance<SongItem>()
+                        // A result with no music-video type would draw as a square song card on a video shelf.
+                        .filter { it.isVideoSong }
                         .filter { song -> song.artists.any { it.name.equals(artist.artist.name, ignoreCase = true) } }
                         .take(6)
                 }
             }.awaitAll()
         }
         val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
-        val videos = buildList {
+        val videos = buildList<SongItem> {
             for (i in 0 until (perArtist.maxOfOrNull { it.size } ?: 0)) perArtist.forEach { list -> list.getOrNull(i)?.let(::add) }
         }
             .filterExplicit(hideExplicit)
@@ -1335,11 +1343,30 @@ class HomeViewModel @Inject constructor(
         if (videos.isNotEmpty()) musicVideos.value = videos
     }
 
-    /** The new Inicio is on, videos are not hidden, and this is a phone or tablet (TV and car never draw the shelf). */
+    /** The new Inicio is showing (it says so itself, see [musicVideosShelfShown]) and videos are not hidden. */
     private suspend fun musicVideosWanted(): Boolean =
-        context.dataStore.get(iad1tya.echo.music.constants.AuraNewDesignKey, iad1tya.echo.music.constants.AuraNewDesignDefault) &&
-            !context.dataStore.get(HideVideoSongsKey, false) &&
-            !iad1tya.echo.music.utils.DeviceForm.isTvOrCar(context)
+        musicVideosShelfShown.value && !context.dataStore.get(HideVideoSongsKey, false)
+
+    /**
+     * Called by the new Inicio with its own «is the shelf drawn» rule. The first time it turns true with nothing loaded (the
+     * network phase may have run before the screen said so), the videos load once; later loads ride the network phase.
+     */
+    fun setMusicVideosShelfShown(shown: Boolean) {
+        musicVideosShelfShown.value = shown
+        if (!shown || musicVideos.value != null || iad1tya.echo.music.utils.LeanMode.isOn()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (musicVideosWanted()) loadMusicVideosOnce(context.dataStore.get(HideExplicitKey, false))
+        }
+    }
+
+    private suspend fun loadMusicVideosOnce(hideExplicit: Boolean) {
+        if (!musicVideosLoading.compareAndSet(false, true)) return
+        try {
+            runCatching { loadMusicVideos(hideExplicit) }.onFailure { reportException(it) }
+        } finally {
+            musicVideosLoading.set(false)
+        }
+    }
 
     private suspend fun loadNetworkDataPhase() {
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
@@ -1375,9 +1402,7 @@ class HomeViewModel @Inject constructor(
             if (YouTube.cookie != null) {
                 launch(Dispatchers.IO) { loadAccountPlaylists() }
             }
-            if (!lean && musicVideosWanted()) launch(Dispatchers.IO) {
-                runCatching { loadMusicVideos(hideExplicit) }.onFailure { reportException(it) }
-            }
+            if (!lean && musicVideosWanted()) launch(Dispatchers.IO) { loadMusicVideosOnce(hideExplicit) }
         }
         }
 

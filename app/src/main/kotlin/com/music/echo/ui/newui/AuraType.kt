@@ -57,6 +57,26 @@ object AuraType {
         lineHeight = 19.sp,
     )
 
+    /**
+     * Owner 2026-12-08 (the new player design, «tipografía… lo más idéntica posible»): the reference's now-playing title —
+     * bold, ~22 sp, left aligned. The previous design keeps [PlayerTitle].
+     */
+    val NewDesignPlayerTitle = TextStyle(
+        fontFamily = AppFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.2).sp,
+    )
+
+    /** The new design's artist line under [NewDesignPlayerTitle]: ~17 sp, regular, drawn muted. */
+    val NewDesignPlayerArtist = TextStyle(
+        fontFamily = AppFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 17.sp,
+        lineHeight = 22.sp,
+    )
+
     /** Title line of any list row. Render `.t` 11.5px / w620. */
     val RowTitle = TextStyle(
         fontFamily = AppFontFamily,

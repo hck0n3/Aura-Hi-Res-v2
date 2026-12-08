@@ -121,6 +121,7 @@ fun QueueHost(
     onMore: () -> Unit = {},
     followDoor: PlayerFollowDoor? = null,
     newDesignBar: (@Composable (interactive: Boolean, openQueue: () -> Unit) -> Unit)? = null,
+    newDesignGround: Boolean = false,
 ) {
     AuraPaletteSync()
     AuraQueue(
@@ -140,6 +141,7 @@ fun QueueHost(
         onMore = onMore,
         followDoor = followDoor,
         newDesignBar = newDesignBar,
+        newDesignGround = newDesignGround,
     )
 }
 

@@ -107,6 +107,10 @@ class AuraPlayerMenuRow(
     val icon: ImageVector,
     val label: String,
     val active: Boolean = false,
+    /** Overrides the icon's tint (e.g. a queued download's softer teal); null: teal when [active], else the row's own. */
+    val tint: Color? = null,
+    /** Drawn at the row's end (e.g. a download's ring and percentage). */
+    val trailing: (@Composable () -> Unit)? = null,
     val onClick: () -> Unit,
 )
 
@@ -930,7 +934,8 @@ private class SlabRows {
                 onDismiss()
                 extra.onClick()
             },
-            iconTint = if (extra.active) AuraPalette.Teal else AuraPalette.OnGround.copy(alpha = 0.75f),
+            iconTint = extra.tint ?: if (extra.active) AuraPalette.Teal else AuraPalette.OnGround.copy(alpha = 0.75f),
+            trailing = extra.trailing,
         )
     }
 }
