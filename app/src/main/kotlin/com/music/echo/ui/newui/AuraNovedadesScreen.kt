@@ -622,6 +622,7 @@ fun AuraNovedadesScreen(
                         item = item,
                         width = width ?: (auraTypeVisual(AuraContentKind.Album).shelfWidth * shelfScale),
                         onPresave = { viewModel.togglePresave(item) },
+                        onArtist = upcomingArtistRoute(item)?.let { route -> { navController.navigate(route) } },
                     )
                 }
 
@@ -941,6 +942,7 @@ private fun UpcomingCard(
     item: UpcomingReleaseEntity,
     width: Dp,
     onPresave: () -> Unit,
+    onArtist: (() -> Unit)? = null,
 ) {
     val date = remember(item.releaseEpochMs) {
         LocalDate.ofInstant(Instant.ofEpochMilli(item.releaseEpochMs), ZoneOffset.UTC)
@@ -986,7 +988,28 @@ private fun UpcomingCard(
                 color = AuraPalette.Teal,
             )
         }
+        // Owner 2026-12-08 («contenido generado por Apple Music no puedo ir al artista desde allí»): the card stays no button (row
+        // 969), the artist is reachable from under it.
+        if (onArtist != null) {
+            androidx.compose.material3.TextButton(onClick = { ActionLog.tap(ActionId.NOV_UPCOMING_ARTIST); onArtist() }) {
+                Text(
+                    text = stringResource(R.string.go_to_artist),
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.Teal,
+                )
+            }
+        }
     }
+}
+
+/**
+ * Where «Ir al artista» of a «Próximamente» card goes: an Apple card carries the Aura (YouTube Music) artist it was found for, so its
+ * page; a Spotify card carries a Spotify id, so a search by the artist's name. Null when it names no artist.
+ */
+internal fun upcomingArtistRoute(item: UpcomingReleaseEntity): String? = when {
+    iad1tya.echo.music.releaseradar.AppleReleases.isAppleUpcoming(item) && item.artistId.isNotBlank() -> "artist/${item.artistId}"
+    item.artistName.isNotBlank() -> "search/${java.net.URLEncoder.encode(item.artistName, "UTF-8")}"
+    else -> null
 }
 
 /**
