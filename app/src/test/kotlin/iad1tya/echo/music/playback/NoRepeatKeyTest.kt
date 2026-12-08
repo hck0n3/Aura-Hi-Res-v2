@@ -54,6 +54,20 @@ class NoRepeatKeyTest {
     private fun queueKey(title: String, artist: String? = "Artist") = NoRepeatKey.queueOf(title, artist)
 
     @Test
+    fun `en la cola, en vivo, acustica o remix es la misma cancion (dueno 2026-12-08)`() {
+        val base = queueKey("Hello")
+        assertEquals(base, queueKey("Hello (Live)"))
+        assertEquals(base, queueKey("Hello (En Vivo)"))
+        assertEquals(base, queueKey("Hello - Live at Wembley"))
+        assertEquals(base, queueKey("Hello (Acústico)"))
+        assertEquals(base, queueKey("Hello [Remix]"))
+        assertEquals(base, queueKey("Hello (Official Video)"))
+        assertNotEquals(base, queueKey("Hello (Karaoke)"))
+        assertNotEquals(queueKey("Live Forever"), queueKey("Forever"))
+        assertNotEquals(queueKey("Un - Dos"), queueKey("Un"))
+    }
+
+    @Test
     fun `en la cola, el prefijo del artista, VEVO con espacios y los creditos juntos son lo mismo`() {
         assertEquals(queueKey("Hello", "Bad Bunny"), queueKey("Hello", "BadBunnyVEVO"))
         assertEquals(queueKey("Hello", "Adele"), queueKey("Adele - Hello (Letra)", "Adele"))

@@ -49,15 +49,16 @@ object NoRepeatKey {
         "${normalizeTitle(title)}|${normalizeArtist(primaryArtist)}"
 
     /**
-     * The smart queue's identity (owner 2026-12-08): [of], where the uploader's own «Artist - Song» prefix is dropped, and the
-     * artist is the first of a joined byline («A & B», «A, B») compared without spaces («BadBunnyVEVO» = «Bad Bunny»).
+     * The smart queue's identity (owner 2026-12-08): [of], where a live, acoustic or remix version is the same song, the
+     * uploader's own «Artist - Song» prefix is dropped, and the artist is the first of a joined byline («A & B», «A, B»)
+     * compared without spaces («BadBunnyVEVO» = «Bad Bunny»).
      */
     fun queueOf(title: String, primaryArtist: String?): String {
         val artist = queueArtist(primaryArtist)
         var t = fold(title)
         val prefix = artistPrefix.find(t)
         if (prefix != null && artist.isNotEmpty() && queueArtist(prefix.groupValues[1]) == artist) t = prefix.groupValues[2]
-        return "${normalizeTitle(t)}|$artist"
+        return "${normalizeTitle(t, foldVersions = true)}|$artist"
     }
 
     private fun queueArtist(raw: String?): String {
@@ -68,20 +69,23 @@ object NoRepeatKey {
     private fun fold(s: String): String =
         Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(combiningMarks, "")
 
-    internal fun normalizeTitle(raw: String): String {
+    internal fun normalizeTitle(raw: String, foldVersions: Boolean = false): String {
         var t = fold(raw)
         // Brackets first: "(Official Video)", "[Remastered]", "(feat. X)", "(Live)" — see below for live.
         // A bracket that says live/acoustic/remix/... is a DIFFERENT recording: keep its word.
         t = bracketed.replace(t) { m ->
             val inner = m.value.trim('(', ')', '[', ']', '{', '}', ' ')
-            if (distinguishing.any { inner.contains(it) }) " $inner " else " "
+            if (foldVersions && sameSongVersion.containsMatchIn(inner)) " "
+            else if (distinguishing.any { inner.contains(it) }) " $inner " else " "
         }
         // Dash tail made only of packaging words.
         val tail = dashTail.find(t)
         if (tail != null) {
             val words = nonWord.replace(tail.groupValues[1], " ").split(spaces).filter { it.isNotBlank() }
             val onlyPackaging = words.isNotEmpty() && words.all { it in packagingWords || yearOrDigits.matches(it) }
-            if (onlyPackaging) t = t.substring(0, tail.range.first)
+            if (onlyPackaging || (foldVersions && sameSongVersion.containsMatchIn(tail.groupValues[1]))) {
+                t = t.substring(0, tail.range.first)
+            }
         }
         t = featuredTail.replace(t, " ")
         t = nonWord.replace(t, " ")
@@ -99,6 +103,7 @@ object NoRepeatKey {
     }
 
     private val artistPrefix = Regex("""^(.+?)\s[-–—]\s(.+)$""")
+    private val sameSongVersion = Regex("""\b(live|en vivo|ao vivo|acoustic|acustic|acustico|acustica|unplugged|remix)\b""")
 
     private val distinguishing = listOf(
         "live", "en vivo", "acoustic", "acustic", "remix", "instrumental", "karaoke", "cover",
