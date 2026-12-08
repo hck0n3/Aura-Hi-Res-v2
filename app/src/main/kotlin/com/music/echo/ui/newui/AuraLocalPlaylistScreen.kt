@@ -896,14 +896,15 @@ fun AuraLocalPlaylistScreen(
                     var dismissRowWidthPx by remember { mutableIntStateOf(0) }
                     lateinit var dismissBoxState: androidx.compose.material3.SwipeToDismissBoxState
                     dismissBoxState = rememberSwipeToDismissBoxState(
-                        // A fast fling must not remove the song: only a swipe that reached the full width.
+                        // A fast fling must not remove the song: only a swipe released past half the row
+                        // (owner 2026-12-08: the full-width rule almost never let a removal through).
                         confirmValueChange = { value ->
                             value == SwipeToDismissBoxValue.Settled || (
                                 dismissRowWidthPx > 0 &&
-                                    abs(runCatching { dismissBoxState.requireOffset() }.getOrDefault(0f)) >= dismissRowWidthPx - 1f
+                                    abs(runCatching { dismissBoxState.requireOffset() }.getOrDefault(0f)) >= dismissRowWidthPx / 2f
                                 )
                         },
-                        positionalThreshold = { totalDistance -> totalDistance },
+                        positionalThreshold = { totalDistance -> totalDistance / 2f },
                     )
                     // Ronda 5 (premium UX, dueño): un toque de vibración exactamente cuando el swipe
                     // cruza el umbral de borrado — ver el mismo patrón en LocalPlaylistScreen.kt.

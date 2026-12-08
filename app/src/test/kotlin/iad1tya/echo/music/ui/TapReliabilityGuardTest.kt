@@ -60,14 +60,22 @@ class TapReliabilityGuardTest {
     }
 
     @Test
-    fun `a swipe removes a song only when it really reached the full width`() {
-        for (file in listOf("ui/newui/AuraQueue.kt", "ui/newui/AuraLocalPlaylistScreen.kt")) {
+    fun `a swipe removes a song only when it really reached its threshold`() {
+        // Queue: full width. Own playlists: half the row (owner 2026-12-08, «deslizar para eliminar no elimina»).
+        for ((file, threshold) in listOf(
+            "ui/newui/AuraQueue.kt" to ">= dismissRowWidthPx - 1f",
+            "ui/newui/AuraLocalPlaylistScreen.kt" to ">= dismissRowWidthPx / 2f",
+        )) {
             val src = main(file)
             val state = src.substringAfter("dismissBoxState = rememberSwipeToDismissBoxState(").substringBefore("positionalThreshold")
-            assertTrue("$file: sin confirmValueChange el umbral de ancho completo no se aplica", state.contains("confirmValueChange = { value ->"))
+            assertTrue("$file: sin confirmValueChange el umbral no se aplica", state.contains("confirmValueChange = { value ->"))
             assertTrue("$file: requireOffset protegido (crash 2026-09-23)", state.contains("runCatching { dismissBoxState.requireOffset() }"))
-            assertTrue("$file: solo al ancho completo", state.replace(Regex("\\s+"), " ").contains(">= dismissRowWidthPx - 1f"))
+            assertTrue("$file: umbral $threshold", state.replace(Regex("\\s+"), " ").contains(threshold))
             assertTrue("$file: el ancho se mide en la propia caja", src.contains("Modifier.onSizeChanged { dismissRowWidthPx = it.width }"))
         }
+        assertTrue(
+            "la lista: la animación también apunta a la mitad",
+            main("ui/newui/AuraLocalPlaylistScreen.kt").contains("positionalThreshold = { totalDistance -> totalDistance / 2f }"),
+        )
     }
 }
