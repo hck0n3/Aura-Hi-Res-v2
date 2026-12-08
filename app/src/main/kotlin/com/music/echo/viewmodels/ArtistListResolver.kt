@@ -1082,7 +1082,12 @@ object ArtistListResolver {
                     null
                 }
             ArtistLists.Kind.DEEZER_RELEASE -> deezerRelease(key, titles[key.value])
+                ?.also { tracks -> tracks.firstNotNullOfOrNull { it.album?.takeIf(String::isNotBlank) }?.let { releaseTitles[key.value] = it } }
                 ?.map { it.toSpotifyTrack() }?.let { SourcePage(it, it.size, it.size) }
+                ?: run {
+                    Timber.tag("ArtistLists").w("LIST_DEEZER_READ_FAILED key=%s", key.value)
+                    null
+                }
         } ?: return false
         val songs = page.tracks.count { it != null }
         val log = Timber.tag("ArtistLists")

@@ -123,6 +123,7 @@ object DeezerDiscography {
      * ([ExternalCatalog.deezerAllTracks], [ExternalCatalog.deezerTrack]); null when a page went unanswered or was an error.
      */
     internal suspend fun albumTracksWith(albumId: String, albumName: String?, get: suspend (String) -> String?): List<AppleMusicArtistPage.Track>? {
+        val name = albumName ?: get(API + "album/$albumId")?.let(::answerOf)?.str("title")
         val out = ArrayList<AppleMusicArtistPage.Track>()
         var index = 0
         while (index < ExternalCatalog.MAX_TRACKS) {
@@ -130,7 +131,7 @@ object DeezerDiscography {
             val rows = page.rows()
             if (rows.isEmpty()) break
             rows.mapNotNullTo(out) { row ->
-                ExternalCatalog.deezerTrack(row, albumName)?.let { track ->
+                ExternalCatalog.deezerTrack(row, name)?.let { track ->
                     AppleMusicArtistPage.Track(
                         track.title,
                         listOf(track.artist).filter { it.isNotBlank() },

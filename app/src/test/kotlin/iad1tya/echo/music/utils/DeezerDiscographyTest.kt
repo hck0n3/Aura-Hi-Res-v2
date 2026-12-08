@@ -165,4 +165,15 @@ class DeezerDiscographyTest {
         assertNull("an error answer", DeezerDiscography.albumTracksWith("1", null) { """{"error":{"type":"DataException","code":800}}""" })
         assertEquals("an album with no songs", emptyList<AppleMusicArtistPage.Track>(), DeezerDiscography.albumTracksWith("1", null) { """{"data":[],"total":0}""" })
     }
+
+    @Test
+    fun `a Deezer-only release opened without its title reads the title from the album first`() = runBlocking {
+        val asked = ArrayList<String>()
+        val tracks = DeezerDiscography.albumTracksWith("51174732", null) { url ->
+            asked += url
+            if (url.endsWith("/album/51174732")) """{"id":51174732,"title":"Look Up Child"}""" else albumTracks
+        }
+        assertEquals(listOf("https://api.deezer.com/album/51174732", "https://api.deezer.com/album/51174732/tracks?index=0&limit=100"), asked)
+        assertEquals(listOf("Look Up Child"), tracks.orEmpty().map { it.album }.distinct())
+    }
 }

@@ -546,7 +546,7 @@ object AppleMusicArtistPage {
         // Round 7: a Spotify release among Apple's carries Spotify's own (fixed-size) cover.
         if (template != null && template.startsWith("https://i.scdn.co/")) return template
         // Owner 2026-12-08: a Deezer release among Apple's carries Deezer's own (fixed-size) cover too.
-        if (template != null && template.startsWith("https://") && template.removePrefix("https://").substringBefore('/').endsWith(".dzcdn.net")) {
+        if (template != null && template.startsWith("https://") && runCatching { java.net.URI(template).host }.getOrNull()?.endsWith(".dzcdn.net") == true) {
             return template
         }
         if (template.isNullOrBlank() || !template.startsWith("https://") || "{w}" !in template) return null
