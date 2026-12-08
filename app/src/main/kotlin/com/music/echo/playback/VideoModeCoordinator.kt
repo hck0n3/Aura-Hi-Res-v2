@@ -199,6 +199,9 @@ class VideoModeCoordinator(private val service: MusicService) {
     private val videoModeMaxHeight: Int?
         get() = if (iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) bandwidthAwareVideoHeight() else phoneVideoHeight()
 
+    /** Per video: the height chosen on the phone → the height its resolve gave (lower when the video has no such height). */
+    private val phoneResolvedHeights = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Int>>()
+
     /** The height just chosen in the menu, ahead of the settings snapshot that publishes it a moment later. */
     @Volatile private var chosenVideoHeight: Int? = null
 
@@ -213,7 +216,9 @@ class VideoModeCoordinator(private val service: MusicService) {
         val estimate = runCatching {
             androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(service).bitrateEstimate
         }.getOrDefault(0L)
-        return VideoModePlanning.phoneVideoHeight(chosenPhoneVideoHeight(), estimate, defaultDisplayShortSidePx(), phoneMaxVideoDim())
+        return VideoModePlanning.phoneVideoHeight(
+            chosenPhoneVideoHeight(), estimate, activeLinkMetered(), defaultDisplayShortSidePx(), phoneMaxVideoDim(),
+        )
     }
 
     /**
@@ -227,9 +232,13 @@ class VideoModeCoordinator(private val service: MusicService) {
             service.dataStore.edit { it[VideoQualityHeightKey] = height }
             val id = service.player.currentMediaItem?.mediaId ?: return@launch
             val shown = videoModeItems[id] ?: return@launch
-            // A downloaded, exported or muxed video has one height of its own: nothing to load again.
-            if (service._videoMode.value && !shown.isMuxedPodcast && exportedMuxedVideoUri(id) == null && !isVideoDownloadComplete(id)) {
-                applyVideoToCurrent()
+            // A downloaded, exported or muxed video has one height of its own, and a local file, «Solo sin conexión» or
+            // Cast nothing to resolve here: nothing to load again. The video on screen was the user's: it stays if the reload fails.
+            if (service._videoMode.value && !isCastingNow() && !shown.isMuxedPodcast && exportedMuxedVideoUri(id) == null &&
+                !isVideoDownloadComplete(id) && !id.startsWith("http", ignoreCase = true) && !id.isLocalMediaId() &&
+                !service.dataStore.get(OfflineModeKey, false)
+            ) {
+                applyVideoToCurrent(swapGeneration = videoSwapGeneration.incrementAndGet(), forceExplicit = true, keepVideoOnFailure = true)
             }
         }
     }
@@ -534,6 +543,7 @@ class VideoModeCoordinator(private val service: MusicService) {
         armModeWhenReady: Boolean = false,
         swapGeneration: Int = videoSwapGeneration.get(),
         forceExplicit: Boolean = false,
+        keepVideoOnFailure: Boolean = false,
     ) {
         val item = service.player.currentMediaItem ?: return
         val id = item.mediaId
@@ -602,7 +612,8 @@ class VideoModeCoordinator(private val service: MusicService) {
             // de la escalera, así que era la tercera pata del bucle infinito de su log. Además no
             // conoce el itag, con lo que ni siquiera dejaba aprender la exclusión (`failedItag=null`
             // en cada vuelta). Ver [videoFallbackGaveUp].
-            service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly, chosenHeightOnly) }
+            val resolvedHeight = phoneResolvedHeights[id]?.takeIf { it.first == chosenHeightOnly }?.second
+            service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly, chosenHeightOnly, resolvedHeight) }
                 ?.takeIf { videoFormatAttempts[id] == null && excludedVideoItags[id].isNullOrEmpty() }
                 ?.let { (diskUrl, muxed) ->
                 Timber.tag(MusicService.TAG).i("Video mode: served from listen cache (no resolve)")
@@ -657,12 +668,13 @@ class VideoModeCoordinator(private val service: MusicService) {
         service.videoSwapMark("applyVideoToCurrent: URL cache MISS → live resolve")
         service.swapLogPath("rebuild+resolve")
         // Keep playing audio during resolve when arming lazily; spinner only if already in video mode.
-        if (!armModeWhenReady) {
+        if (!armModeWhenReady && !keepVideoOnFailure) {
             service._videoUrl.value = null  // spinner while resolving
         }
         service.scope.launch(Dispatchers.IO) {
             val maxH = videoModeMaxHeight
-            val attempt = videoFormatAttempts[id] ?: 0
+            val attemptBefore = videoFormatAttempts[id]
+            val attempt = attemptBefore ?: 0
             // T14: the first try of an id the next video's prefetch is resolving right now takes that prefetch's URL.
             val prefetched = if (attempt == 0) awaitNextVideoPrefetch(id) else null
             val outcome = prefetched?.let { LadderOutcome(it, null) } ?: resolveVideoDownTheLadder(id, maxH, attempt)
@@ -691,6 +703,10 @@ class VideoModeCoordinator(private val service: MusicService) {
                         }
                         return@withContext
                     }
+                    if (keepVideoOnFailure) {
+                        if (attemptBefore == null) videoFormatAttempts.remove(id) else videoFormatAttempts[id] = attemptBefore
+                        return@withContext
+                    }
                     // The ladder was exhausted on the FIRST-EVER attempt for this id (as opposed to
                     // retryVideoWithAnotherFormat below, which handles a mid-playback failure) — either
                     // way, no source has a usable format, so remember it the same way.
@@ -712,6 +728,9 @@ class VideoModeCoordinator(private val service: MusicService) {
                     return@withContext
                 }
                 MusicService.videoUrlCache[id] = resolved.url to VideoModePlanning.videoUrlCacheExpiry(System.currentTimeMillis())
+                if (chosenHeightOnly != null) {
+                    resolved.itag?.let { VideoModePlanning.VIDEO_ITAG_HEIGHTS[it] }?.let { phoneResolvedHeights[id] = chosenHeightOnly to it }
+                }
                 if (armModeWhenReady) {
                     service._videoMode.value = true
                 } else if (!service._videoMode.value) {

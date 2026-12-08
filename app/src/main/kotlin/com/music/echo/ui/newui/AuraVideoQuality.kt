@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,10 +31,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.OfflineModeKey
 import iad1tya.echo.music.constants.VideoQualityHeightKey
 import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.VideoModePlanning
@@ -78,7 +81,7 @@ internal fun AuraVideoCardButtons(playerConnection: PlayerConnection, videoHeigh
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
-        Icon(
+        if (AuraVideoFullScreen.available(context, LocalConfiguration.current.smallestScreenWidthDp)) Icon(
             imageVector = AuraIcons.Fullscreen,
             contentDescription = stringResource(R.string.video_full_screen),
             tint = Color.White,
@@ -105,10 +108,12 @@ internal fun AuraVideoCardButtons(playerConnection: PlayerConnection, videoHeigh
 @Composable
 private fun AuraVideoQualitySheet(playerConnection: PlayerConnection, playingHeight: Int, onDismiss: () -> Unit) {
     val chosen by rememberPreference(VideoQualityHeightKey, 0)
+    val offlineOnly by rememberPreference(OfflineModeKey, false)
     val videoId = playerConnection.mediaMetadata.value?.id
     var choices by remember(videoId) { mutableStateOf<List<Int>>(emptyList()) }
-    LaunchedEffect(videoId) {
-        if (videoId == null) return@LaunchedEffect
+    LaunchedEffect(videoId, offlineOnly) {
+        // «Solo sin conexión»: the heights come from YouTube, so only «Automática».
+        if (videoId == null || offlineOnly) return@LaunchedEffect
         choices = withContext(Dispatchers.IO) {
             VideoModePlanning.videoQualityChoices(YTPlayerUtils.availableVideoHeights(videoId), playerConnection.phoneMaxVideoDim())
         }
@@ -173,14 +178,22 @@ private fun AuraVideoQualityRow(name: String, detail: String?, selected: Boolean
 
 /**
  * «Pantalla completa»: the screen turns to landscape, which is the full-screen video the phone player already has
- * ([AuraImmersiveVideo]); it stays there until Back or until that video closes, then the screen turns freely again.
+ * ([AuraImmersiveVideo]); it stays there until Back, until video mode ends or the player closes, then the screen gets
+ * back the orientation it had.
  */
 internal object AuraVideoFullScreen {
     var locked by mutableStateOf(false)
         private set
+    private var previousOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+
+    /** Android 16+ ignores an app's orientation on a large screen (600 dp and up) and in split screen: no button there. */
+    fun available(context: Context, smallestScreenWidthDp: Int): Boolean =
+        context.findActivity()?.isInMultiWindowMode != true &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || smallestScreenWidthDp < 600)
 
     fun enter(context: Context) {
         val activity = context.findActivity() ?: return
+        if (!locked) previousOrientation = activity.requestedOrientation
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         locked = true
     }
@@ -188,7 +201,7 @@ internal object AuraVideoFullScreen {
     fun leave(context: Context) {
         if (!locked) return
         locked = false
-        context.findActivity()?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        context.findActivity()?.requestedOrientation = previousOrientation
     }
 
     private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -198,10 +211,20 @@ internal object AuraVideoFullScreen {
     }
 }
 
-/** In the full-screen video: Back leaves «Pantalla completa», and so does the video closing. */
+/** In the full-screen video: Back leaves «Pantalla completa». */
 @Composable
 internal fun AuraVideoFullScreenExit() {
     val context = LocalContext.current
     BackHandler(enabled = AuraVideoFullScreen.locked) { AuraVideoFullScreen.leave(context) }
+}
+
+/**
+ * In the player: «Pantalla completa» ends with video mode ([videoOn] false — not while the next stream resolves), with
+ * the player sheet going down ([collapsed]) and with the player itself.
+ */
+@Composable
+internal fun AuraVideoFullScreenRelease(videoOn: Boolean, collapsed: Boolean) {
+    val context = LocalContext.current
+    LaunchedEffect(videoOn, collapsed) { if (!videoOn || collapsed) AuraVideoFullScreen.leave(context) }
     DisposableEffect(Unit) { onDispose { AuraVideoFullScreen.leave(context) } }
 }

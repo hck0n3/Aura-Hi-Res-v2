@@ -786,6 +786,7 @@ private fun AuraPlayerShape(
         videoSurfaceVisible = showVideoSurface,
     )
     val immersiveVideo = useWideShape && showVideoSurface
+    AuraVideoFullScreenRelease(videoOn = videoMode, collapsed = state.isCollapsed)
     // F-012 (owner 2026-11-22): «Fondo animado a pantalla completa en horizontal», off by default (registry #48).
     val immersiveCanvasOnRotate by rememberPreference(iad1tya.echo.music.constants.ImmersiveCanvasOnRotateKey, false)
     // Not with the sheet collapsed (the body stays composed then) — but kept through the open/close animation, so the view

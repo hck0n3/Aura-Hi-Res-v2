@@ -86,10 +86,12 @@ object VideoModePlanning {
     /**
      * Region 2c — which complete listen-cache copy the cache-first path may serve. Where the TV asks 1080 ([fullHdOnly])
      * only a 1080 copy: one saved while the TV still asked 720/480 would keep that video at its old height for good (the
-     * cache-first path runs before any resolve). Everywhere else any copy, exactly as before.
+     * cache-first path runs before any resolve). Everywhere else any copy, exactly as before. A height chosen on the phone
+     * ([wantedHeight]) takes a copy of that height, or of [resolvedHeight]: what this video gave when that height was asked.
      */
-    fun listenCacheCopyServes(itag: Int, fullHdOnly: Boolean, wantedHeight: Int? = null): Boolean =
-        (!fullHdOnly || itag in FULL_HD_VIDEO_ITAGS) && (wantedHeight == null || VIDEO_ITAG_HEIGHTS[itag] == wantedHeight)
+    fun listenCacheCopyServes(itag: Int, fullHdOnly: Boolean, wantedHeight: Int? = null, resolvedHeight: Int? = null): Boolean =
+        (!fullHdOnly || itag in FULL_HD_VIDEO_ITAGS) &&
+            (wantedHeight == null || VIDEO_ITAG_HEIGHTS[itag].let { it == wantedHeight || (it != null && it == resolvedHeight) })
 
     /** Owner 2026-12-08, the phone's «Calidad de vídeo»: the heights it can offer, tallest first. */
     val VIDEO_QUALITY_HEIGHTS = listOf(2160, 1440, 1080, 720, 480, 360, 240, 144)
@@ -97,8 +99,9 @@ object VideoModePlanning {
     /** The H.264 video-only itags the phone picks first (YTPlayerUtils.adaptiveVideoStreamNewPipe) → height. */
     val AVC_VIDEO_ITAG_HEIGHTS = mapOf(138 to 2160, 137 to 1080, 136 to 720, 135 to 480, 134 to 360, 133 to 240, 160 to 144)
 
-    /** Every video-only itag the ladder can pick (H.264, VP9, AV1) → height. */
+    /** Every itag the ladder can pick (H.264, VP9, AV1 and the muxed 18/22) → height. */
     val VIDEO_ITAG_HEIGHTS = AVC_VIDEO_ITAG_HEIGHTS + mapOf(
+        18 to 360, 22 to 720,
         278 to 144, 242 to 240, 243 to 360, 244 to 480, 247 to 720, 248 to 1080, 271 to 1440, 313 to 2160,
         394 to 144, 395 to 240, 396 to 360, 397 to 480, 398 to 720, 399 to 1080, 400 to 1440, 401 to 2160,
     )
@@ -109,19 +112,25 @@ object VideoModePlanning {
 
     /**
      * The phone's video height: the one the user chose ([chosenHeight] > 0), never above what this device's track selector
-     * shows; «Auto» — as YouTube — what the measured link sustains ([bandwidthAwareVideoHeight]), up to the screen's own
-     * height ([displayShortSidePx], 0 = unknown) and the device's cap.
+     * shows; «Auto» — as YouTube — on Wi-Fi what the measured link sustains ([bandwidthAwareVideoHeight]) but never below
+     * the 720 it had, up to the screen's own height ([displayShortSidePx], 0 = unknown) and the device's cap; on mobile
+     * data ([metered]) the 360 it had.
      */
-    fun phoneVideoHeight(chosenHeight: Int, estimateBps: Long, displayShortSidePx: Int, maxVideoDim: Int): Int {
+    fun phoneVideoHeight(chosenHeight: Int, estimateBps: Long, metered: Boolean, displayShortSidePx: Int, maxVideoDim: Int): Int {
         val deviceCap = heightCapForDim(maxVideoDim)
         if (chosenHeight > 0) return minOf(chosenHeight, deviceCap)
+        if (metered) return minOf(PHONE_METERED_HEIGHT, deviceCap)
         val screenCap = if (displayShortSidePx > 0) {
             VIDEO_QUALITY_HEIGHTS.firstOrNull { it <= displayShortSidePx } ?: VIDEO_QUALITY_HEIGHTS.last()
         } else {
             deviceCap
         }
-        return minOf(bandwidthAwareVideoHeight(estimateBps), screenCap, deviceCap)
+        return minOf(maxOf(bandwidthAwareVideoHeight(estimateBps), PHONE_WIFI_FLOOR_HEIGHT), screenCap, deviceCap)
     }
+
+    /** «Auto» on mobile data, and the least it asks on Wi-Fi: the phone's heights before «Calidad de vídeo» (YTPlayerUtils). */
+    const val PHONE_METERED_HEIGHT = 360
+    const val PHONE_WIFI_FLOOR_HEIGHT = 720
 
     /** The menu's rows: the heights this video has ([available]) that this device shows, tallest first. */
     fun videoQualityChoices(available: Collection<Int>, maxVideoDim: Int): List<Int> {

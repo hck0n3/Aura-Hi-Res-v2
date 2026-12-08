@@ -107,7 +107,7 @@ class VideoModePlanningTest {
         assertTrue(src.contains("VideoModePlanning.tvAsksFullHd(activeLinkMetered(), defaultDisplayShortSidePx())"))
         assertTrue(
             src.contains(
-                "service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly, chosenHeightOnly) }\n" +
+                "service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly, chosenHeightOnly, resolvedHeight) }\n" +
                     "                ?.takeIf { videoFormatAttempts[id] == null && excludedVideoItags[id].isNullOrEmpty() }",
             ),
         )
