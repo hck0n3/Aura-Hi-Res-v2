@@ -21,6 +21,11 @@ class LibraryPinsSyncTest {
         assertNull(LibrarySyncCore.parse("pn:l:P:"))
         assertNull(LibrarySyncCore.parse("pn:l:P:a:b"))
         assertNull(LibrarySyncCore.parse("pn:l"))
+        // A Spotify / Apple Music list (owner 2026-12-08): its key travels as the pin's id.
+        val external = PinRef("l", "E", "sp~-~37i9dQZF1DZ06evO4tYhX2")
+        assertTrue(LibrarySyncCore.syncableId(external.id))
+        assertEquals(Key.Pin(external), LibrarySyncCore.parse(LibrarySyncCore.pinKey(external)))
+        assertEquals(Key.Pin(PinRef("h", "E", "ap~us~pl.123")), LibrarySyncCore.parse("pn:h:E:ap~us~pl.123"))
     }
 
     @Test

@@ -30,6 +30,21 @@ class LibraryPinsTest {
     }
 
     @Test
+    fun `a Spotify or Apple Music list pin round-trips under its own one-letter code`() {
+        val pins = listOf(
+            LibraryPin(LibraryPinKind.EXTERNAL_LIST, "sp~-~37i9dQZF1DZ06evO4tYhX2", "Se incluye", thumbnailUrl = "https://i.scdn.co/image/x", pinnedAt = 5L),
+            LibraryPin(LibraryPinKind.EXTERNAL_LIST, "ap~us~pl.123", "Esenciales"),
+        )
+        val json = LibraryPins.encode(pins)
+        assertEquals(pins, LibraryPins.parse(json))
+        assertEquals(listOf("E:sp~-~37i9dQZF1DZ06evO4tYhX2", "E:ap~us~pl.123"), pins.map { it.key })
+        // The device sync carries the code as ONE character (`pn:l:E:<id>`), and it is no other kind's.
+        assertEquals(LibraryPinKind.entries.size, LibraryPinKind.entries.map { it.code }.distinct().size)
+        assertTrue(LibraryPinKind.entries.all { it.code.length == 1 })
+        assertEquals(LibraryPinKind.EXTERNAL_LIST, LibraryPinKind.fromCode("E"))
+    }
+
+    @Test
     fun `garbage in the preference never throws and never invents a pin`() {
         assertTrue(LibraryPins.parse(null).isEmpty())
         assertTrue(LibraryPins.parse("").isEmpty())

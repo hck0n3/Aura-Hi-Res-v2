@@ -37,6 +37,7 @@ import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.db.entities.Artist
 import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.reco.WeeklyDiscoveryWorker
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.utils.LibraryPin
 import iad1tya.echo.music.utils.LibraryPinKind
 import java.time.ZoneId
@@ -110,11 +111,12 @@ internal class AuraResolvedPin(
             LibraryPinKind.PLAYLIST -> playlist?.thumbnails?.firstOrNull() ?: pin.thumbnailUrl
             LibraryPinKind.ALBUM -> album?.album?.thumbnailUrl ?: pin.thumbnailUrl
             LibraryPinKind.ARTIST -> artist?.artist?.thumbnailUrl ?: pin.thumbnailUrl
+            LibraryPinKind.EXTERNAL_LIST -> pin.thumbnailUrl
         }
 
     val contentKind: AuraContentKind
         get() = when (pin.kind) {
-            LibraryPinKind.PLAYLIST -> AuraContentKind.Playlist
+            LibraryPinKind.PLAYLIST, LibraryPinKind.EXTERNAL_LIST -> AuraContentKind.Playlist
             LibraryPinKind.ALBUM -> AuraContentKind.Album
             LibraryPinKind.ARTIST -> AuraContentKind.Artist
         }
@@ -155,6 +157,7 @@ internal fun resolveLibraryPins(
             )
             LibraryPinKind.ALBUM -> AuraResolvedPin(pin, null, albumById[pin.id], null)
             LibraryPinKind.ARTIST -> AuraResolvedPin(pin, null, null, artistById[pin.id])
+            LibraryPinKind.EXTERNAL_LIST -> AuraResolvedPin(pin, null, null, null)
         }
     }
 }
@@ -181,6 +184,9 @@ internal fun AuraResolvedPin.subtitleText(): String {
             album?.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() } ?: pin.subtitle
         LibraryPinKind.ARTIST ->
             artist?.let { pluralStringResource(R.plurals.n_song, it.songCount, it.songCount) }
+        LibraryPinKind.EXTERNAL_LIST -> stringResource(
+            if (ArtistLists.parseKey(pin.id)?.kind == ArtistLists.Kind.SPOTIFY_PLAYLIST) R.string.artist_bio_source_spotify else R.string.album_description_source_apple,
+        )
     }
     return if (detail.isNullOrBlank()) label else "$label · $detail"
 }
@@ -192,6 +198,10 @@ internal enum class AuraPinFilter(val kind: LibraryPinKind?, val labelRes: Int) 
     ALBUMS(LibraryPinKind.ALBUM, R.string.filter_albums),
     ARTISTS(LibraryPinKind.ARTIST, R.string.filter_artists),
 }
+
+/** The kind a pin is filtered under: a Spotify or Apple Music list is under «Listas». */
+internal val AuraResolvedPin.filterKind: LibraryPinKind
+    get() = if (pin.kind == LibraryPinKind.EXTERNAL_LIST) LibraryPinKind.PLAYLIST else pin.kind
 
 // ── Shortcut tiles ─────────────────────────────────────────────────────────────────────────────────
 
@@ -383,7 +393,7 @@ internal fun AuraPinCard(
         // The ▶ sits in the corner of a square cover; a circle would clip it, so only albums get it (as in Álbumes).
         onPlay = if (resolved.pin.kind == LibraryPinKind.ALBUM) onPlay else null,
         // Lists show their whole name (registry row 399); the rest keep the two-line block.
-        fullTitle = resolved.pin.kind == LibraryPinKind.PLAYLIST,
+        fullTitle = resolved.contentKind == AuraContentKind.Playlist,
         generated = auraGeneratedCoverFor(resolved),
     )
 }

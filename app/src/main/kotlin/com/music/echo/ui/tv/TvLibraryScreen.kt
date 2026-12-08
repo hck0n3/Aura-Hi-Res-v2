@@ -18,7 +18,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -44,15 +43,15 @@ import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.db.entities.Artist
 import iad1tya.echo.music.db.entities.LocalItem
 import iad1tya.echo.music.db.entities.Playlist
+import iad1tya.echo.music.ui.component.LocalMenuState
+import iad1tya.echo.music.ui.menu.SavedExternalListMenu
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.resolveLibraryPins
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.LibraryPin
 import iad1tya.echo.music.utils.rememberLibraryPins
-import iad1tya.echo.music.utils.SavedExternalList
 import iad1tya.echo.music.utils.rememberSavedExternalLists
-import iad1tya.echo.music.ui.newui.AuraRemoveSavedExternalListDialog
 import iad1tya.echo.music.ui.newui.auraOpenDiscoveryList
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.utils.rememberPreference
@@ -165,8 +164,7 @@ internal fun TvLibraryScreen(
     // offline), as on the phone's Biblioteca ▸ Listas.
     val savedExternal by rememberSavedExternalLists()
     val offline = iad1tya.echo.music.utils.rememberOfflineState().offline
-    var removingExternal by remember { mutableStateOf<SavedExternalList?>(null) }
-    removingExternal?.let { AuraRemoveSavedExternalListDialog(it) { removingExternal = null } }
+    val menuState = LocalMenuState.current
     val spotifyLabel = stringResource(R.string.artist_bio_source_spotify)
     val appleLabel = stringResource(R.string.album_description_source_apple)
     val topSize by rememberPreference(TopSize, "50")
@@ -296,7 +294,10 @@ internal fun TvLibraryScreen(
                     ),
                     memory = memory,
                     onClick = { ActionLog.tap(ActionId.LIB_EXTERNAL_LIST); auraOpenDiscoveryList(navController, key, saved.title, saved.coverUrl) },
-                    onLongClick = { ActionLog.tap(ActionId.TV_LIB_ITEM_MENU); removingExternal = saved },
+                    onLongClick = {
+                        ActionLog.tap(ActionId.TV_LIB_ITEM_MENU)
+                        menuState.show { SavedExternalListMenu(key, saved.title, saved.coverUrl, menuState::dismiss) }
+                    },
                 )
             }
             if (doors.isEmpty() && libraryItems.isEmpty() && shownExternal.isEmpty()) {

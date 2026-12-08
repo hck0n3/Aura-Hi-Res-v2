@@ -4,6 +4,7 @@ import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,11 +52,25 @@ class SavedExternalListsTest {
         assertTrue(library.contains("items(shownExternal, key = { \"aura_saved_external_\${it.key}\" }) { saved ->"))
         assertTrue("opened live, from its platform", library.contains("auraOpenDiscoveryList(navController, key, saved.title, saved.coverUrl)"))
         assertTrue("none offline: it needs the network", library.contains("offlineLibrary -> emptyList()"))
-        assertTrue("a list its platform took down can still be taken out", library.contains("removingExternal = saved"))
+        // Owner 2026-12-08: the long press opens the list's menu (was a bare «Quitar de la biblioteca» dialog), which keeps that action.
+        val open = "menuState.show { SavedExternalListMenu(key, saved.title, saved.coverUrl, menuState::dismiss) }"
+        assertTrue("a list its platform took down can still be taken out", library.contains(open))
+        assertTrue(main("ui/menu/SavedExternalListMenu.kt").contains("SavedExternalListsStore.toggle(context, saved)"))
         assertTrue("never «Canciones» nor a song's cover", phone.contains("savedEntry ?: SavedExternalList(key.value, title, viewModel.listCover, System.currentTimeMillis()),"))
         assertTrue(phone.contains("savedKey != null && title.isNotBlank() -> false"))
         assertTrue(tv.contains("savedEntry ?: SavedExternalList(key.value, title, viewModel.listCover, System.currentTimeMillis()),"))
         val tvLibrary = main("ui/tv/TvLibraryScreen.kt")
         assertTrue("the TV library shows them too", tvLibrary.contains("items(shownExternal, key = { \"saved_external_\" + it.key }) { saved ->"))
+        assertTrue("and the same menu", tvLibrary.contains(open))
+    }
+
+    @Test
+    fun `a saved list pinned to Inicio is known by its tile, nothing else is`() {
+        val spotifyKey = ArtistLists.parseKey(spotify.key)!!
+        assertEquals(spotifyKey, SavedExternalLists.keyOf(ArtistLists.tile(spotifyKey, spotify.title, null, spotify.coverUrl)))
+        val appleKey = ArtistLists.parseKey(apple.key)!!
+        assertEquals(appleKey, SavedExternalLists.keyOf(ArtistLists.tile(appleKey, apple.title, null, null)))
+        assertNull("a release is not a saved list", SavedExternalLists.keyOf(ArtistLists.tile(ArtistLists.parseKey("ar~us~123")!!, "Disco", null, null)))
+        assertNull("a YouTube list", SavedExternalLists.keyOf(ArtistLists.tile(spotifyKey, "x", null, null).copy(id = "PLabc")))
     }
 }

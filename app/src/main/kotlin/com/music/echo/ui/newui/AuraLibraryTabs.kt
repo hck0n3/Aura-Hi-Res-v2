@@ -136,6 +136,7 @@ import iad1tya.echo.music.ui.menu.ArtistMenu
 import iad1tya.echo.music.ui.menu.PlaylistMenu
 import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
+import iad1tya.echo.music.ui.menu.SavedExternalListMenu
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.LibraryAlbumsViewModel
@@ -413,12 +414,12 @@ fun AuraLibraryHub(
         withoutHiddenWeeklyPin(resolveLibraryPins(pins, playlists, albums, artists), weeklyShown)
     }
     val byKey = remember(resolved) { resolved.associateBy { it.key } }
-    val presentKinds = remember(resolved) { resolved.mapTo(HashSet()) { it.pin.kind } }
+    val presentKinds = remember(resolved) { resolved.mapTo(HashSet()) { it.filterKind } }
     val selectedFilter = AuraPinFilter.entries.getOrNull(kindFilterOrdinal) ?: AuraPinFilter.ALL
     // A filter whose kind was just unpinned falls back to «Todo» instead of showing an empty grid.
     val activeFilter = if (selectedFilter.kind == null || selectedFilter.kind in presentKinds) selectedFilter else AuraPinFilter.ALL
     val visible = remember(resolved, activeFilter, pinSort, pinSortDescending) {
-        val ofKind = activeFilter.kind?.let { kind -> resolved.filter { it.pin.kind == kind } } ?: resolved
+        val ofKind = activeFilter.kind?.let { kind -> resolved.filter { it.filterKind == kind } } ?: resolved
         LibraryPins.sorted(
             items = ofKind,
             sort = pinSort,
@@ -480,6 +481,9 @@ fun AuraLibraryHub(
                         }
                     }
                 }
+            }
+            LibraryPinKind.EXTERNAL_LIST -> ArtistLists.parseKey(r.pin.id)?.let { key ->
+                auraOpenDiscoveryList(navController, key, r.title, r.thumbnailUrl)
             }
         }
     }
@@ -761,7 +765,7 @@ fun AuraLibraryHub(
                             val visual = auraTypeVisual(r.contentKind)
                             AuraSongRow(
                                 title = r.title,
-                                fullTitle = r.pin.kind == LibraryPinKind.PLAYLIST,
+                                fullTitle = r.contentKind == AuraContentKind.Playlist,
                                 subtitle = r.subtitleText(),
                                 thumbnailUrl = r.thumbnailUrl,
                                 seed = r.pin.id,
@@ -924,6 +928,10 @@ private fun AuraPinMenu(
                     onDismiss = onDismiss,
                 )
             }
+        }
+
+        LibraryPinKind.EXTERNAL_LIST -> ArtistLists.parseKey(pin.id)?.let { key ->
+            SavedExternalListMenu(key, resolved.title, resolved.thumbnailUrl, onDismiss)
         }
     }
 }
@@ -1584,8 +1592,6 @@ fun AuraLibraryPlaylistsTab(
     // Row 1006 (owner 2026-12-07): the Spotify and Apple Music playlists saved from their page, as shortcuts that read the list
     // again when opened (so none offline), after the library's own lists; the search box filters them too.
     val savedExternal by rememberSavedExternalLists()
-    var removingExternal by remember { mutableStateOf<iad1tya.echo.music.utils.SavedExternalList?>(null) }
-    removingExternal?.let { AuraRemoveSavedExternalListDialog(it) { removingExternal = null } }
     val shownExternal = remember(savedExternal, offlineLibrary, playlistSearchQuery) {
         val q = playlistSearchQuery.trim()
         fun norm(s: String) =
@@ -1840,42 +1846,23 @@ fun AuraLibraryPlaylistsTab(
                 thumbnailUrl = saved.coverUrl,
                 seed = saved.key,
                 width = gridCellSize,
+                badge = if (LibraryPin.keyOf(LibraryPinKind.EXTERNAL_LIST, saved.key) in pinnedKeys) {
+                    ({ AuraPinnedBadge(circle = false) })
+                } else {
+                    null
+                },
                 modifier = Modifier.animateItem(),
                 onClick = open,
                 // «Quitar de la biblioteca» here too: a list its platform took down never shows its page's «Guardada».
                 onLongClick = {
                     ActionLog.tap(ActionId.LIB_PLAYLIST_MENU)
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    removingExternal = saved
+                    menuState.show { SavedExternalListMenu(key, saved.title, saved.coverUrl, menuState::dismiss) }
                 },
             )
         }
     }
     }
-}
-
-/** Row 1006: «Quitar de la biblioteca» for a saved Spotify or Apple Music list (phone and TV). */
-@Composable
-internal fun AuraRemoveSavedExternalListDialog(list: iad1tya.echo.music.utils.SavedExternalList, onDismiss: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    iad1tya.echo.music.ui.component.AuraAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { androidx.compose.material3.Text(list.title) },
-        confirmButton = {
-            androidx.compose.material3.TextButton(
-                onClick = {
-                    ActionLog.tap(ActionId.LIB_EXTERNAL_LIST_REMOVE)
-                    iad1tya.echo.music.utils.SavedExternalListsStore.toggle(context, list)
-                    onDismiss()
-                },
-            ) { androidx.compose.material3.Text(stringResource(R.string.remove_from_library)) }
-        },
-        dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) {
-                androidx.compose.material3.Text(stringResource(android.R.string.cancel))
-            }
-        },
-    )
 }
 
 // ── Sub-filter chips (Me gusta / Biblioteca / Subido / Descargado / Exportado) ─────────────────────

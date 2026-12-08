@@ -30,13 +30,16 @@ import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.menu.AlbumMenu
 import iad1tya.echo.music.ui.menu.ArtistMenu
 import iad1tya.echo.music.ui.menu.PlaylistMenu
+import iad1tya.echo.music.ui.menu.SavedExternalListMenu
 import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.newui.auraGeneratedCoverFor
+import iad1tya.echo.music.ui.newui.auraOpenDiscoveryList
 import iad1tya.echo.music.ui.newui.navigateOnce
+import iad1tya.echo.music.utils.SavedExternalLists
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -170,7 +173,9 @@ internal fun rememberTvItemActions(navController: NavController): TvItemActions 
                     }
                     is AlbumItem -> navController.navigateOnce("album/${item.id}")
                     is ArtistItem -> navController.navigateOnce("artist/${item.id}")
-                    is PlaylistItem -> scope.launch {
+                    is PlaylistItem -> SavedExternalLists.keyOf(item)?.let { external ->
+                        auraOpenDiscoveryList(navController, external, item.title, item.thumbnail)
+                    } ?: scope.launch {
                         // A pinned / saved playlist may be local (its own id or its YouTube browse id).
                         val local = withContext(Dispatchers.IO) {
                             database.playlist(item.id).first() ?: database.playlistByBrowseId(item.id).first()
@@ -190,10 +195,13 @@ internal fun rememberTvItemActions(navController: NavController): TvItemActions 
                         is AlbumItem -> YouTubeAlbumMenu(albumItem = item, navController = navController, onDismiss = menuState::dismiss)
                         is ArtistItem -> YouTubeArtistMenu(artist = item, onDismiss = menuState::dismiss)
                         is PlaylistItem -> {
+                            val external = SavedExternalLists.keyOf(item)
                             val local by database.playlist(item.id).collectAsState(initial = null)
                             val byBrowse by database.playlistByBrowseId(item.id).collectAsState(initial = null)
                             val saved = local ?: byBrowse
-                            if (saved != null) {
+                            if (external != null) {
+                                SavedExternalListMenu(external, item.title, item.thumbnail, menuState::dismiss)
+                            } else if (saved != null) {
                                 PlaylistMenu(playlist = saved, coroutineScope = scope, onDismiss = menuState::dismiss)
                             } else {
                                 YouTubePlaylistMenu(playlist = item, coroutineScope = scope, onDismiss = menuState::dismiss)

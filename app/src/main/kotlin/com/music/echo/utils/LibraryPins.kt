@@ -44,6 +44,8 @@ enum class LibraryPinKind(val code: String) {
     PLAYLIST("P"),
     ALBUM("A"),
     ARTIST("R"),
+    /** A Spotify or Apple Music playlist (row 1006); [LibraryPin.id] is its `ArtistLists.Key.value`. */
+    EXTERNAL_LIST("E"),
     ;
 
     companion object {

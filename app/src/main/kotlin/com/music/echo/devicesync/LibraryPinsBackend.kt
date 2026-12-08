@@ -116,6 +116,7 @@ class LibraryPinsBackend(
         "ALBUM" -> "A"
         "ARTIST" -> "R"
         "PLAYLIST" -> "P"
+        "EXTERNAL_LIST" -> "E"
         else -> null
     }
 
@@ -124,6 +125,7 @@ class LibraryPinsBackend(
         "A" -> "ALBUM"
         "R" -> "ARTIST"
         "P" -> "PLAYLIST"
+        "E" -> "EXTERNAL_LIST"
         else -> null
     }
 

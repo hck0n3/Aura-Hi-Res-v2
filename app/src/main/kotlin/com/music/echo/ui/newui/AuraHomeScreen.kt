@@ -107,11 +107,13 @@ import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
 import iad1tya.echo.music.ui.menu.AlbumMenu
 import iad1tya.echo.music.ui.menu.ArtistMenu
 import iad1tya.echo.music.ui.menu.PlaylistMenu
+import iad1tya.echo.music.ui.menu.SavedExternalListMenu
 import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
+import iad1tya.echo.music.utils.SavedExternalLists
 import iad1tya.echo.music.ui.screens.CommunityPlaylistCard
 import iad1tya.echo.music.ui.screens.DownloadedOnlyView
 import iad1tya.echo.music.ui.screens.HomeSection
@@ -495,8 +497,10 @@ fun AuraHomeScreen(
             is AlbumItem -> navController.navigateOnce("album/${item.id}")
             is ArtistItem -> navController.navigateOnce("artist/${item.id}")
             is PlaylistItem -> {
+                val external = SavedExternalLists.keyOf(item)
                 // Pinned Home playlists may be local (UUID) or YouTube browse ids.
-                scope.launch {
+                if (external != null) auraOpenDiscoveryList(navController, external, item.title, item.thumbnail)
+                else scope.launch {
                     val local = withContext(Dispatchers.IO) {
                         database.playlist(item.id).first()
                             ?: database.playlistByBrowseId(item.id).first()
@@ -519,10 +523,13 @@ fun AuraHomeScreen(
                 is AlbumItem -> YouTubeAlbumMenu(albumItem = item, navController = navController, onDismiss = menuState::dismiss)
                 is ArtistItem -> YouTubeArtistMenu(artist = item, onDismiss = menuState::dismiss)
                 is PlaylistItem -> {
+                    val external = SavedExternalLists.keyOf(item)
                     val local by database.playlist(item.id).collectAsState(initial = null)
                     val byBrowse by database.playlistByBrowseId(item.id).collectAsState(initial = null)
                     val saved = local ?: byBrowse
-                    if (saved != null) {
+                    if (external != null) {
+                        SavedExternalListMenu(external, item.title, item.thumbnail, menuState::dismiss)
+                    } else if (saved != null) {
                         PlaylistMenu(
                             playlist = saved,
                             coroutineScope = scope,

@@ -16,6 +16,7 @@ import com.music.innertube.models.BrowseEndpoint
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.filterExplicit
 import iad1tya.echo.music.extensions.filterExplicit as filterExplicitSongs
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import com.music.innertube.models.filterVideoSongs
 import com.music.innertube.models.filterYoutubeShorts
 import com.music.innertube.pages.ExplorePage
@@ -394,10 +395,11 @@ class HomeViewModel @Inject constructor(
             .map { pinned ->
                 pinned
                     .asSequence()
-                    .filter { it.type == "PLAYLIST" || it.type == "LOCAL_PLAYLIST" }
+                    .filter { it.type == "PLAYLIST" || it.type == "LOCAL_PLAYLIST" || it.type == "EXTERNAL_LIST" }
                     .sortedBy { it.createDate }
                     .map { item ->
-                        PlaylistItem(
+                        ArtistLists.parseKey(item.id)?.takeIf { item.type == "EXTERNAL_LIST" }?.let { ArtistLists.tile(it, item.title, null, item.thumbnailUrl) }
+                            ?: PlaylistItem(
                             id = item.id,
                             title = item.title,
                             author = item.subtitle?.let { Artist(name = it, id = null) },

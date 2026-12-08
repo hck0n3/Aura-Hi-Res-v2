@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.music.innertube.models.YTItem
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +47,9 @@ object SavedExternalLists {
     /** Only playlists are saved this way (an album of another platform is not a list). */
     fun canSave(key: ArtistLists.Key?): Boolean =
         key != null && (key.kind == ArtistLists.Kind.SPOTIFY_PLAYLIST || key.kind == ArtistLists.Kind.APPLE_PLAYLIST)
+
+    /** The Spotify or Apple Music playlist a tile stands for ([ArtistLists.keyOf]), as Inicio's pins are; null for any other item. */
+    fun keyOf(item: YTItem): ArtistLists.Key? = ArtistLists.keyOf(item)?.takeIf { canSave(it) }
 
     fun parse(json: String?): List<SavedExternalList> {
         if (json.isNullOrBlank()) return emptyList()
