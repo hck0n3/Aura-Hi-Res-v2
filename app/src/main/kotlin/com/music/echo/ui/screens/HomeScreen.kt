@@ -276,8 +276,12 @@ internal fun computeHomeSections(
 
     if (!randomizeHomeOrder) return personal + generic + moods
     // «Orden aleatorio»: each group shuffles within itself (seeded, so a recomposition keeps the order); the personal
-    // shelves still come before the generic ones and the moods stay last.
-    return personal.shuffled(Random(randomSeed)) + generic.shuffled(Random(randomSeed + 1)) + moods
+    // shelves still come before the generic ones and the moods stay last. The seasonal shelf arrives after the rest of Inicio
+    // is on screen: it is left out of the shuffle and goes after the mixes, so its arrival never moves the other shelves.
+    val shuffled = (personal - HomeSection.Seasonal).shuffled(Random(randomSeed)).toMutableList()
+    val mixesAt = shuffled.indexOf(HomeSection.Mixes)
+    if (hasSeasonal) shuffled.add(if (mixesAt >= 0) mixesAt + 1 else shuffled.size, HomeSection.Seasonal)
+    return shuffled + generic.shuffled(Random(randomSeed + 1)) + moods
 }
 
 @Composable

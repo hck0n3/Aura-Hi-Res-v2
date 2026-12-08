@@ -100,4 +100,25 @@ class HomeSectionOrderTest {
         assertEquals(listOf(HomeSection.Mixes), seasonal(perfOn = true))
         assertTrue(HomeSection.Seasonal !in order())
     }
+
+    /** Review of the seasonal shelf: it arrives after Inicio is on screen, so with «Orden aleatorio» it must not reshuffle the rest. */
+    @Test
+    fun `with random order the late seasonal shelf leaves every other shelf where it was`() {
+        fun random(seed: Long, seasonal: Boolean, mixes: Boolean = true) = computeHomeSections(
+            randomizeHomeOrder = true, randomSeed = seed, tasteOnlyHome = false, perfOn = false,
+            hasKeepListening = true, hasNewFromArtists = true, hasMixes = mixes, hasDiscover = true,
+            hasForgottenFavorites = true, hasMonthTop = true, hasPodcasts = true, hasAccountPlaylists = true,
+            hasCommunity = true, homePageSectionIndexes = listOf(2, 3), hasMoodAndGenres = true, hasSeasonal = seasonal,
+        )
+        for (seed in 0L..40L) {
+            for (mixes in listOf(true, false)) {
+                val before = random(seed, seasonal = false, mixes = mixes)
+                val after = random(seed, seasonal = true, mixes = mixes)
+                assertEquals(before, after - HomeSection.Seasonal)
+                val at = after.indexOf(HomeSection.Seasonal)
+                val firstGeneric = before.indexOfFirst { it == HomeSection.FromTheCommunity || it is HomeSection.HomePageSection }
+                assertEquals(if (mixes) after.indexOf(HomeSection.Mixes) + 1 else firstGeneric, at)
+            }
+        }
+    }
 }
