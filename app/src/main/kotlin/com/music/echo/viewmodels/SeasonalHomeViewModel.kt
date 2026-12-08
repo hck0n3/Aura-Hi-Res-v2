@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.music.innertube.YouTube
-import com.music.innertube.models.Artist
 import com.music.innertube.models.PlaylistItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -136,12 +135,12 @@ class SeasonalHomeViewModel @Inject constructor(
         val file = cacheFile()
         if (!file.isFile) return@runCatching null
         val cached = json.decodeFromString(SeasonalDaily.serializer(), file.readText())
-        cached.lists.takeIf { cached.day == today.toString() && cached.key == key && it.isNotEmpty() }?.map { it.toItem() }
+        cached.lists.takeIf { cached.day == today.toString() && cached.key == key && it.isNotEmpty() }
     }.getOrNull()
 
     private fun writeDaily(today: LocalDate, key: String, lists: List<PlaylistItem>) {
         runCatching {
-            val value = SeasonalDaily(today.toString(), key, lists.map { SeasonalList(it.id, it.title, it.author?.name, it.thumbnail, it.subtitleRuns) })
+            val value = SeasonalDaily(today.toString(), key, lists)
             cacheFile().writeText(json.encodeToString(SeasonalDaily.serializer(), value))
         }
     }
@@ -154,27 +153,9 @@ class SeasonalHomeViewModel @Inject constructor(
     }
 }
 
-/** One day's shelf: [day] (ISO date) and [key] (the app's language) must both match for it to be reused. */
+/**
+ * One day's shelf: [day] (ISO date) and [key] (the app's language) must both match for it to be reused. The lists are kept whole
+ * (endpoints, song count, author id), so a list read back from the file keeps its menu's Reproducir / Aleatorio / Radio.
+ */
 @Serializable
-private data class SeasonalDaily(val day: String, val key: String, val lists: List<SeasonalList>)
-
-@Serializable
-private data class SeasonalList(
-    val id: String,
-    val title: String,
-    val author: String?,
-    val thumbnail: String?,
-    val subtitleRuns: List<String>? = null,
-) {
-    fun toItem() = PlaylistItem(
-        id = id,
-        title = title,
-        author = author?.let { Artist(name = it, id = null) },
-        songCountText = null,
-        thumbnail = thumbnail,
-        playEndpoint = null,
-        shuffleEndpoint = null,
-        radioEndpoint = null,
-        subtitleRuns = subtitleRuns,
-    )
-}
+private data class SeasonalDaily(val day: String, val key: String, val lists: List<PlaylistItem>)
