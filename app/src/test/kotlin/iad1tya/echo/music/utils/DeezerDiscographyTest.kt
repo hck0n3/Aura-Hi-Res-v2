@@ -138,4 +138,31 @@ class DeezerDiscographyTest {
         assertFalse(blank.failed)
         assertEquals("no name, no request", 0, asked)
     }
+
+    private val albumTracks = """
+        {"data":[
+          {"id":3135556,"readable":true,"title":"Rescue","title_short":"Rescue","duration":263,"track_position":1,"disk_number":1,"explicit_lyrics":false,"artist":{"id":4213491,"name":"Lauren Daigle","type":"artist"},"type":"track"},
+          {"id":3135557,"title":"You Say","duration":275,"artist":{"id":4213491,"name":"Lauren Daigle"},"type":"track"},
+          {"id":3135558,"title":" ","duration":200,"artist":{"name":"Lauren Daigle"}},
+          {"id":3135559,"title":"Look Up Child","artist":{"name":""}}
+        ],"total":4}
+    """.trimIndent()
+
+    @Test
+    fun `a Deezer-only release's songs come from its tracks list, on its title, and an unanswered page is no answer`() = runBlocking {
+        val asked = ArrayList<String>()
+        val tracks = DeezerDiscography.albumTracksWith("51174732", "Look Up Child") { url -> asked += url; albumTracks }
+        assertEquals(listOf("https://api.deezer.com/album/51174732/tracks?index=0&limit=100"), asked)
+        assertEquals(
+            listOf(
+                AppleMusicArtistPage.Track("Rescue", listOf("Lauren Daigle"), "Look Up Child", 263_000L),
+                AppleMusicArtistPage.Track("You Say", listOf("Lauren Daigle"), "Look Up Child", 275_000L),
+                AppleMusicArtistPage.Track("Look Up Child", emptyList(), "Look Up Child", null),
+            ),
+            tracks,
+        )
+        assertNull("offline", DeezerDiscography.albumTracksWith("1", null) { null })
+        assertNull("an error answer", DeezerDiscography.albumTracksWith("1", null) { """{"error":{"type":"DataException","code":800}}""" })
+        assertEquals("an album with no songs", emptyList<AppleMusicArtistPage.Track>(), DeezerDiscography.albumTracksWith("1", null) { """{"data":[],"total":0}""" })
+    }
 }

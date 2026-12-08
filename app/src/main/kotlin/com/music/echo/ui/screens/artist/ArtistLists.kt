@@ -15,7 +15,7 @@ object ArtistLists {
 
     const val ID_PREFIX = "aura_list~"
 
-    enum class Kind(val tag: String) { SPOTIFY_PLAYLIST("sp"), APPLE_PLAYLIST("ap"), APPLE_RELEASE("ar"), SPOTIFY_RELEASE("sr") }
+    enum class Kind(val tag: String) { SPOTIFY_PLAYLIST("sp"), APPLE_PLAYLIST("ap"), APPLE_RELEASE("ar"), SPOTIFY_RELEASE("sr"), DEEZER_RELEASE("dz") }
 
     /** Where a list's songs come from: [store] is the Apple store (`-` for Spotify), [id] the Spotify or Apple id. */
     data class Key(val kind: Kind, val store: String, val id: String) {
@@ -38,6 +38,9 @@ object ArtistLists {
 
     /** Round 3: a Spotify release YouTube Music has no album for (the «Último lanzamiento» candidate built from its songs). */
     fun spotifyReleaseKey(spotifyAlbumId: String): Key? = parseKey("${Kind.SPOTIFY_RELEASE.tag}~-~$spotifyAlbumId")
+
+    /** Owner 2026-12-08: a release only Deezer lists ([ArtistExtraSources.DEEZER_ID_PREFIX]), built from its songs as a Spotify one. */
+    fun deezerReleaseKey(deezerAlbumId: String): Key? = parseKey("${Kind.DEEZER_RELEASE.tag}~-~$deezerAlbumId")
 
     /** An Apple list ([Kind.APPLE_PLAYLIST] or [Kind.APPLE_RELEASE]) of the [store] store; null for an id that is not route-safe. */
     fun appleKey(kind: Kind, store: String, appleId: String): Key? = parseKey("${kind.tag}~$store~$appleId")

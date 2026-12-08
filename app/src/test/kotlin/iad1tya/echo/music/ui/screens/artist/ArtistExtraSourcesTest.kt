@@ -1640,7 +1640,7 @@ class ArtistExtraSourcesTest {
         assertEquals(listOf("dz:7"), merged.liveAlbums.map { it.appleId })
         assertEquals(2010, merged.studioAlbums.first { it.appleId == "dz:4" }.year)
         assertSame("no Deezer read: the shelves as they were", withSpotify, ArtistExtraSources.withDeezerReleases(withSpotify, emptyList(), "Alex Campos"))
-        // A Deezer-only release is never read as an Apple list (no iTunes lookup of a Deezer id): only its YouTube Music album shows.
+        // A Deezer-only release is never read as an Apple list (no iTunes lookup of a Deezer id): its own list reads Deezer's songs.
         assertNull(ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, "us", ArtistExtraSources.DEEZER_ID_PREFIX + "4"))
     }
 }

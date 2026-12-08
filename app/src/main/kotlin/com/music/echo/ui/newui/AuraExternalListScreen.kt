@@ -189,7 +189,8 @@ internal fun AuraExternalListScreen(
     }
     val releaseArtist = remember(songs, viewModel.listKind) {
         when (viewModel.listKind) {
-            ArtistLists.Kind.APPLE_RELEASE, ArtistLists.Kind.SPOTIFY_RELEASE -> ExternalListFooter.featuredOf(songs, 1).firstOrNull()
+            ArtistLists.Kind.APPLE_RELEASE, ArtistLists.Kind.SPOTIFY_RELEASE, ArtistLists.Kind.DEEZER_RELEASE ->
+                ExternalListFooter.featuredOf(songs, 1).firstOrNull()
             else -> null
         }
     }
@@ -515,11 +516,11 @@ internal fun AuraExternalListScreen(
 
 /**
  * Row 972 (owner 2026-12-06): a playlist of another platform that mixes videos and songs lists — and plays — its videos
- * first. An album ([ArtistLists.Kind.APPLE_RELEASE], [ArtistLists.Kind.SPOTIFY_RELEASE]) keeps its track order. Shared by the
- * Aura page and the TV one.
+ * first. An album ([ArtistLists.Kind.APPLE_RELEASE], [ArtistLists.Kind.SPOTIFY_RELEASE], [ArtistLists.Kind.DEEZER_RELEASE]) keeps
+ * its track order. Shared by the Aura page and the TV one.
  */
 internal fun <T> auraExternalListVideosFirst(kind: ArtistLists.Kind?, items: List<T>): List<T> =
-    if (kind == ArtistLists.Kind.APPLE_RELEASE || kind == ArtistLists.Kind.SPOTIFY_RELEASE) items
+    if (kind == ArtistLists.Kind.APPLE_RELEASE || kind == ArtistLists.Kind.SPOTIFY_RELEASE || kind == ArtistLists.Kind.DEEZER_RELEASE) items
     else iad1tya.echo.music.utils.VideosFirst.order(items) { it is SongItem && it.isVideoSong }
 
 /**

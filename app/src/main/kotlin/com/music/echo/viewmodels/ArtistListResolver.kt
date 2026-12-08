@@ -247,6 +247,7 @@ object ArtistListResolver {
     private const val WAYS_ALBUMS = 6
     private const val WAYS_TRACKS = 30
     private val spotifyReleases = ConcurrentHashMap<String, SpotifyReleaseRead>()
+    private val deezerReleases = ConcurrentHashMap<String, List<AppleMusicArtistPage.Track>>()
     private const val SPOTIFY_RELEASE_MAX = 100
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -381,6 +382,17 @@ object ArtistListResolver {
     }
 
     private class SpotifyReleaseRead(val tracks: List<SpotifyTrack?>, val albumName: String?, val complete: Boolean)
+
+    /**
+     * Owner 2026-12-08: the songs of the Deezer release [key] (a [ArtistLists.Kind.DEEZER_RELEASE]: one only Deezer lists), each on
+     * [albumName], as an Apple release's read. Kept for the session once it answered with songs; null when Deezer did not answer.
+     */
+    suspend fun deezerRelease(key: ArtistLists.Key, albumName: String?): List<AppleMusicArtistPage.Track>? {
+        deezerReleases[key.value]?.let { return it }
+        val tracks = iad1tya.echo.music.utils.DeezerDiscography.albumTracks(key.id, albumName) ?: return null
+        if (tracks.isNotEmpty()) deezerReleases[key.value] = tracks
+        return tracks
+    }
 
     /**
      * The user opened [key]: the whole list is read and matched in this object's scope, so it goes on while the screen is away and the
@@ -910,7 +922,7 @@ object ArtistListResolver {
      * went unanswered leaves it for a later run.
      */
     private suspend fun fillFromPlaylist(key: ArtistLists.Key, entry: Entry, cache: ListMatchCache, permits: Semaphore, background: Boolean) {
-        if (key.kind != ArtistLists.Kind.APPLE_RELEASE && key.kind != ArtistLists.Kind.SPOTIFY_RELEASE) return
+        if (!isRelease(key)) return
         if (background && !entry.watched()) return
         val (tracks, missing, taken) = synchronized(entry) {
             Triple(
@@ -963,13 +975,13 @@ object ArtistListResolver {
      * cache miss (review fix: not for every row of a 2 000-track list).
      */
     private fun otherLengths(key: ArtistLists.Key, entry: Entry, index: Int): List<Long?>? = synchronized(entry) {
-        if (key.kind != ArtistLists.Kind.APPLE_RELEASE && key.kind != ArtistLists.Kind.SPOTIFY_RELEASE) return@synchronized null
+        if (!isRelease(key)) return@synchronized null
         val album = entry.tracks[index].album?.name?.takeIf { it.isNotBlank() } ?: return@synchronized emptyList()
         entry.tracks.filterIndexed { i, track -> i != index && track.album?.name == album }.map { it.durationMs.toLong().takeIf { ms -> ms > 0 } }
     }
 
     private fun isRelease(key: ArtistLists.Key): Boolean =
-        key.kind == ArtistLists.Kind.APPLE_RELEASE || key.kind == ArtistLists.Kind.SPOTIFY_RELEASE
+        key.kind == ArtistLists.Kind.APPLE_RELEASE || key.kind == ArtistLists.Kind.SPOTIFY_RELEASE || key.kind == ArtistLists.Kind.DEEZER_RELEASE
 
     /** [trackKey] was found missing by a search with users' uploads allowed: settled, or for a release once its playlist fill looked. */
     private fun noteSearched(key: ArtistLists.Key, entry: Entry, trackKey: String) {
@@ -1069,6 +1081,8 @@ object ArtistListResolver {
                     Timber.tag("ArtistLists").w("LIST_APPLE_READ_FAILED key=%s step=itunes_lookup", key.value)
                     null
                 }
+            ArtistLists.Kind.DEEZER_RELEASE -> deezerRelease(key, titles[key.value])
+                ?.map { it.toSpotifyTrack() }?.let { SourcePage(it, it.size, it.size) }
         } ?: return false
         val songs = page.tracks.count { it != null }
         val log = Timber.tag("ArtistLists")
@@ -1077,7 +1091,8 @@ object ArtistListResolver {
         if (offset == 0 && page.rawCount == 0) Timber.tag("ArtistLists").w("LIST_SOURCE_EMPTY key=%s total=%d", key.value, page.total)
         val usableSongs = page.tracks.count { it != null && it.name.isNotBlank() && !it.isLocal }
         synchronized(entry) {
-            val whole = key.kind == ArtistLists.Kind.APPLE_PLAYLIST || key.kind == ArtistLists.Kind.APPLE_RELEASE
+            val whole = key.kind == ArtistLists.Kind.APPLE_PLAYLIST || key.kind == ArtistLists.Kind.APPLE_RELEASE ||
+                key.kind == ArtistLists.Kind.DEEZER_RELEASE
             if (readFailed(sourceComplete(whole, page.rawCount, entry.rawRead + page.rawCount, page.total), entry.tracks.size + usableSongs)) {
                 entry.rawRead = 0
                 entry.total = null

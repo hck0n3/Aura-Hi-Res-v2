@@ -207,7 +207,7 @@ internal fun TvArtistItemsScreen(
         val context = androidx.compose.ui.platform.LocalContext.current
         val releaseArtist = remember(pageItems, viewModel.listKind) {
             when (viewModel.listKind) {
-                ArtistLists.Kind.APPLE_RELEASE, ArtistLists.Kind.SPOTIFY_RELEASE -> ExternalListFooter.featuredOf(
+                ArtistLists.Kind.APPLE_RELEASE, ArtistLists.Kind.SPOTIFY_RELEASE, ArtistLists.Kind.DEEZER_RELEASE -> ExternalListFooter.featuredOf(
                     pageItems.filterIsInstance<SongItem>().filterNot { ArtistListResolver.isMissingRow(it) },
                     1,
                 ).firstOrNull()

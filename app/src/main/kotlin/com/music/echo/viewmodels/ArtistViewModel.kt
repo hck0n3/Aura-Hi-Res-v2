@@ -465,10 +465,12 @@ class ArtistViewModel @Inject constructor(
         }
     }
 
-    /** The list an Apple release — or, round 7, a release only Spotify lists (`sp:<id>`) — is built from. */
+    /** The list an Apple release — or, round 7, a release only Spotify lists (`sp:<id>`), or only Deezer (`dz:<id>`) — is built from. */
     private fun releaseKey(album: iad1tya.echo.music.utils.AppleMusicArtistPage.Album, store: String): ArtistLists.Key? =
         if (album.appleId.startsWith(ArtistExtraSources.SPOTIFY_ID_PREFIX)) {
             ArtistLists.spotifyReleaseKey(album.appleId.removePrefix(ArtistExtraSources.SPOTIFY_ID_PREFIX))
+        } else if (album.appleId.startsWith(ArtistExtraSources.DEEZER_ID_PREFIX)) {
+            ArtistLists.deezerReleaseKey(album.appleId.removePrefix(ArtistExtraSources.DEEZER_ID_PREFIX))
         } else {
             ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, store, album.appleId)
         }
@@ -651,6 +653,8 @@ class ArtistViewModel @Inject constructor(
                         } else if (key.kind == ArtistLists.Kind.SPOTIFY_RELEASE) {
                             // Round 7: a release only Spotify lists is compared by Spotify's songs (no iTunes turn).
                             ArtistListResolver.spotifyRelease(context, key)
+                        } else if (key.kind == ArtistLists.Kind.DEEZER_RELEASE) {
+                            ArtistListResolver.deezerRelease(key, ArtistExtraSources.displayTitle(album.title))
                         } else {
                             appleTrackTitles[key.value] ?: ArtistListResolver.appleRelease(key)?.tracks?.also {
                                 if (appleTrackTitles.size >= 500) appleTrackTitles.clear()

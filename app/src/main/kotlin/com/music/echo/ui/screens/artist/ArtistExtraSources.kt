@@ -909,8 +909,8 @@ object ArtistExtraSources {
     ): AppleMusicArtistPage.Sections = withStoreReleases(apple, spotify, artistName, SPOTIFY_ID_PREFIX)
 
     /**
-     * The id prefix of a Deezer release among the Apple ones ([withDeezerReleases]): `dz:<Deezer album id>`. Its `:` is not route-safe, so
-     * no list is ever built from it ([ArtistLists.parseKey]): a Deezer-only release is shown only as the YouTube Music album [resolve] finds.
+     * The id prefix of a Deezer release among the Apple ones ([withDeezerReleases]): `dz:<Deezer album id>`. A Deezer-only release YouTube
+     * Music has no album for is built from Deezer's songs of it, as a Spotify-only one ([ArtistLists.deezerReleaseKey]).
      */
     const val DEEZER_ID_PREFIX = "dz:"
 

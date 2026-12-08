@@ -25,6 +25,8 @@ class ArtistListsTest {
             ArtistLists.Key(ArtistLists.Kind.APPLE_RELEASE, "us", "6832872349"),
             // Round 3: Spotify's «Nada Es Imposible (Live)», built from its songs when YouTube Music has no album of it.
             requireNotNull(ArtistLists.spotifyReleaseKey("7nKA7YfMZhUFzy8ZCAgEX9")),
+            // Owner 2026-12-08: a release only Deezer lists, by its Deezer album id.
+            requireNotNull(ArtistLists.deezerReleaseKey("51174732")),
         )
         for (key in keys) {
             assertEquals(key, ArtistLists.parseKey(key.value))
@@ -34,6 +36,8 @@ class ArtistListsTest {
             assertTrue(ArtistLists.isListTile(tile))
         }
         assertEquals("sp~-~37i9dQZF1DZ06evO4tYhX2", keys[0].value)
+        assertEquals("dz~-~51174732", keys[4].value)
+        assertEquals(ArtistLists.Kind.DEEZER_RELEASE, keys[4].kind)
     }
 
     @Test

@@ -545,6 +545,10 @@ object AppleMusicArtistPage {
     fun artworkUrl(template: String?, size: Int = 600): String? {
         // Round 7: a Spotify release among Apple's carries Spotify's own (fixed-size) cover.
         if (template != null && template.startsWith("https://i.scdn.co/")) return template
+        // Owner 2026-12-08: a Deezer release among Apple's carries Deezer's own (fixed-size) cover too.
+        if (template != null && template.startsWith("https://") && template.removePrefix("https://").substringBefore('/').endsWith(".dzcdn.net")) {
+            return template
+        }
         if (template.isNullOrBlank() || !template.startsWith("https://") || "{w}" !in template) return null
         return template.replace("{w}", size.toString()).replace("{h}", size.toString()).replace("{c}", "bb").replace("{f}", "jpg")
     }

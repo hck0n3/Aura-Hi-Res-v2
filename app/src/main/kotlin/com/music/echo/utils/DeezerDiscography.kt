@@ -118,6 +118,34 @@ object DeezerDiscography {
         return Outcome(out.distinctBy { it.id }, failed = false)
     }
 
+    /**
+     * The songs of Deezer's album [albumId], each on [albumName]: its `/album/<id>/tracks` pages, read the way a shared Deezer album's are
+     * ([ExternalCatalog.deezerAllTracks], [ExternalCatalog.deezerTrack]); null when a page went unanswered or was an error.
+     */
+    internal suspend fun albumTracksWith(albumId: String, albumName: String?, get: suspend (String) -> String?): List<AppleMusicArtistPage.Track>? {
+        val out = ArrayList<AppleMusicArtistPage.Track>()
+        var index = 0
+        while (index < ExternalCatalog.MAX_TRACKS) {
+            val page = get(ExternalCatalog.deezerTracksUrl("album", albumId, index))?.let(::answerOf) ?: return null
+            val rows = page.rows()
+            if (rows.isEmpty()) break
+            rows.mapNotNullTo(out) { row ->
+                ExternalCatalog.deezerTrack(row, albumName)?.let { track ->
+                    AppleMusicArtistPage.Track(
+                        track.title,
+                        listOf(track.artist).filter { it.isNotBlank() },
+                        track.album,
+                        track.durationMs.toLong().takeIf { it > 0 },
+                    )
+                }
+            }
+            index += rows.size
+            val total = page.str("total")?.toIntOrNull()
+            if (total != null && index >= total) break
+        }
+        return out.take(ExternalCatalog.MAX_TRACKS)
+    }
+
     private val client by lazy {
         HttpClient(OkHttp) {
             install(HttpTimeout) {
@@ -131,12 +159,18 @@ object DeezerDiscography {
 
     /** [fetchWith] over the network. Cancellation is passed on; nothing else is thrown. */
     suspend fun fetch(artistName: String): Outcome {
-        val outcome = fetchWith(artistName) { url ->
-            val response = runCatching { client.get(url) }.getOrNull()
-            currentCoroutineContext().ensureActive()
-            response?.takeIf { it.status.isSuccess() }?.let { runCatching { it.bodyAsText() }.getOrNull() }
-        }
+        val outcome = fetchWith(artistName, ::bodyOf)
         if (outcome.failed) Timber.w("Deezer discography read unanswered")
         return outcome
+    }
+
+    /** [albumTracksWith] over the network. Cancellation is passed on; nothing else is thrown. */
+    suspend fun albumTracks(albumId: String, albumName: String?): List<AppleMusicArtistPage.Track>? =
+        albumTracksWith(albumId, albumName, ::bodyOf)
+
+    private suspend fun bodyOf(url: String): String? {
+        val response = runCatching { client.get(url) }.getOrNull()
+        currentCoroutineContext().ensureActive()
+        return response?.takeIf { it.status.isSuccess() }?.let { runCatching { it.bodyAsText() }.getOrNull() }
     }
 }
