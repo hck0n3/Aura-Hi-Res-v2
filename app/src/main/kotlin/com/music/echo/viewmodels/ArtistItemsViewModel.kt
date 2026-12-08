@@ -815,14 +815,11 @@ constructor(
             .distinctBy { reconKey(it) }
         val missing = missingAll.take(missingReleaseCap)
         if (missingAll.size > missing.size) {
-            // No silent caps: name the releases we are NOT looking up (first 20, then a count) so a gap in
-            // the published discography is always explainable from the log instead of just disappearing.
-            val dropped = missingAll.drop(missingReleaseCap)
+            // No silent caps: say how many releases are NOT looked up this run. Counts only: a WARN reaches the log the
+            // user shares, where artist names and release titles never go (AGENTS.md rule 4).
             Timber.tag(TAG).w(
-                "completion cap for '%s': searching %d of %d missing releases; NOT looked up this run: %s%s",
-                artistName, missing.size, missingAll.size,
-                dropped.take(20).joinToString(", "),
-                if (dropped.size > 20) " (+${dropped.size - 20} more)" else "",
+                "completion cap: searching %d of %d missing releases; %d NOT looked up this run",
+                missing.size, missingAll.size, missingAll.size - missing.size,
             )
             // Same reasoning as the base-album cap above: releases past this cap are simply never looked
             // up this run, which is exactly what a degraded run means, and the only way a later repair

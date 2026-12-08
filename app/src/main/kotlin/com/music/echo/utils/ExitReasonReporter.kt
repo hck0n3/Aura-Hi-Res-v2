@@ -40,6 +40,15 @@ object ExitReasonReporter {
     private const val ANR_TRACE_MAX_CHARS = 8 * 1024
 
     /**
+     * Owner 2026-12-08: the head alone holds no Java frame, so an ANR said nothing about WHERE the app was stuck. The main
+     * thread's block, and the block of the thread holding the lock it waits on, are kept too — code frames only, no app
+     * content. Read line by line and given up after [ANR_SCAN_MAX_LINES].
+     */
+    private const val ANR_THREAD_MAX_LINES = 60
+    private const val ANR_SCAN_MAX_LINES = 20_000
+    private const val ANR_TOTAL_MAX_CHARS = 16 * 1024
+
+    /**
      * Watermark of the newest record already written, so each exit is logged exactly once.
      *
      * Stored in the app's existing lightweight `app_prefs` SharedPreferences (the same file
@@ -172,8 +181,48 @@ object ExitReasonReporter {
                 lines++
             }
         }
-        if (lines == 0) null else builder.toString()
+        if (lines == 0) return@runCatching null
+        runCatching { appendStuckThreads(info, builder) }
+        builder.toString()
     }.getOrNull()
+
+    /** The "main" thread's block of the trace, then the block of the thread it waits for ("held by thread N"), if any. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun appendStuckThreads(info: ApplicationExitInfo, builder: StringBuilder) {
+        val stream = info.traceInputStream ?: return
+        stream.use { raw ->
+            val reader = BufferedReader(InputStreamReader(raw))
+            var scanned = 0
+            var holderTid: String? = null
+            var capturing = false
+            var captured = 0
+            var mainDone = false
+            while (scanned < ANR_SCAN_MAX_LINES && builder.length < ANR_TOTAL_MAX_CHARS) {
+                val line = reader.readLine() ?: break
+                scanned++
+                if (!capturing) {
+                    val isMain = !mainDone && line.startsWith("\"main\"")
+                    val isHolder = mainDone && holderTid != null && line.startsWith("\"") && line.contains(" tid=$holderTid ")
+                    if (!isMain && !isHolder) continue
+                    capturing = true
+                    captured = 0
+                    builder.append(if (isMain) "    --- main thread ---\n" else "    --- thread holding the lock ---\n")
+                }
+                if (line.isBlank() || captured >= ANR_THREAD_MAX_LINES) {
+                    capturing = false
+                    if (mainDone) break
+                    mainDone = true
+                    if (holderTid == null) break
+                    continue
+                }
+                if (!mainDone && holderTid == null) {
+                    holderTid = Regex("held by thread (\\d+)").find(line)?.groupValues?.get(1)
+                }
+                builder.append("    ").append(line).append('\n')
+                captured++
+            }
+        }
+    }
 
     /** Readable name for [ApplicationExitInfo.getReason]. */
     private fun reasonName(reason: Int): String = when (reason) {
