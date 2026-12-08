@@ -49,6 +49,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.SolidColor
@@ -511,14 +513,29 @@ internal fun TvSearchResultScreen(
                     modifier = Modifier.focusRequester(memory.fallback),
                 )
             }
-            searchFilter == null -> LazyColumn(
+            // Owner 2026-12-08: the results opened on the last one. The focus only comes into this list from below or from the
+            // right when nothing on screen holds it, and Compose then picks the bottom-right card: it goes to the first shelf.
+            searchFilter == null -> Box(
+                Modifier
+                    .focusProperties {
+                        onEnter = {
+                            if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Left ||
+                                requestedFocusDirection == FocusDirection.Previous
+                            ) {
+                                tvRequestFocus(memory.top)
+                            }
+                        }
+                    }
+                    .focusGroup(),
+            ) { LazyColumn(
                 contentPadding = PaddingValues(bottom = 48.dp),
                 modifier = Modifier.fillMaxSize().focusRequester(memory.fallback).focusRestorer(),
             ) {
+                val firstShown = tvArtistsFirst(summary?.summaries.orEmpty()).indexOfFirst { it.items.isNotEmpty() }
                 tvArtistsFirst(summary?.summaries.orEmpty()).forEachIndexed { index, section ->
                     if (section.items.isEmpty()) return@forEachIndexed
                     item(key = "tv_result_$index") {
-                        TvShelf(title = section.title, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+                        TvShelf(title = section.title, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, index == firstShown)) {
                             itemsIndexed(section.items, key = { position, item -> "${section.title}/${item.id}/$position" }) { _, yt ->
                                 TvCard(
                                     tile = yt.toTvTile(kinds),
@@ -548,7 +565,7 @@ internal fun TvSearchResultScreen(
                         }
                     }
                 }
-            }
+            } }
             else -> {
                 val gridState = rememberLazyGridState()
                 LaunchedEffect(gridState, searchFilter) {
