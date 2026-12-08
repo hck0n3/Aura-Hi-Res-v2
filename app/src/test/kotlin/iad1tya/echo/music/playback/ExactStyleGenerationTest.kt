@@ -60,9 +60,13 @@ class ExactStyleGenerationTest {
         assertTrue(chip.contains("if (radioSeedInFlight || queueGeneration != chipGeneration) {"))
         // An abandoned chip undoes its steer unless a new queue already reset it (a bump without reset: the offline switch).
         assertTrue(chip.contains("if (exactStyle.generation > chipGeneration) return"))
-        assertTrue(chip.contains("if (gated.isEmpty()) {\n                    restoreSteer()"))
-        assertTrue(chip.contains("if (queueGeneration != chipGeneration) {\n                    restoreSteer()"))
-        assertTrue(chip.contains("if (toAppend.isEmpty()) {\n                    restoreSteer()"))
+        // Every path that leaves the chip unapplied (empty gate, nothing to append, stale, an exception) undoes it, once, in finally.
+        assertTrue(chip.indexOf("undoSteer = ::restoreSteer") in 0 until chip.indexOf("exactStyle.chipSteered = true"))
+        assertTrue(chip.contains("if (!applied) {\n                    undoSteer?.invoke()"))
+        assertEquals(1, Regex("restoreSteer\\(\\)").findAll(chip).count())
+        // The automix top-up does not vote the queue's family while the tapped song's own list is still loading.
+        val topUp = main("playback/MusicService.kt").substringAfter("private fun topUpAutomixThroughGate(").substringBefore("\n    }\n")
+        assertTrue(topUp.contains("initialLoadPendingGeneration == queueGeneration) return"))
         // The lane fill writes for the caller's queue, never for whatever queue is current when it runs.
         assertTrue(gate.contains("laneFillPage(seedArtists) { relatedOk(it) }"))
         assertTrue(gate.contains("service.laneFillPage(generation, artists, ok)"))

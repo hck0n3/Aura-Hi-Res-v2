@@ -6588,6 +6588,7 @@ class MusicService :
             // correctly sees it as CURRENT (blocking, as intended) rather than a stale leftover.
             radioSeedInFlightGeneration = chipGeneration
             var applied = false
+            var undoSteer: (() -> Unit)? = null
             try {
                 val chipQueue = YouTubeQueue(endpoint = chip.endpoint, automaticRadio = true)
                 val initialStatus = withContext(Dispatchers.IO) {
@@ -6611,6 +6612,7 @@ class MusicService :
                     exactStyle.chipTitle = chipBefore.second
                     exactStyle.chipKind = chipBefore.third
                 }
+                undoSteer = ::restoreSteer
                 contextSteerActive = false
                 exactStyle.chipSteered = true // fila 354: an explicit steer — the exact-style gate stands down
                 // Row 999 (owner 2026-12-06): ...for the STYLE only; the faith of the queue's seed still holds, with a rescue search
@@ -6629,7 +6631,6 @@ class MusicService :
                     generation = chipGeneration,
                 ) ?: items
                 if (gated.isEmpty()) {
-                    restoreSteer()
                     Timber.tag(TAG).i("STYLE_GATE chip: nothing keeps the queue's faith, chip not applied")
                     return@launch
                 }
@@ -6642,12 +6643,8 @@ class MusicService :
                 // every candidate is hard-disliked, and truncating the tail before knowing that leaves the queue
                 // with nothing after the current track.
                 val toAppend = gated.orderedByTaste(strictNoRepeat = true, queued = liveQueueSnapshot())
-                if (toAppend.isEmpty()) {
-                    restoreSteer()
-                    return@launch
-                }
+                if (toAppend.isEmpty()) return@launch
                 if (queueGeneration != chipGeneration) {
-                    restoreSteer()
                     Timber.tag(TAG).i("QUEUE_RACE_GUARD selectAutoplayChip aborted stale mine=%d now=%d", chipGeneration, queueGeneration)
                     return@launch // stale — see [queueGeneration]
                 }
@@ -6680,7 +6677,10 @@ class MusicService :
                 if (radioSeedInFlightGeneration == chipGeneration) {
                     radioSeedInFlight = false
                 }
-                if (!applied) revertChip()
+                if (!applied) {
+                    undoSteer?.invoke()
+                    revertChip()
+                }
             }
         }
     }
@@ -7287,7 +7287,7 @@ class MusicService :
     @Volatile private var automixTopUpInFlight = false
 
     private fun topUpAutomixThroughGate(unheard: List<MediaItem>) {
-        if (unheard.isEmpty() || automixTopUpInFlight) return
+        if (unheard.isEmpty() || automixTopUpInFlight || initialLoadPendingGeneration == queueGeneration) return
         automixTopUpInFlight = true
         val anchor = radioAnchorMetadata ?: player.currentMetadata
         val collection = iad1tya.echo.music.reco.CollectionContinuation.isCollection(radioAnchorId != null, radioSeedPool.size)
