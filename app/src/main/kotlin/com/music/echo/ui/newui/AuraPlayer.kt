@@ -537,7 +537,8 @@ private fun AuraPlayerShape(
     // so every ring below costs a phone exactly nothing.
     val isTvOrCar = rememberIsTvOrCar()
     // Owner 2026-12-08 («quiero este diseño sí o sí… y que en apariencia me permita volver al diseño anterior»): the new
-    // player design, Ajustes ▸ Apariencia. Phone and tablet only — a TV or car screen keeps this player exactly as it is.
+    // player design, Ajustes ▸ Apariencia. Narrow windows only — a wide window (tablet, open foldable), a TV or car screen keeps
+    // this player exactly as it is.
     val (newDesignOn) = rememberPreference(
         iad1tya.echo.music.constants.AuraNewDesignKey,
         iad1tya.echo.music.constants.AuraNewDesignDefault,

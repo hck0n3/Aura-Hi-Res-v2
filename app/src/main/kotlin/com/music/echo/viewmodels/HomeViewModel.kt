@@ -214,6 +214,8 @@ class HomeViewModel @Inject constructor(
     private val musicVideosShelfShown = MutableStateFlow(false)
     // One load at a time, whichever asked (the network phase or the screen turning the shelf on).
     private val musicVideosLoading = java.util.concurrent.atomic.AtomicBoolean(false)
+    // One try per Inicio load, found or not: an empty answer must not repeat the searches on every return to Inicio.
+    private val musicVideosTried = java.util.concurrent.atomic.AtomicBoolean(false)
     // Owner 2026-12-02: the signed-in home feed's shelves by role (see [planYtmHome]); null when signed out, in lean
     // mode or when the feed failed — Inicio then uses its own local shelves.
     val ytmShelves = MutableStateFlow<YtmHomeShelves?>(null)
@@ -1308,8 +1310,8 @@ class HomeViewModel @Inject constructor(
     /**
      * «Videos musicales» of the new Inicio: up to four of the user's most-played or followed YouTube artists, each searched for its
      * videos without the user's account (a search he did not type, as row 997), interleaved one per artist so no artist fills the
-     * shelf. Explicit and «No me gusta» apply as on every other shelf. Loaded with the rest of the network phase, kept in the
-     * snapshot; a failed or empty search keeps what was there.
+     * shelf. Explicit and «No me gusta» apply as on every other shelf. Loaded once per Inicio load, by the network phase or by
+     * the screen turning the shelf on, kept in the snapshot; a failed or empty search keeps what was there.
      */
     private suspend fun loadMusicVideos(hideExplicit: Boolean) {
         val fromTimeStamp = System.currentTimeMillis() - 86400000L * 30
@@ -1360,8 +1362,10 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun loadMusicVideosOnce(hideExplicit: Boolean) {
+        if (musicVideosTried.get()) return
         if (!musicVideosLoading.compareAndSet(false, true)) return
         try {
+            musicVideosTried.set(true)
             runCatching { loadMusicVideos(hideExplicit) }.onFailure { reportException(it) }
         } finally {
             musicVideosLoading.set(false)
@@ -1414,6 +1418,7 @@ class HomeViewModel @Inject constructor(
     private suspend fun load() {
         isLoading.value = true
         feedLoadedAtMs = System.currentTimeMillis()
+        musicVideosTried.set(false)
         val hasHistory = database.lastEvent().first() != null
         hasPlayHistory.value = hasHistory
 

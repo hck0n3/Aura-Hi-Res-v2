@@ -271,13 +271,14 @@ fun AuraHomeScreen(
             (if (gridItemSize == GridItemSize.BIG) 1.15f else 104f / 128f)
     }
     val musicVideos by viewModel.musicVideos.collectAsState()
+    // «Ocultar vídeos» turned on after the videos loaded hides the shelf at once (nothing reloads).
+    val hideVideoSongs by rememberPreference(iad1tya.echo.music.constants.HideVideoSongsKey, false)
     // The shelf is asked for only while this Inicio draws it — the TV's Inicio shares the view model and never does.
-    androidx.compose.runtime.DisposableEffect(newHome) {
+    // Keyed on «Ocultar vídeos» too, so turning it off loads the shelf that was skipped while it was on.
+    androidx.compose.runtime.DisposableEffect(newHome, hideVideoSongs) {
         viewModel.setMusicVideosShelfShown(newHome)
         onDispose { viewModel.setMusicVideosShelfShown(false) }
     }
-    // «Ocultar vídeos» turned on after the videos loaded hides the shelf at once (nothing reloads).
-    val hideVideoSongs by rememberPreference(iad1tya.echo.music.constants.HideVideoSongsKey, false)
 
     val pullRefreshState = rememberPullToRefreshState()
     val listState = rememberLazyListState()
