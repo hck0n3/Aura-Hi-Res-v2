@@ -6201,9 +6201,7 @@ class MusicService :
             // fresh pool on the first re-seed (startRadioSeamlessly); steering stays off until then.
             contextProfile = null
             contextSteerActive = false
-            // No exactStyle.resetForNewQueue() here: playQueue already reset it when this queue started (row 311), and since
-            // then only this queue's own gate wrote to it — the family the tapped song's radio locked (row 580). Resetting it
-            // again let the next fill vote another family (owner 2026-12-08: «cambia de golpe a un género que nada que ver»).
+            exactStyle.resetForNewQueue()
             // Content anchor for a one-song start (see [radioAnchorId]): the song now current IS the one the
             // user started from. Collections (pool > 1) anchor on the pool instead.
             radioAnchorId = if (radioSeedPool.size <= 1) {
