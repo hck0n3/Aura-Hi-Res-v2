@@ -36,9 +36,19 @@ class ArtistItemsRegistryGuardTest {
         val missingAll = source.substringAfter("val missingAll = itunes").substringBefore("val missing = missingAll")
         // The only allowed EP/Single filter is the one that applies to the Singles screen itself.
         assertTrue(missingAll.contains(".filter { !isSinglesSection || isEpOrSingle(it) }"))
+        // Owner 2026-12-08 («EP repetidos donde están todos los álbumes»): the Albums list leaves the EPs/singles to the Singles & EP
+        // «Ver todos» ONLY when the artist page has that shelf (singlesShelfIds, filled from YouTube's own shelf). Without it the
+        // Albums list stays their only screen and completes them (rows 16 and 292): no other form of the filter is allowed.
+        val conditional = ".filter { isSinglesSection || singlesShelfIds.isEmpty() || !isEpOrSingle(it) }"
+        assertTrue(missingAll.contains(conditional))
         assertFalse(
             "la pantalla de Álbumes no debe excluir EPs/sencillos (regresión 866b4c8)",
-            missingAll.contains("!isEpOrSingle(it)") || missingAll.contains("isEpOrSingle(it) == isSinglesSection"),
+            missingAll.replace(conditional, "").contains("!isEpOrSingle(it)") || missingAll.contains("isEpOrSingle(it) == isSinglesSection"),
+        )
+        val screen = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraArtistScreen.kt").readText()
+        assertTrue(
+            "the Singles shelf ids come only from YouTube's own Singles & EP shelf of the page",
+            screen.contains("pageSections.firstOrNull { ArtistExtraSources.isSinglesShelf(it.title) }"),
         )
         assertTrue("el tope de lanzamientos buscados sigue en 80", source.contains("missingReleaseCap: Int = 80"))
     }
