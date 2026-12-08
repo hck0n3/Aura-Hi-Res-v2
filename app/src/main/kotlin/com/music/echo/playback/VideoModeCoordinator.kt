@@ -202,6 +202,9 @@ class VideoModeCoordinator(private val service: MusicService) {
     /** Per video: the height chosen on the phone → the height its resolve gave (lower when the video has no such height). */
     private val phoneResolvedHeights = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Int>>()
 
+    /** Bumped by every «Calidad de vídeo» pick: a speculative resolve started before it does not cache its old-height URL. */
+    @Volatile private var videoQualityStamp = 0
+
     /** The height just chosen in the menu, ahead of the settings snapshot that publishes it a moment later. */
     @Volatile private var chosenVideoHeight: Int? = null
 
@@ -227,6 +230,7 @@ class VideoModeCoordinator(private val service: MusicService) {
      */
     fun setVideoQuality(height: Int) {
         chosenVideoHeight = height
+        videoQualityStamp++
         MusicService.videoUrlCache.clear()
         service.scope.launch {
             service.dataStore.edit { it[VideoQualityHeightKey] = height }
@@ -683,6 +687,10 @@ class VideoModeCoordinator(private val service: MusicService) {
                 videoFallbackInFlight.remove(id)
                 if (videoSwapGeneration.get() != swapGeneration) return@withContext
                 if (service.player.currentMediaItem?.mediaId != id) return@withContext
+                if (resolved == null && keepVideoOnFailure) {
+                    if (attemptBefore == null) videoFormatAttempts.remove(id) else videoFormatAttempts[id] = attemptBefore
+                    return@withContext
+                }
                 if (resolved == null) {
                     // Row 936: the smaller listen-cache copy a Full HD TV passed over above still plays — the video is
                     // never given up for good while a copy of it sits on disk (a video-only one only if the song's own
@@ -701,10 +709,6 @@ class VideoModeCoordinator(private val service: MusicService) {
                             if (armModeWhenReady) service._videoMode.value = true
                             swapToVideo(id, diskUrl, isMuxed = muxed)
                         }
-                        return@withContext
-                    }
-                    if (keepVideoOnFailure) {
-                        if (attemptBefore == null) videoFormatAttempts.remove(id) else videoFormatAttempts[id] = attemptBefore
                         return@withContext
                     }
                     // The ladder was exhausted on the FIRST-EVER attempt for this id (as opposed to
@@ -1299,6 +1303,7 @@ class VideoModeCoordinator(private val service: MusicService) {
                     return@launch
                 }
                 if (iad1tya.echo.music.utils.ThermalManager.isHot.value) return@launch
+                val stamp = videoQualityStamp
                 val maxH = videoModeMaxHeight
                 var url: String? = null
                 // PipePipe FIRST (mirrors applyVideoToCurrent): the fast, unburned SimpMusic
@@ -1328,7 +1333,7 @@ class VideoModeCoordinator(private val service: MusicService) {
                 }
                 val resolved = url
                 // Same TTL as the on-demand resolve → applyVideoToCurrent's cache read accepts it as fresh.
-                if (!resolved.isNullOrEmpty()) {
+                if (!resolved.isNullOrEmpty() && stamp == videoQualityStamp) {
                     MusicService.videoUrlCache[id] = resolved to VideoModePlanning.videoUrlCacheExpiry(System.currentTimeMillis())
                     prefetchRetries.remove(id)
                     // If the user is looking at the expanded player right now, also warm the connection
@@ -1435,6 +1440,7 @@ class VideoModeCoordinator(private val service: MusicService) {
         }
         nextVideoResolve = id to service.scope.launch(Dispatchers.IO) {
             try {
+                val stamp = videoQualityStamp
                 val maxH = videoModeMaxHeight
                 var url: String? = null
                 // PipePipe FIRST, InnerTube as fallback — as prefetchCurrentVideoUrl.
@@ -1460,7 +1466,7 @@ class VideoModeCoordinator(private val service: MusicService) {
                     }
                 }
                 val resolved = url
-                if (!resolved.isNullOrEmpty()) {
+                if (!resolved.isNullOrEmpty() && stamp == videoQualityStamp) {
                     MusicService.videoUrlCache[id] = resolved to VideoModePlanning.videoUrlCacheExpiry(System.currentTimeMillis())
                 }
             } finally {

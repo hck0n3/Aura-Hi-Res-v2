@@ -31,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -81,7 +80,7 @@ internal fun AuraVideoCardButtons(playerConnection: PlayerConnection, videoHeigh
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
-        if (AuraVideoFullScreen.available(context, LocalConfiguration.current.smallestScreenWidthDp)) Icon(
+        Icon(
             imageVector = AuraIcons.Fullscreen,
             contentDescription = stringResource(R.string.video_full_screen),
             tint = Color.White,
@@ -112,7 +111,8 @@ private fun AuraVideoQualitySheet(playerConnection: PlayerConnection, playingHei
     val videoId = playerConnection.mediaMetadata.value?.id
     var choices by remember(videoId) { mutableStateOf<List<Int>>(emptyList()) }
     LaunchedEffect(videoId, offlineOnly) {
-        // «Solo sin conexión»: the heights come from YouTube, so only «Automática».
+        // «Solo sin conexión»: the heights come from YouTube, so only «Automática» and the height already chosen.
+        if (offlineOnly) choices = listOfNotNull(chosen.takeIf { it > 0 })
         if (videoId == null || offlineOnly) return@LaunchedEffect
         choices = withContext(Dispatchers.IO) {
             VideoModePlanning.videoQualityChoices(YTPlayerUtils.availableVideoHeights(videoId), playerConnection.phoneMaxVideoDim())
@@ -179,29 +179,34 @@ private fun AuraVideoQualityRow(name: String, detail: String?, selected: Boolean
 /**
  * «Pantalla completa»: the screen turns to landscape, which is the full-screen video the phone player already has
  * ([AuraImmersiveVideo]); it stays there until Back, until video mode ends or the player closes, then the screen gets
- * back the orientation it had.
+ * back the orientation it had. Where Android ignores an app's orientation (a large screen, 600 dp and up, on Android 16+,
+ * and split screen) that same full-screen video opens without turning ([inPlace]).
  */
 internal object AuraVideoFullScreen {
     var locked by mutableStateOf(false)
         private set
+    var inPlace by mutableStateOf(false)
+        private set
     private var previousOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-
-    /** Android 16+ ignores an app's orientation on a large screen (600 dp and up) and in split screen: no button there. */
-    fun available(context: Context, smallestScreenWidthDp: Int): Boolean =
-        context.findActivity()?.isInMultiWindowMode != true &&
-            (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || smallestScreenWidthDp < 600)
 
     fun enter(context: Context) {
         val activity = context.findActivity() ?: return
-        if (!locked) previousOrientation = activity.requestedOrientation
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (locked) return
+        val turns = !activity.isInMultiWindowMode &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || activity.resources.configuration.smallestScreenWidthDp < 600)
+        if (turns) {
+            previousOrientation = activity.requestedOrientation
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            inPlace = true
+        }
         locked = true
     }
 
     fun leave(context: Context) {
         if (!locked) return
         locked = false
-        context.findActivity()?.requestedOrientation = previousOrientation
+        if (inPlace) inPlace = false else context.findActivity()?.requestedOrientation = previousOrientation
     }
 
     private tailrec fun Context.findActivity(): Activity? = when (this) {
