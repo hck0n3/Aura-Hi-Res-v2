@@ -192,7 +192,7 @@ class VideoModeCoordinator(private val service: MusicService) {
     // video STARTS at a sustainable resolution instead of always demanding 1080p — the root cause of TV video
     // stalling like the network is failing (a single fixed-resolution ProgressiveMediaSource can't drop). The
     // chosen video-only stream is MERGED with a separate audio track (see createMediaSourceFactory). Phones/
-    // tablets get null → YTPlayerUtils keeps its existing metered-aware cap (720p WiFi / 360p data), unchanged.
+    // tablets get VideoModePlanning.phoneVideoHeight (the chosen quality, or Auto).
     // Exception (owner 2026-12-05): a Full HD (or bigger) TV on an unmetered link always asks for 1080 — see
     // VideoModePlanning.tvVideoTargetHeight; the format ladder below still catches a 1080 stream that fails.
     // Owner 2026-12-08: phones and tablets ask the «Calidad de vídeo» height ([phoneVideoHeight]); the TV keeps its own.
