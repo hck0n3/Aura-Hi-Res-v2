@@ -1177,7 +1177,7 @@ fun PlaylistMenu(
                             )
                         )
                     }
-                    if (autoPlaylist != true && !isGuest) {
+                    if (autoPlaylist != true && !isGuest && playlist.playlist.id != iad1tya.echo.music.releaseradar.RadarPlaylist.PLAYLIST_ID) {
                         add(
                             Material3MenuItemData(
                                 title = { Text(text = stringResource(R.string.delete)) },

@@ -451,7 +451,8 @@ fun LocalPlaylistMenu(
             )
         }
 
-        add(
+        // Owner 2026-12-08: «Radar de novedades» cannot be deleted (it is rebuilt every Friday); it can be edited and renamed.
+        if (playlist.playlist.id != iad1tya.echo.music.releaseradar.RadarPlaylist.PLAYLIST_ID) add(
             Material3MenuItemData(
                 title = { Text(stringResource(R.string.delete)) },
                 description = { Text(stringResource(R.string.delete_playlist_desc)) },
