@@ -512,7 +512,9 @@ fun YouTubeAlbumMenu(
                             if (dropArtistToo && artist != null) {
                                 coroutineScope.launch {
                                     val artistId = artist.id?.takeIf { it.isNotBlank() }
-                                        ?: withContext(Dispatchers.IO) { database.artistByName(artist.name)?.id }.orEmpty()
+                                        ?: withContext(Dispatchers.IO) {
+                                            (database.followedArtistByName(artist.name) ?: database.artistByName(artist.name))?.id
+                                        }.orEmpty()
                                     dropTarget = artistId to iad1tya.echo.music.dislike.ArtistDrop.likedSongCount(database, artistId, artist.name)
                                 }
                             } else {

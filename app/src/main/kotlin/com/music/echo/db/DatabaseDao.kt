@@ -1819,6 +1819,10 @@ interface DatabaseDao {
     @Query("SELECT * FROM artist WHERE name = :name")
     fun artistByName(name: String): ArtistEntity?
 
+    /** «No recomendar» without the card's artist id (owner 2026-12-08): only a FOLLOWED artist of that name, never a namesake. */
+    @Query("SELECT * FROM artist WHERE name = :name COLLATE NOCASE AND followedByUserAt IS NOT NULL LIMIT 1")
+    fun followedArtistByName(name: String): ArtistEntity?
+
     /** Row 1003: a photo the library already has for an artist of this name, whatever its id ([iad1tya.echo.music.utils.ArtistPhotoByName]). */
     @Query("SELECT thumbnailUrl FROM artist WHERE name = :name COLLATE NOCASE AND thumbnailUrl IS NOT NULL AND thumbnailUrl != '' LIMIT 1")
     fun artistPhotoByName(name: String): String?
