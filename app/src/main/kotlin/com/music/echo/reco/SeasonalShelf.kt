@@ -20,6 +20,9 @@ object SeasonalShelf {
     /** The listening window the taste is measured over. */
     const val LISTENING_DAYS = 30L
 
+    /** Fewer distinct songs of KNOWN faith than this in the window → both (the queue's rule, review D2 of row 999: 3). */
+    const val FAITH_MIN_KNOWN_SONGS = 3
+
     /** Playlists the shelf keeps at most. */
     const val SHOWN = 10
 

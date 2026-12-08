@@ -101,7 +101,7 @@ class SeasonalHomeViewModel @Inject constructor(
         // iTunes genre, or Last.fm's answer); with nothing known it is left out of the share.
         val christianSongs = HashMap<String, Boolean?>()
         val isChristian: (String) -> Boolean? = { songId ->
-            christianSongs.getOrPut(songId) {
+            if (christianSongs.containsKey(songId)) christianSongs[songId] else run {
                 val song = songs[songId]
                 if (song == null) {
                     null
@@ -116,8 +116,11 @@ class SeasonalHomeViewModel @Inject constructor(
                         else -> null
                     }
                 }
-            }
+            }.also { christianSongs[songId] = it }
         }
+        // Review D2 of row 999: with too few songs of known faith, the little that is known does not decide the taste.
+        val knownSongs = plays.asSequence().map { it.songId }.distinct().count { isChristian(it) != null }
+        if (knownSongs < SeasonalShelf.FAITH_MIN_KNOWN_SONGS) return SeasonalShelf.Taste.BOTH
         val (christian, total) = SeasonalShelf.christianShare(plays.map { SeasonalShelf.Play(it.songId, it.playTime) }, isChristian)
         return SeasonalShelf.tasteOf(christian, total)
     }
