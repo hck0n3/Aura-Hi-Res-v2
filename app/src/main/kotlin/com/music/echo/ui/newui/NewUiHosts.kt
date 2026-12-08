@@ -160,6 +160,8 @@ fun QueueHost(
     playerBackground: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
     onToggleLyrics: () -> Unit = {},
     onMore: () -> Unit = {},
+    /** New UI only: the TIDAL-style player's bottom strip (see [AuraQueue]'s `tidalBar`). Ignored by the classic queue. */
+    tidalBar: (@Composable (interactive: Boolean) -> Unit)? = null,
 ) {
     NewUiGate(
         classic = {
@@ -195,6 +197,7 @@ fun QueueHost(
                 playerBackground = playerBackground,
                 onToggleLyrics = onToggleLyrics,
                 onMore = onMore,
+                tidalBar = tidalBar,
             )
         },
     )

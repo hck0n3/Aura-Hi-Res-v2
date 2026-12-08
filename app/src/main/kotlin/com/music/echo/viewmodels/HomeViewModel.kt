@@ -210,6 +210,9 @@ class HomeViewModel @Inject constructor(
     val newFromArtists = MutableStateFlow<List<AlbumItem>?>(null)
     // "Tu mix de [Género]": your own songs from your top genre (via on-device GenreCache), ranked by taste.
     val genreMix = MutableStateFlow<GenreMix?>(null)
+    // "Videos musicales" (owner 2026-12-08: «que en inicio hayan videos musicales»): official music videos of the
+    // artists the user plays most, fetched with the YouTube Music video search filter. Null = not loaded yet.
+    val musicVideos = MutableStateFlow<List<SongItem>?>(null)
     val selectedChip = MutableStateFlow<HomePage.Chip?>(null)
     private val previousHomePage = MutableStateFlow<HomePage?>(null)
     val isChipLoading = MutableStateFlow(false)
@@ -1178,6 +1181,48 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * "Videos musicales": up to 4 of the user's most-played / followed YouTube artists, each searched with
+     * [YouTube.SearchFilter.FILTER_VIDEO]; the results are interleaved (one per artist in turn) so no single artist
+     * fills the shelf. Explicit and "No me gusta" filters apply as on every other shelf. Empty result keeps the old list.
+     */
+    private suspend fun loadMusicVideos(
+        hideExplicit: Boolean,
+        dislikedNow: iad1tya.echo.music.dislike.DislikeStore.Disliked,
+    ) {
+        val fromTimeStamp = System.currentTimeMillis() - 86400000L * 30
+        val artists = (
+            database.mostPlayedArtists(fromTimeStamp, limit = 8).first() +
+                database.artistsBookmarkedByCreateDateAsc().first()
+            )
+            .distinctBy { it.id }
+            .filter { it.artist.name.isNotBlank() }
+            .take(4)
+        if (artists.isEmpty()) return
+        val perArtist = coroutineScope {
+            artists.map { artist ->
+                async(Dispatchers.IO) {
+                    YouTube.search(artist.artist.name, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()
+                        ?.items.orEmpty()
+                        .filterIsInstance<SongItem>()
+                        .filter { song -> song.artists.any { it.name.equals(artist.artist.name, ignoreCase = true) } }
+                        .take(6)
+                }
+            }.map { it.await() }
+        }
+        val interleaved = buildList {
+            val max = perArtist.maxOfOrNull { it.size } ?: 0
+            for (i in 0 until max) perArtist.forEach { list -> list.getOrNull(i)?.let(::add) }
+        }
+        val videos = interleaved
+            .filterExplicit(hideExplicit)
+            .filterDisliked(dislikedNow)
+            .filterIsInstance<SongItem>()
+            .distinctBy { it.id }
+            .take(20)
+        if (videos.isNotEmpty()) musicVideos.value = videos
+    }
+
     private suspend fun loadNetworkDataPhase() {
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
@@ -1227,6 +1272,9 @@ class HomeViewModel @Inject constructor(
             }
             if (YouTube.cookie != null) {
                 launch(Dispatchers.IO) { loadAccountPlaylists() }
+            }
+            if (!lean && !hideVideoSongs) launch(Dispatchers.IO) {
+                runCatching { loadMusicVideos(hideExplicit, dislikedNow) }.onFailure { reportException(it) }
             }
         }
         }

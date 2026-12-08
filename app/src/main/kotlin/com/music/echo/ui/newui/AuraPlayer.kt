@@ -719,6 +719,10 @@ private fun AuraPlayerShape(
     // "Recortar las portadas" — read once here for the lyrics-mode cover below, the same key every
     // classic renderer reads (Thumbnail.kt:341, Items.kt:1371/1453/1546, MiniPlayer.kt:857).
     val cropAlbumArt by rememberPreference(iad1tya.echo.music.constants.CropAlbumArtKey, false)
+    // Owner 2026-12-08: TIDAL-style portrait player (Ajustes ▸ Apariencia ▸ «Reproductor estilo TIDAL»; off = the
+    // previous Aura player). Read here, unconditionally, like every other preference of this body.
+    val tidalPlayer by rememberPreference(iad1tya.echo.music.constants.AuraTidalPlayerKey, true)
+    var showTidalAudioOutput by remember { mutableStateOf(false) }
 
     // "Ocultar la barra de estado en pantalla completa" — SAME effect the classic player runs
     // (PlayerAppearancePrefs.kt), so this shape's own fullscreen lyrics mode obeys the switch instead
@@ -2150,6 +2154,283 @@ private fun AuraPlayerShape(
             }
         }
 
+        // ── REPRODUCTOR ESTILO TIDAL (owner 2026-12-08) ──────────────────────────────────────────────
+        // Portrait only, and only while the lyrics are closed (the lyrics keep the previous layout and its queue bar,
+        // which is where they are closed from). Same state, same seek path and same actions as the blocks above.
+        val tidalActive = tidalPlayer && !showInlineLyrics && !isFullScreen
+        val tidalGround = rememberAuraTidalGround(mediaMetadata?.thumbnailUrl)
+        val openPlayerMenu: () -> Unit = {
+            menuState.show {
+                PlayerMenuHost(
+                    mediaMetadata = mediaMetadata,
+                    navController = navController,
+                    playerBottomSheetState = state,
+                    onShowDetailsDialog = {
+                        mediaMetadata?.id?.let { id ->
+                            menuState.dismiss()
+                            bottomSheetPageState.show { ShowMediaInfo(id) }
+                        }
+                    },
+                    onDismiss = menuState::dismiss,
+                )
+            }
+        }
+        val shareCurrent: () -> Unit = {
+            mediaMetadata?.let { meta ->
+                val isLocalTrack = meta.id.isLocalMediaId() || currentSong?.song?.isLocal == true
+                coroutineScope.launch {
+                    shareSong(
+                        context = context,
+                        songId = meta.id,
+                        title = meta.title,
+                        artists = meta.artists.map { it.name },
+                        isLocalTrack = isLocalTrack,
+                        isExported = exportedSongIds.split(',').any { it.trim() == meta.id } ||
+                            exportedVideoIds.split(',').any { it.trim() == meta.id },
+                        isExportedVideo = exportedVideoIds.split(',').any { it.trim() == meta.id },
+                        album = meta.album?.title.orEmpty(),
+                        thumbnailUrl = meta.thumbnailUrl.orEmpty(),
+                        hasVideo = meta.isVideoSong,
+                    )
+                }
+            }
+        }
+        val tidalPortraitContent: @Composable () -> Unit = {
+            val meta = mediaMetadata
+            val firstArtist = meta?.artists?.firstOrNull()
+            val artistEntity by database.artist(firstArtist?.id ?: "")
+                .collectAsState(initial = null)
+            val effectivePosition = if (isCasting) castPosition else position
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(tidalGround)
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                    .padding(bottom = queueSheetState.collapsedBound)
+                    .then(openQueueOnSwipeUp)
+                    .padding(horizontal = AuraTidal.Margin),
+            ) {
+                // Cabecera: avatar del artista · (cast) · salida de audio
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                ) {
+                    AuraTidalArtistAvatar(
+                        imageUrl = artistEntity?.artist?.thumbnailUrl,
+                        seed = firstArtist?.id ?: meta?.id,
+                        onClick = {
+                            val artist = firstArtist ?: return@AuraTidalArtistAvatar
+                            val id = artist.id
+                            if (!id.isNullOrBlank()) {
+                                navController.navigateOnce("artist/$id")
+                            } else {
+                                navController.navigate("search/${URLEncoder.encode(artist.name, "UTF-8")}")
+                            }
+                            state.collapseAfterNavigate()
+                        },
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (!LocalIsInPipMode.current) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(AuraTidal.CircleButton)
+                                .clip(CircleShape)
+                                .background(AuraTidal.CircleFill)
+                                .shieldTapsFromAncestorDrags(),
+                        ) {
+                            CastButton(modifier = Modifier.size(AuraTidal.CircleButton), tintColor = AuraTidal.Ink)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    AuraTidalCircleButton(
+                        icon = AuraIcons.Device,
+                        contentDescription = "Salida de audio",
+                        onClick = { showTidalAudioOutput = true },
+                    )
+                }
+
+                // Portada: cuadrada, a todo el ancho, centrada en el espacio libre. Un vídeo sigue en su superficie.
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    if (showVideoSurface) {
+                        artworkContent(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                    } else {
+                        AuraTidalCover(
+                            url = meta?.thumbnailUrl,
+                            seed = meta?.id,
+                            crop = cropAlbumArt || meta?.isVideoSong == true,
+                            onSwipeNext = { if (canSkipNext && !isListenTogetherGuest) playerConnection.seekToNext() },
+                            onSwipePrevious = { if (canSkipPrevious && !isListenTogetherGuest) playerConnection.seekToPrevious() },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                // Título · artista · «+»
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = meta?.title.orEmpty(),
+                            style = AuraTidal.Title,
+                            color = AuraTidal.Ink,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.basicMarquee(),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = meta?.artists?.joinToString(", ") { it.name }.orEmpty(),
+                            style = AuraTidal.Artist,
+                            color = AuraTidal.InkMuted,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                    AuraIconButton(
+                        icon = AuraIcons.Plus,
+                        contentDescription = stringResource(R.string.add_to_playlist),
+                        onClick = { showChoosePlaylistDialog = true },
+                        size = 30.dp,
+                        tint = AuraTidal.Ink,
+                        firstTap = true,
+                    )
+                }
+
+                // Línea de tiempo + tiempos
+                Spacer(Modifier.height(22.dp))
+                AuraTidalSlider(
+                    value = (sliderPosition ?: effectivePosition).toFloat(),
+                    valueRange = 0f..(if (duration == C.TIME_UNSET || duration <= 0) 1f else duration.toFloat()),
+                    onValueChange = { sliderPosition = it.toLong() },
+                    onValueChangeFinished = {
+                        sliderPosition?.let {
+                            if (isCasting) {
+                                lastManualSeekTime = System.currentTimeMillis()
+                                outsideSeek(it)
+                            } else {
+                                playerConnection.player.seekTo(it)
+                            }
+                            position = it
+                        }
+                        sliderPosition = null
+                    },
+                    enabled = !isListenTogetherGuest,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = makeTimeString(sliderPosition ?: effectivePosition),
+                        style = AuraTidal.Time,
+                        color = AuraTidal.InkMuted,
+                    )
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        val centreLabel = when {
+                            techInfo.isHiRes -> "HI-RES"
+                            techInfo.chips.isNotEmpty() -> techInfo.chips.joinToString(" · ") { it.text }
+                            else -> null
+                        }
+                        if (centreLabel != null) {
+                            Text(text = centreLabel.uppercase(), style = AuraTidal.Label, color = AuraTidal.InkMuted, maxLines = 1)
+                        }
+                    }
+                    Text(
+                        text = if (duration != C.TIME_UNSET && duration > 0) makeTimeString(duration) else "",
+                        style = AuraTidal.Time,
+                        color = AuraTidal.InkMuted,
+                    )
+                }
+
+                // Transporte: aleatorio · anterior · play · siguiente · repetir
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth().shieldTapsFromAncestorDrags(),
+                ) {
+                    AuraIconButton(
+                        icon = AuraIcons.Shuffle,
+                        contentDescription = stringResource(R.string.shuffle),
+                        onClick = {
+                            if (shuffleModeEnabled) playerConnection.player.shuffleModeEnabled = false
+                            else onShuffleWithMemory()
+                        },
+                        enabled = !isListenTogetherGuest,
+                        firstTap = true,
+                        size = 26.dp,
+                        tint = if (shuffleModeEnabled) AuraTidal.Ink else AuraTidal.InkFaint,
+                    )
+                    AuraIconButton(
+                        icon = AuraIcons.SkipPrevious,
+                        contentDescription = stringResource(R.string.previous),
+                        onClick = playerConnection::seekToPrevious,
+                        enabled = canSkipPrevious && !isListenTogetherGuest,
+                        firstTap = true,
+                        size = 34.dp,
+                        tint = AuraTidal.Ink,
+                    )
+                    AuraPlayButton(
+                        diameter = 72.dp,
+                        modifier = Modifier
+                            .focusRequester(playFocusRequester)
+                            .onFocusChanged { if (it.isFocused) transportFocusLanded = true }
+                            .tvFocusable(isTvOrCar, CircleShape),
+                        isPlaying = if (isListenTogetherGuest) !isMuted else effectiveIsPlaying,
+                        contentDescription = when {
+                            isListenTogetherGuest ->
+                                if (isMuted) stringResource(R.string.unmute) else stringResource(R.string.mute)
+                            effectiveIsPlaying -> stringResource(R.string.pause)
+                            else -> stringResource(R.string.play)
+                        },
+                        onClick = {
+                            when {
+                                isListenTogetherGuest -> playerConnection.toggleMute()
+                                isCasting -> if (castIsPlaying) outsidePause() else outsidePlay()
+                                playbackState == Player.STATE_ENDED -> {
+                                    playerConnection.player.seekTo(0, 0)
+                                    playerConnection.player.playWhenReady = true
+                                }
+                                else -> playerConnection.togglePlayPause()
+                            }
+                        },
+                        fill = SolidColor(Color.Transparent),
+                        ink = AuraTidal.Ink,
+                        firstTap = true,
+                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        if (isAdvancingIntoRadio) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(26.dp),
+                                color = AuraTidal.Ink,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            AuraIconButton(
+                                icon = AuraIcons.SkipNext,
+                                contentDescription = stringResource(R.string.next),
+                                onClick = playerConnection::seekToNext,
+                                enabled = canSkipNext && !isListenTogetherGuest,
+                                firstTap = true,
+                                size = 34.dp,
+                                tint = AuraTidal.Ink,
+                            )
+                        }
+                    }
+                    AuraIconButton(
+                        icon = AuraIcons.Repeat,
+                        contentDescription = stringResource(R.string.repeat),
+                        onClick = { playerConnection.player.toggleRepeatMode() },
+                        enabled = !isListenTogetherGuest,
+                        firstTap = true,
+                        size = 26.dp,
+                        tint = if (repeatMode != Player.REPEAT_MODE_OFF) AuraTidal.Ink else AuraTidal.InkFaint,
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+
         // ── LA DISPOSICIÓN ────────────────────────────────────────────────────────────────────────
         // The ONLY thing that changes with the window. Each branch calls the same three blocks above;
         // none of them re-declares a control, a gesture or a preference read.
@@ -2346,6 +2627,9 @@ private fun AuraPlayerShape(
                 }
             }
 
+            // 3a) VERTICAL estilo TIDAL (owner 2026-12-08).
+            tidalActive -> tidalPortraitContent()
+
             // 3) VERTICAL — la forma que ya se envía, sin un solo cambio de estructura.
             else -> {
                 // BoxWithConstraints, same reason as the wide branch: the density decision needs the
@@ -2404,7 +2688,9 @@ private fun AuraPlayerShape(
         if (!LocalIsInPipMode.current &&
             !queueSheetState.isExpanded &&
             immersiveControlsVisible &&
-            !showInlineLyrics
+            !showInlineLyrics &&
+            // TIDAL layout: Cast sits in its own header row.
+            !(tidalActive && !useWideShape)
         ) {
             CastButton(
                 modifier = Modifier
@@ -2458,27 +2744,35 @@ private fun AuraPlayerShape(
                 // being handed the parameter's DEFAULT while the player drew something else.
                 playerBackground = ground.style,
                 onToggleLyrics = { showInlineLyrics = !showInlineLyrics },
-                onMore = {
-                    menuState.show {
-                        PlayerMenuHost(
-                            mediaMetadata = mediaMetadata,
-                            navController = navController,
-                            playerBottomSheetState = state,
-                            onShowDetailsDialog = {
-                                mediaMetadata?.id?.let { id ->
-                                    // Dismiss the menu BEFORE opening the page: with the menu
-                                    // composing on top of the page (z-order fix 2026-09-04), leaving
-                                    // it open would keep the menu's panel over the info page during
-                                    // its fade-out — the info page must land on top.
-                                    menuState.dismiss()
-                                    bottomSheetPageState.show { ShowMediaInfo(id) }
+                // Dismiss-before-page rule lives in [openPlayerMenu] (z-order fix 2026-09-04).
+                onMore = openPlayerMenu,
+                // TIDAL layout (portrait, lyrics closed): cola · «Reproduciendo desde» · compartir · más.
+                tidalBar = if (tidalActive && !useWideShape) {
+                    { interactive ->
+                        val albumId = mediaMetadata?.album?.id
+                        AuraTidalBottomBar(
+                            interactive = interactive,
+                            contextTitle = (mediaMetadata?.album?.title ?: queueTitle)?.takeIf { it.isNotBlank() },
+                            onQueue = { queueSheetState.expandSoft() },
+                            onContext = albumId?.let { id ->
+                                {
+                                    navController.navigate("album/$id")
+                                    state.collapseAfterNavigate()
                                 }
                             },
-                            onDismiss = menuState::dismiss,
+                            onShare = shareCurrent,
+                            onMore = openPlayerMenu,
+                            modifier = Modifier
+                                .background(tidalGround)
+                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
+                                .height(QueuePeekHeight),
                         )
                     }
-                },
+                } else null,
             )
+            if (showTidalAudioOutput) {
+                iad1tya.echo.music.echomusic.AudioDeviceBottomSheet(onDismiss = { showTidalAudioOutput = false })
+            }
         }
         }
     }

@@ -647,13 +647,9 @@ fun AuraArtistScreen(
                         }
                         item(key = "aura_artist_local_albums_row", contentType = "aura_artist_local_albums_row") {
                             // Same scale as the artist's video cards, like the online album shelves below.
-                            val albumW = AuraAlbumShelfWidth * 1.2f
-                            AuraDoubleRowShelf(
-                                rowHeight = auraShelfCardStackHeight(albumW),
-                                itemCount = filteredLibraryAlbums.size,
-                                cardWidth = albumW,
-                                modifier = Modifier.animateItem(),
-                            ) {
+                            val albumW = AuraAlbumShelfWidth
+                            // Owner 2026-12-08: one row, like the reference capture.
+                            AuraShelf(modifier = Modifier.animateItem()) {
                                 items(
                                     count = filteredLibraryAlbums.size,
                                     key = { position -> "aura_artist_local_album_$position" },
@@ -871,7 +867,7 @@ fun AuraArtistScreen(
                                             val item = sectionItems[position]
                                             AuraTypedYtCoverCard(
                                                 item = item,
-                                                cardScale = 1.2f,
+                                                cardScale = 1f,
                                                 isActive = when (item) {
                                                     is SongItem -> mediaMetadata?.id == item.id
                                                     is AlbumItem -> mediaMetadata?.album?.id == item.id
@@ -916,15 +912,11 @@ fun AuraArtistScreen(
                                 // Same scale as the artist's 16:9 video cards (1.2f above): a square cover
                                 // is sized off the video card's height, so both shelves line up (owner
                                 // directive 2026-09-13: disc/song covers as tall as the video thumbnails).
-                                val albumCardScale = 1.2f
+                                val albumCardScale = 1f
                                 val cardW = AuraAlbumShelfWidth * albumCardScale
-                                // Albums / EPs / Singles / playlists: two sideways rows (Apple + YTM).
-                                AuraDoubleRowShelf(
-                                    rowHeight = auraShelfCardStackHeight(cardW),
-                                    itemCount = sectionItems.size,
-                                    cardWidth = cardW,
-                                    modifier = Modifier.animateItem(),
-                                ) {
+                                // Albums / EPs / Singles / playlists: one sideways row (owner 2026-12-08 reference).
+                                // Owner 2026-12-08: one row, like the reference capture.
+                                AuraShelf(modifier = Modifier.animateItem()) {
                                     items(
                                         count = sectionItems.size,
                                         key = { position ->

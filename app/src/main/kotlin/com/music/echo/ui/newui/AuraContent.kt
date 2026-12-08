@@ -1286,7 +1286,6 @@ internal const val AuraSongPageSize = 4
 private val AuraSongPagePeek = 64.dp
 private val AuraSongPageGap = 12.dp
 private val AuraSongRowSlot = 66.dp
-private val AuraSongPageHeight = AuraSongRowSlot * AuraSongPageSize
 private val AuraSongDividerInset = 50.dp + AuraSpacing.RowInner
 
 @Composable
@@ -1297,6 +1296,8 @@ fun AuraSongPages(
 ) {
     if (itemCount <= 0) return
     val pageCount = (itemCount + AuraSongPageSize - 1) / AuraSongPageSize
+    // A list shorter than one page is only as tall as its rows (no empty renglones under 2 or 3 songs).
+    val pageHeight = AuraSongRowSlot * minOf(itemCount, AuraSongPageSize)
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Row 522 (owner 2026-10-29, Galaxy Tab S12 Ultra): one page took the whole width and the next one only peeked at
         // the far right edge, so a tablet showed four rows of songs lost in an empty strip. A wide pane now shows several
@@ -1317,7 +1318,7 @@ fun AuraSongPages(
             horizontalArrangement = Arrangement.spacedBy(AuraSongPageGap),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(AuraSongPageHeight + AuraSpacing.SectionGap)
+                .height(pageHeight + AuraSpacing.SectionGap)
                 .padding(top = AuraSpacing.SectionGap)
                 .passVerticalToParent(listState)
                 .tvFocusRestorer(),
@@ -1331,7 +1332,7 @@ fun AuraSongPages(
                 Column(
                     modifier = Modifier
                         .width(pageWidth)
-                        .height(AuraSongPageHeight),
+                        .height(pageHeight),
                 ) {
                     for (i in start until end) {
                         Column(

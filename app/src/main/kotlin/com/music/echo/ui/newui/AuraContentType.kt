@@ -101,10 +101,13 @@ fun auraTypeIcon(kind: AuraContentKind): ImageVector = when (kind) {
  * and in list rows (96 dp wide → 54 dp tall) — so a video shelf and an album shelf, or a video row and a
  * song row, line up on the same baseline. Width = height × ratio, never a free-standing number.
  */
+// Owner 2026-12-08 (captura de referencia «Álbumes / Singles y EPs / Vídeos»): portadas cuadradas de ~150 dp y
+// vídeos 16:9 de 248 dp de ancho, en una sola fila con 14 dp entre tarjetas. Supersedes the 2026-09-13 symmetry rule
+// (square = video height): the reference draws the squares a little taller than the videos, Apple-Music style.
 private const val VIDEO_RATIO = 16f / 9f
-private val VIDEO_SHELF_WIDTH = 268.dp
+private val VIDEO_SHELF_WIDTH = 248.dp
 private val VIDEO_ROW_WIDTH = 96.dp
-private val COVER_SHELF_HEIGHT: Dp = VIDEO_SHELF_WIDTH / VIDEO_RATIO
+private val COVER_SHELF_HEIGHT: Dp = 150.dp
 private val COVER_ROW_HEIGHT: Dp = VIDEO_ROW_WIDTH / VIDEO_RATIO
 
 fun auraTypeVisual(kind: AuraContentKind): AuraTypeVisual {
@@ -139,7 +142,7 @@ fun auraTypeVisual(kind: AuraContentKind): AuraTypeVisual {
         // Artists are portraits in a circle, not covers — the directive is about disc/song covers.
         AuraContentKind.Artist -> AuraTypeVisual(
             kind, label, icon, CircleShape, 1f,
-            shelfWidth = 132.dp, rowWidth = 52.dp,
+            shelfWidth = 150.dp, rowWidth = 52.dp,
         )
         AuraContentKind.Podcast -> AuraTypeVisual(
             kind, label, icon, AuraShapes.Artwork, 1f,

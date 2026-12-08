@@ -165,6 +165,10 @@ fun AppearanceSettings(
     // index navigates to this very screen), so a row whose scope narrows under the new UI has to say so.
     // Nothing here writes the flag — reading it cannot make the beta less reversible.
     val newUiEnabled = iad1tya.echo.music.ui.newui.rememberNewUiEnabled()
+    val (tidalPlayer, onTidalPlayerChange) = rememberPreference(
+        iad1tya.echo.music.constants.AuraTidalPlayerKey,
+        defaultValue = true,
+    )
     val (showCodecOnPlayer, onShowCodecOnPlayerChange) = rememberPreference(
         iad1tya.echo.music.constants.ShowCodecOnPlayerKey,
         defaultValue = false
@@ -1179,6 +1183,30 @@ fun AppearanceSettings(
         Material3SettingsGroup(
             title = stringResource(R.string.player),
             items = listOfNotNull(
+                // Owner 2026-12-08: «Reproductor estilo TIDAL» — on by default; off brings back the previous Aura player.
+                if (newUiEnabled) Material3SettingsItem(
+                    icon = painterResource(R.drawable.palette),
+                    title = { Text("Reproductor estilo TIDAL") },
+                    description = {
+                        Text("Portada cuadrada grande, fondo del color de la portada y controles como TIDAL. Desactívalo para volver al diseño anterior.")
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = tidalPlayer,
+                            onCheckedChange = onTidalPlayerChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (tidalPlayer) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onTidalPlayerChange(!tidalPlayer) }
+                ) else null,
                 // "Inspirado en Apple Music" (UseNewPlayerDesignKey). With the new UI on this ONLY
                 // restyles the cover (Thumbnail.kt appleMusicCoverStyle) — never buttons/controls
                 // (owner rule). It also still decides WHICH classic player comes back when the beta

@@ -215,6 +215,12 @@ fun AuraQueue(
     onToggleLyrics: () -> Unit = {},
     /** Opens the full player menu (Más / Ajustes). Lives on the collapsed bar next to Letras. */
     onMore: () -> Unit = {},
+    /**
+     * Owner 2026-12-08 (TIDAL-style player): when non-null, the collapsed strip draws THIS instead of [AuraQueueBar]
+     * (cola · «Reproduciendo desde» · compartir · más). The argument is whether the strip may take touches — false while
+     * the queue is open and the strip is an invisible, pre-composed band over its top.
+     */
+    tidalBar: (@Composable (interactive: Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -394,7 +400,9 @@ fun AuraQueue(
         // [BottomSheet]'s `collapsedContentHeight`.
         collapsedContentHeight = state.dismissedBound,
         collapsedContent = {
-            AuraQueueBar(
+            if (tidalBar != null) {
+                tidalBar(state.isCollapsed)
+            } else AuraQueueBar(
                 // Owner 2026-10-15 (*"no me gusta que cuando toque un botón accione otra cosa"*): this
                 // strip is pre-composed and sits, invisible, over the TOP of the expanded queue. Its four
                 // buttons must not exist for the touch then, or a tap on the queue's header lands on

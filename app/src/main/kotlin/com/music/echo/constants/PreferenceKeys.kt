@@ -1359,3 +1359,10 @@ val ShareUseSongLinkKey = booleanPreferencesKey("share_use_song_link")
 
 // One-shot first-run prompt asking to make Aura the default app for YouTube Music / music links.
 val OpenLinksPromptShownKey = booleanPreferencesKey("open_links_default_prompt_shown")
+
+/**
+ * Owner 2026-12-08: «el reproductor de AURA con las portadas idénticas en tamaño y estilo a TIDAL… quiero este diseño sí o sí,
+ * y que en Apariencia me permita volver al diseño anterior». true (default) = the TIDAL-style portrait player
+ * ([iad1tya.echo.music.ui.newui.AuraTidalPlayerLayout]); false = the previous Aura player, untouched.
+ */
+val AuraTidalPlayerKey = booleanPreferencesKey("auraTidalPlayer")
