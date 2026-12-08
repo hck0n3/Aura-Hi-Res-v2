@@ -520,8 +520,13 @@ fun AuraNovedadesScreen(
                                     if (hero.id == activeAlbumId) playerConnection.togglePlayPause() else playAlbum(hero)
                                 },
                                 onOpen = { openYt(hero) },
-                                onArtist = hero.artists?.firstOrNull()?.id?.let { id ->
-                                    { navController.navigate("artist/$id") }
+                                // Owner 2026-12-08 («desde algo de Apple Music no puedo ir al artista»): an artist the user does not
+                                // follow has no id here; it is looked up by name, as the menu's «Ver artista» does.
+                                onArtist = hero.artists?.firstOrNull()?.let { artist ->
+                                    val route = artist.id?.let { "artist/$it" }
+                                        ?: artist.name.takeIf { it.isNotBlank() }
+                                            ?.let { "search/${java.net.URLEncoder.encode(it, "UTF-8")}" }
+                                    route?.let { r -> { navController.navigate(r) } }
                                 },
                                 onMenu = { ytMenu(hero) },
                             )

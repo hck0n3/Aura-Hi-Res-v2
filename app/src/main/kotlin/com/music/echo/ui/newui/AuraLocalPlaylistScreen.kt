@@ -128,6 +128,7 @@ import iad1tya.echo.music.ui.utils.rememberIsTvShell
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.ui.component.DefaultDialog
+import iad1tya.echo.music.releaseradar.RadarPlaylist
 import iad1tya.echo.music.ui.component.DraggableScrollbar
 import iad1tya.echo.music.ui.component.EnhancedShuffleChip
 import iad1tya.echo.music.ui.component.LocalMenuState
@@ -286,7 +287,9 @@ fun AuraLocalPlaylistScreen(
         BackHandler(onBack = onExitSelectionMode)
     }
 
-    val editable: Boolean = playlist?.playlist?.isEditable == true
+    // Owner 2026-12-08 («la playlist de Radar de novedades quiero que tenga todas las opciones que tienen las demás»): the radar list
+    // is the user's to edit like his own; its weekly rebuild replaces it whole on Friday.
+    val editable: Boolean = playlist?.playlist?.let { it.isEditable || it.id == RadarPlaylist.PLAYLIST_ID } == true
 
     // «Mejorar» (owner 2026-12-03): a VIEW of an own playlist with one suggestion every 5 songs, like Spotify's Enhance. Nothing
     // is saved until «+» (the footer's own add path); «✕» leaves it out for the session and the ViewModel refills its place. The suggestions are the footer's batch
@@ -1376,7 +1379,7 @@ private fun AuraLocalPlaylistHeader(
     val isTvOrCar = rememberIsTvOrCar()
     // The unified download button (owner 2026-10-19): offline / MP3 / video in one sheet that asks «todas o elegir».
     var showDownloadSheet by remember { mutableStateOf(false) }
-    val editable = playlist.playlist.isEditable
+    val editable = playlist.playlist.isEditable || playlist.playlist.id == RadarPlaylist.PLAYLIST_ID
     val coverEditor = rememberPlaylistCoverEditor(playlist, snackbarHostState)
 
     val playlistLength = remember(songs) { songs.sumOf { it.song.song.duration } }
