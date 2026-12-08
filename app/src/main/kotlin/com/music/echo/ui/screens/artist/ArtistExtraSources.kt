@@ -880,6 +880,9 @@ object ArtistExtraSources {
     /** The id prefix of a Spotify release among the Apple ones ([withSpotifyReleases]): `sp:<Spotify album id>`. */
     const val SPOTIFY_ID_PREFIX = "sp:"
 
+    /** Rule 7: each Spotify «Aparece en» record is one YouTube Music search; at most this many join Apple's, in Spotify's order. */
+    const val MAX_SPOTIFY_APPEARS_ON = 15
+
     /** The guests a title credits in brackets: «(feat. A & B)», «[ft. A]» — never a «with» / «con» of the title itself. */
     private val GUEST_PART = Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring)\s+([^)\]]+)[)\]]""", RegexOption.IGNORE_CASE)
 
@@ -998,7 +1001,7 @@ object ArtistExtraSources {
                 "$key|$lead" in appleKeys || (lead.isEmpty() && key in appleTitles) -> null
                 else -> AppleMusicArtistPage.Album(SPOTIFY_ID_PREFIX + entry.release.id, entry.release.name, credit.ifEmpty { null }, entry.release.artwork)
             }
-        }.distinctBy { albumKey(it.title) + "|" + primary(it.subtitle) }
+        }.distinctBy { albumKey(it.title) + "|" + primary(it.subtitle) }.take(MAX_SPOTIFY_APPEARS_ON)
         if (added.isEmpty()) return apple
         return apple.copy(appearsOn = apple.appearsOn + added)
     }

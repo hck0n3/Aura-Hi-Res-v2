@@ -213,7 +213,7 @@ object SpotifyArtistInfo {
      * The Spotify page of [artistName]: a read token (the session's, else an anonymous one), one search and one `queryArtistOverview`.
      * Cancellation is passed on; nothing else is thrown.
      */
-    suspend fun fetch(context: android.content.Context, artistName: String): Outcome {
+    suspend fun fetch(context: android.content.Context, artistName: String, withAppearsOn: Boolean = false): Outcome {
         val name = artistName.trim()
         if (name.isEmpty()) return Outcome(null, failed = false)
         val found = withReadToken(context) { Spotify.search(name, types = listOf("artist"), limit = 5) }
@@ -221,9 +221,14 @@ object SpotifyArtistInfo {
         val id = pickArtistId(found.artists?.items.orEmpty(), name) ?: return Outcome(null, failed = false)
         val overview = withReadToken(context) { Spotify.artistOverview(id) } ?: return Outcome(null, failed = true)
         val info = parseOverview(overview, id, name)
-        // Owner 2026-12-08: the overview may not carry «Aparece en»; then one page of its own query. Unanswered: the page goes on without it.
-        if (info == null || info.appearsOn.isNotEmpty()) return Outcome(info, failed = false)
-        val appearsOn = withReadToken(context) { Spotify.artistAppearsOn(id) }?.let(::appearsOnOf).orEmpty()
+        // Owner 2026-12-08: the overview may not carry «Aparece en»; then, for the artist page only ([withAppearsOn]), one page of its own
+        // query with the token already in hand — never a new token for it (a rejected hash would mint one per artist). Unanswered: the
+        // page goes on without it.
+        if (!withAppearsOn || info == null || info.appearsOn.isNotEmpty() || Spotify.accessToken == null) {
+            return Outcome(info, failed = false)
+        }
+        val appearsOn = Spotify.artistAppearsOn(id).getOrNull()?.let(::appearsOnOf).orEmpty()
+        currentCoroutineContext().ensureActive()
         return Outcome(if (appearsOn.isEmpty()) info else info.copy(appearsOn = appearsOn), failed = false)
     }
 

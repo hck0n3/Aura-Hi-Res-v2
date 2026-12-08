@@ -985,7 +985,7 @@ class ArtistViewModel @Inject constructor(
         spotifyJob = viewModelScope.launch(Dispatchers.IO) {
             // A miss is remembered for the session; a request that went unanswered is asked again on the next visit.
             val outcome = spotifyInfoCache[artistId]
-                ?: iad1tya.echo.music.spotify.SpotifyArtistInfo.fetch(context, name).also {
+                ?: iad1tya.echo.music.spotify.SpotifyArtistInfo.fetch(context, name, withAppearsOn = true).also {
                     if (!it.failed) {
                         spotifyInfoCache[artistId] = it
                         noteAnswer(PART_SPOTIFY)
