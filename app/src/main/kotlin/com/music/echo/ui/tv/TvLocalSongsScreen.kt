@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
@@ -58,6 +59,7 @@ internal fun TvLocalSongsScreen(
 ) {
     val menuState = LocalMenuState.current
     val playerConnection = LocalPlayerConnection.current ?: return
+    val scope = rememberCoroutineScope()
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState(initial = false)
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val memory = rememberTvFocusMemory()
@@ -177,7 +179,13 @@ internal fun TvLocalSongsScreen(
                     onClick = {
                         ActionLog.tap(ActionId.LOCAL_SONG)
                         memory.key = song.id
-                        if (song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playFrom(index)
+                        if (song.song.isVideo) {
+                            tvPlayVideo(scope, playerConnection, song.id) { playFrom(index) }
+                        } else if (song.id == mediaMetadata?.id) {
+                            playerConnection.togglePlayPause()
+                        } else {
+                            playFrom(index)
+                        }
                     },
                     onLongClick = {
                         ActionLog.tap(ActionId.LOCAL_SONG_MENU)

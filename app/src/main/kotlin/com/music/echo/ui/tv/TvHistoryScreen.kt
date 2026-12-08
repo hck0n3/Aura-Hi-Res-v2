@@ -87,6 +87,7 @@ internal fun TvHistoryScreen(
     val context = LocalContext.current
     val menuState = LocalMenuState.current
     val playerConnection = LocalPlayerConnection.current ?: return
+    val scope = rememberCoroutineScope()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val memory = rememberTvFocusMemory()
 
@@ -193,7 +194,11 @@ internal fun TvHistoryScreen(
                             onClick = {
                                 ActionLog.tap(ActionId.HISTORY_REMOTE_SONG)
                                 memory.key = rowKey
-                                if (song.id == mediaMetadata?.id) {
+                                if (song.isVideoSong) {
+                                    tvPlayVideo(scope, playerConnection, song.id) {
+                                        playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
+                                    }
+                                } else if (song.id == mediaMetadata?.id) {
                                     playerConnection.togglePlayPause()
                                 } else {
                                     playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
@@ -233,9 +238,7 @@ internal fun TvHistoryScreen(
                             onClick = {
                                 ActionLog.tap(ActionId.HISTORY_SONG)
                                 memory.key = rowKey
-                                if (event.song.id == mediaMetadata?.id) {
-                                    playerConnection.togglePlayPause()
-                                } else {
+                                val playDay = {
                                     playerConnection.playQueue(
                                         ListQueue(
                                             title = dateAgoToString(dateAgo),
@@ -243,6 +246,13 @@ internal fun TvHistoryScreen(
                                             startIndex = index,
                                         ),
                                     )
+                                }
+                                if (event.song.song.isVideo) {
+                                    tvPlayVideo(scope, playerConnection, event.song.id, playDay)
+                                } else if (event.song.id == mediaMetadata?.id) {
+                                    playerConnection.togglePlayPause()
+                                } else {
+                                    playDay()
                                 }
                             },
                             onLongClick = {

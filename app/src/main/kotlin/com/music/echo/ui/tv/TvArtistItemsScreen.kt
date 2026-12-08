@@ -458,7 +458,7 @@ internal fun TvArtistSectionGridScreen(navController: NavController) {
             ActionLog.tap(ActionId.TV_ART_ALL_ITEM)
             // A list of the artist page (Spotify's or Apple's) opens its list, without playing.
             if (!auraArtistOpenThisIs(navController, ArtistSectionBuffer.liveAlbumsArtistId ?: "aura", item)) when (item) {
-                is SongItem -> auraArtistSectionPlaySong(scope, playerConnection, section.musicVideos, item)
+                is SongItem -> auraArtistSectionPlaySong(scope, playerConnection, section.musicVideos, item, TvPlayerOpen::request)
                 is AlbumItem -> navController.navigateOnce("album/${item.id}")
                 is ArtistItem -> navController.navigateOnce("artist/${item.id}")
                 is PlaylistItem -> navController.navigateOnce("online_playlist/${item.id}")

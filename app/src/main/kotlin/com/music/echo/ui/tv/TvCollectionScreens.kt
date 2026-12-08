@@ -726,7 +726,13 @@ internal fun TvOnlinePlaylistScreen(
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)
                         memory.key = rowKey
-                        if (song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playFrom(index)
+                        if (song.isVideoSong) {
+                            tvPlayVideo(scope, playerConnection, song.id) { playFrom(index) }
+                        } else if (song.id == mediaMetadata?.id) {
+                            playerConnection.togglePlayPause()
+                        } else {
+                            playFrom(index)
+                        }
                     },
                     onLongClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG_MENU)
@@ -895,7 +901,14 @@ internal fun TvLocalPlaylistScreen(
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)
                         memory.key = rowKey
-                        if (song.song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playFrom(songs.indexOfFirst { it.map.id == song.map.id })
+                        val playRow = { playFrom(songs.indexOfFirst { it.map.id == song.map.id }) }
+                        if (song.song.song.isVideo) {
+                            tvPlayVideo(scope, playerConnection, song.song.id, playRow)
+                        } else if (song.song.id == mediaMetadata?.id) {
+                            playerConnection.togglePlayPause()
+                        } else {
+                            playRow()
+                        }
                     },
                     onLongClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG_MENU)
@@ -938,6 +951,7 @@ private fun TvSongListPage(
     videos: Boolean = false,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
+    val scope = rememberCoroutineScope()
     val kinds = rememberTvKinds()
     val memory = rememberTvFocusMemory()
 
@@ -1028,9 +1042,13 @@ private fun TvSongListPage(
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)
                         memory.key = song.id
-                        if (song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playFrom(list.indexOfFirst { it.id == song.id })
-                        // The Aura page's rule for exported videos: a row always opens in video mode.
-                        if (videos) playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
+                        if (!videos && song.song.isVideo) {
+                            tvPlayVideo(scope, playerConnection, song.id) { playFrom(list.indexOfFirst { it.id == song.id }) }
+                        } else {
+                            if (song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playFrom(list.indexOfFirst { it.id == song.id })
+                            // The Aura page's rule for exported videos: a row always opens in video mode.
+                            if (videos) playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
+                        }
                     },
                     onLongClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG_MENU)

@@ -1491,6 +1491,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                LaunchedEffect(tvShell) {
+                    if (tvShell) {
+                        iad1tya.echo.music.ui.tv.TvPlayerOpen.requests.collect {
+                            Timber.tag("MainActivity").i("PLAYER_EXPAND tvSameVideo")
+                            playerBottomSheetState.expandSoft()
+                        }
+                    }
+                }
+
                 // Re-expand after returning from PiP: the videoModeOn key hasn't changed so its
                 // LaunchedEffect won't re-fire — use the separate pip-exit trigger instead.
                 LaunchedEffect(pipExitExpandTrigger) {

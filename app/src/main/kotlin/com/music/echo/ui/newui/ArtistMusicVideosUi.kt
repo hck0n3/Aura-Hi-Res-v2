@@ -38,14 +38,21 @@ private const val MUSIC_VIDEO_SWITCH_WAIT_MS = 15_000L
 
 /**
  * A tap on a video of the artist's music videos shelf (the artist page, its «ver todos», phone and TV): the video plays in video mode.
- * The video already playing is not restarted nor paused — it goes to video mode, and only a tap while in video mode pauses / resumes it.
+ * The video already playing is not restarted nor paused — it goes to video mode, and only a tap while in video mode pauses / resumes it
+ * (or, given [openPlayer] — the TV — opens the full player).
  * Any other video is started by [play], and video mode is asked for once the player's current item is that video (a queue is loaded
  * asynchronously: asking at once would act on the song that was playing). If the player switches to something else first, nothing.
  */
-internal fun playArtistMusicVideo(scope: CoroutineScope, playerConnection: PlayerConnection, videoId: String, play: () -> Unit) {
+internal fun playArtistMusicVideo(
+    scope: CoroutineScope,
+    playerConnection: PlayerConnection,
+    videoId: String,
+    play: () -> Unit,
+    openPlayer: (() -> Unit)? = null,
+) {
     val current = playerConnection.mediaMetadata.value?.id
     if (current == videoId) {
-        if (playerConnection.videoMode.value) playerConnection.togglePlayPause()
+        if (playerConnection.videoMode.value) openPlayer?.invoke() ?: playerConnection.togglePlayPause()
         else playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
         return
     }

@@ -365,7 +365,13 @@ internal fun AuraArtistSectionGridLoadMore(gridState: LazyGridState, section: Au
 }
 
 /** A song of the section grid plays its radio. Shared by the Aura grid and the TV one (ui/tv). */
-internal fun auraArtistSectionPlaySong(scope: CoroutineScope, playerConnection: PlayerConnection, musicVideos: Boolean, item: SongItem) {
+internal fun auraArtistSectionPlaySong(
+    scope: CoroutineScope,
+    playerConnection: PlayerConnection,
+    musicVideos: Boolean,
+    item: SongItem,
+    openPlayer: (() -> Unit)? = null,
+) {
     val play = {
         playerConnection.playQueue(
             YouTubeQueue(
@@ -375,5 +381,5 @@ internal fun auraArtistSectionPlaySong(scope: CoroutineScope, playerConnection: 
         )
     }
     // Owner-approved «Videos musicales»: a music video plays in video mode.
-    if (musicVideos) playArtistMusicVideo(scope, playerConnection, item.id, play) else play()
+    if (musicVideos) playArtistMusicVideo(scope, playerConnection, item.id, play, openPlayer) else play()
 }
