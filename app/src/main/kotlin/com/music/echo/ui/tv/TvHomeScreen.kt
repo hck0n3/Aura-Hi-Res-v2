@@ -157,8 +157,9 @@ internal fun TvHomeScreen(
     val seasonalViewModel: SeasonalHomeViewModel = hiltViewModel()
     val seasonalShelf by seasonalViewModel.shelf.collectAsState()
     val seasonalOn = !perfOn && !offlineState.offline && (homePage != null || quickPicks != null)
-    LaunchedEffect(seasonalOn) {
+    androidx.lifecycle.compose.LifecycleResumeEffect(seasonalOn) {
         if (seasonalOn) seasonalViewModel.load()
+        onPauseOrDispose { }
     }
     val homeSections = remember(
         randomizeHomeOrder, randomSeed, tasteOnlyHome, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,

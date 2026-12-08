@@ -18,6 +18,7 @@ import iad1tya.echo.music.stats.ListeningStats
 import iad1tya.echo.music.utils.discovery.DiscoveryRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,15 +50,17 @@ class SeasonalHomeViewModel @Inject constructor(
     private val _shelf = MutableStateFlow<Shelf?>(null)
     val shelf: StateFlow<Shelf?> = _shelf.asStateFlow()
 
-    private var started = false
+    /** The day whose shelf (or whose «nothing found») is shown: a failed load leaves it unset, so the next call tries again. */
+    @Volatile private var loadedDay: LocalDate? = null
+    private var loading: Job? = null
 
-    /** Idempotent. Null = hidden (nothing found, or no network). */
+    /** Once a day: a new day reloads (its season can change at midnight), a failed load is tried again. Null = hidden. */
     fun load() {
-        if (started) return
-        started = true
-        viewModelScope.launch(Dispatchers.IO) {
+        val day = LocalDate.now()
+        if (loading?.isActive == true || loadedDay == day) return
+        loading = viewModelScope.launch(Dispatchers.IO) {
             _shelf.value = try {
-                today(LocalDate.now())
+                today(day).also { loadedDay = day }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -121,8 +124,9 @@ class SeasonalHomeViewModel @Inject constructor(
 
     /** The playlists YouTube Music features for [query], topped up with people's playlists when it features few. */
     private suspend fun search(query: String): List<PlaylistItem> {
+        // A failed search is a failed load (tried again on the next one), not «nothing found for today».
         val featured = YouTube.search(query, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST, anonymous = true)
-            .getOrNull()?.items.orEmpty().filterIsInstance<PlaylistItem>()
+            .getOrThrow().items.filterIsInstance<PlaylistItem>()
         if (featured.size >= SeasonalShelf.SHOWN) return featured
         val community = YouTube.search(query, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST, anonymous = true)
             .getOrNull()?.items.orEmpty().filterIsInstance<PlaylistItem>()

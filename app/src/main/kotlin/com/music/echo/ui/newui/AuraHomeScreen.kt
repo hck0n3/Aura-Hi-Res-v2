@@ -401,10 +401,12 @@ fun AuraHomeScreen(
     LaunchedEffect(discoveryOn, homeReady) {
         if (discoveryOn && homeReady) discoveryViewModel.loadHome()
     }
-    // The seasonal shelf, like the discovery shelves: once, after Inicio's own shelves, never in Performance mode nor offline.
+    // The seasonal shelf, like the discovery shelves: once a day, after Inicio's own shelves, never in Performance mode nor offline.
+    // Asked again on every return to Inicio: a failed load is retried and a new day brings its season.
     val seasonalOn = !perfOn && !offlineMode
-    LaunchedEffect(seasonalOn, homeReady) {
+    androidx.lifecycle.compose.LifecycleResumeEffect(seasonalOn, homeReady) {
         if (seasonalOn && homeReady) seasonalViewModel.load()
+        onPauseOrDispose { }
     }
     // «Solo mi gusto» / «Híbrido» / «Todo» (AuraHomeMode): the country's top and the week's releases only outside «Solo mi gusto».
     val homeMode = AuraHomeMode.of(tasteOnlyHome, homeHybrid)
