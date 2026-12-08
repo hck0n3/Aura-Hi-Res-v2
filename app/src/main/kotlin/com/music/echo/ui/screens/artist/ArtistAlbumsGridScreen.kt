@@ -86,6 +86,13 @@ object ArtistSectionBuffer {
     var appleAdditions: List<YTItem> = emptyList()
 
     /**
+     * Owner 2026-12-08 («hay EP repetidos que están donde están todos los álbumes»): what the Singles & EP shelf of the artist page
+     * [liveAlbumsArtistId] shows (its items and Apple's additions to it), set when that page's Albums «Ver todos» opens; empty for any
+     * other list, and when the page has no such shelf (then the Albums list keeps completing EPs and singles, row 16).
+     */
+    var singlesShelf: List<YTItem> = emptyList()
+
+    /**
      * Row 971: the view counts (video id → YouTube's text) of the shelf of the artist page [liveAlbumsArtistId] whose «Ver todos» was
      * opened last. YouTube's list behind «Ver todos» sends no count on its rows; its videos the shelf showed take the shelf's count.
      */

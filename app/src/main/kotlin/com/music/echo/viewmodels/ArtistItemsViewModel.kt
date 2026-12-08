@@ -368,16 +368,33 @@ constructor(
     private val shelfViewCounts: Map<String, String> =
         if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.shelfViewCounts else emptyMap()
 
+    // Owner 2026-12-08: what the artist page's Singles & EP shelf shows, when this list is that page's Albums «Ver todos». Empty otherwise.
+    private val singlesShelfIds: Set<String> =
+        if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) {
+            ArtistSectionBuffer.singlesShelf.mapTo(HashSet()) { it.id }
+        } else {
+            emptySet()
+        }
+
     // Every publish of the list goes through here: without the live albums (and round 2: the compilations), with Apple's additions,
     // and its videos the shelf showed with the shelf's view count (row 971).
     private fun withoutLive(items: List<YTItem>): List<YTItem> =
-        ArtistSectionBuffer.withViewCounts(
-            iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(
-                iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(items, liveAlbumsShown),
-                appleAdditions,
+        distinctReleases(
+            ArtistSectionBuffer.withViewCounts(
+                iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(
+                    iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(items, liveAlbumsShown),
+                    appleAdditions,
+                ),
+                shelfViewCounts,
             ),
-            shelfViewCounts,
         )
+
+    // Owner 2026-12-08 («hasta 4 álbumes repetidos», «EP repetidos que están donde están todos los álbumes»): a release list shows each
+    // release once, and the Albums list leaves out what the page's Singles & EP shelf already shows.
+    private fun distinctReleases(items: List<YTItem>): List<YTItem> {
+        if (items.none { it is AlbumItem }) return items
+        return iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupeReleases(items.filter { it.id !in singlesShelfIds })
+    }
 
     val title = MutableStateFlow("")
     val itemsPage = MutableStateFlow<ItemsPage?>(null)
@@ -398,6 +415,9 @@ constructor(
 
     companion object {
         private const val TAG = "DISCOGRAPHY"
+
+        // Community lists checked per missing release when the first is not it (owner 2026-12-08); each costs one playlist fetch.
+        private const val COMMUNITY_CANDIDATES = 3
 
         // Hard size cap for the session caches below. They live in the companion object, i.e. they are
         // PROCESS-wide and survive every screen — without a cap they only ever grow (one entry per album
@@ -786,6 +806,10 @@ constructor(
             // studio release of the same name (and vice versa) — each is looked up on its own.
             .filter { norm(it).isNotBlank() && reconKey(it) !in have }
             .filter { !isSinglesSection || isEpOrSingle(it) }
+            // Owner 2026-12-08 («EP repetidos que están donde están todos los álbumes»): when the artist page HAS a Singles & EP
+            // shelf, its own «Ver todos» completes the EPs and singles, so the Albums list no longer adds them (row 16 still holds
+            // for a page without that shelf: there the Albums list is their only screen).
+            .filter { isSinglesSection || singlesShelfIds.isEmpty() || !isEpOrSingle(it) }
             // Also reconKey: a studio and a live edition of the same name are two DIFFERENT releases and both
             // deserve a lookup. A true duplicate (same title twice across stores) still collapses here.
             .distinctBy { reconKey(it) }
@@ -849,9 +873,9 @@ constructor(
                         // hit here can still lose to a full community upload for the same title.
                         key to (album as YTItem)
                     } else {
-                        val pl = YouTube.search("$artistName $mt", YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST)
+                        val candidates = YouTube.search("$artistName $mt", YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST)
                             .getOrNull()?.items?.filterIsInstance<PlaylistItem>()
-                            ?.firstOrNull { p ->
+                            ?.filter { p ->
                                 val t = norm(p.title)
                                 (t == target || (target.length >= 4 && (t.contains(target) || target.contains(t)))) &&
                                     (p.title.contains(artistName, ignoreCase = true) ||
@@ -860,10 +884,14 @@ constructor(
                                     // never filed as the live edition (or the other way round).
                                     matchesLiveness(p.title, key)
                             }
+                            .orEmpty()
+                            // Owner 2026-12-08 («ya te había pedido que a través de cualquier playlist que tuviera el álbum
+                            // lo agregaras»): not only the first list the search brings — the next ones get their chance
+                            // when it is not the release.
+                            .take(COMMUNITY_CANDIDATES)
 
-                        if (pl == null) {
-                            null
-                        } else {
+                        var picked: Pair<String, YTItem>? = null
+                        for (pl in candidates) {
                             // The community playlist is only a DISCOVERY vehicle. Its OWN track list is
                             // whatever the uploader curated — usually just the album's tracks that happened to
                             // land in this playlist, i.e. a partial slice, not the full record. Fetch its
@@ -893,7 +921,7 @@ constructor(
                                     )
                                 }
                             }
-                            when {
+                            picked = when {
                                 // Full album wins — but ONLY if it already passed, inside the materializer,
                                 // the same acceptance rules the album-search branch above applies (credit,
                                 // title relation, liveness, instrumental) PLUS the completeness floor. It
@@ -914,12 +942,17 @@ constructor(
                                 // by the inner budget above, so nothing repairable is lost by staying quiet
                                 // here. Battery and heat are a standing constraint; a retry that cannot
                                 // improve the result is pure cost.
-                                plSongs != null && songsLookComplete(plSongs, floorTracks[target]) -> {
+                                // Owner 2026-12-08 («me aparece una playlist que nada que ver»): and only a list of
+                                // the artist's own songs — a mix that merely carries the title in its name is not it.
+                                plSongs != null && songsLookComplete(plSongs, floorTracks[target]) &&
+                                    iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.mostlyArtistSongs(artistName, plSongs) -> {
                                     key to (pl as YTItem)
                                 }
                                 else -> null
                             }
+                            if (picked != null) break
                         }
+                        picked
                     }
                   }
                 }
@@ -1453,7 +1486,9 @@ constructor(
         // TWICE — the complete album and, right next to it, the truncated playlist. That is the shape of
         // the owner's report ("la playlist que mete el disco está incompleta"): the incomplete copy was
         // never meant to still be on screen once the album itself had been recovered.
-        val albumNorms = primary.filterIsInstance<AlbumItem>().mapTo(HashSet()) { reconKey(it.title) }
+        // A community upload that won its title over a truncated album (Phase D) covers that title too: the truncated
+        // album must not come back next to it (owner 2026-12-08, «hasta 4 álbumes repetidos»).
+        val albumNorms = primary.filter { it is AlbumItem || it is PlaylistItem }.mapTo(HashSet()) { reconKey(it.title) }
         val extras = secondary.filter { item ->
             item.id !in ids && reconKey(item.title) !in albumNorms
         }
@@ -1512,8 +1547,9 @@ constructor(
                     itemsPage.update { current ->
                         ItemsPage(
                             // distinctBy keeps the FIRST occurrence, so a completed release already in
-                            // `current` wins over a duplicate id arriving in the new page.
-                            items = ((current?.items ?: emptyList()) + newItems).distinctBy { it.id },
+                            // `current` wins over a duplicate id arriving in the new page; distinctReleases does the
+                            // same for a release the completion found under another id (owner 2026-12-08).
+                            items = distinctReleases(((current?.items ?: emptyList()) + newItems).distinctBy { it.id }),
                             continuation = artistItemsContinuationPage.continuation,
                         )
                     }

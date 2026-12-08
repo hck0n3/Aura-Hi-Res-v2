@@ -449,6 +449,7 @@ internal fun TvArtistScreen(
                                                     liveAlbumsTitle = liveAlbumsTitle,
                                                     onYtItemClick = openItem,
                                                     compilationsTitle = compilationsTitle,
+                                                    pageSections = onlineSections,
                                                 )
                                             },
                                         )

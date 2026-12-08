@@ -920,6 +920,7 @@ fun AuraArtistScreen(
                                         liveAlbumsTitle = liveAlbumsTitle,
                                         onYtItemClick = onYtItemClick,
                                         compilationsTitle = compilationsTitle,
+                                        pageSections = onlineArtistSections,
                                     )
                                 },
                                 modifier = Modifier.animateItem(),
@@ -1708,6 +1709,8 @@ internal fun auraArtistOpenSectionAll(
     compilationsTitle: String = "",
     /** The buffered discography's cache key suffix; another page's shelves (the album page's) pass their own, so they never collide. */
     bufferKey: String = sectionIndex.toString(),
+    /** Every shelf of the artist page: its Singles & EP shelf keeps those releases out of the Albums «Ver todos». */
+    pageSections: List<ArtistSection> = emptyList(),
 ) {
     // The «Álbumes en vivo» are left out of the «Ver todos» of the artist's own album / single shelves,
     // YouTube Music's list and its iTunes completion alike (owner 2026-12-03: «sin ponerlos repetidos»).
@@ -1718,6 +1721,11 @@ internal fun auraArtistOpenSectionAll(
         .takeIf { sectionItems.any { item -> item is AlbumItem } && ownShelf }
         .orEmpty()
     ArtistSectionBuffer.appleAdditions = ArtistExtraSources.additionsFor(section.title, artistExtras).takeIf { ownShelf }.orEmpty()
+    ArtistSectionBuffer.singlesShelf = pageSections.firstOrNull { ArtistExtraSources.isSinglesShelf(it.title) }
+        // Only a shelf with albums of its own: its «Ver todos» is the one that completes the EPs and singles.
+        ?.takeIf { singles -> ownShelf && ArtistExtraSources.isAlbumsShelf(section.title) && singles.items.any { it is AlbumItem } }
+        ?.let { singles -> singles.items + ArtistExtraSources.additionsFor(singles.title, artistExtras) }
+        .orEmpty()
     ArtistSectionBuffer.shelfViewCounts = sectionItems.filterIsInstance<SongItem>()
         .mapNotNull { song -> song.viewCountText?.takeIf { it.isNotBlank() }?.let { song.id to it } }.toMap()
     val more = section.moreEndpoint

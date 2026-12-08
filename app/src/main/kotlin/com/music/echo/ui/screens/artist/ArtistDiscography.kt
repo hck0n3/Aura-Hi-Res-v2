@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.screens.artist
 
 import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.YTItem
 import java.text.Normalizer
 
@@ -55,6 +56,32 @@ object ArtistDiscography {
             if (item !is AlbumItem) return@filter true
             val artist = fold(item.artists?.firstOrNull()?.name.orEmpty())
             val artists = seenReleases.getOrPut("${fold(item.title)}|${item.year ?: 0}") { HashSet() }
+            val repeated = artists.isNotEmpty() && (artist.isEmpty() || "" in artists || artist in artists)
+            artists.add(artist)
+            !repeated
+        }
+    }
+
+    /**
+     * Owner 2026-12-08 («en algunos artistas entro a álbumes y veo hasta 4 álbumes repetidos»): an artist's own release list (the «Ver todos»
+     * of its albums or singles) without the same release twice. Unlike [dedupe] the year does not tell two releases apart here (a re-issue
+     * under another catalogue carries another year), and a list standing in for a release YouTube has no album for is the same release as
+     * an album of that title. Songs, videos and artists are only de-duplicated by id. The first one listed is kept, in its place.
+     */
+    fun dedupeReleases(items: List<YTItem>): List<YTItem> {
+        val seenIds = HashSet<String>()
+        val seenReleases = HashMap<String, HashSet<String>>()
+        return items.filter { item ->
+            if (!seenIds.add(item.id)) return@filter false
+            val artist = when (item) {
+                is AlbumItem -> fold(item.artists?.firstOrNull()?.name.orEmpty())
+                // A list's author is whoever uploaded it, not the artist: it matches an album of any artist of that title.
+                is PlaylistItem -> ""
+                else -> return@filter true
+            }
+            val title = fold(item.title)
+            if (title.isEmpty()) return@filter true
+            val artists = seenReleases.getOrPut(title) { HashSet() }
             val repeated = artists.isNotEmpty() && (artist.isEmpty() || "" in artists || artist in artists)
             artists.add(artist)
             !repeated
