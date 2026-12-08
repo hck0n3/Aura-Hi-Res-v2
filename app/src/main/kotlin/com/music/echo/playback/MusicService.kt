@@ -1462,7 +1462,8 @@ class MusicService :
     private fun noRepeatSnapshot(stored: Set<String>, session: MutableSet<String>, heard: MutableSet<String>): ArrayList<String> {
         val merged = LinkedHashSet<String>(stored)
         merged.addAll(synchronized(session) { ArrayList(session) })
-        merged.addAll(synchronized(heard) { ArrayList(heard) })
+        // Heard last, moved to the end, so the cut to the newest entries keeps them.
+        synchronized(heard) { ArrayList(heard) }.forEach { merged.remove(it); merged.add(it) }
         val all = ArrayList(merged)
         return if (all.size > PERSISTED_NO_REPEAT_LIMIT) ArrayList(all.subList(all.size - PERSISTED_NO_REPEAT_LIMIT, all.size)) else all
     }
@@ -7083,7 +7084,9 @@ class MusicService :
         val batchKeys = HashSet<String>()
         val rankedUnheard = keyed.filterNot { it.third }.sortedBy { it.second }.map { it.first }.filter { mi ->
             val freshId = mi.mediaId.isEmpty() || batchIds.add(mi.mediaId)
-            val k = mi.dedupKeyOrNull()
+            // Row 400: a list the user chose keeps its live / acoustic / remix versions (the queue's key folds them).
+            val k = if (strictNoRepeat) mi.dedupKeyOrNull()
+            else mi.metadata?.let { NoRepeatKey.of(it.title, it.artists.firstOrNull()?.name) }
             val freshKey = k == null || batchKeys.add(k)
             freshId && freshKey
         }
@@ -8856,7 +8859,7 @@ class MusicService :
                         emptySet()
                     }
                     next = next.filterNot {
-                        inSessionMemory(it.mediaId) || inSessionKeys(it.dedupKeyOrNull()) ||
+                        inSessionMemory(it.mediaId) || (styleGateQueue && inSessionKeys(it.dedupKeyOrNull())) ||
                             it.mediaId in playedBefore ||
                             // Owner 2026-10-06: a song known to be unavailable would only fail and skip.
                             iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(it.mediaId)
@@ -8899,8 +8902,9 @@ class MusicService :
                 val freshKeys = HashSet<String>()
                 val fresh = mediaItems.filter { item ->
                     val key = item.dedupKeyOrNull()
-                    !inSessionMemory(item.mediaId) && !inSessionKeys(key) &&
-                        freshIds.add(item.mediaId) && (key == null || freshKeys.add(key))
+                    // A page of a list the user chose keeps every song of it: ids only (row 400).
+                    !inSessionMemory(item.mediaId) && !(styleGateQueue && inSessionKeys(key)) &&
+                        freshIds.add(item.mediaId) && (!styleGateQueue || key == null || freshKeys.add(key))
                 }
                 if (player.playbackState != STATE_IDLE && fresh.isNotEmpty() && queueGeneration == pageGeneration) {
                     val mediaItems = fresh
