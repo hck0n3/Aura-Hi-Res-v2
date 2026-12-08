@@ -60,7 +60,7 @@ class SmartQueueNoRepeatGuardTest {
         assertTrue(service.contains("private const val NO_REPEAT_HISTORY_LIMIT = Int.MAX_VALUE"))
         val keys = body(service, "private suspend fun everPlayedKeys(): Set<String> {")
         assertTrue(keys.contains("database.recentPlayedTitleArtists(NO_REPEAT_HISTORY_LIMIT)"))
-        assertTrue(keys.contains("NoRepeatKey.of(it.title, it.artist)"))
+        assertTrue(keys.contains("NoRepeatKey.queueOf(it.title, it.artist)"))
         assertTrue("cached like everPlayedIds", keys.contains("now - cachedEverPlayedKeysAt < 5 * 60_000L"))
 
         assertTrue(service.contains("val playedKeyHistory = if (strictNoRepeat) everPlayedKeys() else emptySet()"))
@@ -85,7 +85,7 @@ class SmartQueueNoRepeatGuardTest {
     @Test
     fun `the whole history is mapped on IO and not copied on the caller's thread`() {
         val keys = body(service, "private suspend fun everPlayedKeys(): Set<String> {")
-        assertTrue(keys.contains("withContext(Dispatchers.IO) {\n                database.recentPlayedTitleArtists(NO_REPEAT_HISTORY_LIMIT).mapTo(HashSet<String>()) { NoRepeatKey.of(it.title, it.artist) }\n            }"))
+        assertTrue(keys.contains("withContext(Dispatchers.IO) {\n                database.recentPlayedTitleArtists(NO_REPEAT_HISTORY_LIMIT).mapTo(HashSet<String>()) { NoRepeatKey.queueOf(it.title, it.artist) }\n            }"))
         val ids = body(service, "private suspend fun everPlayedIds(): Set<String> {")
         assertTrue(ids.contains("withContext(Dispatchers.IO) { database.recentPlayedSongIds(NO_REPEAT_HISTORY_LIMIT).toHashSet() }"))
         assertFalse(service.contains("recentlyPlayedIds() + everPlayedIds()"))
