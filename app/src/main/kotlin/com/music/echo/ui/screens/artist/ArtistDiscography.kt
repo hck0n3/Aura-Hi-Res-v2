@@ -64,26 +64,30 @@ object ArtistDiscography {
 
     /**
      * Owner 2026-12-08 («en algunos artistas entro a álbumes y veo hasta 4 álbumes repetidos»): an artist's own release list (the «Ver todos»
-     * of its albums or singles) without the same release twice. Unlike [dedupe] the year does not tell two releases apart here (a re-issue
-     * under another catalogue carries another year), and a list standing in for a release YouTube has no album for is the same release as
-     * an album of that title. Songs, videos and artists are only de-duplicated by id. The first one listed is kept, in its place.
+     * of its albums or singles) without the same release twice. Unlike [dedupe] a release with no year matches one of any year (a list
+     * standing in for a release YouTube has no album for carries none, and is the same release as an album of that title); two that both
+     * carry a year and differ in it stay apart («Chayanne» 1987 and 1988, self-titled albums), as row 612 keeps them. Songs, videos and
+     * artists are only de-duplicated by id. The first one listed is kept, in its place.
      */
     fun dedupeReleases(items: List<YTItem>): List<YTItem> {
         val seenIds = HashSet<String>()
-        val seenReleases = HashMap<String, HashSet<String>>()
+        // Folded title → the (artist, year) of each release kept under it; "" / null = unknown, which matches any.
+        val seenReleases = HashMap<String, MutableList<Pair<String, Int?>>>()
         return items.filter { item ->
             if (!seenIds.add(item.id)) return@filter false
-            val artist = when (item) {
-                is AlbumItem -> fold(item.artists?.firstOrNull()?.name.orEmpty())
+            val (artist, year) = when (item) {
+                is AlbumItem -> fold(item.artists?.firstOrNull()?.name.orEmpty()) to item.year
                 // A list's author is whoever uploaded it, not the artist: it matches an album of any artist of that title.
-                is PlaylistItem -> ""
+                is PlaylistItem -> "" to null
                 else -> return@filter true
             }
             val title = fold(item.title)
             if (title.isEmpty()) return@filter true
-            val artists = seenReleases.getOrPut(title) { HashSet() }
-            val repeated = artists.isNotEmpty() && (artist.isEmpty() || "" in artists || artist in artists)
-            artists.add(artist)
+            val kept = seenReleases.getOrPut(title) { ArrayList() }
+            val repeated = kept.any { (a, y) ->
+                (a.isEmpty() || artist.isEmpty() || a == artist) && (y == null || year == null || y == year)
+            }
+            if (!repeated) kept.add(artist to year)
             !repeated
         }
     }

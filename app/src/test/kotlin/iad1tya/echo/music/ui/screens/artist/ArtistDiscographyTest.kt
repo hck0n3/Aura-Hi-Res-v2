@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.screens.artist
 
 import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.Artist
+import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -125,5 +126,26 @@ class ArtistDiscographyTest {
         )
         assertEquals(listOf(listOf("1", "2"), listOf("1"), listOf("A", "3")), out.map { shelf -> shelf.map { it.id } })
         out.forEach { shelf -> assertEquals(shelf.size, shelf.map { it.id }.toSet().size) }
+    }
+
+    // ── dedupeReleases: an artist's own «Ver todos» (owner 2026-12-08, «hasta 4 álbumes repetidos») ──
+
+    private fun list(id: String, title: String) =
+        PlaylistItem(id = id, title = title, author = Artist("Fan", "UC9"), songCountText = null, thumbnail = "", playEndpoint = null, shuffleEndpoint = null, radioEndpoint = null)
+
+    @Test
+    fun aReleaseListedAgainWithoutAYearOrAsAListIsShownOnce() {
+        val out = ArtistDiscography.dedupeReleases(
+            listOf(album("A", "Lenguaje de Amor", 2003), album("B", "Lenguaje de amor", null), list("PL1", "Lenguaje de Amor"), album("C", "Otro", 2005)),
+        )
+        assertEquals(listOf("A", "C"), out.map { it.id })
+    }
+
+    @Test
+    fun selfTitledAlbumsOfDifferentYearsStayApart() {
+        val out = ArtistDiscography.dedupeReleases(
+            listOf(album("A", "Chayanne", 1987, "Chayanne"), album("B", "Chayanne", 1988, "Chayanne"), album("C", "Chayanne", 1988, "Chayanne")),
+        )
+        assertEquals(listOf("A", "B"), out.map { it.id })
     }
 }

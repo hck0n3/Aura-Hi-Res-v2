@@ -862,9 +862,10 @@ object ArtistExtraSources {
     /**
      * Owner 2026-12-08 («me aparece una playlist que nada que ver»): a list standing in for one of [artistName]'s releases holds mostly
      * the artist's own songs — at least 70 % credited to the artist or, a user's uploads being credited to the uploader, naming the
-     * artist in their title — and is not mostly karaoke, covers or other alternative versions ([isAltVersion]).
+     * artist in their title — and is not mostly karaoke, covers or other alternative versions ([isAltVersion]) unless
+     * [allowAltVersions]: the release itself is an instrumental or backing-track one.
      */
-    internal fun mostlyArtistSongs(artistName: String, songs: List<SongItem>): Boolean {
+    internal fun mostlyArtistSongs(artistName: String, songs: List<SongItem>, allowAltVersions: Boolean = false): Boolean {
         if (songs.isEmpty()) return false
         val names = creditNames(artistName)
         val wanted = ArtistDiscography.fold(artistName)
@@ -873,7 +874,7 @@ object ArtistExtraSources {
                 hasWords(ArtistDiscography.fold(song.title), wanted)
         }
         val alternative = songs.count { isAltVersion(it.title) }
-        return own * 10 >= songs.size * 7 && alternative * 2 <= songs.size
+        return own * 10 >= songs.size * 7 && (allowAltVersions || alternative * 2 <= songs.size)
     }
 
     /** The id prefix of a Spotify release among the Apple ones ([withSpotifyReleases]): `sp:<Spotify album id>`. */

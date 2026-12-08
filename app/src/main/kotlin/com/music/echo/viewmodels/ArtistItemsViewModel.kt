@@ -945,7 +945,14 @@ constructor(
                                 // Owner 2026-12-08 («me aparece una playlist que nada que ver»): and only a list of
                                 // the artist's own songs — a mix that merely carries the title in its name is not it.
                                 plSongs != null && songsLookComplete(plSongs, floorTracks[target]) &&
-                                    iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.mostlyArtistSongs(artistName, plSongs) -> {
+                                    iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.mostlyArtistSongs(
+                                        artistName,
+                                        plSongs,
+                                        // The release itself is an instrumental / backing-track one («Álbum (Pistas)»): its
+                                        // songs are alternative versions by design.
+                                        allowAltVersions = allowInstrumental ||
+                                            iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.isAltVersion(mt),
+                                    ) -> {
                                     key to (pl as YTItem)
                                 }
                                 else -> null
@@ -1516,6 +1523,9 @@ constructor(
         super.onCleared()
     }
 
+    /** The continuation a [loadMore] request is out for (main thread only). */
+    private var loadingContinuation: String? = null
+
     fun loadMore() {
         // An artist-page list has no next page: it fills in on its own, and reaching its end only asks a paused one to go on.
         if (browseId == ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID) {
@@ -1532,30 +1542,38 @@ constructor(
             // completedCache, so they come back if he leaves and re-enters the artist, and vanish again on
             // the next scroll. Any artist whose grid paginates hits this; it is not a rare race.
             val continuation = itemsPage.value?.continuation ?: return@launch
-            YouTube
-                .artistItemsContinuation(continuation)
-                .onSuccess { artistItemsContinuationPage ->
-                    val hideExplicit = context.dataStore.get(HideExplicitKey, false)
-                    val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
-                    // Filter the NEW page only — what is already published was filtered when it was built,
-                    // and re-filtering it here would re-apply the rules to completion results too.
-                    val newItems = artistItemsContinuationPage.items
-                        .filterExplicit(hideExplicit)
-                        .filterVideoSongs(hideVideoSongs)
-                        .let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
-                        .let(::withoutLive)
-                    itemsPage.update { current ->
-                        ItemsPage(
-                            // distinctBy keeps the FIRST occurrence, so a completed release already in
-                            // `current` wins over a duplicate id arriving in the new page; distinctReleases does the
-                            // same for a release the completion found under another id (owner 2026-12-08).
-                            items = distinctReleases(((current?.items ?: emptyList()) + newItems).distinctBy { it.id }),
-                            continuation = artistItemsContinuationPage.continuation,
-                        )
+            // One request per page: the grid's end and the playlist search's fill-up can both ask for the same page, and a late
+            // duplicate answer would put the continuation back a page.
+            if (continuation == loadingContinuation) return@launch
+            loadingContinuation = continuation
+            try {
+                YouTube
+                    .artistItemsContinuation(continuation)
+                    .onSuccess { artistItemsContinuationPage ->
+                        val hideExplicit = context.dataStore.get(HideExplicitKey, false)
+                        val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
+                        // Filter the NEW page only — what is already published was filtered when it was built,
+                        // and re-filtering it here would re-apply the rules to completion results too.
+                        val newItems = artistItemsContinuationPage.items
+                            .filterExplicit(hideExplicit)
+                            .filterVideoSongs(hideVideoSongs)
+                            .let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
+                            .let(::withoutLive)
+                        itemsPage.update { current ->
+                            ItemsPage(
+                                // distinctBy keeps the FIRST occurrence, so a completed release already in
+                                // `current` wins over a duplicate id arriving in the new page; distinctReleases does the
+                                // same for a release the completion found under another id (owner 2026-12-08).
+                                items = distinctReleases(((current?.items ?: emptyList()) + newItems).distinctBy { it.id }),
+                                continuation = artistItemsContinuationPage.continuation,
+                            )
+                        }
+                    }.onFailure {
+                        reportException(it)
                     }
-                }.onFailure {
-                    reportException(it)
-                }
+            } finally {
+                if (loadingContinuation == continuation) loadingContinuation = null
+            }
         }
     }
 }
