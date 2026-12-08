@@ -62,6 +62,7 @@ class ExactStyleGenerationTest {
         assertTrue(chip.contains("if (exactStyle.generation > chipGeneration) return"))
         assertTrue(chip.contains("if (gated.isEmpty()) {\n                    restoreSteer()"))
         assertTrue(chip.contains("if (queueGeneration != chipGeneration) {\n                    restoreSteer()"))
+        assertTrue(chip.contains("if (toAppend.isEmpty()) {\n                    restoreSteer()"))
         // The lane fill writes for the caller's queue, never for whatever queue is current when it runs.
         assertTrue(gate.contains("laneFillPage(seedArtists) { relatedOk(it) }"))
         assertTrue(gate.contains("service.laneFillPage(generation, artists, ok)"))

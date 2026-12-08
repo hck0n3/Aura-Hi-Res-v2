@@ -6642,7 +6642,10 @@ class MusicService :
                 // every candidate is hard-disliked, and truncating the tail before knowing that leaves the queue
                 // with nothing after the current track.
                 val toAppend = gated.orderedByTaste(strictNoRepeat = true, queued = liveQueueSnapshot())
-                if (toAppend.isEmpty()) return@launch
+                if (toAppend.isEmpty()) {
+                    restoreSteer()
+                    return@launch
+                }
                 if (queueGeneration != chipGeneration) {
                     restoreSteer()
                     Timber.tag(TAG).i("QUEUE_RACE_GUARD selectAutoplayChip aborted stale mine=%d now=%d", chipGeneration, queueGeneration)
