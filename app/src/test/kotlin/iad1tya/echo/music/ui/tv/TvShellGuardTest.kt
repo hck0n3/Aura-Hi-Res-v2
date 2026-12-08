@@ -103,6 +103,14 @@ class TvShellGuardTest {
         assertTrue(shell.contains("val chipX = width - right.width - gap - chip.width"))
         assertTrue(shell.contains("val tabsX = tvTopBarTabsX(width, tabs.width, -gap, chipX, gap)"))
         assertTrue(shell.contains("chip.placeRelative(chipX, (height - chip.height) / 2)"))
+        // Row 1008: the chip at the top right, never back at the left edge.
+        assertTrue(
+            shell.contains(
+                "Box(contentAlignment = Alignment.CenterEnd) {\n" +
+                    "                    TvNowPlayingChip(playerOpen = playerOpen && !chromeHidden, onClick = onNowPlayingClick)",
+            ),
+        )
+        assertFalse("the chip no longer sits at the left edge", shell.contains("chip.placeRelative(0, (height - chip.height) / 2)"))
         assertFalse("no zone laid over another any more", shell.contains("Modifier.align(Alignment.Center)"))
     }
 
