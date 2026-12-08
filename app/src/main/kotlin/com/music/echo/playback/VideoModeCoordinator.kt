@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playback
 
 import android.widget.Toast
+import androidx.datastore.preferences.core.edit
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.offline.DownloadService
@@ -8,6 +9,7 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.ExportedFileUrisKey
 import iad1tya.echo.music.constants.ExportedVideoIdsKey
 import iad1tya.echo.music.constants.OfflineModeKey
+import iad1tya.echo.music.constants.VideoQualityHeightKey
 import iad1tya.echo.music.extensions.currentMetadata
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.utils.HardwareVideoDecoders
@@ -15,6 +17,7 @@ import iad1tya.echo.music.utils.YTPlayerUtils
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.exportedFileUriExists
 import iad1tya.echo.music.utils.get
+import iad1tya.echo.music.utils.getNonBlocking
 import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.parseExportedFileUriMap
 import kotlinx.coroutines.Dispatchers
@@ -192,8 +195,44 @@ class VideoModeCoordinator(private val service: MusicService) {
     // tablets get null → YTPlayerUtils keeps its existing metered-aware cap (720p WiFi / 360p data), unchanged.
     // Exception (owner 2026-12-05): a Full HD (or bigger) TV on an unmetered link always asks for 1080 — see
     // VideoModePlanning.tvVideoTargetHeight; the format ladder below still catches a 1080 stream that fails.
+    // Owner 2026-12-08: phones and tablets ask the «Calidad de vídeo» height ([phoneVideoHeight]); the TV keeps its own.
     private val videoModeMaxHeight: Int?
-        get() = if (iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) bandwidthAwareVideoHeight() else null
+        get() = if (iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) bandwidthAwareVideoHeight() else phoneVideoHeight()
+
+    /** The height just chosen in the menu, ahead of the settings snapshot that publishes it a moment later. */
+    @Volatile private var chosenVideoHeight: Int? = null
+
+    private fun chosenPhoneVideoHeight(): Int = chosenVideoHeight ?: service.dataStore.getNonBlocking(VideoQualityHeightKey, 0)
+
+    /** The track selector's cap on this phone (MusicService.createExoPlayer): a taller video would not be shown. */
+    internal fun phoneMaxVideoDim(): Int =
+        VideoModePlanning.maxVideoDimForTier(iad1tya.echo.music.utils.PerformanceMode.effectiveTier(service), isTv = false)
+
+    /** Owner 2026-12-08: the height chosen in «Calidad de vídeo», or «Auto» from the measured link and this screen (as YouTube). */
+    private fun phoneVideoHeight(): Int {
+        val estimate = runCatching {
+            androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(service).bitrateEstimate
+        }.getOrDefault(0L)
+        return VideoModePlanning.phoneVideoHeight(chosenPhoneVideoHeight(), estimate, defaultDisplayShortSidePx(), phoneMaxVideoDim())
+    }
+
+    /**
+     * Owner 2026-12-08: a height picked in the phone's «Calidad de vídeo» ([height] 0 = Auto) is kept for every video, and the
+     * video playing now is loaded again at it, from the same second (the URLs resolved at the old height are dropped).
+     */
+    fun setVideoQuality(height: Int) {
+        chosenVideoHeight = height
+        MusicService.videoUrlCache.clear()
+        service.scope.launch {
+            service.dataStore.edit { it[VideoQualityHeightKey] = height }
+            val id = service.player.currentMediaItem?.mediaId ?: return@launch
+            val shown = videoModeItems[id] ?: return@launch
+            // A downloaded, exported or muxed video has one height of its own: nothing to load again.
+            if (service._videoMode.value && !shown.isMuxedPodcast && exportedMuxedVideoUri(id) == null && !isVideoDownloadComplete(id)) {
+                applyVideoToCurrent()
+            }
+        }
+    }
 
     // Map the current downstream bandwidth estimate to a TV video-only target height. Capped at the TV 1080
     // ceiling. NOTE: DefaultBandwidthMeter.bitrateEstimate never actually returns 0 — before any real transfer
@@ -544,6 +583,14 @@ class VideoModeCoordinator(private val service: MusicService) {
         // 720/480; that one is still played if no stream resolves (below). Offline-only mode and the data saver keep
         // serving any copy, as before.
         val fullHdOnly = wouldShowVideo && !snapshot.offlineOnly && !service.dataSaverEnabled && tvAsksFullHd()
+        // Owner 2026-12-08: a height chosen on the phone is served from disk only in that height (Auto: any copy, as before).
+        val chosenHeightOnly = if (wouldShowVideo && !snapshot.offlineOnly && !service.dataSaverEnabled &&
+            !iad1tya.echo.music.utils.DeviceForm.isTelevision(service) && chosenPhoneVideoHeight() > 0
+        ) {
+            phoneVideoHeight()
+        } else {
+            null
+        }
         if (wouldShowVideo &&
             snapshot.podcastVideoUrl.isNullOrEmpty() &&
             snapshot.exportedVideoUri.isNullOrEmpty() &&
@@ -555,7 +602,7 @@ class VideoModeCoordinator(private val service: MusicService) {
             // de la escalera, así que era la tercera pata del bucle infinito de su log. Además no
             // conoce el itag, con lo que ni siquiera dejaba aprender la exclusión (`failedItag=null`
             // en cada vuelta). Ver [videoFallbackGaveUp].
-            service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly) }
+            service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly, chosenHeightOnly) }
                 ?.takeIf { videoFormatAttempts[id] == null && excludedVideoItags[id].isNullOrEmpty() }
                 ?.let { (diskUrl, muxed) ->
                 Timber.tag(MusicService.TAG).i("Video mode: served from listen cache (no resolve)")
@@ -628,7 +675,7 @@ class VideoModeCoordinator(private val service: MusicService) {
                     // Row 936: the smaller listen-cache copy a Full HD TV passed over above still plays — the video is
                     // never given up for good while a copy of it sits on disk (a video-only one only if the song's own
                     // audio is not refused, as for the URL cache).
-                    val listenCopy = if (fullHdOnly) {
+                    val listenCopy = if (fullHdOnly || chosenHeightOnly != null) {
                         service.fullyCachedVideoUri(id)
                             ?.takeIf { SongModePlanning.cachedVideoUsable(SongModeAvailability.isBlocked(id), it.second) }
                     } else {

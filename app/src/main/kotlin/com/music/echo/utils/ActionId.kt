@@ -48,6 +48,10 @@ enum class ActionId(val code: String) {
     PLR_VIDEO_PLAY("UI.PLR.VIDEO_PLAY"),
     PLR_VIDEO_NEXT("UI.PLR.VIDEO_NEXT"),
     PLR_VIDEO_EXIT("UI.PLR.VIDEO_EXIT"),
+    // Owner 2026-12-08: the phone video's quality chip, a row of «Calidad de vídeo», and its «Pantalla completa».
+    PLR_VIDEO_QUALITY("UI.PLR.VIDEO_QUALITY"),
+    PLR_VIDEO_QUALITY_PICK("UI.PLR.VIDEO_QUALITY_PICK"),
+    PLR_VIDEO_FULL_SCREEN("UI.PLR.VIDEO_FULL_SCREEN"),
     PLR_CANVAS_PREV("UI.PLR.CANVAS_PREV"),
     PLR_CANVAS_PLAY("UI.PLR.CANVAS_PLAY"),
     PLR_CANVAS_NEXT("UI.PLR.CANVAS_NEXT"),

@@ -10997,6 +10997,10 @@ class MusicService :
      */
     fun toggleVideoMode() = videoCoordinator.toggleVideoMode()
 
+    fun setVideoQuality(height: Int) = videoCoordinator.setVideoQuality(height)
+
+    fun phoneMaxVideoDim(): Int = videoCoordinator.phoneMaxVideoDim()
+
     fun enterVideoModeIfNeeded(forceFromUserTap: Boolean = false) =
         videoCoordinator.enterVideoModeIfNeeded(forceFromUserTap)
 

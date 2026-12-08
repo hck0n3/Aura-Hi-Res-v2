@@ -218,6 +218,16 @@ object AuraIcons {
         }
     }
 
+    /** Owner 2026-12-08: the video's «Pantalla completa» (four corners). */
+    val Fullscreen: ImageVector by lazy {
+        stroked("Fullscreen", join = StrokeJoin.Miter) {
+            moveTo(4f, 9f); verticalLineTo(4f); horizontalLineTo(9f)
+            moveTo(15f, 4f); horizontalLineTo(20f); verticalLineTo(9f)
+            moveTo(20f, 15f); verticalLineTo(20f); horizontalLineTo(15f)
+            moveTo(9f, 20f); horizontalLineTo(4f); verticalLineTo(15f)
+        }
+    }
+
     /** `#i-list` — "Añadir a lista". */
     val PlaylistAdd: ImageVector by lazy {
         stroked("PlaylistAdd", join = StrokeJoin.Miter) {

@@ -279,6 +279,11 @@ class PlayerConnection(
         }
 
     fun toggleVideoMode() = service.toggleVideoMode()
+
+    /** Owner 2026-12-08: the phone's «Calidad de vídeo» (0 = Auto), kept for every video; the playing one reloads at it. */
+    fun setVideoQuality(height: Int) = service.setVideoQuality(height)
+
+    fun phoneMaxVideoDim(): Int = service.phoneMaxVideoDim()
     fun exitVideoMode() = service.exitVideoMode()
     /** Enter sticky video mode if not already on (e.g. play from Exported videos). */
     fun enterVideoModeIfNeeded(forceFromUserTap: Boolean = false) = service.enterVideoModeIfNeeded(forceFromUserTap)

@@ -1168,4 +1168,7 @@
     <string name="weekly_discovery_refreshing">Actualizando «Descubrimiento semanal» en segundo plano…</string>
     <string name="radar_playlist_title">Radar de novedades</string>
     <string name="radar_playlist_subtitle">Nueva cada viernes</string>
+    <string name="video_quality">Calidad de vídeo</string>
+    <string name="video_quality_auto">Automática</string>
+    <string name="video_full_screen">Pantalla completa</string>
 </resources>

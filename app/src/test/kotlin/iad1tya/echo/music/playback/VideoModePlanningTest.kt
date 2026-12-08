@@ -70,8 +70,8 @@ class VideoModePlanningTest {
             ),
         )
         assertTrue(src.contains("minOf(mode.physicalWidth, mode.physicalHeight)"))
-        // Phones/tablets still pass null → YTPlayerUtils keeps its 720 Wi-Fi / 360 data cap.
-        assertTrue(src.contains("get() = if (iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) bandwidthAwareVideoHeight() else null"))
+        // Owner 2026-12-08 (row 936 note): phones/tablets ask the «Calidad de vídeo» height; the TV keeps its own.
+        assertTrue(src.contains("get() = if (iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) bandwidthAwareVideoHeight() else phoneVideoHeight()"))
     }
 
     // Registry row 936 (review): a copy saved in the listen cache while the TV asked 720/480 no longer stands in for 1080.
@@ -107,13 +107,13 @@ class VideoModePlanningTest {
         assertTrue(src.contains("VideoModePlanning.tvAsksFullHd(activeLinkMetered(), defaultDisplayShortSidePx())"))
         assertTrue(
             src.contains(
-                "service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly) }\n" +
+                "service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly, chosenHeightOnly) }\n" +
                     "                ?.takeIf { videoFormatAttempts[id] == null && excludedVideoItags[id].isNullOrEmpty() }",
             ),
         )
         // No stream resolved: the copy on disk plays before the video is marked incompatible for good.
         val failure = src.substringAfter("if (resolved == null) {").substringBefore("markVideoFormatIncompatible(id)")
-        assertTrue(failure.contains("val listenCopy = if (fullHdOnly) {"))
+        assertTrue(failure.contains("val listenCopy = if (fullHdOnly || chosenHeightOnly != null) {"))
         assertTrue(failure.contains("SongModePlanning.cachedVideoUsable(SongModeAvailability.isBlocked(id), it.second)"))
         assertTrue(failure.contains("swapToVideo(id, diskUrl, isMuxed = muxed)"))
         assertTrue(failure.contains("return@withContext"))

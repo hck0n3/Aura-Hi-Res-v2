@@ -425,6 +425,9 @@ val EnableQQMusicKey = booleanPreferencesKey("enableQQMusic")
 // back at "hideExplicit" or add a toggle (guard: ExplicitContentNeverHiddenGuardTest).
 val HideExplicitKey = booleanPreferencesKey("hideExplicit_retired")
 val HideVideoSongsKey = booleanPreferencesKey("hideVideoSongs")
+
+/** Owner 2026-12-08: the phone's «Calidad de vídeo» — 0 = Auto, else the chosen height (2160…144), kept for every video. */
+val VideoQualityHeightKey = intPreferencesKey("videoQualityHeight")
 val HideYoutubeShortsKey = booleanPreferencesKey("hideYoutubeShorts")
 val ShowArtistDescriptionKey = booleanPreferencesKey("showArtistDescription")
 val ShowArtistSubscriberCountKey = booleanPreferencesKey("showArtistSubscriberCount")

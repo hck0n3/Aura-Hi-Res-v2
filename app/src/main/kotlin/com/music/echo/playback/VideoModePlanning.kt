@@ -88,7 +88,62 @@ object VideoModePlanning {
      * only a 1080 copy: one saved while the TV still asked 720/480 would keep that video at its old height for good (the
      * cache-first path runs before any resolve). Everywhere else any copy, exactly as before.
      */
-    fun listenCacheCopyServes(itag: Int, fullHdOnly: Boolean): Boolean = !fullHdOnly || itag in FULL_HD_VIDEO_ITAGS
+    fun listenCacheCopyServes(itag: Int, fullHdOnly: Boolean, wantedHeight: Int? = null): Boolean =
+        (!fullHdOnly || itag in FULL_HD_VIDEO_ITAGS) && (wantedHeight == null || VIDEO_ITAG_HEIGHTS[itag] == wantedHeight)
+
+    /** Owner 2026-12-08, the phone's «Calidad de vídeo»: the heights it can offer, tallest first. */
+    val VIDEO_QUALITY_HEIGHTS = listOf(2160, 1440, 1080, 720, 480, 360, 240, 144)
+
+    /** The H.264 video-only itags the phone picks first (YTPlayerUtils.adaptiveVideoStreamNewPipe) → height. */
+    val AVC_VIDEO_ITAG_HEIGHTS = mapOf(138 to 2160, 137 to 1080, 136 to 720, 135 to 480, 134 to 360, 133 to 240, 160 to 144)
+
+    /** Every video-only itag the ladder can pick (H.264, VP9, AV1) → height. */
+    val VIDEO_ITAG_HEIGHTS = AVC_VIDEO_ITAG_HEIGHTS + mapOf(
+        278 to 144, 242 to 240, 243 to 360, 244 to 480, 247 to 720, 248 to 1080, 271 to 1440, 313 to 2160,
+        394 to 144, 395 to 240, 396 to 360, 397 to 480, 398 to 720, 399 to 1080, 400 to 1440, 401 to 2160,
+    )
+
+    /** The tallest height whose 16:9 frame the track selector's [maxVideoDim] accepts: a taller one would be rejected (black). */
+    fun heightCapForDim(maxVideoDim: Int): Int =
+        VIDEO_QUALITY_HEIGHTS.firstOrNull { (it.toLong() * 16 + 8) / 9 <= maxVideoDim } ?: VIDEO_QUALITY_HEIGHTS.last()
+
+    /**
+     * The phone's video height: the one the user chose ([chosenHeight] > 0), never above what this device's track selector
+     * shows; «Auto» — as YouTube — what the measured link sustains ([bandwidthAwareVideoHeight]), up to the screen's own
+     * height ([displayShortSidePx], 0 = unknown) and the device's cap.
+     */
+    fun phoneVideoHeight(chosenHeight: Int, estimateBps: Long, displayShortSidePx: Int, maxVideoDim: Int): Int {
+        val deviceCap = heightCapForDim(maxVideoDim)
+        if (chosenHeight > 0) return minOf(chosenHeight, deviceCap)
+        val screenCap = if (displayShortSidePx > 0) {
+            VIDEO_QUALITY_HEIGHTS.firstOrNull { it <= displayShortSidePx } ?: VIDEO_QUALITY_HEIGHTS.last()
+        } else {
+            deviceCap
+        }
+        return minOf(bandwidthAwareVideoHeight(estimateBps), screenCap, deviceCap)
+    }
+
+    /** The menu's rows: the heights this video has ([available]) that this device shows, tallest first. */
+    fun videoQualityChoices(available: Collection<Int>, maxVideoDim: Int): List<Int> {
+        val deviceCap = heightCapForDim(maxVideoDim)
+        return available.filter { it in VIDEO_QUALITY_HEIGHTS && it <= deviceCap }.distinct().sortedDescending()
+    }
+
+    /** The quality of a decoded frame of [width]×[height], either way up: 1920×800 is 1080p, as YouTube names it. 0 = none yet. */
+    fun videoFrameQualityHeight(width: Int, height: Int): Int {
+        if (width <= 0 || height <= 0) return 0
+        val frame = maxOf(minOf(width, height), maxOf(width, height) * 9 / 16)
+        return VIDEO_QUALITY_HEIGHTS.minBy { kotlin.math.abs(it - frame) }
+    }
+
+    /** The name of a height, as the chip and the menu show it: 4K, 2K, FullHD, HD, else «480p». */
+    fun videoQualityName(height: Int): String = when {
+        height >= 2160 -> "4K"
+        height >= 1440 -> "2K"
+        height >= 1080 -> "FullHD"
+        height >= 720 -> "HD"
+        else -> "${height}p"
+    }
 
     /**
      * Region 3 — maxVideoDim for the video track selector. On TV the video path can request up to

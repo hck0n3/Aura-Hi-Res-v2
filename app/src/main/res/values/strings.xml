@@ -1226,4 +1226,7 @@
     <string name="weekly_discovery_refreshing">Updating \"Weekly discovery\" in the background…</string>
     <string name="radar_playlist_title">Release radar</string>
     <string name="radar_playlist_subtitle">New every Friday</string>
+    <string name="video_quality">Video quality</string>
+    <string name="video_quality_auto">Auto</string>
+    <string name="video_full_screen">Full screen</string>
 </resources>

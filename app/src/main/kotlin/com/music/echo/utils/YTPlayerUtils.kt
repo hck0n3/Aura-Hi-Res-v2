@@ -332,6 +332,16 @@ object YTPlayerUtils {
         return extractNewPipe(videoId)
     }
 
+    /**
+     * Owner 2026-12-08: the heights of [videoId]'s H.264 video-only streams — the ones the phone picks — tallest first: the rows
+     * of «Calidad de vídeo». Reuses the extraction kept above, else extracts. Blocks: IO only.
+     */
+    fun availableVideoHeights(videoId: String): List<Int> =
+        runCatching { newPipeStreamsForVideo(videoId) }.getOrDefault(emptyList())
+            .mapNotNull { iad1tya.echo.music.playback.VideoModePlanning.AVC_VIDEO_ITAG_HEIGHTS[it.first] }
+            .distinct()
+            .sortedDescending()
+
     fun forgetNewPipeStreams(videoId: String) {
         synchronized(newPipeMemo) { newPipeMemo.remove(videoId) }
     }

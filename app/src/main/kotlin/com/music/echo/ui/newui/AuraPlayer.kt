@@ -170,6 +170,7 @@ import iad1tya.echo.music.playback.PendingDeferredDownloads
 import iad1tya.echo.music.playback.SmartMix
 import iad1tya.echo.music.playback.SongModeAvailability
 import iad1tya.echo.music.playback.SongModePlanning
+import iad1tya.echo.music.playback.VideoModePlanning
 import iad1tya.echo.music.playback.enqueueSongDownloads
 import iad1tya.echo.music.playback.removeSongDownloads
 import iad1tya.echo.music.playback.videoDownloadMediaId
@@ -1539,18 +1540,22 @@ private fun AuraPlayerShape(
                         // Keep the cover over the TextureView until the first decoded frame so A/V
                         // swap does not flash black while the muxed stream is still preparing.
                         var hasFirstVideoFrame by remember(videoUrl) { mutableStateOf(false) }
+                        // Owner 2026-12-08: the quality the card's button names — the decoded frame's, so it never lies.
+                        var videoQualityHeight by remember(videoUrl) { mutableStateOf(0) }
                         DisposableEffect(playerConnection.player, videoUrl) {
                             val p = playerConnection.player
                             // Re-entering video with a warm decoder often already painted a frame
                             // BEFORE this listener attaches — waiting for onRenderedFirstFrame then
                             // leaves the cover overlay forever ("toggle back to video does nothing").
                             hasFirstVideoFrame = p.videoSize.width > 0
+                            videoQualityHeight = VideoModePlanning.videoFrameQualityHeight(p.videoSize.width, p.videoSize.height)
                             val listener = object : Player.Listener {
                                 override fun onRenderedFirstFrame() {
                                     hasFirstVideoFrame = true
                                 }
                                 override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                                     if (videoSize.width > 0) hasFirstVideoFrame = true
+                                    videoQualityHeight = VideoModePlanning.videoFrameQualityHeight(videoSize.width, videoSize.height)
                                 }
                             }
                             p.addListener(listener)
@@ -1560,19 +1565,34 @@ private fun AuraPlayerShape(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            PlayerVideoSurface(
-                                playerConnection = playerConnection,
-                                modifier = Modifier.fillMaxWidth(),
-                                videoUrl = videoUrl,
-                            )
-                            if (!hasFirstVideoFrame) {
-                                AsyncImage(
-                                    model = mediaMetadata?.thumbnailUrl,
-                                    contentDescription = null,
-                                    // HALLAZGO-057: this overlay covers the VIDEO surface — the
-                                    // video's own thumbnail always fills the slot (Crop).
-                                    contentScale = if (cropAlbumArt || mediaMetadata?.isVideoSong == true) ContentScale.Crop else ContentScale.Fit,
+                            // Owner 2026-12-08 (his photo): the video in a rounded 16:9 card, its quality and «Pantalla completa»
+                            // in the top corner.
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f)
+                                    .clip(AuraShapes.PlayerArtwork)
+                                    .background(Color.Black),
+                            ) {
+                                PlayerVideoSurface(
+                                    playerConnection = playerConnection,
                                     modifier = Modifier.fillMaxSize(),
+                                    videoUrl = videoUrl,
+                                )
+                                if (!hasFirstVideoFrame) {
+                                    AsyncImage(
+                                        model = mediaMetadata?.thumbnailUrl,
+                                        contentDescription = null,
+                                        // HALLAZGO-057: this overlay covers the VIDEO surface — the
+                                        // video's own thumbnail always fills the slot (Crop).
+                                        contentScale = if (cropAlbumArt || mediaMetadata?.isVideoSong == true) ContentScale.Crop else ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                AuraVideoCardButtons(
+                                    playerConnection = playerConnection,
+                                    videoHeight = videoQualityHeight,
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
                                 )
                             }
                         }
@@ -2899,6 +2919,7 @@ private fun AuraImmersiveVideo(
     val playerConnection = LocalPlayerConnection.current ?: return
     val videoUrl by playerConnection.videoUrl.collectAsState()
     val view = LocalView.current
+    AuraVideoFullScreenExit()
 
     DisposableEffect(Unit) {
         val window = (view.context as? android.app.Activity)?.window

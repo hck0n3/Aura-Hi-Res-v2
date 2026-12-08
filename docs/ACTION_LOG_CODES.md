@@ -57,6 +57,9 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.PLR.VIDEO_PLAY` | Vídeo a pantalla completa: reproducir/pausa |
 | `UI.PLR.VIDEO_NEXT` | Vídeo a pantalla completa: siguiente |
 | `UI.PLR.VIDEO_EXIT` | Vídeo a pantalla completa: salir del vídeo |
+| `UI.PLR.VIDEO_QUALITY` | Vídeo del reproductor (teléfono): botón de calidad («FullHD», «HD»…) → «Calidad de vídeo» |
+| `UI.PLR.VIDEO_QUALITY_PICK` | «Calidad de vídeo»: elegir «Automática» o una calidad |
+| `UI.PLR.VIDEO_FULL_SCREEN` | Vídeo del reproductor (teléfono): «Pantalla completa» |
 | `UI.PLR.CANVAS_PREV` | Lienzo a pantalla completa: anterior |
 | `UI.PLR.CANVAS_PLAY` | Lienzo a pantalla completa: reproducir/pausa |
 | `UI.PLR.CANVAS_NEXT` | Lienzo a pantalla completa: siguiente |
