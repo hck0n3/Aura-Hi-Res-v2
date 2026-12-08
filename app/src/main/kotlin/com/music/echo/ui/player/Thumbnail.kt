@@ -1032,6 +1032,7 @@ private fun ThumbnailItem(
                 val highQualityCover = !dataSaverForCover && !lean
                 ThumbnailImage(
                     artworkUri = artworkUriToUse?.let { playerCoverUrl(it, dataSaverForCover, lean, coverWindowPx) },
+                    listUri = artworkUriToUse?.listCoverUrl(),
                     highQuality = highQualityCover,
                     cropArtwork = cropAlbumArt || isVideoCover,
                     backdrop = artworkBackdrop
@@ -1404,7 +1405,12 @@ private fun ThumbnailImage(
      * and comes out pale grey behind the always-dark new player.
      */
     backdrop: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * Owner 2026-12-08 («sin internet no salen las portadas»): the list rendition, the one a download and the prewarm keep
+     * on disk. Tried once when the cover's own rendition cannot load (offline, it was never fetched), before the logo.
+     */
+    listUri: String? = null,
 ) {
     Box(
         modifier = modifier
@@ -1430,6 +1436,8 @@ private fun ThumbnailImage(
                 },
             )
         }
+
+        var listTried by remember(artworkUri, highQuality) { mutableStateOf(false) }
 
         if (currentUrl != null) {
             AsyncImage(
@@ -1462,7 +1470,7 @@ private fun ThumbnailImage(
                             url.contains("sddefault") -> url.replace("sddefault", "hqdefault")
                             url.contains("hqdefault") -> url.replace("hqdefault", "mqdefault")
                             url.contains("mqdefault") -> url.replace("mqdefault", "default")
-                            else -> null
+                            else -> listUri?.takeIf { !listTried && it != url }?.also { listTried = true }
                         }
                     }
                 },
