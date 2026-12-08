@@ -183,6 +183,10 @@ class RadarPlaylistPlanTest {
         assertTrue(src.contains("const val PLAYLIST_ID = \"AURA_RADAR\""))
         assertTrue(src.contains("insert(PlaylistEntity(id = PLAYLIST_ID, name = name, lastUpdateTime = now, isEditable = false))"))
         assertFalse("bookmarked = in the Library; it lives in Novedades only", src.contains("bookmarkedAt"))
+        // The list is editable (owner 2026-12-08): an edit moves its lastUpdateTime, so «built this week» is its own stored time.
+        assertTrue(src.contains("if (!RadarPlaylistPlan.isDue(if (existing == null) null else builtAt, lastPass, now)) return"))
+        assertTrue(src.contains(".putLong(BUILT_AT_KEY, now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())"))
+        assertTrue(src.contains("update(existing.copy(name = if (renamed) existing.name else name, lastUpdateTime = now))"))
         val save = src.substringAfter("database.withTransaction {\n            if (existing == null)")
         assertTrue(save.contains("clearPlaylist(PLAYLIST_ID)"))
         assertTrue(src.indexOf("if (chosen.isEmpty()) {") in 0 until src.indexOf("clearPlaylist(PLAYLIST_ID)"))

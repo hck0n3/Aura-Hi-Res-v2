@@ -66,6 +66,15 @@ object RadarPlaylist {
     /** The radar pass ([ReleaseRadarWorker.LAST_RUN_KEY]) after which a run ended without a new list: not tried again until the next. */
     private const val TRIED_PASS_KEY = "release_radar_list_tried_pass"
 
+    /**
+     * When this list was last BUILT (epoch ms), in `app_prefs`. The list's own lastUpdateTime moves with every edit the owner makes
+     * since it became editable (2026-12-08): read as «built this week», an edit on Friday before the build would skip the week.
+     */
+    private const val BUILT_AT_KEY = "release_radar_list_built_at"
+
+    /** The default name this list was last given: a name that differs from it is the owner's rename, which the build keeps. */
+    private const val DEFAULT_NAME_KEY = "release_radar_list_default_name"
+
     /** Network errors in a row that end the run without touching the list: the next pass or entry tries again. */
     private const val MAX_FAILURES_IN_A_ROW = 3
 
@@ -100,7 +109,10 @@ object RadarPlaylist {
         // A pass still writing the table (Apple's step comes after LAST_RUN_KEY): it checks again once it has wholly ended.
         if (ReleaseRadarWorker.passRunning()) return
         val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist
-        if (!RadarPlaylistPlan.isDue(existing?.lastUpdateTime, lastPass, now)) return
+        // Installs from before BUILT_AT_KEY: the list's own time, as before, until the first build writes it.
+        val builtAtMs = prefs.getLong(BUILT_AT_KEY, 0L)
+        val builtAt = if (builtAtMs > 0L) LocalDateTime.ofInstant(Instant.ofEpochMilli(builtAtMs), ZoneId.systemDefault()) else existing?.lastUpdateTime
+        if (!RadarPlaylistPlan.isDue(if (existing == null) null else builtAt, lastPass, now)) return
         if (prefs.getLong(TRIED_PASS_KEY, 0L) == lastPassMs) return
         // Row 994: with «Ahorro de datos» on, the album lookups wait for an unmetered network.
         if (context.dataStore.data.first()[DataSaverEnabledKey] == true && metered(context)) return
@@ -191,17 +203,23 @@ object RadarPlaylist {
         val batch = RadarPlaylistPlan.historyBatch(chosen, { it.id }, songKey)
         prefs.edit().putString(HISTORY_KEY, WeeklyDiscoveryPlan.pushHistory(history, batch, RadarPlaylistPlan.HISTORY_WEEKS)).commit()
         val name = context.getString(R.string.radar_playlist_title)
+        val lastDefault = prefs.getString(DEFAULT_NAME_KEY, null)
+        val renamed = existing != null && lastDefault != null && existing.name != lastDefault
         database.withTransaction {
             if (existing == null) {
                 insert(PlaylistEntity(id = PLAYLIST_ID, name = name, lastUpdateTime = now, isEditable = false))
             } else {
-                update(existing.copy(name = name, lastUpdateTime = now))
+                update(existing.copy(name = if (renamed) existing.name else name, lastUpdateTime = now))
             }
             clearPlaylist(PLAYLIST_ID)
             chosen.forEachIndexed { index, (_, song) ->
                 insert(PlaylistSongMap(playlistId = PLAYLIST_ID, songId = song.id, position = index))
             }
         }
+        prefs.edit()
+            .putLong(BUILT_AT_KEY, now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+            .putString(DEFAULT_NAME_KEY, name)
+            .apply()
         Timber.tag(TAG).i("RADAR_LIST refreshed songs=%d releases=%d requests=%d", chosen.size, releases.size, requests)
     }
 
