@@ -200,7 +200,7 @@ fun PlaylistMenu(
         mutableIntStateOf(Download.STATE_STOPPED)
     }
 
-    val editable: Boolean = playlist.playlist.isEditable == true
+    val editable: Boolean = playlist.playlist.isEditable == true || playlist.playlist.id == iad1tya.echo.music.releaseradar.RadarPlaylist.PLAYLIST_ID
 
     val isPinned by database.speedDialDao.isPinned(playlist.id).collectAsState(initial = false)
 
