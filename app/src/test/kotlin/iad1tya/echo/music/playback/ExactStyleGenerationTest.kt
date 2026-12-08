@@ -55,5 +55,17 @@ class ExactStyleGenerationTest {
         assertTrue(gate.contains("synchronized(this) { generation = currentGeneration() }"))
         val chip = main("playback/MusicService.kt").substringAfter("fun selectAutoplayChip(chip: AutoplayChip) {").substringBefore("\n    }\n")
         assertTrue(chip.indexOf("queueGeneration != chipGeneration) return@launch") in 0 until chip.indexOf("exactStyle.chipSteered = true"))
+        // The chip belongs to the queue it was tapped on, not to the one there after its wait for an in-flight seed.
+        assertTrue(chip.indexOf("val chipGeneration = queueGeneration") in 0 until chip.indexOf("scope.launch(SilentHandler)"))
+        assertTrue(chip.contains("if (radioSeedInFlight || queueGeneration != chipGeneration) {"))
+        // An abandoned chip undoes its steer unless a new queue already reset it (a bump without reset: the offline switch).
+        assertTrue(chip.contains("if (exactStyle.generation > chipGeneration) return"))
+        assertTrue(chip.contains("if (gated.isEmpty()) {\n                    restoreSteer()"))
+        assertTrue(chip.contains("if (queueGeneration != chipGeneration) {\n                    restoreSteer()"))
+        // The lane fill writes for the caller's queue, never for whatever queue is current when it runs.
+        assertTrue(gate.contains("laneFillPage(seedArtists) { relatedOk(it) }"))
+        assertTrue(gate.contains("service.laneFillPage(generation, artists, ok)"))
+        val fill = gate.substringAfter("private suspend fun MusicService.laneFillPage(").substringBefore("\n}\n")
+        assertTrue(fill.contains("    generation: Int,\n") && !fill.contains("st.generation"))
     }
 }

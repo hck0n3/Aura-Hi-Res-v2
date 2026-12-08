@@ -767,6 +767,9 @@ internal suspend fun MusicService.exactStyleFilter(
         return Judged(verdict, ContextLane.Candidate(verdict, evidence, family, christian, genericUnknown = genericSearch && family == null))
     }
 
+    suspend fun laneFillPage(artists: List<Pair<String, String?>>, ok: (String) -> Boolean) =
+        service.laneFillPage(generation, artists, ok)
+
     // Fits the fill may add to: a related artist the context already knows to be elsewhere is not even asked for.
     fun relatedOk(name: String): Boolean {
         val key = ArtistStyleMemory.key(name) ?: return false
@@ -883,7 +886,7 @@ internal suspend fun MusicService.exactStyleFilter(
         }
         // Row 459 — still short (and, when the style is unknown, this is the ONLY source: «sin estilo no hay consulta
         // de relleno», row 440 b): the context's own artists and the artists next to them, before any weaker step.
-        if (exactCount() < minMatches && lane.extra && generation >= st.generation) {
+        if (exactCount() < minMatches && lane.extra) {
             fetched += admit(laneFillPage(seedArtists) { relatedOk(it) }, fromSearch = false, impliedStyle = null)
         }
     }
@@ -1013,19 +1016,19 @@ internal suspend fun MusicService.exactStyleFilter(
  * to be in another language / style.
  */
 private suspend fun MusicService.laneFillPage(
+    generation: Int,
     seedArtists: List<Pair<String, String?>>,
     relatedOk: (String) -> Boolean,
 ): List<MediaItem> {
     val st = exactStyle
-    val owner = st.generation
     if (st.laneFillPool.isEmpty()) {
         var spent = 0
         suspend fun page(browseId: String): com.music.innertube.pages.ArtistPage? {
             if (st.laneFillRequests >= LANE_FILL_REQUEST_BUDGET || spent >= LANE_FILL_REQUESTS_PER_CALL) return null
-            if (st.writeFor(owner) { st.laneFillFetched.add(browseId) } != true) return null
+            if (st.writeFor(generation) { st.laneFillFetched.add(browseId) } != true) return null
             // Row 999: the seed artist's page read for its style in this queue is not asked for again.
             st.seedArtistPage?.takeIf { it.first == browseId }?.let { return it.second }
-            if (st.writeFor(owner) { st.laneFillRequests++ } == null) return null
+            if (st.writeFor(generation) { st.laneFillRequests++ } == null) return null
             spent++
             return YouTube.artist(browseId).getOrNull()
         }
@@ -1036,7 +1039,7 @@ private suspend fun MusicService.laneFillPage(
         for ((_, id) in seedArtists) {
             val browseId = id?.takeIf { it.startsWith("UC") } ?: continue
             val artistPage = page(browseId) ?: continue
-            st.writeFor(owner) { artistPage.songs().forEach { st.laneFillPool.add(it.toMediaItem()) } }
+            st.writeFor(generation) { artistPage.songs().forEach { st.laneFillPool.add(it.toMediaItem()) } }
             artistPage.sections.firstOrNull { s -> s.items.isNotEmpty() && s.items.all { it is ArtistItem } }
                 ?.items?.filterIsInstance<ArtistItem>()?.let { related.addAll(it) }
         }
@@ -1046,10 +1049,10 @@ private suspend fun MusicService.laneFillPage(
             .take(LANE_FILL_RELATED_ARTISTS)
         for (artist in neighbours) {
             val artistPage = page(artist.id) ?: break
-            st.writeFor(owner) { artistPage.songs().forEach { st.laneFillPool.add(it.toMediaItem()) } }
+            st.writeFor(generation) { artistPage.songs().forEach { st.laneFillPool.add(it.toMediaItem()) } }
         }
     }
-    return st.writeFor(owner) { generateSequence { st.laneFillPool.poll() }.take(LANE_FILL_TAKE).toList() }.orEmpty()
+    return st.writeFor(generation) { generateSequence { st.laneFillPool.poll() }.take(LANE_FILL_TAKE).toList() }.orEmpty()
 }
 
 /**

@@ -6565,6 +6565,9 @@ class MusicService :
         val previousChip = _autoplaySelectedChip.value
         _autoplaySelectedChip.value = chip
         fun revertChip() { _autoplaySelectedChip.compareAndSet(chip, previousChip) }
+        // Same stale-append guard as appendSeed (see [queueGeneration]): a chip tap can itself be
+        // overtaken by a brand-new playQueue()/adoptExternalQueue() while its own fetch is in flight.
+        val chipGeneration = queueGeneration
         scope.launch(SilentHandler) {
             // RACE HARDENING: a chip tap can race an in-flight automatic seed (head-start B3 /
             // STATE_ENDED net) — whichever landed last would silently overwrite the other's tail.
@@ -6576,14 +6579,11 @@ class MusicService :
                 kotlinx.coroutines.delay(250)
                 waited += 250
             }
-            if (radioSeedInFlight) { // seed hung for 15 s — don't stack a second rewrite on top of it
+            if (radioSeedInFlight || queueGeneration != chipGeneration) { // seed hung for 15 s — don't stack a second rewrite on top of it
                 revertChip()
                 return@launch
             }
             radioSeedInFlight = true
-            // Same stale-append guard as appendSeed (see [queueGeneration]): a chip tap can itself be
-            // overtaken by a brand-new playQueue()/adoptExternalQueue() while its own fetch is in flight.
-            val chipGeneration = queueGeneration
             // See [radioSeedInFlightGeneration]: tag this claim so a concurrent startRadioSeamlessly()
             // correctly sees it as CURRENT (blocking, as intended) rather than a stale leftover.
             radioSeedInFlightGeneration = chipGeneration
@@ -6604,6 +6604,13 @@ class MusicService :
                 // context, so stop context steering before this batch (and its pagination) is ordered.
                 val steerBefore = contextSteerActive
                 val chipBefore = Triple(exactStyle.chipSteered, exactStyle.chipTitle, exactStyle.chipKind)
+                fun restoreSteer() {
+                    if (exactStyle.generation > chipGeneration) return
+                    contextSteerActive = steerBefore
+                    exactStyle.chipSteered = chipBefore.first
+                    exactStyle.chipTitle = chipBefore.second
+                    exactStyle.chipKind = chipBefore.third
+                }
                 contextSteerActive = false
                 exactStyle.chipSteered = true // fila 354: an explicit steer — the exact-style gate stands down
                 // Row 999 (owner 2026-12-06): ...for the STYLE only; the faith of the queue's seed still holds, with a rescue search
@@ -6622,11 +6629,7 @@ class MusicService :
                     generation = chipGeneration,
                 ) ?: items
                 if (gated.isEmpty()) {
-                    if (queueGeneration != chipGeneration) return@launch
-                    contextSteerActive = steerBefore
-                    exactStyle.chipSteered = chipBefore.first
-                    exactStyle.chipTitle = chipBefore.second
-                    exactStyle.chipKind = chipBefore.third
+                    restoreSteer()
                     Timber.tag(TAG).i("STYLE_GATE chip: nothing keeps the queue's faith, chip not applied")
                     return@launch
                 }
@@ -6641,6 +6644,7 @@ class MusicService :
                 val toAppend = gated.orderedByTaste(strictNoRepeat = true, queued = liveQueueSnapshot())
                 if (toAppend.isEmpty()) return@launch
                 if (queueGeneration != chipGeneration) {
+                    restoreSteer()
                     Timber.tag(TAG).i("QUEUE_RACE_GUARD selectAutoplayChip aborted stale mine=%d now=%d", chipGeneration, queueGeneration)
                     return@launch // stale — see [queueGeneration]
                 }
