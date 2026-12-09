@@ -1797,7 +1797,7 @@ private fun AuraPlayerShape(
                             onNext = { ActionLog.tap(ActionId.PLR_SWIPE_NEXT); if (canSkipNext) playerConnection.seekToNext() },
                         )
                         // Tidal: title, timeline and times start where the cover does (Thumbnail's 24 dp margins).
-                        .padding(horizontal = if (tidal != null) TIDAL_COVER_SIDE else AuraSpacing.Gutter, vertical = 0.dp),
+                        .padding(horizontal = if (tidal != null) TidalPlayerMetrics.SideMargin else AuraSpacing.Gutter, vertical = 0.dp),
                 ) {
                     // 14 → 8 dp: the height goes to the TIDAL-sized cover above.
                     if (tidal == null) Spacer(Modifier.height(if (dense) 6.dp else 8.dp))
@@ -1934,7 +1934,7 @@ private fun AuraPlayerShape(
                             text = artistText,
                             style = if (newDesignPlayer) AuraType.NewDesignPlayerArtist else AuraType.PlayerArtist,
                             // Tidal's artist ink, measured (registry 1020) — not the app-wide muted step, which moves.
-                            color = if (newDesignPlayer) tidalInk(TIDAL_SECONDARY_ALPHA) else AuraPalette.OnGroundMuted,
+                            color = if (newDesignPlayer) TidalPlayerMetrics.MutedInk else AuraPalette.OnGroundMuted,
                             maxLines = 1,
                             overflow = AuraDefaultOverflow,
                             modifier = Modifier
@@ -2258,11 +2258,11 @@ private fun AuraPlayerShape(
                             0f
                         },
                     )
-                    // Tidal (registry 1020): «00:08» / «05:06» in a small proportional face at 56 % white, the label centred
+                    // Tidal (registry 1020): «00:08» / «05:06» in a small proportional face at 60 % white (TidalPlayerMetrics.MutedInk), the label centred
                     // between them; the row sits where Tidal's does (offset, a draw-free placement shift) and its text starts
                     // where the bar's does (x 70 / 1009 of 1080: 2 dp inside the 24 dp column).
                     val timeStyle = if (newDesignPlayer) AuraType.NewDesignTimecode else AuraType.Timecode
-                    val timeColor = if (newDesignPlayer) tidalInk(TIDAL_SECONDARY_ALPHA) else AuraPalette.OnGroundFaint
+                    val timeColor = if (newDesignPlayer) TidalPlayerMetrics.MutedInk else AuraPalette.OnGroundFaint
                     val timeText: (Long) -> String = if (newDesignPlayer) ::auraTidalTime else ::makeTimeString
                     Row(
                         modifier = Modifier
@@ -4602,11 +4602,11 @@ internal fun auraSliderColors(): SliderColors = SliderDefaults.colors(
  */
 @Composable
 internal fun auraTidalSliderColors(): SliderColors = SliderDefaults.colors(
-    activeTrackColor = AuraPalette.OnGround,
-    activeTickColor = AuraPalette.OnGround,
-    thumbColor = AuraPalette.OnGround,
-    inactiveTrackColor = AuraPalette.OnGround.copy(alpha = TIDAL_REST_ALPHA),
-    inactiveTickColor = AuraPalette.OnGround.copy(alpha = TIDAL_REST_ALPHA),
+    activeTrackColor = tidalInk(1f),
+    activeTickColor = tidalInk(1f),
+    thumbColor = tidalInk(1f),
+    inactiveTrackColor = tidalInk(TIDAL_REST_ALPHA),
+    inactiveTickColor = tidalInk(TIDAL_REST_ALPHA),
     disabledActiveTrackColor = AuraPalette.OnGroundDisabled,
     disabledActiveTickColor = AuraPalette.OnGroundDisabled,
     disabledInactiveTrackColor = AuraPalette.TrackEmpty.copy(alpha = 0.06f),
@@ -4617,10 +4617,10 @@ internal fun auraTidalSliderColors(): SliderColors = SliderDefaults.colors(
 /** The rest of TIDAL's rail: white at 15 % ((135 − 114) / (255 − 114) and the like on all five screenshots). */
 internal const val TIDAL_REST_ALPHA = 0.15f
 
-// TIDAL's inks, measured on the owner's five screenshots as (peak − ground) / (255 − ground). EXPLICIT on purpose: the app-wide
-// muted steps (OnGroundMuted / Faint / Ghost) are tuned for contrast outside the player and move; the new design must not.
-/** Artist line, times and centre label: 56 % (artist 194 over 115, 173 over 70, 190 over 107; times 194 over 114, 168 over 61). */
-internal const val TIDAL_SECONDARY_ALPHA = 0.56f
+// TIDAL's inks, measured on the owner's five screenshots as (peak − ground) / (255 − ground). EXPLICIT white on purpose: the
+// app-wide muted steps (OnGroundMuted / Faint / Ghost) are tuned for contrast outside the player and move; the new design must
+// not. The artist line, the times and the centre label use [TidalPlayerMetrics.MutedInk] (60 %), row 1019's muted text: their
+// glyph peaks read 55–57 % here, the anti-aliased edge of the same ink.
 
 /** Thin shuffle / repeat while off: 51 % (187 over 115, 164 over 70, 160 over 61 — the same on all five). */
 internal const val TIDAL_SIDE_ALPHA = 0.51f
@@ -4631,8 +4631,8 @@ internal const val TIDAL_DISABLED_ALPHA = 0.25f
 /** [AuraIconButton] dims a disabled glyph to 35 % of its tint; Tidal's dimmed skip is [TIDAL_DISABLED_ALPHA] in all. */
 private const val AURA_ICON_DISABLED_DIM = 0.35f
 
-/** The new design's ink: the ground's own foreground (white on the player's dark ground, a custom theme's ink when set). */
-internal fun tidalInk(alpha: Float): Color = AuraPalette.OnGround.copy(alpha = alpha)
+/** The new design's ink: Tidal's white (as [TidalPlayerMetrics.MutedInk]; the flat ground keeps it readable, row 1022). */
+internal fun tidalInk(alpha: Float): Color = Color.White.copy(alpha = alpha)
 
 /** Tidal's solid skips: full ink, or [TIDAL_DISABLED_ALPHA] once [AuraIconButton]'s own disabled dimming is applied. */
 internal fun tidalSkipInk(enabled: Boolean): Color =
@@ -4708,7 +4708,6 @@ private val TIDAL_AFTER_TRANSPORT = 6.dp        // controlsContent's spacer afte
 private val TIDAL_MIN_GAP = 4.dp
 private val TIDAL_MIN_COVER_GAP = 16.dp
 private val TIDAL_TIMES_MAX_SHIFT = 12.dp
-private val TIDAL_COVER_SIDE = 24.dp            // Thumbnail.kt's TIDAL_COVER_SIDE_PADDING
 
 /** Where the new design's blocks go (see [auraTidalPlayerLayout]). */
 @Immutable
@@ -4755,7 +4754,7 @@ internal fun auraTidalPlayerLayout(
     val titleTop = titleTopIdeal - (stackBottom - bodyHeight).coerceAtLeast(0.dp)
     // The slot's shadow room below the cover must end above the title too, so the narrower gap is never under it.
     val coverGap = maxOf(TIDAL_MIN_COVER_GAP, coverRoom)
-    val coverSize = minOf(windowWidth - TIDAL_COVER_SIDE * 2, titleTop - coverGap - coverTop).coerceAtLeast(0.dp)
+    val coverSize = minOf(windowWidth - TidalPlayerMetrics.SideMargin * 2, titleTop - coverGap - coverTop).coerceAtLeast(0.dp)
     val slotTop = (coverTop - coverRoom).coerceAtLeast(0.dp)
     val slotHeight = coverSize + coverRoom * 2
     return AuraTidalPlayerLayout(

@@ -99,11 +99,11 @@ class AuraNewDesignTidalGuardTest {
 
     @Test
     fun `the new design's secondary inks are Tidal's measured ones, not the app-wide muted steps`() {
-        assertTrue(player.contains("internal const val TIDAL_SECONDARY_ALPHA = 0.56f"))
+        assertTrue("Tidal's white, never the moving app-wide ink", player.contains("internal fun tidalInk(alpha: Float): Color = Color.White.copy(alpha = alpha)"))
         assertTrue(player.contains("internal const val TIDAL_SIDE_ALPHA = 0.51f"))
         assertTrue(player.contains("internal const val TIDAL_DISABLED_ALPHA = 0.25f"))
-        assertTrue(player.contains("color = if (newDesignPlayer) tidalInk(TIDAL_SECONDARY_ALPHA) else AuraPalette.OnGroundMuted,"))
-        assertTrue(player.contains("val timeColor = if (newDesignPlayer) tidalInk(TIDAL_SECONDARY_ALPHA) else AuraPalette.OnGroundFaint"))
+        assertTrue(player.contains("color = if (newDesignPlayer) TidalPlayerMetrics.MutedInk else AuraPalette.OnGroundMuted,"))
+        assertTrue(player.contains("val timeColor = if (newDesignPlayer) TidalPlayerMetrics.MutedInk else AuraPalette.OnGroundFaint"))
         assertTrue(player.contains("val nextTint = if (tidalTransport) tidalSkipInk(canNext) else AuraPalette.OnGround.copy(alpha = 0.9f)"))
         assertTrue(player.contains("val canNext = canSkipNext && !isListenTogetherGuest"))
         assertTrue(player.contains("else if (tidalTransport) tidalInk(TIDAL_SIDE_ALPHA) else AuraPalette.OnGroundDisabled,"))
