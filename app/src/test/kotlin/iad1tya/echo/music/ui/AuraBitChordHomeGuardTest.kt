@@ -96,6 +96,21 @@ class AuraBitChordHomeGuardTest {
         val chrome = home.substringAfter("if (newHome) {\n            AuraTopFadeBlur(").substringBefore("\n        }\n")
         assertTrue(chrome.contains("pageColor = AuraPalette.Ground,"))
         assertTrue(chrome.contains("AuraBitChordHomeTopBar("))
+        // Review of row 1031 (rule 7): nothing under the blur moves every frame while music plays. The «sonando» bars (Top Picks'
+        // and the rows') hold still under the strip through row 1032's watch, which finds Inicio's list as the blur's source.
+        val topPicks = main("ui/newui/AuraTopPicks.kt")
+        assertTrue(topPicks.contains("AuraPlayingBars(modifier = Modifier.align(Alignment.TopStart).padding(10.dp))"))
+        assertFalse("bars that skip the watch", topPicks.contains("PlayingIndicator("))
+        val bars = main("ui/newui/AuraContent.kt").substringAfter("fun AuraPlayingBars(").substringBefore("\n}\n")
+        assertTrue(bars.contains("modifier = modifier.auraTopFadeCoverWatch(onUnderTopFade).height(17.dp),"))
+        assertTrue(bars.contains("&& !underTopFade"))
+        assertTrue(main("ui/newui/AuraFrostedTopBar.kt").contains("this.then(AuraTopFadeSourceElement)"))
+        for (path in listOf("ui/newui/AuraHomeScreen.kt", "ui/newui/AuraBitChordHome.kt", "ui/newui/AuraTopPicks.kt", "ui/newui/AuraDiscoveryShelves.kt")) {
+            val text = main(path)
+            for (loop in listOf("rememberInfiniteTransition", "infiniteRepeatable", "basicMarquee", "withFrameNanos", "animateScrollToPage")) {
+                assertFalse("$path: $loop", text.contains(loop))
+            }
+        }
         // Review of row 1031: the header's actions are the shared pill of every tab (row 1032) — the account always, the other
         // four behind the same toggle and log, its gate and its sideways scroll on a narrow bar — never a copy of Inicio's own.
         val bar = main("ui/newui/AuraBitChordHome.kt").substringAfter("internal fun AuraBitChordHomeTopBar(").substringBefore("\n}\n")
