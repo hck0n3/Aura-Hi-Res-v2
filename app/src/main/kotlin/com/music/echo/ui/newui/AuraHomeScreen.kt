@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.items as lazyGridItems
 import androidx.compose.foundation.lazy.items
@@ -623,6 +624,53 @@ fun AuraHomeScreen(
         return
     }
 
+    // Row 1042 (owner 2026-12-09, «como la de Levyra»): on a phone the new design opens on «Tu sonido de hoy» (AuraHomeHero.kt),
+    // which takes the large heading's place and draws the chips row on its photo; null everywhere else (Inicio as before).
+    val heroPlan = rememberAuraHomeHeroPlan(enabled = newHome, songs = heroCarouselSongs)
+    // Chips de estado de ánimo de YouTube (dynamic text; only when YouTube returns chips), led by the «Tu año en Aura»
+    // chip while the recap's window is open (owner 2026-12-03, «así como lo muestra Spotify»).
+    val chips = homePage?.chips.orEmpty()
+    val showChips = chips.isNotEmpty() || wrappedChipYear != null || discoveryOn
+    val moodChips: LazyListScope.() -> Unit = {
+        wrappedChipYear?.let { year ->
+            item(key = "aura_home_chip_wrapped", contentType = "aura_home_chip_wrapped") {
+                AuraChip(
+                    text = stringResource(R.string.wrapped_year_title),
+                    selected = true,
+                    onClick = {
+                        ActionLog.tap(ActionId.HOME_WRAPPED_CHIP)
+                        navController.navigateOnce("wrapped/${WrappedBuilder.yearArg(year)}")
+                    },
+                )
+            }
+        }
+        // Owner 2026-12-03: «que salga la opción para cambiar a donde sale todo más mi gusto. Y si la vuelvo a
+        // tocar se desactive». The «Híbrido» mode of Ajustes (same keys); a mood chip stays as it is.
+        if (discoveryOn) {
+            item(key = "aura_home_chip_hybrid", contentType = "aura_home_chip_hybrid") {
+                AuraChip(
+                    text = stringResource(R.string.home_hybrid_chip),
+                    selected = homeMode == AuraHomeMode.HYBRID,
+                    onClick = {
+                        ActionLog.tap(ActionId.HOME_HYBRID_CHIP)
+                        val from = AuraHomeMode.entries.firstOrNull { it.name == hybridChipFrom }
+                        val target = auraHybridChipToggle(homeMode, from)
+                        hybridChipFrom = if (target == AuraHomeMode.HYBRID) homeMode.name else null
+                        onTasteOnlyHomeChange(target.tasteOnly)
+                        onHomeHybridChange(target.hybrid(homeHybrid))
+                    },
+                )
+            }
+        }
+        items(chips, key = { it.title }) { chip ->
+            AuraChip(
+                text = chip.title,
+                selected = selectedChip == chip,
+                onClick = { ActionLog.tap(ActionId.HOME_CHIP); viewModel.toggleChip(chip) },
+            )
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -677,8 +725,21 @@ fun AuraHomeScreen(
                             pop()
                         }
                     }
+                    // Row 1042: «Tu sonido de hoy» (the same wordmark and greeting, the account's first name in the accent); its ▶
+                    // plays the quick picks as one queue, the day's artist first, as their «Reproducir todo» does.
+                    if (heroPlan != null) {
+                        val heroTitle = stringResource(R.string.home_hero_title)
+                        AuraHomeHero(
+                            plan = heroPlan,
+                            wordmark = wordmark,
+                            greeting = auraGreeting(),
+                            name = remember(accountName) { auraFirstName(accountName)?.uppercase() },
+                            chips = if (showChips) moodChips else null,
+                            onPlay = { playAllSongs(heroTitle, heroPlan.queue) },
+                            modifier = Modifier.animateItem(),
+                        )
                     // Row 1031: the new design's large heading (BitChord's Home / Explorar): the wordmark, «Inicio», the greeting.
-                    if (newHome) {
+                    } else if (newHome) {
                         AuraBitChordHomeTitle(
                             title = stringResource(R.string.home),
                             wordmark = wordmark,
@@ -804,10 +865,8 @@ fun AuraHomeScreen(
                     }
                 }
 
-                // Chips de estado de ánimo de YouTube (dynamic text; only when YouTube returns chips), led by the «Tu año en Aura»
-                // chip while the recap's window is open (owner 2026-12-03, «así como lo muestra Spotify»).
-                val chips = homePage?.chips.orEmpty()
-                if (chips.isNotEmpty() || wrappedChipYear != null || discoveryOn) {
+                // The chips row ([moodChips]); row 1042: on the hero's photo instead while the hero shows.
+                if (showChips && heroPlan == null) {
                     item(key = "aura_home_chips", contentType = "aura_home_chips") {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter),
@@ -816,45 +875,8 @@ fun AuraHomeScreen(
                                 .animateItem()
                                 .padding(top = 10.dp)
                                 .tvFocusRestorer(),
-                        ) {
-                            wrappedChipYear?.let { year ->
-                                item(key = "aura_home_chip_wrapped", contentType = "aura_home_chip_wrapped") {
-                                    AuraChip(
-                                        text = stringResource(R.string.wrapped_year_title),
-                                        selected = true,
-                                        onClick = {
-                                            ActionLog.tap(ActionId.HOME_WRAPPED_CHIP)
-                                            navController.navigateOnce("wrapped/${WrappedBuilder.yearArg(year)}")
-                                        },
-                                    )
-                                }
-                            }
-                            // Owner 2026-12-03: «que salga la opción para cambiar a donde sale todo más mi gusto. Y si la vuelvo a
-                            // tocar se desactive». The «Híbrido» mode of Ajustes (same keys); a mood chip stays as it is.
-                            if (discoveryOn) {
-                                item(key = "aura_home_chip_hybrid", contentType = "aura_home_chip_hybrid") {
-                                    AuraChip(
-                                        text = stringResource(R.string.home_hybrid_chip),
-                                        selected = homeMode == AuraHomeMode.HYBRID,
-                                        onClick = {
-                                            ActionLog.tap(ActionId.HOME_HYBRID_CHIP)
-                                            val from = AuraHomeMode.entries.firstOrNull { it.name == hybridChipFrom }
-                                            val target = auraHybridChipToggle(homeMode, from)
-                                            hybridChipFrom = if (target == AuraHomeMode.HYBRID) homeMode.name else null
-                                            onTasteOnlyHomeChange(target.tasteOnly)
-                                            onHomeHybridChange(target.hybrid(homeHybrid))
-                                        },
-                                    )
-                                }
-                            }
-                            items(chips, key = { it.title }) { chip ->
-                                AuraChip(
-                                    text = chip.title,
-                                    selected = selectedChip == chip,
-                                    onClick = { ActionLog.tap(ActionId.HOME_CHIP); viewModel.toggleChip(chip) },
-                                )
-                            }
-                        }
+                            content = moodChips,
+                        )
                     }
                 }
 
@@ -1846,10 +1868,12 @@ fun AuraHomeScreen(
                 topFadeAlpha = homeChrome.topFadeAlpha,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
-            AuraBitChordHomeTopBar(
-                scrolled = homeChrome.scrolled,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
+            // Row 1042: while the hero shows, the bar (and its account pill) comes in once the hero's own row has scrolled away.
+            AuraHomeHeroBarGate(listState = listState, hero = heroPlan != null, modifier = Modifier.align(Alignment.TopCenter)) {
+                AuraBitChordHomeTopBar(
+                    scrolled = homeChrome.scrolled,
+                )
+            }
         }
     }
 }
