@@ -226,4 +226,40 @@ class AuraBitChordHomeGuardTest {
         assertTrue(es.contains("<string name=\"home_bc_recommended_videos\">Vídeos musicales recomendados</string>"))
         assertTrue(en.contains("<string name=\"home_bc_listen_again\">Listen again</string>"))
     }
+
+    @Test
+    fun `row 1055 - BitChord's order, lead shelf, cards and type, on the new Inicio only`() {
+        val home = main("ui/newui/AuraHomeScreen.kt")
+        // The week's releases and the country's top where BitChord appends its new releases and charts (new design only).
+        assertTrue(home.contains("if (newHome) auraBitChordDiscoveryAnchors(homeSections) else auraDiscoveryAnchors(homeSections)"))
+        // «Escuchar de nuevo» as BitChord's Recents: rows four to a column from both sources; the previous design keeps its cards.
+        val kl = home.substringAfter("HomeSection.KeepListening -> {").substringBefore("HomeSection.NewFromArtists -> {")
+        assertEquals(2, Regex(Regex.escape("AuraSongPages(itemCount = ")).findAll(kl).count())
+        assertEquals(2, Regex(Regex.escape("artworkSize = auraBitChordLeadArtSize(visual),")).findAll(kl).count())
+        assertTrue(kl.contains("} else AuraGroupedYtItemShelves(") && kl.contains("} else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {"))
+        assertTrue("same taps and menus", kl.contains("onClick = { openYtItem(item) },") && kl.contains("onLongClick = { ytItemMenu(item) },") &&
+            kl.contains("onMenuClick = { ytItemMenu(item) },"))
+        assertTrue(kl.contains("is Album -> navController.navigateOnce(\"album/\${item.id}\")") && kl.contains("is Song -> playSong(item)"))
+        assertTrue("type labels stay", kl.contains("typeChip = visual.label.takeIf { visual.badgeShowsLabel },"))
+        val local = main("ui/newui/AuraBitChordHome.kt")
+        assertTrue(local.contains("if (visual.shape == AuraShapes.Artwork && visual.ratio == 1f) 50.dp else AURA_BITCHORD_ROW_ART * visual.ratio"))
+        // Find Your Mood tiles: BitChord's MoodTile name.
+        val genre = main("ui/newui/AuraGenreArt.kt").substringAfter("internal fun AuraGenreCoverCard(").substringBefore("\n}\n")
+        assertTrue(genre.contains("val bitChord = LocalAuraBitChordHome.current"))
+        assertTrue(genre.contains("style = if (bitChord) AuraType.RowTitle else AuraType.CoverTitle,") && genre.contains("maxLines = if (bitChord) 1 else 2,"))
+        // Discovery cards at the one 150 dp cover size.
+        val shelves = main("ui/newui/AuraDiscoveryShelves.kt")
+        assertEquals(3, Regex(Regex.escape("width = if (songPages) AuraAlbumShelfWidth * cardScale else ")).findAll(shelves).count())
+        // Type (owner J8): BitChord's scale for every text of Inicio, through the local only.
+        val prim = main("ui/newui/AuraPrimitives.kt")
+        assertTrue(prim.contains("style = if (LocalAuraBitChordHome.current) AuraType.RowSubtitle else AuraType.SectionLabel,"))
+        assertTrue(prim.contains("style = if (LocalAuraBitChordHome.current) MaterialTheme.typography.labelMedium else AuraType.Chip,"))
+        val pill = local.substringAfter("private fun AuraBitChordPill(").substringBefore("\n}\n")
+        assertTrue(pill.contains("style = AuraType.RowTitle,") && pill.contains("style = AuraType.RowSubtitle,"))
+        assertFalse(pill.contains("AuraType.MiniTitle") || pill.contains("AuraType.MiniArtist"))
+        val hero = main("ui/newui/AuraHomeHero.kt").substringAfter("private fun AuraHomeHeroDetails(").substringBefore("\n}\n")
+        assertFalse("no tracked bold overline", hero.contains("letterSpacing = 1.6.sp"))
+        assertTrue(hero.contains("text = overline,") && hero.contains("style = AuraType.RowSubtitle,"))
+        assertTrue(home.contains("style = if (newHome) androidx.compose.material3.MaterialTheme.typography.bodyLarge else AuraType.ContentSection,"))
+    }
 }

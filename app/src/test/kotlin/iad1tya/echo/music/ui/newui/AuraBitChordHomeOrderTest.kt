@@ -55,4 +55,23 @@ class AuraBitChordHomeOrderTest {
         )
         assertNull(auraBitChordVideosAnchor(listOf(HomeSection.KeepListening, HomeSection.MoodAndGenres)))
     }
+
+    @Test
+    fun `row 1055 - the week's releases and the country's top go where BitChord appends its new releases and charts`() {
+        val ordered = auraBitChordHomeOrder(all)
+        val anchors = auraBitChordDiscoveryAnchors(ordered)
+        assertEquals(AuraDiscoveryShelf.entries.toSet(), anchors.keys)
+        assertEquals(HomeSection.NewFromArtists, anchors[AuraDiscoveryShelf.RELEASES])
+        assertNull("the country's top closes Inicio", anchors[AuraDiscoveryShelf.CHARTS])
+        // The editorial lists and the similar artists keep their places.
+        assertEquals(auraDiscoveryAnchors(ordered)[AuraDiscoveryShelf.EDITORIAL], anchors[AuraDiscoveryShelf.EDITORIAL])
+        assertEquals(auraDiscoveryAnchors(ordered)[AuraDiscoveryShelf.SIMILAR], anchors[AuraDiscoveryShelf.SIMILAR])
+        // Without «Novedades de tus artistas» the releases go last too, never up after «Escuchar de nuevo».
+        val noNew = auraBitChordDiscoveryAnchors(listOf(HomeSection.KeepListening, HomeSection.MoodAndGenres, HomeSection.Mixes))
+        assertNull(noNew[AuraDiscoveryShelf.RELEASES])
+        assertNull(noNew[AuraDiscoveryShelf.CHARTS])
+        // The previous design keeps its anchors.
+        assertEquals(HomeSection.MonthTop, auraDiscoveryAnchors(all)[AuraDiscoveryShelf.CHARTS])
+        assertEquals(HomeSection.KeepListening, auraDiscoveryAnchors(listOf(HomeSection.KeepListening))[AuraDiscoveryShelf.RELEASES])
+    }
 }
