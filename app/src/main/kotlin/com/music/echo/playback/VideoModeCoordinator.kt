@@ -717,7 +717,15 @@ class VideoModeCoordinator(private val service: MusicService) {
                     // The ladder was exhausted on the FIRST-EVER attempt for this id (as opposed to
                     // retryVideoWithAnotherFormat below, which handles a mid-playback failure) — either
                     // way, no source has a usable format, so remember it the same way.
-                    markVideoFormatIncompatible(id)
+                    // Row 1048: not when the network failed — that says nothing about this video's formats.
+                    val networkFailed = !service.hasLiveInternetConnection() || outcome.innerTubeError is java.io.IOException
+                    if (!networkFailed) markVideoFormatIncompatible(id)
+                    if (armModeWhenReady && snapshot.videoModeOn) {
+                        // Row 1048: the next video of a list (video mode already on) found no stream — back to the song
+                        // with the usual notice, never video mode with no picture for good.
+                        disarmVideoModeKeepAudio()
+                        Toast.makeText(service, service.getString(R.string.video_unavailable_back_to_audio), Toast.LENGTH_SHORT).show()
+                    }
                     if (!armModeWhenReady) {
                         disarmVideoModeKeepAudio()
                         if (SongModeAvailability.isBlocked(id)) {

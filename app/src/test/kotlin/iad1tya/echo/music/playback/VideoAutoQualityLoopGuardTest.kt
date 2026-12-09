@@ -101,6 +101,21 @@ class VideoAutoQualityLoopGuardTest {
     }
 
     @Test
+    fun `the next video of a list that finds no stream goes back to the song, never video mode with no picture`() {
+        // Review: with video mode already on (the sticky branch of a track change) the failure skipped the disarm.
+        val coordinator = main("playback/VideoModeCoordinator.kt")
+        val apply = coordinator.substringAfter("internal fun applyVideoToCurrent(").substringBefore("internal data class ResolvedVideo(")
+        val failure = apply.substringAfter("if (resolved == null) {").substringAfter("markVideoFormatIncompatible(id)")
+            .substringBefore("if (!armModeWhenReady) {")
+        assertTrue(failure.contains("if (armModeWhenReady && snapshot.videoModeOn) {\n                        "))
+        assertTrue(failure.contains("disarmVideoModeKeepAudio()"))
+        assertTrue("el aviso de siempre", failure.contains("R.string.video_unavailable_back_to_audio"))
+        // A lost network says nothing about the video's formats: never mark it incompatible for good.
+        assertTrue(apply.contains("val networkFailed = !service.hasLiveInternetConnection() || outcome.innerTubeError is java.io.IOException"))
+        assertTrue(apply.contains("if (!networkFailed) markVideoFormatIncompatible(id)"))
+    }
+
+    @Test
     fun `the phone card's first-frame flag is per song too, so the next video shows the cover until its picture`() {
         val player = main("ui/newui/AuraPlayer.kt")
         assertTrue(player.contains("var hasFirstVideoFrame by remember(videoUrl, mediaMetadata?.id) { mutableStateOf(false) }"))
