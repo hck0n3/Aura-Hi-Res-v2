@@ -1602,16 +1602,15 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
     if (songs.isEmpty()) return
     item(key = "aura_artist_library_preview_label", contentType = "aura_artist_library_preview_label") {
         // Row 965: the full list behind this section is the same liked-only list, matched with the same name.
-        val openAll = { navController.navigate(artistOwnLibrarySongsRoute(artistId, matchName)) }
         if (bitChord) {
             AuraBitChordSectionHeading(
                 title = headerTitle,
-                onShowAll = openAll,
+                onShowAll = { navController.navigate(artistOwnLibrarySongsRoute(artistId, matchName)) },
                 modifier = Modifier.animateItem().padding(top = AURA_BITCHORD_SHELF_TOP),
             )
         } else AuraSectionHeader(
             title = headerTitle,
-            onClick = openAll,
+            onClick = { navController.navigate(artistOwnLibrarySongsRoute(artistId, matchName)) },
             modifier = Modifier.animateItem(),
         )
     }

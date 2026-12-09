@@ -89,6 +89,8 @@ private val ReleaseFootWash = Brush.verticalGradient(
 private val ReleaseSleeveFade = Brush.verticalGradient(0.78f to Color.Black, 1f to Color.Transparent)
 
 /** The station card's backdrops, one per title and the same one every day (BitChord's collage palettes). */
+private val StationCaptionWash = Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.62f))
+
 private class StationPalette(val top: Color, val bottom: Color, val eyebrow: Color)
 
 private val StationPalettes = listOf(
@@ -169,6 +171,7 @@ internal fun AuraTopPicksShelf(
                     item(key = "top_pick_station") {
                         AuraTopPickStationCard(
                             title = title,
+                            madeForYou = title == stringResource(R.string.home_for_you),
                             songs = songs,
                             onClick = onPlayList,
                             modifier = Modifier.width(cardWidth),
@@ -258,9 +261,10 @@ private fun AuraTopPickCaption(
 private fun AuraTopPickReleaseArt(url: String?) {
     if (url == null) return
     val context = LocalContext.current
-    val foot = remember(url) {
+    val sharp = if (iad1tya.echo.music.utils.LeanMode.isOn()) url.resize(320, 320) else url.resize(640, 640)
+    val foot = remember(sharp) {
         ImageRequest.Builder(context)
-            .data(url)
+            .data(sharp)
             .size(16, 16)
             .memoryCacheKey("aura_top_pick_foot:$url")
             .crossfade(false)
@@ -279,7 +283,7 @@ private fun AuraTopPickReleaseArt(url: String?) {
         Box(Modifier.fillMaxSize().background(ReleaseFootWash))
         AsyncImage(
             // The hero's decode sizes (lean mode, registry 395: 320 px).
-            model = if (iad1tya.echo.music.utils.LeanMode.isOn()) url.resize(320, 320) else url.resize(640, 640),
+            model = sharp,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
@@ -328,6 +332,7 @@ private fun AuraTopPickReleaseCard(
 @Composable
 private fun AuraTopPickStationCard(
     title: String,
+    madeForYou: Boolean,
     songs: List<Song>,
     onClick: () -> Unit,
     modifier: Modifier,
@@ -360,8 +365,9 @@ private fun AuraTopPickStationCard(
                 )
             }
         }
+        Box(Modifier.fillMaxSize().background(StationCaptionWash))
         AuraTopPickCaption(
-            eyebrow = stringResource(R.string.aura_top_pick_made_for_you),
+            eyebrow = if (madeForYou) stringResource(R.string.aura_top_pick_made_for_you) else "",
             title = title,
             subtitle = null,
             eyebrowColor = palette.eyebrow,
