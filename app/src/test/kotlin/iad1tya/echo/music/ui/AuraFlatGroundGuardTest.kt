@@ -61,6 +61,16 @@ class AuraFlatGroundGuardTest {
         assertTrue("nothing to show: BitChord's black", sync.contains("if (flatInForce && entry == null) BitChordPageBlack"))
         assertTrue(palette.contains("internal val BitChordPageBlack = Color(0xFF000000)"))
         assertTrue("no darker step under black", palette.contains("if (flatCoverGround && it == BitChordPageBlack) AmoledGroundRaised"))
+        // Row 1028 («ya no quiero nada de los anteriores colores»): outside the open player the accents, the ink and the
+        // timeline are that flat tone too; the open player keeps the previous recipe of the song playing.
+        assertTrue(sync.contains("val flatTone = if (flatInForce && !AuraCoverFocus.playerExpanded) artworkEntry?.flatGround else null"))
+        assertTrue(sync.contains("flatTone != null -> AuraAccent.fromFlatTone(flatTone, ground)"))
+        assertTrue(sync.contains("val inkSeed = flatTone ?: artworkSeed"))
+        assertTrue(sync.contains("if (flatTone != null) return@remember null"))
+        assertTrue(palette.contains("return AuraAccent(primary = accent, secondary = accent, tertiary = accent)"))
+        val novedades = main("ui/newui/AuraNovedadesScreen.kt")
+        assertTrue(novedades.contains("val flatTone = if (AuraPalette.FlatGround) entry?.flatGround else null"))
+        assertTrue(novedades.contains("val glow = flatTone ?: entry?.accentSeed ?: AuraPalette.Teal"))
         assertTrue("row 360 stays whenever the flat colour is not in force", sync.contains("val focus = if (flatInForce) null else AuraCoverFocus.active"))
         assertTrue(sync.contains("val artworkEntry = if (flatInForce) flatEntry else cachedEntry ?: if (wantsCover && !gaveUp) heldEntry[0] else null"))
         assertTrue(sync.contains("else if (flatInForce) entry.flatGround ?: Color(AuraFlatGround.FALLBACK_ARGB)"))

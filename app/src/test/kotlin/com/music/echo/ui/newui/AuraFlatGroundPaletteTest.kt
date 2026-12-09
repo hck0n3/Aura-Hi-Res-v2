@@ -122,4 +122,30 @@ class AuraFlatGroundPaletteTest {
         assertTrue(middle != before && middle != after)
         assertEquals(flatGlassTintOf(AuraPalette.WindowGlassTint, AuraPalette.NavInactive), after)
     }
+
+    @Test
+    fun `row 1028 - the flat tone's accents are that one tone, readable on every flat ground`() {
+        for (hue in 0 until 360 step 10) {
+            for (lightness in listOf(0.2f, 0.5f, 0.8f)) {
+                val probe = Color.hsl(hue.toFloat(), 0.8f, lightness)
+                val ground = Color(AuraFlatGround.groundArgb(intArrayOf(probe.toArgbInt())))
+                val accent = AuraAccent.fromFlatTone(ground, ground)
+                assertEquals(accent.primary, accent.secondary)
+                assertEquals(accent.primary, accent.tertiary)
+                assertTrue("$hue/$lightness", contrastRatio(accent.primary, ground) >= 4.5f)
+            }
+        }
+    }
+
+    @Test
+    fun `row 1028 - BitChord's black keeps a raised step above it and row 341's text steps`() {
+        AuraPalette.apply(
+            AuraAccent.Brand, false, AuraCoverCorners.Render,
+            artworkGround = BitChordPageBlack, artworkGroundBottom = BitChordPageBlack, flatGround = true,
+        )
+        assertEquals(Color.Black, AuraPalette.Ground)
+        assertTrue(AuraPalette.GroundRaised.luminance() > 0f)
+        assertEquals(0f, AuraPalette.ScreenBloom, 0f)
+        assertEquals("row 341's literals already clear 4.5:1 on black", 0.58f, AuraPalette.OnGroundMuted.alpha, 0.002f)
+    }
 }

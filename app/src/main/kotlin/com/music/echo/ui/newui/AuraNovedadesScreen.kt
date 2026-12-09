@@ -1084,8 +1084,10 @@ private fun NovedadesHero(
         if (coverUrl.isNotBlank()) AuraBloomCache.ensure(context, coverKey, coverUrl)
     }
     val entry = AuraBloomCache.entry(coverKey)
-    val tint = entry?.ground ?: AuraPalette.GroundRaised
-    val glow = entry?.accentSeed ?: AuraPalette.Teal
+    // Row 1028: in the new design the wash is the cover's flat TIDAL tone, not its previous colours.
+    val flatTone = if (AuraPalette.FlatGround) entry?.flatGround else null
+    val tint = flatTone ?: entry?.ground ?: AuraPalette.GroundRaised
+    val glow = flatTone ?: entry?.accentSeed ?: AuraPalette.Teal
 
     val kind = auraContentKind(album)
     val typeLabel = stringResource(

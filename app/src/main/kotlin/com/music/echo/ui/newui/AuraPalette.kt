@@ -940,6 +940,16 @@ class AuraAccent(
                 tertiary = third?.let { ensureLegibleOn(it, ground, MIN_TEXT_CONTRAST) } ?: rotated.tertiary,
             )
         }
+
+        /**
+         * Row 1028: the new design's accents outside the open player — the flat TIDAL tone ([AuraFlatGround]) itself, walked
+         * like [from] to ≥ [MIN_TEXT_CONTRAST] on the ground, as all three stops: no colour the flat tone does not have (no
+         * rotated hues, no second cover colour), so the gradients become that one tone.
+         */
+        fun fromFlatTone(tone: Color, ground: Color): AuraAccent {
+            val accent = ensureLegibleOn(tone, ground, MIN_TEXT_CONTRAST)
+            return AuraAccent(primary = accent, secondary = accent, tertiary = accent)
+        }
     }
 }
 
@@ -1097,8 +1107,12 @@ fun AuraPaletteSync() {
     } else {
         paintedGround
     }
-    val resolved = remember(followsUser, scheme.primary, ground, artworkEntry) {
+    // Row 1028 (owner 2026-12-09, «ya no quiero nada de los anteriores colores»): outside the open player the accents, the ink
+    // and the timeline come from that same flat tone, not from the cover's previous colours; the open player keeps its own.
+    val flatTone = if (flatInForce && !AuraCoverFocus.playerExpanded) artworkEntry?.flatGround else null
+    val resolved = remember(followsUser, scheme.primary, ground, artworkEntry, flatTone) {
         when {
+            flatTone != null -> AuraAccent.fromFlatTone(flatTone, ground)
             artworkEntry != null -> AuraAccent.fromCover(
                 seed = artworkEntry.accentSeed,
                 second = artworkEntry.coverSecondary,
@@ -1109,8 +1123,9 @@ fun AuraPaletteSync() {
             else -> AuraAccent.Brand
         }
     }
-    val artworkInk = remember(artworkSeed, ground) {
-        val seed = artworkSeed ?: return@remember null
+    val inkSeed = flatTone ?: artworkSeed
+    val artworkInk = remember(inkSeed, ground) {
+        val seed = inkSeed ?: return@remember null
         val (hue, saturation, _) = ColorPickerConversions.colorToHsv(seed)
         // Soft tint of the cover hue at high value — still reads as "white text", not a neon label. A grey
         // seed (black-and-white cover) has hue 0 by convention: tinting it would paint pink text.
@@ -1123,7 +1138,8 @@ fun AuraPaletteSync() {
     }
     // The timeline gradient: the cover's colours, each brought to ≥ 3:1 (WCAG 1.4.11, a graphical object)
     // on the ground. Once per track, like everything else here.
-    val spectrum = remember(artworkEntry, ground) {
+    val spectrum = remember(artworkEntry, ground, flatTone) {
+        if (flatTone != null) return@remember null
         artworkEntry?.spectrum?.takeIf { it.isNotEmpty() }?.map {
             ensureLegibleOn(it, ground, PROGRESS_MIN_CONTRAST)
         }
