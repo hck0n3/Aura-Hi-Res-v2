@@ -173,6 +173,7 @@ object AuraPalette {
     private var fromGroundBottom by mutableStateOf(BrandGround)
     private var fromGroundRaised by mutableStateOf(BrandGroundRaised)
     private var fromInk by mutableStateOf(BrandOnGround)
+    private var fromScreenBloom by mutableFloatStateOf(1f)
     private var transition by mutableFloatStateOf(1f)
     private var transitionStartMs = TRANSITION_NOT_STARTED
 
@@ -201,7 +202,6 @@ object AuraPalette {
         animate: Boolean = false,
         flatGround: Boolean = false,
     ) {
-        if (flatCoverGround != flatGround) flatCoverGround = flatGround
         if (accent != next) accent = next
         if (pureBlackGround != pureBlack) pureBlackGround = pureBlack
         if (corners != coverCorners) corners = coverCorners
@@ -209,7 +209,8 @@ object AuraPalette {
         if (coverSpectrum != spectrum) coverSpectrum = spectrum
         if (this.artworkInk != artworkInk ||
             this.artworkGround != artworkGround ||
-            this.artworkGroundBottom != artworkGroundBottom
+            this.artworkGroundBottom != artworkGroundBottom ||
+            flatCoverGround != flatGround
         ) {
             if (animate) {
                 // Sample what is on screen NOW — mid-transition included, so a fast skip never jumps.
@@ -220,10 +221,12 @@ object AuraPalette {
                     val bottom = eased(fromGroundBottom, groundBottomTarget)
                     val raised = eased(fromGroundRaised, groundRaisedTarget)
                     val ink = eased(fromInk, inkTarget)
+                    val bloom = ScreenBloom
                     fromGround = ground
                     fromGroundBottom = bottom
                     fromGroundRaised = raised
                     fromInk = ink
+                    fromScreenBloom = bloom
                 }
                 transitionStartMs = TRANSITION_NOT_STARTED
                 transition = 0f
@@ -231,6 +234,7 @@ object AuraPalette {
             this.artworkInk = artworkInk
             this.artworkGround = artworkGround
             this.artworkGroundBottom = artworkGroundBottom
+            flatCoverGround = flatGround
         }
         // A direct (non-animated) apply — tests, [reset] — always lands on the target, even mid-transition.
         if (!animate && transition < 1f) transition = 1f
@@ -320,6 +324,22 @@ object AuraPalette {
      * nothing playing, AMOLED or a custom Fondo.
      */
     val FlatGround: Boolean get() = flatCoverGround
+
+    /**
+     * How much of their bloom the screens draw ([auraScreenBackground]): 1, or 0 while [FlatGround] — eased with the ground's
+     * own 1 s transition (the same 16 steps), so the lobes fade out instead of vanishing. Always 1 with the previous design.
+     */
+    val ScreenBloom: Float
+        get() {
+            val to = if (flatCoverGround) 0f else 1f
+            if (fromScreenBloom == to) return to
+            val p = transition
+            return when {
+                p >= 1f -> to
+                p <= 0f -> fromScreenBloom
+                else -> fromScreenBloom + (to - fromScreenBloom) * p
+            }
+        }
 
     /** The lifted ground of the mini pill and the merged player menu sheet. */
     val GroundRaised: Color
@@ -474,9 +494,13 @@ object AuraPalette {
      * darkened to a deep, saturated shade ([COVER_GLASS_VALUE]) mixed in at [COVER_GLASS_MIX]: clearly the cover's
      * colour, yet dark — so the nav labels keep their ≥ 4.5:1 (AuraAppearanceTest pins it over every hue). A grey
      * cover stays grey: saturation is never invented.
+     *
+     * Row 1022: with the new design's flat ground ([FlatGround]) the chrome is that same flat colour, one step darker
+     * ([WindowGlassTint], the floating windows' tint) so it still separates from the screen — no saturated shade.
      */
     val CoverGlassTint: Color?
         get() = if (artworkInk == null || roleOverrides.surface != null) null
+        else if (flatCoverGround) WindowGlassTint
         else coverGlassTintOf(Teal, GroundRaised, mutedInk = OnGroundMuted)
 
     /**
@@ -1006,7 +1030,7 @@ fun AuraPaletteSync() {
     }
     // Drives the ground/ink ease of [AuraPalette.apply]. A ~16 Hz timer for one second per track change —
     // not a frame callback — and it ends by itself.
-    LaunchedEffect(artworkGround, artworkGroundBottom, artworkInk) {
+    LaunchedEffect(artworkGround, artworkGroundBottom, artworkInk, flatNewDesign && artworkGround != null) {
         while (!AuraPalette.stepGroundTransition(android.os.SystemClock.uptimeMillis())) {
             delay(GROUND_TRANSITION_TICK_MS)
         }

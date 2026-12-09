@@ -474,6 +474,8 @@ fun Modifier.auraBloom(
     colors: AuraBloomState,
     intensity: Float = 1f,
     motion: Float = 1f,
+    /** A screen's bloom (row 1022): times [AuraPalette.ScreenBloom], read here so its 16 steps invalidate the cache only. */
+    followsFlatGround: Boolean = false,
 ): Modifier = this.drawWithCache {
     // HALLAZGO-060: this block re-runs on every recomposition of the screen, so it only does a cache
     // lookup (the rasters live on [AuraBloomState]) and cheap geometry; intensity is draw-time alpha.
@@ -482,7 +484,7 @@ fun Modifier.auraBloom(
     // `onDrawBehind`, so both invalidate DRAW only.
     val w = size.width
     val h = size.height
-    val a = intensity.coerceIn(0f, 1f)
+    val a = intensity.coerceIn(0f, 1f) * (if (followsFlatGround) AuraPalette.ScreenBloom else 1f)
 
     if (a <= 0f || w <= 0f || h <= 0f) {
         return@drawWithCache onDrawBehind { }
@@ -524,14 +526,15 @@ fun Modifier.auraShellScreenBackground(enabled: Boolean, intensity: Float = 0.32
 
 /**
  * Ground fill + bloom in one modifier, for a screen root. Row 1022: while the new design's flat cover ground is in force
- * ([AuraPalette.FlatGround]) the screens are that one flat colour, like the player, so the bloom draws nothing.
+ * ([AuraPalette.FlatGround]) the screens are that one flat colour, like the player: the bloom fades out with the ground's
+ * transition ([AuraPalette.ScreenBloom]) and then draws nothing.
  */
 fun Modifier.auraScreenBackground(
     colors: AuraBloomState,
     intensity: Float = 1f,
 ): Modifier = this
     .auraGroundFill()
-    .auraBloom(colors, if (AuraPalette.FlatGround) 0f else intensity)
+    .auraBloom(colors, intensity, followsFlatGround = true)
 
 /**
  * The (two-tone) ground: [AuraPalette.Ground] on top, easing into [AuraPalette.GroundBottom] below — the

@@ -52,7 +52,12 @@ class AuraFlatGroundGuardTest {
 
     @Test
     fun `the screens are that one flat colour, the player reads the same ground, the TV never reads it`() {
-        assertTrue(main("ui/newui/AuraBloom.kt").contains(".auraBloom(colors, if (AuraPalette.FlatGround) 0f else intensity)"))
+        val bloom = main("ui/newui/AuraBloom.kt")
+        assertTrue(bloom.contains(".auraBloom(colors, intensity, followsFlatGround = true)"))
+        assertTrue("faded in the cache block, not per frame", bloom.contains("val a = intensity.coerceIn(0f, 1f) * (if (followsFlatGround) AuraPalette.ScreenBloom else 1f)"))
+        val palette = main("ui/newui/AuraPalette.kt")
+        assertTrue("the chrome glass is a step of the flat colour", palette.contains("else if (flatCoverGround) WindowGlassTint"))
+        assertTrue(main("ui/newui/AuraShell.kt").contains("if (flatPill) AuraGroundRecipe() else auraPillRecipe(ground.recipe)"))
         val player = main("ui/newui/AuraPlayer.kt")
         assertTrue(player.contains("    base: Color = AuraPalette.Ground,"))
         assertTrue(player.contains("baseBottom: Color = if (base == AuraPalette.Ground) AuraPalette.GroundBottom else base,"))

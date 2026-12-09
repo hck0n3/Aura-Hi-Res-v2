@@ -1154,7 +1154,12 @@ fun AuraMiniPlayer(
             mediaMetadata?.thumbnailUrl,
             styleOverride = miniStyle,
         )
-        val pillRecipe = remember(ground.recipe) { auraPillRecipe(ground.recipe) }
+        // Row 1022: with the new design's flat ground the pill's default styles are that flat colour too (its raised step).
+        val flatPill = AuraPalette.FlatGround &&
+            (miniStyle == PlayerBackgroundStyle.GLOW_ANIMATED || miniStyle == PlayerBackgroundStyle.DEFAULT)
+        val pillRecipe = remember(ground.recipe, flatPill) {
+            if (flatPill) AuraGroundRecipe() else auraPillRecipe(ground.recipe)
+        }
         // The 45 % scrim exists to keep light text on artwork. Below API 31 (`Modifier.blur` is a no-op,
         // so `coverUrl` is null there) and on a local track there IS no artwork on this pill, and drawing
         // the scrim anyway would only darken the ground for nothing — which is what the shipped pill
