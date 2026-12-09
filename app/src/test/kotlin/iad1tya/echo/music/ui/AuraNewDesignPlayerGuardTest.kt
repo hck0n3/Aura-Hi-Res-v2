@@ -53,8 +53,8 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(header.contains("contentDescription = stringResource(R.string.cd_close_lyrics),"))
         assertTrue(header.contains("onClick = { ActionLog.tap(ActionId.PLR_LYRICS_FULL); isFullScreen = !isFullScreen },"))
         assertTrue(header.contains("onClick = openLyricsMenu,"))
-        // Owner 2026-12-09 (TIDAL): the pinned Cast sits in its own circle just left of the speaker; the header leaves it that slot.
-        assertTrue(header.contains("if (!showInlineLyrics) Spacer(Modifier.width(TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap))"))
+        // Owner 2026-12-09 (row 1035): Cast left the header for the ⋯ menu, so the header no longer keeps it a slot.
+        assertFalse(header.contains("Spacer(Modifier.width(TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap))"))
         assertEquals("one lyrics-menu body", 1, Regex("""LyricsMenu\(""").findAll(player).count())
         assertTrue(player.contains("showInlineLyrics = !showInlineLyrics\n            }"))
         // The queue under the player wears the same plain ground.
@@ -148,7 +148,7 @@ class AuraNewDesignPlayerGuardTest {
             .substringBefore("val newDesignMenuExtras")
         assertTrue(header.contains("rememberAuraBluetoothHeadphone()"))
         assertTrue(header.contains("showNewDesignAudioOutput = true"))
-        assertTrue("the pinned Cast keeps its slot, left of the speaker", header.contains("Spacer(Modifier.width(TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap))"))
+        assertFalse("row 1035: no Cast slot left of the speaker", header.contains("CastButton"))
         // Its cover is TIDAL's (owner 2026-12-08, «idénticas en tamaño y estilo»): square, 24 dp side margins, even with
         // «Inspirado en Apple Music»; every other caller keeps the default, so the previous cover is unchanged.
         val thumbnail = main("ui/player/Thumbnail.kt")
@@ -187,13 +187,14 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(header.contains("if (pillShown) {\n                AuraHeaderPill("))
         assertTrue(header.contains("playerConnection.toggleVideoMode()"))
         assertTrue(player.contains("val offersVideo = newDesignOffersVideo(meta)"))
-        assertTrue(parts.contains("ModeSegment(stringResource(R.string.player_mode_song), AuraIcons.Music, form, selected = !videoMode) { onPick(false) }"))
-        assertTrue(parts.contains("ModeSegment(stringResource(R.string.video), AuraIcons.Video, form, selected = videoMode) { onPick(true) }"))
-        // Review 2026-12-09: on 320–411 dp and at large font sizes the pill keeps clear of the artists and of Cast's 64 dp box:
-        // the widest form that fits (text, smaller text, icons), else none; the stack folds to one photo to leave the icons room.
-        assertTrue(parts.contains("val HeaderRightReserved = Circle + CircleGap + Circle / 2 + CAST_TOUCH_TARGET / 2"))
-        assertTrue(parts.contains("for (form in SongVideoPillForm.entries) {"))
-        assertTrue(parts.contains("if (placeable.width <= room) {"))
+        assertTrue(parts.contains("ModeSegment(stringResource(R.string.player_mode_song), AuraIcons.Music, selected = !videoMode) { onPick(false) }"))
+        assertTrue(parts.contains("ModeSegment(stringResource(R.string.video), AuraIcons.Video, selected = videoMode) { onPick(true) }"))
+        // Review 2026-12-09: on 320–411 dp the pill keeps clear of the artists and of the speaker, else it is not drawn;
+        // the stack folds to one photo to leave the icons room. Owner 2026-12-09 (row 1035): icons only, never words, and
+        // Cast is in the ⋯ menu, so only the speaker is reserved at the right.
+        assertTrue(parts.contains("val HeaderRightReserved = Circle\n"))
+        assertFalse("no text form of the pill", parts.contains("SongVideoPillForm"))
+        assertTrue(parts.contains("val chosen = if (placeable.width <= room) placeable else null"))
         assertTrue(parts.contains("return if (room - artistStackWidth(artists, 2) >= TidalPlayerMetrics.PillIconOnlyWidth) 2 else 1"))
         assertTrue(header.contains("val stackPhotos = artistStackPhotos(maxWidth, headerArtists, pillShown)"))
         assertTrue(header.contains("leftReserved = if (headerArtists > 0) artistStackWidth(headerArtists, stackPhotos) else 0.dp,"))
@@ -219,14 +220,16 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(devicesSheet.contains("    volumeAboveFor: String? = null,\n"))
         assertTrue(devicesSheet.contains("if (playingElsewhere.deviceId != volumeAboveFor) VolumeSlider("))
 
-        // 4. The translucent circles: queue, share, ⋯, speaker and (gms) Cast; the previous design's Cast keeps its shadow.
+        // 4. The translucent circles: queue, share, ⋯ and speaker. Row 1035 (owner 2026-12-09, «el botón de transmitir a la TV
+        // quítalo del reproductor, que quede en el menú de los tres puntos»): the pinned Cast is drawn only when the new design
+        // is not (previous design, TV, wide, video), with its shadow and corner as before.
         assertEquals(3, Regex(Regex.escape("modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),")).findAll(bar).count())
         assertTrue(header.contains(".background(tidalCircleFill, CircleShape)"))
-        assertTrue(player.contains("circleFill = if (newDesignPlayer) tidalCircleFill else null,"))
-        assertTrue(player.contains(".offset(y = if (newDesignPlayer) NEW_DESIGN_CAST_TOP else (-8).dp)"))
+        assertTrue(player.contains("if (!newDesignPlayer &&\n            !LocalIsInPipMode.current &&"))
+        assertTrue(player.contains(".offset(y = (-8).dp)\n                    .padding(start = 0.dp, end = 0.dp, top = 0.dp, bottom = 0.dp)"))
+        assertFalse(player.contains("NEW_DESIGN_CAST") || parts.contains("NEW_DESIGN_CAST"))
         val gmsCast = File(root, "app/src/gms/kotlin/com/music/echo/ui/component/CastButton.kt").readText()
-        assertTrue(gmsCast.contains("if (circleFill == null) Box("))
-        assertTrue(File(root, "app/src/foss/kotlin/com/music/echo/ui/component/CastButton.kt").readText().contains("circleFill: Color? = null,"))
+        assertFalse(gmsCast.contains("circleFill"))
         assertTrue(parts.contains("const val CircleFillAlpha = 0.08f"))
         // TIDAL's measured whites, explicit: the app-wide OnGroundMuted / Faint move on their own.
         assertTrue(parts.contains("internal val tidalCircleFill: Color = Color.White.copy(alpha = TidalPlayerMetrics.CircleFillAlpha)"))
@@ -259,6 +262,84 @@ class AuraNewDesignPlayerGuardTest {
         assertEquals("playlist, download, lyrics, video", 4, Regex("atHand = true").findAll(extras).count())
         assertTrue(menu.contains("if (extras == null) artistAndAlbumRows()"))
         assertTrue(menu.contains("if (extras == null) sleepTimerRow()"))
+    }
+
+    @Test
+    fun `row 1035, owner 2026-12-09 - icon pill, Cast in the menu, room for many artists and only them while fanned out`() {
+        val player = main("ui/newui/AuraPlayer.kt")
+        val parts = main("ui/newui/AuraNewDesignPlayerParts.kt")
+        val menu = main("ui/newui/AuraPlayerMenu.kt")
+
+        // 1. «que solo sea íconos, no letras»: each half is its icon, named for TalkBack; no words.
+        val segment = parts.substringAfter("private fun RowScope.ModeSegment(").substringBefore("\n}\n")
+        assertTrue(segment.contains("Icon(imageVector = icon, contentDescription = label, tint = ink, modifier = Modifier.size(18.dp))"))
+        assertTrue(segment.contains(".selectable(selected = selected, role = Role.Tab, onClick = onClick)"))
+        assertFalse("no words in the pill", segment.contains("Text("))
+
+        // 2. «quítalo del reproductor, que quede en el menú de los tres puntos»: the new design draws no Cast button; its ⋯ has a
+        // «Google Cast» row (not at hand) that opens the button's own picker, composed with the player (the local network
+        // request outlives the menu). foss has no Cast, so no row; the menu keeps «Transmitiendo a …».
+        assertTrue(player.contains("val openCastPicker = if (newDesignPlayer) rememberCastPickerOpener() else null"))
+        val extras = player.substringAfter("val newDesignMenuExtras: @Composable () -> AuraPlayerMenuExtras = extras@{")
+            .substringBefore("val openPlayerMenuFromPlayer: () -> Unit = {")
+        val playback = extras.substringBefore("val song = mutableListOf<AuraPlayerMenuRow>()")
+        assertTrue(playback.contains("if (openCastPicker != null) {\n"))
+        assertTrue(playback.contains("playback += AuraPlayerMenuRow(AuraIcons.Cast, stringResource(R.string.google_cast), active = castingReal, onClick = openCastPicker)\n"))
+        assertFalse("composed with the player, not inside the menu", extras.contains("rememberCastPickerOpener"))
+        assertTrue(player.contains("if (!newDesignPlayer &&\n            !LocalIsInPipMode.current &&"))
+        val gmsCast = File(root, "app/src/gms/kotlin/com/music/echo/ui/component/CastButton.kt").readText()
+        assertTrue(gmsCast.contains("val onCastClick = rememberCastPickerOpener() ?: return"))
+        assertTrue(gmsCast.contains("fun rememberCastPickerOpener(): (() -> Unit)? {"))
+        assertTrue(gmsCast.contains("return if (enableGoogleCast) onCastClick else null"))
+        val fossCast = File(root, "app/src/foss/kotlin/com/music/echo/ui/component/CastButton.kt").readText()
+        assertTrue(fossCast.contains("fun rememberCastPickerOpener(): (() -> Unit)? = null"))
+        assertTrue(menu.contains("text = stringResource(R.string.casting_to, castDeviceName ?: \"\"),"))
+        for (dir in listOf("values", "values-es")) {
+            assertTrue(dir, res("$dir/echo_strings.xml").contains("name=\"google_cast\""))
+        }
+
+        // 3. Many artists: the pill keeps the circles' gap from the stack and the speaker (shifting right past a long stack);
+        // with the artists fanned out the pill and the speaker fade, and come back when they fold or the bubbles go.
+        assertTrue(parts.contains("val PillClearance = CircleGap\n"))
+        assertTrue(parts.contains("val start = (leftReserved + TidalPlayerMetrics.PillClearance).roundToPx()"))
+        assertTrue(parts.contains("val room = headerWidth - TidalPlayerMetrics.HeaderRightReserved - TidalPlayerMetrics.PillClearance * 2"))
+        assertTrue(parts.contains("LaunchedEffect(expanded) { reportExpanded(expanded) }"))
+        assertTrue(parts.contains("DisposableEffect(Unit) { onDispose { reportExpanded(false) } }"))
+        val header = player.substringAfter("val newDesignHeader: @Composable (Modifier) -> Unit = { headerModifier ->")
+            .substringBefore("val newDesignMenuExtras")
+        assertTrue(header.contains("onExpandedChange = { artistsOpen = it },"))
+        assertTrue(header.contains("animateFloatAsState(if (artistsOpen) 0f else 1f, AuraMotion.float"))
+        assertEquals("the pill and the speaker", 2, Regex(Regex.escape(".graphicsLayer { alpha = behindFan.value }")).findAll(header).count())
+
+        // 4. «Letra» bottom-left and the artist's ⭐ bottom-right of the SONG's cover (new design only; the video card and the
+        // open lyrics take that branch's place). A filled ⭐ asks «¿Dejar de seguir a X?» and then unfollows by the chip's own
+        // path (Aura and the account); several artists open the chip's chooser. The star reaches the account: plain tap only.
+        val cover = player.substringAfter("val coverMeta = mediaMetadata\n").substringBefore("modifier = Modifier.matchParentSize(),")
+        assertTrue(cover.contains("if (newDesignPlayer && coverMeta != null) {"))
+        assertTrue(cover.contains("AuraCoverCornerButtons("))
+        assertTrue(cover.contains("ActionLog.tap(ActionId.PLR_COVER_LYRICS)\n                                showInlineLyrics = true"))
+        assertTrue(cover.contains("coverArtists.size > 1 -> followDoor.chooseArtistToFollow(coverMeta.id)"))
+        assertTrue(cover.contains("firstFollowed -> pendingUnfollow = coverMeta.id to firstArtist"))
+        assertTrue(cover.contains("else -> followArtistFromPlayer(firstArtist, false)"))
+        val unfollow = player.substringAfter("pendingUnfollow?.takeIf { it.first == mediaMetadata?.id }").substringBefore("pendingFollow?.takeIf")
+        assertTrue(unfollow.contains("stringResource(R.string.player_unsubscribe_confirm, artist.name)"))
+        assertTrue(unfollow.contains("ActionLog.tap(ActionId.PLR_UNSUBSCRIBE_CONFIRM)\n                        pendingUnfollow = null\n                        followArtistFromPlayer(artist, true)"))
+        val corners = parts.substringAfter("internal fun AuraCoverCornerButtons(").substringBefore("private fun CoverCornerButton(")
+        assertTrue(corners.contains("firstTap = false,"))
+        assertTrue("no buttons on a cover too small for them", corners.contains("if (side < centre * 4) return@BoxWithConstraints"))
+        for (dir in listOf("values", "values-es", "values-es-rUS")) {
+            assertTrue(dir, res("$dir/strings.xml").contains("name=\"player_unsubscribe_confirm\""))
+        }
+
+        // 5. «todo lo que marqué lo quiero a la misma altura, para que el nombre de la canción tenga más espacio»: the ❤ and «+»
+        // sit at the end of the ARTIST line, at zero layout height (48 dp targets kept, the 51 dp row does not grow), and the
+        // title line has the column's whole width. Without an artist line they stay at the row's end. Old design untouched.
+        assertTrue(player.contains("val artistLineButtons = newDesignPlayer && meta.artists.any { it.name.isNotBlank() }"))
+        assertTrue(player.contains("if (artistLineButtons) {\n"))
+        assertTrue(player.contains("modifier = Modifier.height(0.dp).wrapContentHeight(Alignment.CenterVertically, unbounded = true),\n                            ) { newDesignLikeAndAdd() }"))
+        assertTrue(player.contains("if (newDesignPlayer) {\n                        // No artist line to sit on: the pair stays at the row's end, centred on the title as before.\n                        if (!artistLineButtons) newDesignLikeAndAdd()\n                    } else AuraIconButton("))
+        val titleBlock = player.substringAfter("val titleRowLiked = currentSong?.song?.liked == true").substringBefore("// The artist actions open BELOW the title row")
+        assertEquals("the pair is drawn once", 1, Regex(Regex.escape("ActionLog.tap(ActionId.PLR_ADD_PLAYLIST); showChoosePlaylistDialog = true")).findAll(titleBlock).count())
     }
 
 }

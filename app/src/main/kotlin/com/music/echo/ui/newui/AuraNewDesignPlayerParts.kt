@@ -21,12 +21,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +59,6 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import iad1tya.echo.music.R
 import iad1tya.echo.music.models.MediaMetadata
-import iad1tya.echo.music.ui.component.CAST_TOUCH_TARGET
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import kotlin.math.roundToInt
@@ -71,10 +72,10 @@ internal object TidalPlayerMetrics {
     /** 63 px: the first artist photo, the speaker and the bottom circles to the screen's edge. */
     val SideMargin = 24.dp
 
-    /** 126 px: the speaker, queue, share and ⋯ circles (and Aura's Cast). */
+    /** 126 px: the speaker, queue, share and ⋯ circles. */
     val Circle = 48.dp
 
-    /** 26 px: share → ⋯ (and Cast → speaker). */
+    /** 26 px: share → ⋯. */
     val CircleGap = 10.dp
 
     /** The circles' fill: 7.5–8.6 % white measured over four grounds; no shadow. */
@@ -121,16 +122,16 @@ internal object TidalPlayerMetrics {
     val ArtistItemWidth = 64.dp
     val ArtistOpenStep = 68.dp
 
+    /** What the header keeps at its right: the speaker (Cast moved to the ⋯ menu, owner 2026-12-09). The pill never enters it. */
+    val HeaderRightReserved = Circle
+
     /**
-     * What the header keeps at its right for the speaker and the pinned Cast: speaker, gap, and Cast's [CAST_TOUCH_TARGET]
-     * box centred on its circle (it reaches 8 dp past the circle). The pill never enters it.
+     * The least room between the pill and its neighbours: the circles' own gap, so a long artist stack never crowds it (owner
+     * 2026-12-09: «que esos botones se muevan un poco en caso de ser necesario según la cantidad de artistas»).
      */
-    val HeaderRightReserved = Circle + CircleGap + Circle / 2 + CAST_TOUCH_TARGET / 2
+    val PillClearance = CircleGap
 
-    /** The least room between the pill's touch box and its neighbours'. */
-    val PillClearance = 2.dp
-
-    /** The pill's narrowest form: two icon halves of this width (plus its 3 dp rims). */
+    /** The pill: two icon halves of this width (plus its 3 dp rims). */
     val PillIconSegment = 32.dp
     val PillIconOnlyWidth = PillIconSegment * 2 + 6.dp
 }
@@ -152,14 +153,6 @@ internal fun artistStackPhotos(headerWidth: Dp, artists: Int, pillShown: Boolean
     val room = headerWidth - TidalPlayerMetrics.HeaderRightReserved - TidalPlayerMetrics.PillClearance * 2
     return if (room - artistStackWidth(artists, 2) >= TidalPlayerMetrics.PillIconOnlyWidth) 2 else 1
 }
-
-/**
- * The pinned Cast's [CAST_TOUCH_TARGET] box in the new design, centred on its circle just left of the speaker: 106 dp from the
- * right edge (margin, speaker, gap, half a circle) and level with the header's circles.
- */
-internal val NEW_DESIGN_CAST_END =
-    TidalPlayerMetrics.SideMargin + TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap + TidalPlayerMetrics.Circle / 2 - CAST_TOUCH_TARGET / 2
-internal val NEW_DESIGN_CAST_TOP = TidalPlayerMetrics.HeaderTop + TidalPlayerMetrics.Circle / 2 - CAST_TOUCH_TARGET / 2
 
 /** The circle fill every translucent button of the new design shares. */
 internal val tidalCircleFill: Color = Color.White.copy(alpha = TidalPlayerMetrics.CircleFillAlpha)
@@ -184,9 +177,14 @@ internal fun AuraArtistBubbles(
     modifier: Modifier = Modifier,
     /** Photos the fold shows before «+N» (2; 1 on a narrow header, [artistStackPhotos]). */
     maxPhotos: Int = 2,
+    /** Whether the fan is open (false again when these bubbles leave), so the header can fade what it covers. */
+    onExpandedChange: (Boolean) -> Unit = {},
 ) {
     if (artists.isEmpty()) return
     var expanded by remember(artists) { mutableStateOf(false) }
+    val reportExpanded by rememberUpdatedState(onExpandedChange)
+    LaunchedEffect(expanded) { reportExpanded(expanded) }
+    DisposableEffect(Unit) { onDispose { reportExpanded(false) } }
     // A photo of the fan was picked: the popup (its own window) goes at once, and the artist opens on the next frame, so it
     // never stays over the player while that collapses.
     var picked by remember(artists) { mutableStateOf<MediaMetadata.Artist?>(null) }
@@ -390,14 +388,11 @@ private fun Modifier.cutUnderNextCircle(nextCentrePx: () -> Float): Modifier = t
         )
     }
 
-/** The pill's forms, widest first: the header draws the first one that fits ([AuraHeaderPill]). */
-internal enum class SongVideoPillForm { Text, CompactText, Icons }
-
 /**
  * The «Canción | Vídeo» pill placed in the header (owner review 2026-12-09): centred on the screen when it fits there, else
- * centred between the artists ([leftReserved]) and the speaker / Cast ([TidalPlayerMetrics.HeaderRightReserved]); in the widest
- * of its forms that fits at the user's font size, and not drawn at all if even its icons do not (the ⋯ row stays). Its touch
- * box never overlaps theirs.
+ * centred between the artists ([leftReserved]) and the speaker ([TidalPlayerMetrics.HeaderRightReserved]); icons only
+ * (owner 2026-12-09: «que solo sea íconos, no letras, para que sea más compacto»), and not drawn at all if even they do not
+ * fit (the ⋯ row stays). Its touch box never overlaps theirs.
  */
 @Composable
 internal fun AuraHeaderPill(
@@ -411,15 +406,8 @@ internal fun AuraHeaderPill(
         val start = (leftReserved + TidalPlayerMetrics.PillClearance).roundToPx()
         val end = width - (TidalPlayerMetrics.HeaderRightReserved + TidalPlayerMetrics.PillClearance).roundToPx()
         val room = end - start
-        var chosen: androidx.compose.ui.layout.Placeable? = null
-        for (form in SongVideoPillForm.entries) {
-            val placeable = subcompose(form) { AuraSongVideoSwitch(videoMode, onPick, form = form) }
-                .first().measure(Constraints())
-            if (placeable.width <= room) {
-                chosen = placeable
-                break
-            }
-        }
+        val placeable = subcompose(Unit) { AuraSongVideoSwitch(videoMode, onPick) }.first().measure(Constraints())
+        val chosen = if (placeable.width <= room) placeable else null
         val height = chosen?.height ?: 0
         layout(width, maxOf(height, constraints.minHeight)) {
             val pill = chosen ?: return@layout
@@ -439,7 +427,6 @@ internal fun AuraSongVideoSwitch(
     videoMode: Boolean,
     onPick: (video: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    form: SongVideoPillForm = SongVideoPillForm.Text,
 ) {
     val fill = tidalCircleFill
     Row(
@@ -452,8 +439,8 @@ internal fun AuraSongVideoSwitch(
             }
             .padding(horizontal = 3.dp),
     ) {
-        ModeSegment(stringResource(R.string.player_mode_song), AuraIcons.Music, form, selected = !videoMode) { onPick(false) }
-        ModeSegment(stringResource(R.string.video), AuraIcons.Video, form, selected = videoMode) { onPick(true) }
+        ModeSegment(stringResource(R.string.player_mode_song), AuraIcons.Music, selected = !videoMode) { onPick(false) }
+        ModeSegment(stringResource(R.string.video), AuraIcons.Video, selected = videoMode) { onPick(true) }
     }
 }
 
@@ -461,7 +448,6 @@ internal fun AuraSongVideoSwitch(
 private fun RowScope.ModeSegment(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    form: SongVideoPillForm,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -478,28 +464,87 @@ private fun RowScope.ModeSegment(
             }
             .unstealableClick(onClick)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .then(
-                when (form) {
-                    SongVideoPillForm.Text -> Modifier.padding(horizontal = 10.dp)
-                    SongVideoPillForm.CompactText -> Modifier.padding(horizontal = 6.dp)
-                    SongVideoPillForm.Icons -> Modifier.width(TidalPlayerMetrics.PillIconSegment)
-                },
-            ),
+            .width(TidalPlayerMetrics.PillIconSegment),
     ) {
         val ink = if (selected) AuraPalette.OnGround else TidalPlayerMetrics.MutedInk
-        if (form == SongVideoPillForm.Icons) {
-            Icon(imageVector = icon, contentDescription = label, tint = ink, modifier = Modifier.size(18.dp))
-        } else {
-            Text(
-                text = label,
-                style = AuraType.RowSubtitle.copy(
-                    fontSize = if (form == SongVideoPillForm.Text) 12.sp else 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = ink,
-                maxLines = 1,
-                overflow = AuraDefaultOverflow,
+        Icon(imageVector = icon, contentDescription = label, tint = ink, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** The cover buttons' drawn circle and its least gap to the cover's edge (the video card's buttons keep 12 dp too). */
+private val CoverButtonCircle = 36.dp
+private val CoverButtonMargin = 12.dp
+
+/**
+ * How far a cover button's centre sits from the cover's corner, on both axes: [CoverButtonMargin] inside the straight edges,
+ * and as far inside a round corner of [coverRadius] (a large «Radio de las esquinas» moves the buttons in, never over the cut).
+ */
+internal fun coverButtonCentre(coverRadius: Dp): Dp {
+    val r = CoverButtonCircle / 2
+    val inner = coverRadius - r - CoverButtonMargin
+    return maxOf(r + CoverButtonMargin, coverRadius - inner / kotlin.math.sqrt(2f))
+}
+
+/**
+ * Owner 2026-12-09 (row 1035): «Letra» at the cover's bottom-left and the artist's ⭐ at its bottom-right, as small dark-glass
+ * circles on the square cover [iad1tya.echo.music.ui.player.Thumbnail] draws in this slot (the slot less 24 dp at each side and
+ * its shadow room above and below, centred). [starred] null: no star (no artist). 48 dp touch boxes.
+ */
+@Composable
+internal fun AuraCoverCornerButtons(
+    coverRadius: Dp,
+    starred: Boolean?,
+    lyricsLabel: String,
+    starLabel: String,
+    onLyrics: () -> Unit,
+    onStar: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val side = minOf(
+            maxWidth - TidalPlayerMetrics.SideMargin * 2,
+            maxHeight - iad1tya.echo.music.ui.player.TIDAL_COVER_SHADOW_ROOM * 2,
+        )
+        val centre = coverButtonCentre(coverRadius)
+        if (side < centre * 4) return@BoxWithConstraints
+        val half = AuraSpacing.MinTouchTarget / 2
+        val left = (maxWidth - side) / 2 + centre - half
+        val top = (maxHeight + side) / 2 - centre - half
+        CoverCornerButton(AuraIcons.Lyrics, lyricsLabel, onLyrics, Modifier.offset(x = left, y = top))
+        if (starred != null) {
+            CoverCornerButton(
+                icon = if (starred) androidx.compose.material.icons.Icons.Filled.Star else androidx.compose.material.icons.Icons.Filled.StarBorder,
+                label = starLabel,
+                onClick = onStar,
+                modifier = Modifier.offset(x = left + side - centre * 2, y = top),
+                // Row 836: what reaches the account answers a plain tap only, never a swipe across the cover ending on it.
+                firstTap = false,
             )
+        }
+    }
+}
+
+@Composable
+private fun CoverCornerButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    firstTap: Boolean = true,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(AuraSpacing.MinTouchTarget)
+            .then(if (firstTap) Modifier.unstealableClick(onClick) else Modifier)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .auraButtonName(label),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(CoverButtonCircle).background(Color.Black.copy(alpha = 0.45f), CircleShape),
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
         }
     }
 }

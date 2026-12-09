@@ -170,6 +170,8 @@
     <string name="license_playback_blocked">Aura needs an active license to play. Open Aura to start your trial, enter your license or renew it.</string>
     <string name="player_artists_some_subscribed">Subscribed to %1$d of %2$d</string>
     <string name="player_subscribe_confirm">Subscribe to %1$s?</string>
+    <string name="player_unsubscribe_confirm">Stop following %1$s?</string>
+    <string name="player_unsubscribe">Stop following</string>
     <string name="view_album">View album</string>
     <string name="refetch">Refetch</string>
     <string name="restore_previous_lyrics">Restore previous</string>

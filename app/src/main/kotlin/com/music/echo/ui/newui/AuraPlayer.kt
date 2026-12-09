@@ -11,6 +11,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -189,6 +190,7 @@ import iad1tya.echo.music.ui.component.BottomSheetVisuals
 import iad1tya.echo.music.ui.component.CAST_TOUCH_TARGET
 import iad1tya.echo.music.devicesync.RemotePlayback
 import iad1tya.echo.music.ui.component.CastButton
+import iad1tya.echo.music.ui.component.rememberCastPickerOpener
 import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.ListDialog
 import iad1tya.echo.music.ui.component.LocalBottomSheetPageState
@@ -970,7 +972,12 @@ private fun AuraPlayerShape(
     val followInFlight = remember { mutableSetOf<String>() }
     // Row 646: a channel found by NAME is confirmed before subscribing — the name match is coarse (M.I.A. → «mia»).
     var pendingFollow by remember { mutableStateOf<PendingPlayerFollow?>(null) }
-    LaunchedEffect(mediaMetadata?.id) { pendingFollow = null }
+    // Row 1035: the artist (and the song) whose «¿Dejar de seguir a …?» the cover's ⭐ opened.
+    var pendingUnfollow by remember { mutableStateOf<Pair<String, MediaMetadata.Artist>?>(null) }
+    LaunchedEffect(mediaMetadata?.id) {
+        pendingFollow = null
+        pendingUnfollow = null
+    }
     val followArtistFromPlayer: (MediaMetadata.Artist, Boolean) -> Unit = { artist, shownFollowed ->
         ActionLog.tap(ActionId.PLR_SUBSCRIBE)
         val key = PlayerArtistFollow.key(artist)
@@ -1147,6 +1154,27 @@ private fun AuraPlayerShape(
                 )
             }
         }
+    }
+    // Row 1035 (owner 2026-12-09): a followed artist's ⭐ asks first; «Dejar de seguir» is the chip's own tap (Aura and the account).
+    pendingUnfollow?.takeIf { it.first == mediaMetadata?.id }?.let { (_, artist) ->
+        DefaultDialog(
+            onDismiss = { pendingUnfollow = null },
+            title = { Text(text = stringResource(R.string.player_unsubscribe_confirm, artist.name)) },
+            buttons = {
+                TextButton(onClick = { ActionLog.tap(ActionId.PLR_UNSUBSCRIBE_CANCEL); pendingUnfollow = null }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+                TextButton(
+                    onClick = {
+                        ActionLog.tap(ActionId.PLR_UNSUBSCRIBE_CONFIRM)
+                        pendingUnfollow = null
+                        followArtistFromPlayer(artist, true)
+                    },
+                ) {
+                    Text(text = stringResource(R.string.player_unsubscribe))
+                }
+            },
+        ) {}
     }
     // Row 646: «¿Suscribirte a <canal>?» with the channel's own name and picture, for a channel found by name only.
     pendingFollow?.takeIf { it.songId == mediaMetadata?.id }?.let { pending ->
@@ -1783,6 +1811,38 @@ private fun AuraPlayerShape(
                         },
                     )
                     // Canvas animates in Thumbnail; no on-screen "CANVAS EN MOVIMIENTO" badge (owner).
+                    val coverMeta = mediaMetadata
+                    if (newDesignPlayer && coverMeta != null) {
+                        // Row 1035 (owner 2026-12-09): «Letra» and the artist's ⭐ on the cover (the song's cover only: the
+                        // video card and the open lyrics take this branch's place). ⭐ filled: the first artist is followed.
+                        // One artist: follow, or «¿Dejar de seguir a …?»; several: the chip's dialog, each with its state.
+                        val coverArtists = coverMeta.artists.filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
+                        val firstArtist = coverArtists.firstOrNull()
+                        val firstFollowed by rememberPlayerArtistFollowed(
+                            database,
+                            firstArtist?.let { followChannelIds[PlayerArtistFollow.key(it)] ?: it.id?.takeIf { id -> PlayerArtistFollow.isChannelId(id) } },
+                        )
+                        AuraCoverCornerButtons(
+                            coverRadius = NEW_DESIGN_VIDEO_COVER_RADIUS * AuraPalette.coverCorners.scale,
+                            starred = if (firstArtist == null) null else firstFollowed,
+                            lyricsLabel = stringResource(R.string.queue_tab_lyrics),
+                            starLabel = stringResource(if (firstFollowed) R.string.subscribed else R.string.subscribe),
+                            onLyrics = {
+                                ActionLog.tap(ActionId.PLR_COVER_LYRICS)
+                                showInlineLyrics = true
+                            },
+                            onStar = {
+                                ActionLog.tap(ActionId.PLR_COVER_STAR)
+                                when {
+                                    firstArtist == null -> Unit
+                                    coverArtists.size > 1 -> followDoor.chooseArtistToFollow(coverMeta.id)
+                                    firstFollowed -> pendingUnfollow = coverMeta.id to firstArtist
+                                    else -> followArtistFromPlayer(firstArtist, false)
+                                }
+                            },
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
                 }
             }
         }
@@ -1859,6 +1919,44 @@ private fun AuraPlayerShape(
                         }
                     }
                     val goToArtist: () -> Unit = { goToArtistOf(meta) }
+                    val titleRowLiked = currentSong?.song?.liked == true
+                    val heartGlyph = if (dense) 24.dp else 26.dp
+                    // Owner 2026-12-09 (registry 1035): «todo lo que marqué lo quiero a la misma altura, para que el nombre de la
+                    // canción tenga más espacio para mostrarse» — the ❤ and the «+» sit on the ARTIST line (below), so the title
+                    // line takes the column's whole width. Drawn here once; placed on the artist line, or at the row's end when
+                    // the song has no artist line.
+                    val artistLineButtons = newDesignPlayer && meta.artists.any { it.name.isNotBlank() }
+                    val newDesignLikeAndAdd: @Composable () -> Unit = {
+                        // Owner 2026-12-09 (registry 1020): the heart (the like) BEFORE Tidal's «+», and the «+» opens
+                        // «Añadir a playlist» — the ⋯ menu row's own action. Both move by the same optical offset, so
+                        // their spacing stays the 48 dp touch targets'.
+                        AuraIconButton(
+                            icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
+                            contentDescription = stringResource(R.string.action_like),
+                            onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
+                            firstTap = true,
+                            size = heartGlyph,
+                            // Tidal's «+» is full white (246–250 on every screenshot); the heart beside it matches.
+                            tint = if (titleRowLiked) transportAccent else tidalInk(1f),
+                            modifier = Modifier
+                                .offset(
+                                    x = auraHeartOpticalOffset(heartGlyph).first,
+                                    y = auraHeartOpticalOffset(heartGlyph).second,
+                                )
+                                .tvFocusable(isTvOrCar, CircleShape),
+                        )
+                        AuraIconButton(
+                            icon = AuraIcons.Plus,
+                            contentDescription = stringResource(R.string.add_to_playlist),
+                            onClick = { ActionLog.tap(ActionId.PLR_ADD_PLAYLIST); showChoosePlaylistDialog = true },
+                            firstTap = true,
+                            size = heartGlyph,
+                            tint = tidalInk(1f),
+                            modifier = Modifier
+                                .offset(x = auraHeartOpticalOffset(heartGlyph).first)
+                                .tvFocusable(isTvOrCar, CircleShape),
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         // Tidal: a song without artists does not move the timeline under it (the minimum), and a larger font
@@ -1957,6 +2055,7 @@ private fun AuraPlayerShape(
                         //
                         // `remember(meta.id)` y no un `remember` suelto: la fila se cierra sola al cambiar
                         // de canción. Si no, quedaría abierta apuntando al álbum de la canción anterior.
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = artistText,
                             style = if (newDesignPlayer) AuraType.NewDesignPlayerArtist else AuraType.PlayerArtist,
@@ -1965,7 +2064,8 @@ private fun AuraPlayerShape(
                             maxLines = 1,
                             overflow = AuraDefaultOverflow,
                             modifier = Modifier
-                                .fillMaxWidth()
+                                // The names stop before the ❤ (new design); alone on the line otherwise, as before.
+                                .weight(1f)
                                 .basicMarquee(
                                     iterations = if (iad1tya.echo.music.utils.LeanMode.isOn()) 0 else Int.MAX_VALUE, // lean mode: a still title (registry 395)
                                     initialDelayMillis = 1200,
@@ -1991,40 +2091,20 @@ private fun AuraPlayerShape(
                                     },
                                 ),
                         )
+                        if (artistLineButtons) {
+                            // Zero height on the line, the 48 dp touch targets kept and centred on it: they reach invisibly
+                            // above and below, so the artist line (and the TIDAL row height under it) does not grow.
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.height(0.dp).wrapContentHeight(Alignment.CenterVertically, unbounded = true),
+                            ) { newDesignLikeAndAdd() }
+                        }
+                        }
                     }
                     }
-                    val titleRowLiked = currentSong?.song?.liked == true
-                    val heartGlyph = if (dense) 24.dp else 26.dp
                     if (newDesignPlayer) {
-                        // Owner 2026-12-09 (registry 1020): the heart (the like) BEFORE Tidal's «+», and the «+» opens
-                        // «Añadir a playlist» — the ⋯ menu row's own action. Both move by the same optical offset, so
-                        // their spacing stays the 48 dp touch targets'.
-                        AuraIconButton(
-                            icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
-                            contentDescription = stringResource(R.string.action_like),
-                            onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
-                            firstTap = true,
-                            size = heartGlyph,
-                            // Tidal's «+» is full white (246–250 on every screenshot); the heart beside it matches.
-                            tint = if (titleRowLiked) transportAccent else tidalInk(1f),
-                            modifier = Modifier
-                                .offset(
-                                    x = auraHeartOpticalOffset(heartGlyph).first,
-                                    y = auraHeartOpticalOffset(heartGlyph).second,
-                                )
-                                .tvFocusable(isTvOrCar, CircleShape),
-                        )
-                        AuraIconButton(
-                            icon = AuraIcons.Plus,
-                            contentDescription = stringResource(R.string.add_to_playlist),
-                            onClick = { ActionLog.tap(ActionId.PLR_ADD_PLAYLIST); showChoosePlaylistDialog = true },
-                            firstTap = true,
-                            size = heartGlyph,
-                            tint = tidalInk(1f),
-                            modifier = Modifier
-                                .offset(x = auraHeartOpticalOffset(heartGlyph).first)
-                                .tvFocusable(isTvOrCar, CircleShape),
-                        )
+                        // No artist line to sit on: the pair stays at the row's end, centred on the title as before.
+                        if (!artistLineButtons) newDesignLikeAndAdd()
                     } else AuraIconButton(
                         icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
                         contentDescription = stringResource(R.string.action_like),
@@ -2813,15 +2893,19 @@ private fun AuraPlayerShape(
 
         // Cabecera, TIDAL's (owner 2026-12-09, measured: [TidalPlayerMetrics]): the artists' round photos on the left (they open
         // the artist, as the artist line does), «Canción | Vídeo» in the middle when the song has its video, and the output
-        // picker in its circle at the right edge, with the pinned Cast button in its own circle just left of it.
+        // picker in its circle at the right edge (Cast is in the ⋯ menu).
         val newDesignHeader: @Composable (Modifier) -> Unit = { headerModifier ->
             androidx.compose.foundation.layout.BoxWithConstraints(modifier = headerModifier) {
             val headerMeta = mediaMetadata
             val headerArtists = headerMeta?.artists.orEmpty().count { it.name.isNotBlank() }
             // The pill only while the song offers its video (the ⋯ row's rule). On a narrow header the stack folds to one photo
-            // and «+N» so that at least the pill's icons fit between it and Cast (owner review 2026-12-09: nothing overlaps).
+            // and «+N» so that at least the pill's icons fit between it and the speaker (owner review 2026-12-09: nothing overlaps).
             val pillShown = headerMeta != null && !showInlineLyrics && newDesignOffersVideo(headerMeta)
             val stackPhotos = artistStackPhotos(maxWidth, headerArtists, pillShown)
+            // Owner 2026-12-09: with the artists fanned out only they are seen; the pill and the speaker fade out under the fan
+            // and back once it folds (one short fade, read in the layer, nothing per frame at rest).
+            var artistsOpen by remember { mutableStateOf(false) }
+            val behindFan = animateFloatAsState(if (artistsOpen) 0f else 1f, AuraMotion.float, label = "aura-header-behind-fan")
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(TidalPlayerMetrics.Circle)) {
                 val meta = mediaMetadata
                 val named = meta?.artists.orEmpty().filter { it.name.isNotBlank() }
@@ -2847,6 +2931,7 @@ private fun AuraPlayerShape(
                         // The fan logs its own taps (PLR_ARTISTS to open it, PLR_ARTIST_PICK for a photo).
                         onOpen = { artist -> openArtistPage(artist) },
                         maxPhotos = stackPhotos,
+                        onExpandedChange = { artistsOpen = it },
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -2869,8 +2954,6 @@ private fun AuraPlayerShape(
                         tint = AuraPalette.OnGround.copy(alpha = 0.6f),
                     )
                 }
-                // The pinned Cast button (below) takes this slot, in its own circle; it hides with the lyrics open.
-                if (!showInlineLyrics) Spacer(Modifier.width(TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap))
                 // The app's audio-output picker (it lived on the queue bar, which this design does not draw).
                 val bluetooth by rememberAuraBluetoothHeadphone()
                 val outputLabel = stringResource(R.string.cd_audio_output)
@@ -2881,6 +2964,7 @@ private fun AuraPlayerShape(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .graphicsLayer { alpha = behindFan.value }
                         .size(TidalPlayerMetrics.Circle)
                         .clip(CircleShape)
                         .background(tidalCircleFill, CircleShape)
@@ -2898,8 +2982,8 @@ private fun AuraPlayerShape(
                 }
             }
             // «Canción | Vídeo» (owner 2026-12-09, YouTube Music's pill): top centre, only while the song offers its video (the
-            // ⋯ row's rule); the same switch as that row, which stays. It keeps clear of the artists and of Cast's touch box,
-            // in a narrower form (or none) when the screen or the font size leaves no room for it.
+            // ⋯ row's rule); the same switch as that row, which stays. It keeps clear of the artists and of the speaker,
+            // icons only, and is not drawn when the screen leaves no room for it.
             if (pillShown) {
                 AuraHeaderPill(
                     leftReserved = if (headerArtists > 0) artistStackWidth(headerArtists, stackPhotos) else 0.dp,
@@ -2910,11 +2994,14 @@ private fun AuraPlayerShape(
                             playerConnection.toggleVideoMode()
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().height(TidalPlayerMetrics.Circle),
+                    modifier = Modifier.fillMaxWidth().height(TidalPlayerMetrics.Circle).graphicsLayer { alpha = behindFan.value },
                 )
             }
             }
         }
+
+        // The ⋯ row's Cast picker (gms; null on foss or with «Google Cast» off), composed with the player so its request outlives the menu.
+        val openCastPicker = if (newDesignPlayer) rememberCastPickerOpener() else null
 
         // Menú ⋯: everything this design leaves off its screen, playback first, then the song's own actions.
         val newDesignMenuExtras: @Composable () -> AuraPlayerMenuExtras = extras@{
@@ -2935,6 +3022,10 @@ private fun AuraPlayerShape(
                     ActionLog.tap(ActionId.PLR_VIDEO)
                     playerConnection.toggleVideoMode()
                 }
+            }
+            if (openCastPicker != null) {
+                // Owner 2026-12-09: Cast left the header for this row; the same picker as the button (it logs CAST_BUTTON).
+                playback += AuraPlayerMenuRow(AuraIcons.Cast, stringResource(R.string.google_cast), active = castingReal, onClick = openCastPicker)
             }
             playback += AuraPlayerMenuRow(AuraIcons.Search, stringResource(R.string.search)) {
                 ActionLog.tap(ActionId.PLR_SEARCH)
@@ -3586,8 +3677,10 @@ private fun AuraPlayerShape(
 
         // CAST: pinned top-right (owner). Hidden while inline lyrics are open — the lyrics pane owns
         // that corner; Cast must not float over the text. Also gated on immersiveControlsVisible so
-        // fullscreen video tap-to-hide stays a clean view.
-        if (!LocalIsInPipMode.current &&
+        // fullscreen video tap-to-hide stays a clean view. Not in the new design (owner 2026-12-09: «quítalo del
+        // reproductor, que quede en el menú de los tres puntos»): its ⋯ menu has the row ([openCastPicker]).
+        if (!newDesignPlayer &&
+            !LocalIsInPipMode.current &&
             !queueSheetState.isExpanded &&
             immersiveControlsVisible &&
             !showInlineLyrics
@@ -3611,10 +3704,8 @@ private fun AuraPlayerShape(
                     // Registry 424: 64 dp now (was 48 — fifth report). It grows 8 dp UP (into the status-bar inset,
                     // which nothing else answers in) and 8 dp down, so the icon stays exactly where it was and the
                     // 48 dp header does not spill further onto the artwork's swipe-to-skip.
-                    // The new design (owner 2026-12-09, TIDAL): the speaker takes the corner and Cast sits in its own circle
-                    // just left of it, centred on the header's circles (the header leaves it that slot).
-                    .offset(y = if (newDesignPlayer) NEW_DESIGN_CAST_TOP else (-8).dp)
-                    .padding(start = 0.dp, end = if (newDesignPlayer) NEW_DESIGN_CAST_END else 0.dp, top = 0.dp, bottom = 0.dp)
+                    .offset(y = (-8).dp)
+                    .padding(start = 0.dp, end = 0.dp, top = 0.dp, bottom = 0.dp)
                     .size(CAST_TOUCH_TARGET)
                     // Owner 2026-10-15 (third report): the button sits INSIDE the sheet's vertical drag
                     // detector, which claims any touch whose finger rolls past the touch slop and cancels
@@ -3623,7 +3714,6 @@ private fun AuraPlayerShape(
                     // fires even if the thumb drifts, and the sheet does not start dragging from here.
                     .shieldTapsFromAncestorDrags(),
                 tintColor = AuraPalette.OnGround,
-                circleFill = if (newDesignPlayer) tidalCircleFill else null,
             )
         }
 
@@ -4767,7 +4857,9 @@ internal val NEW_DESIGN_VIDEO_COVER_RADIUS = 6.dp
 // Heights of OUR blocks, from AuraType's new-design styles (Google Sans Flex: ascent 0.966 em, descent 0.286, cap 0.716):
 private val TIDAL_TITLE_CAP_INSET = 4.8.dp      // 19 sp title, 24 sp line: ascent − cap height
 private val TIDAL_TITLE_TO_ARTIST = 7.dp        // title cap top y 1739 → artist glyph top y 1817 (78 px = 29.7 dp)
-internal val TIDAL_TITLE_ROW_HEIGHT = 51.dp     // title line 24 + 7 gap + artist line 20 at font scale 1.0 (the 48 dp buttons centre on it)
+// Title line 24 + 7 gap + artist line 20 at font scale 1.0. Registry 1035: the ❤ and «+» now centre on the ARTIST line at zero
+// layout height (their 48 dp targets reach 14 dp above and below it invisibly), so this height is unchanged.
+internal val TIDAL_TITLE_ROW_HEIGHT = 51.dp
 private val TIDAL_SLIDER_BLEED = 2.dp           // the bar and the times reach 2 dp past / sit 2 dp inside the 24 dp column
 private val TIDAL_SLIDER_HEIGHT = 48.dp         // Material's slider: its 48 dp touch height, the track centred
 internal val TIDAL_TIMES_HEIGHT = 15.dp         // 11.5 sp labels, 15 sp line, at font scale 1.0
