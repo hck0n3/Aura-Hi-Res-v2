@@ -1227,6 +1227,12 @@ class MainActivity : ComponentActivity() {
                 val navBarShown = if (auraWideBottom) {
                     !inOnboarding && currentRoute != "update" &&
                         currentRoute != "ambient_mode" && currentRoute != "login" && currentRoute != "spotify_login"
+                } else if (newDesignPhone && !tvShell) {
+                    // Row 1045: BitChord keeps its tab bar under every page (artists, albums, lists, Ajustes…), so its Home
+                    // tab is always one tap away; the new design's phone does too, and the mini's home shortcut (only where
+                    // the bar is hidden) goes with it. Same screens that own the whole window as the wide capsule.
+                    !inOnboarding && currentRoute != "update" &&
+                        currentRoute != "ambient_mode" && currentRoute != "login" && currentRoute != "spotify_login"
                 } else {
                     shouldShowNavigationBar
                 }
