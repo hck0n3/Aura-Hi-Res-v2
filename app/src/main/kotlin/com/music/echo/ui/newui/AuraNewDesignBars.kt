@@ -4,15 +4,22 @@
  * Adapted from kushagrasinghx/bitchord@06b6585 (GPL-3.0): ui/components/FloatingBottomBar.kt (metrics, the indicator's
  * stretch and squash, the drag across the tabs with ticks) and ui/components/GlassNavBar.kt +
  * floatingtabbar/FloatingTabBar.kt (the liquid glass bar and its selection pill, see AuraGlassSelectionPill.kt).
+ * Row 1027: the folded row (AuraNewDesignFoldedBar) follows GlassNavBar.kt's INLINE_GUTTER / INLINE_SPACING and the layout of
+ * FloatingTabBar's InlineBar / InlineTab / InlineStandaloneTab — FloatingTabBar v1.0.1 by Elyes Mansour, Apache License 2.0
+ * (http://www.apache.org/licenses/LICENSE-2.0), as vendored by BitChord.
  */
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,9 +39,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,6 +68,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -111,6 +123,64 @@ internal const val AURA_PILL_SQUASH = 0.5f
  */
 @Composable
 internal fun AuraNewDesignNavigationBar(
+    items: List<Screens>,
+    isSelected: (Screens) -> Boolean,
+    onItemClick: (Screens, Boolean) -> Unit,
+    bottomInset: Dp,
+    modifier: Modifier = Modifier,
+    onSettingsClick: (() -> Unit)? = null,
+    settingsSelected: Boolean = false,
+    glassPaused: () -> Boolean = { false },
+) {
+    // Row 1027: with the user's Liquid Glass on, this is BitChord's GlassNavBar, which folds into one row on scroll
+    // (AuraNavFold). The mode is published for the mini and for the player sheet's rest (idempotent, like AuraFixedGlass.on).
+    val foldConfig = LocalGlassEffectConfig.current
+    val glassBar = foldConfig.interactive && foldConfig.globalEnabled && isGlassSupported() && foldConfig.navBarEnabled
+    if (AuraNavFold.glassBar != glassBar) AuraNavFold.glassBar = glassBar
+    val folded = AuraNavFold.folded
+    // BitChord's inline tab: the selected tab, or the last one selected while Buscar (the standalone circle) is.
+    val selectedScreen = items.firstOrNull { isSelected(it) }
+    var lastInlineTab by remember { mutableStateOf(items.firstOrNull { it != Screens.Search }) }
+    SideEffect {
+        if (selectedScreen != null && selectedScreen != Screens.Search && lastInlineTab != selectedScreen) lastInlineTab = selectedScreen
+    }
+    val inlineTab = selectedScreen?.takeIf { it != Screens.Search } ?: lastInlineTab
+    val searchTab = items.firstOrNull { it == Screens.Search }
+    // BitChord's FloatingTabBar: the two states cross-fade (its shared-element morph is not ported).
+    AnimatedContent(
+        targetState = folded,
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        contentAlignment = Alignment.BottomCenter,
+        modifier = modifier.fillMaxWidth(),
+        label = "auraNavFold",
+    ) { isFolded ->
+        if (isFolded) {
+            AuraNewDesignFoldedBar(
+                inlineTab = inlineTab,
+                searchTab = searchTab,
+                isSelected = isSelected,
+                onItemClick = onItemClick,
+                bottomInset = bottomInset,
+                hasMini = AuraNavFold.hasMini,
+                glassPaused = glassPaused,
+            )
+        } else {
+            AuraNewDesignExpandedBar(
+                items = items,
+                isSelected = isSelected,
+                onItemClick = onItemClick,
+                bottomInset = bottomInset,
+                onSettingsClick = onSettingsClick,
+                settingsSelected = settingsSelected,
+                glassPaused = glassPaused,
+            )
+        }
+    }
+}
+
+/** The expanded bar: BitChord's FloatingBottomBar, or its GlassNavBar's tab pill with the user's Liquid Glass (row 1023). */
+@Composable
+private fun AuraNewDesignExpandedBar(
     items: List<Screens>,
     isSelected: (Screens) -> Boolean,
     onItemClick: (Screens, Boolean) -> Unit,
@@ -352,7 +422,7 @@ internal fun AuraNewDesignNavigationBar(
                     items.forEachIndexed { index, screen ->
                         val selected = isSelected(screen)
                         AuraNewDesignTab(
-                            icon = auraNavIcon(screen),
+                            icon = auraNewDesignNavIcon(screen),
                             label = stringResource(screen.titleId),
                             selected = selected,
                             spec = AuraGlassSpring,
@@ -453,6 +523,170 @@ internal fun RowScope.AuraNewDesignTab(
     }
 }
 
+/** BitChord's collapsed row: 48 dp circles 28 dp in from the sides, 14 dp from the now playing pill between them. */
+internal val AuraFoldGutter: Dp = 28.dp
+internal val AuraFoldCircle: Dp = 48.dp
+internal val AuraFoldSpacing: Dp = 14.dp
+
+/**
+ * Row 1027: BitChord's GlassNavBar folded inline (FloatingTabBar's `InlineBar`) — the selected tab as a glass circle at the
+ * start, Buscar's circle at the end, and the now playing pill (the mini, which the player sheet lowers into this band) between
+ * them; with nothing loaded the two circles are packed in the middle. Centred on the expanded capsule's centre line, inside the
+ * same [AuraNavBarHeight] band MainActivity measures. The inline circle unfolds the bar and acts as its tab (a tap on the
+ * selected tab scrolls its page to the top, the same call as the expanded bar); Buscar opens Buscar, where the bar is expanded.
+ * Only the two side strips take touches (their gutter and gap go to their circle, as row 825's nearest cell): the middle is
+ * the mini's.
+ */
+@Composable
+private fun AuraNewDesignFoldedBar(
+    inlineTab: Screens?,
+    searchTab: Screens?,
+    isSelected: (Screens) -> Boolean,
+    onItemClick: (Screens, Boolean) -> Unit,
+    bottomInset: Dp,
+    hasMini: Boolean,
+    glassPaused: () -> Boolean,
+) {
+    val glassMoving = glassPaused()
+    val onInline: () -> Unit = {
+        if (inlineTab != null) {
+            AuraNavFold.expand()
+            auraNavTap(inlineTab)
+            onItemClick(inlineTab, isSelected(inlineTab))
+        }
+    }
+    val onSearch: () -> Unit = {
+        if (searchTab != null) {
+            auraNavTap(searchTab)
+            onItemClick(searchTab, isSelected(searchTab))
+        }
+    }
+    val inlineCircle: @Composable () -> Unit = {
+        if (inlineTab != null) {
+            AuraFoldTabCircle(
+                icon = auraNewDesignNavIcon(inlineTab),
+                label = stringResource(inlineTab.titleId),
+                selected = isSelected(inlineTab),
+                glassMoving = glassMoving,
+                onClick = onInline,
+            )
+        }
+    }
+    val searchCircle: @Composable () -> Unit = {
+        if (searchTab != null) {
+            AuraFoldTabCircle(
+                icon = auraNewDesignNavIcon(searchTab),
+                label = stringResource(searchTab.titleId),
+                selected = isSelected(searchTab),
+                glassMoving = glassMoving,
+                onClick = onSearch,
+            )
+        }
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(AuraNavBarHeight),
+        ) {
+            if (hasMini) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    AuraFoldSide(onTap = onInline, atStart = true, content = inlineCircle)
+                    Spacer(Modifier.weight(1f))
+                    AuraFoldSide(onTap = onSearch, atStart = false, content = searchCircle)
+                }
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(AuraFoldSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.align(Alignment.Center),
+                ) {
+                    inlineCircle()
+                    searchCircle()
+                }
+            }
+        }
+        Spacer(Modifier.height(bottomInset))
+    }
+}
+
+/** One side of the folded row: its circle, and its gutter and gap sending a stray tap to that circle (row 825's rule). */
+@Composable
+private fun RowScope.AuraFoldSide(
+    onTap: () -> Unit,
+    atStart: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val latestOnTap by rememberUpdatedState(onTap)
+    Box(
+        contentAlignment = if (atStart) Alignment.CenterStart else Alignment.CenterEnd,
+        modifier = Modifier
+            .width(AuraFoldGutter + AuraFoldCircle + AuraFoldSpacing)
+            .fillMaxHeight()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                    if (down.isConsumed || up.isConsumed) return@awaitEachGesture
+                    if ((up.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+                    up.consume()
+                    latestOnTap()
+                }
+            }
+            .padding(
+                start = if (atStart) AuraFoldGutter else 0.dp,
+                end = if (atStart) 0.dp else AuraFoldGutter,
+            ),
+    ) {
+        content()
+    }
+}
+
+/**
+ * A tab of the folded row (FloatingTabBar's `InlineTab` / `InlineStandaloneTab`): its 28 dp glyph in 10 dp of padding on
+ * BitChord's liquid glass, white when selected and 65 % otherwise, no label. The glass gives way to its tint while the bar
+ * slides with the player sheet (row 939). The click sits outside the round clip (row 825).
+ */
+@Composable
+private fun AuraFoldTabCircle(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    glassMoving: Boolean,
+    onClick: () -> Unit,
+) {
+    val glassConfig = LocalGlassEffectConfig.current
+    val tint = if (selected) AuraFixedGlass.Content else AuraFixedGlass.Content.copy(alpha = AuraFixedGlass.UNSELECTED_ALPHA)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(AuraFoldCircle)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = label,
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .semantics {
+                this.selected = selected
+                contentDescription = label
+            }
+            .clip(CircleShape)
+            .then(
+                if (glassMoving) {
+                    Modifier
+                        .background(shellGlassTint)
+                        .border(AuraFixedGlass.EdgeWidth, AuraFixedGlass.EdgeColor, CircleShape)
+                } else {
+                    Modifier.auraFixedLiquidGlass(shape = CircleShape, config = glassConfig)
+                },
+            ),
+    ) {
+        AuraIconGlyph(icon = icon, contentDescription = null, size = TAB_ICON_SIZE, tint = tint)
+    }
+}
+
 /**
  * [AuraWideNavCapsule] in the new design: the same cells as [AuraNewDesignNavigationBar] in BitChord's glass capsule
  * (liquid glass, haze material or the container, with the hairline where there is no liquid rim), sized and placed by
@@ -492,7 +726,7 @@ internal fun AuraNewDesignWideCapsule(
         items.forEach { screen ->
             val selected = isSelected(screen)
             AuraNewDesignTab(
-                icon = auraNavIcon(screen),
+                icon = auraNewDesignNavIcon(screen),
                 label = stringResource(screen.titleId),
                 selected = selected,
                 spec = AuraGlassSpring,
