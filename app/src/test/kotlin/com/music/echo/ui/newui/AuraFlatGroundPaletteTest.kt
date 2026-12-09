@@ -148,4 +148,31 @@ class AuraFlatGroundPaletteTest {
         assertEquals(0f, AuraPalette.ScreenBloom, 0f)
         assertEquals("row 341's literals already clear 4.5:1 on black", 0.58f, AuraPalette.OnGroundMuted.alpha, 0.002f)
     }
+
+    @Test
+    fun `row 1028 review - the accents ease with the ground, and the player keeps the song's tone throughout`() {
+        val page = Color(0xFF315D44)
+        val song = flat
+        val onPage = AuraAccent.fromFlatTone(page, page)
+        val onSong = AuraAccent.fromFlatTone(song, song)
+        AuraPalette.apply(
+            onPage, false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = page, artworkGroundBottom = page, flatGround = true, playerGround = song,
+        )
+        assertEquals(onPage.primary, AuraPalette.Teal)
+        assertEquals(song, AuraPalette.PlayerGround)
+        AuraPalette.apply(
+            onSong, false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = song, artworkGroundBottom = song, animate = true, flatGround = true, playerGround = song,
+        )
+        assertEquals("no instant flip", onPage.primary, AuraPalette.Teal)
+        val t0 = 20_000L
+        AuraPalette.stepGroundTransition(t0)
+        AuraPalette.stepGroundTransition(t0 + GROUND_TRANSITION_MS / 2)
+        val middle = AuraPalette.Teal
+        assertTrue(middle != onPage.primary && middle != onSong.primary)
+        assertEquals(song, AuraPalette.PlayerGround)
+        AuraPalette.stepGroundTransition(t0 + GROUND_TRANSITION_MS)
+        assertEquals(onSong.primary, AuraPalette.Teal)
+    }
 }

@@ -88,6 +88,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -685,6 +686,21 @@ private fun AuraPlayerShape(
             AuraCoverFocus.playerExpanded = false
         }
     }
+    // Row 1028: the new design's page tone gives way to the song's from the first pixel the sheet opens over the page; a split
+    // pane opens BESIDE the page and paints the song's ground itself ([AuraPalette.PlayerGround]). Collected, not read in this
+    // body, so the drag never recomposes the player.
+    LaunchedEffect(state, inSplitPane) {
+        snapshotFlow { !state.isCollapsed }.collect { open ->
+            AuraCoverFocus.playerCoversPage = open && !inSplitPane
+            AuraCoverFocus.playerBesidePage = open && inSplitPane
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            AuraCoverFocus.playerCoversPage = false
+            AuraCoverFocus.playerBesidePage = false
+        }
+    }
 
     // "Mantener la pantalla encendida cuando el reproductor está expandido" (Ajustes ▸ Reproductor).
     // The row is ungated and reachable with this UI on, and its only consumer was the classic sheet —
@@ -1252,6 +1268,8 @@ private fun AuraPlayerShape(
                 } else {
                     Modifier
                 },
+                // Row 1028: the song playing's own flat tone, also beside a page that wears its own (split pane).
+                base = AuraPalette.PlayerGround,
                 motion = AURA_PLAYER_GROUND_MOTION,
                 // Row 1022: any width (not TV / car) — the app's flat colour is the wide player's ground too.
                 recipe = auraNewDesignGroundRecipe(newDesignOn && !isTvOrCar, ground.style, ground.recipe),
@@ -1916,7 +1934,7 @@ private fun AuraPlayerShape(
                         AuraExplicitBadge(
                             size = 18.dp,
                             ink = AuraPalette.OnGround,
-                            letter = AuraPalette.Ground,
+                            letter = AuraPalette.PlayerGround,
                             solid = true,
                         )
                     }

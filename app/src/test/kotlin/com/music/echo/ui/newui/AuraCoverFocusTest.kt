@@ -16,6 +16,19 @@ class AuraCoverFocusTest {
     @After
     fun tearDown() {
         AuraCoverFocus.playerExpanded = false
+        AuraCoverFocus.playerCoversPage = false
+        AuraCoverFocus.playerBesidePage = false
+    }
+
+    @Test
+    fun `row 1028 review - the page's cover stays known while the player is open, the new design decides what to do with it`() {
+        val album = Any()
+        AuraCoverFocus.enter(cover("a.jpg"), album)
+        AuraCoverFocus.playerExpanded = true
+        assertNull(AuraCoverFocus.active)
+        assertEquals("a.jpg", AuraCoverFocus.screen?.url)
+        AuraCoverFocus.leave(album)
+        assertNull(AuraCoverFocus.screen)
     }
 
     private fun cover(url: String) = AuraCoverFocus.Cover(AuraCoverFocus.keyOf(url), url)
