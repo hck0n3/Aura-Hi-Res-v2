@@ -105,4 +105,26 @@ class AuraBitChordStyleGuardTest {
         assertTrue(auraType.contains("private fun appFace(inter: TextStyle, today: TextStyle): TextStyle = if (LocalAuraInterFace.current) inter else today"))
         assertEquals(2, Regex("""get\(\) = appFace\(""").findAll(auraType).count())
     }
+
+    @Test
+    fun `pages move like BitChord in the new design only - tabs swap, pushed pages fade 180 ms`() {
+        val motion = main("ui/newui/AuraPageMotion.kt")
+        assertTrue(motion.contains("const val AURA_PAGE_FADE_MS = 180"))
+        assertTrue(motion.contains("if (this == TabSwap) EnterTransition.None else fadeIn(tween(AURA_PAGE_FADE_MS))"))
+        assertTrue(motion.contains("if (this == TabSwap) ExitTransition.None else fadeOut(tween(AURA_PAGE_FADE_MS))"))
+        assertTrue(motion.contains("!on -> null"))
+        // The slide is still the default; lean mode still wins over both.
+        val nav = main("ui/component/AuraNavMotion.kt")
+        assertTrue(nav.contains("else page?.enter() ?: (fadeIn() + slideInHorizontally { if (forward) it else -it })"))
+        assertTrue(nav.contains("else page?.exit() ?: (fadeOut() + slideOutHorizontally { if (forward) -it else it })"))
+        assertTrue(nav.contains("fun enter(forward: Boolean, page: AuraPageMotion? = null)"))
+        // The four NavHost transitions pass it, only for the new design on a phone (the TV branch comes first anyway).
+        val activity = main("MainActivity.kt")
+        assertEquals(
+            4,
+            Regex(Regex.escape("page = iad1tya.echo.music.ui.newui.auraPageMotion(\n                                                newDesignPhone, auraTabRoutes, initialState.destination.route, targetState.destination.route,"))
+                .findAll(activity).count(),
+        )
+        assertTrue(activity.contains("val auraTabRoutes = remember(tabTransitionOrder) { tabTransitionOrder.map { it.route } }"))
+    }
 }

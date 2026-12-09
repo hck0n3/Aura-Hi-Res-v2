@@ -2722,6 +2722,8 @@ class MainActivity : ComponentActivity() {
                                 val sharedTransitionScope = this
                                 // The slide's direction follows the order of the bar on screen: the TV top bar's own on the TV.
                                 val tabTransitionOrder = tvTabTransitionOrder(tvShell, navigationItems)
+                                // Row 1024: the new design on a phone moves like BitChord (tabs swap, pages fade) — AuraPageMotion.
+                                val auraTabRoutes = remember(tabTransitionOrder) { tabTransitionOrder.map { it.route } }
                                 NavHost(
                                     navController = navController,
                                     startDestination = when (tabOpenedFromShortcut ?: defaultOpenTab) {
@@ -2754,7 +2756,10 @@ class MainActivity : ComponentActivity() {
                                                 toIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == targetState.destination.route
                                                 },
-                                            )
+                                            ),
+                                            page = iad1tya.echo.music.ui.newui.auraPageMotion(
+                                                newDesignPhone, auraTabRoutes, initialState.destination.route, targetState.destination.route,
+                                            ),
                                         )
                                     },
 
@@ -2772,7 +2777,10 @@ class MainActivity : ComponentActivity() {
                                                 toIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == targetState.destination.route
                                                 },
-                                            )
+                                            ),
+                                            page = iad1tya.echo.music.ui.newui.auraPageMotion(
+                                                newDesignPhone, auraTabRoutes, initialState.destination.route, targetState.destination.route,
+                                            ),
                                         )
                                     },
 
@@ -2790,7 +2798,10 @@ class MainActivity : ComponentActivity() {
                                                 toIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == targetState.destination.route
                                                 },
-                                            )
+                                            ),
+                                            page = iad1tya.echo.music.ui.newui.auraPageMotion(
+                                                newDesignPhone, auraTabRoutes, initialState.destination.route, targetState.destination.route,
+                                            ),
                                         )
                                     },
 
@@ -2808,7 +2819,10 @@ class MainActivity : ComponentActivity() {
                                                 toIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == targetState.destination.route
                                                 },
-                                            )
+                                            ),
+                                            page = iad1tya.echo.music.ui.newui.auraPageMotion(
+                                                newDesignPhone, auraTabRoutes, initialState.destination.route, targetState.destination.route,
+                                            ),
                                         )
                                     },
                                     // Record the app content into the glass backdrop ONLY while Liquid

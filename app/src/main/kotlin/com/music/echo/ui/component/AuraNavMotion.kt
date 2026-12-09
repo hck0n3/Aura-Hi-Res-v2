@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import iad1tya.echo.music.ui.newui.AuraPageMotion
 
 /**
  * # El desplazamiento entre pestañas, clonado de SimpMusic
@@ -72,12 +73,15 @@ object AuraNavMotion {
      * las pasa por una capa con alfa: en un móvil de 1-2 GB es el primer tirón al tocar la barra de abajo. Con el
      * modo rendimiento activado la pantalla cambia al instante.
      */
-    fun enter(forward: Boolean): EnterTransition =
+    fun enter(forward: Boolean, page: AuraPageMotion? = null): EnterTransition =
         if (iad1tya.echo.music.utils.LeanMode.isOn()) EnterTransition.None
-        else fadeIn() + slideInHorizontally { if (forward) it else -it }
+        else page?.enter() ?: (fadeIn() + slideInHorizontally { if (forward) it else -it })
 
-    /** Sale la pantalla vieja hacia el lado contrario, para que se lean como una sola tira. Modo ligero: ninguna. */
-    fun exit(forward: Boolean): ExitTransition =
+    /**
+     * Sale la pantalla vieja hacia el lado contrario, para que se lean como una sola tira. Modo ligero: ninguna.
+     * Con [page] (fila 1024, diseño nuevo en el teléfono) la de BitChord: pestañas sin animación, páginas con fundido.
+     */
+    fun exit(forward: Boolean, page: AuraPageMotion? = null): ExitTransition =
         if (iad1tya.echo.music.utils.LeanMode.isOn()) ExitTransition.None
-        else fadeOut() + slideOutHorizontally { if (forward) -it else it }
+        else page?.exit() ?: (fadeOut() + slideOutHorizontally { if (forward) -it else it })
 }
