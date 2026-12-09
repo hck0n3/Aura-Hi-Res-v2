@@ -346,7 +346,7 @@ fun rememberAuraTopChromeScroll(
 }
 
 /** How far below the bar the blur runs out (TopFadeBlur.kt `FADE_RUN`). */
-private val FadeRun = 16.dp
+internal val FadeRun = 16.dp
 
 /** The blur along the very top edge, where it is strongest (TopFadeBlur.kt `BLUR_MAX`). */
 private val BlurMax = 24.dp
@@ -378,9 +378,13 @@ private fun auraTopFadeGlassOn(): Boolean =
 fun rememberAuraTopFadeHazeState(): HazeState? =
     if (auraTopFadeGlassOn()) remember { HazeState() } else null
 
-/** Marks the page content (the list) as what [AuraTopFadeBlur] blurs. Nothing with a null [state]. */
+/**
+ * Marks the page content (the list) as what [AuraTopFadeBlur] blurs. Nothing with a null [state].
+ * Row 1032 (review): also tells the «sonando» bars inside it to hold still while under the strip ([auraTopFadeCoverWatch]),
+ * so music playing never makes the blur redo itself every frame.
+ */
 fun Modifier.auraTopFadeSource(state: HazeState?): Modifier =
-    if (state == null) this else hazeSource(state)
+    (if (state == null) this else this.then(AuraTopFadeSourceElement)).run { if (state == null) this else hazeSource(state) }
 
 /**
  * BitChord's scroll edge at the top of the screen: what scrolls up under the status bar and the floating controls is

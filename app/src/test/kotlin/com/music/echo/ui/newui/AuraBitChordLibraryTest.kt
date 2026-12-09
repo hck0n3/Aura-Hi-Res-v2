@@ -69,6 +69,22 @@ class AuraBitChordLibraryTest {
     }
 
     @Test
+    fun `music playing never makes the top blur redo itself every frame (rule 7)`() {
+        val bar = main("ui/newui/AuraFrostedTopBar.kt")
+        assertTrue(bar.contains("this.then(AuraTopFadeSourceElement)"))
+        val quiet = main("ui/newui/AuraTopFadeQuiet.kt")
+        assertTrue(quiet.contains("findNearestAncestor(AuraTopFadeSourceKey)"))
+        assertTrue("only on a flip, not per frame", quiet.contains("if (now != covered) {"))
+        assertTrue(quiet.contains("GlobalPositionAwareModifierNode"))
+        val content = main("ui/newui/AuraContent.kt")
+        val bars = content.substringAfter("fun AuraPlayingBars(").substringBefore("\n}\n")
+        assertTrue(bars.contains("&& !underTopFade"))
+        assertTrue(bars.contains(".auraTopFadeCoverWatch(onUnderTopFade)"))
+        // The only animated indicator is the one that watches.
+        assertEquals(1, Regex("""PlayingIndicator\(""").findAll(content).count())
+    }
+
+    @Test
     fun `every Biblioteca shortcut and the pins' edit action survive in BitChord's layout`() {
         val tabs = main("ui/newui/AuraLibraryTabs.kt")
         assertTrue(Regex("""AuraBitChordLinkList\(\s*links = shortcuts,""").containsMatchIn(tabs))
