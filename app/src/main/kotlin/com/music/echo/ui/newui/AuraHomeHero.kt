@@ -149,6 +149,14 @@ internal fun auraHomeHeroPick(topArtists: List<ArtistEntity>, epochDay: Long): A
 }
 
 /**
+ * The new day's [pick] when the saved one ([saved], an earlier day) is the same artist: it keeps the saved photo and faces, so
+ * the next start draws them at once instead of the faces popping in. Another artist (or none) starts afresh. Pure.
+ */
+internal fun auraHomeHeroCarry(pick: AuraHomeHeroDay, saved: AuraHomeHeroDay?): AuraHomeHeroDay =
+    if (saved == null || pick.id.isEmpty() || saved.id != pick.id) pick
+    else pick.copy(photo = saved.photo.ifBlank { pick.photo }, faces = saved.faces)
+
+/**
  * The hero from the day's artist [pick], Inicio's quick picks [songs] and the artist's own most played songs [artistSongs]. The
  * artist's songs in the quick picks lead the queue; with none there, their most played songs do; the rest of the quick picks
  * follow. With no artist today, the first song's cover and its artist; with no cover either, null (Inicio keeps its title). Pure.
@@ -270,7 +278,7 @@ internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): Aur
     val pick = remember(saved) { auraHomeHeroDecode(saved) }
     LaunchedEffect(database, day, pick?.day) {
         if (pick?.day == day) return@LaunchedEffect
-        auraHomeHeroLoadPick(database, day)?.let { saved = auraHomeHeroEncode(it) }
+        auraHomeHeroLoadPick(database, day)?.let { saved = auraHomeHeroEncode(auraHomeHeroCarry(it, pick)) }
     }
     val artistId = pick?.id?.takeIf { it.isNotEmpty() }
     val needsHistory = artistId != null && songs.orEmpty().none { song -> song.artists.any { it.id == artistId } }
