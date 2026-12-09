@@ -132,7 +132,22 @@ class AuraBitChordLayoutGuardTest {
         assertTrue(artist.contains("leading = smallArtistVideo,"))
         // The shared top bar and blur, with the artist's fade; the blur samples the page's own list, never over the video.
         assertTrue(artist.contains(".auraTopFadeSource(topFadeBlurState),"))
-        assertTrue(artist.contains("topFadeHaze?.takeUnless { showArtistBackgroundVideo && backgroundVideoUrl != null }"))
+        // Battery (rule 7, review 3): never a blur over changing content — any video (background or small), the loading
+        // shimmer, or a row wearing the «playing» bars switches it to BitChord's page-colour fade.
+        assertTrue(artist.contains("val topFadeBlurState = topFadeHaze?.takeUnless { pageAnimates }"))
+        assertTrue(artist.contains("val pageAnimates = (showArtistBackgroundVideo && backgroundVideoUrl != null) ||"))
+        assertTrue(artist.contains("(showArtistVideo && artistVideoUrl != null && artistPage?.artist?.radioEndpoint != null) ||"))
+        assertTrue(artist.contains("(artistPage == null && !showLocal)"))
+        assertTrue(artist.contains("hazeState = hazeState?.takeUnless { playingHere() },"))
+        assertTrue(artist.contains("m.id in pageItemIds || m.album?.id in pageItemIds ||"))
+        assertTrue(artist.contains("AuraArtistTopFade(") && artist.contains("playingHere = playingHere,"))
+        // Review 4: the page's tone is read by the leaves (the header's scrim while drawing, the top fade's own scope), never at
+        // the page's root, whose every colour-ease step would recompose the whole page.
+        assertFalse(artist.contains("val bitChordPageColor"))
+        assertTrue(artist.contains("        pageColor = AuraPalette.Ground,"))
+        val header = parts.substringAfter("internal fun AuraBitChordArtistHeader(").substringBefore("\n}\n")
+        assertTrue(header.contains(".drawWithCache {\n                            val pageColor = AuraPalette.Ground"))
+        assertFalse(header.contains("pageColor: Color"))
         assertTrue(artist.contains("fadeStart = if (headerWidth == null) AURA_ARTIST_TOP_FADE_START else 0f,"))
         assertTrue(artist.contains("fadeRamp = if (headerWidth == null) AURA_ARTIST_TOP_FADE_RAMP else 1f,"))
         assertTrue(artist.contains("AuraTopFadeBlur(") && artist.contains("AuraFrostedTopBar("))
@@ -141,6 +156,10 @@ class AuraBitChordLayoutGuardTest {
         assertTrue(artist.contains("} else AuraDetailTopBar(") && artist.contains("actions = { shareAction() },"))
         // The release card says what it is, as BitChord.
         assertTrue(artist.contains("AuraContentKind.Single -> R.string.artist_recent_single"))
+        // …and only from the artist's own shelf it sits on (row 319: never guessed from a YouTube title); unsure = neutral.
+        assertTrue(artist.contains("when (releaseKind) {") && artist.contains("else -> R.string.latest_release"))
+        assertTrue(artist.contains("shelves = onlineArtistSections.map { it.items },"))
+        assertFalse("the card's type is never guessed from the release's text", artist.contains("when (auraContentKind(release))"))
         for (tv in File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()) {
             assertFalse(tv.name, tv.readText().contains("AuraBitChordArtistHeader("))
         }
