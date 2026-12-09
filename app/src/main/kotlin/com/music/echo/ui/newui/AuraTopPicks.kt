@@ -668,7 +668,8 @@ internal fun auraTopPickCropped(url: String, width: Int, height: Int = width): S
 /**
  * Row 1054: whether a drawn card (mood, discovery) moves now. It counts as a card with a clip, so it takes the row's one motion
  * slot as a video does, and its drawing moves only while it holds it, Inicio is shown and the row is at rest — one card moving at a
- * time, where BitChord moves every drawn card in view (battery, rule 7).
+ * time, where BitChord moves every drawn card in view (battery, rule 7). The drawing itself also holds still while its top is
+ * under Inicio's top blur (AuraTopPickMoodArt.kt, row 1032's watch).
  */
 @Composable
 private fun auraTopPickDrawnMotion(moving: Boolean, slot: AuraTopPickSlot): Boolean {

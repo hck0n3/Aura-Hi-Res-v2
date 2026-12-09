@@ -4,8 +4,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -112,6 +115,19 @@ private fun auraArtLoopPhase(key: Any, periodMs: Int, animate: Boolean): Mutable
     return phase
 }
 
+/**
+ * Review of row 1054 (rule 7, rows 1031-1032): a drawing holds still while its top is under Inicio's top blur, as the animated
+ * covers and the «sonando» bars do, so the blur is never redone every frame. [onCovered] goes to the drawing's
+ * [auraTopFadeCoverWatch].
+ */
+private class AuraArtTopFadeQuiet {
+    var underTopFade by mutableStateOf(false)
+    val onCovered: (Boolean) -> Unit = { covered -> underTopFade = covered }
+}
+
+@Composable
+private fun rememberAuraArtTopFadeQuiet(): AuraArtTopFadeQuiet = remember { AuraArtTopFadeQuiet() }
+
 /** BitChord's STATION_PERIOD_MS: one full breath of the stations' motion. */
 private const val AURA_STATION_PERIOD_MS = 9_000
 
@@ -152,10 +168,11 @@ private fun discoveryBrushes(size: Size): DiscoveryBrushes {
  */
 @Composable
 internal fun AuraTopPickDiscoveryArt(animate: Boolean, modifier: Modifier) {
-    val phase = auraArtLoopPhase(Unit, AURA_STATION_PERIOD_MS, animate)
+    val quiet = rememberAuraArtTopFadeQuiet()
+    val phase = auraArtLoopPhase(Unit, AURA_STATION_PERIOD_MS, animate && !quiet.underTopFade)
     val path = remember { Path() }
     val brushes = remember { arrayOfNulls<DiscoveryBrushes>(1) }
-    Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+    Canvas(modifier.auraTopFadeCoverWatch(quiet.onCovered).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val w = size.width
         val h = size.height
         val cached = brushes[0]?.takeIf { it.size == size } ?: discoveryBrushes(size).also { brushes[0] = it }
@@ -206,9 +223,10 @@ private class MoodFrame(val left: Float, val top: Float, val side: Float) {
 @Composable
 internal fun AuraTopPickMoodArt(mood: AuraTopPickMood, animate: Boolean, modifier: Modifier) {
     val style = mood.style()
-    val phase = auraArtLoopPhase(mood, style.periodMs, animate)
+    val quiet = rememberAuraArtTopFadeQuiet()
+    val phase = auraArtLoopPhase(mood, style.periodMs, animate && !quiet.underTopFade)
     val cache = remember(mood) { MoodEmblemCache() }
-    Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+    Canvas(modifier.auraTopFadeCoverWatch(quiet.onCovered).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         drawRect(style.background)
         val w = size.width
         val h = size.height

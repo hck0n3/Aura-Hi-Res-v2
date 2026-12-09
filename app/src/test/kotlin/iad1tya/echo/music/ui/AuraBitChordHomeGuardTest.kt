@@ -111,6 +111,19 @@ class AuraBitChordHomeGuardTest {
                 assertFalse("$path: $loop", text.contains(loop))
             }
         }
+        // Review of row 1054: the Top Picks drawings (mood, discovery) are the one narrow exception — a single frame loop, run only
+        // while the card holds the row's one motion slot AND its top is not under the blur (the same watch as the bars).
+        val art = main("ui/newui/AuraTopPickMoodArt.kt")
+        for (loop in listOf("rememberInfiniteTransition", "infiniteRepeatable", "basicMarquee", "animateScrollToPage")) {
+            assertFalse("AuraTopPickMoodArt.kt: $loop", art.contains(loop))
+        }
+        assertEquals("one frame loop", 1, Regex(Regex.escape("withFrameNanos {")).findAll(art).count())
+        val loopFn = art.substringAfter("private fun auraArtLoopPhase(").substringBefore("\n}\n")
+        assertTrue(loopFn.contains("withFrameNanos {") && loopFn.contains("if (!animate) return@LaunchedEffect"))
+        assertEquals("both drawings hold still under the blur", 2,
+            Regex(Regex.escape("animate && !quiet.underTopFade)")).findAll(art).count())
+        assertEquals("both drawings carry the watch", 2,
+            Regex(Regex.escape("Canvas(modifier.auraTopFadeCoverWatch(quiet.onCovered)")).findAll(art).count())
         // Review of row 1031: the header's actions are the shared pill of every tab (row 1032) — the account always, the other
         // four behind the same toggle and log, its gate and its sideways scroll on a narrow bar — never a copy of Inicio's own.
         val bar = main("ui/newui/AuraBitChordHome.kt").substringAfter("internal fun AuraBitChordHomeTopBar(").substringBefore("\n}\n")
