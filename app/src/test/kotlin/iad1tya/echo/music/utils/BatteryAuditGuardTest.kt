@@ -59,20 +59,16 @@ class BatteryAuditGuardTest {
     // ── Apple Music token: back off after a failed extraction ──────────────────────────────────────────────────
 
     @Test
-    fun `the Apple token retry curve is 5, 15, 45 minutes then an hour at most`() {
-        assertEquals(0L, AppleTokenRetryPolicy.retryAfterMs(0))
-        assertEquals(5 * 60_000L, AppleTokenRetryPolicy.retryAfterMs(1))
-        assertEquals(15 * 60_000L, AppleTokenRetryPolicy.retryAfterMs(2))
-        assertEquals(45 * 60_000L, AppleTokenRetryPolicy.retryAfterMs(3))
-        assertEquals(60 * 60_000L, AppleTokenRetryPolicy.retryAfterMs(4))
-        assertEquals(60 * 60_000L, AppleTokenRetryPolicy.retryAfterMs(500))
+    fun `the app module never downloads Apple's web player for an album description`() {
+        // Owner 2026-12-09 (row 1040): the album's «Acerca de» no longer uses the token taken from Apple's web player, so the app
+        // module's provider (and its retry curve) is gone; the album page's public notes stay.
+        assertFalse(File(root, "app/src/main/kotlin/com/music/echo/utils/AppleMusicTokenProvider.kt").exists())
+        assertFalse(File(root, "app/src/main/kotlin/com/music/echo/utils/AppleMusicAboutAlbum.kt").exists())
+        assertFalse(src("viewmodels/AlbumViewModel.kt").contains("AppleMusicTokenProvider"))
     }
 
     @Test
-    fun `all three Apple token providers remember a failure instead of re-downloading the web player`() {
-        val app = src("utils/AppleMusicTokenProvider.kt")
-        assertTrue(app.contains("nextAttemptAtMs"))
-        assertTrue("the guard must come before the network fetch", app.indexOf("< nextAttemptAtMs") in 1 until app.indexOf("httpClient.get("))
+    fun `both remaining Apple token providers remember a failure instead of re-downloading the web player`() {
         for (module in listOf("canvas/src/main/kotlin/com/music/echo/canvas", "applecanvas/src/main/kotlin/com/music/echo/applecanvas")) {
             val text = File(root, "$module/AppleMusicTokenProvider.kt").readText()
             assertTrue("$module: back-off state", text.contains("lastFailureAtMs"))

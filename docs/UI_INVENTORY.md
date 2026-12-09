@@ -6678,3 +6678,11 @@ Con el diseño nuevo en teléfono, tableta y plegable (siempre que el diseño nu
 | Vista ancha con columnas de canción (Título · Álbum · Duración) | Las filas de canción siguen siendo las de Aura (con sus columnas); la cabecera, la barra y las baldas sí son las de BitChord | `AuraContent.kt` (`rememberAuraTrackColumns`) | — |
 | Interruptor apagado · TV y coche · reproductor · Buscar | Sin cambios | — | — |
 | Página del artista | Sin cambios en esta fila (la lleva otra fila) | — | — |
+
+## Anexo 2026-12-09 (fila 1040): «Acerca de» del álbum con su fuente de Wikipedia y «Lo que dijo la crítica» — solo se añade, no se quitó ni se ocultó nada
+
+| Nombre (ES) | Dónde | archivo | Tipo | Condicional |
+|---|---|---|---|---|
+| **«Fuente: Wikipedia (CC BY-SA)»** bajo «Acerca de este álbum»; **tocarla abre el artículo** | Álbum / EP / sencillo > Acerca de (móvil, tableta y plegable; diseño nuevo y anterior). TV sin cambios | `AuraAlbumScreen.kt` (`AlbumWikipediaSourceLine`) · `AlbumViewModel.kt` | texto informativo / enlace | solo si el texto mostrado es el de Wikipedia |
+| Tarjeta **«Lo que dijo la crítica»**: puntuación («Metacritic · 90/100», o la reseña mejor puntuada), la cita entre comillas (hasta ~280 caracteres; traducida como «Acerca de», con «Traducido del … · Ver original»), «— crítico, medio» y **«Crítica citada en Wikipedia · CC BY-SA 4.0 · Ver artículo»** (tocar abre el artículo) | Álbum / EP / sencillo, bajo «Acerca de» (móvil, tableta y plegable; diseño nuevo y anterior). TV sin cambios | `AuraAlbumScreen.kt` (`AlbumCriticsCard`) · `utils/WikipediaCriticReception.kt` · `Wikipedia.kt` | informativo / enlace | solo si el artículo de Wikipedia del álbum (idioma de la app, si no inglés) tiene una sección de recepción legible |
+| «Acerca de» del álbum: ya no se pide la descripción a la API de Apple con el token de su reproductor web (último paso) | — | `AlbumViewModel.kt` | — | el orden YouTube ▸ Wikipedia ▸ notas públicas de Apple no cambia |

@@ -33,14 +33,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import iad1tya.echo.music.utils.Wikipedia
-import iad1tya.echo.music.utils.AppleMusicAboutAlbum
 import iad1tya.echo.music.utils.AppleMusicAlbumPage
 import iad1tya.echo.music.utils.AlbumDescriptionMemo
 import iad1tya.echo.music.utils.AlbumDescriptionMemoStore
+import iad1tya.echo.music.utils.AlbumCriticMemo
+import iad1tya.echo.music.utils.AlbumCriticMemoStore
+import iad1tya.echo.music.utils.AlbumCriticReview
 import iad1tya.echo.music.utils.InfoLanguage
 import iad1tya.echo.music.utils.InfoSourceOrder
 import iad1tya.echo.music.utils.resolveAppLanguageTag
 import iad1tya.echo.music.utils.systemRegionCode
+import iad1tya.echo.music.utils.wikipediaArticleUrl
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
@@ -79,7 +82,7 @@ constructor(
 
     /** Owner 2026-12-03: what Apple Music says about this album ([AppleMusicAlbumPage]); null until it answers, or when Apple has no such album. */
     val appleInfo = MutableStateFlow<AppleMusicAlbumPage.Info?>(null)
-    /** The text the Apple step of «Acerca de» gave in this visit (the album page's notes, or the token API's). */
+    /** The text the Apple step of «Acerca de» gave in this visit (the album page's notes). */
     private val appleDescriptionText = MutableStateFlow<String?>(null)
     /** The text saved by an earlier visit that its record says is Apple's ([AlbumDescriptionMemo.fromApple]). */
     private val storedAppleText = MutableStateFlow<String?>(null)
@@ -89,6 +92,16 @@ constructor(
             runs.isNullOrEmpty() && text != null &&
                 (text == appleText || text == stored || AppleMusicAlbumPage.isSameText(text, info?.notes))
         }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /** Row 1040: a Wikipedia text of «Acerca de» (given in this visit or stored by an earlier one) and its article's page. */
+    private val wikipediaText = MutableStateFlow<Pair<String, String>?>(null)
+    /** «Fuente: Wikipedia (CC BY-SA)» under «Acerca de», opening this page: null unless the text shown is that Wikipedia text. */
+    val descriptionWikipediaUrl: StateFlow<String?> =
+        combine(description, descriptionRuns, wikipediaText) { text, runs, wiki ->
+            wiki?.second?.takeIf { runs.isNullOrEmpty() && text != null && text == wiki.first }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** Row 1040: «Lo que dijo la crítica» — what Wikipedia's article quotes of the critics; null until read, or when it has nothing. */
+    val criticReview = MutableStateFlow<AlbumCriticReview?>(null)
+    private var criticJob: Job? = null
     /**
      * Owner 2026-12-03 (information in the app's language): the language [description] is written in — Wikipedia's edition or Apple's
      * page — or null when unknown (YouTube Music's own text, an older saved one, the token API's): the screen's translation detects it.
@@ -210,6 +223,10 @@ constructor(
                 description.value = album.description
                 descriptionLanguage.value = memo?.language
                 if (memo?.fromApple == true) storedAppleText.value = album.description
+                val stored = album.description
+                val edition = memo?.language
+                val article = memo?.wikiArticle?.takeIf { it.isNotEmpty() }
+                if (stored != null && edition != null && article != null) wikipediaText.value = stored to wikipediaArticleUrl(edition, article)
             }
             // Retry a transient/throttled cold first fetch (YouTube throttles or cancels the very first
             // network call), mirroring ArtistViewModel. Without this, a throttled cold entry showed an
@@ -339,6 +356,9 @@ constructor(
                             val found = described.found
                             if (found != null) {
                                 if (found.fromApple) appleDescriptionText.value = found.text
+                                found.wikiArticle?.takeIf { article -> article.isNotEmpty() }?.let { article ->
+                                    wikipediaText.value = found.text to wikipediaArticleUrl(found.language ?: "en", article)
+                                }
                                 description.value = found.text
                                 descriptionLanguage.value = found.language
                                 val currentAlbum = database.album(albumId).first()
@@ -360,8 +380,23 @@ constructor(
                                         checkedFor = InfoLanguage.base(appLanguage) ?: appLanguage,
                                         fromApple = found?.fromApple ?: (storedOnly && memo?.fromApple == true),
                                         checkedDay = today,
+                                        wikiArticle = if (found != null) found.wikiArticle.orEmpty() else if (storedOnly) memo?.wikiArticle else "",
                                     ),
                                 )
+                            }
+                        }
+                    } else if (storedOnly && descriptionRuns.value == null && memo != null && memo.wikiArticleUnknown) {
+                        // Row 1040: a Wikipedia text saved before its article was kept finds its article once, for the credit line.
+                        val stored = description.value
+                        viewModelScope.launch(Dispatchers.IO) {
+                            val edition = memo.language ?: return@launch
+                            val artistName = album?.artists?.firstOrNull()?.name
+                                ?: database.albumWithSongs(albumId).first()?.artists?.firstOrNull()?.name
+                            val lookup = Wikipedia.albumInfo(it.album.title, artistName, edition)
+                            val article = lookup.article
+                            if (article != null && stored != null) wikipediaText.value = stored to wikipediaArticleUrl(edition, article)
+                            if (article != null || lookup.answered) {
+                                AlbumDescriptionMemoStore.put(context, albumId, memo.copy(wikiArticle = article.orEmpty()))
                             }
                         }
                     }
@@ -427,15 +462,35 @@ constructor(
         }.also { appleJob = it }
     }
 
+    /**
+     * Row 1040: asked by the phone's album page once it shows the album (the TV page never asks). Read once per album and app
+     * language — in the app's Wikipedia edition, else the English one — and kept; «nothing» is asked again after a month.
+     */
+    fun loadCriticReview(albumTitle: String, artistName: String?) {
+        if (criticJob != null) return
+        criticJob = viewModelScope.launch(Dispatchers.IO) {
+            val language = InfoLanguage.base(resolveAppLanguageTag(context)) ?: "en"
+            val today = System.currentTimeMillis() / 86_400_000L
+            val memo = AlbumCriticMemoStore.get(context, albumId)
+            memo?.review?.let { criticReview.value = it }
+            if (!AlbumCriticMemo.needsLookup(memo, language, today)) return@launch
+            val lookup = Wikipedia.albumCriticReview(albumTitle, artistName, listOf(language, "en").distinct())
+            if (lookup.review != null || lookup.answered) {
+                criticReview.value = lookup.review
+                AlbumCriticMemoStore.put(context, albumId, AlbumCriticMemo(language, today, lookup.review))
+            }
+        }
+    }
+
     /** A description found for «Acerca de»: its [language] (null: unknown) and whether it is Apple Music's. */
-    private class FoundDescription(val text: String, val language: String?, val fromApple: Boolean)
+    private class FoundDescription(val text: String, val language: String?, val fromApple: Boolean, val wikiArticle: String? = null)
 
     /** What [describeAlbum] found, and whether every source it asked answered (review fix: «nothing» is then worth remembering). */
     private class Described(val found: FoundDescription?, val answered: Boolean)
 
     /**
      * Owner 2026-12-03: texts written by people in the app's language first — Wikipedia, then Apple's notes in it — then English
-     * Wikipedia and Apple's English notes ([InfoSourceOrder.album]), and last the token API as before (its language unknown).
+     * Wikipedia and Apple's English notes ([InfoSourceOrder.album]).
      */
     private suspend fun describeAlbum(
         title: String,
@@ -448,7 +503,7 @@ constructor(
             when (step) {
                 is InfoSourceOrder.Step.Wikipedia -> {
                     val lookup = Wikipedia.albumInfo(title, artistName, step.edition)
-                    lookup.text?.let { return Described(FoundDescription(it, step.edition, fromApple = false), true) }
+                    lookup.text?.let { return Described(FoundDescription(it, step.edition, fromApple = false, wikiArticle = lookup.article), true) }
                     if (!lookup.answered) answered = false
                 }
                 is InfoSourceOrder.Step.Apple -> {
@@ -474,9 +529,8 @@ constructor(
                 }
             }
         }
-        // The token API cannot tell «nothing» from no answer: its silence counts as the former once every other source answered.
-        val token = AppleMusicAboutAlbum.fetchAlbumDescription(title, artistName)?.let { FoundDescription(it, null, fromApple = true) }
-        return Described(token, answered)
+        // Owner 2026-12-09: the token taken from Apple's web player is no longer used (its search API was the last step here).
+        return Described(null, answered)
     }
 
     private fun isSimilarArtistSection(title: String): Boolean {
