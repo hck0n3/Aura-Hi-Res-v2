@@ -48,6 +48,8 @@ fun BottomSheetPlayerHost(
     modifier: Modifier = Modifier,
 ) {
     // D-002 (owner 2026-11-22): the classic BottomSheetPlayer is gone. AuraPaletteSync runs ahead of the player.
+    // Row 1024: the full-screen player keeps today's type (the mini player's two lines follow the app's).
+    AuraKeepTodayFace {
     AuraPaletteSync()
     AuraPlayer(
         state = state,
@@ -55,6 +57,7 @@ fun BottomSheetPlayerHost(
         pureBlack = pureBlack,
         modifier = modifier,
     )
+    }
 }
 
 // ── 2. Menú del reproductor ───────────────────────────────────────────────────────────────────────
@@ -82,6 +85,8 @@ fun PlayerMenuHost(
     playerExtras: (@Composable () -> AuraPlayerMenuExtras)? = null,
 ) {
     AuraPaletteSync()
+    // Row 1024: the player's menu keeps today's type.
+    AuraKeepTodayFace {
     // Row 897: the menu's own rows draw the TV remote's focus ring (nothing on touch).
     AuraTvFocusScope {
         AuraPlayerMenu(
@@ -94,6 +99,7 @@ fun PlayerMenuHost(
             fromPlayer = fromPlayer,
             playerExtras = playerExtras,
         )
+    }
     }
 }
 
@@ -124,6 +130,8 @@ fun QueueHost(
     newDesignGround: Boolean = false,
 ) {
     AuraPaletteSync()
+    // Row 1024: the player's queue keeps today's type.
+    AuraKeepTodayFace {
     AuraQueue(
         state = state,
         playerBottomSheetState = playerBottomSheetState,
@@ -143,6 +151,7 @@ fun QueueHost(
         newDesignBar = newDesignBar,
         newDesignGround = newDesignGround,
     )
+    }
 }
 
 // ── 4. Inicio ─────────────────────────────────────────────────────────────────────────────────────
@@ -198,7 +207,10 @@ fun SearchScreenHost(
     pureBlack: Boolean,
 ) {
     AuraPaletteSync()
+    // Row 1024 (owner 2026-12-09: «la búsqueda de Aura déjamela como está»): Buscar keeps today's type.
+    AuraKeepTodayFace {
     AuraTvFocusScope { AuraSearchScreen(navController = navController, pureBlack = pureBlack) }
+    }
 }
 
 /**
@@ -215,7 +227,10 @@ fun SearchResultHost(
     // 981: a search made here keeps its cover on its history row too, with the TV's rule (row 954). Same view model
     // instance as the screen's own `hiltViewModel()` (this route's back-stack entry); nothing changes on screen.
     SaveSearchHistoryCover(hiltViewModel<OnlineSearchViewModel>())
+    // Row 1024: the results keep today's type, like the Buscar tab.
+    AuraKeepTodayFace {
     AuraTvFocusScope { AuraSearchResultScreen(navController = navController, pureBlack = pureBlack) }
+    }
 }
 
 // ── 8. Estadísticas ───────────────────────────────────────────────────────────────────────────────

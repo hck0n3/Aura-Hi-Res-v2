@@ -1,0 +1,108 @@
+package iad1tya.echo.music.ui
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Row 1024 (owner 2026-12-09): «quiero … la misma tipografía de exploración [de BitChord]; no en el reproductor estilo Tidal; lo
+ * quiero en todo lado menos en el reproductor … hasta las animaciones; la búsqueda de Aura déjamela como está». Only with the new
+ * design (Ajustes ▸ Apariencia); off, on TV and in the car everything is as before.
+ *
+ * Pinned as source text (no Android SDK here): what the new design changes, and that what it must not change stays as it is.
+ */
+class AuraBitChordStyleGuardTest {
+    private val root: File by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    }
+
+    private fun main(path: String): String =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    @Test
+    fun `Inter is bundled with its licence and draws each weight one cut lighter, like BitChord`() {
+        assertTrue(File(root, "app/src/main/res/font/inter_variable.ttf").isFile)
+        assertTrue("google_sans_flex sigue ahí para el diseño anterior", File(root, "app/src/main/res/font/google_sans_flex.ttf").isFile)
+        val notices = File(root, "THIRD-PARTY-NOTICES.md").readText()
+        assertTrue(notices.contains("## Inter typeface — SIL Open Font License 1.1"))
+        assertTrue(notices.contains("SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007"))
+        val type = main("ui/theme/Type.kt")
+        assertTrue(type.contains("listOf(100 to 100, 200 to 200, 300 to 300, 400 to 400, 500 to 400, 600 to 500, 700 to 600, 800 to 700, 900 to 800)"))
+        assertTrue(type.contains("FontVariation.weight(drawn),") && type.contains("FontVariation.Setting(\"opsz\", opticalSize),"))
+        assertTrue(type.contains("val AuraInterText = auraInterFamily(14f)") && type.contains("val AuraInterDisplay = auraInterFamily(32f)"))
+        // The previous face is untouched.
+        assertTrue(type.contains("val AppFontFamily = FontFamily(Font(R.font.google_sans_flex))"))
+        // Top-level vals initialise in file order: the Inter scale copies AppTypography, so it must come after it.
+        assertTrue(type.indexOf("val AuraInterTypography = Typography(") > type.indexOf("val AppTypography = Typography("))
+    }
+
+    @Test
+    fun `Material's scale in the new design is BitChord's`() {
+        val type = main("ui/theme/Type.kt").substringAfter("val AuraInterTypography = Typography(")
+        for (style in listOf(
+            "displayLarge = TextStyle(fontFamily = AuraInterDisplay, fontWeight = FontWeight.W800, fontSize = 34.sp, letterSpacing = (-0.5).sp)",
+            "headlineLarge = TextStyle(fontFamily = AuraInterDisplay, fontWeight = FontWeight.W800, fontSize = 30.sp, letterSpacing = (-0.4).sp)",
+            "headlineMedium = TextStyle(fontFamily = AuraInterDisplay, fontWeight = FontWeight.W700, fontSize = 22.sp, letterSpacing = (-0.25).sp)",
+            "titleLarge = TextStyle(fontFamily = AuraInterDisplay, fontWeight = FontWeight.W700, fontSize = 20.sp, letterSpacing = (-0.2).sp)",
+            "titleMedium = TextStyle(fontFamily = AuraInterText, fontWeight = FontWeight.W600, fontSize = 16.sp, letterSpacing = 0.05.sp)",
+            "bodyLarge = TextStyle(fontFamily = AuraInterText, fontWeight = FontWeight.W400, fontSize = 16.sp, letterSpacing = 0.2.sp)",
+            "bodyMedium = TextStyle(fontFamily = AuraInterText, fontWeight = FontWeight.W400, fontSize = 14.sp, letterSpacing = 0.3.sp)",
+            "labelMedium = TextStyle(fontFamily = AuraInterText, fontWeight = FontWeight.W600, fontSize = 12.sp, letterSpacing = 0.25.sp)",
+            "labelSmall = TextStyle(fontFamily = AuraInterText, fontWeight = FontWeight.W600, fontSize = 11.sp, letterSpacing = 0.3.sp)",
+        )) assertTrue(style, type.contains(style))
+    }
+
+    @Test
+    fun `only the new design on a phone wears it, and off it is today's type`() {
+        val theme = main("ui/theme/Theme.kt")
+        assertTrue(theme.contains("interFace: Boolean = false,"))
+        assertTrue(theme.contains("typography = if (interFace) AuraInterTypography else AppTypography,"))
+        assertTrue(theme.contains("CompositionLocalProvider(LocalAuraInterFace provides interFace, content = content)"))
+        val activity = main("MainActivity.kt")
+        assertTrue(activity.contains("val newDesignPhone = newDesignOn && !iad1tya.echo.music.ui.utils.rememberIsTvOrCar()"))
+        assertTrue(activity.contains("interFace = newDesignPhone,"))
+        val auraType = main("ui/newui/AuraType.kt")
+        assertTrue(auraType.contains("val LocalAuraInterFace = staticCompositionLocalOf { false }"))
+        assertTrue(auraType.contains("if (LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current) inter else today"))
+        // Without the new type the keep wrapper is the content itself, nothing around it.
+        assertTrue(auraType.contains("if (!LocalAuraInterFace.current) {\n        content()\n        return\n    }"))
+        // Today's styles are still Google Sans Flex.
+        val today = auraType.substringAfter("internal object AuraTodayType {").substringBefore("\n}\n")
+        assertFalse(today.contains("AuraInter"))
+        assertTrue(Regex("fontFamily = AppFontFamily,").findAll(today).count() >= 15)
+    }
+
+    @Test
+    fun `the Inter styles keep today's line heights, which size the rows, tiles and cards`() {
+        val inter = main("ui/newui/AuraType.kt").substringAfter("private object AuraInterType {").substringBefore("\n}\n")
+        // Rows 870 / 877 measure slots from these: the Inter copies must not change a line height.
+        for (style in listOf("RowTitle", "RowSubtitle", "MiniTitle", "MiniArtist", "CoverTitle", "MenuLabel", "Chip", "NavLabel")) {
+            val line = inter.lines().first { it.contains("val $style = AuraTodayType.$style.copy(") }
+            assertFalse("$style keeps its size and line height", line.contains("lineHeight") || line.contains("fontSize"))
+        }
+        // The screen title is BitChord's displayLarge.
+        assertTrue(inter.contains("fontWeight = FontWeight.W800, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.5).sp)"))
+    }
+
+    @Test
+    fun `the full-screen player, its menu and queue, and Buscar keep today's type`() {
+        val hosts = main("ui/newui/NewUiHosts.kt")
+        assertTrue(hosts.contains("AuraKeepTodayFace {\n    AuraPaletteSync()\n    AuraPlayer("))
+        assertTrue(hosts.contains("AuraKeepTodayFace {\n    // Row 897: the menu's own rows draw the TV remote's focus ring (nothing on touch).\n    AuraTvFocusScope {\n        AuraPlayerMenu("))
+        assertTrue(hosts.contains("AuraKeepTodayFace {\n    AuraQueue("))
+        assertTrue(hosts.contains("AuraKeepTodayFace {\n    AuraTvFocusScope { AuraSearchScreen(navController = navController, pureBlack = pureBlack) }"))
+        assertTrue(hosts.contains("AuraKeepTodayFace {\n    AuraTvFocusScope { AuraSearchResultScreen(navController = navController, pureBlack = pureBlack) }"))
+        val auraType = main("ui/newui/AuraType.kt")
+        assertTrue(auraType.contains("typography = if (keep) AppTypography else MaterialTheme.typography,"))
+        // The TIDAL player's own two styles never change.
+        assertTrue(auraType.contains("val NewDesignPlayerTitle = AuraTodayType.NewDesignPlayerTitle"))
+        assertTrue(auraType.contains("val NewDesignPlayerArtist = AuraTodayType.NewDesignPlayerArtist"))
+        // A menu or page opened from the expanded player keeps it too; the mini player's lines follow the app.
+        assertTrue(main("MainActivity.kt").contains("AuraKeepTodayFace(keep = playerBottomSheetState.isExpanded) {\n                    BottomSheetPage("))
+        assertTrue(auraType.contains("private fun appFace(inter: TextStyle, today: TextStyle): TextStyle = if (LocalAuraInterFace.current) inter else today"))
+        assertEquals(2, Regex("""get\(\) = appFace\(""").findAll(auraType).count())
+    }
+}

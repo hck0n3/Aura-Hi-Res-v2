@@ -543,7 +543,8 @@ private fun Modifier.auraWrappedFitRoom(): Modifier = this.layout { measurable, 
 }
 
 /** A card's figure: the minutes, the share, the hour. */
-private val AuraWrappedHuge = AuraType.ScreenTitle.copy(fontSize = 64.sp, lineHeight = 68.sp)
+private val AuraWrappedHuge: androidx.compose.ui.text.TextStyle
+    @Composable @androidx.compose.runtime.ReadOnlyComposable get() = AuraType.ScreenTitle.copy(fontSize = 64.sp, lineHeight = 68.sp)
 
 /**
  * The colours of [coverUrl]'s artwork — the extraction the rest of the app uses, cached per cover ([AuraBloomCache]) — or

@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
@@ -23,6 +24,7 @@ import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.rememberDynamicColorScheme
 import com.materialkolor.score.Score
 import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.LocalAuraInterFace
 
 /**
  * The stored accent that means "the user has not picked one".
@@ -53,6 +55,11 @@ fun echomusicTheme(
      * passes true; default false, which the secondary screens (the crash screen…) keep.
      */
     newUiGround: Boolean = false,
+    /**
+     * Row 1024: the new design's type (Inter on BitChord's scale) — `MainActivity` passes the new design's switch outside
+     * TV / car. Default false: today's [AppTypography] and [AuraType]'s today styles, exactly as before.
+     */
+    interFace: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -119,10 +126,11 @@ fun echomusicTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = AppTypography,
+        typography = if (interFace) AuraInterTypography else AppTypography,
         shapes = androidx.compose.material3.Shapes(),
-        content = content
-    )
+    ) {
+        CompositionLocalProvider(LocalAuraInterFace provides interFace, content = content)
+    }
 }
 
 /**

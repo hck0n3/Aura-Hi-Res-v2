@@ -1,11 +1,105 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.ui.theme.AppFontFamily
+import iad1tya.echo.music.ui.theme.AppTypography
+import iad1tya.echo.music.ui.theme.AuraInterDisplay
+import iad1tya.echo.music.ui.theme.AuraInterText
+
+/**
+ * Row 1024 (owner 2026-12-09: «la misma tipografía» as BitChord, «no en el reproductor estilo Tidal», «la búsqueda de Aura
+ * déjamela como está»): true while the new design (Ajustes ▸ Apariencia) is on outside TV / car — the app's text is then
+ * Inter on BitChord's scale ([AuraInterType], [iad1tya.echo.music.ui.theme.AuraInterTypography]). Provided once, by
+ * [iad1tya.echo.music.ui.theme.echomusicTheme]; false everywhere else, which is today's type, unchanged.
+ */
+val LocalAuraInterFace = staticCompositionLocalOf { false }
+
+/** True inside [AuraKeepTodayFace]: the full-screen player and Buscar keep today's face. */
+private val LocalAuraKeepTodayFace = staticCompositionLocalOf { false }
+
+/**
+ * The full-screen player (its menu and its queue) and the Buscar screens keep today's type while the rest of the app wears
+ * Inter: [AuraType] answers with [AuraTodayType] in here, and Material's scale is [AppTypography] again. [keep] false lets
+ * the app's face through without changing the tree (the menus' outlet follows the player's sheet). With the new type not
+ * in force this is the content itself, nothing around it.
+ */
+@Composable
+fun AuraKeepTodayFace(keep: Boolean = true, content: @Composable () -> Unit) {
+    if (!LocalAuraInterFace.current) {
+        content()
+        return
+    }
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme,
+        shapes = MaterialTheme.shapes,
+        typography = if (keep) AppTypography else MaterialTheme.typography,
+    ) {
+        CompositionLocalProvider(LocalAuraKeepTodayFace provides (keep || LocalAuraKeepTodayFace.current), content = content)
+    }
+}
+
+@Composable
+@ReadOnlyComposable
+private fun face(inter: TextStyle, today: TextStyle): TextStyle =
+    if (LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current) inter else today
+
+/** The mini player's two lines: the mini player is not the full-screen player, so it wears the app's face even in there. */
+@Composable
+@ReadOnlyComposable
+private fun appFace(inter: TextStyle, today: TextStyle): TextStyle = if (LocalAuraInterFace.current) inter else today
+
+/**
+ * The app's text styles. Each one is today's ([AuraTodayType]) or, with [LocalAuraInterFace], Inter's ([AuraInterType]);
+ * the monospace ones (technical data and tracked section labels) and the TIDAL player's own two are the same in both.
+ */
+object AuraType {
+    val ScreenTitle: TextStyle
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.ScreenTitle, AuraTodayType.ScreenTitle)
+    val SheetTitle: TextStyle
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.SheetTitle, AuraTodayType.SheetTitle)
+    val PlayerTitle: TextStyle
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.PlayerTitle, AuraTodayType.PlayerTitle)
+    val PlayerArtist: TextStyle
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.PlayerArtist, AuraTodayType.PlayerArtist)
+    val NewDesignPlayerTitle = AuraTodayType.NewDesignPlayerTitle
+    val NewDesignPlayerArtist = AuraTodayType.NewDesignPlayerArtist
+    val RowTitle: TextStyle
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.RowTitle, AuraTodayType.RowTitle)
+    val RowSubtitle: TextStyle
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.RowSubtitle, AuraTodayType.RowSubtitle)
+    val MenuLabel: TextStyle
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.MenuLabel, AuraTodayType.MenuLabel)
+    val MiniTitle: TextStyle
+        @Composable @ReadOnlyComposable get() = appFace(AuraInterType.MiniTitle, AuraTodayType.MiniTitle)
+    val MiniArtist: TextStyle
+        @Composable @ReadOnlyComposable get() = appFace(AuraInterType.MiniArtist, AuraTodayType.MiniArtist)
+    val ContentSection: TextStyle
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.ContentSection, AuraTodayType.ContentSection)
+    val CoverTitle: TextStyle
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.CoverTitle, AuraTodayType.CoverTitle)
+    val SectionLabel = AuraTodayType.SectionLabel
+    val MenuGroupLabel = AuraTodayType.MenuGroupLabel
+    val Technical = AuraTodayType.Technical
+    val Timecode = AuraTodayType.Timecode
+    val QualityBadge = AuraTodayType.QualityBadge
+    val NavLabel: TextStyle
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.NavLabel, AuraTodayType.NavLabel)
+    val Chip: TextStyle
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.Chip, AuraTodayType.Chip)
+    val CalloutTitle: TextStyle
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.CalloutTitle, AuraTodayType.CalloutTitle)
+    val CalloutSubtitle: TextStyle
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.CalloutSubtitle, AuraTodayType.CalloutSubtitle)
+}
 
 /**
  * The "Interfaz nueva" type scale.
@@ -20,7 +114,7 @@ import iad1tya.echo.music.ui.theme.AppFontFamily
  *    strings that make the app look like an instrument (FLAC / 24 BIT / 96 kHz, EQ ON, −1.0 dBFS,
  *    "A CONTINUACIÓN · DE TU LISTA").
  */
-object AuraType {
+internal object AuraTodayType {
 
     /** Screen title: "Inicio", "Biblioteca", "Ajustes". Render `.h` 21px / w680 / ls -.03em. */
     val ScreenTitle = TextStyle(
@@ -221,6 +315,31 @@ object AuraType {
         fontSize = 13.sp,
         lineHeight = 17.sp,
     )
+}
+
+/**
+ * Row 1024: [AuraTodayType] in Inter, each style on the step of BitChord's scale that does its job (its Theme.kt): the
+ * screen title is its displayLarge (34 sp), sheet and shelf titles its headlineMedium, row and card titles its
+ * titleMedium, subtitles its bodyMedium, menu labels its bodyLarge, chips and small labels its labelMedium / labelSmall —
+ * that step's weight and letter spacing. Every other size and line height is today's, because rows 870 and 877 build the
+ * row, tile and card slots from these line heights.
+ */
+private object AuraInterType {
+    val ScreenTitle = AuraTodayType.ScreenTitle.copy(fontFamily = AuraInterDisplay, fontWeight = FontWeight.W800, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.5).sp)
+    val SheetTitle = AuraTodayType.SheetTitle.copy(fontFamily = AuraInterDisplay, fontWeight = FontWeight.W700, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.25).sp)
+    val PlayerTitle = AuraTodayType.PlayerTitle.copy(fontFamily = AuraInterDisplay, fontWeight = FontWeight.W700, letterSpacing = (-0.25).sp)
+    val PlayerArtist = AuraTodayType.PlayerArtist.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W400, letterSpacing = 0.2.sp)
+    val RowTitle = AuraTodayType.RowTitle.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W600, letterSpacing = 0.05.sp)
+    val RowSubtitle = AuraTodayType.RowSubtitle.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W400, letterSpacing = 0.3.sp)
+    val MenuLabel = AuraTodayType.MenuLabel.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W400, letterSpacing = 0.2.sp)
+    val MiniTitle = AuraTodayType.MiniTitle.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W600, letterSpacing = 0.05.sp)
+    val MiniArtist = AuraTodayType.MiniArtist.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W400, letterSpacing = 0.3.sp)
+    val ContentSection = AuraTodayType.ContentSection.copy(fontFamily = AuraInterDisplay, fontWeight = FontWeight.W700, letterSpacing = (-0.25).sp)
+    val CoverTitle = AuraTodayType.CoverTitle.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W600, letterSpacing = 0.05.sp)
+    val NavLabel = AuraTodayType.NavLabel.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W600, letterSpacing = 0.3.sp)
+    val Chip = AuraTodayType.Chip.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W600, letterSpacing = 0.25.sp)
+    val CalloutTitle = AuraTodayType.CalloutTitle.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W600, letterSpacing = 0.05.sp)
+    val CalloutSubtitle = AuraTodayType.CalloutSubtitle.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W400, letterSpacing = 0.3.sp)
 }
 
 /** Every text in the new UI is single-line + ellipsis unless a screen explicitly says otherwise. */

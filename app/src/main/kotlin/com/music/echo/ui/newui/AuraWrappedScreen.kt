@@ -297,7 +297,8 @@ private fun AuraWrappedTooLittle(plays: Int, minutes: Long) {
     }
 }
 
-internal val AuraWrappedBig = AuraType.ScreenTitle.copy(fontSize = 40.sp, lineHeight = 46.sp)
+internal val AuraWrappedBig: TextStyle
+    @Composable @androidx.compose.runtime.ReadOnlyComposable get() = AuraType.ScreenTitle.copy(fontSize = 40.sp, lineHeight = 46.sp)
 
 /** Set on Inicio's back-stack entry by the Home card's «¡Vamos allá!»: the screen opens on the stories, once (phone and TV). */
 internal const val AURA_WRAPPED_OPEN_STORIES = "wrapped_open_stories"
