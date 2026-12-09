@@ -64,6 +64,10 @@ class AuraBitChordReleaseGuardTest {
         assertTrue(chrome.contains("AuraFrostedTopBar("))
         assertTrue(chrome.contains("scrolledAfter = AuraDetailTitleDrop"))
         assertTrue("back still logs", chrome.contains("ActionLog.tap(ActionId.ALBUM_BACK)"))
+        // Review of 0fa5fd5f: with no header yet (Spotify / Apple list loading, or its error) the bar shows the name.
+        assertTrue(bar.contains("showTitle = forceOpaque,"))
+        assertTrue(chrome.contains("scrolled = { inSelectMode || currentShowTitle || chrome.scrolled() },"))
+        assertTrue(main("ui/newui/AuraExternalListScreen.kt").contains("forceOpaque = page == null,"))
     }
 
     @Test

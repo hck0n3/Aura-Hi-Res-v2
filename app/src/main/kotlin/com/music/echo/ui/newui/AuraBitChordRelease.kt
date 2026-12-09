@@ -39,6 +39,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -499,8 +501,11 @@ internal fun AuraReleaseTopChrome(
     selectionCount: Int = 0,
     selectionActions: (@Composable () -> Unit)? = null,
     actions: (@Composable () -> Unit)? = null,
+    /** True while the page has no header to carry the name (a list loading, or its error): the bar shows it from the start. */
+    showTitle: Boolean = false,
 ) {
     val chrome = rememberAuraTopChromeScroll(listState, scrolledAfter = AuraDetailTitleDrop)
+    val currentShowTitle by rememberUpdatedState(showTitle)
     Box(modifier.fillMaxWidth()) {
         AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = AuraPalette.Ground, topFadeAlpha = { 1f })
         val shownActions = if (inSelectMode) selectionActions else actions
@@ -509,7 +514,7 @@ internal fun AuraReleaseTopChrome(
         } else null
         AuraFrostedTopBar(
             title = if (inSelectMode) pluralStringResource(R.plurals.n_selected, selectionCount, selectionCount) else title,
-            scrolled = { inSelectMode || chrome.scrolled() },
+            scrolled = { inSelectMode || currentShowTitle || chrome.scrolled() },
             onBack = { ActionLog.tap(ActionId.ALBUM_BACK); onBack() },
             actions = barActions,
         )

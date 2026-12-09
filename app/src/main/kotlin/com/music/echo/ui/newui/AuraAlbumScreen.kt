@@ -1665,6 +1665,8 @@ internal fun AuraDetailTopBar(
             selectionCount = selectionCount,
             selectionActions = selectionActions,
             actions = actions,
+            // Row 1030 review: while there is no header (a list still loading, or its error), the bar shows the name.
+            showTitle = forceOpaque,
         )
         return
     }
