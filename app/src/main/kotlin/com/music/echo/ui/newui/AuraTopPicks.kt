@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -27,11 +28,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,7 +78,8 @@ import iad1tya.echo.music.utils.rememberDeviceThrottle
 import iad1tya.echo.music.utils.rememberPerfGatedBoolean
 import iad1tya.echo.music.utils.rememberPowerSaveMode
 import iad1tya.echo.music.utils.rememberPreference
-import kotlin.math.abs
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /*
  * Owner 2026-12-09 (registry row 1025): «reemplaza mi carrusel grande del inicio por el de BitChord, clónalo». The new design's
@@ -85,7 +91,7 @@ import kotlin.math.abs
  * BitChord's mood / discovery / «artist & similar» / featured-artist cards are not drawn: Aura has no such data on Inicio
  * without new requests, its mixes and discover shelves already have their own place (and Inicio repeats nothing, row 928), and
  * BitChord's own canvases and Apple Music clips are left out. Row 1038 (owner 2026-12-09) gives the release and song cards Aura's
- * animated cover instead, on the centred card only ([rememberAuraTopPickMovingKey]).
+ * animated cover instead; row 1054 shows it as BitChord's row does, one card at a time ([rememberAuraTopPickSlots]).
  *
  * Adapted from kushagrasinghx/bitchord@06b6585 (GPL-3.0), sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/
  * TopPicksShelf.kt (`TopPicksShelf`, `TopPickCard`, `CardCaption`, `ReleaseArt`, `ArtistCollageArt`).
@@ -128,8 +134,8 @@ private val StationPalettes = listOf(
 
 /**
  * The new design's «Top Picks» row: [title] above it (with Aura's «Reproducir todo»), then the [release] card when there is
- * one, the station card of [songs] (two or more) and one card per song. Only the centred card's animated cover moves (row 1038,
- * one video at most); the blurred foot of a cover is blurred once by the image loader (row 1054), never a live blur.
+ * one, the station card of [songs] (two or more) and one card per song. One card's animated cover moves at a time (rows 1038 /
+ * 1054, one video at most); the blurred foot of a cover is blurred once by the image loader (row 1054), never a live blur.
  */
 @Composable
 internal fun AuraTopPicksShelf(
@@ -173,7 +179,7 @@ internal fun AuraTopPicksShelf(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cardWidth = auraTopPickWidth(maxWidth)
             val (listState, fling) = rememberAuraShelfFlingBehavior()
-            val movingKey = rememberAuraTopPickMovingKey(listState)
+            val slots = rememberAuraTopPickSlots(listState, remember(release?.id, songs) { Any() })
             // Row 1038: each card follows the switch of the page whose animated cover it shows — the release the album page's
             // (AuraAlbumScreen: «Mostrar lienzo del álbum», off with Ahorro de datos or the battery saver), a song the player's;
             // both stop while the phone reports overheating, as the player's does.
@@ -198,7 +204,8 @@ internal fun AuraTopPicksShelf(
                     item(key = releaseKey, contentType = "top_pick_release") {
                         AuraTopPickReleaseCard(
                             album = release,
-                            moving = albumMotion && movingKey == releaseKey,
+                            moving = albumMotion && slots.looked[releaseKey] == true,
+                            slot = slots.slot(releaseKey),
                             onClick = { onReleaseClick(release) },
                             onLongClick = { onReleaseLongClick(release) },
                             modifier = Modifier.width(cardWidth),
@@ -217,9 +224,11 @@ internal fun AuraTopPicksShelf(
                     }
                 }
                 itemsIndexed(songs, key = { index, song -> "top_pick_song_${index}_${song.id}" }) { index, song ->
+                    val songKey = "top_pick_song_${index}_${song.id}"
                     AuraTopPickSongCard(
                         originalSong = song,
-                        moving = songMotion && movingKey == "top_pick_song_${index}_${song.id}",
+                        moving = songMotion && slots.looked[songKey] == true,
+                        slot = slots.slot(songKey),
                         activeId = activeId,
                         isPlaying = isPlaying,
                         onClick = onSongClick,
@@ -233,42 +242,118 @@ internal fun AuraTopPicksShelf(
 }
 
 /**
- * Row 1038 — the key of the one card that may play its animated cover: the card nearest the row's centre, once the row has
- * stopped (nothing is looked up or decoded mid-swipe), and only while Inicio is the screen shown — its destination resumed (not
- * another screen, not in the background) and the full player not over it. Null = none plays.
+ * Row 1054 (owner 2026-12-09: «las funciones de ese carrusel deben ser idénticas … hasta cómo muestra las portadas animadas»):
+ * BitChord's `ClipSlot` — one card's share of the row's single clip: whether it [mayPlay] (it holds the slot), whether Inicio is
+ * [shown] (its destination resumed, the full player not over it), whether the row is [scrolling], and where the card says
+ * whether it has a clip at all ([onClipFound]).
  */
-@Composable
-private fun rememberAuraTopPickMovingKey(listState: LazyListState): Any? {
-    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val centred by remember(listState) {
-        derivedStateOf {
-            if (listState.isScrollInProgress) {
-                null
-            } else {
-                val info = listState.layoutInfo
-                val centre = (info.viewportStartOffset + info.viewportEndOffset) / 2
-                info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - centre) }?.key
-            }
-        }
-    }
-    val shown = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && !AuraCoverFocus.playerCoversPage
-    return if (shown) centred else null
+private class AuraTopPickSlot(
+    val mayPlay: Boolean,
+    val shown: Boolean,
+    val scrolling: () -> Boolean,
+    val onClipFound: (Boolean) -> Unit,
+)
+
+/** The row's clip bookkeeping: which cards have been in view at rest ([looked]: only those look their clip up), and each card's slot. */
+private class AuraTopPickSlots(
+    val looked: Map<Any, Boolean>,
+    private val owner: Any?,
+    private val shown: Boolean,
+    private val scrolling: () -> Boolean,
+    private val hasClip: MutableMap<Any, Boolean>,
+) {
+    fun slot(key: Any) = AuraTopPickSlot(
+        mayPlay = key == owner,
+        shown = shown,
+        scrolling = scrolling,
+        onClipFound = { found -> hasClip[key] = found },
+    )
 }
 
 /**
- * Row 1038 — a card's animated cover over its square: the album page's and the player's own [CanvasArtworkPlayer] (muted loop,
- * cached on disk, paused in the background). Held still while the card is under Inicio's top blur (row 1032's watch), so the
- * blur is never redone each frame.
+ * Row 1054 — BitChord's `TopPicksShelf` clip handling. The slot goes to the card most fully in view among those that turned out to
+ * have a clip (the earlier one on a tie; [auraTopPickClipOwner]), and is handed on only once a swipe has come to rest, so no
+ * decoder starts for every card the row slides past. A card looks its clip up only once it has been in view at rest with Inicio
+ * shown (row 1038: nothing is looked up mid-swipe). [generation] changes with the row's content and starts the bookkeeping afresh.
  */
 @Composable
-private fun AuraTopPickCanvas(artwork: CanvasArtwork?) {
-    if (artwork == null || artwork.preferredAnimationUrl.isNullOrBlank()) return
+private fun rememberAuraTopPickSlots(listState: LazyListState, generation: Any): AuraTopPickSlots {
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val shown = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && !AuraCoverFocus.playerCoversPage
+    val shownNow by rememberUpdatedState(shown)
+    val hasClip = remember(generation) { mutableStateMapOf<Any, Boolean>() }
+    val looked = remember(generation) { mutableStateMapOf<Any, Boolean>() }
+    var owner by remember(generation) { mutableStateOf<Any?>(null) }
+    LaunchedEffect(listState, generation) {
+        snapshotFlow {
+            Triple(listState.isScrollInProgress, listState.layoutInfo.visibleItemsInfo.map { it.key }, auraTopPickClipOwner(listState.layoutInfo, hasClip))
+        }.collect { (scrolling, visible, next) ->
+            if (!scrolling) {
+                if (shownNow) visible.forEach { looked[it] = true }
+                owner = next
+            }
+        }
+    }
+    val scrolling = remember(listState) { { listState.isScrollInProgress } }
+    return AuraTopPickSlots(looked = looked, owner = owner, shown = shown, scrolling = scrolling, hasClip = hasClip)
+}
+
+/** BitChord's `clipOwner`: of the cards in view with a clip, the one most fully in view, the earlier on a tie; null when none. Pure. */
+private fun auraTopPickClipOwner(layout: LazyListLayoutInfo, hasClip: Map<Any, Boolean>): Any? {
+    val start = layout.viewportStartOffset
+    val end = layout.viewportEndOffset
+    return layout.visibleItemsInfo
+        .filter { hasClip[it.key] == true && it.size > 0 }
+        .maxByOrNull { (minOf(it.offset + it.size, end) - maxOf(it.offset, start)).toFloat() / it.size }
+        ?.key
+}
+
+/** BitChord's CLIP_START_DELAY_MS: once nothing stands in the clip's way, the wait before its player is built. */
+private const val AURA_TOP_PICK_CLIP_START_DELAY_MS = 400L
+
+/** BitChord's CLIP_RELEASE_DELAY_MS: how long a clip stays mounted, paused, once Inicio stops being shown, before it is let go. */
+private const val AURA_TOP_PICK_CLIP_RELEASE_DELAY_MS = 1_000L
+
+/**
+ * A card's animated cover over its square, as BitChord's `CardMotion` shows it: the card reports whether it has one; only the
+ * card holding the row's slot builds its player, [AURA_TOP_PICK_CLIP_START_DELAY_MS] after the slot is its and the row is at rest;
+ * a swipe or the full player passing over only pauses it, and it is let go [AURA_TOP_PICK_CLIP_RELEASE_DELAY_MS] after Inicio stops
+ * being shown, or at once when the slot moves on. The loop is the album page's and the player's own [CanvasArtworkPlayer] (muted,
+ * cached on disk, fading in over the still on its first frame). Held still under Inicio's top blur (row 1032's watch), so that blur
+ * is never redone each frame.
+ */
+@Composable
+private fun AuraTopPickCanvas(artwork: CanvasArtwork?, slot: AuraTopPickSlot) {
+    val clip = artwork?.takeIf { !it.preferredAnimationUrl.isNullOrBlank() }
+    val reportFound by rememberUpdatedState(slot.onClipFound)
+    val found = clip != null
+    DisposableEffect(found) {
+        reportFound(found)
+        onDispose { reportFound(false) }
+    }
+    if (clip == null) return
+    var mounted by remember { mutableStateOf(false) }
+    LaunchedEffect(slot.shown, slot.mayPlay) {
+        when {
+            !slot.mayPlay -> mounted = false
+            slot.shown -> if (!mounted) {
+                delay(AURA_TOP_PICK_CLIP_START_DELAY_MS)
+                snapshotFlow { slot.scrolling() }.first { !it }
+                mounted = true
+            }
+            else -> {
+                delay(AURA_TOP_PICK_CLIP_RELEASE_DELAY_MS)
+                mounted = false
+            }
+        }
+    }
+    if (!mounted) return
     var underTopFade by remember { mutableStateOf(false) }
     val onUnderTopFade = remember { { covered: Boolean -> underTopFade = covered } }
     CanvasArtworkPlayer(
-        primaryUrl = artwork.animated,
-        fallbackUrl = artwork.videoUrl,
-        isPlaying = !underTopFade,
+        primaryUrl = clip.animated,
+        fallbackUrl = clip.videoUrl,
+        isPlaying = slot.shown && !slot.scrolling() && !underTopFade,
         modifier = Modifier.fillMaxSize().auraTopFadeCoverWatch(onUnderTopFade),
     )
 }
@@ -449,8 +534,12 @@ private object AuraTopPickFootBlur : Transformation() {
 @Composable
 private fun AuraTopPickReleaseCard(
     album: AlbumItem,
-    /** Row 1038: this card is the one that may play its animated cover (the album page's search and cache, else the artist's). */
+    /**
+     * Rows 1038 / 1054: this card may look up its animated cover (the album page's search and cache, else the artist's): its
+     * switch is on and it has been in view at rest; [slot] says whether it plays.
+     */
     moving: Boolean,
+    slot: AuraTopPickSlot,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier,
@@ -463,6 +552,7 @@ private fun AuraTopPickReleaseCard(
                 {
                     AuraTopPickCanvas(
                         rememberAlbumCanvas(album.title, album.artists?.firstOrNull()?.name, rememberNone = true, artistFallback = true),
+                        slot,
                     )
                 }
             } else null,
@@ -540,8 +630,9 @@ private fun AuraTopPickStationCard(
 @Composable
 private fun AuraTopPickSongCard(
     originalSong: Song,
-    /** Row 1038: this card is the one that may play its animated cover (its album's, else its artist's, as the player finds it). */
+    /** Rows 1038 / 1054: this card may look up its animated cover (its album's, else its artist's, as the player finds it); [slot] says whether it plays. */
     moving: Boolean,
+    slot: AuraTopPickSlot,
     activeId: String?,
     isPlaying: Boolean,
     onClick: (Song) -> Unit,
@@ -561,7 +652,7 @@ private fun AuraTopPickSongCard(
         AuraTopPickReleaseArt(
             url = current.song.thumbnailUrl,
             motion = if (moving) {
-                { AuraTopPickCanvas(rememberSongCanvas(current)) }
+                { AuraTopPickCanvas(rememberSongCanvas(current), slot) }
             } else null,
         )
         if (current.id == activeId && isPlaying) {

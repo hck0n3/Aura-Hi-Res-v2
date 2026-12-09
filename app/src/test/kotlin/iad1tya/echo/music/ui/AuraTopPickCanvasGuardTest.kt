@@ -28,20 +28,29 @@ class AuraTopPickCanvasGuardTest {
         // One video player in the row, composed only for the card that may move.
         assertEquals("one CanvasArtworkPlayer", 1, Regex(Regex.escape("CanvasArtworkPlayer(")).findAll(picks).count())
         assertEquals("two motion slots, both behind `moving`", 2, Regex(Regex.escape("motion = if (moving) {")).findAll(picks).count())
-        val key = picks.substringAfter("private fun rememberAuraTopPickMovingKey(").substringBefore("\n}\n")
-        assertTrue("nothing mid-swipe", key.contains("if (listState.isScrollInProgress) {\n                null"))
-        assertTrue("the card nearest the centre", key.contains("info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - centre) }?.key"))
+        // Row 1054 (owner: «idénticas … hasta cómo muestra las portadas animadas»): BitChord's clip slot replaces the centred card.
+        // The slot goes to the card most in view among those with a clip, and is handed on only at rest.
+        val slots = picks.substringAfter("private fun rememberAuraTopPickSlots(").substringBefore("\n}\n")
+        assertTrue("handed on only at rest", slots.contains("if (!scrolling) {"))
+        assertTrue("looked up only once in view at rest with Inicio shown", slots.contains("if (shownNow) visible.forEach { looked[it] = true }"))
         assertTrue("Inicio resumed, the full player not over it",
-            key.contains("val shown = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && !AuraCoverFocus.playerCoversPage"))
-        assertTrue(key.contains("return if (shown) centred else null"))
-        assertTrue(picks.contains("moving = albumMotion && movingKey == releaseKey,"))
-        assertTrue(picks.contains("moving = songMotion && movingKey == \"top_pick_song_\${index}_\${song.id}\","))
+            slots.contains("val shown = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && !AuraCoverFocus.playerCoversPage"))
+        assertTrue(picks.contains(".maxByOrNull { (minOf(it.offset + it.size, end) - maxOf(it.offset, start)).toFloat() / it.size }"))
+        assertTrue(picks.contains("moving = albumMotion && slots.looked[releaseKey] == true,"))
+        assertTrue(picks.contains("moving = songMotion && slots.looked[songKey] == true,"))
+        // BitChord's CardMotion: built 400 ms after the slot is its and the row is at rest, paused (not torn down) by a swipe or the
+        // full player, let go 1 s after Inicio stops being shown or at once when the slot moves on.
+        assertTrue(picks.contains("private const val AURA_TOP_PICK_CLIP_START_DELAY_MS = 400L"))
+        assertTrue(picks.contains("private const val AURA_TOP_PICK_CLIP_RELEASE_DELAY_MS = 1_000L"))
+        assertTrue(picks.contains("!slot.mayPlay -> mounted = false"))
+        assertTrue(picks.contains("isPlaying = slot.shown && !slot.scrolling() && !underTopFade,"))
+        // The only timed effects are the slot's bookkeeping and the clip's mount: nothing else of its own runs over time.
+        assertEquals(2, Regex(Regex.escape("LaunchedEffect(")).findAll(picks).count())
         // Held still under the top blur (row 1032's watch), never redone every frame.
         val canvas = picks.substringAfter("private fun AuraTopPickCanvas(").substringBefore("\n}\n")
-        assertTrue(canvas.contains("isPlaying = !underTopFade,"))
         assertTrue(canvas.contains("modifier = Modifier.fillMaxSize().auraTopFadeCoverWatch(onUnderTopFade),"))
         // Still nothing of its own that runs per frame or asks the network.
-        for (gone in listOf("YouTube.", "withFrameNanos", "rememberInfiniteTransition", "hazeEffect", "Modifier.blur", "LaunchedEffect")) {
+        for (gone in listOf("YouTube.", "withFrameNanos", "rememberInfiniteTransition", "hazeEffect", "Modifier.blur")) {
             assertFalse("AuraTopPicks.kt: $gone", picks.contains(gone))
         }
     }
@@ -56,7 +65,7 @@ class AuraTopPickCanvasGuardTest {
         assertTrue(picks.contains("val songMotion = rememberCanvasAnimationEnabled()"))
         // «su álbum o el artista»: the release falls back to the artist's motion background too.
         assertTrue(picks.contains("rememberAlbumCanvas(album.title, album.artists?.firstOrNull()?.name, rememberNone = true, artistFallback = true)"))
-        assertTrue(picks.contains("AuraTopPickCanvas(rememberSongCanvas(current))"))
+        assertTrue(picks.contains("AuraTopPickCanvas(rememberSongCanvas(current), slot)"))
         val resolver = main("ui/screens/CanvasAlbum.kt")
         // The album page keeps its call; «none» is remembered only for who asks, in memory, never in CanvasAlbumMemo (row 578).
         assertTrue(resolver.contains("    rememberNone: Boolean = false,"))

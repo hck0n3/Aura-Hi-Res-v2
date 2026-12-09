@@ -107,8 +107,9 @@ class AuraBitChordLayoutGuardTest {
         assertTrue(picks.contains("horizontalArrangement = Arrangement.spacedBy(14.dp),"))
         assertTrue(picks.contains("Column(modifier.padding(bottom = 26.dp)) {"))
         // No new request, nothing per frame: no network call, no animation, no live blur. (Row 1038: the centred card's animated
-        // cover goes through the shared resolvers and CanvasArtworkPlayer only — AuraTopPickCanvasGuardTest.)
-        for (gone in listOf("YouTube.", "withFrameNanos", "rememberInfiniteTransition", "hazeEffect", "Modifier.blur", "LaunchedEffect")) {
+        // cover goes through the shared resolvers and CanvasArtworkPlayer only — AuraTopPickCanvasGuardTest; row 1054's two timed
+        // effects, BitChord's clip slot and clip mount, are pinned there.)
+        for (gone in listOf("YouTube.", "withFrameNanos", "rememberInfiniteTransition", "hazeEffect", "Modifier.blur")) {
             assertFalse("AuraTopPicks.kt: $gone", picks.contains(gone))
         }
         // Row 1054: the foot is BitChord's BackdropBlur, run once by the image loader (AuraTopPickFootBlurGuardTest).
