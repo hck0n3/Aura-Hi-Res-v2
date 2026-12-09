@@ -393,4 +393,6 @@
     <string name="decryption_library_newpipe_desc">Επίσημη βιβλιοθήκη TeamNewPipe. Πλήρως ενημερωμένη με τις αλλαγές του YouTube. Συνιστάται ως προεπιλογή. Αυτόματη επιστροφή στο PipePipe API σε περίπτωση αποτυχίας.</string>
     <string name="decryption_library_pipepipe_api">PipePipe API</string>
     <string name="decryption_library_pipepipe_api_desc">Αποκρυπτογράφηση βάσει API με χρήση του MetroExtractor. Ταχύτερη, αλλά εξαρτάται από εξωτερικό API. Αυτόματη επιστροφή στο NewPipe σε περίπτωση αποτυχίας.</string>
+    <string name="home_hero_title">Ο ήχος σου για σήμερα</string>
+    <string name="home_hero_lead">Ξεκινά με %1$s</string>
 </resources>

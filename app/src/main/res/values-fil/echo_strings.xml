@@ -53,4 +53,6 @@
     <string name="already_in_playlist">Nasa playlist na:</string>
     <string name="album_cover_desc">Cover ng Album</string>
     <string name="remote_history">Remote</string>
+    <string name="home_hero_title">Ang tunog mo ngayong araw</string>
+    <string name="home_hero_lead">Nagsisimula sa %1$s</string>
 </resources>

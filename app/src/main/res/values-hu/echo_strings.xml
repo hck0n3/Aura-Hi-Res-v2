@@ -276,4 +276,6 @@
     <string name="refetch_desc">Legújabb metaadat lekérése az Aura Hi-Res-ről</string>
     <string name="share_desc">Link megosztása</string>
     <string name="delete_desc">Elem végleges eltávolítása</string>
+    <string name="home_hero_title">A mai hangzásod</string>
+    <string name="home_hero_lead">Kezdésként: %1$s</string>
 </resources>

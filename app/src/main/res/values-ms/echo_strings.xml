@@ -92,4 +92,6 @@
     <string name="primary_color_style">Warna utama</string>
     <string name="tertiary_color_style">Warna tertiari</string>
     <string name="secondary_color_style">Sekunder</string>
+    <string name="home_hero_title">Bunyi anda hari ini</string>
+    <string name="home_hero_lead">Bermula dengan %1$s</string>
 </resources>

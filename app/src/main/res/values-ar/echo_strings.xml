@@ -653,4 +653,6 @@
     <string name="discord_activity_name_description">اسم مخصص للنشاط (اتركه فارغًا للافتراضي)</string>
     <string name="discord_advanced_mode">الوضع المتقدم</string>
     <string name="discord_advanced_mode_description">عرض خيارات تخصيص إضافية لـ Rich Presence</string>
+    <string name="home_hero_title">صوتك لهذا اليوم</string>
+    <string name="home_hero_lead">يبدأ مع %1$s</string>
 </resources>

@@ -802,4 +802,6 @@ est irréversible.
 	<string name="suggestions">Suggestions</string>
     <string name="comments">Commentaires</string>
     <string name="no_comments">Aucun commentaire trouvé</string>
+    <string name="home_hero_title">Votre son du jour</string>
+    <string name="home_hero_lead">Commence avec %1$s</string>
 </resources>

@@ -415,4 +415,6 @@
     <string name="share_desc">Chia sẻ liên kết của vật này</string>
     <string name="delete_desc">Xóa vĩnh viễn vật này</string>
     <string name="equalizer_desc">Chỉnh độ cân bằng của âm thanh</string>
+    <string name="home_hero_title">Âm thanh của bạn hôm nay</string>
+    <string name="home_hero_lead">Bắt đầu với %1$s</string>
 </resources>

@@ -234,4 +234,6 @@
     <string name="hide_video_songs">Скриване на видео</string>
     <string name="details_desc">Преглед на информацията за песента</string>
     <string name="edit_desc">Промяна на заглавието или изпълнителя</string>
+    <string name="home_hero_title">Твоят звук за днес</string>
+    <string name="home_hero_lead">Започва с %1$s</string>
 </resources>

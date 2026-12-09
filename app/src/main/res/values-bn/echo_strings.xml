@@ -52,4 +52,6 @@
         <item quantity="one">%d সেকেন্ড</item>
         <item quantity="other">%d সেকেন্ড</item>
     </plurals>
+    <string name="home_hero_title">আজকের জন্য তোমার সাউন্ড</string>
+    <string name="home_hero_lead">শুরু হচ্ছে %1$s দিয়ে</string>
 </resources>

@@ -628,4 +628,6 @@
     <string name="lyrics_romanize_hindi">ヒンディー語の歌詞にローマ字を追加</string>
     <string name="lyrics_romanize_punjabi">パンジャブ語の歌詞にローマ字を追加</string>
     <string name="lyrics_romanize_as_main">ローマ字の歌詞をメインに表示</string>
+    <string name="home_hero_title">今日のあなたのサウンド</string>
+    <string name="home_hero_lead">%1$sからスタート</string>
 </resources>

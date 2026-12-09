@@ -623,4 +623,6 @@
     <string name="enable">Aktifkan</string>
     <string name="prevent_duplicate_tracks_in_queue">Cegah lagu yang sama di antrean</string>
     <string name="prevent_duplicate_tracks_in_queue_desc">Saat menambahkan lagu ke antrean, hapus kemunculannya sebelumnya jika lagu tersebut sudah ada dalam antrean</string>
+    <string name="home_hero_title">Suaramu hari ini</string>
+    <string name="home_hero_lead">Dimulai dengan %1$s</string>
 </resources>

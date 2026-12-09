@@ -788,4 +788,6 @@
     <string name="commits">Commit\'ler</string>
     <string name="view_commit_history">Ana daldaki son değişikliklere göz atın</string>
 
+    <string name="home_hero_title">Bugünkü sesin</string>
+    <string name="home_hero_lead">%1$s ile başlıyor</string>
 </resources>

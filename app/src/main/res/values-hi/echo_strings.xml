@@ -8,4 +8,6 @@
     <string name="unknown_item_type">अज्ञात वस्तु प्रकार</string>
     <string name="retry_button">पुन: प्रयास करें</string>
     <string name="album_cover_desc">एल्बम आवरण</string>
+    <string name="home_hero_title">आज का तुम्हारा साउंड</string>
+    <string name="home_hero_lead">%1$s से शुरुआत</string>
 </resources>

@@ -6,7 +6,8 @@
  * the photo's ground fades and its alignment, the overline / title / lead stack with its 8 dp spacing and its clearance for the
  * button, `SoundtrackPlayButton`: 72 dp, the shadow under it, the 34 dp glyph), app/.../LevyraApp.kt
  * (`HomeSoundtrackCompanionStack`: 30 dp faces, 10 dp overlap, 2 dp ring), app/.../HomeSoundtrackHero.kt (`homeSoundtrackQueue`:
- * the lead artist's songs first) and its strings (core_home_soundtrack_today_title / core_home_soundtrack_lead_artists, es + en).
+ * the lead artist's songs first) and its strings (core_home_soundtrack_today_title / core_home_soundtrack_lead_artists, with
+ * their translations). Copyright 2026 LUC4N3X and Levyra contributors.
  */
 package iad1tya.echo.music.ui.newui
 
@@ -37,8 +38,11 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -52,7 +56,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -64,22 +70,27 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.datastore.preferences.core.stringPreferencesKey
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.ui.player.playerCoverUrl
 import iad1tya.echo.music.ui.utils.COVER_PLAYER_BUCKET
-import iad1tya.echo.music.ui.utils.resize
-import iad1tya.echo.music.ui.utils.resizePlayerCover
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberLeanMode
+import iad1tya.echo.music.utils.rememberPreference
 import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.cos
@@ -87,13 +98,29 @@ import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /** One face of the row under the title: the artist and the picture drawn for them (theirs, else their song's cover). */
-internal class AuraHomeHeroFace(val id: String, val url: String?)
+@Serializable
+internal data class AuraHomeHeroFace(val id: String, val url: String? = null)
 
 /**
- * What «Tu sonido de hoy» shows. [queue] is Inicio's own «Selección rápida» with the day's artist's songs first; [photo] the
- * artist's photo (or, with no artist to show, the first song's cover) and [fallbackPhoto] what is drawn if it does not load.
+ * The day's artist ([day] as an epoch day), picked once a day from the user's own plays ([auraHomeHeroPick]) and kept with the
+ * faces last shown, across restarts, so Inicio draws it at once. An empty [id] means «no artist today».
+ */
+@Serializable
+internal data class AuraHomeHeroDay(
+    val day: Long,
+    val id: String,
+    val name: String = "",
+    val photo: String = "",
+    val faces: List<AuraHomeHeroFace> = emptyList(),
+)
+
+/**
+ * What «Tu sonido de hoy» shows. [queue] is the day's artist's songs, then Inicio's own «Selección rápida»; [photo] the artist's
+ * photo (or, with no artist today, the first song's cover) and [fallbackPhoto] what is drawn if it does not load.
  */
 internal class AuraHomeHeroPlan(
     val photo: String,
@@ -104,29 +131,38 @@ internal class AuraHomeHeroPlan(
 )
 
 /**
- * The day's hero from Inicio's quick picks [songs] and the artists played most in the last four weeks [topArtists] (most first).
- * The artist is one of those with a photo and a song in the mix, another each day ([epochDay]); their songs lead the queue.
- * With none, the first song's cover and its artist; with no cover either, null (Inicio keeps its title). Pure.
+ * The day's artist: one of the artists played most in the last four weeks [topArtists] (read once that day) that has a photo,
+ * another each day ([epochDay]); «no artist» (an empty id) without any. It depends on nothing else, so the quick picks
+ * reloading during the day never change it. Pure.
  */
-internal fun auraHomeHeroPlan(songs: List<Song>, topArtists: List<ArtistEntity>, epochDay: Long): AuraHomeHeroPlan? {
+internal fun auraHomeHeroPick(topArtists: List<ArtistEntity>, epochDay: Long): AuraHomeHeroDay {
+    val candidates = topArtists.filter { !it.thumbnailUrl.isNullOrBlank() }.distinctBy { it.id }
+    if (candidates.isEmpty()) return AuraHomeHeroDay(day = epochDay, id = "")
+    val artist = candidates[Math.floorMod(epochDay, candidates.size.toLong()).toInt()]
+    return AuraHomeHeroDay(day = epochDay, id = artist.id, name = artist.name, photo = artist.thumbnailUrl!!)
+}
+
+/**
+ * The hero from the day's artist [pick], Inicio's quick picks [songs] and the artist's own most played songs [artistSongs]. The
+ * artist's songs in the quick picks lead the queue; with none there, their most played songs do; the rest of the quick picks
+ * follow. With no artist today, the first song's cover and its artist; with no cover either, null (Inicio keeps its title). Pure.
+ */
+internal fun auraHomeHeroPlan(pick: AuraHomeHeroDay?, songs: List<Song>, artistSongs: List<Song>): AuraHomeHeroPlan? {
     val mix = songs.distinctBy { it.id }
-    if (mix.isEmpty()) return null
-    val inMix = mix.flatMapTo(HashSet()) { song -> song.artists.map { it.id } }
-    val candidates = topArtists.filter { it.id in inMix && !it.thumbnailUrl.isNullOrBlank() }
-    val fallbackCover = mix.firstNotNullOfOrNull { song -> song.thumbnailUrl?.takeIf { it.isNotBlank() } }
-    if (candidates.isNotEmpty()) {
-        val artist = candidates[Math.floorMod(epochDay, candidates.size.toLong()).toInt()]
-        val (lead, rest) = mix.partition { song -> song.artists.any { it.id == artist.id } }
-        val queue = lead + rest
+    if (pick != null && pick.id.isNotEmpty() && pick.photo.isNotBlank()) {
+        val byArtist: (Song) -> Boolean = { song -> song.artists.any { it.id == pick.id } }
+        val lead = mix.filter(byArtist).ifEmpty { artistSongs.filter(byArtist).distinctBy { it.id }.take(AURA_HERO_LEAD_FROM_HISTORY) }
+        val leadIds = lead.mapTo(HashSet()) { it.id }
+        val queue = lead + mix.filter { it.id !in leadIds }
         return AuraHomeHeroPlan(
-            photo = artist.thumbnailUrl!!,
-            fallbackPhoto = fallbackCover,
-            leadName = artist.name,
+            photo = pick.photo,
+            fallbackPhoto = queue.firstNotNullOfOrNull { song -> song.thumbnailUrl?.takeIf { it.isNotBlank() } },
+            leadName = pick.name.takeIf { it.isNotBlank() },
             queue = queue,
-            faces = auraHomeHeroFaces(queue, artist),
+            faces = if (queue.isEmpty()) pick.faces else auraHomeHeroFaces(queue, pick),
         )
     }
-    val first = mix.first()
+    val first = mix.firstOrNull() ?: return null
     val cover = first.thumbnailUrl?.takeIf { it.isNotBlank() } ?: return null
     return AuraHomeHeroPlan(
         photo = cover,
@@ -141,12 +177,12 @@ internal fun auraHomeHeroPlan(songs: List<Song>, topArtists: List<ArtistEntity>,
  * The first three artists of [queue]: the [lead] (the day's artist, with their photo) first, then each song's main artist once,
  * with their photo or else the song's cover.
  */
-private fun auraHomeHeroFaces(queue: List<Song>, lead: ArtistEntity?): List<AuraHomeHeroFace> {
+private fun auraHomeHeroFaces(queue: List<Song>, lead: AuraHomeHeroDay?): List<AuraHomeHeroFace> {
     val seen = HashSet<String>()
     val faces = ArrayList<AuraHomeHeroFace>(AURA_HERO_FACES)
     if (lead != null) {
         seen += lead.id
-        faces += AuraHomeHeroFace(lead.id, lead.thumbnailUrl)
+        faces += AuraHomeHeroFace(lead.id, lead.photo)
     }
     for (song in queue) {
         if (faces.size >= AURA_HERO_FACES) break
@@ -159,32 +195,54 @@ private fun auraHomeHeroFaces(queue: List<Song>, lead: ArtistEntity?): List<Aura
 
 private const val AURA_HERO_FACES = 3
 
-/**
- * The most played artists of the last four weeks, read once a day (the same window and size as Inicio's community seeds,
- * `HomeViewModel.getCommunityPlaylists`): one local query per day, no network. A failed read is not kept.
- */
-private object AuraHomeHeroArtists {
+/** With none of the artist's songs in the quick picks, how many of their most played songs open the mix. */
+private const val AURA_HERO_LEAD_FROM_HISTORY = 5
+
+/** The plays the day's artist is picked from: the last four weeks (as Inicio's community seeds, `HomeViewModel`). */
+private const val AURA_HERO_WINDOW_MS = 86400000L * 7 * 4
+
+/** The saved [AuraHomeHeroDay] (JSON). Never logged. */
+private val AuraHomeHeroDayKey = stringPreferencesKey("aura_home_hero_day")
+
+private val AuraHomeHeroJson = Json { ignoreUnknownKeys = true }
+
+internal fun auraHomeHeroEncode(day: AuraHomeHeroDay): String =
+    AuraHomeHeroJson.encodeToString(AuraHomeHeroDay.serializer(), day)
+
+internal fun auraHomeHeroDecode(saved: String): AuraHomeHeroDay? =
+    if (saved.isBlank()) null else runCatching { AuraHomeHeroJson.decodeFromString(AuraHomeHeroDay.serializer(), saved) }.getOrNull()
+
+/** The day's artist: one local query (the most played artists of the last four weeks), no network; null if it fails. */
+private suspend fun auraHomeHeroLoadPick(database: MusicDatabase, day: Long): AuraHomeHeroDay? = withContext(Dispatchers.IO) {
+    val since = System.currentTimeMillis() - AURA_HERO_WINDOW_MS
+    runCatching { database.mostPlayedArtists(since, limit = 10).first() }.getOrNull()
+        ?.let { read -> auraHomeHeroPick(read.map { it.artist }, day) }
+}
+
+/** The day's artist's most played songs, read once per artist and day, only while the quick picks hold none of theirs. */
+private object AuraHomeHeroArtistSongs {
     @Volatile
-    private var memo: Pair<Long, List<ArtistEntity>>? = null
+    private var memo: Triple<Long, String, List<Song>>? = null
 
-    fun cached(day: Long): List<ArtistEntity>? = memo?.takeIf { it.first == day }?.second
+    fun cached(day: Long, artistId: String): List<Song>? = memo?.takeIf { it.first == day && it.second == artistId }?.third
 
-    suspend fun load(database: MusicDatabase, day: Long): List<ArtistEntity> {
-        cached(day)?.let { return it }
-        val since = System.currentTimeMillis() - 86400000L * 7 * 4
+    suspend fun load(database: MusicDatabase, day: Long, artistId: String): List<Song> {
+        cached(day, artistId)?.let { return it }
+        val since = System.currentTimeMillis() - AURA_HERO_WINDOW_MS
         val read = withContext(Dispatchers.IO) {
-            runCatching { database.mostPlayedArtists(since, limit = 10).first() }.getOrNull()
+            runCatching { database.mostPlayedSongsByArtist(artistId, since, Long.MAX_VALUE).first() }.getOrNull()
         } ?: return emptyList()
-        val artists = read.map { it.artist }
-        memo = day to artists
-        return artists
+        val songs = read.take(AURA_HERO_LEAD_FROM_HISTORY)
+        memo = Triple(day, artistId, songs)
+        return songs
     }
 }
 
 /**
  * The hero for the new design's Inicio on a phone held upright, or null: off ([enabled] false — the previous design, TV and
- * car), on a wide or short window (tablet, unfolded foldable, landscape: their Inicio is unchanged), while the day's artists
- * are read, or with nothing to show ([auraHomeHeroPlan]).
+ * car), on a wide or short window (tablet, unfolded foldable, landscape: their Inicio is unchanged), or with nothing to show
+ * ([auraHomeHeroPlan]). The saved day's artist is drawn at once — also on a new day's first start, until that day's is read
+ * (once) — and the faces shown are saved back for the next start.
  */
 @Composable
 internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): AuraHomeHeroPlan? {
@@ -192,11 +250,31 @@ internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): Aur
     if (!enabled || window.widthClass != AuraWidthClass.Compact || window.isCompactHeight) return null
     val database = LocalDatabase.current
     val day = LocalDate.now().toEpochDay()
-    val artists by produceState(AuraHomeHeroArtists.cached(day), database, day) {
-        value = AuraHomeHeroArtists.load(database, day)
+    var saved by rememberPreference(AuraHomeHeroDayKey, "")
+    val pick = remember(saved) { auraHomeHeroDecode(saved) }
+    LaunchedEffect(database, day, pick?.day) {
+        if (pick?.day == day) return@LaunchedEffect
+        auraHomeHeroLoadPick(database, day)?.let { saved = auraHomeHeroEncode(it) }
     }
-    val top = artists ?: return null
-    return remember(songs, top, day) { songs?.let { auraHomeHeroPlan(it, top, day) } }
+    val artistId = pick?.id?.takeIf { it.isNotEmpty() }
+    val needsHistory = artistId != null && songs.orEmpty().none { song -> song.artists.any { it.id == artistId } }
+    val artistSongs by produceState(
+        if (artistId == null) emptyList() else AuraHomeHeroArtistSongs.cached(day, artistId).orEmpty(),
+        database,
+        day,
+        artistId,
+        needsHistory,
+    ) {
+        if (artistId != null && needsHistory) value = AuraHomeHeroArtistSongs.load(database, day, artistId)
+    }
+    val plan = remember(pick, songs, artistSongs) { auraHomeHeroPlan(pick, songs.orEmpty(), artistSongs) }
+    LaunchedEffect(plan?.faces) {
+        val current = pick ?: return@LaunchedEffect
+        if (plan != null && current.day == day && current.id.isNotEmpty() && plan.queue.isNotEmpty() && plan.faces != current.faces) {
+            saved = auraHomeHeroEncode(current.copy(faces = plan.faces))
+        }
+    }
+    return plan
 }
 
 /** How much of the window's height the hero takes on a phone (owner: «~45-50 %»). */
@@ -250,6 +328,7 @@ internal fun AuraHomeHero(
     greeting: String,
     name: String?,
     chips: (LazyListScope.() -> Unit)?,
+    chrome: AuraHomeHeroChrome,
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -257,6 +336,7 @@ internal fun AuraHomeHero(
     val heroHeight = (window.heightDp * AURA_HERO_SCREEN_SHARE).dp
     val pullUp = auraTopBarContentPadding()
     val statusBar = auraTopBarHeight() - AuraTopBarContentHeight
+    val statusBarPx = with(LocalDensity.current) { statusBar.roundToPx() }
     val ground = AuraPalette.Ground
     val photoPx = with(LocalDensity.current) { maxOf(window.widthDp.dp, heroHeight).roundToPx() }.coerceAtLeast(COVER_PLAYER_BUCKET)
     Box(
@@ -286,7 +366,7 @@ internal fun AuraHomeHero(
         )
         Column(Modifier.fillMaxWidth().heightIn(min = heroHeight)) {
             Spacer(Modifier.height(statusBar))
-            AuraHomeHeroTopRow(barWidth = window.widthDp.dp, chips = chips)
+            AuraHomeHeroTopRow(barWidth = window.widthDp.dp, chips = chips, onHeight = { chrome.rowBottomPx = statusBarPx + it })
             Spacer(Modifier.weight(1f))
             Box(Modifier.fillMaxWidth()) {
                 AuraHomeHeroDetails(
@@ -313,14 +393,18 @@ internal fun AuraHomeHero(
     }
 }
 
-/** The photo, crossfaded in once when it loads, at the hero's size; the first song's cover if the artist's does not load. */
+/**
+ * The photo, crossfaded in once when it loads, at the hero's size — or at the player cover's smaller sizes with Data Saver or
+ * Lean mode ([playerCoverUrl], the same rule) — and the first song's cover if the artist's does not load.
+ */
 @Composable
 private fun AuraHomeHeroPhoto(plan: AuraHomeHeroPlan, px: Int, modifier: Modifier) {
     val context = LocalContext.current
     val lean = rememberLeanMode()
+    val dataSaver by rememberPreference(DataSaverEnabledKey, false)
     var failed by remember(plan.photo) { mutableStateOf(false) }
     val source = (if (failed) plan.fallbackPhoto else plan.photo) ?: return
-    val url = remember(source, lean, px) { if (lean) source.resize(px, px) else source.resizePlayerCover(px) }
+    val url = remember(source, dataSaver, lean, px) { playerCoverUrl(source, dataSaver, lean, px.toFloat()) }
     val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(true).build() }
     AsyncImage(
         model = request,
@@ -332,50 +416,70 @@ private fun AuraHomeHeroPhoto(plan: AuraHomeHeroPlan, px: Int, modifier: Modifie
     )
 }
 
-/** The account's pill (the shared actions of every tab, behind the same glass as the bar's) and the mood chips beside it. */
+/**
+ * The account's pill (the shared actions of every tab, behind the same glass as the bar's) and the mood chips beside it. When
+ * the pill is unfolded and leaves the chips less than [AURA_HERO_CHIPS_MIN], the chips go on a line of their own under it, so
+ * they (and «Tu año en Aura» among them) stay usable. [onHeight] gets the row's height whenever it changes.
+ */
 @Composable
-private fun AuraHomeHeroTopRow(barWidth: Dp, chips: (LazyListScope.() -> Unit)?) {
+private fun AuraHomeHeroTopRow(barWidth: Dp, chips: (LazyListScope.() -> Unit)?, onHeight: (Int) -> Unit) {
     val actions = auraHasTopActions()
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Layout(
+        content = {
+            if (actions) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .padding(start = AURA_BITCHORD_GUTTER - AURA_HERO_TOUCH_SLACK)
+                        .animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        ),
+                ) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .padding(AURA_HERO_TOUCH_SLACK)
+                            .auraTopControlGlass(AuraShapes.Pill),
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { AuraBitChordTopActions(barWidth = barWidth) }
+                }
+            }
+            if (chips != null) {
+                LazyRow(
+                    contentPadding = PaddingValues(end = AURA_BITCHORD_GUTTER),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    content = chips,
+                )
+            }
+        },
         modifier = Modifier
             .fillMaxWidth()
-            .height(AuraTopBarContentHeight),
-    ) {
-        if (actions) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .padding(start = AURA_BITCHORD_GUTTER - AURA_HERO_TOUCH_SLACK)
-                    .animateContentSize(
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                    ),
-            ) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .padding(AURA_HERO_TOUCH_SLACK)
-                        .auraTopControlGlass(AuraShapes.Pill),
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { AuraBitChordTopActions(barWidth = barWidth) }
-            }
-        }
-        if (chips != null) {
-            LazyRow(
-                contentPadding = PaddingValues(start = if (actions) 8.dp else AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f),
-                content = chips,
-            )
+            .onSizeChanged { onHeight(it.height) },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val line = AuraTopBarContentHeight.roundToPx()
+        val pill = if (actions) measurables.first().measure(Constraints(maxWidth = width, maxHeight = line)) else null
+        val beside = if (pill != null) pill.width + 8.dp.roundToPx() else AURA_BITCHORD_GUTTER.roundToPx()
+        val below = pill != null && width - beside < AURA_HERO_CHIPS_MIN.roundToPx()
+        val chipsX = if (below) AURA_BITCHORD_GUTTER.roundToPx() else beside
+        val chipsWidth = (width - chipsX).coerceAtLeast(0)
+        val row = if (chips != null) measurables.last().measure(Constraints(minWidth = chipsWidth, maxWidth = chipsWidth, maxHeight = line)) else null
+        val height = if (below && row != null) line * 2 else line
+        layout(width, height) {
+            row?.placeRelative(chipsX, (if (below) line else 0) + (line - row.height) / 2)
+            pill?.placeRelative(0, (line - pill.height) / 2)
         }
     }
 }
+
+/** The least room the chips keep beside the pill (one short chip); with less they go under it. */
+private val AURA_HERO_CHIPS_MIN = AuraSpacing.MinTouchTarget * 2
 
 /** The wordmark, the greeting (the name in the accent), «Tu sonido de hoy», and the faces with «Empieza con …». */
 @Composable
@@ -506,27 +610,65 @@ private fun AuraHomeHeroPlayButton(onClick: () -> Unit, modifier: Modifier = Mod
             }
             .clip(AuraHeroPlayShape)
             .background(AuraPalette.Teal)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .clickable(role = Role.Button, onClickLabel = label) {
+                ActionLog.tap(ActionId.HOME_HERO_PLAY)
+                onClick()
+            }
             .semantics { contentDescription = label },
     ) {
         AuraIconGlyph(icon = AuraIcons.Play, contentDescription = null, size = 34.dp, tint = AuraPalette.OnAccent)
     }
 }
 
+/** What the hero tells Inicio's top chrome: where its own row (account and chips) ends, in px from the screen's top. */
+@Stable
+internal class AuraHomeHeroChrome {
+    var rowBottomPx by mutableIntStateOf(0)
+}
+
+/** The hero's row's bottom, or (not measured yet) the bar's own height. */
+private fun AuraHomeHeroChrome.clearPx(barPx: Float): Float = if (rowBottomPx > 0) rowBottomPx.toFloat() else barPx
+
+/**
+ * The top blur's strength over Inicio while the hero shows: none at rest, full once the hero's own row has scrolled away — when
+ * the bar comes in — so «Pedir música» and the pills pass under the bar blurred as under the old heading (the default ramps
+ * over the whole first item, now the tall photo). Without a hero, [fallback]. Read in the blur's draw, never per frame here.
+ */
+@Composable
+internal fun rememberAuraHomeHeroTopFade(
+    listState: LazyListState,
+    hero: Boolean,
+    chrome: AuraHomeHeroChrome,
+    fallback: () -> Float,
+): () -> Float {
+    val barPx = with(LocalDensity.current) { auraTopBarHeight().toPx() }
+    val alpha = remember(listState, chrome, barPx) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / chrome.clearPx(barPx)).coerceIn(0f, 1f)
+        }
+    }
+    val heroFade = remember(alpha) { { alpha.value } }
+    return if (hero) heroFade else fallback
+}
+
 /**
  * The frosted bar over Inicio while the hero shows: hidden while the hero's own row (account and chips) is on screen, faded in
- * once that row has scrolled under the status bar — never two account buttons at once. Without a hero it is always there.
+ * once that row has scrolled away — never two account buttons at once. Without a hero it is always there.
  */
 @Composable
 internal fun AuraHomeHeroBarGate(
     listState: LazyListState,
     hero: Boolean,
+    chrome: AuraHomeHeroChrome,
     modifier: Modifier = Modifier,
     bar: @Composable () -> Unit,
 ) {
-    val clearPx = with(LocalDensity.current) { auraTopBarHeight().toPx() }
-    val shown by remember(listState, clearPx, hero) {
-        derivedStateOf { !hero || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > clearPx }
+    val barPx = with(LocalDensity.current) { auraTopBarHeight().toPx() }
+    val shown by remember(listState, chrome, barPx, hero) {
+        derivedStateOf {
+            !hero || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > chrome.clearPx(barPx)
+        }
     }
     AnimatedVisibility(visible = shown, enter = fadeIn(), exit = fadeOut(), modifier = modifier) { bar() }
 }

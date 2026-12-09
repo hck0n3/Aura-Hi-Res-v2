@@ -643,4 +643,6 @@
     <string name="discord_activity_name_description">Vlastní název aktivity (ponechte prázdné pro výchozí)</string>
     <string name="discord_advanced_mode">Pokročilý režim</string>
     <string name="discord_advanced_mode_description">Zobrazit dodatečné možnosti přizpůsobení pro stav na Discordu</string>
+    <string name="home_hero_title">Tvůj zvuk na dnešek</string>
+    <string name="home_hero_lead">Na úvod: %1$s</string>
 </resources>

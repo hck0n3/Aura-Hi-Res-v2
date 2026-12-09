@@ -628,4 +628,6 @@
     <string name="lyrics_romanize_hindi">ถอดเสียงเนื้อเพลงภาษาฮินดี</string>
     <string name="lyrics_romanize_punjabi">ถอดเสียงเนื้อเพลงภาษาปัญจาบ</string>
     <string name="lyrics_romanize_as_main">แสดงเนื้อเพลงที่ถอดเสียงเป็นหลัก</string>
+    <string name="home_hero_title">เสียงของคุณวันนี้</string>
+    <string name="home_hero_lead">เริ่มต้นด้วย %1$s</string>
 </resources>

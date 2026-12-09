@@ -628,4 +628,6 @@
     <string name="lyrics_romanize_punjabi">使用旁遮普语（罗马音）</string>
     <string name="lyrics_romanize_as_main">将罗马化歌词设为主要显示</string>
     <string name="player_background_solid">纯色</string>
+    <string name="home_hero_title">你的今日之声</string>
+    <string name="home_hero_lead">从%1$s开始</string>
 </resources>

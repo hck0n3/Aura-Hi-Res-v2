@@ -403,4 +403,6 @@
     <string name="decryption_library_newpipe_desc">Oficjalna biblioteka TeamNewPipe. Najlepiej dostosowana do zmian na YouTube. Zalecana jako domyślna. W razie błędu automatycznie przełącza się na PipePipe API.</string>
     <string name="decryption_library_pipepipe_api">PipePipe API</string>
     <string name="decryption_library_pipepipe_api_desc">Deszyfrowanie oparte na API przy użyciu MetroExtractor. Szybsze, ale zależne od zewnętrznego serwera. W razie błędu automatycznie przełącza się na NewPipe.</string>
+    <string name="home_hero_title">Twoje brzmienie na dziś</string>
+    <string name="home_hero_lead">Na początek: %1$s</string>
 </resources>
