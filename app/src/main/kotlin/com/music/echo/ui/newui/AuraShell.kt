@@ -188,6 +188,10 @@ val AuraNavCapsuleInset: Dp = 6.dp
  */
 private val AuraMiniCoverCorner: Dp = 6.dp
 
+/** The new design's mini thumbnail while a video plays: 16:9 at the music cover's 40 dp height (≈ 71 dp wide). */
+internal const val AURA_MINI_VIDEO_THUMB_RATIO = 16f / 9f
+internal val AURA_MINI_VIDEO_THUMB_WIDTH: Dp = 40.dp * AURA_MINI_VIDEO_THUMB_RATIO
+
 // ── Global actions, re-hosted ─────────────────────────────────────────────────────────────────────
 
 /**
@@ -1010,6 +1014,12 @@ fun AuraMiniPlayer(
     // Row 826: the transport buttons fire on lift (`firstTap`), a path with focus but no focus indication; the TV ring
     // is what shows a D-pad user which of them OK will press. A no-op off TV / car.
     val isTvOrCar = rememberIsTvOrCar()
+    // Owner 2026-12-09 («la vista previa del mini reproductor cuando esté reproduciendo un vídeo… se vea estrecha»): in the new
+    // design (Ajustes ▸ Apariencia) the thumbnail is 16:9 while video mode is on; music keeps its square. TV / car unchanged.
+    val (newDesignOn) = rememberPreference(
+        iad1tya.echo.music.constants.AuraNewDesignKey,
+        iad1tya.echo.music.constants.AuraNewDesignDefault,
+    )
 
     val castHandler = remember(playerConnection) {
         runCatching { playerConnection.service.castConnectionHandler }.getOrNull()
@@ -1281,15 +1291,19 @@ fun AuraMiniPlayer(
             val coverShape = remember(coverScale) {
                 androidx.compose.foundation.shape.RoundedCornerShape((AuraMiniCoverCorner * coverScale).coerceAtMost(16.dp))
             }
+            // Same 40 dp height either way: 16:9 is 40 × 16/9 ≈ 71 dp wide; the title column takes what is left and ellipsizes.
+            val wideVideoThumb = newDesignOn && !isTvOrCar && videoMode
             AuraArtwork(
-                size = 40.dp,
+                size = if (wideVideoThumb) AURA_MINI_VIDEO_THUMB_WIDTH else 40.dp,
                 shape = coverShape,
                 placeholderSeed = mediaMetadata?.id,
+                ratio = if (wideVideoThumb) AURA_MINI_VIDEO_THUMB_RATIO else 1f,
             ) {
                 if (videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface) {
                     PlayerVideoSurface(
                         playerConnection = playerConnection,
                         modifier = Modifier.fillMaxSize().clip(coverShape),
+                        fillCrop = wideVideoThumb,
                         videoUrl = videoUrl,
                     )
                 } else {
