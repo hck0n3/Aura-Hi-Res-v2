@@ -1830,11 +1830,12 @@ private fun AuraLocalPlaylistHeader(
                 // (never under the dissolve: AuraAlbumHero draws a framed list with AuraWholeFrameHero), fading into the page below
                 // it, with its ✎ on top.
                 val framedHero = generated != null && auraBitChordChrome()
-                // The list's top padding is 0 exactly when it has songs (see its contentPadding): then the card holds the bar.
+                // The list's top padding is 0 exactly when it has songs (see its contentPadding): then the card holds the bar, and
+                // in the new design the whole frame's colour runs under it. The card's call keeps its own expression (row 1002's guard).
                 val underStatusBar = playlist.songCount > 0 || playlist.playlist.remoteSongCount != 0
                 if (generated != null && !framedHero) {
                     AuraFramedHeaderCard(
-                        statusBarInset = underStatusBar,
+                        statusBarInset = playlist.songCount > 0 || playlist.playlist.remoteSongCount != 0,
                         content = cover,
                     )
                 } else AuraAlbumHero(
