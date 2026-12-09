@@ -45,8 +45,19 @@ object AuraNavFold {
         }
     private var allowedState by mutableStateOf(false)
 
-    /** Written by the bar: the user's Liquid Glass is on for it — the mode where BitChord draws its GlassNavBar. */
-    var glassBar by mutableStateOf(false)
+    /**
+     * Written by MainActivity (before the player sheet's rest reads it): the user's Liquid Glass is on for the bar — the mode
+     * where BitChord draws its GlassNavBar. Off, nothing folds, so a later fold starts from expanded (no stale fold appears
+     * when it is turned on).
+     */
+    var glassBar: Boolean
+        get() = glassBarState
+        set(value) {
+            if (glassBarState == value) return
+            glassBarState = value
+            if (!value) expand()
+        }
+    private var glassBarState by mutableStateOf(false)
 
     /** Written by MainActivity: something is loaded, so the now playing pill sits between the two circles. */
     var hasMini by mutableStateOf(false)
@@ -74,11 +85,13 @@ internal val AURA_NAV_FOLD_THRESHOLD: Dp = 50.dp
 
 /**
  * BitChord's `FloatingTabBarScrollConnection` with `OnScrollDown`: the scroll is accumulated in one direction (reset when it
- * turns), 50 dp down folds the bar and 50 dp up unfolds it. It consumes nothing. While folding is not allowed it only resets.
+ * turns), 50 dp down folds the bar and 50 dp up unfolds it. It consumes nothing. While folding is not allowed, or the bar has
+ * no Liquid Glass, it only resets.
  */
 class AuraNavFoldScrollConnection(private val thresholdPx: Float) : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (!AuraNavFold.allowed) {
+        // Review 3: without the glass bar nothing can fold, so `inline` never flips (no recomposition of the shell for it).
+        if (!AuraNavFold.allowed || !AuraNavFold.glassBar) {
             AuraNavFold.accumulated = 0f
             return Offset.Zero
         }

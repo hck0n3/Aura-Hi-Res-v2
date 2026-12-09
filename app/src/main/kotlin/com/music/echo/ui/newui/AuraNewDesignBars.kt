@@ -133,11 +133,8 @@ internal fun AuraNewDesignNavigationBar(
     settingsSelected: Boolean = false,
     glassPaused: () -> Boolean = { false },
 ) {
-    // Row 1027: with the user's Liquid Glass on, this is BitChord's GlassNavBar, which folds into one row on scroll
-    // (AuraNavFold). The mode is published for the mini and for the player sheet's rest (idempotent, like AuraFixedGlass.on).
-    val foldConfig = LocalGlassEffectConfig.current
-    val glassBar = foldConfig.interactive && foldConfig.globalEnabled && isGlassSupported() && foldConfig.navBarEnabled
-    if (AuraNavFold.glassBar != glassBar) AuraNavFold.glassBar = glassBar
+    // Row 1027: with the user's Liquid Glass on (AuraNavFold.glassBar, written by MainActivity), this is BitChord's
+    // GlassNavBar, which folds into one row on scroll (AuraNavFold).
     val folded = AuraNavFold.folded
     // BitChord's inline tab: the selected tab, or the last one selected while Buscar (the standalone circle) is.
     val selectedScreen = items.firstOrNull { isSelected(it) }

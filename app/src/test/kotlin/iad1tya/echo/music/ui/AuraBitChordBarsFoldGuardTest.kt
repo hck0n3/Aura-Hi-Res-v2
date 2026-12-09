@@ -57,14 +57,15 @@ class AuraBitChordBarsFoldGuardTest {
         val conn = fold.substringAfter("class AuraNavFoldScrollConnection(").substringBefore("\n}\n")
         assertFalse("nothing is consumed: the page scrolls as before", conn.contains("return available"))
         assertEquals(2, Regex("""return Offset\.Zero""").findAll(conn).count())
-        assertTrue("not allowed: it only resets", conn.contains("if (!AuraNavFold.allowed) {"))
+        assertTrue("not allowed, or no glass bar: it only resets", conn.contains("if (!AuraNavFold.allowed || !AuraNavFold.glassBar) {"))
         assertTrue(conn.contains("if ((accumulated > 0f && delta < 0f) || (accumulated < 0f && delta > 0f)) delta else accumulated + delta"))
         assertTrue(conn.contains("AuraNavFold.accumulated <= -thresholdPx && !AuraNavFold.inline"))
         assertTrue(conn.contains("AuraNavFold.accumulated >= thresholdPx && AuraNavFold.inline"))
         // The accumulator is a plain field (no recomposition per scroll frame); only `inline` is snapshot state.
         assertTrue(fold.contains("internal var accumulated = 0f"))
         assertTrue(fold.contains("val folded: Boolean get() = inline && allowed && glassBar"))
-        assertTrue("a disallowed bar is expanded", fold.contains("if (!value) expand()"))
+        assertEquals("a disallowed bar, or one without glass, is expanded", 2, Regex("""if \(!value\) expand\(\)""").findAll(fold).count())
+        assertTrue(fold.contains("private var glassBarState by mutableStateOf(false)"))
     }
 
     @Test
@@ -74,6 +75,16 @@ class AuraBitChordBarsFoldGuardTest {
         assertTrue(main.contains("iad1tya.echo.music.ui.newui.AuraNavFold.allowed = navFoldAllowed"))
         // Written before the sheet's rest reads it.
         assertTrue(main.indexOf("val navFoldAllowed =") < main.indexOf("val playerBottomSheetState = rememberBottomSheetState("))
+        // The glass bar mode too (not by the bar during layout): same preferences and defaults as glassEffectConfig.
+        assertTrue(main.contains("val navGlassBar = navGlassInteractive && navGlassGlobal && !highPerfMode &&"))
+        assertTrue(main.contains("val (navGlassGlobal) = rememberPreference(LiquidGlassGlobalEnabledKey, defaultValue = false)"))
+        assertTrue(main.contains("val (navGlassNavBar) = rememberPreference(LiquidGlassNavBarEnabledKey, defaultValue = true)"))
+        assertTrue(main.contains("val (navGlassInteractive) = rememberPreference(LiquidGlassInteractiveKey, defaultValue = false)"))
+        assertTrue(main.contains("val (liquidGlassGlobalEnabled) = rememberPreference(LiquidGlassGlobalEnabledKey, defaultValue = false)"))
+        assertTrue(main.contains("val (liquidGlassNavBarEnabled) = rememberPreference(LiquidGlassNavBarEnabledKey, defaultValue = true)"))
+        assertTrue(main.contains("val (liquidGlassInteractive) = rememberPreference(LiquidGlassInteractiveKey, defaultValue = false)"))
+        assertTrue(main.indexOf("AuraNavFold.glassBar = navGlassBar") < main.indexOf("val playerBottomSheetState = rememberBottomSheetState("))
+        assertFalse("one writer", main("ui/newui/AuraNewDesignBars.kt").contains("AuraNavFold.glassBar ="))
         assertEquals(1, Regex("""Modifier\.nestedScroll\(navFoldScroll\)""").findAll(main).count())
         assertTrue(main.contains(".then(if (newDesignPhone) Modifier.nestedScroll(navFoldScroll) else Modifier)"))
         val fold = main.indexOf("Modifier.nestedScroll(navFoldScroll)")

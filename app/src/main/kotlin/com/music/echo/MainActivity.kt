@@ -1248,6 +1248,16 @@ class MainActivity : ComponentActivity() {
                 // Buscar and its results (Ajustes and the full-screen player have no bar). Plain idempotent writes (like
                 // AuraFixedGlass.inSearch) before the sheet's rest reads them; they change on a route, form or player change.
                 val navFoldAllowed = newDesignPhone && !auraWideBottom && !tvShell && navBarShown && !inAuraSearchRoute
+                // The bar's Liquid Glass mode (the GlassNavBar), with the same preferences and defaults as glassEffectConfig
+                // below: read here, before the sheet's rest, so its first rest is already the right one (review, cold start).
+                val (navGlassGlobal) = rememberPreference(LiquidGlassGlobalEnabledKey, defaultValue = false)
+                val (navGlassNavBar) = rememberPreference(LiquidGlassNavBarEnabledKey, defaultValue = true)
+                val (navGlassInteractive) = rememberPreference(LiquidGlassInteractiveKey, defaultValue = false)
+                val navGlassBar = navGlassInteractive && navGlassGlobal && !highPerfMode &&
+                    iad1tya.echo.music.ui.component.isGlassSupported() && navGlassNavBar
+                if (iad1tya.echo.music.ui.newui.AuraNavFold.glassBar != navGlassBar) {
+                    iad1tya.echo.music.ui.newui.AuraNavFold.glassBar = navGlassBar
+                }
                 if (iad1tya.echo.music.ui.newui.AuraNavFold.allowed != navFoldAllowed) {
                     iad1tya.echo.music.ui.newui.AuraNavFold.allowed = navFoldAllowed
                 }
