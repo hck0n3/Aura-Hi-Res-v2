@@ -174,6 +174,109 @@ class WikipediaCriticReceptionTest {
     }
 
     @Test
+    fun `each quote is tied to its own clause and reference, never to the critic named before`() {
+        val rs = "<ref name=RS>{{cite magazine|last=Sheffield|first=Rob|magazine=[[Rolling Stone]]}}</ref>"
+        val pf = "<ref name=PF>{{cite web|last=Cox|first=Jamieson|website=[[Pitchfork (website)|Pitchfork]]}}</ref>"
+        val box = "{{Music ratings|rev1=''[[Rolling Stone]]''|rev1score={{Rating|5|5}}|rev2=''[[Pitchfork (website)|Pitchfork]]''|rev2score=8.0/10}}\n"
+        // Re-review fix 1: two critics in one sentence with stacked references — Cox's words are Cox's, with Pitchfork's score.
+        val stacked = WikipediaCriticReception.parse(
+            "==Critical reception==\n${box}Rob Sheffield of ''Rolling Stone'' called it \"a gem\", and ''Pitchfork'''s Jamieson Cox described it " +
+                "as \"a carefully calibrated pop record that never quite lets go\".$rs$pf\n",
+        )!!
+        assertEquals("a carefully calibrated pop record that never quite lets go", stacked.quote)
+        assertEquals("Jamieson Cox", stacked.critic)
+        assertEquals("Pitchfork", stacked.publication)
+        assertEquals("Pitchfork", stacked.scoreSource)
+        assertEquals("8.0/10", stacked.score)
+        // The same with a Title Case title first (the reviewer's T5): the title does not end Cox's clause.
+        val t5 = WikipediaCriticReception.parse(
+            "==Critical reception==\nRob Sheffield of ''Rolling Stone'' called it \"Swift's Best\", while Jamieson Cox found it " +
+                "\"a carefully calibrated pop record that never quite lets go\".<ref>{{cite magazine|last=Sheffield|first=Rob|magazine=[[Rolling Stone]]}}</ref>" +
+                "<ref>{{cite web|last=Cox|first=Jamieson|website=[[Pitchfork (website)|Pitchfork]]}}</ref>\n",
+            WikipediaCriticReception.Context("Taylor Swift"),
+        )!!
+        assertEquals("Jamieson Cox", t5.critic)
+        assertEquals("a carefully calibrated pop record that never quite lets go", t5.quote)
+        // Cox's reference is the only one, after Sheffield's words: Cox's own quote is too short, and the clause that introduces the
+        // second quote names Sheffield, not Cox — so Sheffield's words are never given to Cox.
+        assertNull(
+            WikipediaCriticReception.parse(
+                "==Critical reception==\nJamieson Cox found the album \"a gem\", and Sheffield said it " +
+                    "\"never quite lets go of the listener at all\".$pf\n",
+            ),
+        )
+        // Three references for two quotes: they cannot be paired, so nothing is attributed.
+        assertNull(
+            WikipediaCriticReception.parse(
+                "==Critical reception==\nRob Sheffield called it \"a gem of a record from start to end\", and Jamieson Cox called it " +
+                    "\"a carefully calibrated pop record\".$rs$pf<ref>{{cite web|last=Roe|first=Jane|work=Mag}}</ref>\n",
+            ),
+        )
+    }
+
+    @Test
+    fun `an inch mark or an unpaired straight quote never turns narration into the quote`() {
+        val rs = "<ref name=RS>{{cite magazine|last=Sheffield|first=Rob|magazine=[[Rolling Stone]]}}</ref>"
+        // Re-review fix 2 (the reviewer's T4): before, the quote was «, writing that the whole album is».
+        val t4 = WikipediaCriticReception.parse(
+            "==Critical reception==\nThe deluxe 12\" vinyl drew praise. Sheffield called it \"a gem\", writing that the whole album is " +
+                "\"a record that never lets go\".$rs\n",
+        )
+        assertTrue(t4?.quote == null || !t4.quote!!.startsWith(","))
+        assertNull(t4)
+        // An inch mark in the paragraph does not hide a well-formed quote.
+        assertEquals(
+            "a record that never lets go of you",
+            WikipediaCriticReception.parse(
+                "==Critical reception==\nThe 7\" single drew praise, and Rob Sheffield called the album \"a record that never lets go of you\".$rs\n",
+            )!!.quote,
+        )
+        // An unpaired straight quote that is no inch mark: the paragraph's straight quotes are ignored.
+        assertNull(
+            WikipediaCriticReception.parse(
+                "==Critical reception==\nIt sold 5\" units. Rob Sheffield said \"a record that never lets go of you\".$rs\n",
+            ),
+        )
+        // A quote may open on an ellipsis (es.wikipedia «Motomami», Mark Richardson); narration opening on a comma or full stop may not.
+        assertEquals(
+            "... the variety of future pop blends rap and flamenco",
+            WikipediaCriticReception.parse(
+                "==Critical reception==\nRob Sheffield writes: \"... the variety of future pop blends rap and flamenco\".$rs\n",
+            )!!.quote,
+        )
+        assertNull(
+            WikipediaCriticReception.parse(
+                "==Critical reception==\nRob Sheffield called it \"good\"\". the whole album is a long record\".$rs\n",
+            ),
+        )
+        // Curly quotes still work in such a paragraph.
+        assertEquals(
+            "a record that never lets go of you",
+            WikipediaCriticReception.parse(
+                "==Critical reception==\nIt sold 5\" units. Rob Sheffield said “a record that never lets go of you”.$rs\n",
+            )!!.quote,
+        )
+    }
+
+    @Test
+    fun `an outlet's score is only its own, never a namesake's`() {
+        fun scoreFor(boxName: String, citeWork: String): String? = WikipediaCriticReception.parse(
+            "==Critical reception==\n{{Music ratings|rev1=''$boxName''|rev1score={{Rating|5|5}}}}\nJohn Doe of ''$citeWork'' wrote " +
+                "\"a bold and confident record from start to end\".<ref>{{cite web|last=Doe|first=John|work=''$citeWork''}}</ref>\n",
+        )!!.scoreSource
+        // Re-review fix 3.
+        assertNull(scoreFor("Spinner", "Spin"))
+        assertNull(scoreFor("Rolling Stone Australia", "Rolling Stone"))
+        assertNull(scoreFor("The Times of India", "The Times"))
+        assertNull(scoreFor("Independent Weekly", "The Independent"))
+        assertEquals("Pitchfork Media", scoreFor("Pitchfork Media", "Pitchfork"))
+        assertEquals("Paste", scoreFor("Paste", "Paste Magazine"))
+        assertEquals("The Guardian", scoreFor("The Guardian", "Guardian"))
+        assertEquals("Albumism.com", scoreFor("Albumism.com", "Albumism"))
+        assertEquals("Clash", scoreFor("[[Clash (magazine)|Clash]]", "Clash (magazine)"))
+    }
+
+    @Test
     fun `nothing it can read means no card`() {
         assertNull(WikipediaCriticReception.parse("==Reception==\nThe album was well received by critics."))
         // A quote whose reference is someone else's is never attributed.

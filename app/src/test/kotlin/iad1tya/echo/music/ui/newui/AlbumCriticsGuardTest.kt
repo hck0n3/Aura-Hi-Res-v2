@@ -90,6 +90,15 @@ class AlbumCriticsGuardTest {
     }
 
     @Test
+    fun `the page's titles are read only from track listings and infoboxes, chosen by name first`() {
+        // Re-review fix 4: an article has hundreds of citation templates; their parameters are never split for titles.
+        val parser = main("kotlin/com/music/echo/utils/WikipediaCriticReception.kt")
+        val titles = parser.substringAfter("private fun pageTitles(").substringBefore("\n    }\n")
+        val filter = titles.indexOf("TRACK_LISTS.any { name.startsWith(it) } || name.startsWith(\"infobox\") || name.startsWith(\"ficha de\")")
+        assertTrue(filter in 0 until titles.indexOf("params(text.substring(range))"))
+    }
+
+    @Test
     fun `the TV pages never ask for the critics`() {
         File(root, "app/src/main/kotlin/com/music/echo/ui/tv").walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach {
             val text = it.readText()

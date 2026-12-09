@@ -31,8 +31,9 @@ object WikipediaCriticReception {
     /**
      * Raised whenever what the parser picks changes, so a card stored by an older parser is looked up again (row 1040 review).
      * 1: the first card. 2: critics' sentences only (no titles, no interviews), the quoted outlet's own score, critical sections only.
+     * 3: each quote tied to its own clause and reference, stray inch marks, outlets matched exactly.
      */
-    const val PARSER_VERSION = 2
+    const val PARSER_VERSION = 3
 
     /** What the reception said: a score, a quote (with its critic and publication), or both. */
     data class Parsed(
@@ -120,7 +121,9 @@ object WikipediaCriticReception {
     /** The album's and its tracks' titles the page itself lists (infobox, track listings). */
     private fun pageTitles(page: String): List<String> {
         val text = page.replace(COMMENT, "")
-        return templates(text).flatMap { (name, range) ->
+        return templates(text).filter { (name, _) ->
+            TRACK_LISTS.any { name.startsWith(it) } || name.startsWith("infobox") || name.startsWith("ficha de")
+        }.flatMap { (name, range) ->
             val p = params(text.substring(range))
             when {
                 TRACK_LISTS.any { name.startsWith(it) } -> p.filterKeys { TRACK_TITLE.matches(it) }.values.toList()
@@ -179,13 +182,19 @@ object WikipediaCriticReception {
         return null
     }
 
-    private fun outletKey(name: String) = fold(plain(name)).removePrefix("the ").filter { it.isLetterOrDigit() }
+    /** The words a publication's name may end in and still be the same one («Pitchfork Media», «Paste Magazine», «X.com»). */
+    private val OUTLET_SUFFIXES = listOf("magazine", "media", "online", "website", "com")
 
+    private fun outletKey(name: String): String {
+        val key = fold(plain(name).replace(Regex("\\([^)]*\\)"), "")).removePrefix("the ").filter { it.isLetterOrDigit() }
+        val suffix = OUTLET_SUFFIXES.firstOrNull { key.endsWith(it) && key.length > it.length + 1 } ?: return key
+        return key.removeSuffix(suffix)
+    }
+
+    /** The same publication: equal names once «The», accents, spaces and a known suffix are set aside (Spin is not Spinner). */
     private fun sameOutlet(a: String, b: String): Boolean {
         val x = outletKey(a)
-        val y = outletKey(b)
-        if (x.isEmpty() || y.isEmpty()) return false
-        return x == y || (minOf(x.length, y.length) >= 4 && (x.startsWith(y) || y.startsWith(x)))
+        return x.isNotEmpty() && x == outletKey(b)
     }
 
     /** «{{Rating|4|5}}» or «4.25/5» (refs and comments aside) as «4/5»; null for a letter grade or anything else. */
@@ -204,10 +213,12 @@ object WikipediaCriticReception {
     private class Quote(val text: String, val critic: String, val publication: String)
 
     /**
-     * The first quoted critic's sentence («"…"», “…”, «…») of the prose, every quote tried in order: its reference (the next one
-     * after it, in the same paragraph) names an author whose surname comes before it in its sentence and a publication; it is not a
-     * title (of the page's tracks or album, after «the song», «praised»…, or a quoted link); it is not the artist speaking or an
-     * interview; it is a sentence (four words or more) with no markup left.
+     * The first quoted critic's sentence («"…"», “…”, «…») of the prose, every quote tried in order. Its reference is its own: the
+     * first after it, or with references stacked after several quotes the k-th for the k-th quote (a different count: skipped). That
+     * reference names an author whose surname is in the clause that introduces the quote (since the sentence, the last reference or
+     * the previous quote that is not a title began) and a publication. It is not a title (of the page's tracks or album, after «the
+     * song», «praised»…, or a quoted link), not the artist speaking or an interview, and a sentence (four words or more, no markup).
+     * A paragraph with an unpaired straight quote («12" vinyl») has its straight quotes ignored.
      */
     private fun firstCriticQuote(prose: String, named: Map<String, String>, context: Context): Quote? {
         val refs = ArrayList<String?>()
@@ -216,31 +227,63 @@ object WikipediaCriticReception {
             "\u0001${refs.size - 1}\u0002"
         }
         val unlinkedTitles = QUOTED_LINK.replace(marked.replace(FILE_LINK, "")) { (it.groups[1] ?: it.groups[2])!!.value }
-        val clean = plain(unlinkedTitles, keepMarkers = true)
+        val clean = plain(INCH_MARK.replace(unlinkedTitles, "$1\u2033$2"), keepMarkers = true)
         for (line in clean.split('\n')) {
-            val paragraph = line.trim()
-            if (paragraph.isEmpty() || paragraph[0] in "|!=*#:;{") continue
-            for (match in QUOTE.findAll(paragraph)) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty() || trimmed[0] in "|!=*#:;{") continue
+            val paragraph = if (trimmed.count { it == '"' } % 2 == 0) trimmed else trimmed.replace('"', '\u2033')
+            val quotes = QUOTE.findAll(paragraph).toList()
+            var clauseStart = 0
+            quotes.forEachIndexed { k, match ->
                 val start = match.range.first
                 val end = match.range.last + 1
-                val body = match.groups[1]?.value ?: match.groups[2]?.value ?: match.groups[3]?.value ?: continue
-                val marker = MARKER.find(paragraph, end)
-                val cite = marker?.groupValues?.get(1)?.toIntOrNull()?.let { refs.getOrNull(it) }?.let { cite(it) } ?: continue
+                val body = match.groups[1]?.value ?: match.groups[2]?.value ?: match.groups[3]?.value ?: return@forEachIndexed
                 val from = maxOf(
+                    clauseStart,
                     SENTENCE_END.findAll(paragraph.substring(0, start)).lastOrNull()?.range?.last?.plus(1) ?: 0,
                     MARKER.findAll(paragraph.substring(0, start)).lastOrNull()?.range?.last?.plus(1) ?: 0,
                 )
                 val lead = paragraph.substring(from, start)
-                if (!lead.contains(cite.surname)) continue
-                val text = body.replace(MARKER, "").replace(Regex("\\s+"), " ").trim()
-                if (text.length < MIN_QUOTE_CHARS || text.split(' ').size < MIN_QUOTE_WORDS) continue
-                if (LEFTOVER_MARKUP.containsMatchIn(text)) continue
-                if (isTitle(text, lead, context)) continue
-                if (notTheCritic(lead, cite, context)) continue
+                val text = body.replace(MARKER, "").replace(Regex("\\s+"), " ").trim().trimEnd(',', ';', ':')
+                val title = isTitle(text, lead, context)
+                if (!title) clauseStart = end
+                if (title || !looksQuoted(body)) return@forEachIndexed
+                val cite = ownReference(paragraph, quotes, k)?.let { refs.getOrNull(it) }?.let { cite(it) } ?: return@forEachIndexed
+                if (!lead.contains(cite.surname)) return@forEachIndexed
+                if (text.length < MIN_QUOTE_CHARS || text.split(' ').size < MIN_QUOTE_WORDS) return@forEachIndexed
+                if (LEFTOVER_MARKUP.containsMatchIn(text)) return@forEachIndexed
+                if (notTheCritic(lead, cite, context)) return@forEachIndexed
                 return Quote(shorten(text), cite.name, cite.publication)
             }
         }
         return null
+    }
+
+    /**
+     * A quote's own words, not narration caught between two unrelated quote marks («", writing that the album is "»); a quote may
+     * open on an ellipsis («"... para Rosalía…"»).
+     */
+    private fun looksQuoted(body: String): Boolean =
+        body.isNotEmpty() && !body.first().isWhitespace() && body.first() !in ",;:!?)]" &&
+            (body.first() != '.' || body.startsWith("...")) && !body.last().isWhitespace() && body.last() !in "(["
+
+    /**
+     * The index (in the prose's references) of quote [k]'s own reference: the references right after it, one of them for every
+     * quote since the previous reference, or a single one for all of them; null when they cannot be paired.
+     */
+    private fun ownReference(paragraph: String, quotes: List<MatchResult>, k: Int): Int? {
+        val first = MARKER.find(paragraph, quotes[k].range.last + 1) ?: return null
+        val stack = arrayListOf(first)
+        while (true) {
+            val next = MARKER.find(paragraph, stack.last().range.last + 1) ?: break
+            if (paragraph.substring(stack.last().range.last + 1, next.range.first).isNotBlank()) break
+            stack.add(next)
+        }
+        if (stack.size == 1) return first.groupValues[1].toIntOrNull()
+        val since = MARKER.findAll(paragraph.substring(0, first.range.first)).lastOrNull()?.range?.last?.plus(1) ?: 0
+        val served = quotes.filter { it.range.first >= since && it.range.last < first.range.first }
+        if (served.size != stack.size) return null
+        return stack[served.indexOf(quotes[k])].groupValues[1].toIntOrNull()
     }
 
     private const val MIN_QUOTE_CHARS = 20
@@ -322,6 +365,11 @@ object WikipediaCriticReception {
     private val REV_KEY = Regex("rev(\\d+)")
     private val RATING_TEMPLATE = Regex("^\\{\\{\\s*rating\\s*\\|\\s*([0-9]+(?:[.,][0-9]+)?)\\s*\\|\\s*([0-9]+(?:[.,][0-9]+)?)", RegexOption.IGNORE_CASE)
     private val PLAIN_SCORE = Regex("^([0-9]+(?:[.,][0-9]+)?)\\s*/\\s*([0-9]+(?:[.,][0-9]+)?)")
+    /** «12" vinyl», «7" single»: an inch mark, not a quote. */
+    private val INCH_MARK = Regex(
+        "(\\d)\"(\\s*-?\\s*(?:inch|vinyl|single|singles|record|records|lp|ep|disc|discs|picture|box|acetate|flexi))",
+        RegexOption.IGNORE_CASE,
+    )
     private val QUOTE = Regex("\"([^\"\\n]+)\"|“([^”\\n]+)”|«([^»\\n]+)»")
     /** A quote that opens on a link («"[[Style (Taylor Swift song)|Style]] (Taylor's Version)"») is a title: its quotes go. */
     private val QUOTED_LINK = Regex("\"(\\[\\[[^\"\\n]*)\"|“(\\[\\[[^”\\n]*)”")
