@@ -6617,6 +6617,12 @@ Solo con el diseño nuevo en un teléfono o tableta (`rememberAuraNewHomeScale()
 | «Lanzamientos recientes» en dos filas | Una fila, como todo estante de BitChord («Ver todo» sigue abriendo todas) | ídem |
 | Tamaño de las tarjetas (Más estrenos, Lanzamientos recientes, Próximamente, Lanzamientos por género) | El del Inicio nuevo: 150 dp, 248 dp los vídeos, con los mismos ajustes de tamaño del usuario | ídem |
 | Rejilla de «Ver todo» y de un filtro | Rejilla de BitChord: de 2 a 5 columnas, 12 dp entre tarjetas, 20 dp entre filas | ídem |
+
+**Buscar** (fila 1037; dueño 2026-12-09: «el menú desplegable de donde aparece mi avatar también lo quiero en la búsqueda» — el resto de Buscar no cambia)
+
+| Elemento (diseño anterior) | Dónde está con el diseño nuevo | Archivo |
+|---|---|---|
+| Avatar, chevrón y la fila de botones que aparecía debajo (Reconocer, Escuchar juntos, Historial, Sin conexión) | La misma píldora de cristal de Inicio, Novedades y Biblioteca, en la fila del título «Buscar»: la cuenta y el conmutador siempre; los demás dentro de la píldora al abrirla (mismo estado compartido); abierta, ocupa la fila y el título se aparta hasta cerrarla | `AuraSearchScreen.kt` `AuraBitChordSearchHeader` · `AuraBitChordLibrary.kt` `AuraBitChordTopActions` |
 **Barra de abajo y minirreproductor clonados de BitChord, con plegado al desplazar (fila 1027; dueño 2026-12-09: «el mini reproductor y la barra de abajo exactamente igual al de BitChord, clonarlo hasta con sus mismos iconos y comportamiento») — no se quitó ni se ocultó nada**
 
 Completa la tabla de la fila 1023 de arriba. Las cinco pestañas, sus textos, sus códigos de registro y la celda Ajustes siguen donde estaban.
