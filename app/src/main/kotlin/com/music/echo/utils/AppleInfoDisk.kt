@@ -28,6 +28,8 @@ object AppleInfoDisk {
         val lossless: Boolean = false,
         val hiResLossless: Boolean = false,
         val dolbyAtmos: Boolean = false,
+        /** Row 1039: matched with Apple's and YouTube's song counts compared ([AppleMusicAlbumPage.similarTrackCount]). */
+        val countChecked: Boolean = false,
     )
 
     /** An album page's notes in one language ("" = it has none) and the language the page came in. */

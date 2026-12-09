@@ -1643,4 +1643,76 @@ class ArtistExtraSourcesTest {
         // A Deezer-only release is never read as an Apple list (no iTunes lookup of a Deezer id): its own list reads Deezer's songs.
         assertNull(ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, "us", ArtistExtraSources.DEEZER_ID_PREFIX + "4"))
     }
+
+    // ── Row 1039 (owner 2026-12-09, Funky: «álbumes repetidos y álbumes que no tienen nada que ver con el cantante») ──
+
+    /** Funky's own releases as his YouTube Music page lists them (the real ones of the owner's screenshot). */
+    private val funkyOwn = listOf("La Locura", "PARÉNTESIS", "Rewind", "Rojo", "Agua", "Indestructible", "Reset", "Corriendo Para Ganar")
+
+    @Test
+    fun `row 1039 - a catalogue found by name completes the page only when it shares titles with the artist's`() {
+        // Funky's iTunes catalogue (id 80960663, us store): his.
+        assertTrue(ArtistExtraSources.sameArtistCatalog(listOf("Reset", "Indestructible", "UNO", "Especie en Peligro", "Rojo", "La Fiesta - Single"), funkyOwn))
+        // The Lithuanian band «Funky»: nothing in common — not his, nothing is added from it.
+        assertFalse(ArtistExtraSources.sameArtistCatalog(listOf("Tarp krentančių žvaigždžių", "Dešimties Metų Istorija", "Funkytown"), funkyOwn))
+        assertFalse("nothing to compare is no proof", ArtistExtraSources.sameArtistCatalog(emptyList(), funkyOwn))
+        assertFalse("nothing to compare is no proof", ArtistExtraSources.sameArtistCatalog(listOf("Reset"), emptyList()))
+        // A newcomer with a single or two: one title in common is enough.
+        assertTrue(ArtistExtraSources.sameArtistCatalog(listOf("Rojo - Single"), funkyOwn))
+        // A big catalogue sharing one title by chance is not.
+        assertFalse(ArtistExtraSources.sameArtistCatalog(listOf("Rojo", "Uno", "Dos", "Tres", "Cuatro"), funkyOwn))
+        val sections = AppleMusicArtistPage.Sections(
+            liveAlbums = listOf(apple("En Vivo", "2019")), appearsOn = listOf(apple("Más", "Redimi2")), similarArtists = emptyList(),
+            studioAlbums = listOf(apple("Rojo", "2022")), singles = listOf(apple("La Fiesta - Single", "2020")),
+            latestRelease = apple("La Locura, Vol. 1", "2026"), topSongs = listOf("Mi Locura"),
+        )
+        assertEquals(setOf("Rojo", "La Fiesta - Single", "En Vivo", "La Locura, Vol. 1", "Mi Locura"), ArtistExtraSources.catalogTitles(sections).toSet())
+        val stripped = ArtistExtraSources.withoutReleases(sections)
+        assertTrue(stripped.studioAlbums.isEmpty() && stripped.singles.isEmpty() && stripped.liveAlbums.isEmpty() && stripped.appearsOn.isEmpty())
+        assertNull(stripped.latestRelease)
+        assertEquals("its top songs stay (no release added from them)", listOf("Mi Locura"), stripped.topSongs)
+    }
+
+    @Test
+    fun `row 1039 - Apple's X, Vol 1 is YouTube Music's album X when its songs are there`() {
+        assertEquals("La Locura", ArtistExtraSources.withoutFirstVolume("La Locura, Vol. 1"))
+        assertEquals("X", ArtistExtraSources.withoutFirstVolume("X Vol. 1"))
+        assertEquals("X", ArtistExtraSources.withoutFirstVolume("X (Vol. 1)"))
+        assertEquals("En Vivo", ArtistExtraSources.withoutFirstVolume("En Vivo, Vol. 1 - Single"))
+        assertNull(ArtistExtraSources.withoutFirstVolume("X, Vol. 2"))
+        assertNull(ArtistExtraSources.withoutFirstVolume("Vol. 1"))
+        assertNull(ArtistExtraSources.withoutFirstVolume("Revival"))
+        // Apple «La Locura, Vol. 1» (2026-01-23, 9 songs, real durations) and YouTube Music's «La Locura» (2026, the same 9 songs).
+        val appleTracks = listOf(
+            "Mi Locura" to 252000L, "Una Sola" to 219393L, "Tiempo Perfecto" to 157500L, "Plan Plan" to 190154L, "En Pedazos" to 250971L,
+            "Libre" to 190820L, "Alma Abrazada" to 189231L, "Fue Tu Amor" to 305625L, "Trascendental" to 160000L,
+        ).map { (title, ms) -> AppleMusicArtistPage.Track(title, listOf("Funky"), "La Locura, Vol. 1", ms) }
+        fun songsOf(tracks: List<AppleMusicArtistPage.Track>) = tracks.mapIndexed { i, t ->
+            SongItem(id = "v$i", title = t.title, artists = listOf(Artist("Funky", null)), duration = ((t.durationMs ?: 0L) / 1000).toInt(), thumbnail = "")
+        }
+        val volume = apple("La Locura, Vol. 1", "2026")
+        val yt = album("MPREb_locura", "La Locura", 2026, "Funky")
+        assertTrue(ArtistExtraSources.sameFirstVolume(volume, yt, appleTracks, songsOf(appleTracks)))
+        assertFalse("another year", ArtistExtraSources.sameFirstVolume(volume, yt.copy(year = 2024), appleTracks, songsOf(appleTracks)))
+        assertFalse("another title", ArtistExtraSources.sameFirstVolume(volume, yt.copy(title = "La Locura 2"), appleTracks, songsOf(appleTracks)))
+        val other = appleTracks.mapIndexed { i, t -> t.copy(title = "Otra Canción $i") }
+        assertFalse("other songs", ArtistExtraSources.sameFirstVolume(volume, yt, appleTracks, songsOf(other)))
+        assertFalse("half of them", ArtistExtraSources.sameFirstVolume(volume, yt, appleTracks, songsOf(appleTracks.take(4))))
+        assertFalse("not a first volume", ArtistExtraSources.sameFirstVolume(apple("La Locura", "2026"), yt, appleTracks, songsOf(appleTracks)))
+    }
+
+    @Test
+    fun `row 1039 - Spotify's backing-track edition is not added`() {
+        fun release(name: String, year: Int, kind: String) = SpotifyArtistInfo.Release(name, name, null, year, null, kind)
+        val sections = AppleMusicArtistPage.Sections(liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(), studioAlbums = listOf(apple("UNO", "2022")))
+        val merged = ArtistExtraSources.withSpotifyReleases(
+            sections,
+            listOf(release("UNO (Pistas Originales)", 2022, "ALBUM"), release("Rojo (Instrumental)", 2022, "ALBUM"), release("La Pista", 2023, "SINGLE")),
+            "Funky",
+        )
+        assertEquals(listOf("UNO"), merged.studioAlbums.map { it.title })
+        assertEquals("«pista» alone is a word of titles", listOf("La Pista"), merged.singles.map { it.title })
+        // Deezer's go through the same rule.
+        assertEquals(listOf("UNO"), ArtistExtraSources.withDeezerReleases(sections, listOf(release("UNO (Pistas Originales)", 2022, "ALBUM")), "Funky").studioAlbums.map { it.title })
+    }
 }

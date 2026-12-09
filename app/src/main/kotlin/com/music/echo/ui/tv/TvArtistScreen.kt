@@ -149,7 +149,11 @@ internal fun TvArtistScreen(
     val appleMusicVideos = rememberArtistAppleMusicVideos(viewModel.artistId)
     // Exact release dates for «Último lanzamiento», as the Aura artist page asks for them.
     LaunchedEffect(name) { viewModel.loadLatestReleaseDates(name) }
-    val onlineSections = remember(
+    // Row 1039: a namesake's albums are not shown, as on the phone's page and in «Ver todos».
+    val namesakeAnswers by viewModel.namesakeAnswers.collectAsState()
+    val namesakeHolding by viewModel.namesakeHolding.collectAsState()
+    LaunchedEffect(artistPage?.sections) { viewModel.checkNamesakes(artistPage?.sections.orEmpty(), artistPage?.artist?.title) }
+    val allOnlineSections = remember(
         artistPage?.sections, artistExtras, spotifyLatest, thisIsTile, latestReleaseDates, fromYourLibraryTitle, yourLibraryTitle,
         latestReleaseTitle, liveAlbumsTitle, appearsOnTitle, fansAlsoLikeTitle, playlistsTitle, includedInTiles,
         albumsTitle, singlesTitle, compilationsTitle, popularRanking, spotifySimilar, appleMusicVideos, musicVideosTitle,
@@ -177,6 +181,9 @@ internal fun TvArtistScreen(
             spotifyLatest = spotifyLatest,
             spotifySimilar = spotifySimilar,
         )
+    }
+    val onlineSections = remember(allOnlineSections, namesakeAnswers, namesakeHolding) {
+        iad1tya.echo.music.viewmodels.ArtistHomonyms.withoutHidden(allOnlineSections, namesakeAnswers[viewModel.artistId], namesakeHolding)
     }
     // Keyed by title, as on the Aura page: a shelf that arrives late does not take over the others' keys.
     val sectionKeys = remember(onlineSections) { artistSectionKeys(onlineSections.map { it.title }) }

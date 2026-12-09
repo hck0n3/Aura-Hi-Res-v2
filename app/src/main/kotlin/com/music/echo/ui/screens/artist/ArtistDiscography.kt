@@ -46,20 +46,35 @@ object ArtistDiscography {
      * [items] without the repeated releases; every other kind of item (songs, videos, playlists, artists) is only de-duplicated by id, as
      * before. Row 621: the first version added the SAME key twice for those kinds, so the second add always failed and every one of them
      * was dropped — the artist's videos and songs vanished from the artist pages in beta 12.
+     *
+     * Row 1039: with [rank], a repeated release keeps the place of the first one listed but shows the edition [rank] scores highest (the
+     * first on a tie): Lauren Daigle's 8-clip «Lauren Daigle» bundle and her 23-song «Lauren Daigle» album share title and year.
      */
-    fun dedupe(items: List<YTItem>): List<YTItem> {
+    fun dedupe(items: List<YTItem>, rank: ((AlbumItem) -> Int)? = null): List<YTItem> {
         val seenIds = HashSet<String>()
         // An album that names no artist (the artist page lists its own albums so) is the same release as any of that title and year.
         val seenReleases = HashMap<String, HashSet<String>>()
-        return items.filter { item ->
+        val keptByRelease = HashMap<String, MutableList<AlbumItem>>()
+        val best = HashMap<String, AlbumItem>()
+        val kept = items.filter { item ->
             if (!seenIds.add(item.id)) return@filter false
             if (item !is AlbumItem) return@filter true
             val artist = fold(item.artists?.firstOrNull()?.name.orEmpty())
-            val artists = seenReleases.getOrPut("${fold(item.title)}|${item.year ?: 0}") { HashSet() }
+            val release = "${fold(item.title)}|${item.year ?: 0}"
+            val artists = seenReleases.getOrPut(release) { HashSet() }
             val repeated = artists.isNotEmpty() && (artist.isEmpty() || "" in artists || artist in artists)
             artists.add(artist)
+            if (!repeated) {
+                keptByRelease.getOrPut(release) { ArrayList() }.add(item)
+            } else if (rank != null) {
+                val into = keptByRelease[release]?.firstOrNull { k ->
+                    fold(k.artists?.firstOrNull()?.name.orEmpty()).let { it.isEmpty() || artist.isEmpty() || it == artist }
+                }
+                if (into != null && rank(item) > rank(best[into.id] ?: into)) best[into.id] = item
+            }
             !repeated
         }
+        return if (best.isEmpty()) kept else kept.map { item -> (item as? AlbumItem)?.let { best[it.id] } ?: item }
     }
 
     /**
@@ -69,8 +84,11 @@ object ArtistDiscography {
      * carry a year and differ in it stay apart («Chayanne» 1987 and 1988, self-titled albums), as row 612 keeps them, and a dated album
      * wins over a yearless one of its title wherever it stands. Songs, videos and
      * artists are only de-duplicated by id. The first one listed is kept, in its place.
+     *
+     * Row 1039: with [rank], two dated albums of one release keep the first one's place but show the edition [rank] scores highest (the
+     * first on a tie), as [dedupe] does on the page's shelves.
      */
-    fun dedupeReleases(items: List<YTItem>): List<YTItem> {
+    fun dedupeReleases(items: List<YTItem>, rank: ((AlbumItem) -> Int)? = null): List<YTItem> {
         fun keyOf(item: YTItem): Triple<String, String, Int?>? = when (item) {
             is AlbumItem -> Triple(fold(item.title), fold(item.artists?.firstOrNull()?.name.orEmpty()), item.year)
             // A list's author is whoever uploaded it, not the artist: it matches an album of any artist of that title.
@@ -83,18 +101,30 @@ object ArtistDiscography {
         val dated = HashMap<String, MutableList<Pair<String, Int>>>()
         val seenDatedIds = HashSet<String>()
         val keepDated = HashSet<String>()
+        // Row 1039: per title, the id kept for each (artist, year) entry of [dated], and the better edition shown in its place.
+        val keptIds = HashMap<String, MutableList<String>>()
+        val byId = HashMap<String, AlbumItem>()
+        val best = HashMap<String, AlbumItem>()
         for (item in items) {
             val (title, artist, year) = keyOf(item) ?: continue
             if (year == null || !seenDatedIds.add(item.id)) continue
             val kept = dated.getOrPut(title) { ArrayList() }
-            if (kept.none { (a, y) -> y == year && sameArtist(a, artist) }) {
+            val ids = keptIds.getOrPut(title) { ArrayList() }
+            val at = kept.indexOfFirst { (a, y) -> y == year && sameArtist(a, artist) }
+            if (at < 0) {
                 kept.add(artist to year)
+                ids.add(item.id)
                 keepDated.add(item.id)
+                (item as? AlbumItem)?.let { byId[item.id] = it }
+            } else if (rank != null && item is AlbumItem) {
+                val into = ids[at]
+                val current = best[into] ?: byId[into]
+                if (current != null && rank(item) > rank(current)) best[into] = item
             }
         }
         val seenIds = HashSet<String>()
         val yearless = HashMap<String, MutableList<String>>()
-        return items.filter { item ->
+        val out = items.filter { item ->
             if (!seenIds.add(item.id)) return@filter false
             val (title, artist, year) = keyOf(item) ?: return@filter true
             if (year != null) return@filter item.id in keepDated
@@ -104,16 +134,17 @@ object ArtistDiscography {
             kept.add(artist)
             true
         }
+        return if (best.isEmpty()) out else out.map { item -> best[item.id] ?: item }
     }
 
     /**
      * What each shelf of the artist page draws ([shelves]: their items, in the order the page draws them): its [dedupe]d items without
      * those an earlier shelf already shows, by id. A shelf left with nothing keeps its items, so its «Ver todos» stays reachable.
      */
-    fun shelves(shelves: List<List<YTItem>>): List<List<YTItem>> {
+    fun shelves(shelves: List<List<YTItem>>, rank: ((AlbumItem) -> Int)? = null): List<List<YTItem>> {
         val shown = HashSet<String>()
         return shelves.map { items ->
-            val own = dedupe(items)
+            val own = dedupe(items, rank)
             own.filter { shown.add(it.id) }.ifEmpty { own }
         }
     }

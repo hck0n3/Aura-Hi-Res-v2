@@ -227,6 +227,7 @@ fun AuraArtistScreen(
     val includedInTiles by viewModel.includedInTiles.collectAsState()
     val spotifySimilar by viewModel.spotifySimilar.collectAsState()
     val spotifyInfo by viewModel.spotifyInfo.collectAsState()
+    val editionQuality by viewModel.editionQuality.collectAsState()
     // Owner-approved «Populares en orden real»: the popular songs (YouTube Music's full list) in Spotify's / Apple's order.
     val popularRanking by viewModel.popularRanking.collectAsState()
     val orderedPopularSongs = remember(expandedPopularSongs, popularRanking) {
@@ -303,7 +304,11 @@ fun AuraArtistScreen(
     LaunchedEffect(artistName) {
         artistName?.let { viewModel.loadLatestReleaseDates(it) }
     }
-    val onlineArtistSections = remember(
+    // Row 1039: a namesake's albums YouTube Music filed under this channel are not shown (the same answer as «Ver todos»).
+    val namesakeAnswers by viewModel.namesakeAnswers.collectAsState()
+    val namesakeHolding by viewModel.namesakeHolding.collectAsState()
+    LaunchedEffect(artistPage?.sections) { viewModel.checkNamesakes(artistPage?.sections.orEmpty(), artistPage?.artist?.title) }
+    val allOnlineArtistSections = remember(
         artistPage?.sections,
         fromYourLibraryTitle,
         yourLibraryTitle,
@@ -349,9 +354,16 @@ fun AuraArtistScreen(
             spotifySimilar = spotifySimilar,
         )
     }
+    val onlineArtistSections = remember(allOnlineArtistSections, namesakeAnswers, namesakeHolding) {
+        iad1tya.echo.music.viewmodels.ArtistHomonyms.withoutHidden(allOnlineArtistSections, namesakeAnswers[viewModel.artistId], namesakeHolding)
+    }
     val onlineSectionKeys = remember(onlineArtistSections) { artistSectionKeys(onlineArtistSections.map { it.title }) }
-    val onlineShelfItems = remember(onlineArtistSections) {
-        iad1tya.echo.music.ui.screens.artist.ArtistDiscography.shelves(onlineArtistSections.map { it.items })
+    // Row 1039: of two albums with the same title and year, the shelf shows the better edition (probed once, only those).
+    LaunchedEffect(onlineArtistSections) { viewModel.probeEditions(onlineArtistSections) }
+    val editionRank: (com.music.innertube.models.AlbumItem) -> Int =
+        remember(editionQuality) { { album -> iad1tya.echo.music.viewmodels.editionRank(editionQuality[album.browseId]) } }
+    val onlineShelfItems = remember(onlineArtistSections, editionRank) {
+        iad1tya.echo.music.ui.screens.artist.ArtistDiscography.shelves(onlineArtistSections.map { it.items }, editionRank)
     }
 
     // The Apple-Music background clip. HOISTED out of the hero on purpose: the header needs the same
@@ -1164,7 +1176,7 @@ fun AuraArtistScreen(
                             )
                             libraryPreviewAdded = true
                         }
-                        val sectionAll = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupe(section.items)
+                        val sectionAll = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupe(section.items, editionRank)
                         val sectionItems = onlineShelfItems[sectionIndex]
                         if (sectionItems.isEmpty()) return@forEachIndexed
                         if (sectionIndex == topReleaseIndex) return@forEachIndexed

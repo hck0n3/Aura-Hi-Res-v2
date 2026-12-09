@@ -397,6 +397,50 @@ class ArtistViewModel @Inject constructor(
     val artistExtras: StateFlow<iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.Extras?> = _artistExtras
     private var artistExtrasRequested = false
 
+    // Row 1039: the quality of the own albums that share title and year with another one on the page (Lauren Daigle's 8-clip bundle and
+    // her album), so the shelves show the better edition ([ArtistDiscography.dedupe]). Only those albums, at most [MAX_EDITION_PROBES]
+    // per page, each once; the «Ver todos» list's session verdicts are reused.
+    private val _editionQuality = MutableStateFlow<Map<String, AlbumQuality>>(emptyMap())
+    val editionQuality: StateFlow<Map<String, AlbumQuality>> = _editionQuality
+    private val editionsAsked = HashSet<String>()
+
+    fun probeEditions(sections: List<ArtistSection>) {
+        val wanted = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
+            .flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().distinctBy { it.browseId }
+            .groupBy { iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(it.title) + "|" + (it.year ?: 0) }
+            .values.filter { it.size > 1 }.flatten()
+            .filter { it.browseId !in editionsAsked }
+            .take((MAX_EDITION_PROBES - editionsAsked.size).coerceAtLeast(0))
+        if (wanted.isEmpty()) return
+        wanted.forEach { editionsAsked += it.browseId }
+        viewModelScope.launch(Dispatchers.IO) {
+            val found = wanted.mapNotNull { album -> ArtistItemsViewModel.fetchAlbumQuality(album.browseId)?.let { album.browseId to it } }
+            if (found.isNotEmpty()) _editionQuality.update { it + found }
+        }
+    }
+
+    // Row 1039: the albums of this channel that are a namesake's ([ArtistHomonyms], shared with its «Ver todos»), and whether the page
+    // still holds back the possible ones while that answer is missing (at most [ArtistHomonyms.HOLD_MS]).
+    val namesakeAnswers: StateFlow<Map<String, Set<String>>> = ArtistHomonyms.all
+    private val _namesakeHolding = MutableStateFlow(true)
+    val namesakeHolding: StateFlow<Boolean> = _namesakeHolding
+    private var namesakesAsked = false
+
+    /** Row 1039: checks the page's own albums against the artist's iTunes catalogue once, when one of them may be a namesake's. */
+    fun checkNamesakes(sections: List<ArtistSection>, artistName: String?) {
+        if (namesakesAsked || ArtistHomonyms.answer(artistId) != null) return
+        val name = artistName?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val own = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
+            .flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().distinctBy { it.id }
+        if (own.none(ArtistHomonyms::isCandidate)) return
+        namesakesAsked = true
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(ArtistHomonyms.HOLD_MS)
+            _namesakeHolding.value = false
+        }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { ArtistHomonyms.check(artistId, name, own) } }
+    }
+
     // The page's background matching runs one stage after the other, all under [ArtistListResolver.backgroundSearches]: Apple's shelves
     // first, then the popular songs' order, the «This Is» preload last. Each stage completes its job when it ends or has nothing to do.
     private val appleShelvesDone = Job()
@@ -611,14 +655,24 @@ class ArtistViewModel @Inject constructor(
                 // again, and a check of the copy kept on the phone never drops what Deezer added the day before.
                 deezerPending = deezerJob?.isActive == true
                 val deezerRead = deezerReleasesCache.containsKey(artistId)
+                // Row 1039: Apple's, Spotify's and Deezer's releases complete the discography only when their catalogue is this artist's
+                // (found by name, a namesake's otherwise): titles in common with what YouTube Music lists as his.
+                val ownTitles = ArtistExtraSources.ownTitlesOf(sections) + ownCatalog.map { it.title }
+                val appleOwn = apple.takeIf { ArtistExtraSources.sameArtistCatalog(ArtistExtraSources.catalogTitles(it), ownTitles) }
+                    ?: ArtistExtraSources.withoutReleases(apple)
+                val spotifyOwn = spotifyInfoCache[artistId]?.info
+                    ?.takeIf { ArtistExtraSources.sameArtistCatalog(ArtistExtraSources.catalogTitles(it), ownTitles) }
+                val deezerOwn = deezerReleasesCache[artistId].orEmpty()
+                    .takeIf { releases -> ArtistExtraSources.sameArtistCatalog(releases.map { it.name }, ownTitles) }
+                    .orEmpty()
                 val resolved = ArtistExtraSources.resolve(
                     apple = ArtistExtraSources.withSpotifyAppearsOn(
                         ArtistExtraSources.withDeezerReleases(
-                            ArtistExtraSources.withSpotifyReleases(apple, spotifyInfoCache[artistId]?.info?.discography.orEmpty(), name),
-                            deezerReleasesCache[artistId].orEmpty(),
+                            ArtistExtraSources.withSpotifyReleases(appleOwn, spotifyOwn?.discography.orEmpty(), name),
+                            deezerOwn,
                             name,
                         ),
-                        spotifyInfoCache[artistId]?.info?.appearsOn.orEmpty(),
+                        spotifyOwn?.appearsOn.orEmpty(),
                         name,
                     ),
                     artistName = name,
@@ -702,6 +756,7 @@ class ArtistViewModel @Inject constructor(
                             }
                         }
                     },
+                    albumSongs = { id -> YouTube.album(id).getOrNull()?.songs },
                 )
                 // A partial run keeps what an earlier one found. Owner 2026-12-04: a complete run that checks the copy kept on the phone
                 // replaces it — what Apple no longer lists goes — never with nothing.
@@ -841,7 +896,14 @@ class ArtistViewModel @Inject constructor(
                 _spotifyLatest.value = null
             }
             val outcome = spotifyInfoCache[artistId] ?: return@launch
-            val release = outcome.info?.latestRelease ?: return@launch settleNone()
+            // Row 1039: a namesake's profile (no titles in common with the artist's page) brings no latest release.
+            val own = outcome.info?.takeIf {
+                ArtistExtraSources.sameArtistCatalog(
+                    ArtistExtraSources.catalogTitles(it),
+                    ArtistExtraSources.ownTitlesOf(artistPage?.sections ?: page.sections),
+                )
+            }
+            val release = own?.latestRelease ?: return@launch settleNone()
             val date = release.releaseDate ?: release.year?.toString()
             guestShelf.join()
             appleLatestReady.join()
@@ -1343,6 +1405,9 @@ class ArtistViewModel @Inject constructor(
 
         // Round 4: pages of each own album / single shelf's «Ver todos» read to match Apple's releases without a search.
         private const val OWN_CATALOG_PAGES = 4
+
+        // Row 1039: albums of the same title and year probed per artist page to show the better edition.
+        private const val MAX_EDITION_PROBES = 4
 
         // Session cache of Spotify's latest release matched on YouTube Music, keyed by the navigated artistId (a null latest = not found).
         private val spotifyLatestCache = java.util.concurrent.ConcurrentHashMap<String, ArtistExtraSources.LatestResolved>()

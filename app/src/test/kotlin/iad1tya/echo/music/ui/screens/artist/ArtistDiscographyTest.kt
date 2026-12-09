@@ -24,6 +24,25 @@ class ArtistDiscographyTest {
     }
 
     @Test
+    fun row1039_twoEditionsOfOneTitleAndYearShowTheBetterOneInTheFirstsPlace() {
+        // Lauren Daigle: YouTube Music lists her 8-clip bundle as «Lauren Daigle» (2023) before her 23-song album of that title.
+        val bundle = album("BUNDLE", "Lauren Daigle", 2023, artist = "Lauren Daigle")
+        val real = album("REAL", "Lauren Daigle", 2023, artist = "Lauren Daigle")
+        val other = album("LUC", "Look Up Child", 2018, artist = "Lauren Daigle")
+        val rank = mapOf("BUNDLE" to 8, "REAL" to 2_023)
+        val out = ArtistDiscography.dedupe(listOf(bundle, other, real)) { rank[it.browseId] ?: 1_000 }
+        assertEquals(listOf("REAL", "LUC"), out.map { it.id })
+        // No rank (TV, the old design) or a tie: the first, as before.
+        assertEquals(listOf("BUNDLE", "LUC"), ArtistDiscography.dedupe(listOf(bundle, other, real)).map { it.id })
+        assertEquals(listOf("BUNDLE", "LUC"), ArtistDiscography.dedupe(listOf(bundle, other, real)) { 1 }.map { it.id })
+        // On the shelves too.
+        assertEquals(listOf(listOf("REAL", "LUC")), ArtistDiscography.shelves(listOf(listOf(bundle, other, real))) { rank[it.browseId] ?: 1_000 }.map { s -> s.map { it.id } })
+        // And in «Ver todos», whose list goes through dedupeReleases.
+        assertEquals(listOf("REAL", "LUC"), ArtistDiscography.dedupeReleases(listOf(bundle, other, real)) { rank[it.browseId] ?: 1_000 }.map { it.id })
+        assertEquals(listOf("BUNDLE", "LUC"), ArtistDiscography.dedupeReleases(listOf(bundle, other, real)).map { it.id })
+    }
+
+    @Test
     fun accentsPunctuationAndSpacingDoNotMakeANewRelease() {
         val out = ArtistDiscography.dedupe(listOf(album("A", "Mi Música", 2000), album("B", "mi  musica!", 2000)))
         assertEquals(1, out.size)

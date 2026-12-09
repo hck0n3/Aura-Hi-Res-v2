@@ -36,6 +36,15 @@ class AppleInfoDiskTest {
     }
 
     @Test
+    fun `row 1039 - an album kept before the song-count check reads as unchecked, one kept after as checked`() {
+        val name = AppleInfoDisk.albumFile("MPREb_abc", "es-MX")!!
+        assertFalse(album.countChecked)
+        assertFalse(AppleInfoDisk.decode(AppleInfoDisk.Album.serializer(), name, AppleInfoDisk.encode(AppleInfoDisk.Album.serializer(), name, album, 1L))!!.value.countChecked)
+        val checked = album.copy(countChecked = true)
+        assertTrue(AppleInfoDisk.decode(AppleInfoDisk.Album.serializer(), name, AppleInfoDisk.encode(AppleInfoDisk.Album.serializer(), name, checked, 1L))!!.value.countChecked)
+    }
+
+    @Test
     fun `a day old answer is only shown until the live one, which never replaces it with nothing`() {
         val kept = AppleInfoDisk.Kept(album, at = 1_000L)
         assertTrue(kept.fresh(1_000L + AppleInfoDisk.CHECK_EVERY_MS - 1))

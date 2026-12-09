@@ -74,4 +74,20 @@ class ArtistItemsRegistryGuardTest {
         val merge = source.substringAfter("private fun mergeDiscography(").substringBefore("fun loadMore()")
         assertTrue(merge.contains("reconKey(item.title) !in albumNorms"))
     }
+
+    @Test
+    fun `row 1039 - the artist page (phone and TV) and its Ver todos hide the same namesake albums, held only until the answer`() {
+        // Every publish of «Ver todos» goes through the shared answer; the first one holds the possible ones back.
+        assertTrue(source.substringAfter("private fun withoutLive(").substringBefore("val title = ").contains("withoutNamesakes(items),"))
+        assertTrue(source.contains("if (baseItems.any { it is AlbumItem }) holdNamesakes(baseItems)\n                    itemsPage.value = ItemsPage(items = withoutLive(baseItems)"))
+        assertTrue(source.contains("withTimeoutOrNull(ArtistHomonyms.HOLD_MS) { ArtistHomonyms.all.first { it.containsKey(id) } }"))
+        assertTrue(source.contains("ArtistHomonyms.record(artistId, ids ?: emptySet())"))
+        for (screen in listOf("ui/newui/AuraArtistScreen.kt", "ui/tv/TvArtistScreen.kt")) {
+            val text = File(root, "app/src/main/kotlin/com/music/echo/$screen").readText()
+            assertTrue(screen, text.contains("viewModel.checkNamesakes(artistPage?.sections.orEmpty(), artistPage?.artist?.title)"))
+            assertTrue(screen, text.contains("iad1tya.echo.music.viewmodels.ArtistHomonyms.withoutHidden("))
+        }
+        val page = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/ArtistViewModel.kt").readText()
+        assertTrue(page.contains("kotlinx.coroutines.delay(ArtistHomonyms.HOLD_MS)\n            _namesakeHolding.value = false"))
+    }
 }

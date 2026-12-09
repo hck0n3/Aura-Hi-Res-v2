@@ -275,6 +275,66 @@ object ArtistExtraSources {
         return candidates.firstOrNull { yt -> albumKey(yt.title) == key && isLive(yt.title) == live && creditedToAny(yt, names) }
     }
 
+    /**
+     * Row 1039 (owner 2026-12-09, Funky: «álbumes que no tienen nada que ver con el cantante»): whether a catalogue found by the artist's
+     * NAME ([sourceTitles]: an Apple page's or a Spotify profile's releases and top songs, the iTunes search's titles) is the artist's
+     * ([ownTitles]: what YouTube Music lists as his): at least two titles in common ([albumKey]), or one when either side has three or
+     * fewer. Nothing to compare is no proof: false.
+     */
+    internal fun sameArtistCatalog(sourceTitles: Collection<String>, ownTitles: Collection<String>): Boolean {
+        val source = sourceTitles.mapTo(HashSet()) { albumKey(displayTitle(it)) }.apply { remove("") }
+        val own = ownTitles.mapTo(HashSet()) { albumKey(displayTitle(it)) }.apply { remove("") }
+        val shared = source.count { it in own }
+        return shared >= 2 || (shared == 1 && minOf(source.size, own.size) <= 3)
+    }
+
+    /** Row 1039: the titles of the songs and releases on the page's own shelves (no guest shelf), for [sameArtistCatalog]. */
+    internal fun ownTitlesOf(sections: List<ArtistSection>): List<String> =
+        sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
+            .filter { it is SongItem || it is AlbumItem }.map { it.title }
+
+    /** Row 1039: the titles of an Apple page that tell whose it is: its releases and top songs. */
+    internal fun catalogTitles(apple: AppleMusicArtistPage.Sections): List<String> =
+        (apple.studioAlbums + apple.singles + apple.liveAlbums + apple.compilations + listOfNotNull(apple.latestRelease)).map { it.title } +
+            apple.topSongs
+
+    /** Row 1039: the titles of a Spotify profile that tell whose it is: its releases and top songs. */
+    internal fun catalogTitles(spotify: iad1tya.echo.music.spotify.SpotifyArtistInfo.Info): List<String> =
+        (spotify.discography + listOfNotNull(spotify.latestRelease)).map { it.name } + spotify.topTracks.map { it.name }
+
+    /** Row 1039: [apple] without anything it would add as the artist's releases — its page could not be confirmed as his. */
+    internal fun withoutReleases(apple: AppleMusicArtistPage.Sections): AppleMusicArtistPage.Sections =
+        apple.copy(
+            studioAlbums = emptyList(), singles = emptyList(), liveAlbums = emptyList(), compilations = emptyList(),
+            appearsOn = emptyList(), latestRelease = null,
+        )
+
+    private val FIRST_VOLUME = Regex("""^(.*?)[\s,]*\(?\s*vol(?:ume|\.)?\s*(?:1|i|one)\s*\)?$""", RegexOption.IGNORE_CASE)
+
+    /** Row 1039: «La Locura, Vol. 1» / «X Vol. 1» / «X (Vol. 1)» → «La Locura» / «X»; null for any other title. */
+    internal fun withoutFirstVolume(title: String): String? =
+        FIRST_VOLUME.matchEntire(displayTitle(title).trim())?.groupValues?.get(1)?.trim()?.takeIf { albumKey(it).isNotEmpty() }
+
+    /**
+     * Row 1039 (Funky: «La Locura» and «La Locura, Vol. 1», the same cover, both listed): the Apple release «X, Vol. 1» is YouTube Music's
+     * album «X» of the same year when most of its songs are there: as many songs (within 3, or 30 %) and 70 % of Apple's [tracks] found
+     * among the album's [songs] ([matchedTracks]).
+     */
+    internal fun sameFirstVolume(
+        apple: AppleMusicArtistPage.Album,
+        yt: AlbumItem,
+        tracks: List<AppleMusicArtistPage.Track>,
+        songs: List<SongItem>,
+    ): Boolean {
+        val bare = withoutFirstVolume(apple.title) ?: return false
+        val year = apple.year ?: return false
+        if (yt.year != year || albumKey(yt.title) != albumKey(bare) || isLive(yt.title) != isLive(apple.title)) return false
+        val n = tracks.size
+        if (n == 0 || abs(songs.size - n) > maxOf(3, maxOf(songs.size, n) * 3 / 10)) return false
+        val (found, _) = matchedTracks(apple.title, tracks.map { it.title }, tracks.map { it.durationMs }, songs)
+        return found * 10 >= n * 7
+    }
+
     /** The YouTube Music channel of one Apple similar artist: exactly the same name, a real channel (UC…). */
     internal fun pickArtistMatch(name: String, candidates: List<ArtistItem>): ArtistItem? {
         val wanted = ArtistDiscography.fold(name)
@@ -314,6 +374,8 @@ object ArtistExtraSources {
         releaseTracks: (suspend (AppleMusicArtistPage.Album) -> List<AppleMusicArtistPage.Track>?)? = null,
         onShelvesMatched: () -> Unit = {},
         onLatestReady: () -> Unit = {},
+        /** Row 1039: the songs of a YouTube Music album (null: unanswered), to tell Apple's «X, Vol. 1» is it ([sameFirstVolume]). */
+        albumSongs: suspend (String) -> List<SongItem>? = { null },
     ): Resolved = coroutineScope {
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
         val guestKeys = guestKeysOf(sections)
@@ -494,6 +556,22 @@ object ArtistExtraSources {
             return fromUploads.tile
         }
 
+        // Row 1039: Apple's «X, Vol. 1» that is the artist's YouTube Music album «X» of the same year ([sameFirstVolume]) — that album,
+        // not a second tile of the same record. Only when such an album is there: one album read and the release's songs (asked anyway by
+        // [fallback]); remembered in [memo].
+        suspend fun firstVolume(album: AppleMusicArtistPage.Album): AlbumItem? {
+            val bare = withoutFirstVolume(album.title) ?: return null
+            val trackSource = releaseTracks ?: return null
+            val candidate = (ownAlbums + ownCatalog).firstOrNull { it.year == album.year && albumKey(it.title) == albumKey(bare) } ?: return null
+            val memoKey = "${apple.store}|volume|${album.appleId}"
+            memo?.lookup(memoKey)?.let { return it.match as? AlbumItem }
+            val tracks = runCatching { trackSource(album) }.getOrNull() ?: return null
+            val songs = runCatching { albumSongs(candidate.browseId) }.getOrNull() ?: return null
+            val same = candidate.takeIf { sameFirstVolume(album, it, tracks, songs) }
+            memo?.put(memoKey, same)
+            return same
+        }
+
         // Review fix: a compilation is never a user's playlist — a «Greatest Hits» mix of the same hits is another list, under Apple's
         // title and artwork; it is built from Apple's exact songs. Only what Apple files as a compilation: a studio «Fórmula, Vol. 2» is
         // an album and may be a user's playlist.
@@ -526,7 +604,7 @@ object ArtistExtraSources {
                 try {
                     match?.let(::show)
                     mainDone()
-                    if (match == null && answered) fallback(album, playlistsFor(album))?.let(::show)
+                    if (match == null && answered) (firstVolume(album) ?: fallback(album, playlistsFor(album)))?.let(::show)
                 } finally {
                     if (album.appleId == latestAppleId) latestSettled.complete(Unit)
                 }
@@ -984,7 +1062,11 @@ object ArtistExtraSources {
             if (artist.isEmpty()) return false
             return GUEST_PART.findAll(release.name).any { " ${ArtistDiscography.fold(it.groupValues[1])} ".contains(" $artist ") }
         }
-        val added = spotify.filter { release -> albumKey(release.name).isNotEmpty() && !guestOn(release) && !known(release) }
+        // Row 1039: nor its instrumental / backing-track editions («UNO (Pistas Originales)»), as the «Ver todos» completion leaves out.
+        val added = spotify.filter { release ->
+            albumKey(release.name).isNotEmpty() && !guestOn(release) && !known(release) &&
+                !iad1tya.echo.music.viewmodels.isInstrumentalTitle(release.name)
+        }
             .distinctBy { key(it.name) + "|" + markers(it.name) + "|" + it.year }
             .map { release ->
                 release to AppleMusicArtistPage.Album(idPrefix + release.id, release.name, release.year?.toString(), release.artwork)
