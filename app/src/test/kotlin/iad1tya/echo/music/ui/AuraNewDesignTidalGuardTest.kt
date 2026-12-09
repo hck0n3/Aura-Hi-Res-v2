@@ -110,9 +110,10 @@ class AuraNewDesignTidalGuardTest {
     }
 
     @Test
-    fun `the centre label is the stream's real data, silenced by Mostrar codec like every read-out`() {
+    fun `the centre label is the stream's real data, always shown in the new design`() {
+        // «Mostrar códec» still silences the previous design's read-out.
         assertTrue(player.contains("if (!showCodecOnPlayer) AuraTechInfo(emptyList(), isHiRes = false)"))
-        assertTrue(player.contains("val centreLabel = techInfo.streamLabel"))
+        assertTrue(player.contains("val centreLabel = newDesignTechInfo.streamLabel"))
         assertTrue(player.contains("val timeText: (Long) -> String = if (newDesignPlayer) ::auraTidalTime else ::makeTimeString"))
         assertTrue(player.contains("val timeStyle = if (newDesignPlayer) AuraType.NewDesignTimecode else AuraType.Timecode"))
     }

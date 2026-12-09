@@ -725,6 +725,11 @@ private fun AuraPlayerShape(
         if (!showCodecOnPlayer) AuraTechInfo(emptyList(), isHiRes = false)
         else auraTechnicalInfo(currentAudioFormat, currentFormatEntity?.codecs, currentFormatEntity?.sampleRate, currentFormatEntity?.bitrate)
     }
+    // Owner 2026-12-09 («ahí donde dirá vista previa dará todos los detalles de la canción, los que ya da Aura»): the new
+    // design's centre label always shows the stream's details; «Mostrar códec» keeps governing the previous design's read-out.
+    val newDesignTechInfo = remember(currentAudioFormat, currentFormatEntity) {
+        auraTechnicalInfo(currentAudioFormat, currentFormatEntity?.codecs, currentFormatEntity?.sampleRate, currentFormatEntity?.bitrate)
+    }
     // Owner 2026-12-02: the quality badge's tap opens/closes the detail (format + EQ / V.SEGURO) under it.
     var showQualityDetail by rememberSaveable { mutableStateOf(false) }
 
@@ -2289,7 +2294,7 @@ private fun AuraPlayerShape(
                             // Owner 2026-12-09 (registry 1020): Tidal's label («96 KBPS AAC») — everything Aura knows about the
                             // stream ([auraStreamQualityLabel]) as small upper-case text at the times' size and colour, one line
                             // that ellipsizes, no pill.
-                            val centreLabel = techInfo.streamLabel
+                            val centreLabel = newDesignTechInfo.streamLabel
                             val centreModifier = Modifier.weight(1f, fill = false).padding(horizontal = 8.dp)
                             if (isCrossfading) {
                                 AuraTechnicalText(
@@ -2336,12 +2341,12 @@ private fun AuraPlayerShape(
                     if (newDesignPlayer) {
                         // The format read-out (and EQ / V.SEGURO) the centre label opens, under the times.
                         AnimatedVisibility(
-                            visible = showQualityDetail && techInfo.streamLabel != null,
+                            visible = showQualityDetail && newDesignTechInfo.streamLabel != null,
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut(),
                         ) {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                AuraQualityDetail(techInfo.chips)
+                                AuraQualityDetail(newDesignTechInfo.chips)
                             }
                         }
                     }
