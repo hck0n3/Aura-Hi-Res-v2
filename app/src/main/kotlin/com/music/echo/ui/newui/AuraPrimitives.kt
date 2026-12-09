@@ -258,6 +258,10 @@ fun AuraPlayButton(
     ink: Color = AuraPalette.OnAccent,
     /** See [AuraIconButton.firstTap]. */
     firstTap: Boolean = false,
+    /** The new player design passes Tidal's glyphs ([AuraIcons.TidalPlay] / [AuraIcons.TidalPause]) and their size. */
+    playIcon: ImageVector = AuraIcons.Play,
+    pauseIcon: ImageVector = AuraIcons.Pause,
+    glyphSize: Dp = diameter * 0.48f,
 ) {
     Box(
         modifier = modifier
@@ -277,10 +281,10 @@ fun AuraPlayButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = if (isPlaying) AuraIcons.Pause else AuraIcons.Play,
+            imageVector = if (isPlaying) pauseIcon else playIcon,
             contentDescription = null,
             tint = ink,
-            modifier = Modifier.size(diameter * 0.48f),
+            modifier = Modifier.size(glyphSize),
         )
     }
 }

@@ -2273,17 +2273,23 @@ private fun AuraPlayerShape(
 
                 // ── Transporte ────────────────────────────────────────────────────────────────────
                 Spacer(Modifier.height(if (dense) 6.dp else 12.dp))
+                // Owner 2026-12-09 (registry 1020): the new design's transport is TIDAL's, measured on his screenshots —
+                // five equal slots whose centres are 70.6 dp apart (29 dp side padding on a 411 dp phone), Tidal's glyphs
+                // (play a bare 34 dp triangle, skips 21 dp solid, shuffle / repeat thin and muted).
+                val tidalTransport = newDesignPlayer
+                val tidalSideGlyph = if (dense) 22.dp else 25.dp
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     // TIDAL-STYLE TRANSPORT: shuffle · previous · play · next · repeat spread edge to edge.
                     horizontalArrangement = Arrangement.SpaceBetween,
                     // Registry row 396: a thumb that rolls past the touch slop on play / next used to hand the gesture
                     // to the sheet's drag and cancel the tap («los botones no responden al primer toque»).
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = AuraSpacing.Gutter)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = if (tidalTransport) 29.dp else AuraSpacing.Gutter)
                         .shieldTapsFromAncestorDrags(),
                 ) {
+                    AuraTransportSlot(tidalTransport) {
                     AuraIconButton(
-                        icon = AuraIcons.Shuffle,
+                        icon = if (tidalTransport) AuraIcons.TidalShuffle else AuraIcons.Shuffle,
                         contentDescription = stringResource(R.string.shuffle),
                         onClick = {
                             ActionLog.tap(ActionId.PLR_SHUFFLE)
@@ -2301,7 +2307,7 @@ private fun AuraPlayerShape(
                             }
                         },
                         firstTap = true,
-                        size = if (dense) 22.dp else 24.dp,
+                        size = if (tidalTransport) tidalSideGlyph else if (dense) 22.dp else 24.dp,
                         tint = when {
                             isListenTogetherGuest -> AuraPalette.OnGroundFaint.copy(alpha = AuraPalette.OnGroundFaint.alpha * 0.35f)
                             shuffleModeEnabled -> transportAccent
@@ -2309,18 +2315,29 @@ private fun AuraPlayerShape(
                         },
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
+                    }
+                    AuraTransportSlot(tidalTransport) {
                     AuraIconButton(
-                        icon = AuraIcons.SkipPrevious,
+                        icon = if (tidalTransport) AuraIcons.TidalSkipPrevious else AuraIcons.SkipPrevious,
                         contentDescription = stringResource(R.string.previous),
                         onClick = { ActionLog.tap(ActionId.PLR_PREV); playerConnection.seekToPrevious() },
                         enabled = canSkipPrevious && !isListenTogetherGuest,
                         firstTap = true,
-                        size = if (dense) 30.dp else 34.dp,
-                        tint = AuraPalette.OnGround.copy(alpha = 0.9f),
+                        size = if (tidalTransport) tidalSideGlyph else if (dense) 30.dp else 34.dp,
+                        tint = if (tidalTransport) AuraPalette.OnGround else AuraPalette.OnGround.copy(alpha = 0.9f),
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
+                    }
+                    AuraTransportSlot(tidalTransport) {
                     AuraPlayButton(
-                        diameter = if (dense) 58.dp else 92.dp,
+                        diameter = if (tidalTransport) {
+                            if (dense) 56.dp else 64.dp
+                        } else if (dense) 58.dp else 92.dp,
+                        playIcon = if (tidalTransport) AuraIcons.TidalPlay else AuraIcons.Play,
+                        pauseIcon = if (tidalTransport) AuraIcons.TidalPause else AuraIcons.Pause,
+                        glyphSize = if (tidalTransport) {
+                            if (dense) 32.dp else 37.dp
+                        } else (if (dense) 58.dp else 92.dp) * 0.48f,
                         // TV / coche: this is where the D-pad lands when the player opens. The latch is
                         // set from the button's OWN focus event rather than from a live `hasFocus`, so a
                         // user who D-pads away inside the retry window is not yanked back (the classic
@@ -2351,12 +2368,14 @@ private fun AuraPlayerShape(
                             }
                         },
                         // TIDAL: no disc behind play/pause — the glyph alone, in the ground's ink.
-                        fill = if (dense) playButtonFill else SolidColor(Color.Transparent),
-                        ink = if (dense) playButtonInk else AuraPalette.OnGround,
+                        fill = if (dense && !tidalTransport) playButtonFill else SolidColor(Color.Transparent),
+                        ink = if (dense && !tidalTransport) playButtonInk else AuraPalette.OnGround,
                         // Registry row 473: the shield above does NOT make a plain clickable reliable (it cancels it on
                         // any MOVE between down and up); the tap must be the button's own gesture.
                         firstTap = true,
                     )
+                    }
+                    AuraTransportSlot(tidalTransport) {
                     Box(contentAlignment = Alignment.Center) {
                         if (isAdvancingIntoRadio) {
                             // Round 3 owner report: Next at the end of a finite queue kicks off a real
@@ -2370,27 +2389,30 @@ private fun AuraPlayerShape(
                             )
                         } else {
                             AuraIconButton(
-                                icon = AuraIcons.SkipNext,
+                                icon = if (tidalTransport) AuraIcons.TidalSkipNext else AuraIcons.SkipNext,
                                 contentDescription = stringResource(R.string.next),
                                 onClick = { ActionLog.tap(ActionId.PLR_NEXT); playerConnection.seekToNext() },
                                 enabled = canSkipNext && !isListenTogetherGuest,
                                 firstTap = true,
-                                size = if (dense) 30.dp else 34.dp,
-                                tint = AuraPalette.OnGround.copy(alpha = 0.9f),
+                                size = if (tidalTransport) tidalSideGlyph else if (dense) 30.dp else 34.dp,
+                                tint = if (tidalTransport) AuraPalette.OnGround else AuraPalette.OnGround.copy(alpha = 0.9f),
                                 modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                             )
                         }
                     }
+                    }
+                    AuraTransportSlot(tidalTransport) {
                     Box(contentAlignment = Alignment.Center) {
                         AuraIconButton(
-                            icon = AuraIcons.Repeat,
+                            icon = if (tidalTransport) AuraIcons.TidalRepeat else AuraIcons.Repeat,
                             contentDescription = stringResource(R.string.repeat),
                             onClick = { ActionLog.tap(ActionId.PLR_REPEAT); playerConnection.player.toggleRepeatMode() },
                             enabled = !isListenTogetherGuest,
                             firstTap = true,
-                            size = if (dense) 22.dp else 24.dp,
+                            size = if (tidalTransport) tidalSideGlyph else if (dense) 22.dp else 24.dp,
+                            // Tidal draws repeat as muted as shuffle (measured ~50 % white on both).
                             tint = if (repeatMode != Player.REPEAT_MODE_OFF) transportAccent
-                            else AuraPalette.OnGroundDisabled,
+                            else if (tidalTransport) AuraPalette.OnGroundFaint else AuraPalette.OnGroundDisabled,
                             modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                         )
                         if (repeatMode == Player.REPEAT_MODE_ONE) {
@@ -2402,6 +2424,7 @@ private fun AuraPlayerShape(
                                 modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
                             )
                         }
+                    }
                     }
                 }
 
@@ -4446,6 +4469,22 @@ internal fun auraHeartOpticalOffset(glyph: Dp, touchTarget: Dp = AuraSpacing.Min
     val sideBearing = glyph * ((AURA_ICON_VIEWPORT - HEART_VISUAL_RIGHT) / AURA_ICON_VIEWPORT)
     val lift = glyph * ((HEART_VISUAL_CENTER_Y - AURA_ICON_VIEWPORT / 2f) / AURA_ICON_VIEWPORT)
     return Pair(boxInset + sideBearing, -lift)
+}
+
+/**
+ * One button of the transport row. [equalSlots] (the new design, registry 1020): five slots of equal width, so the centres
+ * are evenly spaced as on Tidal however wide the play button is. false: the button straight into the row, exactly as before.
+ */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.AuraTransportSlot(
+    equalSlots: Boolean,
+    content: @Composable () -> Unit,
+) {
+    if (equalSlots) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { content() }
+    } else {
+        content()
+    }
 }
 
 private const val AURA_ICON_VIEWPORT = 24f

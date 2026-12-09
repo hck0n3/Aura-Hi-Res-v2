@@ -140,6 +140,60 @@ object AuraIcons {
         }
     }
 
+    // ── Transport of the new player design (owner 2026-12-09, registry 1020: «idéntico a TIDAL») ──────
+    // Traced from the owner's Tidal screenshots. The shuffle / repeat pair and the skip pair share one scale
+    // (drawn at the same size, their strokes and heights match Tidal's); the play triangle fills its viewport.
+
+    /** Tidal's play: a solid, slightly rounded triangle (width : height 0.745), no disc. */
+    val TidalPlay: ImageVector by lazy {
+        filled("TidalPlay") { roundedPolygon(1.8f, 4.6f, 1f, 21f, 12f, 4.6f, 23f) }
+    }
+
+    /** Tidal's pause: two solid bars, as tall as [TidalPlay]. */
+    val TidalPause: ImageVector by lazy {
+        filled("TidalPause") {
+            roundedRect(5.2f, 1.5f, 5f, 21f, 1.2f)
+            roundedRect(13.8f, 1.5f, 5f, 21f, 1.2f)
+        }
+    }
+
+    /** Tidal's previous: a solid bar and a solid triangle whose tip meets it. */
+    val TidalSkipPrevious: ImageVector by lazy {
+        filled("TidalSkipPrevious") {
+            roundedRect(2.5f, 2f, 4.7f, 20f, 0.9f)
+            roundedPolygon(1.2f, 6.6f, 12f, 21.5f, 2.3f, 21.5f, 21.7f)
+        }
+    }
+
+    /** Tidal's next: [TidalSkipPrevious] mirrored. */
+    val TidalSkipNext: ImageVector by lazy {
+        filled("TidalSkipNext") {
+            roundedRect(16.8f, 2f, 4.7f, 20f, 0.9f)
+            roundedPolygon(1.2f, 2.5f, 2.3f, 17.4f, 12f, 2.5f, 21.7f)
+        }
+    }
+
+    /** Tidal's shuffle: thin crossing arrows, the lower-left one an S-curve, the other broken at the crossing. */
+    val TidalShuffle: ImageVector by lazy {
+        stroked("TidalShuffle", width = 2.1f) {
+            moveTo(3f, 6.4f); horizontalLineTo(5.4f); curveTo(6.6f, 6.4f, 7.4f, 7.1f, 7.9f, 8.1f)
+            moveTo(3f, 17.9f); horizontalLineTo(5.6f); curveTo(9.3f, 17.9f, 11.7f, 6.4f, 15.4f, 6.4f); horizontalLineTo(21.4f)
+            moveTo(18.3f, 3.3f); lineTo(21.4f, 6.4f); lineTo(18.3f, 9.5f)
+            moveTo(13.2f, 15.5f); curveTo(14f, 16.9f, 14.8f, 17.9f, 16.3f, 17.9f); horizontalLineTo(21.4f)
+            moveTo(18.3f, 14.8f); lineTo(21.4f, 17.9f); lineTo(18.3f, 21f)
+        }
+    }
+
+    /** Tidal's repeat: two thin rounded hooks, arrowheads top-right and bottom-left. */
+    val TidalRepeat: ImageVector by lazy {
+        stroked("TidalRepeat", width = 2.1f) {
+            moveTo(2.2f, 12.2f); verticalLineTo(9.7f); arcToRelative(4.5f, 4.5f, 0f, false, true, 4.5f, -4.5f); horizontalLineTo(20.4f)
+            moveTo(17.3f, 2.1f); lineTo(20.4f, 5.2f); lineTo(17.3f, 8.3f)
+            moveTo(21.8f, 11.8f); verticalLineTo(14.3f); arcToRelative(4.5f, 4.5f, 0f, false, true, -4.5f, 4.5f); horizontalLineTo(3.6f)
+            moveTo(6.7f, 15.7f); lineTo(3.6f, 18.8f); lineTo(6.7f, 21.9f)
+        }
+    }
+
     // ── Library actions ───────────────────────────────────────────────────────────────────────────
 
     /** `#i-heart` — "Me gusta", not yet liked. */
@@ -769,6 +823,29 @@ private fun PathBuilder.roundedRect(x: Float, y: Float, w: Float, h: Float, r: F
     arcToRelative(r, r, 0f, false, true, -r, -r)
     verticalLineTo(y + r)
     arcToRelative(r, r, 0f, false, true, r, -r)
+    close()
+}
+
+/**
+ * A closed polygon through `x0, y0, x1, y1, …` whose every corner is softened by a quadratic curve that starts and ends
+ * [r] units from the corner along its two edges (the Tidal transport's rounded triangles).
+ */
+private fun PathBuilder.roundedPolygon(r: Float, vararg xy: Float) {
+    val n = xy.size / 2
+    fun x(i: Int) = xy[2 * ((i + n) % n)]
+    fun y(i: Int) = xy[2 * ((i + n) % n) + 1]
+    fun toward(i: Int, j: Int, axis: Int): Float {
+        val dx = x(j) - x(i)
+        val dy = y(j) - y(i)
+        val d = kotlin.math.sqrt(dx * dx + dy * dy)
+        return if (axis == 0) x(i) + dx / d * r else y(i) + dy / d * r
+    }
+    for (i in 0 until n) {
+        val ax = toward(i, i - 1, 0)
+        val ay = toward(i, i - 1, 1)
+        if (i == 0) moveTo(ax, ay) else lineTo(ax, ay)
+        quadTo(x(i), y(i), toward(i, i + 1, 0), toward(i, i + 1, 1))
+    }
     close()
 }
 
