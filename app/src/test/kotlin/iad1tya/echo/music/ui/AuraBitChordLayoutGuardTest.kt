@@ -111,7 +111,8 @@ class AuraBitChordLayoutGuardTest {
         for (gone in listOf("YouTube.", "withFrameNanos", "rememberInfiniteTransition", "hazeEffect", "Modifier.blur", "LaunchedEffect")) {
             assertFalse("AuraTopPicks.kt: $gone", picks.contains(gone))
         }
-        assertTrue(picks.contains(".size(16, 16)") && picks.contains(".memoryCacheKey(\"aura_top_pick_foot:\$url\")"))
+        // Row 1054: the foot is BitChord's BackdropBlur, run once by the image loader (AuraTopPickFootBlurGuardTest).
+        assertTrue(picks.contains(".transformations(AuraTopPickFootBlur)") && picks.contains(".memoryCacheKey(\"aura_top_pick_foot:\$url\")"))
     }
 
     /**
