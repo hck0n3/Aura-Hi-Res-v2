@@ -1919,6 +1919,44 @@ private fun AuraPlayerShape(
                         }
                     }
                     val goToArtist: () -> Unit = { goToArtistOf(meta) }
+                    val titleRowLiked = currentSong?.song?.liked == true
+                    val heartGlyph = if (dense) 24.dp else 26.dp
+                    // Owner 2026-12-09 (registry 1035): «todo lo que marqué lo quiero a la misma altura, para que el nombre de la
+                    // canción tenga más espacio para mostrarse» — the ❤ and the «+» sit on the ARTIST line (below), so the title
+                    // line takes the column's whole width. Drawn here once; placed on the artist line, or at the row's end when
+                    // the song has no artist line.
+                    val artistLineButtons = newDesignPlayer && meta.artists.any { it.name.isNotBlank() }
+                    val newDesignLikeAndAdd: @Composable () -> Unit = {
+                        // Owner 2026-12-09 (registry 1020): the heart (the like) BEFORE Tidal's «+», and the «+» opens
+                        // «Añadir a playlist» — the ⋯ menu row's own action. Both move by the same optical offset, so
+                        // their spacing stays the 48 dp touch targets'.
+                        AuraIconButton(
+                            icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
+                            contentDescription = stringResource(R.string.action_like),
+                            onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
+                            firstTap = true,
+                            size = heartGlyph,
+                            // Tidal's «+» is full white (246–250 on every screenshot); the heart beside it matches.
+                            tint = if (titleRowLiked) transportAccent else tidalInk(1f),
+                            modifier = Modifier
+                                .offset(
+                                    x = auraHeartOpticalOffset(heartGlyph).first,
+                                    y = auraHeartOpticalOffset(heartGlyph).second,
+                                )
+                                .tvFocusable(isTvOrCar, CircleShape),
+                        )
+                        AuraIconButton(
+                            icon = AuraIcons.Plus,
+                            contentDescription = stringResource(R.string.add_to_playlist),
+                            onClick = { ActionLog.tap(ActionId.PLR_ADD_PLAYLIST); showChoosePlaylistDialog = true },
+                            firstTap = true,
+                            size = heartGlyph,
+                            tint = tidalInk(1f),
+                            modifier = Modifier
+                                .offset(x = auraHeartOpticalOffset(heartGlyph).first)
+                                .tvFocusable(isTvOrCar, CircleShape),
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         // Tidal: a song without artists does not move the timeline under it (the minimum), and a larger font
@@ -2017,6 +2055,7 @@ private fun AuraPlayerShape(
                         //
                         // `remember(meta.id)` y no un `remember` suelto: la fila se cierra sola al cambiar
                         // de canción. Si no, quedaría abierta apuntando al álbum de la canción anterior.
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = artistText,
                             style = if (newDesignPlayer) AuraType.NewDesignPlayerArtist else AuraType.PlayerArtist,
@@ -2025,7 +2064,8 @@ private fun AuraPlayerShape(
                             maxLines = 1,
                             overflow = AuraDefaultOverflow,
                             modifier = Modifier
-                                .fillMaxWidth()
+                                // The names stop before the ❤ (new design); alone on the line otherwise, as before.
+                                .weight(1f)
                                 .basicMarquee(
                                     iterations = if (iad1tya.echo.music.utils.LeanMode.isOn()) 0 else Int.MAX_VALUE, // lean mode: a still title (registry 395)
                                     initialDelayMillis = 1200,
@@ -2051,40 +2091,20 @@ private fun AuraPlayerShape(
                                     },
                                 ),
                         )
+                        if (artistLineButtons) {
+                            // Zero height on the line, the 48 dp touch targets kept and centred on it: they reach invisibly
+                            // above and below, so the artist line (and the TIDAL row height under it) does not grow.
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.height(0.dp).wrapContentHeight(Alignment.CenterVertically, unbounded = true),
+                            ) { newDesignLikeAndAdd() }
+                        }
+                        }
                     }
                     }
-                    val titleRowLiked = currentSong?.song?.liked == true
-                    val heartGlyph = if (dense) 24.dp else 26.dp
                     if (newDesignPlayer) {
-                        // Owner 2026-12-09 (registry 1020): the heart (the like) BEFORE Tidal's «+», and the «+» opens
-                        // «Añadir a playlist» — the ⋯ menu row's own action. Both move by the same optical offset, so
-                        // their spacing stays the 48 dp touch targets'.
-                        AuraIconButton(
-                            icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
-                            contentDescription = stringResource(R.string.action_like),
-                            onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
-                            firstTap = true,
-                            size = heartGlyph,
-                            // Tidal's «+» is full white (246–250 on every screenshot); the heart beside it matches.
-                            tint = if (titleRowLiked) transportAccent else tidalInk(1f),
-                            modifier = Modifier
-                                .offset(
-                                    x = auraHeartOpticalOffset(heartGlyph).first,
-                                    y = auraHeartOpticalOffset(heartGlyph).second,
-                                )
-                                .tvFocusable(isTvOrCar, CircleShape),
-                        )
-                        AuraIconButton(
-                            icon = AuraIcons.Plus,
-                            contentDescription = stringResource(R.string.add_to_playlist),
-                            onClick = { ActionLog.tap(ActionId.PLR_ADD_PLAYLIST); showChoosePlaylistDialog = true },
-                            firstTap = true,
-                            size = heartGlyph,
-                            tint = tidalInk(1f),
-                            modifier = Modifier
-                                .offset(x = auraHeartOpticalOffset(heartGlyph).first)
-                                .tvFocusable(isTvOrCar, CircleShape),
-                        )
+                        // No artist line to sit on: the pair stays at the row's end, centred on the title as before.
+                        if (!artistLineButtons) newDesignLikeAndAdd()
                     } else AuraIconButton(
                         icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
                         contentDescription = stringResource(R.string.action_like),
@@ -4837,7 +4857,9 @@ internal val NEW_DESIGN_VIDEO_COVER_RADIUS = 6.dp
 // Heights of OUR blocks, from AuraType's new-design styles (Google Sans Flex: ascent 0.966 em, descent 0.286, cap 0.716):
 private val TIDAL_TITLE_CAP_INSET = 4.8.dp      // 19 sp title, 24 sp line: ascent − cap height
 private val TIDAL_TITLE_TO_ARTIST = 7.dp        // title cap top y 1739 → artist glyph top y 1817 (78 px = 29.7 dp)
-internal val TIDAL_TITLE_ROW_HEIGHT = 51.dp     // title line 24 + 7 gap + artist line 20 at font scale 1.0 (the 48 dp buttons centre on it)
+// Title line 24 + 7 gap + artist line 20 at font scale 1.0. Registry 1035: the ❤ and «+» now centre on the ARTIST line at zero
+// layout height (their 48 dp targets reach 14 dp above and below it invisibly), so this height is unchanged.
+internal val TIDAL_TITLE_ROW_HEIGHT = 51.dp
 private val TIDAL_SLIDER_BLEED = 2.dp           // the bar and the times reach 2 dp past / sit 2 dp inside the 24 dp column
 private val TIDAL_SLIDER_HEIGHT = 48.dp         // Material's slider: its 48 dp touch height, the track centred
 internal val TIDAL_TIMES_HEIGHT = 15.dp         // 11.5 sp labels, 15 sp line, at font scale 1.0
