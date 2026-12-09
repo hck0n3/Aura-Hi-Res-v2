@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -65,8 +66,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.music.innertube.models.AlbumItem
@@ -615,6 +618,9 @@ fun AuraArtistScreen(
                 }
                 // One header, two placements: under the full-bleed hero (narrow) or beside the cover (wide).
                 val artistHeader: @Composable (Boolean) -> Unit = { startAligned ->
+                    // Row 1050 (owner 2026-12-09): under the hero, the new design centres the name and the counts in BitChord's
+                    // release-header type (AuraBitChordReleaseHeader); the wide top keeps its start-aligned header.
+                    val centred = !startAligned && auraBitChordChrome()
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -623,21 +629,63 @@ fun AuraArtistScreen(
                         // Row 1029: in the new design's narrow page the name (and the small video) sit on BitChord's photo instead.
                         if (!bitChord || startAligned) Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = if (centred) {
+                                Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
+                            } else Arrangement.spacedBy(10.dp),
+                            modifier = if (centred) Modifier.fillMaxWidth() else Modifier,
                         ) {
                             smallArtistVideo()
                             Text(
                                 text = artistName ?: stringResource(R.string.unknown_artist),
-                                style = AuraType.ScreenTitle,
+                                style = if (centred) MaterialTheme.typography.headlineMedium.copy(textAlign = TextAlign.Center) else AuraType.ScreenTitle,
                                 color = AuraPalette.OnGround,
                                 maxLines = 2,
                                 overflow = AuraDefaultOverflow,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f, fill = !centred),
                             )
                         }
 
                         // Row 1025: in the new design the counts close the page, under «Acerca de» ([bitChordAbout]).
-                        if (!bitChord) FlowRow(
+                        if (!bitChord && centred) {
+                            // Row 1050: the counts as the release header's credit and meta lines, centred; same settings and texts.
+                            val subscribers = artistPage?.subscriberCountText?.takeIf { showArtistSubscriberCount && it.isNotBlank() }
+                            val listeners = if (showMonthlyListeners) {
+                                listOfNotNull(
+                                    iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(artistPage)
+                                        ?.let { stringResource(R.string.artist_monthly_listeners, it) },
+                                    spotifyInfo?.monthlyListeners?.let { count ->
+                                        stringResource(
+                                            R.string.artist_spotify_monthly_listeners,
+                                            SpotifyArtistInfo.formatListeners(count, LocalConfiguration.current.locales[0]),
+                                        )
+                                    },
+                                )
+                            } else emptyList()
+                            if (subscribers != null) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = "$subscribers ${stringResource(R.string.subscribers)}",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal, fontSize = 19.sp),
+                                    color = AuraPalette.OnGroundMuted,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = AuraDefaultOverflow,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            listeners.forEach { line ->
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = line,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = AuraPalette.OnGroundMuted,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = AuraDefaultOverflow,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        } else if (!bitChord) FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
