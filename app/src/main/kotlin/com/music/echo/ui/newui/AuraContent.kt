@@ -1188,8 +1188,42 @@ fun AuraSongRow(
     val bitChordArt = LocalAuraBitChordHome.current && artworkSize == 50.dp && artworkShape == AuraShapes.Artwork && artworkRatio == 1f
     val rowArtSize = if (bitChordArt) AURA_BITCHORD_ROW_ART else artworkSize
     val rowArtShape = if (bitChordArt) auraBitChordRowArtShape() else artworkShape
+    // Row 1030: an album / playlist page of the new design draws BitChord's row (its wide columns keep Aura's).
+    val releaseRow = appleLayout && LocalAuraBitChordRelease.current && !columnsLayout
 
-    val row: @Composable () -> Unit = {
+    val row: @Composable () -> Unit = if (releaseRow) {
+        {
+            AuraBitChordTrackRow(
+                title = title,
+                subtitle = subtitle,
+                thumbnailUrl = thumbnailUrl,
+                seed = seed,
+                artworkRatio = artworkRatio,
+                generated = generated,
+                typeChip = typeChip,
+                isActive = isActive,
+                isPlaying = isPlaying,
+                dimmed = dimmed,
+                playedCheck = playedCheck,
+                liked = liked,
+                inLibrary = inLibrary,
+                explicit = explicit,
+                downloadId = downloadId,
+                format = format,
+                showQualityBadge = showQualityBadge,
+                durationLabel = durationLabel,
+                titleMaxLines = if (fullTitle) Int.MAX_VALUE else 1,
+                selected = selected,
+                onSelectedChange = onSelectedChange,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onMenuClick = onMenuClick,
+                menuContentDescription = menuContentDescription,
+                leading = leading,
+            )
+        }
+    } else {
+        {
         AuraRow(
             title = title,
             subtitle = subtitle,
@@ -1330,6 +1364,7 @@ fun AuraSongRow(
                 }
             },
         )
+        }
     }
 
     if (swipeMediaItem != null) {
@@ -1487,6 +1522,16 @@ fun AuraAppleListRowFrame(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    // Row 1030: an album / playlist page of the new design lays its rows on BitChord's grid (its wide columns keep Aura's).
+    if (LocalAuraBitChordRelease.current && !rememberAuraTrackColumns()) {
+        AuraReleaseRowFrame(
+            showDivider = showDivider,
+            numbered = dividerInset == AuraAppleAlbumDividerInset,
+            modifier = modifier,
+            content = content,
+        )
+        return
+    }
     Column(modifier.fillMaxWidth()) {
         Box(
             contentAlignment = Alignment.CenterStart,
@@ -1541,6 +1586,30 @@ fun AuraAlbumTrackRow(
     val playedCheck = playedInShuffle && !isActive
     val durationLabel = auraAppleDurationLabel(durationSeconds)
     val columnsLayout = rememberAuraTrackColumns()
+    if (LocalAuraBitChordRelease.current && !columnsLayout) {
+        // Row 1030: BitChord's numbered track row on the new design's album page.
+        AuraBitChordTrackRow(
+            title = title,
+            subtitle = subtitle,
+            number = trackNumber,
+            isActive = isActive,
+            isPlaying = isPlaying,
+            dimmed = playedCheck,
+            playedCheck = playedCheck,
+            liked = liked,
+            explicit = explicit,
+            downloadId = downloadId,
+            durationLabel = durationLabel,
+            selected = selected,
+            onSelectedChange = onSelectedChange,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            onMenuClick = onMenuClick,
+            menuContentDescription = menuContentDescription,
+            modifier = modifier,
+        )
+        return
+    }
     AuraRow(
         title = title,
         subtitle = subtitle,

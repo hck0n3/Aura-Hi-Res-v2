@@ -1,0 +1,125 @@
+package iad1tya.echo.music.ui.newui
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Registry 1030 (beta 6, owner 2026-12-09): the album, EP, single and list pages of the new design are BitChord's
+ * album / playlist detail page (DetailScreen.kt, non-artist path) — the big sleeve, title, credit, «meta», the action
+ * row, BitChord's track rows, «Acerca de» — under the shared floating bar and top blur of row 1026. Source guards (no
+ * Android SDK in the unit job): the release look only exists behind the switch (switch off, TV and car keep today's
+ * page), every Aura function the pages had is still mounted, and the local list keeps the smart-mix rule of row 897.
+ */
+class AuraBitChordReleaseGuardTest {
+    private val root: File by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    }
+
+    private fun main(path: String) =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    private fun count(text: String, literal: String) = Regex(Regex.escape(literal)).findAll(text).count()
+
+    private val pages = listOf(
+        "ui/newui/AuraAlbumScreen.kt",
+        "ui/newui/AuraOnlinePlaylistScreen.kt",
+        "ui/newui/AuraCollectionScreens.kt",
+        "ui/newui/AuraLocalPlaylistScreen.kt",
+        "ui/newui/AuraExternalListScreen.kt",
+    )
+
+    @Test
+    fun `the release look sits behind the new design's gate, so switch off, TV and car keep today's page`() {
+        val chrome = main("ui/newui/AuraBitChordChrome.kt")
+        assertTrue(chrome.contains("internal fun auraBitChordChrome(): Boolean = LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current"))
+        val release = main("ui/newui/AuraBitChordRelease.kt")
+        assertTrue("off by default", release.contains("internal val LocalAuraBitChordRelease = staticCompositionLocalOf { false }"))
+        for (page in pages) {
+            val src = main(page)
+            assertEquals("$page entra una vez, solo con el diseño nuevo", 1,
+                count(src, "if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {"))
+            assertTrue(page, src.contains("CompositionLocalProvider(LocalAuraBitChordRelease provides true)"))
+        }
+    }
+
+    @Test
+    fun `every page mounts the shared floating bar over its own top blur`() {
+        for (page in pages) {
+            val src = main(page)
+            assertTrue(page, src.contains("val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null"))
+            assertTrue(page, src.contains(".auraTopFadeSource(fadeHaze)"))
+            assertTrue(page, src.contains("topFadeHaze = fadeHaze,"))
+        }
+        val album = main("ui/newui/AuraAlbumScreen.kt")
+        val bar = album.substringAfter("internal fun AuraDetailTopBar(").substringBefore("\n}\n")
+        assertTrue(bar.indexOf("if (LocalAuraBitChordRelease.current) {") < bar.indexOf("AuraReleaseTopChrome("))
+        val chrome = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraReleaseTopChrome(").substringBefore("\n}\n")
+        assertTrue(chrome.contains("AuraTopFadeBlur("))
+        assertTrue(chrome.contains("AuraFrostedTopBar("))
+        assertTrue(chrome.contains("scrolledAfter = AuraDetailTitleDrop"))
+        assertTrue("back still logs", chrome.contains("ActionLog.tap(ActionId.ALBUM_BACK)"))
+    }
+
+    @Test
+    fun `BitChord's measurements`() {
+        val release = main("ui/newui/AuraBitChordRelease.kt")
+        for (line in listOf(
+            "private const val SLEEVE_FRACTION = 0.76f",
+            "private const val SLEEVE_MAX_HEIGHT = 0.5f",
+            "private val SleeveShape = RoundedCornerShape(12.dp)",
+            "internal val AuraReleaseButtonSize = 50.dp",
+            "private val ReleaseActionGap = 14.dp",
+            "private val ReleaseActionsMaxWidth = 420.dp",
+            "internal val AuraReleaseRowGutter = 16.dp",
+            "private val RowArt = 52.dp",
+            "internal val AuraReleaseAboutGutter = 22.dp",
+        )) assertTrue(line, release.contains(line))
+        // The release row leads with the explicit badge too (registry 978).
+        val row = release.substringAfter("internal fun AuraBitChordTrackRow(").substringBefore("\n}\n")
+        assertTrue(row.contains("badge = if (explicit) ({ AuraExplicitBadge() }) else null,"))
+    }
+
+    @Test
+    fun `nothing the pages had is lost - download, search, menu and save are still there`() {
+        val album = main("ui/newui/AuraAlbumScreen.kt")
+        assertTrue("download moves to the bar and its sheet to the screen", album.contains("showReleaseDownloadSheet = true"))
+        assertTrue(album.contains("ActionLog.tap(ActionId.ALBUM_DOWNLOAD)"))
+        val header = album.substringAfter("private fun AuraAlbumReleaseHeader(").substringBefore("\n}\n")
+        assertTrue("library toggle", header.contains("R.string.add_to_library"))
+        assertTrue("Aleatorio mejorado", header.contains("EnhancedShuffleChip("))
+
+        for (page in listOf("ui/newui/AuraOnlinePlaylistScreen.kt", "ui/newui/AuraCollectionScreens.kt",
+            "ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraExternalListScreen.kt")) {
+            val src = main(page)
+            assertTrue("$page: búsqueda dentro de la lista", src.contains("AuraBitChordSearchField("))
+            assertTrue("$page: la cabecera sigue mientras se busca", src.contains("!isSearching || bitChordRelease"))
+        }
+        val online = main("ui/newui/AuraOnlinePlaylistScreen.kt")
+        assertTrue(online.contains("releaseSheetSongs = "))
+        val external = main("ui/newui/AuraExternalListScreen.kt")
+        assertTrue(external.contains("ActionLog.tap(ActionId.ARTITEMS_LIST_DOWNLOAD)"))
+        assertTrue("a list that cannot be saved dims the button, it does not drop it", external.contains("enabled = saved != null"))
+    }
+
+    @Test
+    fun `the local list keeps the smart-mix rule - taps ignored while it builds, never disabled`() {
+        val src = main("ui/newui/AuraBitChordReleaseLocalList.kt")
+        assertEquals(3, count(src, "if (!smartMixBuilding)"))
+        assertFalse(src.contains("enabled = !smartMixBuilding"))
+        assertTrue(src.contains("busy = smartMixBuilding,"))
+        assertTrue(src.contains("onDownload()"))
+        val page = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        val header = page.substringAfter("private fun AuraLocalPlaylistHeader(")
+        assertTrue(header.contains("if (LocalAuraBitChordRelease.current) {\n        AuraLocalPlaylistReleaseHeader("))
+        assertTrue("the ⋯ menu rides in the bar", page.contains("ActionLog.tap(ActionId.LPL_MENU)"))
+    }
+
+    @Test
+    fun `the artist page is not a release page`() {
+        assertFalse(main("ui/newui/AuraArtistScreen.kt").contains("LocalAuraBitChordRelease"))
+    }
+}

@@ -180,6 +180,14 @@ fun AuraAlbumScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: AlbumViewModel = hiltViewModel(),
 ) {
+    // Row 1030: the new design on a phone draws this page as BitChord's release page (LocalAuraBitChordRelease).
+    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+            AuraAlbumScreen(navController, scrollBehavior, viewModel)
+        }
+        return
+    }
+    val bitChordRelease = LocalAuraBitChordRelease.current
     val context = LocalContext.current
     val database = LocalDatabase.current
     val syncUtils = LocalSyncUtils.current
@@ -314,6 +322,9 @@ fun AuraAlbumScreen(
         .calculateBottomPadding()
 
     val album = albumWithSongs
+    // Row 1030: BitChord's top blur samples this page's list; the download button sits in the top bar's pill.
+    val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null
+    var showReleaseDownloadSheet by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -334,7 +345,8 @@ fun AuraAlbumScreen(
             headerListState = headerListState,
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal)),
+                .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal))
+                .auraTopFadeSource(fadeHaze),
             // Top = 0: the hero is full-bleed and scrolls under the status bar. See AuraDetailChrome
             // for why the redesigned pushed screens never consume the 64 dp app-bar reserve.
             contentPadding = PaddingValues(bottom = bottomClearance + 56.dp),
@@ -360,10 +372,18 @@ fun AuraAlbumScreen(
                         isTvOrCar = isTvOrCar,
                         onOpenArtist = { artistId -> navController.navigateOnce("artist/$artistId") },
                         onToggleSave = { auraToggleAlbumSaved(album, database, coroutineScope, context) },
+                        canvasPrimaryUrl = canvasArtwork?.animated,
+                        canvasFallbackUrl = canvasArtwork?.videoUrl,
+                        canvasEnabled = albumCanvasEnabled,
                     )
                 }
 
-                if (wideTop && headerWidth == null) {
+                if (bitChordRelease) {
+                    // Row 1030: BitChord's release header (sleeve, title, credit, meta, actions, «Acerca de») in one item.
+                    item(key = "aura_album_release_header", contentType = "aura_album_release_header") {
+                        albumHeader(false)
+                    }
+                } else if (wideTop && headerWidth == null) {
                     item(key = "aura_album_hero", contentType = "aura_album_wide_top") {
                         val lean = rememberLeanMode()
                         AuraWideTop(
@@ -412,7 +432,7 @@ fun AuraAlbumScreen(
         ) {
             if (album != null && album.songs.isNotEmpty()) {
                 if (filteredSongs.isNotEmpty()) {
-                    item(key = "aura_album_songs_label", contentType = "aura_album_songs_label") {
+                    if (!bitChordRelease) item(key = "aura_album_songs_label", contentType = "aura_album_songs_label") {
                         AuraSectionHeader(
                             title = stringResource(R.string.songs),
                             modifier = Modifier.animateItem(),
@@ -526,10 +546,18 @@ fun AuraAlbumScreen(
                 val versions = otherVersions.distinctBy { it.id }
                 if (versions.isNotEmpty()) {
                     item(key = "aura_album_versions_label", contentType = "aura_album_versions_label") {
-                        AuraSectionHeader(
-                            title = stringResource(R.string.other_versions),
-                            modifier = Modifier.animateItem(),
-                        )
+                        if (bitChordRelease) {
+                            AuraBitChordSectionHeading(
+                                title = stringResource(R.string.other_versions),
+                                onShowAll = null,
+                                modifier = Modifier.animateItem().padding(top = 22.dp),
+                            )
+                        } else {
+                            AuraSectionHeader(
+                                title = stringResource(R.string.other_versions),
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
                     item(key = "aura_album_versions_row", contentType = "aura_album_versions_row") {
                         AuraDetailShelf(modifier = Modifier.animateItem()) {
@@ -539,7 +567,7 @@ fun AuraAlbumScreen(
                             ) { _, item ->
                                 AuraTypedYtCoverCard(
                                     item = item,
-                                    cardScale = 1f,
+                                    cardScale = if (bitChordRelease) auraReleaseShelfCardScale(item) else 1f,
                                     isActive = mediaMetadata?.album?.id == item.id,
                                     isPlaying = isPlaying,
                                     onClick = { ActionLog.tap(ActionId.ALBUM_OTHER_VERSION); navController.navigateOnce("album/${item.id}") },
@@ -679,6 +707,7 @@ fun AuraAlbumScreen(
         AuraDetailTopBar(
             listState = listState,
             title = album?.album?.title.orEmpty(),
+            topFadeHaze = fadeHaze,
             inSelectMode = inSelectMode,
             selectionCount = selection.size,
             onBack = { if (inSelectMode) onExitSelectionMode() else navController.navigateUp() },
@@ -720,6 +749,15 @@ fun AuraAlbumScreen(
             },
             actions = {
                 if (album != null) {
+                    if (bitChordRelease) {
+                        AuraIconButton(
+                            icon = if (downloadState == Download.STATE_COMPLETED) AuraIcons.Downloaded else AuraIcons.Download,
+                            contentDescription = stringResource(R.string.download_or_export_title),
+                            tint = if (downloadState == Download.STATE_COMPLETED) AuraPalette.Teal else AuraPalette.OnGround,
+                            onClick = { ActionLog.tap(ActionId.ALBUM_DOWNLOAD); showReleaseDownloadSheet = true },
+                            size = 20.dp,
+                        )
+                    }
                     AuraIconButton(
                         icon = AuraIcons.Share,
                         contentDescription = stringResource(R.string.share),
@@ -761,6 +799,16 @@ fun AuraAlbumScreen(
                     )
                 }
             },
+        )
+    }
+
+    if (showReleaseDownloadSheet && album != null) {
+        val downloadItems = remember(album.songs) { album.songs.map { it.toAuraDownloadItem() } }
+        AuraDownloadSheet(
+            songs = downloadItems,
+            title = album.album.title,
+            offlineState = downloadState,
+            onDismiss = { showReleaseDownloadSheet = false },
         )
     }
 }
@@ -1039,6 +1087,10 @@ private fun AuraAlbumHeader(
     modifier: Modifier = Modifier,
     /** Wide layout: text starts at the left of the column beside the cover instead of centring under it. */
     startAligned: Boolean = false,
+    /** Row 1030: the animated cover plays inside BitChord's sleeve (the release page only). */
+    canvasPrimaryUrl: String? = null,
+    canvasFallbackUrl: String? = null,
+    canvasEnabled: Boolean = false,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     // The unified download button (owner 2026-10-19): one entry for offline / MP3 / video, and for a whole album
@@ -1048,6 +1100,32 @@ private fun AuraAlbumHeader(
     val albumShuffleContextId = ShuffleContexts.album(album.album.id)
     val albumPlayedForStart = rememberPlayedShuffleSet(albumShuffleContextId)
     val onShuffleClick = rememberAuraAlbumShuffle(album, playlistId)
+
+    if (LocalAuraBitChordRelease.current) {
+        AuraAlbumReleaseHeader(
+            album = album,
+            radarType = radarType,
+            youTubeType = youTubeType,
+            playlistId = playlistId,
+            isPlaying = isPlaying,
+            isCurrentAlbum = isCurrentAlbum,
+            downloadState = downloadState,
+            description = description,
+            descriptionRuns = descriptionRuns,
+            descriptionFromApple = descriptionFromApple,
+            descriptionLanguage = descriptionLanguage,
+            appleInfo = appleInfo,
+            onOpenArtist = onOpenArtist,
+            onToggleSave = onToggleSave,
+            onShuffleClick = onShuffleClick,
+            playedCount = album.songs.count { it.id in albumPlayedForStart },
+            canvasPrimaryUrl = canvasPrimaryUrl,
+            canvasFallbackUrl = canvasFallbackUrl,
+            canvasEnabled = canvasEnabled,
+            modifier = modifier,
+        )
+        return
+    }
 
     Column(
         modifier = modifier
@@ -1304,6 +1382,193 @@ private fun AuraAlbumHeader(
     }
 }
 
+/**
+ * Row 1030: the album / EP / single as BitChord's release header — the sleeve (with the animated cover when it is on), the
+ * title, the artists (each one a link), «Álbum · 2019 · 12 canciones · 48:31», Aura's lines under it (Apple's date and ℗,
+ * the audio label, «E», the download state), Shuffle · Play · Save, «Aleatorio mejorado», then «Acerca de» with its
+ * translation and Apple's source line. Download, Share and ⋯ are in the top bar's pill.
+ */
+@Composable
+private fun AuraAlbumReleaseHeader(
+    album: iad1tya.echo.music.db.entities.AlbumWithSongs,
+    radarType: String?,
+    youTubeType: String?,
+    playlistId: String,
+    isPlaying: Boolean,
+    isCurrentAlbum: Boolean,
+    downloadState: Int,
+    description: String?,
+    descriptionRuns: List<com.music.innertube.models.Run>?,
+    descriptionFromApple: Boolean,
+    descriptionLanguage: String?,
+    appleInfo: iad1tya.echo.music.utils.AppleMusicAlbumPage.Info?,
+    onOpenArtist: (String) -> Unit,
+    onToggleSave: () -> Unit,
+    onShuffleClick: () -> Unit,
+    playedCount: Int,
+    canvasPrimaryUrl: String?,
+    canvasFallbackUrl: String?,
+    canvasEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val albumShuffleContextId = ShuffleContexts.album(album.album.id)
+    val releaseType = albumReleaseType(album, radarType, youTubeType)
+    val totalSeconds = remember(album) { album.songs.sumOf { it.song.duration } }
+    val meta = listOfNotNull(
+        stringResource(albumTypeLabelRes(releaseType)),
+        album.album.year?.toString(),
+        pluralStringResource(R.plurals.n_song, album.songs.size, album.songs.size),
+        makeTimeString(totalSeconds * 1000L),
+    ).joinToString(" · ")
+    val single = album.artists.singleOrNull()
+    // Every artist stays one tap away: one = the whole line, several = each name is its own link.
+    val credit = remember(album.artists) {
+        if (album.artists.size <= 1) {
+            album.artists.firstOrNull()?.name?.let { AnnotatedString(it) }
+        } else {
+            buildAnnotatedString {
+                album.artists.forEachIndexed { index, artist ->
+                    withLink(LinkAnnotation.Clickable(artist.id) { ActionLog.tap(ActionId.ALBUM_ARTIST); onOpenArtist(artist.id) }) {
+                        append(artist.name)
+                    }
+                    if (index != album.artists.lastIndex) append(", ")
+                }
+            }
+        }
+    }
+    val saved = album.album.bookmarkedAt != null
+    val playingThis = isPlaying && isCurrentAlbum
+    Column(modifier.fillMaxWidth()) {
+        AuraBitChordReleaseHeader(
+            title = album.album.title,
+            credit = credit,
+            onCredit = single?.let { artist -> { ActionLog.tap(ActionId.ALBUM_ARTIST); onOpenArtist(artist.id) } },
+            meta = meta,
+            topPadding = auraReleaseHeaderTop(),
+            sleeveModifier = Modifier.auraSharedAlbumCoverElement(album.album.id),
+            sleeve = { side ->
+                AuraReleaseSleeveCover(
+                    thumbnailUrl = album.album.thumbnailUrl,
+                    side = side,
+                    seed = album.album.thumbnailUrl,
+                    overlay = if (canvasEnabled && (canvasPrimaryUrl != null || canvasFallbackUrl != null)) {
+                        {
+                            // Row 523: on the album's own page the animated cover moves whenever it is on screen.
+                            CanvasArtworkPlayer(
+                                primaryUrl = canvasPrimaryUrl,
+                                fallbackUrl = canvasFallbackUrl,
+                                isPlaying = true,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    } else null,
+                )
+            },
+            extras = {
+                appleReleaseDateText(appleInfo)?.let { date ->
+                    AuraTechnicalText(text = date, modifier = Modifier.padding(top = 2.dp))
+                }
+                appleInfo?.copyright?.let { copyright ->
+                    AuraTechnicalText(text = copyright, modifier = Modifier.padding(top = 2.dp))
+                }
+                appleAudioLabel(appleInfo)?.let { label ->
+                    AuraTechnicalText(text = label, color = AuraPalette.Teal, modifier = Modifier.padding(top = 2.dp))
+                }
+                if (album.album.explicit || downloadState != Download.STATE_STOPPED) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(top = 6.dp),
+                    ) {
+                        if (album.album.explicit) AuraExplicitBadge()
+                        when (downloadState) {
+                            Download.STATE_COMPLETED -> Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                AuraIconGlyph(icon = AuraIcons.Download, contentDescription = null, size = 14.dp, tint = AuraPalette.Teal)
+                                AuraTechnicalText(
+                                    text = stringResource(R.string.filter_downloaded).uppercase(Locale.ROOT),
+                                    color = AuraPalette.Teal,
+                                )
+                            }
+
+                            Download.STATE_DOWNLOADING -> AuraTechnicalText(
+                                text = stringResource(R.string.downloading).uppercase(Locale.ROOT),
+                                color = AuraPalette.OnGroundFaint,
+                            )
+
+                            else -> Unit
+                        }
+                    }
+                }
+            },
+            actions = {
+                AuraReleaseCircle(
+                    icon = AuraIcons.Shuffle,
+                    contentDescription = stringResource(R.string.shuffle_label),
+                    onClick = { ActionLog.tap(ActionId.ALBUM_SHUFFLE); onShuffleClick() },
+                )
+                AuraReleasePill(
+                    icon = if (playingThis) AuraIcons.Pause else AuraIcons.Play,
+                    label = stringResource(if (playingThis) R.string.pause else R.string.play),
+                    filled = true,
+                    onClick = {
+                        ActionLog.tap(ActionId.ALBUM_PLAY)
+                        if (playingThis) {
+                            playerConnection.player.pause()
+                        } else if (isCurrentAlbum) {
+                            playerConnection.play()
+                        } else {
+                            playerConnection.service.getAutomix(playlistId)
+                            playerConnection.playQueue(LocalAlbumRadio(album, contextId = albumShuffleContextId))
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                AuraReleaseCircle(
+                    icon = if (saved) AuraIcons.Check else AuraIcons.Plus,
+                    contentDescription = stringResource(if (saved) R.string.remove_from_library else R.string.add_to_library),
+                    onClick = { ActionLog.tap(ActionId.ALBUM_SAVE); onToggleSave() },
+                )
+            },
+            below = {
+                EnhancedShuffleChip(
+                    playedCount = playedCount,
+                    total = album.songs.size,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            },
+        )
+
+        val staticDescription = albumStaticDescription(album, releaseType)
+        val translation = rememberAboutTranslation(
+            descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description,
+            descriptionLanguage,
+        )
+        AuraReleaseAboutTitle(stringResource(R.string.about_album))
+        Column(Modifier.fillMaxWidth().padding(horizontal = AuraReleaseAboutGutter)) {
+            AuraDetailDescription(
+                text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: staticDescription,
+                runs = descriptionRuns?.takeUnless { translation.showsTranslation }?.map {
+                    LinkSegment(text = it.text, url = it.navigationEndpoint?.urlEndpoint?.url)
+                },
+            )
+            if (descriptionFromApple) {
+                Text(
+                    text = stringResource(R.string.album_description_source_apple),
+                    style = AuraType.NavLabel,
+                    color = AuraPalette.OnGroundMuted,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            AboutTranslationLine(translation)
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
 /** Owner 2026-12-03: Apple Music's exact release date of the album in the app's locale, short («21 oct 2022»); null without one. */
 @Composable
 internal fun appleReleaseDateText(info: iad1tya.echo.music.utils.AppleMusicAlbumPage.Info?): String? {
@@ -1374,7 +1639,24 @@ internal fun AuraDetailTopBar(
     // Search / other modes that need a solid plate before the hero has scrolled away.
     forceOpaque: Boolean = false,
     pinTitleOnScroll: Boolean = true,
+    /** Row 1030: the page's own haze source for BitChord's top blur (album / playlist pages of the new design only). */
+    topFadeHaze: dev.chrisbanes.haze.HazeState? = null,
 ) {
+    // Row 1030: an album / playlist page of the new design wears BitChord's floating bar over its top blur.
+    if (LocalAuraBitChordRelease.current) {
+        AuraReleaseTopChrome(
+            listState = listState,
+            title = title,
+            onBack = onBack,
+            topFadeHaze = topFadeHaze,
+            modifier = modifier,
+            inSelectMode = inSelectMode,
+            selectionCount = selectionCount,
+            selectionActions = selectionActions,
+            actions = actions,
+        )
+        return
+    }
     // A threshold cross, not a per-pixel read: this recomposes twice per scroll, not per frame.
     val scrolled by remember {
         derivedStateOf {
@@ -1480,11 +1762,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraAlbumRelatedShelf
     onSeeAll: (() -> Unit)? = null,
 ) {
     item(key = "aura_album_${key}_label", contentType = "aura_album__label") {
-        AuraSectionHeader(
-            title = if (titleArg != null) stringResource(titleRes, titleArg) else stringResource(titleRes),
-            onClick = onSeeAll,
-            modifier = Modifier.animateItem(),
-        )
+        val heading = if (titleArg != null) stringResource(titleRes, titleArg) else stringResource(titleRes)
+        if (LocalAuraBitChordRelease.current) {
+            // Row 1030: BitChord's shelf heading, 22 dp under what precedes it.
+            AuraBitChordSectionHeading(title = heading, onShowAll = onSeeAll, modifier = Modifier.animateItem().padding(top = 22.dp))
+        } else {
+            AuraSectionHeader(
+                title = heading,
+                onClick = onSeeAll,
+                modifier = Modifier.animateItem(),
+            )
+        }
     }
     item(key = "aura_album_${key}_row", contentType = "aura_album__row") {
         AuraDetailShelf(modifier = Modifier.animateItem()) {
@@ -1494,7 +1782,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraAlbumRelatedShelf
             ) { _, item ->
                 AuraTypedYtCoverCard(
                     item = item,
-                    cardScale = 1f,
+                    cardScale = if (LocalAuraBitChordRelease.current) auraReleaseShelfCardScale(item) else 1f,
                     isActive = mediaMetadata?.album?.id == item.id || mediaMetadata?.id == item.id,
                     isPlaying = isPlaying,
                     onClick = {
@@ -1582,11 +1870,13 @@ internal fun AuraDetailShelf(
     modifier: Modifier = Modifier,
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
+    // Row 1030: BitChord's shelf on a release page — 16 dp in, 14 dp apart, right under its heading.
+    val release = LocalAuraBitChordRelease.current
     LazyRow(
-        contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
-        horizontalArrangement = Arrangement.spacedBy(AuraSpacing.ShelfItemGap),
+        contentPadding = PaddingValues(horizontal = if (release) AuraReleaseRowGutter else AuraSpacing.Gutter),
+        horizontalArrangement = Arrangement.spacedBy(if (release) 14.dp else AuraSpacing.ShelfItemGap),
         modifier = modifier
-            .padding(top = AuraSpacing.SectionGap)
+            .padding(top = if (release) 0.dp else AuraSpacing.SectionGap)
             .tvFocusRestorer(),
         content = content,
     )
@@ -1776,6 +2066,9 @@ internal fun AuraDetailDescription(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var hasOverflow by rememberSaveable { mutableStateOf(false) }
+    // Row 1030: BitChord's «About» text on a release page — bodyLarge Medium, two lines, the toggle in labelLarge.
+    val release = LocalAuraBitChordRelease.current
+    val collapsedLines = if (release) 2 else collapsedMaxLines
     val uriHandler = LocalUriHandler.current
     val accent = AuraPalette.Teal
 
@@ -1801,27 +2094,30 @@ internal fun AuraDetailDescription(
     Column(modifier) {
         Text(
             text = annotated,
-            style = textStyle,
+            style = if (release) {
+                androidx.compose.material3.MaterialTheme.typography.bodyLarge
+                    .copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+            } else textStyle,
             color = AuraPalette.OnGroundMuted,
-            maxLines = if (expanded) Int.MAX_VALUE else collapsedMaxLines,
+            maxLines = if (expanded) Int.MAX_VALUE else collapsedLines,
             overflow = AuraDefaultOverflow,
             onTextLayout = { result -> if (!expanded) hasOverflow = result.hasVisualOverflow },
         )
         if (hasOverflow || expanded) {
             Text(
                 text = stringResource(if (expanded) R.string.show_less else R.string.show_more),
-                style = AuraType.Chip,
+                style = if (release) androidx.compose.material3.MaterialTheme.typography.labelLarge else AuraType.Chip,
                 color = AuraPalette.Teal,
                 maxLines = 2,
                 overflow = AuraDefaultOverflow,
                 modifier = Modifier
-                    .padding(top = 4.dp)
+                    .padding(top = if (release) 0.dp else 4.dp)
                     .clip(AuraShapes.Pill)
                     .auraClickableInternal(
                         onClick = { ActionLog.tap(ActionId.ALBUM_DESCRIPTION); expanded = !expanded },
                         contentDescription = null,
                     )
-                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                    .padding(vertical = if (release) 4.dp else 8.dp, horizontal = if (release) 0.dp else 4.dp),
             )
         }
     }

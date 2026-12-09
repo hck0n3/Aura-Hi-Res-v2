@@ -1,0 +1,679 @@
+package iad1tya.echo.music.ui.newui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
+import com.music.innertube.models.YTItem
+import dev.chrisbanes.haze.HazeState
+import iad1tya.echo.music.R
+import iad1tya.echo.music.db.entities.FormatEntity
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+
+/*
+ * Owner 2026-12-09 (registry row 1030): the album, EP, single and playlist pages of the new design are BitChord's release
+ * page — the framed sleeve, the centred title / credit / meta, the Shuffle · Play · Save row (or Play · Shuffle on a list
+ * that lives on this device), the «Acerca de» block, the track rows with their hairlines, the shelves, and the floating top
+ * bar over a top blur. Only inside [LocalAuraBitChordRelease] = true, which the pages provide when `auraBitChordChrome()`
+ * holds (the new design on a phone, outside the player and Buscar): the previous design, the TV and the car never reach
+ * this file, and every Aura function of those pages stays (moved into this layout, never dropped).
+ *
+ * Adapted from kushagrasinghx/bitchord@06b6585 (GPL-3.0), app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt
+ * (ReleaseHeader, ActionPill, CircleIconButton, DetailSearchField, AboutSection, SongRowContent) and MainActivity.kt (the
+ * top bar over a detail page).
+ */
+
+/** The top bar's «close search» (BitChord swaps the glass for it while the field is open). */
+internal val AuraReleaseCloseIcon: ImageVector get() = Icons.Rounded.Close
+
+/** True inside an album / EP / single / playlist page drawn as BitChord's release page (row 1030). */
+internal val LocalAuraBitChordRelease = staticCompositionLocalOf { false }
+
+/** The header's side margins (`HEADER_GUTTER`). */
+private val ReleaseHeaderGutter = 24.dp
+
+/** The sleeve: 76 % of the page's width, never taller than half the window (`SLEEVE_FRACTION`, `SLEEVE_MAX_HEIGHT`). */
+private const val SLEEVE_FRACTION = 0.76f
+private const val SLEEVE_MAX_HEIGHT = 0.5f
+private val SleeveShape = RoundedCornerShape(12.dp)
+private val SleeveShadow = 18.dp
+
+/** The action row (`RELEASE_SIDE_BUTTON`, `RELEASE_ACTION_GAP`, `RELEASE_ACTIONS_MAX_WIDTH`). */
+internal val AuraReleaseButtonSize = 50.dp
+private val ReleaseActionGap = 14.dp
+private val ReleaseActionsMaxWidth = 420.dp
+private const val DISABLED_ACTION_ALPHA = 0.38f
+
+/** The row grid (`PAGE_GUTTER`, `TRACK_NUMBER_WIDTH`, the 52 dp art, `ROW_DIVIDER_INSET`). */
+internal val AuraReleaseRowGutter = 16.dp
+private val TrackNumberWidth = 24.dp
+private val RowArt = 52.dp
+private val RowArtShape = RoundedCornerShape(8.dp)
+internal val AuraReleaseNumberDividerInset = TrackNumberWidth + 16.dp
+internal val AuraReleaseArtDividerInset = 68.dp
+internal val AuraReleaseRowMinHeight = RowArt + 8.dp
+
+/** «Acerca de» sits 22 dp in (`ABOUT_GUTTER` = page gutter + 6). */
+internal val AuraReleaseAboutGutter = 22.dp
+
+/** The shelves' cards: 150 dp covers, 248 dp videos (`SHELF_CARD_WIDTH`, `VIDEO_CARD_WIDTH`), the new Inicio's sizes. */
+internal fun auraReleaseShelfCardScale(item: YTItem): Float = auraNewHomeCardScale(item, 1f)
+
+/** The header's top: BitChord's `topBarContentPadding` (status bar + 52 + 12) less what the list already pads at its top. */
+@Composable
+internal fun auraReleaseHeaderTop(listTop: Dp = 0.dp): Dp = (auraTopBarContentPadding() - listTop).coerceAtLeast(0.dp)
+
+/**
+ * BitChord's `ReleaseHeader`: the framed sleeve ([sleeve] draws inside a 12 dp frame with an 18 dp shadow and a 1 dp edge),
+ * the title, the credit (tappable when [onCredit] is set; [credit] may carry its own links), the meta line, [extras] (what
+ * Aura adds under the meta: Apple's date and ℗, the audio label, «E», the download state), the action row, then [below].
+ */
+@Composable
+internal fun AuraBitChordReleaseHeader(
+    title: String,
+    credit: AnnotatedString?,
+    meta: String,
+    topPadding: Dp,
+    sleeve: @Composable BoxScope.(side: Dp) -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    sleeveModifier: Modifier = Modifier,
+    onCredit: (() -> Unit)? = null,
+    extras: (@Composable ColumnScope.() -> Unit)? = null,
+    below: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val windowHeight = auraWindowInfo().heightDp.dp
+        val side = min(maxWidth * SLEEVE_FRACTION, windowHeight * SLEEVE_MAX_HEIGHT)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = topPadding, bottom = 18.dp),
+        ) {
+            Box(
+                modifier = sleeveModifier
+                    .size(side)
+                    .shadow(SleeveShadow, SleeveShape)
+                    .clip(SleeveShape)
+                    .background(AuraPalette.GroundRaised),
+            ) {
+                sleeve(side)
+                // BitChord's 1 dp white rim, drawn AFTER the cover: a `.border` on this box would sit under the opaque
+                // cover child and never show (registry 385's lesson).
+                Box(Modifier.matchParentSize().border(1.dp, Color.White.copy(alpha = 0.15f), SleeveShape))
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = AuraPalette.OnGround,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier.padding(horizontal = ReleaseHeaderGutter),
+            )
+            if (credit != null && credit.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = credit,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal, fontSize = 19.sp),
+                    color = AuraPalette.OnGroundMuted,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier
+                        .padding(horizontal = ReleaseHeaderGutter)
+                        .then(
+                            if (onCredit == null) Modifier else {
+                                Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .auraClickableInternal(onClick = onCredit, contentDescription = credit.text)
+                            },
+                        ),
+                )
+            }
+            if (meta.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = AuraPalette.OnGroundMuted,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.padding(horizontal = ReleaseHeaderGutter),
+                )
+            }
+            extras?.invoke(this)
+            Spacer(Modifier.height(18.dp))
+            Row(
+                modifier = Modifier
+                    .widthIn(max = ReleaseActionsMaxWidth)
+                    .fillMaxWidth()
+                    .padding(horizontal = ReleaseHeaderGutter),
+                horizontalArrangement = Arrangement.spacedBy(ReleaseActionGap),
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+            below?.invoke(this)
+        }
+    }
+}
+
+/** The release's cover in its sleeve: [AuraCover] filling the frame (the frame clips and rims it), optional [overlay]. */
+@Composable
+internal fun AuraReleaseSleeveCover(
+    thumbnailUrl: String?,
+    side: Dp,
+    seed: String?,
+    generated: AuraGeneratedCover? = null,
+    overlay: (@Composable BoxScope.() -> Unit)? = null,
+) {
+    AuraCover(
+        thumbnailUrl = thumbnailUrl,
+        size = side,
+        seed = seed,
+        shape = androidx.compose.ui.graphics.RectangleShape,
+        // Modo ligero decodes the big cover smaller, as the previous design's hero does (registry: LeanModeGuardTest).
+        decodeTo = if (iad1tya.echo.music.utils.rememberLeanMode()) 640 else 1080,
+        fillBleed = true,
+        generated = generated,
+        overlay = overlay,
+    )
+}
+
+/**
+ * BitChord's `ActionPill`: 50 dp tall, a pill; [filled] = white with black ink (Play), else the light veil with the glass rim
+ * and a 1 dp edge (Shuffle on a list of this device). An 18 dp icon, 8 dp, the label in titleMedium.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun AuraReleasePill(
+    icon: ImageVector,
+    label: String,
+    filled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    busy: Boolean = false,
+) {
+    val ink = if (filled) Color.Black else AuraPalette.OnGround
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .height(AuraReleaseButtonSize)
+            .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA)
+            .clip(CircleShape)
+            .then(if (filled) Modifier.background(Color.White) else Modifier.auraRimButtonOf(CircleShape))
+            .combinedClickable(
+                enabled = enabled,
+                onClickLabel = label,
+                role = Role.Button,
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
+            .padding(horizontal = 24.dp),
+    ) {
+        if (busy) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = ink,
+                trackColor = ink.copy(alpha = 0.18f),
+            )
+        } else {
+            Icon(imageVector = icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            color = ink,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+        )
+    }
+}
+
+/**
+ * BitChord's `CircleIconButton`: 50 dp, the light veil, the glass rim and a 1 dp edge, the icon at 44 % in the page's ink
+ * ([tint] for Aura's «saved» teal). Disabled = dimmed to 38 %, never removed.
+ */
+@Composable
+internal fun AuraReleaseCircle(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = AuraPalette.OnGround,
+    busy: Boolean = false,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(AuraReleaseButtonSize)
+            .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA)
+            .clip(CircleShape)
+            .auraRimButtonOf(CircleShape)
+            .auraClickableInternal(onClick = onClick, enabled = enabled, contentDescription = contentDescription)
+            .auraButtonName(contentDescription),
+    ) {
+        if (busy) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(AuraReleaseButtonSize * 0.44f),
+                strokeWidth = 2.dp,
+                color = AuraPalette.Teal,
+                trackColor = AuraPalette.OnGround.copy(alpha = 0.18f),
+            )
+        } else {
+            Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(AuraReleaseButtonSize * 0.44f))
+        }
+    }
+}
+
+/** The header buttons' surface ([auraRimButton]): named here so the pages keep their own counted call sites. */
+@Composable
+private fun Modifier.auraRimButtonOf(shape: androidx.compose.ui.graphics.Shape): Modifier = auraRimButton(shape)
+
+/**
+ * BitChord's `DetailSearchField`, under the header while the top bar's search is open: 46 dp, 12 dp corners, the surface at
+ * 60 % with a 0.5 dp edge, an 18 dp glass, the field, and a 30 dp close circle that clears the text first and closes the
+ * search once the text is empty.
+ */
+@Composable
+internal fun AuraBitChordSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    focusRequester: FocusRequester,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = ReleaseHeaderGutter, end = ReleaseHeaderGutter, bottom = 10.dp)
+            .height(46.dp)
+            .clip(shape)
+            .background(AuraPalette.SurfaceFill.copy(alpha = AuraPalette.SurfaceFill.alpha * 0.6f))
+            .border(0.5.dp, Color.White.copy(alpha = 0.10f), shape)
+            .padding(horizontal = 12.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = AuraPalette.OnGroundMuted,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = AuraPalette.OnGroundMuted,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = AuraPalette.OnGround),
+                cursorBrush = SolidColor(AuraPalette.Teal),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        val closeLabel = stringResource(if (value.isEmpty()) R.string.close else R.string.search_clear_query)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .auraClickableInternal(
+                    onClick = {
+                        ActionLog.tap(ActionId.COLL_SEARCH_CLEAR)
+                        if (value.isEmpty()) onClose() else onValueChange("")
+                    },
+                    contentDescription = closeLabel,
+                )
+                .auraButtonName(closeLabel),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = null,
+                tint = AuraPalette.OnGroundMuted,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+    }
+}
+
+/** BitChord's «About» title: titleMedium, 22 dp in, 2 dp over and 6 dp under. The text is [AuraDetailDescription]. */
+@Composable
+internal fun AuraReleaseAboutTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        color = AuraPalette.OnGround,
+        maxLines = 1,
+        overflow = AuraDefaultOverflow,
+        modifier = Modifier.padding(start = AuraReleaseAboutGutter, end = AuraReleaseAboutGutter, top = 2.dp, bottom = 6.dp),
+    )
+}
+
+/**
+ * The top of a release page (MainActivity.kt over a detail page): BitChord's top blur at full strength (a release page has
+ * no hero to protect), then the floating bar — the back circle, the title once the list has scrolled 320 dp, the actions
+ * in their glass pill. Selection mode keeps Aura's own: «N seleccionadas» as the title and the selection's controls.
+ */
+@Composable
+internal fun AuraReleaseTopChrome(
+    listState: LazyListState,
+    title: String,
+    onBack: () -> Unit,
+    topFadeHaze: HazeState?,
+    modifier: Modifier = Modifier,
+    inSelectMode: Boolean = false,
+    selectionCount: Int = 0,
+    selectionActions: (@Composable () -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
+) {
+    val chrome = rememberAuraTopChromeScroll(listState, scrolledAfter = AuraDetailTitleDrop)
+    Box(modifier.fillMaxWidth()) {
+        AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = AuraPalette.Ground, topFadeAlpha = { 1f })
+        val shownActions = if (inSelectMode) selectionActions else actions
+        val barActions: (@Composable RowScope.() -> Unit)? = if (shownActions != null) {
+            { shownActions() }
+        } else null
+        AuraFrostedTopBar(
+            title = if (inSelectMode) pluralStringResource(R.plurals.n_selected, selectionCount, selectionCount) else title,
+            scrolled = { inSelectMode || chrome.scrolled() },
+            onBack = { ActionLog.tap(ActionId.ALBUM_BACK); onBack() },
+            actions = barActions,
+        )
+    }
+}
+
+/**
+ * BitChord's `SongRowContent` on a release page, with what Aura's rows add kept in its trailing cluster (the «ya
+ * reproducida» tick, in library, liked, the download tick, the quality badge) and Aura's selection checkbox:
+ * the number in a 24 × 52 box (or the 52 dp art, 8 dp corners, 16:9 for a video), 16 / 14 dp, the title in titleMedium
+ * (never tinted: the bars say what plays), the subtitle in bodyMedium, the duration in labelMedium, ⋮ hanging into the gutter.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun AuraBitChordTrackRow(
+    title: String,
+    subtitle: String?,
+    modifier: Modifier = Modifier,
+    number: Int? = null,
+    thumbnailUrl: String? = null,
+    seed: String? = null,
+    artworkRatio: Float = 1f,
+    generated: AuraGeneratedCover? = null,
+    typeChip: String? = null,
+    isActive: Boolean = false,
+    isPlaying: Boolean = false,
+    dimmed: Boolean = false,
+    playedCheck: Boolean = false,
+    liked: Boolean = false,
+    inLibrary: Boolean = false,
+    explicit: Boolean = false,
+    downloadId: String? = null,
+    format: FormatEntity? = null,
+    showQualityBadge: Boolean = false,
+    durationLabel: String? = null,
+    titleMaxLines: Int = 1,
+    selected: Boolean? = null,
+    onSelectedChange: ((Boolean) -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    onMenuClick: (() -> Unit)? = null,
+    menuContentDescription: String = title,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    val titleColor = if (dimmed) AuraPalette.OnGround.copy(alpha = 0.6f) else AuraPalette.OnGround
+    val subtitleColor = AuraPalette.OnGroundMuted.copy(alpha = AuraPalette.OnGroundMuted.alpha * (if (dimmed) 0.6f else 1f))
+    val clickable = onClick != null || onLongClick != null
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (clickable) {
+                    Modifier.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick, role = Role.Button)
+                } else Modifier,
+            )
+            .padding(vertical = 4.dp),
+    ) {
+        leading?.invoke()
+        if (number != null) {
+            Box(Modifier.width(TrackNumberWidth).height(RowArt), contentAlignment = Alignment.Center) {
+                if (isActive) {
+                    AuraPlayingBars(isPlaying = isPlaying)
+                } else {
+                    Text(
+                        text = number.toString(),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = subtitleColor,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                    )
+                }
+            }
+            Spacer(Modifier.width(16.dp))
+        } else {
+            AuraCover(
+                thumbnailUrl = thumbnailUrl,
+                size = RowArt * artworkRatio,
+                seed = seed ?: title,
+                shape = RowArtShape,
+                ratio = artworkRatio,
+                fillBleed = true,
+                // BitChord's 0.5 dp rim: AuraCover already paints its hairline after the image (auraArtworkEdge).
+                generated = generated,
+            ) {
+                if (isActive) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black.copy(alpha = 0.52f)),
+                    ) { AuraPlayingBars(isPlaying = isPlaying) }
+                } else if (!typeChip.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(3.dp)
+                            .clip(AuraShapes.Pill)
+                            .background(AuraPalette.Ground.copy(alpha = 0.78f))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = typeChip,
+                            style = AuraType.QualityBadge,
+                            color = AuraPalette.Teal,
+                            maxLines = 1,
+                            overflow = AuraDefaultOverflow,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            AuraBadgedTitle(
+                text = title,
+                badge = if (explicit) ({ AuraExplicitBadge() }) else null,
+                style = MaterialTheme.typography.titleMedium,
+                color = titleColor,
+                maxLines = titleMaxLines,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = subtitleColor,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(start = 8.dp),
+        ) {
+            if (playedCheck) {
+                AuraIconGlyph(
+                    icon = AuraIcons.Check,
+                    contentDescription = stringResource(R.string.cd_shuffle_already_played),
+                    size = 16.dp,
+                    tint = AuraPalette.Teal,
+                )
+            }
+            if (inLibrary) AuraIconGlyph(icon = AuraIcons.Library, contentDescription = null, size = 15.dp, tint = AuraPalette.OnGroundDisabled)
+            if (liked) AuraIconGlyph(icon = AuraIcons.HeartFilled, contentDescription = null, size = 15.dp, tint = AuraPalette.Teal)
+            if (downloadId != null) AuraDownloadTick(songId = downloadId)
+            if (showQualityBadge) AuraQualityBadge(format = format)
+            if (!durationLabel.isNullOrBlank()) {
+                Text(
+                    text = durationLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = subtitleColor,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.padding(start = 2.dp),
+                )
+            }
+        }
+        if (selected != null) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = onSelectedChange,
+                colors = CheckboxDefaults.colors(
+                    checkedColor = AuraPalette.Teal,
+                    uncheckedColor = AuraPalette.OnGroundDisabled,
+                    checkmarkColor = AuraPalette.OnAccent,
+                ),
+            )
+        } else if (onMenuClick != null) {
+            // BitChord's 36 dp ⋮ hangs 14 dp into the gutter; Aura keeps the 48 dp touch box, so it is offset by 20 dp to put
+            // the 20 dp glyph where BitChord draws it.
+            AuraIconButton(
+                icon = Icons.Rounded.MoreVert,
+                contentDescription = menuContentDescription,
+                onClick = onMenuClick,
+                size = 20.dp,
+                tint = AuraPalette.OnGroundMuted,
+                modifier = Modifier.offset(x = 20.dp),
+            )
+        }
+    }
+}
+
+/** [AuraAppleListRowFrame]'s BitChord grid: 16 dp gutters, a 60 dp row, a 0.5 dp hairline under the text. */
+@Composable
+internal fun AuraReleaseRowFrame(
+    showDivider: Boolean,
+    numbered: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Column(modifier.fillMaxWidth()) {
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = AuraReleaseRowMinHeight)
+                .padding(horizontal = AuraReleaseRowGutter),
+        ) { content() }
+        if (showDivider) {
+            Box(
+                Modifier
+                    .padding(
+                        start = AuraReleaseRowGutter + if (numbered) AuraReleaseNumberDividerInset else AuraReleaseArtDividerInset,
+                        end = AuraReleaseRowGutter,
+                    )
+                    .fillMaxWidth()
+                    .height(0.5.dp)
+                    .background(AuraPalette.Divider),
+            )
+        }
+    }
+}

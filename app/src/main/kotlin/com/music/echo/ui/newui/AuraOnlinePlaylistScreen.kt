@@ -81,6 +81,7 @@ import iad1tya.echo.music.constants.SuppressedPlaylistIdsKey
 import androidx.datastore.preferences.core.edit
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.utils.dataStore
+import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.PlaylistSongMap
@@ -147,6 +148,14 @@ fun AuraOnlinePlaylistScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: OnlinePlaylistViewModel = hiltViewModel(),
 ) {
+    // Row 1030: the new design on a phone draws this page as BitChord's release page (LocalAuraBitChordRelease).
+    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+            AuraOnlinePlaylistScreen(navController, scrollBehavior, viewModel)
+        }
+        return
+    }
+    val bitChordRelease = LocalAuraBitChordRelease.current
     val context = LocalContext.current
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
@@ -278,11 +287,23 @@ fun AuraOnlinePlaylistScreen(
     // Row 876 (plan, phase 1 item 4): a pane wide enough for two columns keeps the phone header (cover, title, buttons,
     // «Acerca de») in a left column that stays in view; the songs, the paging and «También te puede gustar» scroll on their
     // own in the right one. Only once the playlist is there and outside the search, as the header itself.
+    // Row 1030: the release page's download button is in the top bar, so its sheet lives here (the header may be scrolled away).
+    var releaseSheetSongs by remember { mutableStateOf<List<SongItem>?>(null) }
     val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { currentPlaylist != null && !isSearching }
+    val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null
+    if (bitChordRelease) {
+        // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
+        val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
+        LaunchedEffect(isSearching) {
+            if (isSearching && currentPlaylist != null) {
+                lazyListState.animateScrollToItem(if (headerWidth == null) 1 else 0, -topPadPx)
+            }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize().auraScreenBackground(bloom, intensity = 0.40f)) {
         Column(Modifier.fillMaxSize()) {
-            if (isSearching) {
+            if (isSearching && !bitChordRelease) {
                 AuraInlineSearchField(
                     value = query,
                     onValueChange = { query = it },
@@ -298,7 +319,7 @@ fun AuraOnlinePlaylistScreen(
             headerWidth = headerWidth,
             listState = lazyListState,
             headerListState = headerListState,
-            contentPadding = if (isSearching) {
+            contentPadding = if (isSearching || bitChordRelease) {
                 LocalPlayerAwareWindowInsets.current
                     .union(WindowInsets.ime)
                     .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
@@ -308,7 +329,8 @@ fun AuraOnlinePlaylistScreen(
             },
             modifier = Modifier
                 .weight(1f)
-                .fillMaxSize(),
+                .fillMaxSize()
+                .auraTopFadeSource(fadeHaze),
             header = {
             // Gated on the PLAYLIST only, never on the song list: an online playlist with 0 songs still
             // has a header, and hiding it rendered literally nothing. A terminal failure shows a retry
@@ -361,7 +383,7 @@ fun AuraOnlinePlaylistScreen(
                     }
                 }
             } else {
-                if (!isSearching) {
+                if (!isSearching || bitChordRelease) {
                     item(key = "aura_op_header", contentType = "aura_op_header") {
                         AuraOnlinePlaylistHeader(
                             playlist = currentPlaylist,
@@ -383,6 +405,22 @@ fun AuraOnlinePlaylistScreen(
             },
         ) {
             if (currentPlaylist != null) {
+                if (bitChordRelease && isSearching) {
+                    // Row 1030: BitChord's search field, right under the header.
+                    item(key = "aura_op_search", contentType = "aura_op_search") {
+                        AuraBitChordSearchField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = stringResource(R.string.search),
+                            focusRequester = focusRequester,
+                            onClose = {
+                                isSearching = false
+                                query = ""
+                                focusManager.clearFocus()
+                            },
+                        )
+                    }
+                }
                 itemsIndexed(
                     items = filteredSongs,
                     // The song and which copy of it (a playlist may legitimately hold the same track twice).
@@ -534,7 +572,13 @@ fun AuraOnlinePlaylistScreen(
 
                 if (relatedItems.isNotEmpty() && !isSearching) {
                     item(key = "aura_op_related_title", contentType = "aura_op_related_title") {
-                        AuraSectionLabel(
+                        if (bitChordRelease) {
+                            AuraBitChordSectionHeading(
+                                title = stringResource(R.string.you_might_also_like),
+                                onShowAll = null,
+                                modifier = Modifier.animateItem().padding(top = 22.dp),
+                            )
+                        } else AuraSectionLabel(
                             text = stringResource(R.string.you_might_also_like).uppercase(Locale.ROOT),
                             modifier = Modifier
                                 .animateItem()
@@ -548,8 +592,8 @@ fun AuraOnlinePlaylistScreen(
                     }
                     item(key = "aura_op_related", contentType = "aura_op_related") {
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(horizontal = if (bitChordRelease) AuraReleaseRowGutter else AuraSpacing.Gutter),
+                            horizontalArrangement = Arrangement.spacedBy(if (bitChordRelease) 14.dp else 12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .animateItem(),
@@ -563,7 +607,7 @@ fun AuraOnlinePlaylistScreen(
                             ) { _, item ->
                                 AuraTypedYtCoverCard(
                                     item = item,
-                                    cardScale = 1f,
+                                    cardScale = if (bitChordRelease) auraReleaseShelfCardScale(item) else 1f,
                                     onClick = {
                                         ActionLog.tap(ActionId.OPL_RELATED)
                                         when (item) {
@@ -643,6 +687,85 @@ fun AuraOnlinePlaylistScreen(
             selectionCount = selection.size,
             forceOpaque = false,
             pinTitleOnScroll = false,
+            topFadeHaze = fadeHaze,
+            actions = if (bitChordRelease && currentPlaylist != null) {
+                {
+                    AuraIconButton(
+                        icon = if (isSearching) AuraReleaseCloseIcon else AuraIcons.Search,
+                        contentDescription = stringResource(if (isSearching) R.string.close else R.string.search),
+                        onClick = {
+                            ActionLog.tap(ActionId.OPL_SEARCH)
+                            if (isSearching) {
+                                isSearching = false
+                                query = ""
+                                focusManager.clearFocus()
+                            } else {
+                                isSearching = true
+                            }
+                        },
+                        size = 20.dp,
+                    )
+                    AuraIconButton(
+                        icon = if (downloadState == Download.STATE_COMPLETED) AuraIcons.Downloaded else AuraIcons.Download,
+                        contentDescription = stringResource(R.string.download_or_export_title),
+                        tint = if (downloadState == Download.STATE_COMPLETED) AuraPalette.Teal else AuraPalette.OnGround,
+                        enabled = songs.isNotEmpty(),
+                        onClick = {
+                            ActionLog.tap(ActionId.OPL_DOWNLOAD)
+                            // As the header's button: the whole list (completed first when YouTube holds pages back).
+                            coroutineScope.launch {
+                                val all = if (viewModel.continuation == null) {
+                                    songs
+                                } else {
+                                    withContext(Dispatchers.IO) {
+                                        YouTube.playlist(currentPlaylist.id).completed().getOrNull()?.songs.orEmpty()
+                                    }.ifEmpty { songs }
+                                }
+                                if (all.isEmpty()) {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        context.getString(R.string.playlist_download_empty),
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                } else {
+                                    releaseSheetSongs = all
+                                }
+                            }
+                        },
+                        size = 20.dp,
+                    )
+                    AuraIconButton(
+                        icon = AuraIcons.Share,
+                        contentDescription = stringResource(R.string.share),
+                        onClick = {
+                            ActionLog.tap(ActionId.OPL_SHARE)
+                            val intent = Intent().apply {
+                                action = Intent.ACTION_SEND
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, iad1tya.echo.music.utils.ShareLinks.playlistShareText(currentPlaylist.id, currentPlaylist.title))
+                            }
+                            context.startActivity(Intent.createChooser(intent, null))
+                        },
+                        size = 20.dp,
+                    )
+                    AuraIconButton(
+                        icon = AuraIcons.More,
+                        contentDescription = stringResource(R.string.more_options),
+                        onClick = {
+                            ActionLog.tap(ActionId.OPL_MENU)
+                            menuState.show {
+                                YouTubePlaylistMenu(
+                                    playlist = currentPlaylist,
+                                    songs = songs,
+                                    coroutineScope = coroutineScope,
+                                    onDismiss = menuState::dismiss,
+                                )
+                            }
+                        },
+                        size = 20.dp,
+                    )
+                }
+            } else null,
             selectionActions = {
                 Checkbox(
                     checked = selection.size == filteredSongs.size && selection.isNotEmpty(),
@@ -684,6 +807,17 @@ fun AuraOnlinePlaylistScreen(
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
+    val sheetSongs = releaseSheetSongs
+    if (sheetSongs != null && currentPlaylist != null) {
+        val downloadItems = remember(sheetSongs) { sheetSongs.map { it.toAuraDownloadItem() } }
+        AuraDownloadSheet(
+            songs = downloadItems,
+            title = currentPlaylist.title,
+            offlineState = downloadState,
+            onDismiss = { releaseSheetSongs = null },
         )
     }
 }
@@ -828,7 +962,109 @@ private fun AuraOnlinePlaylistHeader(
     val hasExplicitContent = remember(songs) { songs.any { it.explicit } }
     val totalDuration = remember(songs) { songs.sumOf { it.duration ?: 0 } }
 
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    // The whole list (completed first when YouTube still holds pages back), then the unified sheet.
+    val openDownloadSheet: () -> Unit = {
+        coroutineScope.launch {
+            val all = if (continuation == null) {
+                songs
+            } else {
+                withContext(Dispatchers.IO) {
+                    YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                }.ifEmpty { songs }
+            }
+            if (all.isEmpty()) {
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(R.string.playlist_download_empty),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                sheetSongs = all
+                showDownloadSheet = true
+            }
+        }
+    }
+
+    if (LocalAuraBitChordRelease.current) {
+        // Row 1030: BitChord's release header. The cover a list wears framed (row 1002) is drawn framed in the sleeve.
+        val onShuffleClick = rememberAuraOnlinePlaylistShuffle(
+            playlist = playlist,
+            songs = songs,
+            continuation = continuation,
+            shuffleContextId = shuffleContextId,
+            shufflePlayedSet = shufflePlayedSet,
+            heardIds = heardIds,
+        )
+        val countLabel = if (videoPlaylist) {
+            pluralStringResource(R.plurals.n_video, songs.size, songs.size)
+        } else {
+            pluralStringResource(R.plurals.n_song, songs.size, songs.size)
+        }
+        val meta = listOfNotNull(
+            countLabel,
+            totalDuration.takeIf { it > 0 }?.let { makeTimeString(it * 1000L) },
+        ).joinToString(" · ")
+        val playedCount = remember(shufflePlayedSet, heardIds, songs) { songs.count { it.id in shufflePlayedSet } }
+        AuraBitChordReleaseHeader(
+            title = playlist.title,
+            credit = playlist.author?.name?.let { androidx.compose.ui.text.AnnotatedString(it) },
+            meta = meta,
+            topPadding = auraReleaseHeaderTop(),
+            modifier = modifier,
+            sleeve = { side ->
+                AuraReleaseSleeveCover(
+                    thumbnailUrl = playlist.thumbnail,
+                    side = side,
+                    seed = playlist.id,
+                    generated = auraGeneratedCoverFor(playlist),
+                )
+            },
+            extras = if (hasExplicitContent) {
+                { AuraExplicitBadge(modifier = Modifier.padding(top = 6.dp)) }
+            } else null,
+            actions = {
+                AuraReleaseCircle(
+                    icon = AuraIcons.Shuffle,
+                    contentDescription = stringResource(R.string.shuffle_label),
+                    onClick = { ActionLog.tap(ActionId.OPL_SHUFFLE); onShuffleClick() },
+                    enabled = songs.isNotEmpty(),
+                )
+                AuraReleasePill(
+                    icon = if (playingThisPlaylist) AuraIcons.Pause else AuraIcons.Play,
+                    label = stringResource(if (playingThisPlaylist) R.string.pause else R.string.play),
+                    filled = true,
+                    enabled = songs.isNotEmpty(),
+                    onClick = {
+                        ActionLog.tap(ActionId.OPL_PLAY)
+                        if (songs.isNotEmpty()) {
+                            playerConnection.playQueue(
+                                YouTubePlaylistQueue(
+                                    playlistId = playlist.id,
+                                    playlistTitle = playlist.title,
+                                    initialSongs = songs,
+                                    initialContinuation = continuation,
+                                    contextId = shuffleContextId ?: ShuffleContexts.onlinePlaylist(playlist.id),
+                                ),
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                AuraReleaseCircle(
+                    icon = if (saved) AuraIcons.Check else AuraIcons.Plus,
+                    contentDescription = stringResource(if (saved) R.string.remove_from_library else R.string.add_to_library),
+                    onClick = {
+                        ActionLog.tap(ActionId.OPL_SAVE)
+                        auraToggleOnlinePlaylistSaved(context, database, coroutineScope, playlist, songs, dbPlaylist)
+                    },
+                    enabled = songs.isNotEmpty() || dbPlaylist != null,
+                )
+            },
+            below = {
+                EnhancedShuffleChip(playedCount = playedCount, total = songs.size, modifier = Modifier.padding(top = 12.dp))
+            },
+        )
+    } else BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Wide pane (an unfolded foldable, a tablet): the cover on the left and this information on its right,
         // start-aligned; narrow: the full-bleed hero with everything centred under it (as it always was).
         val wide = maxWidth >= AURA_WIDE_HERO_MIN_WIDTH
@@ -979,25 +1215,7 @@ private fun AuraOnlinePlaylistHeader(
                     contentDescription = stringResource(R.string.download_or_export_title),
                     onClick = {
                         ActionLog.tap(ActionId.OPL_DOWNLOAD)
-                        coroutineScope.launch {
-                            val all = if (continuation == null) {
-                                songs
-                            } else {
-                                withContext(Dispatchers.IO) {
-                                    YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
-                                }.ifEmpty { songs }
-                            }
-                            if (all.isEmpty()) {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    context.getString(R.string.playlist_download_empty),
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
-                            } else {
-                                sheetSongs = all
-                                showDownloadSheet = true
-                            }
-                        }
+                        openDownloadSheet()
                     },
                     enabled = songs.isNotEmpty(),
                     modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),

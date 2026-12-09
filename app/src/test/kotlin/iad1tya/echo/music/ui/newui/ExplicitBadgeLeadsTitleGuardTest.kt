@@ -58,8 +58,10 @@ class ExplicitBadgeLeadsTitleGuardTest {
         val songRow = content.substringAfter("fun AuraSongRow(").substringBefore("\n}\n")
         val albumRow = content.substringAfter("fun AuraAlbumTrackRow(").substringBefore("\n}\n")
         for (src in listOf(songRow, albumRow)) {
-            // Stacked row and wide columns alike (registry 483 columns keep working).
-            assertEquals(2, count(src, "explicit = explicit,"))
+            // Stacked row and wide columns alike (registry 483 columns keep working), and BitChord's release row of the
+            // album / list pages (registry 1030).
+            assertEquals(3, count(src, "explicit = explicit,"))
+            assertTrue(src.contains("AuraBitChordTrackRow("))
         }
         assertFalse("every song row, not only the Apple-style lists", songRow.contains("appleLayout && explicit"))
         // Album / song cards and posters.
