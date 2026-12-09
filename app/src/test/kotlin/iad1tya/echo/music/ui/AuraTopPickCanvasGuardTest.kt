@@ -71,7 +71,19 @@ class AuraTopPickCanvasGuardTest {
         assertTrue(noneCheck < album.indexOf("resolveAlbumCanvas("))
         assertTrue(album.contains("} else if (isActive) {\n            if (rememberNone) AlbumCanvasNone.remember(cacheKey, timedOut)"))
         assertTrue(album.contains("if (artistFallback) canvasArtwork = artistMotionCanvas(artistName, storefront)"))
-        assertFalse("the artist's clip is never cached as the album's", album.contains("CanvasArtworkPlaybackCache.put(cacheKey, artistMotionCanvas"))
+        // The artist's clip is never cached as the album's: it only ever lands in the local state, and no cache or memo write in this
+        // file takes that state or the clip — only a memo hit or the album search's own answer.
+        assertEquals(
+            Regex(Regex.escape("artistMotionCanvas(artistName, storefront)")).findAll(resolver).count(),
+            Regex(Regex.escape("canvasArtwork = artistMotionCanvas(artistName, storefront)")).findAll(resolver).count(),
+        )
+        val writes = Regex("""(?:CanvasArtworkPlaybackCache\.put|CanvasAlbumMemo\.remember|EdgeClient\.canvasShare)\(([^)]*)\)""")
+            .findAll(resolver).map { it.groupValues[1] }.toList()
+        assertTrue("the album writes are still there", writes.size >= 3)
+        for (args in writes) {
+            assertFalse(args, args.contains("canvasArtwork") || args.contains("artistMotion"))
+            assertTrue(args, args.trim().endsWith("hit.artwork") || args.trim().endsWith("validated"))
+        }
         assertTrue(resolver.contains("AppleMusicArtistBackgroundProvider.getByArtistName(artistName, storefront)"))
         assertTrue(resolver.contains("until[key] = now + if (timedOut) CanvasAlbumMemo.TIMED_OUT_TTL_MS else NONE_TTL_MS"))
         // A song: the player's lookup and caches, the network only with the app on screen.
@@ -101,5 +113,12 @@ class AuraTopPickCanvasGuardTest {
         val callers = File(root, "app/src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }
             .filter { it.readText().contains("AuraTopPicksShelf(") }.map { it.name }.toSet()
         assertEquals(setOf("AuraHomeScreen.kt", "AuraTopPicks.kt"), callers)
+        // And no TV screen asks for the carousel's lookups.
+        for (tv in File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()) {
+            val text = tv.readText()
+            for (piece in listOf("AuraTopPicksShelf(", "rememberSongCanvas(", "rememberNone = true", "artistFallback = true")) {
+                assertFalse("${tv.name}: $piece", text.contains(piece))
+            }
+        }
     }
 }
