@@ -52,9 +52,11 @@ import iad1tya.echo.music.constants.ShowArtistDescriptionKey
 import iad1tya.echo.music.constants.ShowMonthlyListenersKey
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.spotify.SpotifyArtistInfo
 import iad1tya.echo.music.ui.newui.AuraBloomCache
 import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.AuraPlayerInfoRequests
 import iad1tya.echo.music.ui.newui.artistAbout
 import iad1tya.echo.music.ui.newui.artistBioSourceRes
 import iad1tya.echo.music.ui.newui.rememberAuraBloom
@@ -66,6 +68,7 @@ import iad1tya.echo.music.utils.ArtistSyncPolicy
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.utils.resolveAppLanguageTag
 import iad1tya.echo.music.utils.toggleArtistFollow
+import iad1tya.echo.music.viewmodels.ArtistViewModel
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
@@ -292,24 +295,50 @@ internal fun rememberTvArtistPage(artistId: String?): ArtistPage? {
 }
 
 /**
- * The web bio (Wikipedia) when YouTube Music sends none — the artist page's own source
- * ([ArtistBioFallback.fetch]); asked only while the owner shows descriptions, once per artist per run when answered.
+ * The web bio when YouTube Music sends none — the artist page's own chain ([ArtistBioFallback.resolve], review fix row 1043: the
+ * same bio as the artist page, with the page's songs as the evidence of a qualified Wikipedia title); the artist page's answer of
+ * this session first ([ArtistViewModel.fallbackBioCache]). Asked only while the owner shows descriptions, once per artist per run
+ * when answered.
  */
 @Composable
 internal fun rememberTvArtistWebBio(artistId: String?, page: ArtistPage?, enabled: Boolean, languageTag: String): ArtistBioFallback.Bio? {
-    var bio by remember(artistId) { mutableStateOf(artistId?.let { TvArtistInfoCache.bios[it] }?.bio) }
+    val context = LocalContext.current
+    var bio by remember(artistId) { mutableStateOf(artistId?.let(::tvKnownWebBio)?.bio) }
     val needsWeb = page != null && !ArtistBioFallback.hasOwnBio(page)
     LaunchedEffect(artistId, needsWeb, enabled) {
         val id = artistId ?: return@LaunchedEffect
-        if (!needsWeb || !enabled || TvArtistInfoCache.bios.containsKey(id)) return@LaunchedEffect
-        val name = page?.artist?.title?.trim().orEmpty()
+        if (!needsWeb || !enabled) return@LaunchedEffect
+        tvKnownWebBio(id)?.let { bio = it.bio; return@LaunchedEffect }
+        val artistPage = page ?: return@LaunchedEffect
+        val name = artistPage.artist.title.trim()
         if (name.isEmpty()) return@LaunchedEffect
-        val outcome = withContext(Dispatchers.IO) { ArtistBioFallback.fetch(name, languageTag) }
+        val appContext = context.applicationContext
+        val outcome = withContext(Dispatchers.IO) {
+            ArtistBioFallback.resolve(
+                name,
+                languageTag,
+                evidence = ArtistBioFallback.evidenceOf(artistPage),
+                apple = {
+                    ArtistViewModel.appleBioAnswers[id]?.let { ArtistBioFallback.AppleKnown(it.bio, it.pageUrl) }
+                        ?: ArtistBioFallback.knownAppleBio(name)?.let { ArtistBioFallback.AppleKnown(it, null) }
+                },
+                spotify = {
+                    ArtistViewModel.spotifyInfoCache[id]
+                        ?: AuraPlayerInfoRequests.shared.once("spotify:$id", failed = { it.failed }) { SpotifyArtistInfo.fetch(appContext, name) }
+                },
+            )
+        }
+        // A step the panel cannot take (Apple's page, read only by the artist page) is not asked again on every open (battery); the
+        // artist page's answer, once it has one, is read first.
         if (!outcome.failed) TvArtistInfoCache.bios[id] = outcome
         bio = outcome.bio
     }
     return bio
 }
+
+/** This run's answer for the artist: the artist page's first (the same bio on every screen), then the panel's own. */
+private fun tvKnownWebBio(artistId: String): ArtistBioFallback.Outcome? =
+    ArtistViewModel.fallbackBioCache[artistId] ?: TvArtistInfoCache.bios[artistId]
 
 private object TvArtistInfoCache {
     val bios = ConcurrentHashMap<String, ArtistBioFallback.Outcome>()

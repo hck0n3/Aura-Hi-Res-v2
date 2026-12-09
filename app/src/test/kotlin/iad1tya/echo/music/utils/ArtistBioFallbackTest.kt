@@ -171,9 +171,72 @@ class ArtistBioFallbackTest {
         val evidence = ArtistBioFallback.evidenceOf(page)
         assertEquals(listOf("la cruz", "marcos brunet"), evidence)
         // Real es.wikipedia «Lead (banda)» (2026-12-09): another «Lead».
-        assertFalse(ArtistBioFallback.namesAny("Lead es un grupo de hip-hop japonés de Pony Canyon.", evidence))
-        assertTrue(ArtistBioFallback.namesAny("Lead, grupo de adoración, grabó con MARCOS BRUNET.", evidence))
-        assertFalse("whole words only", ArtistBioFallback.namesAny("la cruzada", evidence))
+        assertFalse(ArtistBioFallback.corroborates("Lead es un grupo de hip-hop japonés de Pony Canyon.", evidence))
+        assertTrue(ArtistBioFallback.corroborates("Lead, grupo de adoración, grabó con MARCOS BRUNET.", evidence))
+        assertFalse("whole words only", ArtistBioFallback.corroborates("la cruzada", evidence))
+    }
+
+    /** Review fix (row 1043): the evidence is what tells this artist apart — never a common title, an edition or a similar artist. */
+    @Test
+    fun `the evidence leaves out common titles, editions and similar artists, and one plain title is not enough`() {
+        val page = com.music.innertube.pages.ArtistPage(
+            artist = com.music.innertube.models.ArtistItem(
+                id = "UC", title = "Lead", thumbnail = null, shuffleEndpoint = null, radioEndpoint = null,
+            ),
+            sections = listOf(
+                com.music.innertube.pages.ArtistSection(
+                    "Canciones",
+                    listOf(
+                        com.music.innertube.models.SongItem(id = "a", title = "Gloria (En Vivo)", artists = emptyList(), thumbnail = "t"),
+                        com.music.innertube.models.SongItem(id = "b", title = "Live", artists = emptyList(), thumbnail = "t"),
+                        com.music.innertube.models.SongItem(id = "c", title = "Santo Espíritu", artists = emptyList(), thumbnail = "t"),
+                        com.music.innertube.models.SongItem(id = "d", title = "Fuego", artists = emptyList(), thumbnail = "t"),
+                    ),
+                    null,
+                ),
+                com.music.innertube.pages.ArtistSection(
+                    "Fans también escuchan",
+                    listOf(
+                        com.music.innertube.models.ArtistItem(
+                            id = "UCx", title = "Miel San Marcos", thumbnail = null, shuffleEndpoint = null, radioEndpoint = null,
+                        ),
+                    ),
+                    null,
+                ),
+            ),
+            description = null,
+            subscriberCountText = null,
+        )
+        val evidence = ArtistBioFallback.evidenceOf(page)
+        assertEquals(listOf("santo espiritu", "fuego"), evidence)
+        assertFalse("one short title alone", ArtistBioFallback.corroborates("Lead canta Fuego en Japón.", evidence))
+        assertTrue("two of them", ArtistBioFallback.corroborates("Lead grabó «Fuego» y «Santo Espíritu».", evidence))
+        assertTrue("one distinctive title", ArtistBioFallback.corroborates("Su canción Santo Espíritu.", evidence))
+        assertFalse(ArtistBioFallback.corroborates(null, evidence))
+    }
+
+    /** Review fix (row 1043): a page Wikipedia redirects to is another artist's; a «(rapper)» qualifier is still the same name. */
+    @Test
+    fun `the page answered must carry the artist's own name, a qualifier aside`() {
+        // Real es.wikipedia «Josh Morales» (2026-12-09): it redirects to his band.
+        val band = ArtistBioFallback.WikiSummary("standard", "Miel San Marcos", "banda guatemalteca", "Miel San Marcos es una banda.")
+        assertFalse(ArtistBioFallback.isTitleOf(band, "Josh Morales"))
+        assertTrue(ArtistBioFallback.isTitleOf(ArtistBioFallback.WikiSummary("standard", "Funky (rapper)", null, null), "Funky"))
+        assertTrue(ArtistBioFallback.isTitleOf(ArtistBioFallback.WikiSummary("standard", "Funky_(rapero)", null, null), "FUNKY"))
+        assertTrue(ArtistBioFallback.isTitleOf(ArtistBioFallback.WikiSummary("standard", null, null, null), "Funky"))
+    }
+
+    /** Review fix (row 1043): the search's page is judged as the music titles' are — the old search took this one. */
+    @Test
+    fun `a qualified page from the search needs the artist page's evidence`() {
+        // Real en.wikipedia «Kenny Smith (bluegrass)» (2026-12-09), trimmed.
+        val bluegrass = ArtistBioFallback.WikiSummary(
+            "standard", "Kenny Smith (bluegrass)", "American bluegrass guitarist",
+            "Kenny Smith is an American bluegrass guitarist who has played with Claire Lynch.",
+        )
+        assertNull(ArtistBioFallback.qualifiedBio(bluegrass, "Kenny Smith", listOf("tu presencia", "dios de pactos")))
+        assertTrue(ArtistBioFallback.qualifiedBio(bluegrass, "Kenny Smith", listOf("claire lynch"))!!.startsWith("Kenny Smith"))
+        assertNull("another name", ArtistBioFallback.qualifiedBio(bluegrass, "Kenny", listOf("claire lynch")))
     }
 
     @Test

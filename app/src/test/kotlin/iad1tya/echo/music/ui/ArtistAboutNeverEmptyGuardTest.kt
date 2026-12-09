@@ -56,7 +56,18 @@ class ArtistAboutNeverEmptyGuardTest {
         // Spotify is asked after an unanswered Wikipedia too; Apple's English bio is the last source.
         assertFalse(vm.contains("if (outcome.bio == null && !outcome.failed) {"))
         assertTrue(vm.contains("evidence = iad1tya.echo.music.utils.ArtistBioFallback.evidenceOf(page),"))
-        assertTrue(vm.contains("iad1tya.echo.music.utils.AppleMusicArtistPage.bioIn(url, \"en-US\")"))
+        assertTrue(vm.contains("val outcome = iad1tya.echo.music.utils.ArtistBioFallback.resolve("))
+        // Review fix: Apple's page address is kept with the copy, so the English bio is asked from it too; an Apple page not
+        // answered in time, or a step that could not be taken, never makes a final «none».
+        assertTrue(vm.contains("appleBioAnswers[artistId] = ArtistCompletedData.AppleBio(sections.artistName, bio, pageUrl)"))
+        assertTrue(vm.contains("AppleKnown(appleBio.await(), appleBioAnswers[artistId]?.pageUrl)"))
+        assertTrue(vm.contains("val final = !outcome.failed && !outcome.incomplete"))
+        assertFalse(vm.contains("applePageUrl"))
+        assertTrue(main("viewmodels/ArtistCompletedData.kt").contains("data class AppleBio(val artistName: String?, val bio: ArtistBioFallback.Bio?, val pageUrl: String? = null)"))
+        assertTrue(main("viewmodels/ArtistCompletedData.kt").contains("const val BIO_CHAIN = 2"))
+        // Review fix: «Acerca de» waits 12 s at most for its sources.
+        assertTrue(vm.contains("kotlinx.coroutines.delay(ABOUT_WAIT_CAP_MS)"))
+        assertTrue(vm.contains("private const val ABOUT_WAIT_CAP_MS = 12_000L"))
         // A «no bio» kept on the phone by an older search does not freeze the artist empty.
         assertTrue(vm.contains("val finalAnswer = part.value != null || kept.bioChain == ArtistCompletedData.BIO_CHAIN"))
         assertTrue(vm.contains("bioChain = if (bio != null) ArtistCompletedData.BIO_CHAIN else kept?.bioChain ?: 0,"))
@@ -65,7 +76,34 @@ class ArtistAboutNeverEmptyGuardTest {
         assertTrue(bio.contains("if (GENRE_WORDS.containsMatchIn(fold(summary.description.orEmpty()))) return null"))
         assertTrue(bio.contains("if (unanswered) continue"))
         // A music title («Lead (banda)») only with the page's evidence, and its page only when it names some of it.
-        assertTrue(bio.contains("val titles = if (evidence.isEmpty()) emptyList() else InfoSourceOrder.wikipediaArtistTitles(name, edition)"))
-        assertTrue(bio.contains("namesAny(\"\${page.description.orEmpty()} \$it\", evidence)"))
+        assertTrue(bio.contains("if (evidence.isEmpty()) return null"))
+        assertTrue(bio.contains("corroborates(\"\${page.description.orEmpty()} \$it\", evidence)"))
+        // Review fix: the plain title without the evidence, but never a redirect to another name; the search's page as a music title's.
+        assertTrue(bio.contains("summary(base, name)?.takeIf { isTitleOf(it, name) }?.let { plain -> acceptSummary(plain, name)?.let { return it } }"))
+        assertTrue(bio.contains("return summary(base, key)?.let { qualifiedBio(it, name, evidence) }"))
+        assertTrue(bio.contains("val english = AppleMusicArtistPage.bioIn(url, \"en-US\") ?: return outcome.copy(failed = true)"))
+        assertTrue(bio.contains("val url = known.pageUrl ?: return outcome.copy(incomplete = true)"))
+    }
+
+    /** Review fix (row 1043): the player's «Acerca del artista» card and the TV panel show the artist page's bio. */
+    @Test
+    fun `the player's card and the TV panel ask the artist page's chain`() {
+        val info = main("ui/tv/TvArtistInfo.kt")
+        assertTrue(info.contains("ArtistBioFallback.resolve("))
+        assertTrue(info.contains("evidence = ArtistBioFallback.evidenceOf(artistPage),"))
+        assertTrue(info.contains("ArtistViewModel.fallbackBioCache[artistId] ?: TvArtistInfoCache.bios[artistId]"))
+        assertTrue(info.contains("AuraPlayerInfoRequests.shared.once(\"spotify:\$id\", failed = { it.failed })"))
+        assertTrue(main("ui/newui/AuraPlayerInfo.kt").contains("val webBio = rememberTvArtistWebBio(artistId, page,"))
+    }
+
+    /** Review fix (row 1043): BitChord's «Acerca de» shows loading lines while asked, and Aura's sentence names songs, not videos. */
+    @Test
+    fun `BitChord shows loading lines and the sentence lists songs only`() {
+        val phone = main("ui/newui/AuraArtistScreen.kt")
+        assertTrue(phone.contains("val aboutLoading = about == null && artistPage != null && !showLocal && showArtistDescription && !fallbackBioSettled"))
+        assertTrue(phone.contains("if (about != null || aboutLoading || subscribers != null || monthly != null || spotifyMonthly != null) {"))
+        assertTrue(phone.contains("if (aboutLoading) {\n                    ShimmerHost("))
+        assertTrue(phone.contains(".filterNot { it.isVideoSong }"))
+        assertTrue(phone.contains("iad1tya.echo.music.lyrics.LyricsQuery.cleanTitle(it.title.trim())"))
     }
 }

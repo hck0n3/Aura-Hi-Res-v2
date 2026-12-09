@@ -1,9 +1,9 @@
 package iad1tya.echo.music.utils
 
 import com.music.innertube.models.AlbumItem
-import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.pages.ArtistPage
+import iad1tya.echo.music.spotify.SpotifyArtistInfo
 import iad1tya.echo.music.spotifyimport.SpotifyExactImportPolicy
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -89,8 +89,9 @@ object ArtistBioFallback {
         page.descriptionRuns?.any { it.text.isNotBlank() } == true || !page.description.isNullOrBlank()
 
     /**
-     * What the artist page itself names besides the artist: its songs' and records' titles and the other artists on it (guests, «Fans
-     * también escuchan»). A Wikipedia page found under a music title («Lead (banda)») is taken only when it names one of them — measured
+     * What the artist page itself names besides the artist: its songs' and records' titles (without «(En vivo)»-style brackets) and the
+     * artists credited on them — never its similar artists, nor a title too common to tell artists apart ([GENERIC_TITLES]). A Wikipedia
+     * page found under a music title or by the search («Lead (banda)») is taken only when it names them ([corroborates]) — measured
      * 2026-12-09: es.wikipedia's «Lead (banda)» is a Japanese hip-hop group, YouTube Music's «Lead» the worship group with Marcos Brunet.
      */
     fun evidenceOf(page: ArtistPage): List<String> {
@@ -106,20 +107,47 @@ object ArtistBioFallback {
                     out += item.title
                     item.artists.orEmpty().forEach { out += it.name }
                 }
-                is ArtistItem -> out += item.title
                 else -> Unit
             }
         }
-        return out.map { fold(it.trim()) }.filter { it.length >= EVIDENCE_MIN_CHARS && it != own }.distinct()
+        return out.map { fold(it.replace(BRACKETS, " ").replace(Regex("\\s+"), " ").trim()) }
+            .filter { it.length >= EVIDENCE_MIN_CHARS && it != own && it !in GENERIC_TITLES }
+            .distinct()
     }
 
     /** Shorter names and titles («Yo», «Él») are too common in any text to tell one artist from another. */
     private const val EVIDENCE_MIN_CHARS = 4
 
-    /** True when [text] names one of [evidence] ([evidenceOf]) as whole words. */
-    fun namesAny(text: String?, evidence: List<String>): Boolean {
+    private val BRACKETS = Regex("[(\\[][^)\\]]*[)\\]]")
+
+    /** Review fix (row 1043): titles any bio can contain — editions, and the words of so many worship and love songs. Accent-free. */
+    private val GENERIC_TITLES = setOf(
+        "live", "en vivo", "ao vivo", "intro", "outro", "interlude", "interludio", "remix", "remixes", "acoustic", "acustico",
+        "deluxe", "deluxe edition", "instrumental", "version", "radio edit", "remastered", "medley", "demo", "reprise",
+        "bonus track", "single", "greatest hits", "grandes exitos", "exitos", "hits", "the best", "lo mejor",
+        "amor", "love", "jesus", "jesucristo", "cristo", "christ", "dios", "god", "senor", "lord", "gloria", "glory",
+        "aleluya", "hallelujah", "hosanna", "santo", "holy", "gracia", "grace", "gracias", "worship", "adoracion", "alabanza",
+        "praise", "faith", "esperanza", "hope", "vida", "life", "libre", "free", "emmanuel", "yahweh", "espiritu santo",
+        "holy spirit", "navidad", "christmas", "padre", "father", "rey de reyes", "king of kings",
+    )
+
+    /**
+     * True when [text] names the artist page's [evidence] as whole words: two of its names or titles, or one distinctive enough alone
+     * (at least two words and eight letters: «Marcos Brunet», «Los Vencedores»).
+     */
+    fun corroborates(text: String?, evidence: List<String>): Boolean {
         val folded = fold(text ?: return false)
-        return evidence.any { Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(it) + "(?![\\p{L}\\p{N}])").containsMatchIn(folded) }
+        val named = evidence.filter { Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(it) + "(?![\\p{L}\\p{N}])").containsMatchIn(folded) }
+        return named.size >= 2 || named.any { it.trim().split(' ').size >= 2 && it.count(Char::isLetter) >= 8 }
+    }
+
+    /**
+     * Review fix (row 1043): the page Wikipedia answered (its [WikiSummary.title], after a redirect) is the artist's own, a «(cantante)»
+     * qualifier aside — «Josh Morales» redirects to his band «Miel San Marcos», not a bio of him. A page without a title is not judged.
+     */
+    fun isTitleOf(summary: WikiSummary, artistName: String): Boolean {
+        val title = summary.title?.replace('_', ' ')?.replace(QUALIFIER, "")?.takeIf { it.isNotBlank() } ?: return true
+        return SpotifyExactImportPolicy.matchKey(title) == SpotifyExactImportPolicy.matchKey(artistName)
     }
 
     /** A text worth showing as [artistName]'s bio: it has letters and is more than the name itself. */
@@ -242,9 +270,16 @@ object ArtistBioFallback {
 
     /**
      * What [fetch] found: [bio] when a source had one. Without one, [failed] tells a request that went unanswered (no network, a 429, a
-     * 5xx: ask again on a later visit) from every source answering that it has none (worth remembering for the session).
+     * 5xx: ask again on a later visit) from every source answering that it has none (worth remembering for the session). Review fix
+     * (row 1043): [incomplete] — a step [resolve] could not take (Apple not answered in time, its page not known): never a final «none».
      */
-    data class Outcome(val bio: Bio?, val failed: Boolean)
+    data class Outcome(val bio: Bio?, val failed: Boolean, val incomplete: Boolean = false)
+
+    /**
+     * What is known of the artist's Apple Music page: its [bio] (in the page's language) and the page's address ([pageUrl]; empty when
+     * Apple has no page for the artist; null when it is not known, e.g. a copy kept before it was).
+     */
+    data class AppleKnown(val bio: Bio?, val pageUrl: String?)
 
     /** Apple Music bios the artist pages read this session, by artist name ([SpotifyExactImportPolicy.matchKey]); bounded. */
     private val knownAppleBios = BoundedLru<String, Bio>(64)
@@ -254,6 +289,9 @@ object ArtistBioFallback {
         val key = SpotifyExactImportPolicy.matchKey(artistName)
         if (key.isNotEmpty()) knownAppleBios[key] = bio
     }
+
+    /** The Apple bio an artist page read this session for [artistName] (the TV panel's and the player card's Apple step). */
+    fun knownAppleBio(artistName: String): Bio? = knownAppleBios[SpotifyExactImportPolicy.matchKey(artistName.trim())]
 
     /** A request that got no answer; [fetch] asks Wikipedia nothing more after the first one. */
     private class Unanswered : Exception()
@@ -296,14 +334,47 @@ object ArtistBioFallback {
     }
 
     /**
+     * Owner 2026-12-09 («el Acerca de de algunos artistas sale vacío»), the whole chain — the artist page's, and (review fix) the TV
+     * «Información» panel's and the player's «Acerca del artista» card's, so the three show the same bio: [fetch], then the artist's
+     * Spotify biography ([spotify]; null: not answered), then Apple's bio in whatever language its page gave ([apple]; null: not answered
+     * in time), else its English page (one more request, only here; measured 2026-12-09: Niko Eme's and Lauren Daigle's Apple bios
+     * exist only in English).
+     */
+    suspend fun resolve(
+        artistName: String,
+        languageTag: String?,
+        evidence: List<String>,
+        apple: suspend () -> AppleKnown?,
+        spotify: suspend () -> SpotifyArtistInfo.Outcome?,
+    ): Outcome {
+        val name = artistName.trim()
+        if (name.isEmpty()) return Outcome(null, failed = false)
+        var outcome = fetch(name, languageTag, appleBio = { apple()?.bio }, evidence = evidence)
+        if (outcome.bio != null) return outcome
+        val read = spotify()
+        cleanSpotifyBio(read?.info?.biography)?.takeIf { isReadableBio(it, name) }
+            ?.let { return Outcome(Bio(it, Source.SPOTIFY), failed = outcome.failed) }
+        if (read == null || read.failed) outcome = outcome.copy(failed = true)
+        val known = apple() ?: return outcome.copy(incomplete = true)
+        known.bio?.takeIf { isReadableBio(it.text, name) }?.let { return Outcome(it, failed = outcome.failed) }
+        val url = known.pageUrl ?: return outcome.copy(incomplete = true)
+        if (url.isEmpty() || InfoLanguage.same(languageTag, "en")) return outcome
+        val english = AppleMusicArtistPage.bioIn(url, "en-US") ?: return outcome.copy(failed = true)
+        val text = english.first?.takeIf { isReadableBio(it, name) } ?: return outcome
+        return Outcome(Bio(text, Source.APPLE_MUSIC, english.second), failed = outcome.failed)
+    }
+
+    /**
      * The plain title, then (owner 2026-12-09) the edition's music titles in one request — «Funky» is a jazz style on es.wikipedia and
      * redirects to «Funk» on en.wikipedia; «Funky (rapero)» / «Funky (rapper)» is the artist (measured 2026-12-09) — then the search.
-     * A music title is tried only with the page's [evidence], and its page is taken only when it names some of it ([namesAny]).
+     * Review fix (row 1043): the plain title only when Wikipedia does not redirect it to another name ([isTitleOf]); a page under another
+     * title (a music title or the search's) only with the page's [evidence], when it names it ([corroborates]).
      */
     private suspend fun fromWikipedia(name: String, edition: String, evidence: List<String>): String? {
         val base = "https://$edition.wikipedia.org"
-        acceptSummary(summary(base, name), name)?.let { return it }
-        val titles = if (evidence.isEmpty()) emptyList() else InfoSourceOrder.wikipediaArtistTitles(name, edition)
+        summary(base, name)?.takeIf { isTitleOf(it, name) }?.let { plain -> acceptSummary(plain, name)?.let { return it } }
+        if (evidence.isEmpty()) return null
+        val titles = InfoSourceOrder.wikipediaArtistTitles(name, edition)
         if (titles.isNotEmpty()) {
             val body = get(
                 "$base/w/api.php",
@@ -321,14 +392,18 @@ object ArtistBioFallback {
                 ),
             )
             body?.let { parseQueryPages(it, titles) }.orEmpty()
-                .firstNotNullOfOrNull { page -> acceptSummary(page, name)?.takeIf { namesAny("${page.description.orEmpty()} $it", evidence) } }
+                .firstNotNullOfOrNull { page -> qualifiedBio(page, name, evidence) }
                 ?.let { return it }
         }
         val hits = get("$base/w/rest.php/v1/search/page", mapOf("q" to name, "limit" to "5"))?.let(::parseSearch).orEmpty()
         val key = pickSearchHit(hits, name) ?: return null
         if (key == name.replace(' ', '_')) return null
-        return acceptSummary(summary(base, key), name)
+        return summary(base, key)?.let { qualifiedBio(it, name, evidence) }
     }
+
+    /** A page found under another title than the artist's name: its bio only when it is the artist's and names the page's [evidence]. */
+    internal fun qualifiedBio(page: WikiSummary, name: String, evidence: List<String>): String? =
+        acceptSummary(page, name)?.takeIf { isTitleOf(page, name) && corroborates("${page.description.orEmpty()} $it", evidence) }
 
     private suspend fun summary(base: String, title: String): WikiSummary? =
         get("$base/api/rest_v1/page/summary/${title.replace(' ', '_').encodeURLQueryComponent()}")?.let(::parseSummary)
