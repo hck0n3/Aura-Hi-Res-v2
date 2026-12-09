@@ -84,8 +84,10 @@ class AlbumCriticsGuardTest {
         assertTrue(wiki.contains("albumLookupLock.withLock"))
         // One request per edition: the whole article, read with its track listing and infobox (review fix 1).
         assertTrue(wiki.contains("val page = parseApi(edition, article)"))
-        assertTrue(wiki.contains("WikipediaCriticReception.parsePage(it, albumTitle, artistName)"))
         assertTrue(wiki.contains("parameter(\"prop\", \"wikitext\")"))
+        // Third review: a parser bug is «no card», never a crash of the album page (the lookup runs in a bare viewModelScope.launch).
+        assertTrue(wiki.contains("runCatching { WikipediaCriticReception.parsePage(wikitext, albumTitle, artistName) }.getOrNull()"))
+        assertFalse(wiki.contains("?.let { WikipediaCriticReception.parsePage(it, albumTitle, artistName) }"))
         assertFalse(wiki.contains("parameter(\"section\""))
     }
 
