@@ -3,6 +3,7 @@ package iad1tya.echo.music.viewmodels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -436,6 +437,86 @@ class DiscographyKeysTest {
         val durations = listOf(180, 200, 190, 210)
         val median = durations.sorted()[durations.size / 2]
         assertFalse(hasTruncatedTrack(durations, median))
+    }
+
+    // ── Row 1039: Lauren Daigle's real «Lauren Daigle» (2023) vs its 8-clip «TikTok Bundle» YouTube Music titles the same ──
+
+    /** Apple's durations (s) of the real album (id 1694346740, 23 songs); tracks 15, 18 and 22 are «Interlude #1/#2/#3». */
+    private val laurenDaigle2023 = listOf(259, 258, 176, 192, 211, 234, 270, 227, 209, 231, 242, 290, 200, 250, 57, 214, 155, 54, 189, 222, 209, 55, 220)
+    private val laurenDaigle2023Titles = laurenDaigle2023.indices.map { i ->
+        when (i) { 14 -> "Interlude #1"; 17 -> "Interlude #2"; 21 -> "Interlude #3"; else -> "Song ${i + 1}" }
+    }
+
+    @Test fun row1039_theRealAlbumsInterludesAreNotTruncatedTracks() {
+        val median = laurenDaigle2023.sorted()[laurenDaigle2023.size / 2] // 214
+        assertFalse(hasTruncatedTrack(laurenDaigle2023, median, laurenDaigle2023Titles))
+        // Without the titles its 54-57 s interludes read as cut songs — why qualityFromSongs passes them.
+        assertTrue(hasTruncatedTrack(laurenDaigle2023, median))
+        // An «Intro» / «Outro» / «Skit» / «Interludio» likewise; a short song with any other title is still caught.
+        for (title in listOf("Intro", "Outro", "Skit", "Interludio", "Interlude (Reprise)")) {
+            assertFalse(title, hasTruncatedTrack(listOf(210, 205, 40, 220, 198), 205, listOf("A", "B", title, "D", "E")))
+        }
+        assertTrue(hasTruncatedTrack(listOf(210, 205, 40, 220, 198), 205, listOf("A", "B", "Introspection", "D", "E")))
+    }
+
+    @Test fun row1039_theTikTokBundleStillFails() {
+        // Apple id 1830512736: 8 clips of 0:23-1:04 — its median (43 s) is under the 90 s a real album needs.
+        val bundle = listOf(30, 23, 43, 63, 64, 51, 26, 38)
+        val median = bundle.sorted()[bundle.size / 2]
+        assertTrue(median < 90)
+    }
+
+    @Test fun row1039_aPassingEditionOutranksAnUnknownOneAndAFailingOne() {
+        val real = editionRank(AlbumQuality(songCount = 23, basicOk = true))
+        val bundle = editionRank(AlbumQuality(songCount = 8, basicOk = false))
+        val unknown = editionRank(null)
+        assertTrue(real > unknown && unknown > bundle)
+        assertTrue(editionRank(AlbumQuality(23, true)) > editionRank(AlbumQuality(12, true)))
+        assertTrue("a failing one never beats an unknown one", editionRank(AlbumQuality(5_000, false)) < unknown)
+    }
+
+    // ── Row 1039: Funky («UNO (Pistas Originales)», his namesakes' albums in his «Álbumes») ──
+
+    @Test fun row1039_pistasIsAnInstrumentalMarker() {
+        assertTrue(isInstrumentalTitle("UNO (Pistas Originales)"))
+        assertTrue(isInstrumentalTitle("Lenguaje de Amor (Instrumental)"))
+        assertFalse("«pista» alone is a word of titles", isInstrumentalTitle("La Pista"))
+        assertFalse(isInstrumentalTitle("UNO"))
+    }
+
+    private fun yt(id: String, title: String) = com.music.innertube.models.AlbumItem(
+        browseId = id, playlistId = "OLAK_$id", title = title, artists = null, thumbnail = "",
+    )
+
+    /** Funky's «Álbumes» «Ver todos» (owner's screenshot, 2026-12-09) and his iTunes catalogue (artist id 80960663). */
+    private val funkyList = listOf(
+        yt("locura", "La Locura"), yt("parentesis", "PARÉNTESIS"), yt("rewind", "Rewind"), yt("rojo", "Rojo"),
+        yt("uno", "UNO (Pistas Originales)"), yt("agua", "Agua"), yt("indestructible", "Indestructible"), yt("reset", "Reset"),
+        yt("corriendo", "Corriendo Para Ganar"), yt("especie", "Especie en Peligro"), yt("mas", "Más"),
+        yt("tarp", "Tarp krentančių žvaigždžių"), yt("desimties", "Dešimties Metų Istorija"),
+        yt("leto", "Разноцветное лето"), yt("tebe", "Только тебе"), yt("funkytown", "Funkytown"),
+    )
+    private val funkyItunes = listOf(
+        "Reset", "Indestructible", "UNO", "Acceso Total Tour Edition", "Especie en Peligro", "Rojo", "Más",
+        "La Fiesta - Single", "En Vivo, Vol. 1 - Single", "La Locura, Vol. 1", "PARÉNTESIS",
+    )
+
+    @Test fun row1039_aNamesakesAlbumsAreHiddenOnlyWhenBothSignalsAgree() {
+        assertEquals(setOf("tarp", "desimties", "leto", "tebe"), homonymAlbumIds(funkyList, funkyItunes))
+        assertTrue(foreignLetters("Только тебе", funkyItunes))
+        assertTrue(foreignLetters("Dešimties Metų Istorija", funkyItunes))
+        assertFalse("plain letters prove nothing: Funkytown stays", foreignLetters("Funkytown", funkyItunes))
+        assertFalse("Spanish accents are the catalogue's", foreignLetters("Corazón Valiente", funkyItunes))
+    }
+
+    @Test fun row1039_whenUnsureNothingIsHidden() {
+        assertNull("too small a catalogue", homonymAlbumIds(funkyList, funkyItunes.take(4)))
+        assertNull("a catalogue sharing nothing is not his", homonymAlbumIds(funkyList, listOf("A", "B", "C", "D", "E")))
+        // An artist whose own list is mostly in another script than the store's titles: never most of the list.
+        val korean = listOf(yt("a", "꽃갈피"), yt("b", "꽃갈피 둘"), yt("c", "스물셋"), yt("d", "Palette"), yt("e", "LILAC"))
+        assertNull(homonymAlbumIds(korean, listOf("Palette", "LILAC", "Modern Times", "Last Fantasy", "Real")))
+        // A script the catalogue itself uses is the artist's.
+        assertEquals(emptySet<String>(), homonymAlbumIds(listOf(yt("x", "Только тебе"), yt("r", "Reset"), yt("i", "Indestructible")), funkyItunes + "Другое"))
     }
 
     // ── ronda 9: buildReleaseDates — ordering the discography like iTunes/Apple Music itself ──

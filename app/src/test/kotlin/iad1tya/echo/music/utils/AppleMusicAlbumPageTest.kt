@@ -38,6 +38,30 @@ class AppleMusicAlbumPageTest {
     }
 
     @Test
+    fun `row 1039 - Apple's album lends its date, label and badges only to a YouTube album of about as many songs`() {
+        // iTunes (us, 2026-12-09): Lauren Daigle's 23-song album and her 8-clip bundle, which YouTube Music titles «Lauren Daigle» too.
+        val hits = AppleMusicAlbumPage.parseItunes(
+            """{"resultCount":2,"results":[
+              {"wrapperType":"collection","collectionId":1694346740,"collectionName":"Lauren Daigle","artistName":"Lauren Daigle",
+               "collectionViewUrl":"https://music.apple.com/us/album/lauren-daigle/1694346740?uo=4","releaseDate":"2023-09-08T07:00:00Z",
+               "copyright":"℗ 2023 Centricity Music","trackCount":23},
+              {"wrapperType":"collection","collectionId":1830512736,"collectionName":"Lauren Daigle TikTok Bundle","artistName":"Lauren Daigle",
+               "collectionViewUrl":"https://music.apple.com/us/album/lauren-daigle-tiktok-bundle/1830512736?uo=4","releaseDate":"2023-04-27T07:00:00Z",
+               "trackCount":8}]}""",
+        )!!
+        assertEquals(23, hits.first().trackCount)
+        assertEquals("1694346740", AppleMusicAlbumPage.pickAlbum(hits, "Lauren Daigle", "Lauren Daigle", 2023, trackCount = 23)?.appleId)
+        assertNull("the 8-clip release is not the 23-song album", AppleMusicAlbumPage.pickAlbum(hits, "Lauren Daigle", "Lauren Daigle", 2023, trackCount = 8))
+        assertEquals("unknown count: as before", "1694346740", AppleMusicAlbumPage.pickAlbum(hits, "Lauren Daigle", "Lauren Daigle", 2023)?.appleId)
+        assertFalse(AppleMusicAlbumPage.similarTrackCount(23, 8))
+        assertTrue("a standard edition against its deluxe", AppleMusicAlbumPage.similarTrackCount(13, 18))
+        assertTrue(AppleMusicAlbumPage.similarTrackCount(1, 4))
+        assertFalse(AppleMusicAlbumPage.similarTrackCount(1, 5))
+        assertTrue(AppleMusicAlbumPage.similarTrackCount(null, 8))
+        assertTrue(AppleMusicAlbumPage.similarTrackCount(23, 0))
+    }
+
+    @Test
     fun `an answer that is not iTunes is a failure, not an empty catalogue`() {
         assertNull(AppleMusicAlbumPage.parseItunes("<html>403 Forbidden</html>"))
         assertEquals(emptyList<AppleMusicAlbumPage.Hit>(), AppleMusicAlbumPage.parseItunes("""{"resultCount":0,"results":[]}"""))
