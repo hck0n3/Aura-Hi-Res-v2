@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -36,6 +37,8 @@ class AuraHomeHeroPlanTest {
         assertEquals(pick.photo, morning!!.photo)
         assertEquals(pick.photo, afterRefresh!!.photo)
         assertEquals(pick.photo, noFeedYet!!.photo)
+        // Nothing to play yet: the hero stays, its ▶ waits (AuraHomeHero.kt `ready = plan.queue.isNotEmpty()`).
+        assertTrue(noFeedYet.queue.isEmpty())
         assertEquals(pick.name, afterRefresh.leadName)
     }
 
