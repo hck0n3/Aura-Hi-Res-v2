@@ -608,10 +608,10 @@ fun AuraNovedadesScreen(
                     }
                 }
 
-                if (bitChord) {
-                    // Row 1052 (owner 2026-12-09, Apple Music's «Novedades»): after the featured release, one row per type
-                    // (Álbumes · EP · Sencillos) of large covers with their release date; «Ver todo» opens the row as a grid. No
-                    // row is hidden for being short (`minItems = 1`): one or two releases are laid out as a grid row.
+                if (bitChord && !wide) {
+                    // Row 1052 (owner 2026-12-09, Apple Music's «Novedades», phone only — the wide pane keeps its carousel): after
+                    // the featured release, one row per type (Álbumes · EP · Sencillos) of large covers with their release date; «Ver
+                    // todo» opens the row as a grid. No row is hidden for being short (`minItems = 1`): one or two make a grid row.
                     kindRows.forEach { (kind, albums) ->
                         novedadesShelf(
                             layout = layout,
@@ -1514,7 +1514,7 @@ private fun NovedadesFeatured(
     val kicker = "${stringResource(R.string.novedades_new_label)} · $typeLabel".uppercase(Locale.ROOT)
     val artistLine = album.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() }
     val inner = paneWidth - AURA_BITCHORD_GUTTER * 2
-    // A phone held sideways is not «wide» (its height is compact): its cover keeps the hero's cap instead of the whole width.
+    // A phone held sideways is not «wide» (its height is compact): its cover keeps the hero's cap, centred as the hero's was.
     val coverSize = if (paneWidth < AURA_WIDE_HERO_MIN_WIDTH) inner else minOf(inner, NOVEDADES_HERO_PHONE_COVER_MAX)
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1555,6 +1555,7 @@ private fun NovedadesFeatured(
             shape = auraBitChordCardShape(),
             decodeTo = if (lean) 512 else 720,
             modifier = Modifier
+                .align(Alignment.CenterHorizontally)
                 .auraTvRing(AuraShapes.Artwork)
                 .auraClickableInternal(onClick = { ActionLog.tap(ActionId.NOV_DETAIL_OPEN); onOpen() }, contentDescription = album.title),
         )
