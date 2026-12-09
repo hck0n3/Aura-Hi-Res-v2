@@ -106,6 +106,11 @@ class AuraBitChordReleaseGuardTest {
         val header = album.substringAfter("private fun AuraAlbumReleaseHeader(").substringBefore("\n}\n")
         assertTrue("library toggle", header.contains("R.string.add_to_library"))
         assertTrue("Aleatorio mejorado", header.contains("EnhancedShuffleChip("))
+        // Review of 0fa5fd5f: several artists = one link each, on a line that wraps (an ellipsis hid the later links).
+        assertTrue(header.contains("withLink(LinkAnnotation.Clickable(artist.id)"))
+        assertTrue(header.contains("creditWraps = album.artists.size > 1,"))
+        val releaseHeader = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraBitChordReleaseHeader(").substringBefore("\n}\n")
+        assertTrue(releaseHeader.contains("maxLines = if (creditWraps) Int.MAX_VALUE else 1,"))
 
         for (page in listOf("ui/newui/AuraOnlinePlaylistScreen.kt", "ui/newui/AuraCollectionScreens.kt",
             "ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraExternalListScreen.kt")) {

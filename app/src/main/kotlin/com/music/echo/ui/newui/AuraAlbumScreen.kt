@@ -1452,6 +1452,8 @@ private fun AuraAlbumReleaseHeader(
             title = album.album.title,
             credit = credit,
             onCredit = single?.let { artist -> { ActionLog.tap(ActionId.ALBUM_ARTIST); onOpenArtist(artist.id) } },
+            // Several artists: the line wraps, so no later name (and its link) is cut by the ellipsis.
+            creditWraps = album.artists.size > 1,
             meta = meta,
             topPadding = auraReleaseHeaderTop(),
             sleeveModifier = Modifier.auraSharedAlbumCoverElement(album.album.id),

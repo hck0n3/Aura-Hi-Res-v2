@@ -136,6 +136,11 @@ internal fun AuraBitChordReleaseHeader(
     modifier: Modifier = Modifier,
     sleeveModifier: Modifier = Modifier,
     onCredit: (() -> Unit)? = null,
+    /**
+     * Row 1030 review: a credit with one link per artist wraps instead of ending in «…», which hid the later names and
+     * their links (the previous design's line wrapped too). A single name keeps BitChord's one line.
+     */
+    creditWraps: Boolean = false,
     extras: (@Composable ColumnScope.() -> Unit)? = null,
     below: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -178,7 +183,7 @@ internal fun AuraBitChordReleaseHeader(
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal, fontSize = 19.sp),
                     color = AuraPalette.OnGroundMuted,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
+                    maxLines = if (creditWraps) Int.MAX_VALUE else 1,
                     overflow = AuraDefaultOverflow,
                     modifier = Modifier
                         .padding(horizontal = ReleaseHeaderGutter)
