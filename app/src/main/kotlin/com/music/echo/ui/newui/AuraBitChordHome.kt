@@ -457,17 +457,18 @@ internal fun AuraBitChordShelfHeader(
  * Inicio's frosted bar (BitChord's tab bar). Row 1031 (review): its actions are the shared pill of every tab
  * ([AuraBitChordTopActions], row 1032) — the same chevron, animation, [auraHasTopActions] gate and sideways scroll when the open
  * pill does not fit — never a copy of its own. [barWidth] comes from the bar's own constraints so the open pill stays inside it.
+ * The toggle's state ([AuraHeaderActions.expanded], behind [auraBitChordBarTitle]) is read here, inside the bar, so unfolding the
+ * actions recomposes the bar alone and never the whole feed of Inicio.
  */
 @Composable
 internal fun AuraBitChordHomeTopBar(
-    title: String?,
     scrolled: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val barWidth = maxWidth
         AuraFrostedTopBar(
-            title = title,
+            title = auraBitChordBarTitle(stringResource(R.string.home)),
             scrolled = scrolled,
             actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = barWidth) }) else null,
         )

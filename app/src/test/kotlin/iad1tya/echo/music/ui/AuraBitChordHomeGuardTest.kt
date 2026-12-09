@@ -100,6 +100,10 @@ class AuraBitChordHomeGuardTest {
         assertTrue(shared.contains("ActionLog.tap(ActionId.HDR_HEADER_TOGGLE)"))
         assertFalse("no copy of the shared pill in Inicio", main("ui/newui/AuraBitChordHome.kt").contains("HDR_HEADER_TOGGLE"))
         assertFalse("no copy of the shared pill in Inicio", home.contains("HDR_HEADER_TOGGLE"))
+        // Review of row 1031: the toggle's state is read inside the bar (its own scope), never at the screen's, so unfolding the
+        // actions does not recompose the whole feed.
+        assertTrue(bar.contains("title = auraBitChordBarTitle(stringResource(R.string.home)),"))
+        assertFalse("Inicio reads the toggle at screen scope", home.contains("AuraHeaderActions.expanded"))
         // The previous design keeps its header with the wordmark, the greeting and the folding actions.
         val header = home.substringAfter("item(key = \"aura_home_header\"").substringBefore("item(key = \"aura_home_wrapped\"")
         assertTrue(header.indexOf("AuraBitChordHomeTitle(") in 0 until header.indexOf("AuraScreenHeader("))
