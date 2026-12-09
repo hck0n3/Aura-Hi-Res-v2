@@ -43,6 +43,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -50,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -76,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -86,16 +89,19 @@ import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.ui.player.playerCoverUrl
-import iad1tya.echo.music.ui.utils.COVER_PLAYER_BUCKET
+import iad1tya.echo.music.ui.utils.resizePlayerCover
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberLeanMode
 import iad1tya.echo.music.utils.rememberPreference
+import java.time.Duration
 import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -242,14 +248,24 @@ private object AuraHomeHeroArtistSongs {
  * The hero for the new design's Inicio on a phone held upright, or null: off ([enabled] false — the previous design, TV and
  * car), on a wide or short window (tablet, unfolded foldable, landscape: their Inicio is unchanged), or with nothing to show
  * ([auraHomeHeroPlan]). The saved day's artist is drawn at once — also on a new day's first start, until that day's is read
- * (once) — and the faces shown are saved back for the next start.
+ * (once) — and the faces shown are saved back for the next start. The day turns at midnight (one wait, no polling) and is
+ * read again whenever Inicio resumes.
  */
 @Composable
 internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): AuraHomeHeroPlan? {
     val window = auraWindowInfo()
     if (!enabled || window.widthClass != AuraWidthClass.Compact || window.isCompactHeight) return null
     val database = LocalDatabase.current
-    val day = LocalDate.now().toEpochDay()
+    var day by remember { mutableLongStateOf(LocalDate.now().toEpochDay()) }
+    LaunchedEffect(day) {
+        val now = LocalDateTime.now()
+        delay(Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay()).toMillis().coerceAtLeast(1L))
+        day = LocalDate.now().toEpochDay()
+    }
+    LifecycleResumeEffect(Unit) {
+        day = LocalDate.now().toEpochDay()
+        onPauseOrDispose { }
+    }
     var saved by rememberPreference(AuraHomeHeroDayKey, "")
     val pick = remember(saved) { auraHomeHeroDecode(saved) }
     LaunchedEffect(database, day, pick?.day) {
@@ -268,7 +284,8 @@ internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): Aur
         if (artistId != null && needsHistory) value = AuraHomeHeroArtistSongs.load(database, day, artistId)
     }
     val plan = remember(pick, songs, artistSongs) { auraHomeHeroPlan(pick, songs.orEmpty(), artistSongs) }
-    LaunchedEffect(plan?.faces) {
+    // Saved whenever the faces shown differ from the saved ones (also when today's artist is yesterday's again).
+    LaunchedEffect(plan?.faces, pick, day) {
         val current = pick ?: return@LaunchedEffect
         if (plan != null && current.day == day && current.id.isNotEmpty() && plan.queue.isNotEmpty() && plan.faces != current.faces) {
             saved = auraHomeHeroEncode(current.copy(faces = plan.faces))
@@ -338,7 +355,7 @@ internal fun AuraHomeHero(
     val statusBar = auraTopBarHeight() - AuraTopBarContentHeight
     val statusBarPx = with(LocalDensity.current) { statusBar.roundToPx() }
     val ground = AuraPalette.Ground
-    val photoPx = with(LocalDensity.current) { maxOf(window.widthDp.dp, heroHeight).roundToPx() }.coerceAtLeast(COVER_PLAYER_BUCKET)
+    val photoPx = with(LocalDensity.current) { maxOf(window.widthDp.dp, heroHeight).roundToPx() }.coerceAtMost(AURA_HERO_PHOTO_MAX_PX)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -383,6 +400,7 @@ internal fun AuraHomeHero(
                         ),
                 )
                 AuraHomeHeroPlayButton(
+                    ready = plan.queue.isNotEmpty(),
                     onClick = onPlay,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -393,9 +411,15 @@ internal fun AuraHomeHero(
     }
 }
 
+/** The largest photo the hero asks for (the full-screen player cover's own cap, `PLAYER_COVER_MAX_PX`). */
+private const val AURA_HERO_PHOTO_MAX_PX = 2048
+
+/** The ▶ while there is nothing to play yet (Material's disabled content alpha, as `AuraBitChordArtist.kt`'s DISABLED_ALPHA). */
+private const val AURA_HERO_PLAY_WAITING_ALPHA = 0.38f
+
 /**
- * The photo, crossfaded in once when it loads, at the hero's size — or at the player cover's smaller sizes with Data Saver or
- * Lean mode ([playerCoverUrl], the same rule) — and the first song's cover if the artist's does not load.
+ * The photo, crossfaded in once when it loads, at the hero's own size in pixels [px] — or at the player cover's smaller sizes
+ * with Data Saver or Lean mode ([playerCoverUrl], the same rule) — and the first song's cover if the artist's does not load.
  */
 @Composable
 private fun AuraHomeHeroPhoto(plan: AuraHomeHeroPlan, px: Int, modifier: Modifier) {
@@ -404,7 +428,9 @@ private fun AuraHomeHeroPhoto(plan: AuraHomeHeroPlan, px: Int, modifier: Modifie
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
     var failed by remember(plan.photo) { mutableStateOf(false) }
     val source = (if (failed) plan.fallbackPhoto else plan.photo) ?: return
-    val url = remember(source, dataSaver, lean, px) { playerCoverUrl(source, dataSaver, lean, px.toFloat()) }
+    val url = remember(source, dataSaver, lean, px) {
+        if (dataSaver || lean) playerCoverUrl(source, dataSaver, lean, px.toFloat()) else source.resizePlayerCover(px)
+    }
     val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(true).build() }
     AsyncImage(
         model = request,
@@ -587,14 +613,19 @@ private fun AuraHomeHeroFaces(faces: List<AuraHomeHeroFace>) {
     }
 }
 
-/** The ▶: the accent on the scalloped shape, its soft shadow under it, the page's dark ink on the glyph. */
+/**
+ * The ▶: the accent on the scalloped shape, its soft shadow under it, the page's dark ink on the glyph. Until there is a song
+ * to play ([ready] false: the quick picks and the artist's songs still loading, or none) it is dimmed and does nothing — it
+ * neither plays nor logs a tap.
+ */
 @Composable
-private fun AuraHomeHeroPlayButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun AuraHomeHeroPlayButton(ready: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(R.string.play)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(AURA_HERO_PLAY)
+            .alpha(if (ready) 1f else AURA_HERO_PLAY_WAITING_ALPHA)
             .drawBehind {
                 val shadowCenter = center + Offset(0f, size.height * 0.08f)
                 val radius = size.minDimension * 0.72f
@@ -610,7 +641,7 @@ private fun AuraHomeHeroPlayButton(onClick: () -> Unit, modifier: Modifier = Mod
             }
             .clip(AuraHeroPlayShape)
             .background(AuraPalette.Teal)
-            .clickable(role = Role.Button, onClickLabel = label) {
+            .clickable(enabled = ready, role = Role.Button, onClickLabel = label) {
                 ActionLog.tap(ActionId.HOME_HERO_PLAY)
                 onClick()
             }
