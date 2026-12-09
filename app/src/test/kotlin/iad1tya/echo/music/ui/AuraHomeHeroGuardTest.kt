@@ -55,6 +55,8 @@ class AuraHomeHeroGuardTest {
         val remember = hero.substringAfter("internal fun rememberAuraHomeHeroPlan(").substringBefore("\n}\n")
         assertTrue("saved, read at once", remember.contains("var saved by rememberPreference(AuraHomeHeroDayKey, \"\")"))
         assertTrue("one read a day", remember.contains("if (pick?.day == day) return@LaunchedEffect"))
+        // Third review: the same artist on a new day keeps the saved photo and faces (no faces popping in on the next start).
+        assertTrue(remember.contains("saved = auraHomeHeroEncode(auraHomeHeroCarry(it, pick))"))
         assertTrue("the faces saved for the next start", remember.contains("saved = auraHomeHeroEncode(current.copy(faces = plan.faces))"))
         // Re-review: saved whenever they differ from the saved pick's (also when today's artist is yesterday's again).
         assertTrue(remember.contains("LaunchedEffect(plan?.faces, pick, day) {"))
