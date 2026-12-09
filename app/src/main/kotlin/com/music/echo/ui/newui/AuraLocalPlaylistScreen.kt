@@ -1826,16 +1826,19 @@ private fun AuraLocalPlaylistHeader(
                 // Row 1002 (owner 2026-12-06: «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño
                 // con marcos»): a list that wears the frame shows it whole, name, mark and ✎, as a centred card.
                 // Row 1044 (owner 2026-12-09: «así como muestra los marcos de Spotify en pantalla completa de sus playlists, así mismo
-                // las quiero»): in the new design the frame is the Spotify list page's hero too — the width of the page, whole,
-                // dissolving into it, with its ✎.
+                // las quiero»): in the new design the frame is the Spotify list page's hero too — the width of the page, whole
+                // (never under the dissolve: AuraAlbumHero draws a framed list with AuraWholeFrameHero), fading into the page below
+                // it, with its ✎ on top.
                 val framedHero = generated != null && auraBitChordChrome()
+                // The list's top padding is 0 exactly when it has songs (see its contentPadding): then the card holds the bar.
+                val underStatusBar = playlist.songCount > 0 || playlist.playlist.remoteSongCount != 0
                 if (generated != null && !framedHero) {
-                    // The list's top padding is 0 exactly when it has songs (see its contentPadding): then the card holds the bar.
                     AuraFramedHeaderCard(
-                        statusBarInset = playlist.songCount > 0 || playlist.playlist.remoteSongCount != 0,
+                        statusBarInset = underStatusBar,
                         content = cover,
                     )
                 } else AuraAlbumHero(
+                    frameStatusBarInset = underStatusBar,
                     thumbnailUrl = when {
                         framedHero || playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail
                         else -> null
