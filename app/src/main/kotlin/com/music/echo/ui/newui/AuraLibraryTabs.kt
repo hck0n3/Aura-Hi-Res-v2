@@ -534,9 +534,16 @@ fun AuraLibraryHub(
     val topFadeHaze = if (bitChordTitle != null) rememberAuraTopFadeHazeState() else null
     val editKeys = remember { mutableStateListOf<String>() }
     var dragDirty by remember { mutableStateOf(false) }
+    val reorderInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     val reorderState = rememberReorderableLazyListState(
         lazyListState = listState,
-        scrollThresholdPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+        // Row 1032 (review): on BitChord's hub the list starts under the frosted bar — the drag scrolls up from its edge,
+        // not once the row is already hidden under it.
+        scrollThresholdPadding = if (bitChordTitle != null) {
+            auraBitChordContentPadding(reorderInsets, reorderInsets.calculateTopPadding() + auraTopBarContentPadding())
+        } else {
+            reorderInsets
+        },
     ) { from, to ->
         // Key-based, not index arithmetic: the shortcut and header items before the rows move the list indexes.
         val fromKey = from.key as? String

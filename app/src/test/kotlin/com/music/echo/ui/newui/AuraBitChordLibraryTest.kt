@@ -90,5 +90,7 @@ class AuraBitChordLibraryTest {
         assertTrue(Regex("""AuraBitChordLinkList\(\s*links = shortcuts,""").containsMatchIn(tabs))
         assertTrue(tabs.contains("onAction = { ActionLog.tap(ActionId.LIBPIN_PINS_EDIT); toggleEdit() },"))
         assertTrue(tabs.contains("onToggleEdit = toggleEdit,"))
+        // Dragging a pin up scrolls from the bar's edge, not once the row is hidden under it.
+        assertTrue(tabs.contains("auraBitChordContentPadding(reorderInsets, reorderInsets.calculateTopPadding() + auraTopBarContentPadding())"))
     }
 }
