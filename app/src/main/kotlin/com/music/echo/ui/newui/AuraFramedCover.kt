@@ -164,6 +164,15 @@ internal object AuraFrameColours {
 
     fun ground(key: String): Int = grounds[(key.hashCode() and 0x7FFFFFFF) % grounds.size]
 
+    /**
+     * Row 1049 (owner 2026-12-09, beta8: «que siempre salgan de colores pero que solo sean de esas nuevas tonalidades»): the new
+     * design's frames, only in the full-screen player's TIDAL tones ([AuraFlatGround.toneArgb]) — twelve hues 30° apart, always
+     * coloured, white ink. Same slot per list as [ground].
+     */
+    val tidalGrounds = IntArray(12) { AuraFlatGround.toneArgb(it * 30f) }
+
+    fun tidalGround(key: String): Int = tidalGrounds[(key.hashCode() and 0x7FFFFFFF) % tidalGrounds.size]
+
     fun ink(ground: Int): Int = if (contrast(WHITE, ground) >= contrast(BLACK, ground)) WHITE else BLACK
 
     /** WCAG 2 contrast ratio of two opaque colours. */
@@ -210,7 +219,12 @@ internal fun AuraFramedArt(
     modifier: Modifier = Modifier,
 ) {
     val colourKey = cover.frameKey ?: cover.title
-    val ground = remember(colourKey) { AuraFrameColours.ground(colourKey) }
+    // Row 1049: with the new design (phone, also Buscar and the player's sheets) only the player's TIDAL tones; TV, car and the
+    // switch off keep the vivid colours.
+    val tidalTones = LocalAuraInterFace.current
+    val ground = remember(colourKey, tidalTones) {
+        if (tidalTones) AuraFrameColours.tidalGround(colourKey) else AuraFrameColours.ground(colourKey)
+    }
     val ink = remember(ground) { Color(AuraFrameColours.ink(ground)) }
     val lettering = cover.lettering && frame >= AURA_GENERATED_TEXT_MIN
     // Row 1002: a small cover (a list row, a small tile) keeps the mark, so it reads as the same frame.

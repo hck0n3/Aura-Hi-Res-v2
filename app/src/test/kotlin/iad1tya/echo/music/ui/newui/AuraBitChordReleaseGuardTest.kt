@@ -41,11 +41,17 @@ class AuraBitChordReleaseGuardTest {
         // Row 1044 (owner 2026-12-09, «estos estilos me gustan más… mismo diseño, botones de cristal»): album, YouTube Music
         // list, own list and Spotify / Apple list keep their own layout in the new design; review of row 1044: the collections
         // (Me gusta, Descargadas, Más escuchadas, Caché, automatic lists) too, so his lists and «Me gusta» look alike.
+        // Row 1049 (owner 2026-12-09, beta8: albums, EPs and singles «tal cual como se muestran en BitChord»): the album page
+        // (album, EP, single) is BitChord's release page again in the new design — exactly one redirect, behind the gate; the
+        // lists and collections keep row 1044's own layout.
         for (page in pages) {
             val src = main(page)
-            assertEquals(page, 0, count(src, "if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {"))
-            assertEquals(page, 0, count(src, "CompositionLocalProvider(LocalAuraBitChordRelease provides true)"))
+            val expected = if (page.endsWith("AuraAlbumScreen.kt")) 1 else 0
+            assertEquals(page, expected, count(src, "if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {"))
+            assertEquals(page, expected, count(src, "CompositionLocalProvider(LocalAuraBitChordRelease provides true)"))
         }
+        val album = main("ui/newui/AuraAlbumScreen.kt").substringAfter("fun AuraAlbumScreen(").substringBefore("val bitChordRelease = LocalAuraBitChordRelease.current")
+        assertTrue(album.contains("if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {\n        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {\n            AuraAlbumScreen(navController, scrollBehavior, viewModel)\n        }\n        return\n    }"))
     }
 
     @Test

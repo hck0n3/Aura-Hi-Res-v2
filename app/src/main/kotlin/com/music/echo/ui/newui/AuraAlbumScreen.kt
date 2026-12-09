@@ -190,8 +190,14 @@ fun AuraAlbumScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: AlbumViewModel = hiltViewModel(),
 ) {
-    // Row 1044 (owner 2026-12-09, «estos estilos me gustan más»): the new design no longer draws this page as BitChord's release
-    // page (row 1030); it keeps the page's own layout with BitChord's glass on its buttons.
+    // Row 1049 (owner 2026-12-09, beta8: albums, EPs and singles «tal cual como se muestran en BitChord»), reversing row 1044 for this
+    // page only: the new design (phone, tablet, foldable) draws it as BitChord's release page again (row 1030, LocalAuraBitChordRelease).
+    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+            AuraAlbumScreen(navController, scrollBehavior, viewModel)
+        }
+        return
+    }
     val bitChordRelease = LocalAuraBitChordRelease.current
     val context = LocalContext.current
     val database = LocalDatabase.current
