@@ -8386,6 +8386,10 @@ class MusicService :
         //  - FALLBACK: not pre-built in time (slow resolve), or the incoming item isn't a YouTube video song
         //    (podcast/local/non-video) → on-demand swap (applyVideoToCurrent → brief spinner), exactly as
         //    before. No black screen, no regression.
+        // INSTANT VIDEO SWAP: any pre-prepared player was built for the PREVIOUS track — released BEFORE the video branches
+        // below (row 1048): their applyVideoToCurrent may start the NEW track's seamless entry at once (URL cache hit, listen
+        // cache), and releasing after it cancelled that entry with neither publish nor rebuild — black video, audio only.
+        teardownInstantVideoSwap("media item transition")
         if (_videoMode.value && mediaItem != null) {
             // MUSIC FIRST (owner directive 2026-09-14: "la prioridad del reproductor sea sí o sí la música
             // primero antes que el video"): video belongs only to the track the user switched to Video.
@@ -8454,11 +8458,10 @@ class MusicService :
         // MUSIC FIRST (owner directive 2026-09-14): the NEXT track is no longer pre-built as a video source.
         // It always starts as music (video mode ends when the track changes, see above), so resolving its
         // video stream ahead of time would only spend YouTube requests on a rendition that never plays.
-        // INSTANT VIDEO SWAP: any pre-prepared player was built for the PREVIOUS track — release it, then
-        // (if the expanded player is still up, in audio mode) re-attempt for the NEW track after a short
+        // INSTANT VIDEO SWAP: the previous track's pre-player was released above; (if the expanded player is still up, in
+        // audio mode) re-attempt for the NEW track after a short
         // delay so it never competes with this track's own startup buffering. For a cached URL the delayed
         // attempt succeeds directly; for a miss, prefetchCurrentVideoUrl below re-triggers it on resolve.
-        teardownInstantVideoSwap("media item transition")
         if (!_videoMode.value && playerSheetExpanded) {
             scheduleInstantVideoPrepare(INSTANT_VIDEO_PREPARE_DELAY_MS)
         }
