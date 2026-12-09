@@ -127,4 +127,36 @@ class AuraBitChordStyleGuardTest {
         )
         assertTrue(activity.contains("val auraTabRoutes = remember(tabTransitionOrder) { tabTransitionOrder.map { it.route } }"))
     }
+
+    @Test
+    fun `buttons, chips and top controls wear BitChord's glass in the new design only, never in the player or Buscar`() {
+        val chrome = main("ui/newui/AuraBitChordChrome.kt")
+        // The gate: the new design on a phone, outside the scopes that keep today's look (player, Buscar).
+        assertTrue(chrome.contains("internal fun auraBitChordChrome(): Boolean = LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current"))
+        // BitChord's numbers: 44 dp controls, fixed #121212 / #FAFAFA tint at 40 %, 0.5 dp hairline at 10 %, 7 % veil.
+        assertTrue(chrome.contains("internal val AuraTopControlSize = 44.dp"))
+        assertTrue(chrome.contains("if (AuraPalette.OnGround.luminance() > 0.5f) Color(0xFF121212) else Color(0xFFFAFAFA)"))
+        assertTrue(chrome.contains("private const val GLASS_TINT_ALPHA = 0.4f"))
+        assertTrue(chrome.contains("private val GlassEdgeWidth = 0.5.dp"))
+        assertTrue(chrome.contains("private const val RIM_FILL_ALPHA = 0.07f"))
+        // Battery (AGENTS 7): nothing is sampled; the rim is a stroke, off before Android 12 and in Modo ligero.
+        assertFalse(chrome.contains("hazeChild"))
+        assertFalse(chrome.contains("drawBackdrop"))
+        assertTrue(chrome.contains("if (!isGlassSupported() || rememberLeanMode()) return this"))
+        // Each call site keeps today's surface in its else branch.
+        val album = main("ui/newui/AuraAlbumScreen.kt")
+        assertTrue(album.contains("AuraDetailBackButton(onClick = { ActionLog.tap(ActionId.ALBUM_BACK); onBack() }, glass = bitChord)"))
+        assertTrue(album.contains(".height(AuraTopControlSize)\n                    .auraTopControlGlass(AuraShapes.Pill),"))
+        assertEquals(2, Regex("""auraRimButton\(""").findAll(album).count())
+        assertEquals(2, Regex("""auraRimButton\(""").findAll(main("ui/newui/AuraCollectionScreens.kt")).count())
+        val back = main("ui/newui/AuraDetailChrome.kt").substringAfter("fun AuraDetailBackButton(")
+        assertTrue(back.contains("glass: Boolean = false,"))
+        assertTrue(back.contains("tint = if (glass) AuraPalette.OnGround else AuraPalette.OnGroundMuted,"))
+        val chip = main("ui/newui/AuraPrimitives.kt").substringAfter("fun AuraChip(").substringBefore("\n}\n")
+        assertTrue(chip.contains("val bitChord = auraBitChordChrome()"))
+        assertTrue(chip.contains("if (glass) AuraPalette.SurfaceFill else Color.White.copy(alpha = 0.08f)"))
+        assertTrue(chip.contains("Modifier.border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)"))
+        // The player and its queue sit in AuraKeepTodayFace, so the queue's AuraChip tabs keep today's look.
+        assertTrue(main("ui/newui/NewUiHosts.kt").contains("AuraKeepTodayFace"))
+    }
 }

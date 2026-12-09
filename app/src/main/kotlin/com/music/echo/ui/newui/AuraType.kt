@@ -24,7 +24,7 @@ import iad1tya.echo.music.ui.theme.AuraInterText
 val LocalAuraInterFace = staticCompositionLocalOf { false }
 
 /** True inside [AuraKeepTodayFace]: the full-screen player and Buscar keep today's face. */
-private val LocalAuraKeepTodayFace = staticCompositionLocalOf { false }
+internal val LocalAuraKeepTodayFace = staticCompositionLocalOf { false }
 
 /**
  * The full-screen player (its menu and its queue) and the Buscar screens keep today's type while the rest of the app wears

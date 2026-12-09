@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -97,7 +98,22 @@ fun AuraDetailHeader(
 fun AuraDetailBackButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Row 1024: BitChord's floating back control — a 44 dp circle of [auraTopControlGlass] inside the same 48 dp touch box,
+     * the chevron in full ink. Only [AuraDetailTopBar] asks for it, and only under [auraBitChordChrome].
+     */
+    glass: Boolean = false,
 ) {
+    val chevron: @Composable () -> Unit = {
+        Icon(
+            imageVector = AuraIcons.ChevronRight,
+            contentDescription = null,
+            tint = if (glass) AuraPalette.OnGround else AuraPalette.OnGroundMuted,
+            modifier = Modifier
+                .size(22.dp)
+                .rotate(180f),
+        )
+    }
     Box(
         modifier = modifier
             .size(AuraSpacing.MinTouchTarget)
@@ -112,13 +128,15 @@ fun AuraDetailBackButton(
             .auraButtonName(stringResource(R.string.cd_back)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = AuraIcons.ChevronRight,
-            contentDescription = null,
-            tint = AuraPalette.OnGroundMuted,
-            modifier = Modifier
-                .size(22.dp)
-                .rotate(180f),
-        )
+        if (glass) {
+            Box(
+                modifier = Modifier
+                    .size(AuraTopControlSize)
+                    .auraTopControlGlass(CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { chevron() }
+        } else {
+            chevron()
+        }
     }
 }
