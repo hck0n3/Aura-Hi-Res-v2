@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -72,6 +73,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -497,18 +499,29 @@ fun AuraSearchScreen(
  * Row 1037 (owner 2026-12-09: «el menú desplegable de donde aparece mi avatar también lo quiero en la búsqueda»): Buscar's header
  * in the new design — its title as before, and on its row the actions pill of Inicio, Novedades and Biblioteca
  * ([AuraBitChordTopActions] in [AuraTopBarActionsPill]). Open, the pill takes the row and the title gives way
- * ([auraBitChordBarTitle]), as on those tabs' bar.
+ * ([auraBitChordBarTitle]), as on those tabs' bar. The pill keeps the bar's 14 dp edge and gets the same width to open in, so
+ * its buttons fit exactly as there; the row keeps the title line's height while it is hidden, so nothing below moves.
  */
 @Composable
 private fun AuraBitChordSearchHeader(title: String) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 8.dp),
+            .padding(top = 8.dp),
     ) {
-        val rowWidth = maxWidth
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
+        val barWidth = maxWidth
+        val titleLine = with(LocalDensity.current) { AuraType.ScreenTitle.lineHeight.toDp() }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = SearchPillEdge),
+        ) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = titleLine)
+                    .padding(start = AuraSpacing.Gutter - SearchPillEdge),
+                contentAlignment = Alignment.CenterStart,
+            ) {
                 val shown = auraBitChordBarTitle(title)
                 if (shown != null) {
                     Text(
@@ -521,10 +534,13 @@ private fun AuraBitChordSearchHeader(title: String) {
                     )
                 }
             }
-            AuraTopBarActionsPill { AuraBitChordTopActions(barWidth = rowWidth) }
+            AuraTopBarActionsPill { AuraBitChordTopActions(barWidth = barWidth) }
         }
     }
 }
+
+/** The bar's pill edge (AuraFrostedTopBar.kt `BarGutter - TouchSlack`): the pill's outer edge, as on the other tabs. */
+private val SearchPillEdge = 14.dp
 
 /** The three content tabs of Buscar, in the classic order and with the classic labels. */
 private fun auraSearchTabs(): List<Int> = listOf(
