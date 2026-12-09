@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -48,23 +49,25 @@ private const val VIDEO_COVER_PAGE_WAIT_MS = 3_000L
  * row, else the artist page shared with the TV and the artist bubbles); each candidate only if [isSizableCover]. Both ids null =
  * [VideoSongCover.None] at once, with no work. [pages] false (Lean mode): the library only. Pages are asked once per album / artist
  * per run, only with the app on screen; a failed one is asked again after [CanvasAlbumMemo.TIMED_OUT_TTL_MS]. Nothing is logged.
+ * A cover seen before starts from its last answer (never [VideoSongCover.Pending] again); see [VideoSongCoverCache.settled].
  */
 @Composable
 internal fun rememberVideoSongCover(albumId: String?, artistId: String?, pages: Boolean): VideoSongCover {
     val database = LocalDatabase.current
     val album = albumId?.takeIf { it.isNotBlank() }
     val artist = artistId?.takeIf { it.isNotBlank() }
-    var answer by remember(album, artist) {
+    var answer by remember(album, artist, pages) {
         mutableStateOf(
             if (album == null && artist == null) VideoSongCover.None
-            else VideoSongCoverCache.answered(album, artist) ?: VideoSongCover.Pending,
+            else VideoSongCoverCache.answered(album, artist, pages) ?: VideoSongCover.Pending,
         )
     }
     LaunchedEffect(album, artist, pages) {
         if (album == null && artist == null) return@LaunchedEffect
-        VideoSongCoverCache.answered(album, artist)?.let { answer = it; return@LaunchedEffect }
+        if (VideoSongCoverCache.settled(album, artist, pages)) return@LaunchedEffect
         answer = VideoSongCoverCache.resolve(database, album, artist, pages) {
-            answer = VideoSongCover.Searching
+            // A cover already showing its last answer keeps it while the pages are asked again.
+            if (answer == VideoSongCover.Pending) answer = VideoSongCover.Searching
             AppForeground.visible.first { it }
         }
     }
@@ -80,12 +83,32 @@ internal object VideoSongCoverCache {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val albumRequests = ConcurrentHashMap<String, Deferred<PageAnswer>>()
     private val failedAt = ConcurrentHashMap<String, Long>()
-    private val answers = ConcurrentHashMap<String, VideoSongCover>()
 
-    private fun key(albumId: String?, artistId: String?) = "${albumId.orEmpty()}|${artistId.orEmpty()}"
+    /** [answer] ([VideoSongCover.Found] or [VideoSongCover.None]); [real] = a real answer, else one «for now» stamped [at]. */
+    private class Memo(val answer: VideoSongCover, val real: Boolean, val at: Long)
 
-    /** This run's real answer ([VideoSongCover.Found] or [VideoSongCover.None]), or null when not answered yet. */
-    fun answered(albumId: String?, artistId: String?): VideoSongCover? = answers[key(albumId, artistId)]
+    private val answers = ConcurrentHashMap<String, Memo>()
+
+    /** Lean mode's library-only answers are kept apart, so leaving Lean mode asks the pages. */
+    private fun key(albumId: String?, artistId: String?, pages: Boolean) =
+        "${albumId.orEmpty()}|${artistId.orEmpty()}|${if (pages) "" else "lean"}"
+
+    /** This run's last answer for the cover (real or «for now»), or null when never resolved. */
+    fun answered(albumId: String?, artistId: String?, pages: Boolean): VideoSongCover? = answers[key(albumId, artistId, pages)]?.answer
+
+    /**
+     * Nothing to ask again: a real answer, or one «for now» (a page failed, was not in time, or is waiting out its retry) younger
+     * than [CanvasAlbumMemo.TIMED_OUT_TTL_MS] — so the cover reappears straight with it instead of reading the library each time.
+     */
+    fun settled(albumId: String?, artistId: String?, pages: Boolean): Boolean {
+        val key = key(albumId, artistId, pages)
+        val memo = answers[key] ?: return false
+        // A page that was not in time and answered afterwards: the next appearance asks again (it is then cached, no new request).
+        if (lateAnswers.remove(key)) return false
+        return memo.real || SystemClock.elapsedRealtime() - memo.at < CanvasAlbumMemo.TIMED_OUT_TTL_MS
+    }
+
+    private val lateAnswers: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     suspend fun resolve(
         database: MusicDatabase,
@@ -94,7 +117,8 @@ internal object VideoSongCoverCache {
         pages: Boolean,
         beforeNetwork: suspend () -> Unit,
     ): VideoSongCover {
-        // Only a REAL answer is remembered: a page skipped (Lean mode), failed or still on its way leaves it unanswered.
+        // A REAL answer is kept for the run (in Lean mode, the library's); a page that failed or was not in time leaves an answer
+        // «for now» that is asked again after the retry window.
         var complete = true
         var deadline = 0L
         suspend fun ask(page: String, exists: Boolean, fetch: suspend () -> PageAnswer): String? {
@@ -113,6 +137,8 @@ internal object VideoSongCoverCache {
             if (answer == null || answer === FAILED) {
                 complete = false
                 if (answer === FAILED) failedAt[page] = SystemClock.elapsedRealtime()
+                // Not in time: the request goes on in its own scope; if it then answers, the «for now» answer gives way.
+                else scope.launch { if (fetch() !== FAILED) lateAnswers.add(key(albumId, artistId, pages)) }
                 return null
             }
             failedAt.remove(page)
@@ -133,7 +159,7 @@ internal object VideoSongCoverCache {
             null
         }
         val answer = url?.let { VideoSongCover.Found(it) } ?: VideoSongCover.None
-        if (complete) answers[key(albumId, artistId)] = answer
+        answers[key(albumId, artistId, pages)] = Memo(answer, real = complete || !pages, at = SystemClock.elapsedRealtime())
         return answer
     }
 
@@ -148,8 +174,7 @@ internal object VideoSongCoverCache {
         return request.await().also { if (it === FAILED) albumRequests.remove(albumId, request) }
     }
 
-    /** The artist page the TV and the artist bubbles share ([TvArtistPageCache]); a failure is forgotten there too. */
+    /** The artist page the TV and the artist bubbles share ([TvArtistPageCache], which spaces a failed one's retry the same way). */
     private suspend fun artistPage(artistId: String): PageAnswer =
-        TvArtistPageCache.page(artistId)?.let { PageAnswer(it.artist.thumbnail) }
-            ?: FAILED.also { TvArtistPageCache.forgetFailure(artistId) }
+        TvArtistPageCache.page(artistId)?.let { PageAnswer(it.artist.thumbnail) } ?: FAILED
 }

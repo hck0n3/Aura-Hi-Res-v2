@@ -56,19 +56,31 @@ class VideoArtistCoverGuardTest {
         val artistPage = resolve.indexOf("ask(\"artist:\$artistId\", tvFetchesArtistPhoto(artistId)) { artistPage(artistId) }")
         assertTrue("album row, album page, artist row, artist page", albumRow in 0 until albumPage && albumPage < artistRow && artistRow < artistPage)
         assertTrue("every page answer is checked too", resolve.contains("return answer.url?.takeIf(::isSizableCover)"))
-        // Pages: on screen only, not in Lean mode, a bounded wait (the frame stays), and only real answers are remembered.
+        // Pages: on screen only, not in Lean mode, a bounded wait (the frame stays), a failure retried after 3 min.
         assertEquals("the network waits for the app on screen, once", 1, Regex("beforeNetwork\\(\\)").findAll(resolve).count())
         assertTrue(src.contains("AppForeground.visible.first { it }"))
         assertTrue(resolve.contains("if (!pages || failed != null && SystemClock.elapsedRealtime() - failed < CanvasAlbumMemo.TIMED_OUT_TTL_MS) {"))
         assertTrue(resolve.contains("val answer = if (left > 0) withTimeoutOrNull(left) { fetch() } else null"))
         assertTrue(src.contains("private const val VIDEO_COVER_PAGE_WAIT_MS = 3_000L"))
         assertTrue("a failure is retried later", resolve.contains("if (answer === FAILED) failedAt[page] = SystemClock.elapsedRealtime()"))
-        assertTrue("only a real answer is remembered", resolve.contains("if (complete) answers[key(albumId, artistId)] = answer"))
+        // Every answer is remembered: a real one (and Lean mode's library-only one) for the run, one «for now» (a failure, a page not in
+        // time) until the retry window — or until the late page answers — so a cover that reappears never goes through Pending again.
+        assertTrue(resolve.contains("answers[key(albumId, artistId, pages)] = Memo(answer, real = complete || !pages, at = SystemClock.elapsedRealtime())"))
+        assertTrue(src.contains("return memo.real || SystemClock.elapsedRealtime() - memo.at < CanvasAlbumMemo.TIMED_OUT_TTL_MS"))
+        assertTrue("a late answer upgrades it", resolve.contains("else scope.launch { if (fetch() !== FAILED) lateAnswers.add(key(albumId, artistId, pages)) }"))
+        assertTrue(src.contains("if (lateAnswers.remove(key)) return false"))
+        val composable = src.substringAfter("internal fun rememberVideoSongCover(").substringBefore("internal object VideoSongCoverCache")
+        assertTrue("a cover seen before starts from its last answer", composable.contains("else VideoSongCoverCache.answered(album, artist, pages) ?: VideoSongCover.Pending,"))
+        assertTrue(composable.contains("if (VideoSongCoverCache.settled(album, artist, pages)) return@LaunchedEffect"))
         assertTrue("one album page per album per run", src.contains("albumRequests.computeIfAbsent(albumId) { id ->"))
         assertTrue(src.contains("YouTube.album(id, withSongs = false)"))
         assertTrue("a failed album page is forgotten", src.contains("return request.await().also { if (it === FAILED) albumRequests.remove(albumId, request) }"))
-        assertTrue("a failed artist page is forgotten", src.contains("?: FAILED.also { TvArtistPageCache.forgetFailure(artistId) }"))
         assertFalse("nothing logged", src.contains("Timber") || src.contains("AppLogger"))
-        assertTrue("the artist page stays the TV's single request", main("ui/tv/TvArtistPhoto.kt").contains("requests.computeIfAbsent(artistId) { id ->"))
+        // The shared artist page: one request when it answers; a failure answers null for 3 min, then is asked again (TV included).
+        val tv = main("ui/tv/TvArtistPhoto.kt")
+        assertTrue("the artist page stays the TV's single request", tv.contains("requests.computeIfAbsent(artistId) { id ->"))
+        assertTrue(tv.contains("if (SystemClock.elapsedRealtime() - at >= CanvasAlbumMemo.TIMED_OUT_TTL_MS) {"))
+        assertTrue(tv.contains(".also { if (it != null) pages[id] = it else failedAt[id] = SystemClock.elapsedRealtime() }"))
+        assertFalse("no immediate re-request", tv.contains("forgetFailure"))
     }
 }

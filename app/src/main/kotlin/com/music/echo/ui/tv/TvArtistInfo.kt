@@ -279,7 +279,7 @@ private fun TvInfoBio(text: String, footnote: String?, expanded: Boolean, onClic
 internal const val TV_INFO_BIO_FOLDED_LINES = 3
 internal const val TV_INFO_BIO_EXPANDED_LINES = 12
 
-/** YouTube Music's artist page for the panel: the player's photo's own request ([TvArtistPageCache]), once per artist per run. */
+/** YouTube Music's artist page for the panel: the player's photo's own request ([TvArtistPageCache]), once per artist per run when it answers (a failure: again after 3 min). */
 @Composable
 internal fun rememberTvArtistPage(artistId: String?): ArtistPage? {
     var page by remember(artistId) { mutableStateOf(artistId?.let { TvArtistPageCache.cached(it) }) }

@@ -37,9 +37,9 @@ class TvPlayerBackdropGuardTest {
         assertTrue(backdrop.contains("animationSpec = tween(TV_BACKDROP_FADE_MS),"))
         assertTrue(backdrop.contains(".data(shown.resize(TV_PLAYER_BACKDROP_WIDTH_PX, TV_PLAYER_BACKDROP_HEIGHT_PX))"))
         assertFalse(backdrop.contains("blur"))
-        // The stored photo first (Room's first answer, not the initial null); the network once per artist per run, hit or
-        // miss, ONE request shared with «Información» (review 2026-12-03: the photo asked before Room answered, and the panel
-        // asked the same page again with its own cache).
+        // The stored photo first (Room's first answer, not the initial null); the network once per artist per run when it answers
+        // (row 1036: a failure is asked again after 3 min, never at once), ONE request shared with «Información» (review
+        // 2026-12-03: the photo asked before Room answered, and the panel asked the same page again with its own cache).
         val photo = main("ui/tv/TvArtistPhoto.kt")
         assertTrue(photo.contains("return stored ?: fetched"))
         assertTrue(photo.contains("if (database.artist(id).first()?.artist?.thumbnailUrl?.isNotBlank() == true) return@LaunchedEffect"))

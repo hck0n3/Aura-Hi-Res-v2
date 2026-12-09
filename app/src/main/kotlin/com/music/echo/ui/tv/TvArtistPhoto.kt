@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -10,6 +11,7 @@ import androidx.compose.runtime.setValue
 import com.music.innertube.YouTube
 import com.music.innertube.pages.ArtistPage
 import iad1tya.echo.music.LocalDatabase
+import iad1tya.echo.music.ui.player.CanvasAlbumMemo
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -22,8 +24,8 @@ import kotlinx.coroutines.flow.flowOf
 /**
  * The artist's photo for the TV player's ground and its «Acerca del artista» (Spotify on TV): the library's own picture of
  * the artist (the artist row, filled by the library and the artist page from YouTube Music's header), else — once per artist
- * per run, only for a YouTube channel — the header photo of YouTube Music's artist page. Null while there is none: the caller
- * falls back to the cover. Nothing is logged.
+ * per run when it answers (a failure: again after 3 min, [TvArtistPageCache]), only for a YouTube channel — the header photo of
+ * YouTube Music's artist page. Null while there is none: the caller falls back to the cover. Nothing is logged.
  */
 @Composable
 internal fun rememberTvArtistPhoto(artistId: String?): String? {
@@ -51,30 +53,35 @@ internal fun tvFetchesArtistPhoto(artistId: String): Boolean =
     artistId.startsWith("UC") || artistId.startsWith("FEmusic_library_privately_owned_artist")
 
 /**
- * YouTube Music's artist page for the TV player's photo and its «Información» panel, shared by both: ONE request per artist per
- * run, hit or miss, even when both ask at once. The request runs in its own scope, so a screen that leaves mid-request does not
- * cancel it into a second one later. Only what the TV reads is kept (the header, bio and counts; never the shelves).
+ * YouTube Music's artist page for the TV player's photo, its «Información» panel and the phone player's video cover (row 1036),
+ * shared by all: ONE request per artist per run when it answers, even when several ask at once; a request that failed (offline,
+ * an error) answers null to every ask for [CanvasAlbumMemo.TIMED_OUT_TTL_MS] (3 min, never an immediate re-request) and is then
+ * asked again. The request runs in its own scope, so a screen that leaves mid-request does not cancel it into a second one later.
+ * Only what the TV reads is kept (the header, bio and counts; never the shelves).
  */
 internal object TvArtistPageCache {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val requests = ConcurrentHashMap<String, Deferred<ArtistPage?>>()
     private val pages = ConcurrentHashMap<String, ArtistPage>()
+    private val failedAt = ConcurrentHashMap<String, Long>()
 
     /** The page already answered, or null (not asked yet, in flight, or a miss). */
     fun cached(artistId: String): ArtistPage? = pages[artistId]
 
-    suspend fun page(artistId: String): ArtistPage? =
-        requests.computeIfAbsent(artistId) { id ->
+    suspend fun page(artistId: String): ArtistPage? {
+        // Row 1036: a failure older than the retry window gives way to a new request.
+        failedAt[artistId]?.let { at ->
+            if (SystemClock.elapsedRealtime() - at >= CanvasAlbumMemo.TIMED_OUT_TTL_MS) {
+                requests[artistId]?.let { requests.remove(artistId, it) }
+                failedAt.remove(artistId, at)
+            }
+        }
+        return requests.computeIfAbsent(artistId) { id ->
             scope.async {
                 runCatching { YouTube.artist(id).getOrNull() }.getOrNull()
                     ?.copy(sections = emptyList())
-                    ?.also { pages[id] = it }
+                    .also { if (it != null) pages[id] = it else failedAt[id] = SystemClock.elapsedRealtime() }
             }
         }.await()
-
-    /** Row 1036: drops a request that FAILED (no page), so a later [page] asks again; an answered page is kept. */
-    fun forgetFailure(artistId: String) {
-        val request = requests[artistId] ?: return
-        if (request.isCompleted && pages[artistId] == null) requests.remove(artistId, request)
     }
 }
