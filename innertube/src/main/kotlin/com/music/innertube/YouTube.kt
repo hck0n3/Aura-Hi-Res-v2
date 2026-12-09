@@ -373,6 +373,9 @@ object YouTube {
                 typeText = AlbumPage.getTypeText(
                     response.contents.twoColumnBrowseResultsRenderer.tabs.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()?.musicResponsiveHeaderRenderer,
                 ),
+                declaredSongCount = AlbumPage.getDeclaredSongCount(
+                    response.contents.twoColumnBrowseResultsRenderer.tabs.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()?.musicResponsiveHeaderRenderer,
+                ),
             )
         }
     }
