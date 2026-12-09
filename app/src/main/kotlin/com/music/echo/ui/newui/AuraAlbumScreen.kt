@@ -1423,7 +1423,9 @@ internal fun AuraDetailTopBar(
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
             .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
-        AuraDetailBackButton(onClick = { ActionLog.tap(ActionId.ALBUM_BACK); onBack() })
+        // Row 1024: BitChord's floating controls — the back circle and ONE pill holding the actions, both 44 dp of glass.
+        val bitChord = auraBitChordChrome()
+        AuraDetailBackButton(onClick = { ActionLog.tap(ActionId.ALBUM_BACK); onBack() }, glass = bitChord)
         Text(
             text = if (inSelectMode) {
                 pluralStringResource(R.plurals.n_selected, selectionCount, selectionCount)
@@ -1443,7 +1445,18 @@ internal fun AuraDetailTopBar(
                     alpha = if (showChrome) 1f else 0f
                 },
         )
-        if (inSelectMode) selectionActions?.invoke() else actions?.invoke()
+        if (inSelectMode) {
+            selectionActions?.invoke()
+        } else if (bitChord && actions != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .height(AuraTopControlSize)
+                    .auraTopControlGlass(AuraShapes.Pill),
+            ) { actions() }
+        } else {
+            actions?.invoke()
+        }
     }
 }
 
@@ -1675,6 +1688,9 @@ internal fun AuraDetailActionButton(
             .then(
                 if (accent) {
                     Modifier.background(AuraPalette.PlayButtonGradient)
+                } else if (auraBitChordChrome()) {
+                    // Row 1024: BitChord's light veil + glass rim in the new design.
+                    Modifier.auraRimButton(AuraShapes.Pill)
                 } else {
                     Modifier
                         .background(AuraPalette.SurfaceFill)
@@ -1713,8 +1729,16 @@ internal fun AuraDetailCircleButton(
         modifier = modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, CircleShape)
+            .then(
+                // Row 1024: BitChord's light veil + glass rim in the new design.
+                if (auraBitChordChrome()) {
+                    Modifier.auraRimButton(CircleShape)
+                } else {
+                    Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, CircleShape)
+                },
+            )
             .auraClickableInternal(onClick = onClick, contentDescription = contentDescription)
             .auraButtonName(contentDescription),
         contentAlignment = Alignment.Center,

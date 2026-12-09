@@ -953,6 +953,9 @@ internal fun AuraHeaderButton(
             .then(
                 if (accent) {
                     Modifier.background(AuraPalette.PlayButtonGradient)
+                } else if (auraBitChordChrome()) {
+                    // Row 1024: BitChord's light veil + glass rim in the new design.
+                    Modifier.auraRimButton(AuraShapes.Pill)
                 } else {
                     Modifier
                         .background(AuraPalette.SurfaceFill)
@@ -1028,6 +1031,9 @@ internal fun AuraHeaderCircleButton(
             .then(
                 if (accent) {
                     Modifier.background(AuraPalette.PlayButtonGradient)
+                } else if (auraBitChordChrome()) {
+                    // Row 1024: BitChord's light veil + glass rim in the new design.
+                    Modifier.auraRimButton(shape)
                 } else {
                     Modifier
                         .background(AuraPalette.SurfaceFill)

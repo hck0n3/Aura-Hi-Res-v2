@@ -361,9 +361,10 @@ internal fun AuraGenreTile(
         // shrinks, and when even then the name would be cut inside a word it goes behind the name instead.
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
-        val longestWordDp = remember(label, measurer, density) {
+        val chipStyle = AuraType.Chip
+        val longestWordDp = remember(label, measurer, density, chipStyle) {
             val px = label.split(Regex("""\s+""")).filter { it.isNotEmpty() }
-                .maxOfOrNull { measurer.measure(it, AuraType.Chip, softWrap = false).size.width } ?: 0
+                .maxOfOrNull { measurer.measure(it, chipStyle, softWrap = false).size.width } ?: 0
             with(density) { px.toDp().value }
         }
         BoxWithConstraints(contentAlignment = Alignment.CenterStart) {

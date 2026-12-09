@@ -1013,6 +1013,13 @@ class MainActivity : ComponentActivity() {
         // Row 806 (owner decision H2): the scroll tick is opt-in now; the tap haptic above is unchanged.
         val (scrollHaptics) = rememberPreference(iad1tya.echo.music.constants.ScrollHapticsKey, defaultValue = false)
         val rootView = LocalView.current
+        // Row 1024 (owner 2026-12-09): with the new design (Ajustes ▸ Apariencia) the app's type is BitChord's, in Inter — not
+        // on TV / car, and not in the full-screen player or Buscar (AuraKeepTodayFace). Off: today's type.
+        val (newDesignOn) = rememberPreference(
+            iad1tya.echo.music.constants.AuraNewDesignKey,
+            iad1tya.echo.music.constants.AuraNewDesignDefault,
+        )
+        val newDesignPhone = newDesignOn && !iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
 
         echomusicTheme(
             darkTheme = useDarkTheme,
@@ -1028,6 +1035,7 @@ class MainActivity : ComponentActivity() {
             // Puts every screen and dialog on the redesign's own ground instead of a
             // second, clashing canvas. Accent roles are untouched, so the owner's colour still lands.
             newUiGround = true,
+            interFace = newDesignPhone,
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -2714,6 +2722,8 @@ class MainActivity : ComponentActivity() {
                                 val sharedTransitionScope = this
                                 // The slide's direction follows the order of the bar on screen: the TV top bar's own on the TV.
                                 val tabTransitionOrder = tvTabTransitionOrder(tvShell, navigationItems)
+                                // Row 1024: the new design on a phone moves like BitChord (tabs swap, pages fade) — AuraPageMotion.
+                                val auraTabRoutes = remember(tabTransitionOrder) { tabTransitionOrder.map { it.route } }
                                 NavHost(
                                     navController = navController,
                                     startDestination = when (tabOpenedFromShortcut ?: defaultOpenTab) {
@@ -2746,7 +2756,10 @@ class MainActivity : ComponentActivity() {
                                                 toIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == targetState.destination.route
                                                 },
-                                            )
+                                            ),
+                                            page = iad1tya.echo.music.ui.newui.auraPageMotion(
+                                                newDesignPhone, auraTabRoutes, initialState.destination.route, targetState.destination.route,
+                                            ),
                                         )
                                     },
 
@@ -2764,7 +2777,10 @@ class MainActivity : ComponentActivity() {
                                                 toIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == targetState.destination.route
                                                 },
-                                            )
+                                            ),
+                                            page = iad1tya.echo.music.ui.newui.auraPageMotion(
+                                                newDesignPhone, auraTabRoutes, initialState.destination.route, targetState.destination.route,
+                                            ),
                                         )
                                     },
 
@@ -2782,7 +2798,10 @@ class MainActivity : ComponentActivity() {
                                                 toIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == targetState.destination.route
                                                 },
-                                            )
+                                            ),
+                                            page = iad1tya.echo.music.ui.newui.auraPageMotion(
+                                                newDesignPhone, auraTabRoutes, initialState.destination.route, targetState.destination.route,
+                                            ),
                                         )
                                     },
 
@@ -2800,7 +2819,10 @@ class MainActivity : ComponentActivity() {
                                                 toIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == targetState.destination.route
                                                 },
-                                            )
+                                            ),
+                                            page = iad1tya.echo.music.ui.newui.auraPageMotion(
+                                                newDesignPhone, auraTabRoutes, initialState.destination.route, targetState.destination.route,
+                                            ),
                                         )
                                     },
                                     // Record the app content into the glass backdrop ONLY while Liquid
@@ -2879,6 +2901,8 @@ class MainActivity : ComponentActivity() {
                     // Online songs only play from that menu, so nothing played. The menu now
                     // composes LAST = on top: a menu opened while the page is visible covers it,
                     // exactly like the ModalBottomSheet era when both were separate windows.
+                    // Row 1024: a menu or page opened from the expanded player keeps the player's (today's) type.
+                    iad1tya.echo.music.ui.newui.AuraKeepTodayFace(keep = playerBottomSheetState.isExpanded) {
                     BottomSheetPage(
                         state = LocalBottomSheetPageState.current,
                         modifier = Modifier.align(Alignment.BottomCenter)
@@ -2888,6 +2912,7 @@ class MainActivity : ComponentActivity() {
                         state = LocalMenuState.current,
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
+                    }
 
                     // Row 852: «Menos de esto · Deshacer» with the player open or another notice with an action up.
                     SnackbarHost(
