@@ -194,12 +194,11 @@ internal val AURA_MINI_VIDEO_THUMB_WIDTH: Dp = 40.dp * AURA_MINI_VIDEO_THUMB_RAT
 
 /**
  * Row 1023, the new design's mini (BitChord's MiniPlayer): 2 dp beyond [AuraFloatingInset] is its 16 dp gutter, 4 dp above
- * and below inside [MiniPlayerHeight] is its 56 dp bar, its cover corner is 8 dp and a press lifts the bar to 1.04.
+ * and below inside [MiniPlayerHeight] is its 56 dp bar, and its cover corner is 8 dp.
  */
 private val AURA_MINI_EXTRA_GUTTER: Dp = 2.dp
 private val AURA_MINI_BAR_INSET: Dp = 4.dp
 private val AURA_MINI_FIXED_COVER_CORNER: Dp = 8.dp
-private const val AURA_MINI_PRESS_SCALE = 1.04f
 
 // ── Global actions, re-hosted ─────────────────────────────────────────────────────────────────────
 
@@ -1048,15 +1047,11 @@ fun AuraMiniPlayer(
         iad1tya.echo.music.constants.AuraNewDesignKey,
         iad1tya.echo.music.constants.AuraNewDesignDefault,
     )
-    // Row 1023: the new design's mini is BitChord's bar — 56 dp, 16 dp in from the sides, its fixed glass, an 8 dp cover,
-    // bigger glyphs and a 1.04 press. Previous design, TV and car: unchanged (AuraFixedGlass.on is false there).
-    val fixedGlass = AuraFixedGlass.on
-    val fixedPressed = remember { mutableStateOf(false) }
-    val fixedPressScale = animateFloatAsState(
-        targetValue = if (fixedPressed.value) AURA_MINI_PRESS_SCALE else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "auraMiniPress",
-    )
+    // Row 1023: the new design's mini is BitChord's bar — 56 dp, 16 dp in from the sides, its fixed glass, an 8 dp cover and
+    // bigger glyphs. Derived here from the same two values as AuraFixedGlass.on, so the first frame is already right.
+    // Previous design, TV and car: unchanged. No press scale on the frost: BitChord's MiniPlayer has none (its 1.04 is on
+    // the liquid glass accessory, which `liquidGlassInteractive(pressedScale = 1.04f)` already does here).
+    val fixedGlass = newDesignOn && !isTvOrCar
 
     val castHandler = remember(playerConnection) {
         runCatching { playerConnection.service.castConnectionHandler }.getOrNull()
@@ -1259,19 +1254,6 @@ fun AuraMiniPlayer(
             horizontalArrangement = Arrangement.spacedBy(11.dp),
             modifier = Modifier
                 .fillMaxSize()
-                // Row 1023: BitChord's press on the glass bar (the liquid glass scales itself). Observed, never consumed:
-                // the sheet's tap and drag and the swipe see the same events. Read in the draw phase. Outside the offset
-                // and clip, which stay together (row 939).
-                .then(
-                    if (fixedGlass && !pillInteractiveGlass) {
-                        Modifier
-                            .auraPressObserver(enabled = gesturesEnabled && glassLive) { fixedPressed.value = it }
-                            .graphicsLayer {
-                                scaleX = fixedPressScale.value
-                                scaleY = fixedPressScale.value
-                            }
-                    } else Modifier,
-                )
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .clip(pillShape)
                 // SHELL GLASS (A1): the render's `.mi` film — with a live haze source the content Row's
@@ -1303,6 +1285,10 @@ fun AuraMiniPlayer(
                         // ALWAYS-SAMPLING chrome (owner 2026-08-31) — same contract as the nav
                         // bar: live glass through scrolls. No source → SurfaceFill, byte-identical.
                         Modifier.shellGlass(pillHazeState)
+                    } else if (fixedGlass) {
+                        // Row 1023: no glass in the new design («Mini reproductor de cristal» or Liquid Glass off): the
+                        // same fixed container as the bar below it, not the cover-following SurfaceFill.
+                        Modifier.background(AuraFixedGlass.Container)
                     } else {
                         Modifier.background(AuraPalette.SurfaceFill)
                     },

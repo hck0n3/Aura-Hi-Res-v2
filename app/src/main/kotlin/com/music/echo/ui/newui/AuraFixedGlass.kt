@@ -1,23 +1,19 @@
 /*
  * Row 1023 (owner 2026-12-09): BitChord's liquid glass in the new design.
- * Adapted from kushagrasinghx/bitchord@06b6585 (GPL-3.0): ui/components/LiquidGlass.kt (liquidGlass,
- * lightweightLiquidGlass, liquidGlassRim), ui/components/OptimizedHaze.kt (optimizedHazeEffect, menuFrost).
+ * Adapted from kushagrasinghx/bitchord@06b6585 (GPL-3.0): ui/components/LiquidGlass.kt (liquidGlass),
+ * ui/components/OptimizedHaze.kt (optimizedHazeEffect, menuFrost).
  * The haze material values are haze-materials 1.3.1's HazeMaterials.regular/thin (Apache-2.0, Chris Banes),
  * copied by hand: no new dependency. The rendering is Kyant0/backdrop (Apache-2.0), vendored in ui/component/backdrop.
  */
 package iad1tya.echo.music.ui.newui
 
 import android.os.Build
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalDensity
@@ -32,7 +28,6 @@ import dev.chrisbanes.haze.hazeEffect
 import iad1tya.echo.music.ui.component.GlassEffectConfig
 import iad1tya.echo.music.ui.component.LocalAppBackdrop
 import iad1tya.echo.music.ui.component.LocalGlassEffectConfig
-import iad1tya.echo.music.ui.component.MIN_GLASS_RESOLUTION_SCALE
 import iad1tya.echo.music.ui.component.backdrop.Backdrop
 import iad1tya.echo.music.ui.component.backdrop.backdrops.LayerBackdrop
 import iad1tya.echo.music.ui.component.backdrop.drawBackdrop
@@ -40,34 +35,47 @@ import iad1tya.echo.music.ui.component.backdrop.effects.blur
 import iad1tya.echo.music.ui.component.backdrop.effects.colorControls
 import iad1tya.echo.music.ui.component.backdrop.effects.lens
 import iad1tya.echo.music.ui.component.backdrop.highlight.Highlight
-import iad1tya.echo.music.ui.component.backdrop.highlight.HighlightElement
-import iad1tya.echo.music.ui.component.backdrop.internal.ShapeProvider
 import iad1tya.echo.music.ui.component.backdrop.shadow.Shadow
+import iad1tya.echo.music.ui.component.glassResolutionScale
 import iad1tya.echo.music.ui.component.glassSaturation
 import iad1tya.echo.music.ui.component.isGlassSupported
 
 /**
- * Whether the glass is BitChord's fixed one. Written by [AuraPaletteSync]: the new design (Ajustes ▸ Apariencia), not on
- * TV / car, and no custom «Superficie» colour of the user's. Off: every glass recipe is exactly the previous one.
+ * Whether the glass and the bars are BitChord's. Written by [AuraPaletteSync] as a plain idempotent write during
+ * composition (like [AuraPalette.apply]), so the first frame of the bar and the mini — which run it first — already has
+ * the value: the new design (Ajustes ▸ Apariencia), not on TV / car. Off: every glass recipe and both bars are exactly
+ * the previous ones.
  */
 object AuraFixedGlass {
     var on by mutableStateOf(false)
 
     /**
-     * The floating windows (sheets, menus, dialogs) too — except while the full-screen player is open: what opens there
-     * is the player's (TIDAL design, unchanged).
+     * The user's own «Superficie / paneles» colour (Ajustes ▸ Apariencia), or null. It only replaces the fixed TINT
+     * ([Tint], [Container], [WindowFill]): the BitChord bars, the mini and the glass recipes stay.
+     */
+    var surfaceOverride by mutableStateOf<Color?>(null)
+
+    /** True while Buscar or its results are shown: set by MainActivity from the same route signal as the type's keep (row 1024). */
+    var inSearch by mutableStateOf(false)
+
+    /**
+     * The floating windows (sheets, menus, dialogs) too — except while the full-screen player is open or Buscar is shown:
+     * what opens there keeps today's look (the player's TIDAL design; Buscar, row 1024).
      */
     val windowsOn: Boolean
-        get() = on && !AuraCoverFocus.playerExpanded
+        get() = on && !AuraCoverFocus.playerExpanded && !inSearch
 
     /** BitChord's liquid glass tint, drawn at the user's «Opacidad» (0.4 by default, as BitChord's). The new UI is dark. */
-    val Tint = Color(0xFF121212)
+    val FixedTint = Color(0xFF121212)
+    val Tint: Color get() = surfaceOverride ?: FixedTint
 
     /** BitChord's dark `surface`: the haze material's container and the opaque stand-in where no glass is drawn. */
-    val Container = Color(0xFF0D0D0F)
+    val FixedContainer = Color(0xFF0D0D0F)
+    val Container: Color get() = surfaceOverride ?: FixedContainer
 
     /** BitChord's menu / drawer charcoal (`MenuFrostDark`) and its slab alpha (`MENU_FROST_ALPHA`). */
-    val WindowFill = Color(0xFF1C1C1E)
+    val FixedWindowFill = Color(0xFF1C1C1E)
+    val WindowFill: Color get() = surfaceOverride ?: FixedWindowFill
     const val WINDOW_FROST_ALPHA = 0.80f
 
     /** The hairline along a glass edge (BitChord's `GLASS_EDGE_WIDTH` / `GLASS_EDGE_COLOR`). */
@@ -125,13 +133,13 @@ fun Modifier.auraFixedHaze(state: HazeState, style: HazeStyle): Modifier =
 
 /**
  * BitChord's `Modifier.liquidGlass`: vibrancy, blur and lens refraction (depth effect, API 33+) over [backdrop], recorded
- * at a third of the resolution, then the fixed tint, the light rim ([Highlight.Default]) and the soft shadow
+ * at the existing glass's reduced resolution ([glassResolutionScale], a third at full blur), then the fixed tint, the light rim ([Highlight.Default]) and the soft shadow
  * ([Shadow.Default]). The user's Liquid Glass settings still apply (blur, vibrancy, chromatic aberration, opacity, and a
  * tint colour only if they chose one) — at their defaults this is BitChord's recipe. Below API 31 it returns the receiver:
  * callers keep their haze / plate there.
  *
  * Only for surfaces OUTSIDE the recorded layer (the shell chrome, a FAB over its list's own layer, row 289): a descendant
- * of [backdrop] sampling it is a draw recursion. Inside a page use [auraGlass].
+ * of [backdrop] sampling it is a draw recursion.
  */
 @Composable
 fun Modifier.auraFixedLiquidGlass(
@@ -142,7 +150,8 @@ fun Modifier.auraFixedLiquidGlass(
 ): Modifier {
     if (!isGlassSupported()) return this
     val density = LocalDensity.current
-    val scale = MIN_GLASS_RESOLUTION_SCALE
+    // Like the existing glass: a third of the resolution at full blur, full resolution with no blur (no pixelated edge).
+    val scale = glassResolutionScale(config.blurRadius)
     val blurPx = with(density) { config.blurRadius.dp.toPx() } * scale
     val lensPx = with(density) { AuraFixedGlass.Lens.toPx() } * scale
     val saturation = glassSaturation(config.vibrancy)
@@ -169,33 +178,4 @@ fun Modifier.auraFixedLiquidGlass(
         exportedBackdrop = exportedBackdrop,
         backdropScale = scale,
     )
-}
-
-/**
- * THE shared glass for controls on a page (buttons, chips, top-bar controls, cards) — BitChord's
- * `lightweightLiquidGlass`: the fixed tint at 40 %, the light rim and the 0.5 dp hairline, with NO backdrop capture, blur
- * or lens (a page's own controls sit inside the recorded layer and must not sample it). New design with Liquid Glass on
- * (API 31+): that glass. New design without it: [fallbackColor] plus the hairline. Previous design / TV: exactly
- * `clip(shape).background(fallbackColor, shape)`.
- */
-@Composable
-fun Modifier.auraGlass(shape: CornerBasedShape, fallbackColor: Color): Modifier {
-    if (!AuraFixedGlass.on) return clip(shape).background(fallbackColor, shape)
-    val useGlass = LocalGlassEffectConfig.current.globalEnabled && isGlassSupported()
-    val shapeProvider = remember(shape) { ShapeProvider { shape } }
-    return clip(shape)
-        .background(color = if (useGlass) AuraFixedGlass.Tint.copy(alpha = 0.4f) else fallbackColor, shape = shape)
-        .then(if (useGlass) HighlightElement(shapeProvider = shapeProvider, highlight = { Highlight.Default }) else Modifier)
-        .border(AuraFixedGlass.EdgeWidth, AuraFixedGlass.EdgeColor, shape)
-}
-
-/**
- * BitChord's `liquidGlassRim`: only the light rim, for a control that keeps its own fill. No capture. Nothing outside the
- * new design or without Liquid Glass.
- */
-@Composable
-fun Modifier.auraGlassRim(shape: CornerBasedShape): Modifier {
-    if (!AuraFixedGlass.on || !LocalGlassEffectConfig.current.globalEnabled || !isGlassSupported()) return this
-    val shapeProvider = remember(shape) { ShapeProvider { shape } }
-    return then(HighlightElement(shapeProvider = shapeProvider, highlight = { Highlight.Default }))
 }

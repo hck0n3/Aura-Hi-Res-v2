@@ -10,11 +10,13 @@ import org.junit.Test
  * Row 1023 — owner 2026-12-09: «todo donde Aura tenga efecto cristal va a ser reemplazado por el estilo del cristal de
  * BitChord» and «las dos barras, la del mini reproductor y la de abajo, como las de BitChord con las opciones de Aura».
  *
- * Pinned as source text: the glass is BitChord's FIXED tint in the new design only (not TV / car, not a custom «Fondo»), the
- * full-screen player keeps its cover glass (windows switch only while it is closed), the haze is sampled at reduced scale,
- * the new bars keep Aura's tabs, callbacks, log codes, row-825 nearest-cell routing, TalkBack roles and the band height
- * MainActivity measures, the selection pill's frame loop stops at rest, the mini keeps its video thumbnail, its row-939
- * offset/clip pairing and its touch gates, and the previous design's code paths are still there.
+ * Pinned as source text: the glass and the bars are BitChord's in the new design only (not TV / car), known from the first
+ * frame; a custom «Superficie / paneles» colour only replaces the fixed tint; the full-screen player and Buscar keep their
+ * windows' look; the haze is sampled at reduced scale and the liquid glass at the existing glass's resolution scale; the
+ * new bars keep Aura's tabs, callbacks, log codes, row-825 nearest-cell routing, TalkBack roles and the band height
+ * MainActivity measures; the indicator lands on its first placement and the selection pill's frame loop always stops; the
+ * mini keeps its video thumbnail, its row-939 offset/clip pairing and its buttons' hit coordinates (no press scale over
+ * them); and the previous design's code paths are still there.
  */
 class AuraBitChordGlassGuardTest {
     private val root: File by lazy {
@@ -28,18 +30,33 @@ class AuraBitChordGlassGuardTest {
     @Test
     fun `the fixed glass is BitChord's, only in the new design, and the player keeps its cover glass`() {
         val fixed = main("ui/newui/AuraFixedGlass.kt")
-        assertTrue(fixed.contains("val Tint = Color(0xFF121212)"))
-        assertTrue(fixed.contains("val Container = Color(0xFF0D0D0F)"))
-        assertTrue(fixed.contains("val WindowFill = Color(0xFF1C1C1E)"))
-        assertTrue("menus and sheets of the open player keep their look", fixed.contains("val windowsOn: Boolean\n        get() = on && !AuraCoverFocus.playerExpanded"))
-        // Battery: the haze is sampled at a third of the resolution, the liquid glass is recorded at the reduced scale.
+        assertTrue(fixed.contains("val FixedTint = Color(0xFF121212)"))
+        assertTrue(fixed.contains("val FixedContainer = Color(0xFF0D0D0F)"))
+        assertTrue(fixed.contains("val FixedWindowFill = Color(0xFF1C1C1E)"))
+        // A custom «Superficie / paneles» colour replaces the tint only.
+        assertTrue(fixed.contains("val Tint: Color get() = surfaceOverride ?: FixedTint"))
+        assertTrue(fixed.contains("val Container: Color get() = surfaceOverride ?: FixedContainer"))
+        assertTrue(fixed.contains("val WindowFill: Color get() = surfaceOverride ?: FixedWindowFill"))
+        assertTrue(
+            "menus and sheets of the open player and of Buscar keep their look",
+            fixed.contains("val windowsOn: Boolean\n        get() = on && !AuraCoverFocus.playerExpanded && !inSearch"),
+        )
+        // Battery: the haze is sampled at a third of the resolution, the liquid glass at the existing glass's scale.
         assertTrue(fixed.contains("inputScale = HazeInputScale.Fixed(AuraFixedGlass.HAZE_INPUT_SCALE)"))
         assertTrue(fixed.contains("const val HAZE_INPUT_SCALE = 0.33f"))
+        assertTrue(fixed.contains("val scale = glassResolutionScale(config.blurRadius)"))
         assertTrue(fixed.contains("backdropScale = scale,"))
         assertTrue("API < 31 keeps the haze / plate fallback", fixed.contains("if (!isGlassSupported()) return this"))
+        assertFalse("no uncalled public control glass to shadow AuraBitChordChrome's private rim", fixed.contains("fun Modifier.auraGlassRim("))
+
+        val activity = main("MainActivity.kt")
+        assertTrue(activity.contains("iad1tya.echo.music.ui.newui.AuraFixedGlass.inSearch = inAuraSearchRoute"))
 
         val palette = main("ui/newui/AuraPalette.kt")
-        assertTrue(palette.contains("SideEffect { AuraFixedGlass.on = flatNewDesign && customRoles.surface == null }"))
+        // Written during composition, not in a SideEffect: the first frame already has it. Not gated on a custom surface.
+        assertTrue(palette.contains("if (AuraFixedGlass.on != flatNewDesign) AuraFixedGlass.on = flatNewDesign"))
+        assertTrue(palette.contains("val fixedSurface = if (flatNewDesign) customRoles.surface else null"))
+        assertFalse(palette.contains("SideEffect { AuraFixedGlass.on"))
         // The player reads CoverGlassTint / WindowGlassTint directly: those still follow the cover.
         val coverGlass = palette.substringAfter("val CoverGlassTint").substringBefore("\n    val ")
         assertFalse(coverGlass.contains("AuraFixedGlass"))
@@ -87,6 +104,14 @@ class AuraBitChordGlassGuardTest {
         assertTrue(pill.contains("if (!tick(dt, now / 1e9)) break"))
         assertTrue(pill.contains("if (running) return"))
         assertTrue(pill.contains("return !settled"))
+        // A drag the gesture block lost (it restarts when the glass pauses) still lets the pill go.
+        val bar = main("ui/newui/AuraNewDesignBars.kt").substringAfter("internal fun AuraNewDesignNavigationBar(")
+            .substringBefore("internal fun RowScope.AuraNewDesignTab(")
+        val drag = bar.substringAfter(".pointerInput(glassPill) {")
+        assertTrue(drag.contains("} finally {\n                                if (holding) {\n                                    holding = false\n                                    pill.release(currentSelectedIndex)"))
+        // The plain indicator lands on its first placement instead of springing in from x = 0.
+        assertTrue(bar.contains("pillOffset.snapTo(pillTargetPx)"))
+        assertTrue(bar.contains("} else if (pillPlaced) {"))
     }
 
     @Test
@@ -95,13 +120,16 @@ class AuraBitChordGlassGuardTest {
         val mini = shell.substringAfter("fun AuraMiniPlayer(").substringBefore("private fun Modifier.pointerInputSwipe(")
         assertTrue(mini.contains("val wideVideoThumb = newDesignOn && !isTvOrCar && videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface"))
         assertEquals(2, mini.split(".offset { IntOffset(offsetX.value.roundToInt(), 0) }\n                .clip(pillShape)").size - 1)
-        assertTrue("no hit target on the expanded sheet's strip (row 372)", mini.contains(".auraPressObserver(enabled = gesturesEnabled && glassLive)"))
+        // Known from the first frame (not the SideEffect-written flag), the same two values as AuraFixedGlass.on.
+        assertTrue(mini.contains("val fixedGlass = newDesignOn && !isTvOrCar"))
+        // No press scale layered over the buttons: it would move their hit coordinates (row 825's unstealableClick).
+        assertFalse(mini.contains("auraPressObserver"))
+        assertFalse(mini.contains("AURA_MINI_PRESS_SCALE"))
         assertTrue(mini.contains("Modifier.auraFixedHaze(pillHazeState, auraFixedHazeStyle(thin = true))"))
+        assertTrue("without glass, the same fixed container as the bar", mini.contains("} else if (fixedGlass) {"))
+        assertTrue(mini.contains("Modifier.background(AuraFixedGlass.Container)"))
+        assertTrue("previous design untouched", mini.contains("Modifier.background(AuraPalette.SurfaceFill)"))
         assertTrue("previous design untouched", mini.contains("else -> Modifier.border(1.dp, AuraPalette.SurfaceLine, pillShape)"))
         assertTrue(mini.contains("else Modifier.padding(start = 10.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),"))
-        val observer = main("ui/newui/AuraNewDesignBars.kt").substringAfter("internal fun Modifier.auraPressObserver(")
-            .substringBefore("\n}\n")
-        assertTrue("observes, never consumes", observer.contains("PointerEventPass.Initial"))
-        assertFalse(observer.contains("consume()"))
     }
 }

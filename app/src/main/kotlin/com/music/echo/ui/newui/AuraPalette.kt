@@ -995,8 +995,12 @@ fun AuraPaletteSync() {
     val isTvOrCar = rememberIsTvOrCar()
     val flatNewDesign = newDesignOn && !isTvOrCar
     SideEffect { AuraBloomCache.flatGroundWanted = flatNewDesign }
-    // Row 1023: and its glass is BitChord's fixed one, unless the user chose a «Superficie» colour of their own.
-    SideEffect { AuraFixedGlass.on = flatNewDesign && customRoles.surface == null }
+    // Row 1023: and its glass and bars are BitChord's; a «Superficie / paneles» colour of the user's only replaces the
+    // fixed tint. Plain idempotent writes during composition (like [AuraPalette.apply] below), not a SideEffect: the bar
+    // and the mini run this first, so their first frame on a cold start already reads the right value.
+    if (AuraFixedGlass.on != flatNewDesign) AuraFixedGlass.on = flatNewDesign
+    val fixedSurface = if (flatNewDesign) customRoles.surface else null
+    if (AuraFixedGlass.surfaceOverride != fixedSurface) AuraFixedGlass.surfaceOverride = fixedSurface
     // The song playing's own extraction, with its flat ground (redone once if it was extracted before the switch was on).
     val playingId = nowPlaying?.id
     val playingUrl = nowPlaying?.thumbnailUrl?.listCoverUrl()

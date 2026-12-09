@@ -1146,6 +1146,11 @@ class MainActivity : ComponentActivity() {
                 val inAuraSearchRoute by remember {
                     derivedStateOf { iad1tya.echo.music.ui.newui.isAuraSearchRoute(currentRoute) }
                 }
+                // Row 1023: and the sheets, menus and dialogs opened there keep today's glass (AuraFixedGlass.windowsOn).
+                // A plain idempotent write, before the screens and windows that read it compose.
+                if (iad1tya.echo.music.ui.newui.AuraFixedGlass.inSearch != inAuraSearchRoute) {
+                    iad1tya.echo.music.ui.newui.AuraFixedGlass.inSearch = inAuraSearchRoute
+                }
                 val navigationItemRoutes = remember(navigationItems) {
                     navigationItems.map { it.route }.toSet()
                 }

@@ -8,6 +8,7 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -50,7 +51,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -160,11 +160,19 @@ internal fun AuraNewDesignNavigationBar(
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var lastHapticTab by remember { mutableIntStateOf(selectedIndex) }
     val pillTargetPx = if (tabStepPx > 0f) selectedIndex.coerceAtLeast(0) * tabStepPx + dragOffset else 0f
-    val animatedPillOffset by animateFloatAsState(
-        targetValue = pillTargetPx,
-        animationSpec = AuraGlassSpring,
-        label = "auraBarPillOffset",
-    )
+    // The first placement (cold start, rotation, the bar coming back) LANDS on the selected tab, as the previous bar does
+    // (`if (pillWidth.value == 0.dp) snapTo`): before the row is measured there is no tab to travel from.
+    val pillOffset = remember { Animatable(0f) }
+    var pillPlaced by remember { mutableStateOf(false) }
+    LaunchedEffect(pillTargetPx, tabStepPx > 0f) {
+        if (tabStepPx <= 0f) return@LaunchedEffect
+        if (!pillPlaced) {
+            pillOffset.snapTo(pillTargetPx)
+            pillPlaced = true
+        } else {
+            pillOffset.animateTo(pillTargetPx, AuraGlassSpring)
+        }
+    }
     LaunchedEffect(selectedIndex) {
         dragOffset = 0f
         lastHapticTab = selectedIndex
@@ -253,7 +261,7 @@ internal fun AuraNewDesignNavigationBar(
                                     ),
                             )
                         }
-                    } else {
+                    } else if (pillPlaced) {
                         // Read in the draw phase: a frame of the slide repaints, it does not recompose.
                         val step = tabStepPx
                         Box(
@@ -264,8 +272,9 @@ internal fun AuraNewDesignNavigationBar(
                                     size = { restSize },
                                 )
                                 .graphicsLayer {
-                                    val lag = if (step > 0f) (abs(pillTargetPx - animatedPillOffset) / step).coerceIn(0f, 1f) else 0f
-                                    translationX = animatedPillOffset
+                                    val offset = pillOffset.value
+                                    val lag = if (step > 0f) (abs(pillTargetPx - offset) / step).coerceIn(0f, 1f) else 0f
+                                    translationX = offset
                                     scaleX = 1f + lag * AURA_PILL_STRETCH
                                     scaleY = 1f - lag * AURA_PILL_STRETCH * AURA_PILL_SQUASH
                                 }
@@ -284,49 +293,60 @@ internal fun AuraNewDesignNavigationBar(
                             var totalDrag = 0f
                             var dragStartIndex = currentSelectedIndex
                             var holding = false
-                            detectHorizontalDragGestures(
-                                onDragStart = {
-                                    holding = currentSelectedIndex >= 0 && currentTabStepPx > 0f
-                                    if (!holding) return@detectHorizontalDragGestures
-                                    totalDrag = 0f
-                                    dragStartIndex = currentSelectedIndex
-                                    if (glassPill) pill.startDrag()
-                                },
-                                onDragCancel = {
-                                    if (holding && glassPill) pill.release(currentSelectedIndex)
+                            // If this block restarts mid-drag (the glass pauses while the bar slides with the sheet, so
+                            // `glassPill` flips) neither onDragEnd nor onDragCancel runs: the finally lets the pill go, so
+                            // its frame loop always reaches rest, and drops the plain indicator's drag offset.
+                            try {
+                                detectHorizontalDragGestures(
+                                    onDragStart = {
+                                        holding = currentSelectedIndex >= 0 && currentTabStepPx > 0f
+                                        if (!holding) return@detectHorizontalDragGestures
+                                        totalDrag = 0f
+                                        dragStartIndex = currentSelectedIndex
+                                        if (glassPill) pill.startDrag()
+                                    },
+                                    onDragCancel = {
+                                        if (holding && glassPill) pill.release(currentSelectedIndex)
+                                        holding = false
+                                        dragOffset = 0f
+                                    },
+                                    onDragEnd = {
+                                        if (!holding) return@detectHorizontalDragGestures
+                                        holding = false
+                                        val step = currentTabStepPx
+                                        val newIndex = (dragStartIndex + totalDrag / step)
+                                            .coerceIn(0f, (currentCount - 1).toFloat())
+                                            .roundToInt()
+                                        if (glassPill) pill.release(newIndex)
+                                        if (newIndex != currentSelectedIndex) currentSelectAt(newIndex)
+                                        dragOffset = 0f
+                                    },
+                                    onHorizontalDrag = { change, delta ->
+                                        if (!holding) return@detectHorizontalDragGestures
+                                        change.consume()
+                                        val step = currentTabStepPx
+                                        totalDrag += delta
+                                        val absoluteIndex = (dragStartIndex + totalDrag / step)
+                                            .coerceIn(0f, (currentCount - 1).toFloat())
+                                        if (glassPill) {
+                                            pill.dragTo(absoluteIndex)
+                                        } else {
+                                            dragOffset = absoluteIndex * step - currentSelectedIndex * step
+                                        }
+                                        val approximateTab = absoluteIndex.roundToInt()
+                                        if (approximateTab != lastHapticTab) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            lastHapticTab = approximateTab
+                                        }
+                                    },
+                                )
+                            } finally {
+                                if (holding) {
                                     holding = false
+                                    pill.release(currentSelectedIndex)
                                     dragOffset = 0f
-                                },
-                                onDragEnd = {
-                                    if (!holding) return@detectHorizontalDragGestures
-                                    holding = false
-                                    val step = currentTabStepPx
-                                    val newIndex = (dragStartIndex + totalDrag / step)
-                                        .coerceIn(0f, (currentCount - 1).toFloat())
-                                        .roundToInt()
-                                    if (glassPill) pill.release(newIndex)
-                                    if (newIndex != currentSelectedIndex) currentSelectAt(newIndex)
-                                    dragOffset = 0f
-                                },
-                                onHorizontalDrag = { change, delta ->
-                                    if (!holding) return@detectHorizontalDragGestures
-                                    change.consume()
-                                    val step = currentTabStepPx
-                                    totalDrag += delta
-                                    val absoluteIndex = (dragStartIndex + totalDrag / step)
-                                        .coerceIn(0f, (currentCount - 1).toFloat())
-                                    if (glassPill) {
-                                        pill.dragTo(absoluteIndex)
-                                    } else {
-                                        dragOffset = absoluteIndex * step - currentSelectedIndex * step
-                                    }
-                                    val approximateTab = absoluteIndex.roundToInt()
-                                    if (approximateTab != lastHapticTab) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        lastHapticTab = approximateTab
-                                    }
-                                },
-                            )
+                                }
+                            }
                         },
                 ) {
                     items.forEachIndexed { index, screen ->
@@ -432,27 +452,6 @@ internal fun RowScope.AuraNewDesignTab(
         )
     }
 }
-
-/**
- * Reports whether a finger is down on this element, for BitChord's press scale on the glass bars. It watches the
- * Initial pass and consumes nothing, so the clicks, the sheet's drag and the swipe underneath see every event as before.
- * Nothing runs between gestures.
- */
-internal fun Modifier.auraPressObserver(enabled: Boolean, onPress: (Boolean) -> Unit): Modifier =
-    if (!enabled) this
-    else pointerInput(Unit) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            onPress(true)
-            try {
-                do {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                } while (event.changes.any { it.pressed })
-            } finally {
-                onPress(false)
-            }
-        }
-    }
 
 /**
  * [AuraWideNavCapsule] in the new design: the same cells as [AuraNewDesignNavigationBar] in BitChord's glass capsule

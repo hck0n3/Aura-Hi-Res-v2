@@ -412,10 +412,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 | Path | Contents |
 | --- | --- |
-| `app/src/main/kotlin/com/music/echo/ui/newui/AuraFixedGlass.kt` | The new design's fixed glass: tint, container and window colours, the hairline, the liquid-glass recipe (`Modifier.liquidGlass`), the in-page control glass (`lightweightLiquidGlass`) and the haze sampled at reduced scale (`optimizedHazeEffect`) |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraFixedGlass.kt` | The new design's fixed glass: tint, container and window colours, the hairline, the liquid-glass recipe (`Modifier.liquidGlass`) and the haze sampled at reduced scale (`optimizedHazeEffect`) |
 | `app/src/main/kotlin/com/music/echo/ui/newui/AuraNewDesignBars.kt` | The bottom bar's metrics, its indicator spring, stretch and squash and the drag across the tabs (`FloatingBottomBar.kt`, `GlassNavBar.kt`) |
 | `app/src/main/kotlin/com/music/echo/ui/newui/AuraGlassSelectionPill.kt` | The liquid-glass tab bar's selection pill (`floatingtabbar/GlassSelectionPill.kt`) |
-| `app/src/main/kotlin/com/music/echo/ui/newui/AuraShell.kt` (`AuraMiniPlayer`, row 1023 branches) | The mini bar's metrics, frost, hairline and press (`MiniPlayer.kt`) |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraShell.kt` (`AuraMiniPlayer`, row 1023 branches) | The mini bar's metrics, frost and hairline (`MiniPlayer.kt`) |
 | `app/src/main/kotlin/com/music/echo/ui/component/backdrop/DrawBackdropModifier.kt` (`drawRecordedBackdrop`) | The export of an already-recorded backdrop, so the selection pill can refract the bar's glass |
 
 Source: <https://github.com/kushagrasinghx/bitchord> (GPL-3.0), commit `06b6585`, files under
