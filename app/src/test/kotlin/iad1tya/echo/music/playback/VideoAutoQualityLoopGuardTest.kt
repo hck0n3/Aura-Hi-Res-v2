@@ -116,12 +116,29 @@ class VideoAutoQualityLoopGuardTest {
     }
 
     @Test
-    fun `the phone card's first-frame flag is per song too, so the next video shows the cover until its picture`() {
+    fun `the card, the full screen and the mini keep the cover until the next video's first frame, per song`() {
+        // One rule for the three phone surfaces (review 2: the full screen and the mini still showed black). Per URL AND per
+        // song: a disk copy's URL names only the itag, so two songs at the same itag (or Next while buffering, same player and
+        // URL) left the flag stale. A 0 size (the video renderer stopped) brings the cover back, as on the TV.
+        val helper = main("ui/newui/AuraVideoFirstFrame.kt")
+        assertTrue(helper.contains("internal fun rememberVideoFirstFrameShown(player: Player, videoUrl: String?, songId: String?): Boolean {"))
+        assertTrue(helper.contains("var shown by remember(videoUrl, songId) { mutableStateOf(false) }"))
+        assertTrue(helper.contains("DisposableEffect(player, videoUrl, songId) {"))
+        assertTrue("un decodificador caliente ya pintó (fila 148)", helper.contains("shown = player.videoSize.width > 0"))
+        assertTrue(helper.contains("override fun onRenderedFirstFrame() {\n                shown = true"))
+        assertTrue(helper.contains("override fun onVideoSizeChanged(videoSize: VideoSize) {\n                shown = videoSize.width > 0"))
         val player = main("ui/newui/AuraPlayer.kt")
-        assertTrue(player.contains("var hasFirstVideoFrame by remember(videoUrl, mediaMetadata?.id) { mutableStateOf(false) }"))
-        // The effect that sets it must re-run per song as well: a disk copy's URL names only the itag, so two songs at the same
-        // itag (or Next while buffering, same player and URL) left it detached and the cover over the playing video for good.
-        assertTrue(player.contains("DisposableEffect(playerConnection.player, videoUrl, mediaMetadata?.id) {"))
-        assertFalse(player.contains("DisposableEffect(playerConnection.player, videoUrl) {"))
+        assertTrue(
+            "la tarjeta",
+            player.contains("val hasFirstVideoFrame = rememberVideoFirstFrameShown(playerConnection.player, videoUrl, mediaMetadata?.id)"),
+        )
+        val immersive = player.substringAfter("private fun AuraImmersiveVideo(").substringBefore("if ((inPipMode || controlsVisible) && title != null) {")
+        assertTrue("pantalla completa", immersive.contains("if (!rememberVideoFirstFrameShown(playerConnection.player, videoUrl, mediaMetadata?.id)) {"))
+        assertTrue(immersive.indexOf("PlayerVideoSurface(") < immersive.indexOf("rememberVideoFirstFrameShown("))
+        val shell = main("ui/newui/AuraShell.kt")
+        assertTrue("mini", shell.contains("val miniVideoFrameShown = rememberVideoFirstFrameShown(playerConnection.player, videoUrl, mediaMetadata?.id)"))
+        assertTrue(shell.contains("if (!(videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface) || !miniVideoFrameShown) {"))
+        // No surface keeps its own per-URL-only flag.
+        assertFalse(player.contains("var hasFirstVideoFrame by remember(videoUrl)"))
     }
 }

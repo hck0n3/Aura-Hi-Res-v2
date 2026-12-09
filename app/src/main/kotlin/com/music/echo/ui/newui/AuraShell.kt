@@ -1450,6 +1450,7 @@ fun AuraMiniPlayer(
             }
             // Same 40 dp height either way: 16:9 is 40 × 16/9 ≈ 71 dp wide; the title column takes what is left and ellipsizes.
             val wideVideoThumb = newDesignOn && !isTvOrCar && videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface
+            val miniVideoFrameShown = rememberVideoFirstFrameShown(playerConnection.player, videoUrl, mediaMetadata?.id)
             // Row 1045: the new design's phone mini draws a 48 dp cover (16:9 at that height for a video); wide windows, 40 dp.
             AuraArtwork(
                 size = if (bitChordTransport) {
@@ -1466,7 +1467,8 @@ fun AuraMiniPlayer(
                         fillCrop = wideVideoThumb,
                         videoUrl = videoUrl,
                     )
-                } else {
+                }
+                if (!(videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface) || !miniVideoFrameShown) {
                     AuraStableCoverImage(
                         url = mediaMetadata?.thumbnailUrl,
                         contentScale = ContentScale.Crop,

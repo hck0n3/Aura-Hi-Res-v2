@@ -1714,24 +1714,14 @@ private fun AuraPlayerShape(
                     if (!inPipMode) {
                         // Keep the cover over the TextureView until the first decoded frame so A/V
                         // swap does not flash black while the muxed stream is still preparing.
-                        // Row 1048: per song too — the next video of a list keeps the URL of the one before until its own
-                        // stream is placed, and that frame's «already shown» left the card black instead of the cover.
-                        var hasFirstVideoFrame by remember(videoUrl, mediaMetadata?.id) { mutableStateOf(false) }
+                        val hasFirstVideoFrame = rememberVideoFirstFrameShown(playerConnection.player, videoUrl, mediaMetadata?.id)
                         // Owner 2026-12-08: the quality the card's button names — the decoded frame's, so it never lies.
                         var videoQualityHeight by remember(videoUrl) { mutableStateOf(0) }
                         DisposableEffect(playerConnection.player, videoUrl, mediaMetadata?.id) {
                             val p = playerConnection.player
-                            // Re-entering video with a warm decoder often already painted a frame
-                            // BEFORE this listener attaches — waiting for onRenderedFirstFrame then
-                            // leaves the cover overlay forever ("toggle back to video does nothing").
-                            hasFirstVideoFrame = p.videoSize.width > 0
                             videoQualityHeight = VideoModePlanning.videoFrameQualityHeight(p.videoSize.width, p.videoSize.height)
                             val listener = object : Player.Listener {
-                                override fun onRenderedFirstFrame() {
-                                    hasFirstVideoFrame = true
-                                }
                                 override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
-                                    if (videoSize.width > 0) hasFirstVideoFrame = true
                                     videoQualityHeight = VideoModePlanning.videoFrameQualityHeight(videoSize.width, videoSize.height)
                                 }
                             }
@@ -3853,6 +3843,7 @@ private fun AuraImmersiveVideo(
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val videoUrl by playerConnection.videoUrl.collectAsState()
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val view = LocalView.current
     AuraVideoFullScreenExit()
 
@@ -3909,6 +3900,14 @@ private fun AuraImmersiveVideo(
                 fillCrop = !AuraVideoFullScreen.inPlace,
                 videoUrl = videoUrl,
             )
+            if (!rememberVideoFirstFrameShown(playerConnection.player, videoUrl, mediaMetadata?.id)) {
+                AsyncImage(
+                    model = mediaMetadata?.thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = if (AuraVideoFullScreen.inPlace) ContentScale.Fit else ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             // The fullscreen TextureView can swallow taps, so a transparent layer over it keeps
             // tap-to-toggle reliable. Same device as the classic branch (Player.kt:2821).
             Box(
