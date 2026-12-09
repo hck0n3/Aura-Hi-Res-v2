@@ -1471,6 +1471,8 @@ fun AuraHomeScreen(
                                                 null
                                             },
                                             onPlayAll = { playAllSongs(title, favorites) },
+                                            // Row 1031 (review): open, the new design's heading says «Ver menos», not «Ver todo».
+                                            actionLabel = if (forgottenExpanded) stringResource(R.string.novedades_see_less) else null,
                                         )
                                         val songRows = visibleFavorites
                                         val songRow: @Composable (Int) -> Unit = { index ->

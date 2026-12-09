@@ -75,6 +75,13 @@ class AuraBitChordHomeGuardTest {
         assertTrue(heading.contains(".padding(vertical = 10.dp)"))
         assertTrue("«Ver todo» when the heading opens something", heading.contains("if (onClick != null) {") && heading.contains("R.string.novedades_see_all"))
         assertTrue("«Reproducir todo» stays", heading.contains("R.string.play_all"))
+        // Review of row 1031: BitChord's «Show all» style, and «Ver menos» (not «Ver todo») on the open «Favoritos olvidados».
+        assertTrue(heading.contains("text = actionLabel ?: stringResource(R.string.novedades_see_all),"))
+        assertTrue(heading.contains("style = MaterialTheme.typography.titleSmall,"))
+        assertTrue(main("ui/newui/AuraContent.kt").substringAfter("fun AuraSectionHeader(").substringBefore("\n}\n").contains("actionLabel = actionLabel,"))
+        val forgotten = main("ui/newui/AuraHomeScreen.kt").substringAfter("item(key = \"aura_forgotten_favorites\"").substringBefore("item(key =")
+        assertTrue(forgotten.contains("actionLabel = if (forgottenExpanded) stringResource(R.string.novedades_see_less) else null,"))
+        assertTrue(forgotten.contains("{ forgottenExpanded = !forgottenExpanded }"))
         // Top Picks: BitChord's thumbnailBorder.
         assertTrue(main("ui/newui/AuraTopPicks.kt").contains(".border(1.dp, AuraPalette.OnGround.copy(alpha = 0.15f), TopPickShape)"))
     }

@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -51,7 +52,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.music.innertube.models.YTItem
@@ -380,6 +380,7 @@ private fun AuraBitChordPill(
  * A shelf's heading (HomeScreen.kt `SectionHeader`): the title in titleMedium (2 lines at most), its subtitle in bodyMedium,
  * 16 dp from the sides and 10 dp above and below the text. Aura's own affordances stay: «Ver todo» at the end when the
  * heading opens something (BitChord's «Show all», titleSmall), «Reproducir todo», and the [leading] cover.
+ * Row 1031 (review): [actionLabel] replaces «Ver todo» when the tap does something else — «Ver menos» on an open shelf.
  */
 @Composable
 internal fun AuraBitChordShelfHeader(
@@ -389,6 +390,7 @@ internal fun AuraBitChordShelfHeader(
     onClick: (() -> Unit)?,
     onPlayAll: (() -> Unit)?,
     leading: (@Composable () -> Unit)?,
+    actionLabel: String? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -433,8 +435,9 @@ internal fun AuraBitChordShelfHeader(
         }
         if (onClick != null) {
             Text(
-                text = stringResource(R.string.novedades_see_all),
-                style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.Medium),
+                text = actionLabel ?: stringResource(R.string.novedades_see_all),
+                // BitChord's titleSmall in its primary colour, as the other tabs' headings (AuraBitChordLibrary.kt).
+                style = MaterialTheme.typography.titleSmall,
                 color = AuraPalette.Teal,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,

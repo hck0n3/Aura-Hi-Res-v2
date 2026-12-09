@@ -331,10 +331,15 @@ fun AuraSectionHeader(
     onClick: (() -> Unit)? = null,
     onPlayAll: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
+    /** Row 1031 (review): the new design's text action when [onClick] is not «Ver todo» (e.g. «Ver menos» on an open shelf). */
+    actionLabel: String? = null,
 ) {
     // Row 1031: the new design's Inicio draws BitChord's shelf heading (AuraBitChordHome.kt); everywhere else, this one.
     if (LocalAuraBitChordHome.current) {
-        AuraBitChordShelfHeader(title = title, modifier = modifier, label = label, onClick = onClick, onPlayAll = onPlayAll, leading = leading)
+        AuraBitChordShelfHeader(
+            title = title, modifier = modifier, label = label, onClick = onClick, onPlayAll = onPlayAll, leading = leading,
+            actionLabel = actionLabel,
+        )
         return
     }
     Row(
