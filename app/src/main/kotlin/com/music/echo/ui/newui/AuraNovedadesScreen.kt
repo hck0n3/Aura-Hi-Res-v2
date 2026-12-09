@@ -210,6 +210,17 @@ fun AuraNovedadesScreen(
             }
         }
     }
+    // Row 1052: the release date under each card of the new design — the exact day where the row has one (the age pill's rule), the
+    // year on the YouTube fallback's rows.
+    val dates: Map<String, String> = remember(radar) {
+        val format = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
+        buildMap<String, String> {
+            radar.forEach { r ->
+                if (r.playId.isBlank() || containsKey(r.playId)) return@forEach
+                put(r.playId, if (r.source == ReleaseRadarRetention.SOURCE_YT) r.releaseDate.year.toString() else r.releaseDate.format(format))
+            }
+        }
+    }
     // One or two releases past the first 8 would be a shelf too short to be drawn: they stay with the first ones.
     val heroRaw = radarAlbums.distinctBy { it.id }
         .let { all -> if (all.size - 8 in 1 until NovedadesShelves.MIN_SHELF_ITEMS) all else all.take(8) }
@@ -243,6 +254,8 @@ fun AuraNovedadesScreen(
     val filter = if (selectedFilter in visibleFilters) selectedFilter else NovedadesFilter.All
     val filtered = filter != NovedadesFilter.All
     val shown = remember(unique, filter) { unique.filteredBy(filter) }
+    // Row 1052: the new design's rows by type — every release after the featured one, in the radar's order.
+    val kindRows = remember(shown) { NovedadesShelves.byKind(shown.hero.drop(1) + shown.radarAlbums) { auraContentKind(it) } }
     // One shelf at a time is expanded into its grid by «Ver todo».
     var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -410,6 +423,14 @@ fun AuraNovedadesScreen(
         val moreReleasesTitle = stringResource(R.string.novedades_more_releases)
         val recentTitle = stringResource(R.string.novedades_recent_releases)
         val comingSoonTitle = stringResource(R.string.novedades_coming_soon)
+        val kindTitles = mapOf(
+            AuraContentKind.Album to stringResource(R.string.albums),
+            AuraContentKind.Ep to stringResource(R.string.novedades_row_eps),
+            AuraContentKind.Single to stringResource(R.string.novedades_row_singles),
+        )
+        // Row 1052: Apple Music's large release rows — two covers across a phone and the next one peeking (Inicio's 150 dp card is
+        // its regular size), at the user's Inicio scale; «Ver todo» lays the same cards out in BitChord's grid.
+        val kindCardWidth = NOVEDADES_ROW_CARD * (newHomeScale ?: 1f)
 
         PullToRefreshBox(
             state = pullRefreshState,
@@ -542,7 +563,34 @@ fun AuraNovedadesScreen(
                 val hero = shown.hero.firstOrNull()
                 if (hero != null) {
                     item(key = "aura_novedades_hero", contentType = "aura_novedades_hero") {
+                        // Owner 2026-12-08 («desde algo de Apple Music no puedo ir al artista»): an artist the user does not
+                        // follow has no id here; it is looked up by name, as the menu's «Ver artista» does.
+                        val onHeroArtist: (() -> Unit)? = hero.artists?.firstOrNull()?.let { artist ->
+                            val route = artist.id?.let { "artist/$it" }
+                                ?: artist.name.takeIf { it.isNotBlank() }
+                                    ?.let { "search/${java.net.URLEncoder.encode(it, "UTF-8")}" }
+                            route?.let { r -> { navController.navigate(r) } }
+                        }
+                        val onHeroPlay: () -> Unit = {
+                            if (hero.id == activeAlbumId) playerConnection.togglePlayPause() else playAlbum(hero)
+                        }
                         SeenWhenVisible(hero.id, markShown) {
+                            // Row 1052: the new design on a phone leads with Apple Music's featured release; the wide pane keeps
+                            // the hero with the cover beside its text.
+                            if (bitChord && !wide) {
+                                NovedadesFeatured(
+                                    album = hero,
+                                    age = ages[hero.id],
+                                    date = dates[hero.id],
+                                    paneWidth = paneWidth,
+                                    isActive = hero.id == activeAlbumId,
+                                    isPlaying = isPlaying,
+                                    onPlay = onHeroPlay,
+                                    onOpen = { openYt(hero) },
+                                    onArtist = onHeroArtist,
+                                    onMenu = { ytMenu(hero) },
+                                )
+                            } else {
                             NovedadesHero(
                                 album = hero,
                                 age = ages[hero.id],
@@ -550,93 +598,116 @@ fun AuraNovedadesScreen(
                                 paneWidth = paneWidth,
                                 isActive = hero.id == activeAlbumId,
                                 isPlaying = isPlaying,
-                                onPlay = {
-                                    if (hero.id == activeAlbumId) playerConnection.togglePlayPause() else playAlbum(hero)
-                                },
+                                onPlay = onHeroPlay,
                                 onOpen = { openYt(hero) },
-                                // Owner 2026-12-08 («desde algo de Apple Music no puedo ir al artista»): an artist the user does not
-                                // follow has no id here; it is looked up by name, as the menu's «Ver artista» does.
-                                onArtist = hero.artists?.firstOrNull()?.let { artist ->
-                                    val route = artist.id?.let { "artist/$it" }
-                                        ?: artist.name.takeIf { it.isNotBlank() }
-                                            ?.let { "search/${java.net.URLEncoder.encode(it, "UTF-8")}" }
-                                    route?.let { r -> { navController.navigate(r) } }
-                                },
+                                onArtist = onHeroArtist,
                                 onMenu = { ytMenu(hero) },
                             )
+                            }
                         }
                     }
                 }
 
-                val heroRest = shown.hero.drop(1)
-                val heroRestCarousel: (@Composable () -> Unit)? =
-                    if (wide && heroRest.size >= NovedadesShelves.MIN_SHELF_ITEMS) {
-                        val carousel: @Composable () -> Unit = {
-                            NovedadesWideCarousel(
-                                albums = heroRest,
-                                paneWidth = paneWidth,
-                                screenHeightDp = screenHeightDp,
-                                ages = ages,
-                                activeAlbumId = activeAlbumId,
+                if (bitChord) {
+                    // Row 1052 (owner 2026-12-09, Apple Music's «Novedades»): after the featured release, one row per type
+                    // (Álbumes · EP · Sencillos) of large covers with their release date; «Ver todo» opens the row as a grid. No
+                    // row is hidden for being short (`minItems = 1`): one or two releases are laid out as a grid row.
+                    kindRows.forEach { (kind, albums) ->
+                        novedadesShelf(
+                            layout = layout,
+                            key = "kind_${kind.name}",
+                            title = kindTitles[kind] ?: moreReleasesTitle,
+                            count = albums.size,
+                            minItems = 1,
+                            itemKey = { albums[it].id },
+                            seeAllLabel = seeAll,
+                            seeLessLabel = seeLess,
+                        ) { index, width ->
+                            SeenWhenVisible(albums[index].id, markShown) {
+                                NovedadesReleaseCard(
+                                    album = albums[index],
+                                    width = width ?: kindCardWidth,
+                                    age = ages[albums[index].id],
+                                    date = dates[albums[index].id],
+                                    isActive = albums[index].id == activeAlbumId,
+                                    isPlaying = isPlaying,
+                                    onOpen = openYt,
+                                    onMenu = ytMenu,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val heroRest = shown.hero.drop(1)
+                    val heroRestCarousel: (@Composable () -> Unit)? =
+                        if (wide && heroRest.size >= NovedadesShelves.MIN_SHELF_ITEMS) {
+                            val carousel: @Composable () -> Unit = {
+                                NovedadesWideCarousel(
+                                    albums = heroRest,
+                                    paneWidth = paneWidth,
+                                    screenHeightDp = screenHeightDp,
+                                    ages = ages,
+                                    activeAlbumId = activeAlbumId,
+                                    isPlaying = isPlaying,
+                                    onOpen = { openYt(it) },
+                                    onMenu = { ytMenu(it) },
+                                    onShown = markShown,
+                                )
+                            }
+                            carousel
+                        } else {
+                            null
+                        }
+                    novedadesShelf(
+                        layout = layout,
+                        key = "hero_rest",
+                        title = moreReleasesTitle,
+                        count = heroRest.size,
+                        minItems = 1,
+                        itemKey = { heroRest[it].id },
+                        seeAllLabel = seeAll,
+                        seeLessLabel = seeLess,
+                        carouselOverride = heroRestCarousel,
+                    ) { index, width ->
+                        SeenWhenVisible(heroRest[index].id, markShown) {
+                            NovedadesYtCard(
+                                item = heroRest[index],
+                                width = width,
+                                cardScale = shelfScale,
+                                newHomeScale = newHomeScale,
+                                age = ages[heroRest[index].id],
+                                isActive = heroRest[index].id == activeAlbumId,
                                 isPlaying = isPlaying,
-                                onOpen = { openYt(it) },
-                                onMenu = { ytMenu(it) },
-                                onShown = markShown,
+                                onOpen = openYt,
+                                onMenu = ytMenu,
                             )
                         }
-                        carousel
-                    } else {
-                        null
                     }
-                novedadesShelf(
-                    layout = layout,
-                    key = "hero_rest",
-                    title = moreReleasesTitle,
-                    count = heroRest.size,
-                    minItems = 1,
-                    itemKey = { heroRest[it].id },
-                    seeAllLabel = seeAll,
-                    seeLessLabel = seeLess,
-                    carouselOverride = heroRestCarousel,
-                ) { index, width ->
-                    SeenWhenVisible(heroRest[index].id, markShown) {
-                        NovedadesYtCard(
-                            item = heroRest[index],
-                            width = width,
-                            cardScale = shelfScale,
-                            newHomeScale = newHomeScale,
-                            age = ages[heroRest[index].id],
-                            isActive = heroRest[index].id == activeAlbumId,
-                            isPlaying = isPlaying,
-                            onOpen = openYt,
-                            onMenu = ytMenu,
-                        )
-                    }
-                }
 
-                novedadesShelf(
-                    layout = layout,
-                    key = "recent",
-                    title = recentTitle,
-                    count = shown.radarAlbums.size,
-                    itemKey = { shown.radarAlbums[it].id },
-                    seeAllLabel = seeAll,
-                    seeLessLabel = seeLess,
-                    // Row 1032: one row, as every BitChord shelf.
-                    twoRowsHeight = if (bitChord) null else auraShelfCardStackHeight(auraTypeVisual(AuraContentKind.Album).shelfWidth * shelfScale),
-                ) { index, width ->
-                    SeenWhenVisible(shown.radarAlbums[index].id, markShown) {
-                        NovedadesYtCard(
-                            item = shown.radarAlbums[index],
-                            width = width,
-                            cardScale = shelfScale,
-                            newHomeScale = newHomeScale,
-                            age = ages[shown.radarAlbums[index].id],
-                            isActive = shown.radarAlbums[index].id == activeAlbumId,
-                            isPlaying = isPlaying,
-                            onOpen = openYt,
-                            onMenu = ytMenu,
-                        )
+                    novedadesShelf(
+                        layout = layout,
+                        key = "recent",
+                        title = recentTitle,
+                        count = shown.radarAlbums.size,
+                        itemKey = { shown.radarAlbums[it].id },
+                        seeAllLabel = seeAll,
+                        seeLessLabel = seeLess,
+                        // Row 1032: one row, as every BitChord shelf.
+                        twoRowsHeight = if (bitChord) null else auraShelfCardStackHeight(auraTypeVisual(AuraContentKind.Album).shelfWidth * shelfScale),
+                    ) { index, width ->
+                        SeenWhenVisible(shown.radarAlbums[index].id, markShown) {
+                            NovedadesYtCard(
+                                item = shown.radarAlbums[index],
+                                width = width,
+                                cardScale = shelfScale,
+                                newHomeScale = newHomeScale,
+                                age = ages[shown.radarAlbums[index].id],
+                                isActive = shown.radarAlbums[index].id == activeAlbumId,
+                                isPlaying = isPlaying,
+                                onOpen = openYt,
+                                onMenu = ytMenu,
+                            )
+                        }
                     }
                 }
                 // 🔴 "Playlists actualizadas" FUERA (punto 9 del dueño, 2026-09-17: *"eliminar la
@@ -966,6 +1037,53 @@ private fun NovedadesYtCard(
             )
         },
     )
+}
+
+/** Row 1052: a type row's card in the new design (Inicio's regular one is [AURA_NEW_HOME_COVER_WIDTH]). */
+private val NOVEDADES_ROW_CARD = 170.dp
+
+/**
+ * Row 1052 (owner 2026-12-09, Apple Music's «Novedades»): a release in its type's row or «Ver todo» grid — BitChord's shelf card
+ * (12 dp corners, title, artist) with the release date under it. The row's title says the type, so the cover carries only the
+ * age pill; tap opens, long press opens the same menu («No recomendar» included) as every Novedades card.
+ */
+@Composable
+private fun NovedadesReleaseCard(
+    album: AlbumItem,
+    width: Dp,
+    age: ReleaseAge?,
+    date: String?,
+    isActive: Boolean,
+    isPlaying: Boolean,
+    onOpen: (YTItem) -> Unit,
+    onMenu: (YTItem) -> Unit,
+) {
+    Column(Modifier.width(width)) {
+        CompositionLocalProvider(LocalAuraBitChordHome provides true) {
+            AuraCoverCard(
+                title = album.title,
+                subtitle = album.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() },
+                explicit = album.explicit,
+                thumbnailUrl = album.thumbnail,
+                seed = album.id,
+                width = width,
+                isActive = isActive,
+                isPlaying = isPlaying,
+                onClick = { ActionLog.tap(ActionId.NOV_OPEN); onOpen(album) },
+                onLongClick = { ActionLog.tap(ActionId.NOV_MENU); onMenu(album) },
+                badge = { NovedadesCoverBadges(age = age, explicit = false) },
+            )
+        }
+        if (date != null) {
+            Text(
+                text = date,
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+    }
 }
 
 /** Owner 2026-11-22: every release card says, in words, whether it is a single, an EP or an album. */
@@ -1348,6 +1466,107 @@ private fun NovedadesHeroInfo(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 10.dp),
+        ) {
+            AuraDetailActionButton(
+                icon = if (isActive && isPlaying) AuraIcons.Pause else AuraIcons.Play,
+                label = stringResource(if (isActive && isPlaying) R.string.pause else R.string.play),
+                onClick = { ActionLog.tap(ActionId.NOV_PLAY); onPlay() },
+                accent = true,
+                modifier = Modifier.weight(1f).auraTvRing(AuraShapes.Pill),
+            )
+            AuraDetailActionButton(
+                icon = AuraIcons.Album,
+                label = stringResource(R.string.open),
+                onClick = { ActionLog.tap(ActionId.NOV_DETAIL_OPEN); onOpen() },
+                accent = false,
+                modifier = Modifier.weight(1f).auraTvRing(AuraShapes.Pill),
+            )
+            AuraDetailCircleButton(
+                icon = AuraIcons.More,
+                contentDescription = stringResource(R.string.more_options),
+                onClick = { ActionLog.tap(ActionId.NOV_DETAIL_MENU); onMenu() },
+                modifier = Modifier.auraTvRing(CircleShape, scaleFocused = 1.06f),
+            )
+        }
+    }
+}
+
+/**
+ * Row 1052 (owner 2026-12-09, «siempre manteniendo la estética de Apple Music»): the new design's featured release on a phone, as
+ * Apple Music's «Novedades» leads — its kind, title and artist over a large cover, then its date and the same Reproducir / Abrir / ⋯
+ * and artist link as [NovedadesHero]. The wide pane keeps [NovedadesHero].
+ */
+@Composable
+private fun NovedadesFeatured(
+    album: AlbumItem,
+    age: ReleaseAge?,
+    date: String?,
+    paneWidth: Dp,
+    isActive: Boolean,
+    isPlaying: Boolean,
+    onPlay: () -> Unit,
+    onOpen: () -> Unit,
+    onArtist: (() -> Unit)?,
+    onMenu: () -> Unit,
+) {
+    val lean = rememberLeanMode()
+    val typeLabel = novedadesTypeLabel(auraContentKind(album)) ?: stringResource(R.string.novedades_type_album)
+    val kicker = "${stringResource(R.string.novedades_new_label)} · $typeLabel".uppercase(Locale.ROOT)
+    val artistLine = album.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() }
+    val inner = paneWidth - AURA_BITCHORD_GUTTER * 2
+    // A phone held sideways is not «wide» (its height is compact): its cover keeps the hero's cap instead of the whole width.
+    val coverSize = if (paneWidth < AURA_WIDE_HERO_MIN_WIDTH) inner else minOf(inner, NOVEDADES_HERO_PHONE_COVER_MAX)
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 4.dp, bottom = AURA_BC_SHELF_FOOT),
+    ) {
+        AuraSectionLabel(text = kicker, color = AuraPalette.Teal)
+        AuraBadgedTitle(
+            text = album.title,
+            badge = if (album.explicit) ({ AuraExplicitBadge() }) else null,
+            style = AuraType.SheetTitle,
+            color = AuraPalette.OnGround,
+            maxLines = 2,
+        )
+        if (artistLine != null) {
+            Text(
+                text = artistLine,
+                style = AuraType.PlayerArtist,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+                modifier = if (onArtist != null) {
+                    Modifier
+                        .auraTvRing(AuraShapes.Pill)
+                        .clip(AuraShapes.Pill)
+                        .auraClickableInternal(onClick = onArtist, contentDescription = artistLine)
+                } else {
+                    Modifier
+                },
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        AuraCover(
+            thumbnailUrl = album.thumbnail,
+            size = coverSize,
+            seed = album.id,
+            shape = auraBitChordCardShape(),
+            decodeTo = if (lean) 512 else 720,
+            modifier = Modifier
+                .auraTvRing(AuraShapes.Artwork)
+                .auraClickableInternal(onClick = { ActionLog.tap(ActionId.NOV_DETAIL_OPEN); onOpen() }, contentDescription = album.title),
+        )
+        listOfNotNull(age?.label(), date).joinToString(" · ").takeIf { it.isNotBlank() }?.let { line ->
+            AuraTechnicalText(text = line, color = AuraPalette.OnGroundMuted, modifier = Modifier.padding(top = 6.dp))
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
         ) {
             AuraDetailActionButton(
                 icon = if (isActive && isPlaying) AuraIcons.Pause else AuraIcons.Play,
