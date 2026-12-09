@@ -42,7 +42,6 @@ class AuraOwnLayoutGlassGuardTest {
     fun `the new design keeps the pages' own layout - no BitChord artist or release layout on them`() {
         assertTrue(main("ui/newui/AuraArtistScreen.kt").contains("    val bitChord = false\n"))
         for (page in listOf(
-            "ui/newui/AuraAlbumScreen.kt",
             "ui/newui/AuraOnlinePlaylistScreen.kt",
             "ui/newui/AuraLocalPlaylistScreen.kt",
             "ui/newui/AuraExternalListScreen.kt",
@@ -51,6 +50,11 @@ class AuraOwnLayoutGlassGuardTest {
         )) {
             assertFalse(page, main(page).contains("LocalAuraBitChordRelease provides true"))
         }
+        // Row 1049 (owner 2026-12-09, beta8): albums, EPs and singles are BitChord's release page again in the new design, once,
+        // behind the new design's gate (pinned in AuraBitChordReleaseGuardTest).
+        val albumPage = main("ui/newui/AuraAlbumScreen.kt")
+        assertEquals(1, count(albumPage, "LocalAuraBitChordRelease provides true"))
+        assertEquals(1, count(albumPage, "if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {"))
         // The collections' own header: the big cover at the top (phone), the name, the count and duration, the buttons.
         val collectionHeader = main("ui/newui/AuraCollectionScreens.kt").substringAfter("internal fun AuraCollectionHeader(")
             .substringBefore("internal fun AuraCollectionCover(")
