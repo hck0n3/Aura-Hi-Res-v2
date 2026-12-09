@@ -1064,12 +1064,14 @@ private fun ThumbnailItem(
                 val isVideoCover = item.metadata?.isVideoSong == true ||
                     (item.mediaId == currentMediaId && currentIsVideoSong)
 
-                // Row 1036 (owner 2026-12-09): a video whose only art is a frame of the video shows its artist's photo instead
-                // (library first, then one artist-page request per artist per run); unknown photo = the frame, as before.
-                val frameOnlyArtistId = item.metadata?.artists?.firstOrNull()?.id
-                    ?.takeIf { isVideoCover && isVideoFrameCover(songArtworkUri) }
-                val artworkUriToUse = iad1tya.echo.music.ui.tv.rememberTvArtistPhoto(frameOnlyArtistId)
-                    ?.takeIf(::isSizableArtistPhoto) ?: songArtworkUri
+                // Row 1036 (owner 2026-12-09): a video whose only art is a frame of the video shows its album's cover, else its
+                // artist's photo ([rememberVideoSongCover]); none = the frame, as before. Never with Data Saver (rows 989/993).
+                val frameOnly = isVideoCover && isVideoFrameCover(songArtworkUri) && !dataSaverForCover
+                val videoSongCover = rememberVideoSongCover(
+                    albumId = item.metadata?.album?.id?.takeIf { frameOnly },
+                    artistId = item.metadata?.artists?.firstOrNull()?.id?.takeIf { frameOnly },
+                )
+                val artworkUriToUse = (videoSongCover as? VideoSongCover.Found)?.url ?: songArtworkUri
 
                 // DATA SAVER (audit 2026-09-13): a 1200 px cover is several times the bytes of a 544 px
                 // one; with the switch ON the player requests the smaller rendition.
@@ -1080,10 +1082,13 @@ private fun ThumbnailItem(
                 // 2026-12-05: 2048 px only where the window can draw more than 1200 px; never fewer pixels than the cover shows ([playerCoverPx]).
                 val lean = iad1tya.echo.music.utils.LeanMode.isOn()
                 val highQualityCover = !dataSaverForCover && !lean
-                ThumbnailImage(
+                if (videoSongCover == VideoSongCover.Pending) {
+                    Box(Modifier.fillMaxSize().background(artworkBackdrop))
+                } else ThumbnailImage(
                     artworkUri = artworkUriToUse?.let { playerCoverUrl(it, dataSaverForCover, lean, coverWindowPx) },
                     listUri = songArtworkUri?.listCoverUrl(),
-                    highQuality = highQualityCover,
+                    // While a page is asked, the frame the mini player already downloaded (hqdefault), not a new maxresdefault.
+                    highQuality = highQualityCover && videoSongCover != VideoSongCover.Searching,
                     cropArtwork = cropAlbumArt || isVideoCover,
                     backdrop = artworkBackdrop
                 )
@@ -1580,8 +1585,8 @@ internal fun playerCoverUrl(artworkUri: String, dataSaver: Boolean, lean: Boolea
 internal fun isVideoFrameCover(url: String?): Boolean =
     url != null && (url.contains("ytimg.com") || url.contains("img.youtube.com"))
 
-/** Row 1036: a Google image URL [resizePlayerCover] can ask for at the cover's size; a fixed-size avatar (yt3.ggpht…) is not used. Pure. */
-internal fun isSizableArtistPhoto(url: String): Boolean =
+/** Row 1036: an album cover or artist photo [resizePlayerCover] can ask for at the cover's size (a Google image URL); a fixed-size avatar (yt3.ggpht…) is not. Pure. */
+internal fun isSizableCover(url: String): Boolean =
     url.contains("googleusercontent.com") && url.resizePlayerCover(PLAYER_COVER_MAX_PX) != url
 
 
