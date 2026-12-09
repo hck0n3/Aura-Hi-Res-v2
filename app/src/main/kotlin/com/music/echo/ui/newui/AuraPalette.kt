@@ -526,7 +526,8 @@ object AuraPalette {
     // ([CoverGlassTint], dark by construction so the ink keeps ≥ 4.5:1); with none, the old plate. The sheets' glass
     // tint (`shellGlassStyle`) is that same colour, so plate and glass agree instead of fighting.
     val FloatingFill: Color
-        get() = CoverGlassTint
+        // Row 1023: BitChord's charcoal in the new design (not inside the open player).
+        get() = (if (AuraFixedGlass.windowsOn) AuraFixedGlass.WindowFill else CoverGlassTint)
             ?: Teal.copy(alpha = 0.07f).compositeOver(Color.White.copy(alpha = 0.025f).compositeOver(GroundRaised))
 
     /**
@@ -633,7 +634,7 @@ object AuraPalette {
 
     /** The opaque form of [WindowGlassTint] (what the Material containers and the chips on a window use). */
     val FloatingWindowFill: Color
-        get() = WindowGlassTint
+        get() = if (AuraFixedGlass.windowsOn) AuraFixedGlass.WindowFill else WindowGlassTint
 
     /**
      * The plate UNDER a floating window's glass, translucent. Owner 2026-10-19 (One UI 9): *«las ventanas flotantes dejaron
@@ -642,7 +643,11 @@ object AuraPalette {
      * [FLOATING_WINDOW_PLATE_ALPHA] the screen behind stays visible there too.
      */
     val FloatingWindowPlate: Color
-        get() = WindowGlassTint.copy(alpha = if (roleOverrides.surface != null) 0.92f else FLOATING_WINDOW_PLATE_ALPHA)
+        get() = if (AuraFixedGlass.windowsOn) {
+            AuraFixedGlass.WindowFill.copy(alpha = AuraFixedGlass.WINDOW_FROST_ALPHA)
+        } else {
+            WindowGlassTint.copy(alpha = if (roleOverrides.surface != null) 0.92f else FLOATING_WINDOW_PLATE_ALPHA)
+        }
 
     /** [WindowGlassTint] while a cover is resolved; null otherwise (kept for callers that asked "is there a cover tint?"). */
     val CoverWindowTint: Color?
@@ -990,6 +995,8 @@ fun AuraPaletteSync() {
     val isTvOrCar = rememberIsTvOrCar()
     val flatNewDesign = newDesignOn && !isTvOrCar
     SideEffect { AuraBloomCache.flatGroundWanted = flatNewDesign }
+    // Row 1023: and its glass is BitChord's fixed one, unless the user chose a «Superficie» colour of their own.
+    SideEffect { AuraFixedGlass.on = flatNewDesign && customRoles.surface == null }
     // The song playing's own extraction, with its flat ground (redone once if it was extracted before the switch was on).
     val playingId = nowPlaying?.id
     val playingUrl = nowPlaying?.thumbnailUrl?.listCoverUrl()

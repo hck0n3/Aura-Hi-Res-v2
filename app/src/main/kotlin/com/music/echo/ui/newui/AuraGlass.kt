@@ -139,7 +139,8 @@ object ShellScrollBus {
  * paints this same colour when it has no glass to draw (owner 2026-12-02), so it keeps its tint either way.
  */
 val shellGlassTint: Color
-    get() = AuraPalette.CoverGlassTint ?: AuraPalette.GroundRaised
+    // Row 1023: in the new design the glass no longer follows the cover — BitChord's fixed container.
+    get() = if (AuraFixedGlass.on) AuraFixedGlass.Container else AuraPalette.CoverGlassTint ?: AuraPalette.GroundRaised
 
 /**
  * What the shell's liquid glass (nav capsule, mini pill, wide capsule) sits on, as a 0..1 luminance for
@@ -175,6 +176,8 @@ internal fun quantizeGlassLuminance(luminance: Float): Float =
  */
 @Composable
 fun shellGlassStyle(): HazeStyle {
+    // Row 1023: BitChord's bars (haze-materials' regular over its container) in the new design.
+    if (AuraFixedGlass.on) return auraFixedHazeStyle()
     val tint = shellGlassTint
     return HazeStyle(
         backgroundColor = tint,
@@ -194,6 +197,8 @@ fun shellGlassStyle(): HazeStyle {
  */
 @Composable
 fun floatingWindowGlassStyle(): HazeStyle {
+    // Row 1023: BitChord's menu frost in the new design (not for what opens inside the full-screen player).
+    if (AuraFixedGlass.windowsOn) return auraFixedWindowFrostStyle()
     val tint = AuraPalette.WindowGlassTint
     val lean = iad1tya.echo.music.utils.rememberLeanMode()
     val alpha = if (lean) maxOf(AuraPalette.WindowGlassAlpha, FLOATING_WINDOW_LEAN_ALPHA) else AuraPalette.WindowGlassAlpha
@@ -211,6 +216,7 @@ fun floatingWindowGlassStyle(): HazeStyle {
 @Composable
 fun Modifier.floatingWindowGlass(state: HazeState?): Modifier {
     if (state == null) return this
+    if (AuraFixedGlass.windowsOn) return auraFixedHaze(state, floatingWindowGlassStyle())
     return hazeChild(state = state, style = floatingWindowGlassStyle())
 }
 
@@ -237,6 +243,7 @@ fun Modifier.shellHazeSource(state: HazeState?): Modifier =
 fun Modifier.shellGlass(state: HazeState?): Modifier {
     if (state == null) return this
     val style = shellGlassStyle()
+    if (AuraFixedGlass.on) return auraFixedHaze(state, style)
     return hazeChild(state = state, style = style)
 }
 

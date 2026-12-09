@@ -30,6 +30,7 @@ import iad1tya.echo.music.ui.component.backdrop.effects.colorControls
 import iad1tya.echo.music.ui.component.backdrop.effects.lens
 import iad1tya.echo.music.ui.component.backdrop.highlight.Highlight
 import iad1tya.echo.music.ui.component.backdrop.shadow.Shadow
+import iad1tya.echo.music.ui.newui.AuraFixedGlass
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.utils.DeviceCapabilities
 import iad1tya.echo.music.utils.DeviceForm
@@ -181,7 +182,8 @@ fun Modifier.liquidGlassInteractive(
     } else {
         // Row 341: the darkening ramp keeps its job (no white wash over a bright cover) in the
         // cover's own dark colour.
-        AuraPalette.CoverGlassTint ?: Color.Black
+        // Row 1023: in the new design, BitChord's fixed tint instead of the cover's.
+        (if (AuraFixedGlass.on) AuraFixedGlass.Tint else AuraPalette.CoverGlassTint) ?: Color.Black
     }
     // El deslizador del usuario es el TOPE de la rampa, nunca un valor fijo. Si lo bajó por debajo del
     // suelo, el suelo cede: mandar él es más importante que mi mínimo.

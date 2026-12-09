@@ -192,6 +192,15 @@ private val AuraMiniCoverCorner: Dp = 6.dp
 internal const val AURA_MINI_VIDEO_THUMB_RATIO = 16f / 9f
 internal val AURA_MINI_VIDEO_THUMB_WIDTH: Dp = 40.dp * AURA_MINI_VIDEO_THUMB_RATIO
 
+/**
+ * Row 1023, the new design's mini (BitChord's MiniPlayer): 2 dp beyond [AuraFloatingInset] is its 16 dp gutter, 4 dp above
+ * and below inside [MiniPlayerHeight] is its 56 dp bar, its cover corner is 8 dp and a press lifts the bar to 1.04.
+ */
+private val AURA_MINI_EXTRA_GUTTER: Dp = 2.dp
+private val AURA_MINI_BAR_INSET: Dp = 4.dp
+private val AURA_MINI_FIXED_COVER_CORNER: Dp = 8.dp
+private const val AURA_MINI_PRESS_SCALE = 1.04f
+
 // ── Global actions, re-hosted ─────────────────────────────────────────────────────────────────────
 
 /**
@@ -376,6 +385,20 @@ fun AuraNavigationBar(
     // having resolved the palette first — on a cold start the bar can compose before any screen does.
     // Idempotent, so this costs three comparisons once the values have settled.
     AuraPaletteSync()
+    // Row 1023: the new design's bar is BitChord's (AuraNewDesignBars.kt), with the same tabs, callbacks and height.
+    if (AuraFixedGlass.on) {
+        AuraNewDesignNavigationBar(
+            items = items,
+            isSelected = isSelected,
+            onItemClick = onItemClick,
+            bottomInset = bottomInset,
+            modifier = modifier,
+            onSettingsClick = onSettingsClick,
+            settingsSelected = settingsSelected,
+            glassPaused = glassPaused,
+        )
+        return
+    }
 
     val density = LocalDensity.current
     // Measured geometry of every cell, keyed by its index in the row (Ajustes, when present, is the
@@ -846,6 +869,11 @@ fun AuraWideNavCapsule(
     glassPaused: () -> Boolean = { false },
 ) {
     AuraPaletteSync()
+    // Row 1023: BitChord's glass capsule in the new design (AuraNewDesignBars.kt).
+    if (AuraFixedGlass.on) {
+        AuraNewDesignWideCapsule(items, isSelected, onItemClick, modifier, glassPaused)
+        return
+    }
     val hazeState = LocalShellHazeState.current
     val glassMoving = glassPaused()
     val glass = LocalGlassEffectConfig.current
@@ -902,7 +930,7 @@ fun AuraWideNavCapsule(
  * Destination → glyph. Exhaustive over the sealed [Screens] hierarchy on purpose: adding a destination
  * without giving it an Aura glyph must fail to compile, not fall back to a blank cell.
  */
-private fun auraNavIcon(screen: Screens): ImageVector = when (screen) {
+internal fun auraNavIcon(screen: Screens): ImageVector = when (screen) {
     Screens.Home -> AuraIcons.Home
     Screens.Search -> AuraIcons.Search
     Screens.Library -> AuraIcons.Library
@@ -1020,6 +1048,15 @@ fun AuraMiniPlayer(
         iad1tya.echo.music.constants.AuraNewDesignKey,
         iad1tya.echo.music.constants.AuraNewDesignDefault,
     )
+    // Row 1023: the new design's mini is BitChord's bar — 56 dp, 16 dp in from the sides, its fixed glass, an 8 dp cover,
+    // bigger glyphs and a 1.04 press. Previous design, TV and car: unchanged (AuraFixedGlass.on is false there).
+    val fixedGlass = AuraFixedGlass.on
+    val fixedPressed = remember { mutableStateOf(false) }
+    val fixedPressScale = animateFloatAsState(
+        targetValue = if (fixedPressed.value) AURA_MINI_PRESS_SCALE else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "auraMiniPress",
+    )
 
     val castHandler = remember(playerConnection) {
         runCatching { playerConnection.service.castConnectionHandler }.getOrNull()
@@ -1069,6 +1106,8 @@ fun AuraMiniPlayer(
             // su derecha. 0 en todo lo demás.
             .padding(horizontal = AuraFloatingInset)
             .padding(start = LocalAuraMiniStartInset.current)
+            // Row 1023: BitChord's 56 dp bar 16 dp from the sides, centred in the same 64 dp slot (nothing above moves).
+            .then(if (fixedGlass) Modifier.padding(horizontal = AURA_MINI_EXTRA_GUTTER, vertical = AURA_MINI_BAR_INSET) else Modifier)
             .then(
                 if (swipeEnabled) {
                     Modifier.pointerInputSwipe(
@@ -1220,6 +1259,19 @@ fun AuraMiniPlayer(
             horizontalArrangement = Arrangement.spacedBy(11.dp),
             modifier = Modifier
                 .fillMaxSize()
+                // Row 1023: BitChord's press on the glass bar (the liquid glass scales itself). Observed, never consumed:
+                // the sheet's tap and drag and the swipe see the same events. Read in the draw phase. Outside the offset
+                // and clip, which stay together (row 939).
+                .then(
+                    if (fixedGlass && !pillInteractiveGlass) {
+                        Modifier
+                            .auraPressObserver(enabled = gesturesEnabled && glassLive) { fixedPressed.value = it }
+                            .graphicsLayer {
+                                scaleX = fixedPressScale.value
+                                scaleY = fixedPressScale.value
+                            }
+                    } else Modifier,
+                )
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .clip(pillShape)
                 // SHELL GLASS (A1): the render's `.mi` film — with a live haze source the content Row's
@@ -1244,6 +1296,9 @@ fun AuraMiniPlayer(
                             // the sheet drag it keeps the press under the finger instead of dropping it in one frame.
                             interactive = glassLive,
                         )
+                    } else if (fixedGlass && pillHazeState != null && pillGlassConfig.miniPlayerEnabled) {
+                        // Row 1023: BitChord's mini frost — the thin material on its fixed tint, sampled at reduced scale.
+                        Modifier.auraFixedHaze(pillHazeState, auraFixedHazeStyle(thin = true))
                     } else if (pillHazeState != null && pillGlassConfig.miniPlayerEnabled) {
                         // ALWAYS-SAMPLING chrome (owner 2026-08-31) — same contract as the nav
                         // bar: live glass through scrolls. No source → SurfaceFill, byte-identical.
@@ -1253,7 +1308,14 @@ fun AuraMiniPlayer(
                     },
                 )
                 // The interactive glass draws its own light rim: a second hairline on it is a double edge.
-                .then(if (pillInteractiveGlass) Modifier else Modifier.border(1.dp, AuraPalette.SurfaceLine, pillShape))
+                .then(
+                    when {
+                        pillInteractiveGlass -> Modifier
+                        // Row 1023: BitChord's 0.5 dp white 10 % hairline.
+                        fixedGlass -> Modifier.border(AuraFixedGlass.EdgeWidth, AuraFixedGlass.EdgeColor, pillShape)
+                        else -> Modifier.border(1.dp, AuraPalette.SurfaceLine, pillShape)
+                    },
+                )
                 // The render's `.mi` has no timeline; the classic mini does, and losing "how far in am
                 // I" is a real loss. Drawn as a hairline along the bottom edge, inside the draw phase:
                 // reading the position here repaints, it does not recompose.
@@ -1290,15 +1352,21 @@ fun AuraMiniPlayer(
                 // the transport group that follows is made of 48 dp touch boxes drawing 22–25 dp
                 // glyphs — the box itself already contributes ~12 dp of optical inset on that side, so
                 // keeping the full 10 would both double-inset the glyph AND steal 8 dp from the title.
-                .padding(start = 10.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
+                // Row 1023: BitChord's 12 dp ends and 8 dp top and bottom around the 40 dp cover of its 56 dp bar.
+                .then(
+                    if (fixedGlass) Modifier.padding(start = 12.dp, end = 2.dp, top = 8.dp, bottom = 8.dp)
+                    else Modifier.padding(start = 10.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
+                ),
         ) {
             val videoMode by playerConnection.videoMode.collectAsState()
             val videoUrl by playerConnection.videoUrl.collectAsState()
             // Owner 2026-12-02: a cover corner that follows the capsule (6 dp at the default), still
             // scaled by «Radio de esquina» and capped like the row covers so it never turns into a circle.
             val coverScale = AuraPalette.coverCorners.scale
-            val coverShape = remember(coverScale) {
-                androidx.compose.foundation.shape.RoundedCornerShape((AuraMiniCoverCorner * coverScale).coerceAtMost(16.dp))
+            // Row 1023: BitChord's mini cover carries the 8 dp every thumbnail does.
+            val coverShape = remember(coverScale, fixedGlass) {
+                val corner = if (fixedGlass) AURA_MINI_FIXED_COVER_CORNER else AuraMiniCoverCorner
+                androidx.compose.foundation.shape.RoundedCornerShape((corner * coverScale).coerceAtMost(16.dp))
             }
             // Same 40 dp height either way: 16:9 is 40 × 16/9 ≈ 71 dp wide; the title column takes what is left and ellipsizes.
             val wideVideoThumb = newDesignOn && !isTvOrCar && videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface
@@ -1419,7 +1487,7 @@ fun AuraMiniPlayer(
                         enabled = canSkipPrevious && !isListenTogetherGuest,
                         interactive = gesturesEnabled,
                         firstTap = true,
-                        size = 22.dp,
+                        size = if (fixedGlass) 25.dp else 22.dp,
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
                 }
@@ -1454,7 +1522,8 @@ fun AuraMiniPlayer(
                     interactive = gesturesEnabled,
                     // Registry row 473: a plain clickable under the row's shield is cancelled by any MOVE event.
                     firstTap = true,
-                    size = 25.dp,
+                    // Row 1023: BitChord's 32 dp play glyph (its 40 dp slot is inside the 48 dp touch box).
+                    size = if (fixedGlass) 32.dp else 25.dp,
                     tint = if (isListenTogetherGuest && isMuted) {
                         AuraPalette.OnGroundDisabled
                     } else {
@@ -1474,7 +1543,7 @@ fun AuraMiniPlayer(
                         enabled = canSkipNext && !isListenTogetherGuest,
                         interactive = gesturesEnabled,
                         firstTap = true,
-                        size = 22.dp,
+                        size = if (fixedGlass) 25.dp else 22.dp,
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
                 }

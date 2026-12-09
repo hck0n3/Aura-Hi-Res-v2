@@ -405,3 +405,51 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+---
+
+## BitChord glass, bottom bar and mini bar — GPL-3.0, with a MIT motion model (registry row 1023)
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraFixedGlass.kt` | The new design's fixed glass: tint, container and window colours, the hairline, the liquid-glass recipe (`Modifier.liquidGlass`), the in-page control glass (`lightweightLiquidGlass`) and the haze sampled at reduced scale (`optimizedHazeEffect`) |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraNewDesignBars.kt` | The bottom bar's metrics, its indicator spring, stretch and squash and the drag across the tabs (`FloatingBottomBar.kt`, `GlassNavBar.kt`) |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraGlassSelectionPill.kt` | The liquid-glass tab bar's selection pill (`floatingtabbar/GlassSelectionPill.kt`) |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraShell.kt` (`AuraMiniPlayer`, row 1023 branches) | The mini bar's metrics, frost, hairline and press (`MiniPlayer.kt`) |
+| `app/src/main/kotlin/com/music/echo/ui/component/backdrop/DrawBackdropModifier.kt` (`drawRecordedBackdrop`) | The export of an already-recorded backdrop, so the selection pill can refract the bar's glass |
+
+Source: <https://github.com/kushagrasinghx/bitchord> (GPL-3.0), commit `06b6585`, files under
+`app/src/main/java/com/music/bitchord/ui/components/`. Same licence as Aura, so this component **is** redistributable with
+the rest of the repository. The material values (`HazeMaterials.regular` / `thin`: 24 dp blur, 0.8 / 0.65 tint) come from
+haze-materials (Chris Banes, Apache-2.0), already a dependency of Aura.
+
+The selection pill's motion (the travel spring, the held lift, the acceleration squash and the glass-to-flat hand-off, with
+their constants) was ported by BitChord from **liquid_glass_easy** 4.3.4 (`LiquidGlassAnimatedNavBar`,
+`LiquidGlassLensMotion`, <https://pub.dev/packages/liquid_glass_easy>) under the MIT License:
+
+```
+MIT License
+
+Copyright (c) 2025 Ahmed Gamil
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+BitChord's `FloatingTabBar` (Apache-2.0, Elyes Mansour) was **not** copied: Aura's pill is drawn on its own vendored
+Kyant0/backdrop.
