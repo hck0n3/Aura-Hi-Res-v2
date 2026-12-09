@@ -1297,7 +1297,7 @@ fun AuraMiniPlayer(
                 androidx.compose.foundation.shape.RoundedCornerShape((AuraMiniCoverCorner * coverScale).coerceAtMost(16.dp))
             }
             // Same 40 dp height either way: 16:9 is 40 × 16/9 ≈ 71 dp wide; the title column takes what is left and ellipsizes.
-            val wideVideoThumb = newDesignOn && !isTvOrCar && videoMode
+            val wideVideoThumb = newDesignOn && !isTvOrCar && videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface
             AuraArtwork(
                 size = if (wideVideoThumb) AURA_MINI_VIDEO_THUMB_WIDTH else 40.dp,
                 shape = coverShape,
