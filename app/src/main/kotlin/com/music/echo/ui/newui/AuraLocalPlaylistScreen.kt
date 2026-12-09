@@ -204,7 +204,7 @@ fun AuraLocalPlaylistScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: LocalPlaylistViewModel = hiltViewModel(),
 ) {
-    // Row 1030: the new design on a phone draws this page as BitChord's release page (LocalAuraBitChordRelease).
+    // Row 1030: the new design (phone, tablet, foldable) draws this page as BitChord's release page (LocalAuraBitChordRelease).
     if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
         androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
             AuraLocalPlaylistScreen(navController, scrollBehavior, viewModel)
@@ -256,8 +256,11 @@ fun AuraLocalPlaylistScreen(
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
+    // Row 1030: on the release page the field is a list item and focuses itself once attached (searchFocusPending).
+    var searchFocusPending by remember { mutableStateOf(false) }
     LaunchedEffect(isSearching) {
-        if (isSearching) focusRequester.requestFocus()
+        if (isSearching && !bitChordRelease) focusRequester.requestFocus()
+        searchFocusPending = isSearching && bitChordRelease
     }
 
     val filteredSongs = remember(songs, query) {
@@ -852,6 +855,8 @@ fun AuraLocalPlaylistScreen(
                                 query = ""
                                 focusManager.clearFocus()
                             },
+                            focusPending = searchFocusPending,
+                            onFocusHandled = { searchFocusPending = false },
                         )
                     }
                 }

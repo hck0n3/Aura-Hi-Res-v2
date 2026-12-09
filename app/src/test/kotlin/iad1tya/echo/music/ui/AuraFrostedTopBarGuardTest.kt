@@ -81,4 +81,15 @@ class AuraFrostedTopBarGuardTest {
         // The hidden title is not read twice by TalkBack.
         assertTrue(src.contains(".then(if (showTitle) Modifier else Modifier.clearAndSetSemantics { }),"))
     }
+
+    @Test
+    fun `a wide pill does not squeeze the scrolled title to nothing (row 1030 review)`() {
+        // 3-4 actions (album, online list, Spotify / Apple list) reserved the pill's width on both sides: 0-4 dp of title.
+        assertTrue(src.contains("private val MinCentredTitle = 64.dp"))
+        assertTrue(src.contains(".onSizeChanged { barWidthPx = it.width }"))
+        assertTrue(src.contains("barWidthPx.toDp() } - mirroredInset * 2 >= MinCentredTitle"))
+        // Centred as before whenever it fits; otherwise the room between back and the pill.
+        assertTrue(src.contains("if (titleFitsCentred) {"))
+        assertTrue(src.contains("Modifier.padding(start = leftInset, end = max(ActionsInset, actionsReserve))"))
+    }
 }

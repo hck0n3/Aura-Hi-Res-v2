@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -180,7 +181,7 @@ fun AuraAlbumScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: AlbumViewModel = hiltViewModel(),
 ) {
-    // Row 1030: the new design on a phone draws this page as BitChord's release page (LocalAuraBitChordRelease).
+    // Row 1030: the new design (phone, tablet, foldable) draws this page as BitChord's release page (LocalAuraBitChordRelease).
     if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
         androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
             AuraAlbumScreen(navController, scrollBehavior, viewModel)
@@ -703,11 +704,19 @@ fun AuraAlbumScreen(
             }
         }
 
+        // Row 1030 review (row 876's rule, AGENTS rule 7): the animated sleeve sits under BitChord's top blur strip (and in
+        // two columns its header never scrolls away), so a blur there would re-blur every canvas frame. While the moving
+        // sleeve's header is the first item of its list, the strip wears BitChord's plain gradient instead (null state).
+        val releaseMovingSleeve = bitChordRelease && albumCanvasEnabled &&
+            (canvasArtwork?.animated != null || canvasArtwork?.videoUrl != null)
+        val sleeveList = if (headerWidth != null) headerListState else listState
+        val sleeveUnderStrip by remember(sleeveList) { derivedStateOf { sleeveList.firstVisibleItemIndex == 0 } }
+
         // ── Barra superior ────────────────────────────────────────────────────────────────────────
         AuraDetailTopBar(
             listState = listState,
             title = album?.album?.title.orEmpty(),
-            topFadeHaze = fadeHaze,
+            topFadeHaze = if (releaseMovingSleeve && sleeveUnderStrip) null else fadeHaze,
             inSelectMode = inSelectMode,
             selectionCount = selection.size,
             onBack = { if (inSelectMode) onExitSelectionMode() else navController.navigateUp() },
@@ -1444,6 +1453,8 @@ private fun AuraAlbumReleaseHeader(
             title = album.album.title,
             credit = credit,
             onCredit = single?.let { artist -> { ActionLog.tap(ActionId.ALBUM_ARTIST); onOpenArtist(artist.id) } },
+            // Several artists: the line wraps, so no later name (and its link) is cut by the ellipsis.
+            creditWraps = album.artists.size > 1,
             meta = meta,
             topPadding = auraReleaseHeaderTop(),
             sleeveModifier = Modifier.auraSharedAlbumCoverElement(album.album.id),
@@ -1654,6 +1665,8 @@ internal fun AuraDetailTopBar(
             selectionCount = selectionCount,
             selectionActions = selectionActions,
             actions = actions,
+            // Row 1030 review: while there is no header (a list still loading, or its error), the bar shows the name.
+            showTitle = forceOpaque,
         )
         return
     }
@@ -2112,11 +2125,14 @@ internal fun AuraDetailDescription(
                 overflow = AuraDefaultOverflow,
                 modifier = Modifier
                     .padding(top = if (release) 0.dp else 4.dp)
+                    // Row 1030 review: BitChord's small toggle keeps its look with a 48 dp touch area.
+                    .then(if (release) Modifier.auraReleaseTouchHeight() else Modifier)
                     .clip(AuraShapes.Pill)
                     .auraClickableInternal(
                         onClick = { ActionLog.tap(ActionId.ALBUM_DESCRIPTION); expanded = !expanded },
                         contentDescription = null,
                     )
+                    .then(if (release) Modifier.wrapContentHeight() else Modifier)
                     .padding(vertical = if (release) 4.dp else 8.dp, horizontal = if (release) 0.dp else 4.dp),
             )
         }

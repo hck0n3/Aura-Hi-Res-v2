@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,13 +52,17 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -71,7 +79,7 @@ import iad1tya.echo.music.utils.ActionLog
  * page — the framed sleeve, the centred title / credit / meta, the Shuffle · Play · Save row (or Play · Shuffle on a list
  * that lives on this device), the «Acerca de» block, the track rows with their hairlines, the shelves, and the floating top
  * bar over a top blur. Only inside [LocalAuraBitChordRelease] = true, which the pages provide when `auraBitChordChrome()`
- * holds (the new design on a phone, outside the player and Buscar): the previous design, the TV and the car never reach
+ * holds (the new design on phone, tablet or foldable, outside the player and Buscar): the previous design, the TV and the car never reach
  * this file, and every Aura function of those pages stays (moved into this layout, never dropped).
  *
  * Adapted from kushagrasinghx/bitchord@06b6585 (GPL-3.0), app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt
@@ -115,6 +123,31 @@ internal val AuraReleaseAboutGutter = 22.dp
 /** The shelves' cards: 150 dp covers, 248 dp videos (`SHELF_CARD_WIDTH`, `VIDEO_CARD_WIDTH`), the new Inicio's sizes. */
 internal fun auraReleaseShelfCardScale(item: YTItem): Float = auraNewHomeCardScale(item, 1f)
 
+/** Material's minimum touch target, kept under BitChord's smaller controls (row 1030 review). */
+private val ReleaseTouchTarget = 48.dp
+
+/**
+ * Row 1030 review: a [ReleaseTouchTarget]-tall touch area that keeps BitChord's look and spacing. What follows is measured
+ * at least 48 dp tall but the layout reports its natural height, so the extra hangs evenly over the neighbours (Compose
+ * still hit-tests a child past its parent's bounds while nothing clips it). Put `wrapContentHeight()` after the clickable
+ * so the content stays centred in the taller area.
+ */
+internal fun Modifier.auraReleaseTouchHeight(): Modifier = layout { measurable, constraints ->
+    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
+    val natural = measurable.minIntrinsicHeight(width).coerceIn(constraints.minHeight, constraints.maxHeight)
+    val target = maxOf(natural, ReleaseTouchTarget.roundToPx()).coerceAtMost(constraints.maxHeight)
+    val placeable = measurable.measure(constraints.copy(minHeight = target, maxHeight = target))
+    layout(placeable.width, natural) { placeable.place(0, (natural - placeable.height) / 2) }
+}
+
+/** Row 1030 review: a [visual]-sized control (laid out and drawn at that size) with a 48 × 48 dp touch area around it. */
+private fun Modifier.auraReleaseTouchSquare(visual: Dp): Modifier = layout { measurable, _ ->
+    val target = ReleaseTouchTarget.roundToPx()
+    val side = visual.roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(target, target))
+    layout(side, side) { placeable.place((side - target) / 2, (side - target) / 2) }
+}
+
 /** The header's top: BitChord's `topBarContentPadding` (status bar + 52 + 12) less what the list already pads at its top. */
 @Composable
 internal fun auraReleaseHeaderTop(listTop: Dp = 0.dp): Dp = (auraTopBarContentPadding() - listTop).coerceAtLeast(0.dp)
@@ -135,6 +168,11 @@ internal fun AuraBitChordReleaseHeader(
     modifier: Modifier = Modifier,
     sleeveModifier: Modifier = Modifier,
     onCredit: (() -> Unit)? = null,
+    /**
+     * Row 1030 review: a credit with one link per artist wraps instead of ending in «…», which hid the later names and
+     * their links (the previous design's line wrapped too). A single name keeps BitChord's one line.
+     */
+    creditWraps: Boolean = false,
     extras: (@Composable ColumnScope.() -> Unit)? = null,
     below: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -177,15 +215,17 @@ internal fun AuraBitChordReleaseHeader(
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal, fontSize = 19.sp),
                     color = AuraPalette.OnGroundMuted,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
+                    maxLines = if (creditWraps) Int.MAX_VALUE else 1,
                     overflow = AuraDefaultOverflow,
                     modifier = Modifier
                         .padding(horizontal = ReleaseHeaderGutter)
                         .then(
                             if (onCredit == null) Modifier else {
                                 Modifier
+                                    .auraReleaseTouchHeight()
                                     .clip(RoundedCornerShape(6.dp))
                                     .auraClickableInternal(onClick = onCredit, contentDescription = credit.text)
+                                    .wrapContentHeight()
                             },
                         ),
                 )
@@ -351,7 +391,21 @@ internal fun AuraBitChordSearchField(
     focusRequester: FocusRequester,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Row 1030 review: the field is a list item, so the page cannot focus it from a screen-level effect (the item may not
+     * be composed yet, or be off-screen, or come back after a rotation). The page raises this flag when the search opens;
+     * the field asks for focus itself once it is attached, then calls [onFocusHandled] so a later scroll back does not
+     * raise the keyboard again.
+     */
+    focusPending: Boolean = false,
+    onFocusHandled: () -> Unit = {},
 ) {
+    LaunchedEffect(focusPending) {
+        if (focusPending) {
+            runCatching { focusRequester.requestFocus() }
+            onFocusHandled()
+        }
+    }
     val shape = RoundedCornerShape(12.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -397,8 +451,9 @@ internal fun AuraBitChordSearchField(
         val closeLabel = stringResource(if (value.isEmpty()) R.string.close else R.string.search_clear_query)
         Box(
             contentAlignment = Alignment.Center,
+            // BitChord's 30 dp close circle, with a 48 dp touch area around it (row 1030 review).
             modifier = Modifier
-                .size(30.dp)
+                .auraReleaseTouchSquare(30.dp)
                 .clip(CircleShape)
                 .auraClickableInternal(
                     onClick = {
@@ -448,8 +503,11 @@ internal fun AuraReleaseTopChrome(
     selectionCount: Int = 0,
     selectionActions: (@Composable () -> Unit)? = null,
     actions: (@Composable () -> Unit)? = null,
+    /** True while the page has no header to carry the name (a list loading, or its error): the bar shows it from the start. */
+    showTitle: Boolean = false,
 ) {
     val chrome = rememberAuraTopChromeScroll(listState, scrolledAfter = AuraDetailTitleDrop)
+    val currentShowTitle by rememberUpdatedState(showTitle)
     Box(modifier.fillMaxWidth()) {
         AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = AuraPalette.Ground, topFadeAlpha = { 1f })
         val shownActions = if (inSelectMode) selectionActions else actions
@@ -458,7 +516,7 @@ internal fun AuraReleaseTopChrome(
         } else null
         AuraFrostedTopBar(
             title = if (inSelectMode) pluralStringResource(R.plurals.n_selected, selectionCount, selectionCount) else title,
-            scrolled = { inSelectMode || chrome.scrolled() },
+            scrolled = { inSelectMode || currentShowTitle || chrome.scrolled() },
             onBack = { ActionLog.tap(ActionId.ALBUM_BACK); onBack() },
             actions = barActions,
         )
@@ -469,7 +527,7 @@ internal fun AuraReleaseTopChrome(
  * BitChord's `SongRowContent` on a release page, with what Aura's rows add kept in its trailing cluster (the «ya
  * reproducida» tick, in library, liked, the download tick, the quality badge) and Aura's selection checkbox:
  * the number in a 24 × 52 box (or the 52 dp art, 8 dp corners, 16:9 for a video), 16 / 14 dp, the title in titleMedium
- * (never tinted: the bars say what plays), the subtitle in bodyMedium, the duration in labelMedium, ⋮ hanging into the gutter.
+ * (in the accent on the current row, as BitChord's), the subtitle in bodyMedium, the duration in labelMedium, ⋮ hanging into the gutter.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -503,13 +561,21 @@ internal fun AuraBitChordTrackRow(
     menuContentDescription: String = title,
     leading: (@Composable () -> Unit)? = null,
 ) {
-    val titleColor = if (dimmed) AuraPalette.OnGround.copy(alpha = 0.6f) else AuraPalette.OnGround
+    // BitChord tints the current row's title with its accent (SongRowContent: `if (isCurrent) palette.accent`).
+    val titleColor = when {
+        isActive -> AuraPalette.Teal
+        dimmed -> AuraPalette.OnGround.copy(alpha = 0.6f)
+        else -> AuraPalette.OnGround
+    }
     val subtitleColor = AuraPalette.OnGroundMuted.copy(alpha = AuraPalette.OnGroundMuted.alpha * (if (dimmed) 0.6f else 1f))
     val clickable = onClick != null || onLongClick != null
+    // Row 1030 review: the playing bars say nothing to TalkBack; the current row says «Reproduciendo».
+    val nowPlaying = stringResource(R.string.now_playing)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
+            .then(if (isActive) Modifier.semantics { stateDescription = nowPlaying } else Modifier)
             .then(
                 if (clickable) {
                     Modifier.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick, role = Role.Button)
@@ -633,15 +699,15 @@ internal fun AuraBitChordTrackRow(
                 ),
             )
         } else if (onMenuClick != null) {
-            // BitChord's 36 dp ⋮ hangs 14 dp into the gutter; Aura keeps the 48 dp touch box, so it is offset by 20 dp to put
-            // the 20 dp glyph where BitChord draws it.
+            // BitChord's 36 dp ⋮ hangs 14 dp into the gutter; Aura keeps the 48 dp touch box and hangs it the whole 16 dp
+            // gutter, no further (row 1030 review: 20 dp pushed the box 4 dp off the screen's edge).
             AuraIconButton(
                 icon = Icons.Rounded.MoreVert,
                 contentDescription = menuContentDescription,
                 onClick = onMenuClick,
                 size = 20.dp,
                 tint = AuraPalette.OnGroundMuted,
-                modifier = Modifier.offset(x = 20.dp),
+                modifier = Modifier.offset(x = AuraReleaseRowGutter),
             )
         }
     }

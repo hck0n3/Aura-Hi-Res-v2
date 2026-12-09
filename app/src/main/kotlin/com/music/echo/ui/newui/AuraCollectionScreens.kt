@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -192,7 +193,7 @@ internal fun AuraSongCollectionScaffold(
     /** 16:9 header cover; rows open in video mode, long press = the menu (exported videos). */
     videoPosterLayout: Boolean = false,
 ) {
-    // Row 1030: the new design on a phone draws these lists as BitChord's release page (LocalAuraBitChordRelease).
+    // Row 1030: the new design (phone, tablet, foldable) draws these lists as BitChord's release page (LocalAuraBitChordRelease).
     if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
         androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
             AuraSongCollectionScaffold(
@@ -222,8 +223,11 @@ internal fun AuraSongCollectionScaffold(
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
+    // Row 1030: on the release page the field is a list item and focuses itself once attached (searchFocusPending).
+    var searchFocusPending by remember { mutableStateOf(false) }
     LaunchedEffect(isSearching) {
-        if (isSearching) focusRequester.requestFocus()
+        if (isSearching && !bitChordRelease) focusRequester.requestFocus()
+        searchFocusPending = isSearching && bitChordRelease
     }
 
     var inSelectMode by rememberSaveable { mutableStateOf(false) }
@@ -402,6 +406,8 @@ internal fun AuraSongCollectionScaffold(
                             query = ""
                             focusManager.clearFocus()
                         },
+                        focusPending = searchFocusPending,
+                        onFocusHandled = { searchFocusPending = false },
                     )
                 }
             }
@@ -1056,11 +1062,14 @@ internal fun AuraExpandableText(
                 overflow = AuraDefaultOverflow,
                 modifier = Modifier
                     .padding(top = if (release) 0.dp else 4.dp)
+                    // Row 1030 review: BitChord's small toggle keeps its look with a 48 dp touch area.
+                    .then(if (release) Modifier.auraReleaseTouchHeight() else Modifier)
                     .clip(AuraShapes.Pill)
                     .auraClickableInternal(
                         onClick = { ActionLog.tap(ActionId.COLL_DESCRIPTION); expanded = !expanded },
                         contentDescription = null,
                     )
+                    .then(if (release) Modifier.wrapContentHeight() else Modifier)
                     .padding(vertical = if (release) 4.dp else 8.dp, horizontal = if (release) 0.dp else 4.dp),
             )
         }

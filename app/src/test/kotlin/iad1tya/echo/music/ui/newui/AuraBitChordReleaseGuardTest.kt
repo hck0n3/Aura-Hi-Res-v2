@@ -52,7 +52,9 @@ class AuraBitChordReleaseGuardTest {
             val src = main(page)
             assertTrue(page, src.contains("val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null"))
             assertTrue(page, src.contains(".auraTopFadeSource(fadeHaze)"))
-            assertTrue(page, src.contains("topFadeHaze = fadeHaze,"))
+            // The album hands it through the moving-sleeve rule (test below); every other page directly.
+            val handed = if (page.endsWith("AuraAlbumScreen.kt")) "else fadeHaze," else "topFadeHaze = fadeHaze,"
+            assertTrue(page, src.contains(handed))
         }
         val album = main("ui/newui/AuraAlbumScreen.kt")
         val bar = album.substringAfter("internal fun AuraDetailTopBar(").substringBefore("\n}\n")
@@ -62,6 +64,23 @@ class AuraBitChordReleaseGuardTest {
         assertTrue(chrome.contains("AuraFrostedTopBar("))
         assertTrue(chrome.contains("scrolledAfter = AuraDetailTitleDrop"))
         assertTrue("back still logs", chrome.contains("ActionLog.tap(ActionId.ALBUM_BACK)"))
+        // Review of 0fa5fd5f: with no header yet (Spotify / Apple list loading, or its error) the bar shows the name.
+        assertTrue(bar.contains("showTitle = forceOpaque,"))
+        assertTrue(chrome.contains("scrolled = { inSelectMode || currentShowTitle || chrome.scrolled() },"))
+        assertTrue(main("ui/newui/AuraExternalListScreen.kt").contains("forceOpaque = page == null,"))
+    }
+
+    @Test
+    fun `a moving sleeve under the top strip is never blurred frame by frame (row 876, rule 7)`() {
+        val album = main("ui/newui/AuraAlbumScreen.kt")
+        assertTrue(album.contains("val releaseMovingSleeve = bitChordRelease && albumCanvasEnabled &&"))
+        assertTrue("two columns: the header's own list", album.contains("val sleeveList = if (headerWidth != null) headerListState else listState"))
+        assertTrue(album.contains("derivedStateOf { sleeveList.firstVisibleItemIndex == 0 }"))
+        assertTrue(album.contains("topFadeHaze = if (releaseMovingSleeve && sleeveUnderStrip) null else fadeHaze,"))
+        assertFalse("no other path hands the strip its haze", album.contains("topFadeHaze = fadeHaze,"))
+        // A null state draws BitChord's gradient, never a blur.
+        val blur = main("ui/newui/AuraFrostedTopBar.kt").substringAfter("fun AuraTopFadeBlur(").substringBefore("\n}\n")
+        assertTrue(blur.contains("if (auraTopFadeGlassOn() && hazeState != null) {"))
     }
 
     @Test
@@ -81,6 +100,10 @@ class AuraBitChordReleaseGuardTest {
         // The release row leads with the explicit badge too (registry 978).
         val row = release.substringAfter("internal fun AuraBitChordTrackRow(").substringBefore("\n}\n")
         assertTrue(row.contains("badge = if (explicit) ({ AuraExplicitBadge() }) else null,"))
+        // Review of 0fa5fd5f: the current row is tinted (BitChord's accent) and TalkBack hears «Reproduciendo».
+        assertTrue(row.contains("isActive -> AuraPalette.Teal"))
+        assertTrue(row.contains("val nowPlaying = stringResource(R.string.now_playing)"))
+        assertTrue(row.contains(".then(if (isActive) Modifier.semantics { stateDescription = nowPlaying } else Modifier)"))
     }
 
     @Test
@@ -91,6 +114,11 @@ class AuraBitChordReleaseGuardTest {
         val header = album.substringAfter("private fun AuraAlbumReleaseHeader(").substringBefore("\n}\n")
         assertTrue("library toggle", header.contains("R.string.add_to_library"))
         assertTrue("Aleatorio mejorado", header.contains("EnhancedShuffleChip("))
+        // Review of 0fa5fd5f: several artists = one link each, on a line that wraps (an ellipsis hid the later links).
+        assertTrue(header.contains("withLink(LinkAnnotation.Clickable(artist.id)"))
+        assertTrue(header.contains("creditWraps = album.artists.size > 1,"))
+        val releaseHeader = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraBitChordReleaseHeader(").substringBefore("\n}\n")
+        assertTrue(releaseHeader.contains("maxLines = if (creditWraps) Int.MAX_VALUE else 1,"))
 
         for (page in listOf("ui/newui/AuraOnlinePlaylistScreen.kt", "ui/newui/AuraCollectionScreens.kt",
             "ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraExternalListScreen.kt")) {
@@ -103,6 +131,42 @@ class AuraBitChordReleaseGuardTest {
         val external = main("ui/newui/AuraExternalListScreen.kt")
         assertTrue(external.contains("ActionLog.tap(ActionId.ARTITEMS_LIST_DOWNLOAD)"))
         assertTrue("a list that cannot be saved dims the button, it does not drop it", external.contains("enabled = saved != null"))
+    }
+
+    @Test
+    fun `search from the bar focuses the field once it is attached, never from the screen`() {
+        // Review of 0fa5fd5f: the field is a list item, so a screen-level requestFocus ran before it was composed (or
+        // while it was off-screen): no keyboard, or «FocusRequester is not initialized».
+        val field = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraBitChordSearchField(").substringBefore("\n}\n")
+        assertTrue(field.contains("LaunchedEffect(focusPending) {"))
+        assertTrue(field.contains("runCatching { focusRequester.requestFocus() }"))
+        assertTrue("once: a scroll back does not raise the keyboard again", field.contains("onFocusHandled()"))
+        for (page in listOf("ui/newui/AuraOnlinePlaylistScreen.kt", "ui/newui/AuraCollectionScreens.kt",
+            "ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraExternalListScreen.kt")) {
+            val src = main(page)
+            assertTrue(page, src.contains("if (isSearching && !bitChordRelease) focusRequester.requestFocus()"))
+            assertTrue(page, src.contains("searchFocusPending = isSearching && bitChordRelease"))
+            assertTrue(page, src.contains("focusPending = searchFocusPending,"))
+            assertTrue(page, src.contains("onFocusHandled = { searchFocusPending = false },"))
+            assertFalse(page, src.contains("LaunchedEffect(isSearching) { if (isSearching) focusRequester.requestFocus() }"))
+        }
+    }
+
+    @Test
+    fun `BitChord's small controls keep a 48 dp touch area and stay on screen`() {
+        val release = main("ui/newui/AuraBitChordRelease.kt")
+        assertTrue(release.contains("private val ReleaseTouchTarget = 48.dp"))
+        val field = release.substringAfter("internal fun AuraBitChordSearchField(").substringBefore("\n}\n")
+        assertTrue("close / clear", field.contains(".auraReleaseTouchSquare(30.dp)"))
+        assertFalse(field.contains(".size(30.dp)"))
+        val header = release.substringAfter("internal fun AuraBitChordReleaseHeader(").substringBefore("\n}\n")
+        assertTrue("the artist line", header.contains(".auraReleaseTouchHeight()"))
+        for (page in listOf("ui/newui/AuraAlbumScreen.kt", "ui/newui/AuraCollectionScreens.kt")) {
+            assertTrue("$page: «Mostrar más»", main(page).contains(".then(if (release) Modifier.auraReleaseTouchHeight() else Modifier)"))
+        }
+        val row = release.substringAfter("internal fun AuraBitChordTrackRow(").substringBefore("\n}\n")
+        assertTrue("⋮ hangs the gutter, not past the screen", row.contains("modifier = Modifier.offset(x = AuraReleaseRowGutter),"))
+        assertFalse(row.contains("offset(x = 20.dp)"))
     }
 
     @Test

@@ -44,7 +44,7 @@ import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.makeTimeString
 
 /*
- * Registry row 1030: the own / library list page's header as BitChord's release header (the new design on a phone only).
+ * Registry row 1030: the own / library list page's header as BitChord's release header (the new design only).
  * The previous design's header, and the smart-mix guards that pin it, stay in AuraLocalPlaylistScreen.kt; this one keeps
  * the same rule they pin: while the mix builds, «Aleatorio» and «Mezcla inteligente» ignore taps, they are never disabled.
  *
