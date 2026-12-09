@@ -99,6 +99,17 @@ class VideoAutoQualityLoopGuardTest {
         }
         // A real track change, exit, Cast or crossfade still cancels it (their own path owns the picture).
         assertEquals(3, Regex("keepOnDemandEntry = true").findAll(service).count())
+        // Review 2, music first: an entry kept alive with the network lost must not end in a rebuild onto a stream that cannot
+        // load (the song stops) — back to the song with the usual notice; a copy on disk still plays.
+        val coordinator = main("playback/VideoModeCoordinator.kt")
+        val fallback = coordinator.substringAfter("val tookOver = service.beginSeamlessVideoSwap(id, url, isMuxed) {").substringBefore("if (tookOver) return")
+        val offline = fallback.indexOf("!service.hasLiveInternetConnection()")
+        assertTrue(offline >= 0)
+        assertTrue(fallback.contains("!url.startsWith(MusicService.LISTEN_CACHE_VIDEO_URL)"))
+        assertTrue(offline < fallback.indexOf("disarmVideoModeKeepAudio()"))
+        assertTrue(fallback.indexOf("disarmVideoModeKeepAudio()") < fallback.indexOf("swapToVideoRebuild(id, url, isMuxed)"))
+        assertTrue(fallback.contains("R.string.video_unavailable_back_to_audio"))
+        assertTrue(service.contains("\"\$LISTEN_CACHE_VIDEO_URL\$itag\" to (itag in MUXED_VIDEO_ITAGS)"))
     }
 
     @Test

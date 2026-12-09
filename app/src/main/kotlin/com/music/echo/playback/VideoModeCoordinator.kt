@@ -943,7 +943,15 @@ class VideoModeCoordinator(private val service: MusicService) {
                     service._videoMode.value &&
                     service.player.currentMediaItem?.mediaId == id
                 ) {
-                    swapToVideoRebuild(id, url, isMuxed)
+                    if (url.startsWith("http", ignoreCase = true) && !url.startsWith(MusicService.LISTEN_CACHE_VIDEO_URL) &&
+                        !service.hasLiveInternetConnection()
+                    ) {
+                        // Row 1048: music first — with no network, the rebuild onto a stream that cannot load would stop the song.
+                        disarmVideoModeKeepAudio()
+                        Toast.makeText(service, service.getString(R.string.video_unavailable_back_to_audio), Toast.LENGTH_SHORT).show()
+                    } else {
+                        swapToVideoRebuild(id, url, isMuxed)
+                    }
                 }
             }
             if (tookOver) return
