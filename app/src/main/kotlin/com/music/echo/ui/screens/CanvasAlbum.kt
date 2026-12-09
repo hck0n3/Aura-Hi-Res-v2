@@ -11,18 +11,31 @@ import androidx.compose.runtime.setValue
 import iad1tya.echo.music.applecanvas.AppleMusicCanvasProvider
 import iad1tya.echo.music.canvas.CanvasArtwork
 import iad1tya.echo.music.canvas.TidalCanvasProvider
+import iad1tya.echo.music.constants.EnableSpotifyCanvasKey
+import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.ui.player.CanvasAlbumMemo
 import iad1tya.echo.music.ui.player.CanvasArtworkPlaybackCache
+import iad1tya.echo.music.ui.player.canvasLookupOverNetwork
+import iad1tya.echo.music.ui.player.canvasLookupWithoutNetwork
+import iad1tya.echo.music.ui.player.canvasStorefront
+import iad1tya.echo.music.utils.AppForeground
+import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 @Composable
 fun rememberAlbumCanvas(
     albumTitle: String?,
     artistName: String?,
     firstSongTitle: String? = null,
+    /** Row 1038: also remember «this album has none» ([AlbumCanvasNone]), so Inicio's carousel does not search again each visit. */
+    rememberNone: Boolean = false,
 ): CanvasArtwork? {
     val cacheKey = remember(albumTitle, artistName) {
         if (albumTitle != null && artistName != null) "album|$albumTitle|$artistName" else null
@@ -44,6 +57,7 @@ fun rememberAlbumCanvas(
             canvasArtwork = null
             return@LaunchedEffect
         }
+        if (rememberNone && AlbumCanvasNone.known(cacheKey)) return@LaunchedEffect
 
         // Row 562 — ONE answer per album, shared with the player: what the player (or an earlier visit) already found is used without a single
         // request, and what this page finds below is written there, so every song of the album shows the same animated cover.
@@ -57,7 +71,8 @@ fun rememberAlbumCanvas(
             }
         }
 
-        val validated = resolveAlbumCanvas(albumTitle, artistName, firstSongTitle, storefront)
+        var timedOut = false
+        val validated = resolveAlbumCanvas(albumTitle, artistName, firstSongTitle, storefront, onTimeout = { timedOut = true })
 
         if (validated != null) {
             canvasArtwork = validated
@@ -66,10 +81,53 @@ fun rememberAlbumCanvas(
                 CanvasAlbumMemo.remember(memoContext, albumMemoKey, validated)
                 iad1tya.echo.music.edge.EdgeClient.canvasShare(memoContext, albumMemoKey, validated)
             }
+        } else if (rememberNone && isActive) {
+            AlbumCanvasNone.remember(cacheKey, timedOut)
         }
     }
 
     return canvasArtwork
+}
+
+/**
+ * Row 1038: «this album has none» as [rememberAlbumCanvas] found it, in memory only and only for the callers that ask
+ * (`rememberNone`): [CanvasAlbumMemo]'s 20 min for an answered «none», its [CanvasAlbumMemo.TIMED_OUT_TTL_MS] after a timeout.
+ * Never written into [CanvasAlbumMemo]: the player's song search may still find one (row 578).
+ */
+private object AlbumCanvasNone {
+    private const val NONE_TTL_MS = 20L * 60 * 1000
+    private val until = ConcurrentHashMap<String, Long>()
+
+    fun known(key: String, now: Long = System.currentTimeMillis()): Boolean = (until[key] ?: 0L) > now
+
+    fun remember(key: String, timedOut: Boolean, now: Long = System.currentTimeMillis()) {
+        until.entries.removeIf { it.value <= now }
+        until[key] = now + if (timedOut) CanvasAlbumMemo.TIMED_OUT_TTL_MS else NONE_TTL_MS
+    }
+}
+
+/**
+ * Row 1038 (owner 2026-12-09: «si muestra un artista y tiene portadas animadas, su álbum o el artista, que también se animen»): a
+ * song's animated cover as the player finds it — its album's, else its artist's motion background — through the player's own
+ * lookup and caches ([canvasLookupWithoutNetwork] / [canvasLookupOverNetwork]), so playing the song later asks nothing more.
+ */
+@Composable
+internal fun rememberSongCanvas(song: Song): CanvasArtwork? {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val storefront = remember { canvasStorefront() }
+    val spotifyCanvas by rememberPreference(EnableSpotifyCanvasKey, false)
+    var artwork by remember(song.id) { mutableStateOf(CanvasArtworkPlaybackCache.get(song.id)) }
+    LaunchedEffect(song.id) {
+        if (artwork != null) return@LaunchedEffect
+        val item = song.toMediaItem()
+        artwork = canvasLookupWithoutNetwork(item, context).let { cheap ->
+            cheap.artwork ?: run {
+                AppForeground.visible.first { it }
+                canvasLookupOverNetwork(item, context, storefront, spotifyCanvas, true, cheap)
+            }
+        }
+    }
+    return artwork
 }
 
 /**
