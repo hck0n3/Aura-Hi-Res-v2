@@ -33,7 +33,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import iad1tya.echo.music.utils.Wikipedia
-import iad1tya.echo.music.utils.AppleMusicAboutAlbum
 import iad1tya.echo.music.utils.AppleMusicAlbumPage
 import iad1tya.echo.music.utils.AlbumDescriptionMemo
 import iad1tya.echo.music.utils.AlbumDescriptionMemoStore
@@ -79,7 +78,7 @@ constructor(
 
     /** Owner 2026-12-03: what Apple Music says about this album ([AppleMusicAlbumPage]); null until it answers, or when Apple has no such album. */
     val appleInfo = MutableStateFlow<AppleMusicAlbumPage.Info?>(null)
-    /** The text the Apple step of «Acerca de» gave in this visit (the album page's notes, or the token API's). */
+    /** The text the Apple step of «Acerca de» gave in this visit (the album page's notes). */
     private val appleDescriptionText = MutableStateFlow<String?>(null)
     /** The text saved by an earlier visit that its record says is Apple's ([AlbumDescriptionMemo.fromApple]). */
     private val storedAppleText = MutableStateFlow<String?>(null)
@@ -435,7 +434,7 @@ constructor(
 
     /**
      * Owner 2026-12-03: texts written by people in the app's language first — Wikipedia, then Apple's notes in it — then English
-     * Wikipedia and Apple's English notes ([InfoSourceOrder.album]), and last the token API as before (its language unknown).
+     * Wikipedia and Apple's English notes ([InfoSourceOrder.album]).
      */
     private suspend fun describeAlbum(
         title: String,
@@ -474,9 +473,8 @@ constructor(
                 }
             }
         }
-        // The token API cannot tell «nothing» from no answer: its silence counts as the former once every other source answered.
-        val token = AppleMusicAboutAlbum.fetchAlbumDescription(title, artistName)?.let { FoundDescription(it, null, fromApple = true) }
-        return Described(token, answered)
+        // Owner 2026-12-09: the token taken from Apple's web player is no longer used (its search API was the last step here).
+        return Described(null, answered)
     }
 
     private fun isSimilarArtistSection(title: String): Boolean {
