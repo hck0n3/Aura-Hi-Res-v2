@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -513,7 +516,7 @@ internal fun AuraCoverCornerButtons(
         CoverCornerButton(AuraIcons.Lyrics, lyricsLabel, onLyrics, Modifier.offset(x = left, y = top))
         if (starred != null) {
             CoverCornerButton(
-                icon = if (starred) androidx.compose.material.icons.Icons.Filled.Star else androidx.compose.material.icons.Icons.Filled.StarBorder,
+                icon = if (starred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                 label = starLabel,
                 onClick = onStar,
                 modifier = Modifier.offset(x = left + side - centre * 2, y = top),
