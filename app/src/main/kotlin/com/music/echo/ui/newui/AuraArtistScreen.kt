@@ -994,6 +994,7 @@ fun AuraArtistScreen(
                             showBackgroundVideo = showArtistBackgroundVideo,
                             listState = heroListState,
                             blurMovingMedia = headerWidth == null,
+                            topBlur = auraBitChordChrome(),
                         )
                     }
 
@@ -1685,6 +1686,12 @@ private fun AuraArtistHero(
      * progressive blur is dropped while the background video plays, as [AuraWideTop] never had one. A still portrait keeps it.
      */
     blurMovingMedia: Boolean = true,
+    /**
+     * Row 1050 (owner 2026-12-09, «que lo borroso de abajo solo esté en la parte de arriba»; BitChord's release header in 5.png):
+     * the new design's progressive blur runs down from the top edge, under the status bar and the top bar, instead of up from
+     * the foot; the foot keeps the scrim and the dissolve. The same band and the same gates (Modo ligero, [blurMovingMedia]).
+     */
+    topBlur: Boolean = false,
 ) {
     if (thumbnailUrl == null && backgroundVideoUrl == null) {
         // No portrait and no video: leave the status-bar clearance the top bar needs and nothing else,
@@ -1757,11 +1764,12 @@ private fun AuraArtistHero(
             }
 
             // El desenfoque progresivo. 200 dp y radio 32 dp, los valores del original.
+            // Row 1050: with [topBlur], the band of BitChord's top blur (the bar's height + FadeRun), hardest along the top edge.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp)
-                    .align(Alignment.BottomCenter)
+                    .height(if (topBlur) auraTopBarHeight() + FadeRun else 200.dp)
+                    .align(if (topBlur) Alignment.TopCenter else Alignment.BottomCenter)
                     .then(
                         if (lean) {
                             Modifier
@@ -1772,8 +1780,8 @@ private fun AuraArtistHero(
                             Modifier.hazeEffect(heroHaze) {
                                 blurRadius = 32.dp
                                 progressive = HazeProgressive.verticalGradient(
-                                    startIntensity = 0f,
-                                    endIntensity = 1f,
+                                    startIntensity = if (topBlur) 1f else 0f,
+                                    endIntensity = if (topBlur) 0f else 1f,
                                 )
                             }
                         },
