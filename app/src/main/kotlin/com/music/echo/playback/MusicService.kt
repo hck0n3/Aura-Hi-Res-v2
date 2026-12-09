@@ -8389,7 +8389,7 @@ class MusicService :
         // INSTANT VIDEO SWAP: any pre-prepared player was built for the PREVIOUS track — released BEFORE the video branches
         // below (row 1048): their applyVideoToCurrent may start the NEW track's seamless entry at once (URL cache hit, listen
         // cache), and releasing after it cancelled that entry with neither publish nor rebuild — black video, audio only.
-        teardownInstantVideoSwap("media item transition")
+        teardownInstantVideoSwap("media item transition", keepOnDemandEntry = !trackChanged)
         if (_videoMode.value && mediaItem != null) {
             // MUSIC FIRST (owner directive 2026-09-14: "la prioridad del reproductor sea sí o sí la música
             // primero antes que el video"): video belongs only to the track the user switched to Video.

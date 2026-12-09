@@ -74,7 +74,8 @@ class VideoAutoQualityLoopGuardTest {
     fun `a track change releases the old instant-video player before the next video's entry starts, never after`() {
         val service = main("playback/MusicService.kt")
         val transition = service.substringAfter("override fun onMediaItemTransition(").substringBefore("\n    override fun ")
-        val teardown = "teardownInstantVideoSwap(\"media item transition\")"
+        // Review 2: a rebuild of the SAME song (error recovery, Opus refetch, quality change) keeps the entry the user asked for.
+        val teardown = "teardownInstantVideoSwap(\"media item transition\", keepOnDemandEntry = !trackChanged)"
         assertEquals("una sola liberación por cambio de pista", 1, Regex(Regex.escape(teardown)).findAll(transition).count())
         val release = transition.indexOf(teardown)
         val nextVideo = transition.indexOf("videoCoordinator.applyVideoToCurrent(armModeWhenReady = true)")
