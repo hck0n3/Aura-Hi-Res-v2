@@ -5,6 +5,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import iad1tya.echo.music.constants.AuraNewDesignDefault
+import iad1tya.echo.music.constants.AuraNewDesignKey
+import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
+import iad1tya.echo.music.utils.rememberPreference
 
 /**
  * Fila 360 — WHICH cover the app's colours follow.
@@ -24,7 +28,8 @@ import androidx.compose.runtime.setValue
  * hands over cleanly, and a screen leaving never clears the focus of the one that replaced it).
  */
 object AuraCoverFocus {
-    data class Cover(val key: String, val url: String)
+    /** [page]: an artist / album / EP / single / playlist page — the new design's flat tone follows only those (row 1028). */
+    data class Cover(val key: String, val url: String, val page: Boolean = true)
 
     private var owner: Any? = null
     private var screenCover by mutableStateOf<Cover?>(null)
@@ -52,14 +57,27 @@ object AuraCoverFocus {
 
 /** Declares this screen's own cover as the one the app's colours follow while the screen is shown. */
 @Composable
-fun AuraCoverFocusEffect(coverUrl: String?) {
-    DisposableEffect(coverUrl) {
+fun AuraCoverFocusEffect(coverUrl: String?, detailPage: Boolean = true) {
+    DisposableEffect(coverUrl, detailPage) {
         val token = Any()
         if (!coverUrl.isNullOrBlank()) {
-            AuraCoverFocus.enter(AuraCoverFocus.Cover(AuraCoverFocus.keyOf(coverUrl), coverUrl), token)
+            AuraCoverFocus.enter(AuraCoverFocus.Cover(AuraCoverFocus.keyOf(coverUrl), coverUrl, detailPage), token)
         }
         onDispose { AuraCoverFocus.leave(token) }
     }
+}
+
+/**
+ * Row 1028 (owner 2026-12-09): a page with its own cover wears that cover's flat TIDAL tone in the new design, whatever plays
+ * — [AuraCoverFocusEffect] for the new design only (not on TV / car), so a page that never declared its cover with row 360
+ * leaves the previous design exactly as it was. One call at the top of the page's content; it clears itself when the page goes.
+ * The tone is the same [AuraFlatGround] extraction as the song playing's (once per cover, cached) and eases in like it.
+ */
+@Composable
+fun AuraPageGround(coverUrl: String?) {
+    val newDesignOn by rememberPreference(AuraNewDesignKey, AuraNewDesignDefault)
+    val isTvOrCar = rememberIsTvOrCar()
+    AuraCoverFocusEffect(if (newDesignOn && !isTvOrCar) coverUrl else null)
 }
 
 /**

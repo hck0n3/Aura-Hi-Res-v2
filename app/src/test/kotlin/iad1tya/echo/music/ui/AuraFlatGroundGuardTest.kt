@@ -47,9 +47,20 @@ class AuraFlatGroundGuardTest {
         assertTrue(sync.contains("val isTvOrCar = rememberIsTvOrCar()"))
         assertTrue(sync.contains("val flatNewDesign = newDesignOn && !isTvOrCar"))
         assertTrue(sync.contains("SideEffect { AuraBloomCache.flatGroundWanted = flatNewDesign }"))
-        assertTrue(sync.contains("AuraBloomCache.ensureFlat(context, playingId, playingUrl)"))
-        assertTrue(sync.contains("val flatEntry = if (flatNewDesign) playingEntry?.takeIf { it.flatGround != null } ?: heldFlatEntry[0] else null"))
-        assertTrue("AMOLED and a custom Fondo still win", sync.contains("val flatInForce = flatEntry != null && !pureBlack && customRoles.background == null"))
+        // Row 1028 (owner 2026-12-09, «el fondo… negro… solo cuando no está reproduciendo nada, o cuando no está dentro de algún
+        // artista/playlist/EP/single»): the flat colour's cover is the page's own (artist, album, playlist) else the song
+        // playing's, and with neither the new design is BitChord's black instead of going back to the previous colours. These
+        // lines replace row 1022's song-only versions (`ensureFlat(context, playingId, playingUrl)`, `playingEntry`,
+        // `flatEntry != null && …`); everything else row 1022 pins here is unchanged.
+        assertTrue(sync.contains("val pageCover = if (flatNewDesign) AuraCoverFocus.active?.takeIf { it.page } else null"))
+        assertTrue(sync.contains("val flatKey = pageCover?.key ?: playingId"))
+        assertTrue(sync.contains("val flatUrl = pageCover?.url ?: playingUrl"))
+        assertTrue(sync.contains("AuraBloomCache.ensureFlat(context, flatKey, flatUrl)"))
+        assertTrue(sync.contains("val flatEntry = if (flatNewDesign) flatSource?.takeIf { it.flatGround != null } ?: heldFlatEntry[0] else null"))
+        assertTrue("AMOLED and a custom Fondo still win", sync.contains("val flatInForce = flatNewDesign && !pureBlack && customRoles.background == null"))
+        assertTrue("nothing to show: BitChord's black", sync.contains("if (flatInForce && entry == null) BitChordPageBlack"))
+        assertTrue(palette.contains("internal val BitChordPageBlack = Color(0xFF000000)"))
+        assertTrue("no darker step under black", palette.contains("if (flatCoverGround && it == BitChordPageBlack) AmoledGroundRaised"))
         assertTrue("row 360 stays whenever the flat colour is not in force", sync.contains("val focus = if (flatInForce) null else AuraCoverFocus.active"))
         assertTrue(sync.contains("val artworkEntry = if (flatInForce) flatEntry else cachedEntry ?: if (wantsCover && !gaveUp) heldEntry[0] else null"))
         assertTrue(sync.contains("else if (flatInForce) entry.flatGround ?: Color(AuraFlatGround.FALLBACK_ARGB)"))

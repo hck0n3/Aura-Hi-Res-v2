@@ -281,8 +281,10 @@ object AuraPalette {
     private val groundBottomTarget: Color get() = artworkGroundBottom ?: groundTarget
     private val groundRaisedTarget: Color
         get() = artworkGround?.let {
+            // Row 1028: on BitChord's black there is nothing darker — AMOLED's lift, for the same reason as AMOLED's.
+            if (flatCoverGround && it == BitChordPageBlack) AmoledGroundRaised
             // Row 1022: the flat ground is lighter, so its raised step goes DOWN — the ink, ≥ 4.5:1 on the ground, keeps it here.
-            if (flatCoverGround) Color.Black.copy(alpha = FLAT_RAISED_SHADE).compositeOver(it)
+            else if (flatCoverGround) Color.Black.copy(alpha = FLAT_RAISED_SHADE).compositeOver(it)
             else Color.White.copy(alpha = 0.04f).compositeOver(it)
         } ?: BrandGroundRaised
     private val inkTarget: Color get() = artworkInk ?: BrandOnGround
@@ -1001,27 +1003,33 @@ fun AuraPaletteSync() {
     if (AuraFixedGlass.on != flatNewDesign) AuraFixedGlass.on = flatNewDesign
     val fixedSurface = if (flatNewDesign) customRoles.surface else null
     if (AuraFixedGlass.surfaceOverride != fixedSurface) AuraFixedGlass.surfaceOverride = fixedSurface
-    // The song playing's own extraction, with its flat ground (redone once if it was extracted before the switch was on).
+    // The extraction of the cover the flat ground comes from (redone once if it was extracted before the switch was on).
     val playingId = nowPlaying?.id
     val playingUrl = nowPlaying?.thumbnailUrl?.listCoverUrl()
-    val playingEntry = AuraBloomCache.entry(playingId)
-    var playingGaveUp by remember(playingId, playingUrl) { mutableStateOf(false) }
-    LaunchedEffect(playingId, playingUrl, flatNewDesign, playingEntry != null && playingEntry.flatGround == null) {
-        if (!flatNewDesign || playingId.isNullOrEmpty() || playingUrl.isNullOrEmpty()) return@LaunchedEffect
-        AuraBloomCache.ensureFlat(context, playingId, playingUrl)
-        if (AuraBloomCache.entry(playingId)?.flatGround == null) {
+    // Row 1028 (owner 2026-12-09): a page with its own cover (artist, album, EP, single, playlist — [AuraCoverFocusEffect],
+    // [AuraPageGround]) wears THAT cover's flat tone whatever plays; elsewhere, and in the open player
+    // ([AuraCoverFocus.active] is null while it is open), the song playing's; with neither, BitChord's black.
+    val pageCover = if (flatNewDesign) AuraCoverFocus.active?.takeIf { it.page } else null
+    val flatKey = pageCover?.key ?: playingId
+    val flatUrl = pageCover?.url ?: playingUrl
+    val flatSource = AuraBloomCache.entry(flatKey)
+    var flatGaveUp by remember(flatKey, flatUrl) { mutableStateOf(false) }
+    LaunchedEffect(flatKey, flatUrl, flatNewDesign, flatSource != null && flatSource.flatGround == null) {
+        if (!flatNewDesign || flatKey.isNullOrEmpty() || flatUrl.isNullOrEmpty()) return@LaunchedEffect
+        AuraBloomCache.ensureFlat(context, flatKey, flatUrl)
+        if (AuraBloomCache.entry(flatKey)?.flatGround == null) {
             delay(AURA_COVER_HOLD_MS)
-            if (AuraBloomCache.entry(playingId)?.flatGround == null) playingGaveUp = true
+            if (AuraBloomCache.entry(flatKey)?.flatGround == null) flatGaveUp = true
         }
     }
-    // While the next song's cover resolves, the previous one's flat colour holds (no lobes flashing back in between).
+    // While the next cover resolves, the previous one's flat colour holds (no lobes flashing back in between).
     val heldFlatEntry = remember { arrayOfNulls<AuraBloomEntry>(1) }
-    if (playingEntry?.flatGround != null) heldFlatEntry[0] = playingEntry
-    if (playingId.isNullOrEmpty() || playingUrl.isNullOrEmpty() || playingGaveUp) heldFlatEntry[0] = null
-    val flatEntry = if (flatNewDesign) playingEntry?.takeIf { it.flatGround != null } ?: heldFlatEntry[0] else null
-    // The flat colour is IN FORCE only with a resolved cover of the song playing and nothing the user chose over it
-    // (AMOLED, a custom Fondo); otherwise the previous colours apply, the screens' own covers included.
-    val flatInForce = flatEntry != null && !pureBlack && customRoles.background == null
+    if (flatSource?.flatGround != null) heldFlatEntry[0] = flatSource
+    if (flatKey.isNullOrEmpty() || flatUrl.isNullOrEmpty() || flatGaveUp) heldFlatEntry[0] = null
+    val flatEntry = if (flatNewDesign) flatSource?.takeIf { it.flatGround != null } ?: heldFlatEntry[0] else null
+    // Row 1028: the new design never goes back to the previous colours — with no flat colour to show it is BitChord's black.
+    // Only what the user chose over it (AMOLED, a custom Fondo) still wins, with the previous rules.
+    val flatInForce = flatNewDesign && !pureBlack && customRoles.background == null
     // Fila 360 — a screen with its own cover (album, playlist, single, artist) drives the colours while it is
     // shown; Inicio and the open player follow the song playing (see AuraCoverFocus).
     val focus = if (flatInForce) null else AuraCoverFocus.active
@@ -1073,7 +1081,8 @@ fun AuraPaletteSync() {
     // mostly black, two-toned with its second colour — instead of only the main colour's hue.
     val artworkGround = remember(artworkEntry, pureBlack, customRoles.background, flatInForce) {
         val entry = artworkEntry
-        if (entry == null || pureBlack || customRoles.background != null) null
+        if (flatInForce && entry == null) BitChordPageBlack
+        else if (entry == null || pureBlack || customRoles.background != null) null
         else if (flatInForce) entry.flatGround ?: Color(AuraFlatGround.FALLBACK_ARGB)
         else entry.ground ?: auraArtworkGround(entry.accentSeed)
     }
@@ -1227,6 +1236,13 @@ internal const val FLOATING_WINDOW_VEIL = 0.15f
  * player's merged menu). Darker, not lighter: the ink is walked to ≥ 4.5:1 on the ground, so it keeps it on a darker step.
  */
 internal const val FLAT_RAISED_SHADE = 0.08f
+
+/**
+ * Row 1028: the new design's ground with nothing playing and no page of its own — BitChord's page colour (its dark scheme's
+ * `background`, `chromePageColor` outside a detail page). Adapted from kushagrasinghx/BitChord@06b6585 (GPL-3.0):
+ * app/src/main/java/com/music/bitchord/ui/theme/Theme.kt (`DarkColors.background = Color.Black`).
+ */
+internal val BitChordPageBlack = Color(0xFF000000)
 
 /** The alpha of the three secondary-text steps over [AuraPalette.OnGround] (row 341: muted 0.58, faint 0.55, ghost 0.54). */
 @Immutable

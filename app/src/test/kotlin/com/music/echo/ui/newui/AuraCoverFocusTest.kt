@@ -53,4 +53,19 @@ class AuraCoverFocusTest {
         assertTrue(!src("AuraHomeScreen.kt").contains("AuraCoverFocusEffect("))
         assertTrue(src("AuraPlayer.kt").contains("AuraCoverFocus.playerExpanded = state.isExpanded"))
     }
+
+    @Test
+    fun `row 1028 - the new design's flat tone follows pages only, and the automatic lists declare theirs in the new design only`() {
+        assertTrue(cover("a.jpg").page)
+        val genre = Any()
+        AuraCoverFocus.enter(AuraCoverFocus.Cover(AuraCoverFocus.keyOf("g.jpg"), "g.jpg", page = false), genre)
+        assertEquals(false, AuraCoverFocus.active?.page)
+        AuraCoverFocus.leave(genre)
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .first { File(it, "settings.gradle.kts").isFile }
+        fun src(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
+        assertTrue(src("ui/screens/YouTubeBrowseScreen.kt").contains("AuraCoverFocusEffect(heroUrl, detailPage = false)"))
+        assertTrue(src("ui/newui/AuraCoverFocus.kt").contains("AuraCoverFocusEffect(if (newDesignOn && !isTvOrCar) coverUrl else null)"))
+        assertTrue(src("ui/newui/AuraCollectionScreens.kt").contains("    AuraPageGround(coverUrl)\n"))
+    }
 }
