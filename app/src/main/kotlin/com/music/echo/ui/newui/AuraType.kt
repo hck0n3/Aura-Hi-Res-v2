@@ -90,6 +90,7 @@ object AuraType {
     val MenuGroupLabel = AuraTodayType.MenuGroupLabel
     val Technical = AuraTodayType.Technical
     val Timecode = AuraTodayType.Timecode
+    val NewDesignTimecode = AuraTodayType.NewDesignTimecode
     val QualityBadge = AuraTodayType.QualityBadge
     val NavLabel: TextStyle
         @Composable @ReadOnlyComposable get() = face(AuraInterType.NavLabel, AuraTodayType.NavLabel)
