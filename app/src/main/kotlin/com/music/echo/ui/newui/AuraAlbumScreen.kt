@@ -1626,6 +1626,7 @@ private fun AlbumWikipediaSourceLine(url: String) {
         color = AuraPalette.OnGroundMuted,
         modifier = Modifier
             .clickable(role = androidx.compose.ui.semantics.Role.Button) { runCatching { uriHandler.openUri(url) } }
+            .tvFocusable(rememberIsTvOrCar(), AuraShapes.Pill, scaleFocused = 1f)
             .padding(top = 2.dp),
     )
 }
@@ -1682,7 +1683,8 @@ private fun AlbumCriticsCard(review: iad1tya.echo.music.utils.AlbumCriticReview,
             color = AuraPalette.OnGroundMuted,
             modifier = Modifier
                 .padding(top = 8.dp)
-                .clickable(role = androidx.compose.ui.semantics.Role.Button) { runCatching { uriHandler.openUri(review.url) } },
+                .clickable(role = androidx.compose.ui.semantics.Role.Button) { runCatching { uriHandler.openUri(review.url) } }
+                .tvFocusable(rememberIsTvOrCar(), AuraShapes.Pill, scaleFocused = 1f),
         )
     }
 }
