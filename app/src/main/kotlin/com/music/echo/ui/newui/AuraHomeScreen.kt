@@ -938,6 +938,8 @@ fun AuraHomeScreen(
                             AuraQuickPicksCarousel(
                                 songs = distinctQuickPicks,
                                 itemWidth = carouselWidth,
+                                // Owner 2026-12-09: the new design's hero as tall as Inicio's album covers (150 dp × its scale).
+                                cardHeight = newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it) },
                                 activeId = mediaMetadata?.id,
                                 isPlaying = isPlaying,
                                 onClick = playSong,
@@ -2236,6 +2238,8 @@ private fun AuraQuickPicksCarousel(
     onClick: (Song) -> Unit,
     onLongClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
+    /** The new design's card height (the album cover's, [auraNewHomeCardWidth]); null = the previous design's heights. */
+    cardHeight: androidx.compose.ui.unit.Dp? = null,
 ) {
     // Read once for the whole carousel instead of once per item: the value is identical for every item
     // and this keeps the per-item composable call count down (standing heat gate).
@@ -2280,7 +2284,7 @@ private fun AuraQuickPicksCarousel(
             val carouselModifier = modifier
                 .fillMaxWidth()
                 .padding(top = AuraSpacing.SectionGap)
-                .height(wideSize?.height ?: 260.dp)
+                .then(if (cardHeight != null) Modifier.height(cardHeight) else Modifier.height(wideSize?.height ?: 260.dp))
                 // TV/car: hand focus back to the hero the D-pad last stood on when it re-enters, so the
                 // ring does not drop to the container root while the carousel scrolls. No-op on touch.
                 .tvFocusRestorer()
