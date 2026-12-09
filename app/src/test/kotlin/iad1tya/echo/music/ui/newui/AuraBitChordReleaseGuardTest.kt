@@ -39,12 +39,12 @@ class AuraBitChordReleaseGuardTest {
         val release = main("ui/newui/AuraBitChordRelease.kt")
         assertTrue("off by default", release.contains("internal val LocalAuraBitChordRelease = staticCompositionLocalOf { false }"))
         // Row 1044 (owner 2026-12-09, «estos estilos me gustan más… mismo diseño, botones de cristal»): album, YouTube Music
-        // list, own list and Spotify / Apple list keep their own layout in the new design; only the collections stay BitChord's.
+        // list, own list and Spotify / Apple list keep their own layout in the new design; review of row 1044: the collections
+        // (Me gusta, Descargadas, Más escuchadas, Caché, automatic lists) too, so his lists and «Me gusta» look alike.
         for (page in pages) {
             val src = main(page)
-            val redirects = if (page.endsWith("AuraCollectionScreens.kt")) 1 else 0
-            assertEquals("$page", redirects, count(src, "if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {"))
-            assertEquals(page, redirects, count(src, "CompositionLocalProvider(LocalAuraBitChordRelease provides true)"))
+            assertEquals(page, 0, count(src, "if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {"))
+            assertEquals(page, 0, count(src, "CompositionLocalProvider(LocalAuraBitChordRelease provides true)"))
         }
     }
 
