@@ -78,6 +78,16 @@ class ArtistCompletedDataTest {
         assertTrue(ArtistCompletedData.BIO_CHAIN > 0)
     }
 
+    /** Review fix (row 1043): Apple's page address is kept with its bio, for the English bio on a visit that reads Apple from here. */
+    @Test
+    fun `Apple's page address survives encoding, and an older copy reads it as not known`() {
+        val apple = ArtistCompletedData.AppleBio("A", null, "https://music.apple.com/mx/artist/a/1")
+        val current = record().copy(appleBio = ArtistCompletedData.Part(apple, at = 7L))
+        assertEquals(apple, ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(current))?.appleBio?.value)
+        val old = ArtistCompletedData.decode("UCa", "{\"v\":1,\"artistId\":\"UCa\",\"appleBio\":{\"value\":{\"artistName\":\"A\",\"bio\":null},\"at\":5}}")
+        assertNull(old?.appleBio?.value?.pageUrl)
+    }
+
     @Test
     fun `a part is final for a day, then only shown until it is checked`() {
         val part = ArtistCompletedData.Part("x", at = 10_000L)
