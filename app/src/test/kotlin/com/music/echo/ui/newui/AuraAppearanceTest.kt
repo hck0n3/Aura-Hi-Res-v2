@@ -548,6 +548,35 @@ class AuraAppearanceTest {
     }
 
     /**
+     * Row 1046 (review): with «Negro puro (AMOLED)» on AND a «Superficie / paneles» colour of the user's, the new design's windows
+     * wear that colour (row 1023: it replaces only the tint), not AMOLED's near-black raised ground; the previous design keeps
+     * its windows exactly as they were.
+     */
+    @Test
+    fun `AMOLED does not hide the user's own surface colour in the new design's windows`() {
+        val surface = Color(0xFF3B2A5C)
+        AuraPalette.apply(
+            AuraAccent.Brand, pureBlack = true, coverCorners = AuraCoverCorners.Render,
+            roles = iad1tya.echo.music.ui.theme.CustomThemeRoles(surface = surface),
+        )
+        val previous = AuraPalette.FloatingWindowPlate
+        assertEquals("previous design: unchanged", AuraPalette.GroundRaised.copy(alpha = 0.92f), previous)
+        AuraFixedGlass.on = true
+        AuraFixedGlass.surfaceOverride = surface
+        try {
+            for (expanded in listOf(false, true)) {
+                AuraCoverFocus.playerExpanded = expanded
+                assertEquals("player open $expanded", surface, AuraPalette.WindowGlassTint)
+                assertEquals("player open $expanded", surface.copy(alpha = 0.92f), AuraPalette.FloatingWindowPlate)
+            }
+        } finally {
+            AuraCoverFocus.playerExpanded = false
+            AuraFixedGlass.surfaceOverride = null
+            AuraFixedGlass.on = false
+        }
+    }
+
+    /**
      * Owner 2026-10-18: the tint must be VISIBLY the cover's colour, not a near-black film. Measured as a straight colour
      * distance from the plain raised ground (a hue-independent yardstick: the older «channel spread» test depended on
      * how much the ground itself was tinted, and failed on some hues).
