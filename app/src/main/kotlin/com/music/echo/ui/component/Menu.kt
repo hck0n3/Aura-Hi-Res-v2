@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.auraInterInForce
+import iad1tya.echo.music.ui.newui.auraMenuRowLabel
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.ui.tv.rememberTvMenuRowFocus
 import iad1tya.echo.music.ui.tv.tvMenuRowInk
@@ -147,16 +148,19 @@ private fun Material3MenuItemRow(
                 // Row 1056: with Inter, BitChord's menu row (IosMenu.kt `IosMenuRow`): the label 17 sp on a 21 sp line at −0.3,
                 // the line under it 14 sp on 17. Ajustes keeps [AuraType.MenuLabel] (Material3SettingsGroup.kt).
                 val inter = auraInterInForce()
-                ProvideTextStyle(
-                    if (inter) AuraType.MenuLabel.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.3).sp) else AuraType.MenuLabel
-                ) {
+                ProvideTextStyle(auraMenuRowLabel()) {
                     item.title()
                 }
 
                 item.description?.let { desc ->
                     Spacer(modifier = Modifier.height(1.dp))
+                    // With Inter, BitChord's second line inherits its bodyLarge's +0.2 spacing (RowSubtitle's is +0.3).
                     ProvideTextStyle(
-                        AuraType.RowSubtitle.copy(fontSize = if (inter) 14.sp else 13.sp, lineHeight = 17.sp, color = rowMuted)
+                        if (inter) {
+                            AuraType.RowSubtitle.copy(fontSize = 14.sp, lineHeight = 17.sp, letterSpacing = 0.2.sp, color = rowMuted)
+                        } else {
+                            AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 17.sp, color = rowMuted)
+                        }
                     ) {
                         desc()
                     }

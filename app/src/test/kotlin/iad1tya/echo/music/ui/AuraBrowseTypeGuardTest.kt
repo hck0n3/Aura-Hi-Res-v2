@@ -47,11 +47,25 @@ class AuraBrowseTypeGuardTest {
     }
 
     @Test
+    fun `mood and genre tiles title in BitChord's titleMedium Bold, Buscar keeps today's chip`() {
+        val tile = main("ui/newui/AuraSearchTabs.kt").substringAfter("internal fun AuraGenreTile(").substringBefore("\n}\n")
+        assertTrue(tile.contains("val chipStyle = if (auraInterInForce()) AuraType.RowTitle.copy(fontWeight = FontWeight.W700) else AuraType.Chip"))
+        // The word measure that decides where the cover goes uses the same style the label draws.
+        assertTrue(tile.contains("measurer.measure(it, chipStyle, softWrap = false)"))
+        assertEquals(2, Regex("""style = chipStyle,""").findAll(tile).count())
+        assertTrue(!tile.contains("style = AuraType.Chip,"))
+        // Buscar ▸ Explorar sits inside the keep-today scope, so its tiles keep AuraType.Chip.
+        assertTrue(main("ui/newui/NewUiHosts.kt").contains("AuraKeepTodayFace {\n    AuraTvFocusScope { AuraSearchScreen(navController = navController, pureBlack = pureBlack) }"))
+    }
+
+    @Test
     fun `item menus wear BitChord's menu row, Ajustes keeps its label`() {
         val menu = main("ui/component/Menu.kt").substringAfter("private fun Material3MenuItemRow(").substringBefore("\n}\n")
         assertTrue(menu.contains("val inter = auraInterInForce()"))
-        assertTrue(menu.contains("if (inter) AuraType.MenuLabel.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.3).sp) else AuraType.MenuLabel"))
-        assertTrue(menu.contains("AuraType.RowSubtitle.copy(fontSize = if (inter) 14.sp else 13.sp, lineHeight = 17.sp, color = rowMuted)"))
+        assertTrue(menu.contains("ProvideTextStyle(auraMenuRowLabel()) {"))
+        assertTrue(main("ui/newui/AuraType.kt").contains("if (auraInterInForce()) AuraType.MenuLabel.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.3).sp) else AuraType.MenuLabel"))
+        assertTrue(menu.contains("AuraType.RowSubtitle.copy(fontSize = 14.sp, lineHeight = 17.sp, letterSpacing = 0.2.sp, color = rowMuted)"))
+        assertTrue(menu.contains("AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 17.sp, color = rowMuted)"))
         val head = main("ui/component/NewMenuComponents.kt").substringAfter("fun MenuHeader(").substringBefore("\n}\n")
         assertTrue(head.contains("style = if (auraInterInForce()) AuraType.RowTitle else AuraType.RowTitle.copy(fontSize = 18.sp, lineHeight = 22.sp),"))
         // Ajustes (owner: kept as it is) still draws the shared MenuLabel, untouched.

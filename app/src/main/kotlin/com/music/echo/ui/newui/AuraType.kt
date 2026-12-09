@@ -53,6 +53,16 @@ fun AuraKeepTodayFace(keep: Boolean = true, content: @Composable () -> Unit) {
 @ReadOnlyComposable
 internal fun auraInterInForce(): Boolean = LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current
 
+/**
+ * Row 1056: the label of a menu row — the ⋯ menus ([iad1tya.echo.music.ui.component.Material3MenuGroup]) and the glass slab
+ * rows that look like them (row 498). With Inter, BitChord's menu row (IosMenu.kt `IosMenuRow`: 17 sp on 21 at −0.3);
+ * otherwise [AuraType.MenuLabel]. Ajustes keeps [AuraType.MenuLabel].
+ */
+@Composable
+@ReadOnlyComposable
+internal fun auraMenuRowLabel(): TextStyle =
+    if (auraInterInForce()) AuraType.MenuLabel.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.3).sp) else AuraType.MenuLabel
+
 @Composable
 @ReadOnlyComposable
 private fun face(inter: TextStyle, today: TextStyle): TextStyle = if (auraInterInForce()) inter else today

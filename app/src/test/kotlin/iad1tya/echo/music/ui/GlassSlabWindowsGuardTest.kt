@@ -61,8 +61,15 @@ class GlassSlabWindowsGuardTest {
         assertTrue(s.contains("internal val AuraGlassCorner = 20.dp"))
         assertTrue(s.contains("AuraPalette.SurfaceFill") && s.contains("AuraPalette.SurfaceLine") && s.contains("AuraPalette.Divider"))
         // Same row height and text as Material3MenuGroup.
-        assertTrue(s.contains("AuraGlassRowMinHeight = 54.dp") && s.contains("AuraType.MenuLabel"))
+        assertTrue(s.contains("AuraGlassRowMinHeight = 54.dp"))
         val menu = main("ui/component/Menu.kt")
         assertTrue(menu.contains("MenuGroupCorner = 20.dp") && menu.contains("MenuRowMinHeight = 54.dp"))
+        // Row 1056 (review): ONE label style for both — the two slab rows and the ⋯ menu row draw the same getter, so the
+        // new design's BitChord menu row (17 sp) and today's MenuLabel reach all three alike.
+        assertTrue(Regex("""style = auraMenuRowLabel\(\),""").findAll(s).count() == 2)
+        assertFalse(s.contains("style = AuraType.MenuLabel,"))
+        assertTrue(menu.contains("ProvideTextStyle(auraMenuRowLabel()) {\n                    item.title()"))
+        val type = main("ui/newui/AuraType.kt")
+        assertTrue(type.contains("internal fun auraMenuRowLabel(): TextStyle =\n    if (auraInterInForce()) AuraType.MenuLabel.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.3).sp) else AuraType.MenuLabel"))
     }
 }

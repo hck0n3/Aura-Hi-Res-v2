@@ -143,7 +143,7 @@ internal fun AuraGlassRow(
         }
         Text(
             text = title,
-            style = AuraType.MenuLabel,
+            style = auraMenuRowLabel(),
             color = tvMenuRowInk(tvMenuFocus, AuraPalette.OnGround.copy(alpha = if (enabled) 1f else 0.4f)),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -189,7 +189,7 @@ internal fun AuraGlassVectorRow(
         Spacer(Modifier.width(16.dp))
         Text(
             text = title,
-            style = AuraType.MenuLabel,
+            style = auraMenuRowLabel(),
             color = tvMenuRowInk(tvMenuFocus, AuraPalette.OnGround),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -361,7 +362,9 @@ internal fun AuraGenreTile(
         // shrinks, and when even then the name would be cut inside a word it goes behind the name instead.
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
-        val chipStyle = AuraType.Chip
+        // Row 1056: with Inter, BitChord's mood / genre title (ExploreScreen.kt `MoodGenreSleeve`, titleMedium Bold, 16 sp);
+        // Buscar ▸ Explorar keeps today's chip type (AuraKeepTodayFace).
+        val chipStyle = if (auraInterInForce()) AuraType.RowTitle.copy(fontWeight = FontWeight.W700) else AuraType.Chip
         val longestWordDp = remember(label, measurer, density, chipStyle) {
             val px = label.split(Regex("""\s+""")).filter { it.isNotEmpty() }
                 .maxOfOrNull { measurer.measure(it, chipStyle, softWrap = false).size.width } ?: 0
@@ -373,7 +376,7 @@ internal fun AuraGenreTile(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(GenreArt.TILE_GAP_DP.dp)) {
                     Text(
                         text = label,
-                        style = AuraType.Chip,
+                        style = chipStyle,
                         color = AuraPalette.OnGround,
                         maxLines = 2,
                         overflow = AuraDefaultOverflow,
@@ -395,7 +398,7 @@ internal fun AuraGenreTile(
                 )
                 Text(
                     text = label,
-                    style = AuraType.Chip,
+                    style = chipStyle,
                     color = AuraPalette.OnGround,
                     maxLines = 2,
                     overflow = AuraDefaultOverflow,
