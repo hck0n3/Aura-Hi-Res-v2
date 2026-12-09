@@ -83,6 +83,114 @@ class ArtistBioFallbackTest {
         assertEquals("en", ArtistBioFallback.wikiLanguage(null))
     }
 
+    /** Owner 2026-12-09: «el Acerca de de algunos artistas sale vacío» — a list of pages is never the bio, whatever its type says. */
+    @Test
+    fun `a disambiguation page is rejected by its type, its intro or its description`() {
+        // Real es.wikipedia «Barak» (2026-12-09): an action-API page, «disambiguation» only in its pageprops.
+        val byText = ArtistBioFallback.WikiSummary("standard", "Barak", null, "Este término puede referirse a:\n\nBarac, personaje bíblico.")
+        assertTrue(ArtistBioFallback.isDisambiguation(byText))
+        assertNull(ArtistBioFallback.acceptSummary(byText, "Barak"))
+        val byDescription = ArtistBioFallback.WikiSummary("standard", "Maná", "página de desambiguación de Wikimedia", "Maná, grupo.")
+        assertNull(ArtistBioFallback.acceptSummary(byDescription, "Maná"))
+        val english = ArtistBioFallback.WikiSummary("standard", "Living", null, "Living may refer to: a band, a film.")
+        assertNull(ArtistBioFallback.acceptSummary(english, "Living"))
+    }
+
+    @Test
+    fun `a genre page, a blank text or the bare name is never the bio`() {
+        // Real en.wikipedia «Funky» (2026-12-09): it redirects to «Funk», «Music genre», whose intro speaks of musicians.
+        val funk = ArtistBioFallback.WikiSummary("standard", "Funk", "Music genre", "Funk is a music genre played by a band of musicians.")
+        assertNull(ArtistBioFallback.acceptSummary(funk, "Funky"))
+        assertNull(ArtistBioFallback.acceptSummary(ArtistBioFallback.WikiSummary("standard", "X", "singer", "  \n "), "X"))
+        assertFalse(ArtistBioFallback.isReadableBio(" … ", "Funky"))
+        assertFalse(ArtistBioFallback.isReadableBio("FUNKY", "Funky"))
+        assertTrue(ArtistBioFallback.isReadableBio("Funky es un rapero puertorriqueño.", "Funky"))
+    }
+
+    @Test
+    fun `the music titles tried follow the edition and never double a qualifier`() {
+        assertEquals(
+            listOf("Funky (singer)", "Funky (rapper)", "Funky (musician)", "Funky (band)", "Funky (group)"),
+            InfoSourceOrder.wikipediaArtistTitles("Funky", "en"),
+        )
+        assertEquals(
+            listOf("Funky (cantante)", "Funky (rapero)", "Funky (músico)", "Funky (banda)", "Funky (grupo)", "Funky (grupo musical)"),
+            InfoSourceOrder.wikipediaArtistTitles(" Funky ", "es"),
+        )
+        assertTrue(InfoSourceOrder.wikipediaArtistTitles("Funky", "de").isEmpty())
+        assertTrue(InfoSourceOrder.wikipediaArtistTitles("Maná (banda)", "es").isEmpty())
+        assertTrue(InfoSourceOrder.wikipediaArtistTitles(" ", "en").isEmpty())
+    }
+
+    @Test
+    fun `the music titles' answer is read in the order asked, through redirects, without missing pages`() {
+        // Real en.wikipedia action-API answer (2026-12-09), trimmed: «Funky (singer)» redirects to «Funky (rapper)».
+        val body = """{"batchcomplete":true,"query":{"redirects":[{"from":"Funky (singer)","to":"Funky (rapper)"}],"pages":[""" +
+            """{"ns":0,"title":"Funky (band)","missing":true},""" +
+            """{"pageid":1,"ns":0,"title":"Funky (rapper)","description":"Puerto Rican rapper (born 1974)",""" +
+            """"extract":"Luis Raúl Marrero, also known by his stage name Funky, is a Puerto Rican rapper. He has collaborated with """ +
+            """Marcos Witt, Redimi2 and Alex Zurdo."}]}}"""
+        val titles = listOf("Funky (singer)", "Funky (rapper)", "Funky (band)")
+        val pages = ArtistBioFallback.parseQueryPages(body, titles)
+        assertEquals(listOf("Funky (rapper)", "Funky (rapper)"), pages.map { it.title })
+        assertTrue(ArtistBioFallback.acceptSummary(pages.first(), "Funky")!!.startsWith("Luis Raúl Marrero"))
+        // Real es.wikipedia «Maná» (2026-12-09): the disambiguation is in its pageprops.
+        val mana = ArtistBioFallback.parseQueryPages(
+            """{"query":{"pages":[{"title":"Maná","description":"página de desambiguación de Wikimedia",""" +
+                """"pageprops":{"disambiguation":""},"extract":"El término maná o mana puede referirse a:"}]}}""",
+            listOf("Maná"),
+        ).single()
+        assertEquals("disambiguation", mana.type)
+        assertNull(ArtistBioFallback.acceptSummary(mana, "Maná"))
+        assertTrue(ArtistBioFallback.parseQueryPages("<html>429</html>", titles).isEmpty())
+    }
+
+    @Test
+    fun `a page found under a music title must name something of the artist page`() {
+        val page = com.music.innertube.pages.ArtistPage(
+            artist = com.music.innertube.models.ArtistItem(
+                id = "UC", title = "Lead", thumbnail = null, shuffleEndpoint = null, radioEndpoint = null,
+            ),
+            sections = listOf(
+                com.music.innertube.pages.ArtistSection(
+                    "Canciones",
+                    listOf(
+                        com.music.innertube.models.SongItem(
+                            id = "s", title = "La cruz",
+                            artists = listOf(com.music.innertube.models.Artist("Marcos Brunet", "m"), com.music.innertube.models.Artist("Lead", "UC")),
+                            thumbnail = "t",
+                        ),
+                        com.music.innertube.models.SongItem(id = "t", title = "Yo", artists = emptyList(), thumbnail = "t"),
+                    ),
+                    null,
+                ),
+            ),
+            description = null,
+            subscriberCountText = null,
+        )
+        val evidence = ArtistBioFallback.evidenceOf(page)
+        assertEquals(listOf("la cruz", "marcos brunet"), evidence)
+        // Real es.wikipedia «Lead (banda)» (2026-12-09): another «Lead».
+        assertFalse(ArtistBioFallback.namesAny("Lead es un grupo de hip-hop japonés de Pony Canyon.", evidence))
+        assertTrue(ArtistBioFallback.namesAny("Lead, grupo de adoración, grabó con MARCOS BRUNET.", evidence))
+        assertFalse("whole words only", ArtistBioFallback.namesAny("la cruzada", evidence))
+    }
+
+    @Test
+    fun `a blank bio of YouTube Music is none`() {
+        fun page(description: String?, runs: List<String>?) = com.music.innertube.pages.ArtistPage(
+            artist = com.music.innertube.models.ArtistItem(id = "UC", title = "A", thumbnail = null, shuffleEndpoint = null, radioEndpoint = null),
+            sections = emptyList(),
+            description = description,
+            subscriberCountText = null,
+            descriptionRuns = runs?.map { com.music.innertube.models.Run(it, null) },
+        )
+        assertFalse(ArtistBioFallback.hasOwnBio(page(" ", listOf(" "))))
+        assertFalse(ArtistBioFallback.hasOwnBio(page(null, emptyList())))
+        assertTrue(ArtistBioFallback.hasOwnBio(page("Bio", listOf("Bio"))))
+        assertTrue(ArtistBioFallback.hasOwnBio(page("Bio", null)))
+    }
+
     /** Owner 2026-12-03, round 2: the Spotify biography when nothing else has one. A real fragment of Juanes' (2026-12-03). */
     @Test
     fun `Spotify's biography keeps the text of its links and its paragraphs, without HTML`() {

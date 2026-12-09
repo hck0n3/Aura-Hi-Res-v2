@@ -69,6 +69,15 @@ class ArtistCompletedDataTest {
         assertNull(ArtistCompletedData.decode("UCa", "{\"v\":99,\"artistId\":\"UCa\"}"))
     }
 
+    /** Owner 2026-12-09 («el Acerca de de algunos artistas sale vacío»): a «no bio» kept before the current search is not final. */
+    @Test
+    fun `the bio search a record was written with survives encoding, and an older record reads as the first one`() {
+        val current = record().copy(bioChain = ArtistCompletedData.BIO_CHAIN)
+        assertEquals(ArtistCompletedData.BIO_CHAIN, ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(current))?.bioChain)
+        assertEquals(0, ArtistCompletedData.decode("UCa", "{\"v\":1,\"artistId\":\"UCa\",\"bio\":{\"value\":null,\"at\":5}}")?.bioChain)
+        assertTrue(ArtistCompletedData.BIO_CHAIN > 0)
+    }
+
     @Test
     fun `a part is final for a day, then only shown until it is checked`() {
         val part = ArtistCompletedData.Part("x", at = 10_000L)
