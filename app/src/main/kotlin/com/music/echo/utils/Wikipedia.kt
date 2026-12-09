@@ -8,6 +8,7 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import timber.log.Timber
@@ -78,7 +79,20 @@ object Wikipedia {
      */
     class AlbumLookup(val text: String?, val answered: Boolean, val article: String? = null)
 
+    /** Row 1040: this session's answered album lookups, so «Lo que dijo la crítica» finds the article «Acerca de» already found. */
+    private val albumLookups = BoundedLru<String, AlbumLookup>(64)
+
+    /** One album lookup at a time: the card asking while «Acerca de» still looks waits for its answer instead of repeating it. */
+    private val albumLookupLock = kotlinx.coroutines.sync.Mutex()
+
     suspend fun albumInfo(albumTitle: String, artistName: String?, edition: String = "en"): AlbumLookup {
+        val key = "$edition\u0000$albumTitle\u0000${artistName.orEmpty()}"
+        return albumLookupLock.withLock {
+            albumLookups[key] ?: lookUpAlbum(albumTitle, artistName, edition).also { if (it.answered) albumLookups[key] = it }
+        }
+    }
+
+    private suspend fun lookUpAlbum(albumTitle: String, artistName: String?, edition: String): AlbumLookup {
         val queries = InfoSourceOrder.wikipediaAlbumTitles(albumTitle, artistName, edition)
         var answered = true
         if (artistName != null) {
@@ -111,6 +125,65 @@ object Wikipedia {
 
         return AlbumLookup(null, answered)
     }
+
+    @Serializable
+    private data class ParseAnswer(val parse: ParsedPage? = null)
+
+    @Serializable
+    private data class ParsedPage(val sections: List<ParsedSection> = emptyList(), val wikitext: String? = null)
+
+    @Serializable
+    private data class ParsedSection(val level: String = "", val line: String = "", val index: String = "")
+
+    /** What the critics said about an album ([AlbumCriticReview], null: nothing), and whether every request was answered. */
+    class CriticLookup(val review: AlbumCriticReview?, val answered: Boolean)
+
+    /**
+     * Row 1040 (owner 2026-12-09): «Lo que dijo la crítica» — the album's article found as «Acerca de» finds it ([albumInfo]), in
+     * the first of [editions] whose critical reception section ([WikipediaCriticReception.receptionSection]) says something.
+     * Two requests per edition once the article is known: its sections, then that section's wikitext.
+     */
+    suspend fun albumCriticReview(albumTitle: String, artistName: String?, editions: List<String>): CriticLookup {
+        var answered = true
+        for (edition in editions) {
+            val album = albumInfo(albumTitle, artistName, edition)
+            if (!album.answered) answered = false
+            val article = album.article ?: continue
+            val sections = parseApi(edition, article, "sections")
+            if (sections == null) {
+                answered = false
+                continue
+            }
+            val index = WikipediaCriticReception.receptionSection(
+                sections.parse?.sections.orEmpty().map { WikipediaCriticReception.Section(it.index, it.level.toIntOrNull() ?: 9, it.line) },
+            ) ?: continue
+            val section = parseApi(edition, article, "wikitext", index)
+            if (section == null) {
+                answered = false
+                continue
+            }
+            val parsed = section.parse?.wikitext?.let { WikipediaCriticReception.parse(it) } ?: continue
+            return CriticLookup(
+                AlbumCriticReview(edition, article, parsed.scoreSource, parsed.score, parsed.quote, parsed.critic, parsed.publication),
+                true,
+            )
+        }
+        return CriticLookup(null, answered)
+    }
+
+    /** `action=parse` of one [article] ([prop] `sections`, or `wikitext` of [section]); null when Wikipedia did not answer. */
+    private suspend fun parseApi(edition: String, article: String, prop: String, section: String? = null): ParseAnswer? =
+        runCatching {
+            client.get("https://$edition.wikipedia.org/w/api.php") {
+                parameter("action", "parse")
+                parameter("format", "json")
+                parameter("formatversion", "2")
+                parameter("redirects", "1")
+                parameter("page", article)
+                parameter("prop", prop)
+                if (section != null) parameter("section", section)
+            }.body<ParseAnswer>()
+        }.getOrNull()
 
     suspend fun fetchPlaylistInfo(playlistTitle: String): String? = fetchPageSummary(playlistTitle)
 }

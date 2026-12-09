@@ -24,3 +24,22 @@ object AlbumDescriptionMemoStore {
         }
     }
 }
+
+/** Row 1040: the [AlbumCriticMemo] of each album page that read «Lo que dijo la crítica» (album id → what it found, or nothing). */
+object AlbumCriticMemoStore {
+    private const val FILE = "album_critic_review"
+    private const val MAX_ENTRIES = 3000
+
+    fun get(context: Context, albumId: String): AlbumCriticMemo? = runCatching {
+        AlbumCriticMemo.decode(context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(albumId, null))
+    }.getOrNull()
+
+    fun put(context: Context, albumId: String, memo: AlbumCriticMemo) {
+        runCatching {
+            val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            val editor = prefs.edit()
+            if (prefs.all.size >= MAX_ENTRIES) editor.clear()
+            editor.putString(albumId, memo.encode()).apply()
+        }
+    }
+}

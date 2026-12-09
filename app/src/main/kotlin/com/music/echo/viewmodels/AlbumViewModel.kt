@@ -36,6 +36,9 @@ import iad1tya.echo.music.utils.Wikipedia
 import iad1tya.echo.music.utils.AppleMusicAlbumPage
 import iad1tya.echo.music.utils.AlbumDescriptionMemo
 import iad1tya.echo.music.utils.AlbumDescriptionMemoStore
+import iad1tya.echo.music.utils.AlbumCriticMemo
+import iad1tya.echo.music.utils.AlbumCriticMemoStore
+import iad1tya.echo.music.utils.AlbumCriticReview
 import iad1tya.echo.music.utils.InfoLanguage
 import iad1tya.echo.music.utils.InfoSourceOrder
 import iad1tya.echo.music.utils.resolveAppLanguageTag
@@ -96,6 +99,9 @@ constructor(
         combine(description, descriptionRuns, wikipediaText) { text, runs, wiki ->
             wiki?.second?.takeIf { runs.isNullOrEmpty() && text != null && text == wiki.first }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** Row 1040: «Lo que dijo la crítica» — what Wikipedia's article quotes of the critics; null until read, or when it has nothing. */
+    val criticReview = MutableStateFlow<AlbumCriticReview?>(null)
+    private var criticJob: Job? = null
     /**
      * Owner 2026-12-03 (information in the app's language): the language [description] is written in — Wikipedia's edition or Apple's
      * page — or null when unknown (YouTube Music's own text, an older saved one, the token API's): the screen's translation detects it.
@@ -454,6 +460,26 @@ constructor(
                     }
                 }
         }.also { appleJob = it }
+    }
+
+    /**
+     * Row 1040: asked by the phone's album page once it shows the album (the TV page never asks). Read once per album and app
+     * language — in the app's Wikipedia edition, else the English one — and kept; «nothing» is asked again after a month.
+     */
+    fun loadCriticReview(albumTitle: String, artistName: String?) {
+        if (criticJob != null) return
+        criticJob = viewModelScope.launch(Dispatchers.IO) {
+            val language = InfoLanguage.base(resolveAppLanguageTag(context)) ?: "en"
+            val today = System.currentTimeMillis() / 86_400_000L
+            val memo = AlbumCriticMemoStore.get(context, albumId)
+            memo?.review?.let { criticReview.value = it }
+            if (!AlbumCriticMemo.needsLookup(memo, language, today)) return@launch
+            val lookup = Wikipedia.albumCriticReview(albumTitle, artistName, listOf(language, "en").distinct())
+            if (lookup.review != null || lookup.answered) {
+                criticReview.value = lookup.review
+                AlbumCriticMemoStore.put(context, albumId, AlbumCriticMemo(language, today, lookup.review))
+            }
+        }
     }
 
     /** A description found for «Acerca de»: its [language] (null: unknown) and whether it is Apple Music's. */

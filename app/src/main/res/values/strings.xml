@@ -928,6 +928,11 @@
     <string name="artist_fans_also_like">Fans might also like</string>
     <string name="artist_bio_source_wikipedia">Source: Wikipedia (CC BY-SA)</string>
     <string name="album_description_source_apple">Source: Apple Music</string>
+    <string name="album_critics_title">What the critics said</string>
+    <string name="album_critics_quote">“%1$s”</string>
+    <string name="album_critics_byline">— %1$s, %2$s</string>
+    <string name="album_critics_credit">Review quoted on Wikipedia · CC BY-SA 4.0</string>
+    <string name="album_critics_open_article">View article</string>
     <string name="album_apple_audio_label">On Apple Music: %1$s</string>
     <string name="artist_bio_source_spotify">Source: Spotify</string>
     <string name="artist_bio_source_deezer">Source: Deezer</string>

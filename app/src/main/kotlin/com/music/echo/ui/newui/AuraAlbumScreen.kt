@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -215,6 +216,7 @@ fun AuraAlbumScreen(
     val descriptionRuns by viewModel.descriptionRuns.collectAsState()
     val descriptionFromApple by viewModel.descriptionFromApple.collectAsState()
     val descriptionWikipediaUrl by viewModel.descriptionWikipediaUrl.collectAsState()
+    val criticReview by viewModel.criticReview.collectAsState()
     val descriptionLanguage by viewModel.descriptionLanguage.collectAsState()
     val appleInfo by viewModel.appleInfo.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
@@ -326,6 +328,11 @@ fun AuraAlbumScreen(
         .calculateBottomPadding()
 
     val album = albumWithSongs
+    // Row 1040: «Lo que dijo la crítica» is read once the album is on screen (the TV has its own page and never asks).
+    val criticAlbum = album?.takeIf { it.songs.isNotEmpty() }
+    LaunchedEffect(criticAlbum?.album?.id) {
+        criticAlbum?.let { viewModel.loadCriticReview(it.album.title, it.artists.firstOrNull()?.name) }
+    }
     // Row 1030: BitChord's top blur samples this page's list; the download button sits in the top bar's pill.
     val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null
     var showReleaseDownloadSheet by remember { mutableStateOf(false) }
@@ -372,6 +379,7 @@ fun AuraAlbumScreen(
                         descriptionRuns = descriptionRuns,
                         descriptionFromApple = descriptionFromApple,
                         descriptionWikipediaUrl = descriptionWikipediaUrl,
+                        criticReview = criticReview,
                         descriptionLanguage = descriptionLanguage,
                         appleInfo = appleInfo,
                         isTvOrCar = isTvOrCar,
@@ -1095,6 +1103,8 @@ private fun AuraAlbumHeader(
     descriptionFromApple: Boolean,
     /** Row 1040: the Wikipedia article «Acerca de» was taken from (its credit line opens it); null when it is not Wikipedia's. */
     descriptionWikipediaUrl: String?,
+    /** Row 1040: «Lo que dijo la crítica» under «Acerca de»; null: no card. */
+    criticReview: iad1tya.echo.music.utils.AlbumCriticReview?,
     descriptionLanguage: String?,
     appleInfo: iad1tya.echo.music.utils.AppleMusicAlbumPage.Info?,
     isTvOrCar: Boolean,
@@ -1130,6 +1140,7 @@ private fun AuraAlbumHeader(
             descriptionRuns = descriptionRuns,
             descriptionFromApple = descriptionFromApple,
             descriptionWikipediaUrl = descriptionWikipediaUrl,
+            criticReview = criticReview,
             descriptionLanguage = descriptionLanguage,
             appleInfo = appleInfo,
             onOpenArtist = onOpenArtist,
@@ -1361,6 +1372,12 @@ private fun AuraAlbumHeader(
             descriptionWikipediaUrl?.let { AlbumWikipediaSourceLine(it) }
             AboutTranslationLine(translation)
         }
+        criticReview?.let { review ->
+            Spacer(Modifier.height(16.dp))
+            AuraSectionLabel(text = stringResource(R.string.album_critics_title).uppercase(Locale.ROOT))
+            Spacer(Modifier.height(6.dp))
+            AlbumCriticsCard(review)
+        }
 
         if (album.artists.size > 1) {
             Spacer(Modifier.height(14.dp))
@@ -1420,6 +1437,8 @@ private fun AuraAlbumReleaseHeader(
     descriptionFromApple: Boolean,
     /** Row 1040: the Wikipedia article «Acerca de» was taken from (its credit line opens it); null when it is not Wikipedia's. */
     descriptionWikipediaUrl: String?,
+    /** Row 1040: «Lo que dijo la crítica» under «Acerca de»; null: no card. */
+    criticReview: iad1tya.echo.music.utils.AlbumCriticReview?,
     descriptionLanguage: String?,
     appleInfo: iad1tya.echo.music.utils.AppleMusicAlbumPage.Info?,
     onOpenArtist: (String) -> Unit,
@@ -1588,6 +1607,11 @@ private fun AuraAlbumReleaseHeader(
             descriptionWikipediaUrl?.let { AlbumWikipediaSourceLine(it) }
             AboutTranslationLine(translation)
         }
+        criticReview?.let { review ->
+            Spacer(Modifier.height(16.dp))
+            AuraReleaseAboutTitle(stringResource(R.string.album_critics_title))
+            AlbumCriticsCard(review, Modifier.padding(horizontal = AuraReleaseAboutGutter))
+        }
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -1604,6 +1628,63 @@ private fun AlbumWikipediaSourceLine(url: String) {
             .clickable(role = androidx.compose.ui.semantics.Role.Button) { runCatching { uriHandler.openUri(url) } }
             .padding(top = 2.dp),
     )
+}
+
+/**
+ * Row 1040: «Lo que dijo la crítica» — the score line («Metacritic · 90/100»), the quote (offered in the app's language like
+ * «Acerca de»), its critic and publication, and Wikipedia's credit; a tap on the credit opens the article.
+ */
+@Composable
+private fun AlbumCriticsCard(review: iad1tya.echo.music.utils.AlbumCriticReview, modifier: Modifier = Modifier) {
+    val uriHandler = LocalUriHandler.current
+    val translation = rememberAboutTranslation(review.quote, review.edition)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(AuraPalette.SurfaceFill)
+            .padding(14.dp),
+    ) {
+        if (review.scoreSource != null && review.score != null) {
+            Text(
+                text = "${review.scoreSource} · ${review.score}",
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGround,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+        translation.text?.let { quote ->
+            Text(
+                text = stringResource(R.string.album_critics_quote, quote),
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGround,
+            )
+            if (review.critic != null && review.publication != null) {
+                Text(
+                    text = stringResource(R.string.album_critics_byline, review.critic, review.publication),
+                    style = AuraType.NavLabel,
+                    color = AuraPalette.OnGroundMuted,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            AboutTranslationLine(translation)
+        }
+        val accent = AuraPalette.Teal
+        Text(
+            text = buildAnnotatedString {
+                append(stringResource(R.string.album_critics_credit))
+                append(" · ")
+                withStyle(SpanStyle(color = accent)) { append(stringResource(R.string.album_critics_open_article)) }
+            },
+            style = AuraType.NavLabel,
+            color = AuraPalette.OnGroundMuted,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button) { runCatching { uriHandler.openUri(review.url) } },
+        )
+    }
 }
 
 /** Owner 2026-12-03: Apple Music's exact release date of the album in the app's locale, short («21 oct 2022»); null without one. */
