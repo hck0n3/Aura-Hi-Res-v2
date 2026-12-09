@@ -202,6 +202,8 @@ class AuraBitChordHomeGuardTest {
         assertTrue(es.contains("<string name=\"home_bc_mixed_for_you\">Mixes para ti</string>"))
         assertTrue(es.contains("<string name=\"home_bc_similar_to\">Similar a %1\$s</string>"))
         assertTrue(es.contains("<string name=\"home_pill_surprise\">Sorpréndeme</string>"))
+        // Review of row 1031: BitChord's own Spanish (shelf_recommended_music_videos), with its accent.
+        assertTrue(es.contains("<string name=\"home_bc_recommended_videos\">Vídeos musicales recomendados</string>"))
         assertTrue(en.contains("<string name=\"home_bc_listen_again\">Listen again</string>"))
     }
 }
