@@ -2275,11 +2275,13 @@ private fun AuraPlayerShape(
                     val timeText: (Long) -> String = if (newDesignPlayer) ::auraTidalTime else ::makeTimeString
                     // Review 2026-12-09: in the portrait layout the row is the whole band from the slider's touch box down to
                     // the transport (its gap included), so the centre label's touch target can fill it without reaching
-                    // into the slider's or play's; only the text moves to Tidal's place (`timesShift`, draw-only).
-                    val timesTextShift = if (tidal != null) Modifier.offset(y = tidal.timesShift) else Modifier
+                    // into the slider's or play's. The whole band moves to Tidal's place (`timesShift`, a placement offset), so the
+                    // label's touch target always covers its text and a tap on it never reaches the slider (review 2026-12-09).
+                    val timesTextShift = Modifier
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(if (tidal != null) Modifier.offset(y = tidal.timesShift) else Modifier)
                             .then(
                                 if (tidal != null) {
                                     Modifier.height(tidal.timesHeight + tidal.timesToTransport).padding(horizontal = TIDAL_SLIDER_BLEED)
@@ -2364,7 +2366,11 @@ private fun AuraPlayerShape(
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut(),
                         ) {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            // Tidal's band above already holds the gap to the transport: keep the same gap under the read-out.
+                            Box(
+                                Modifier.fillMaxWidth().then(if (tidal != null) Modifier.padding(bottom = tidal.timesToTransport) else Modifier),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 AuraQualityDetail(newDesignTechInfo.chips)
                             }
                         }
