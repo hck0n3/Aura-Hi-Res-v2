@@ -196,6 +196,9 @@ class ArtistItemsRegistryGuardTest {
         assertTrue(source.contains("after(\"AL:\")?.let { return \"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(it, id) }"))
         // An album page is the same page with or without `asIs`: «no page on itself» holds for it.
         assertTrue(nav.contains("if (route.startsWith(\"album/\") && '?' in route) return isAlreadyAt(route.substringBefore('?'))"))
+        // Review 7: the full-screen lyrics' title too.
+        assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraLyricsScreen.kt").readText()
+            .contains("\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId),"))
         // Review 5: and the queue's and YouTube song menu's «Ver álbum» (review 6: the queue's, its own album as itself).
         assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/menu/QueueMenu.kt").readText()
             .contains("navController.navigateOnce(\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId))"))
