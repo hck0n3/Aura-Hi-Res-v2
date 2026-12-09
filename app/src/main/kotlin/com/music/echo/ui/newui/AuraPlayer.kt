@@ -1308,7 +1308,7 @@ private fun AuraPlayerShape(
                 // Row 1028: the song playing's own flat tone, also beside a page that wears its own (split pane).
                 base = AuraPalette.PlayerGround,
                 motion = AURA_PLAYER_GROUND_MOTION,
-                drawnBase = if (newDesignOn && !isTvOrCar) { { AuraPalette.PlayerGroundDrawn } } else null,
+                drawnBase = if (newDesignOn && !isTvOrCar && !inSplitPane) { { AuraPalette.PlayerGroundDrawn } } else null,
                 // Row 1022: any width (not TV / car) — the app's flat colour is the wide player's ground too.
                 recipe = auraNewDesignGroundRecipe(newDesignOn && !isTvOrCar, ground.style, ground.recipe),
             )

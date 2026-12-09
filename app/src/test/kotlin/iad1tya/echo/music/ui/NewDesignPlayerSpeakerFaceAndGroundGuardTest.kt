@@ -73,7 +73,7 @@ class NewDesignPlayerSpeakerFaceAndGroundGuardTest {
         // The composed colours keep their 16 quantised writes per change.
         assertTrue(palette.contains("(kotlin.math.floor(groundTransitionEase(elapsedMs) * GROUND_TRANSITION_STEPS) / GROUND_TRANSITION_STEPS)"))
         val player = main("ui/newui/AuraPlayer.kt")
-        assertTrue(player.contains("drawnBase = if (newDesignOn && !isTvOrCar) { { AuraPalette.PlayerGroundDrawn } } else null,"))
+        assertTrue(player.contains("drawnBase = if (newDesignOn && !isTvOrCar && !inSplitPane) { { AuraPalette.PlayerGroundDrawn } } else null,"))
         assertTrue("its own layer, read while drawing",
             player.contains("modifier.fillMaxSize().then(if (drawnBase != null) Modifier.graphicsLayer() else Modifier).drawBehind {\n            if (baseBrush != null) drawRect(baseBrush) else drawRect(drawnBase?.invoke() ?: base)"))
         assertTrue(main("ui/newui/AuraQueue.kt").contains("drawnBase = if (newDesignGround) { { AuraPalette.PlayerGroundDrawn } } else null,"))

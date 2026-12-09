@@ -597,7 +597,7 @@ fun Modifier.auraGroundFill(): Modifier = this.drawWithCache {
  * Row 1028 (2nd review): the same fill for a screen inside the player — the song playing's ground ([AuraPalette.PlayerGround]);
  * the previous design's two tones whenever that is [AuraPalette.Ground] (as [AuraGroundLayer]'s `baseBottom`).
  */
-fun Modifier.auraPlayerGroundFill(): Modifier = this.drawWithCache {
+fun Modifier.auraPlayerGroundFill(): Modifier = this.graphicsLayer().drawWithCache {
     val topColor = AuraPalette.PlayerGroundDrawn
     val bottomColor = if (topColor == AuraPalette.Ground) AuraPalette.GroundBottom else topColor
     if (topColor == bottomColor) {
