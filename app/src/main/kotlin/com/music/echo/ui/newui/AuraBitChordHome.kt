@@ -525,3 +525,16 @@ private fun auraBitChordRank(section: HomeSection): Int = when (section) {
 internal fun auraBitChordVideosAnchor(sections: List<HomeSection>): HomeSection? = sections.firstOrNull {
     it == HomeSection.FromTheCommunity || it is HomeSection.HomePageSection || it == HomeSection.NewFromArtists
 }
+
+/**
+ * Row 1055 (owner 2026-12-09, «cómo ordena BitChord»): where the new design draws the discovery shelves. BitChord appends the
+ * new releases and then Explorar's charts after its whole feed (MainViewModel.kt `loadHome`, `HOME_SUPPLEMENT_BROWSE_IDS`:
+ * FEmusic_new_releases, FEmusic_explore), so «Lanzamientos de la semana» follows «Novedades de tus artistas» (or goes last
+ * without it) and «Lo más escuchado en tu país» closes Inicio after them (null = after every section). The editorial lists
+ * and the similar artists keep their places ([auraDiscoveryAnchors]). Pure.
+ */
+internal fun auraBitChordDiscoveryAnchors(sections: List<HomeSection>): Map<AuraDiscoveryShelf, HomeSection?> =
+    auraDiscoveryAnchors(sections) + mapOf<AuraDiscoveryShelf, HomeSection?>(
+        AuraDiscoveryShelf.RELEASES to HomeSection.NewFromArtists.takeIf { it in sections },
+        AuraDiscoveryShelf.CHARTS to null,
+    )

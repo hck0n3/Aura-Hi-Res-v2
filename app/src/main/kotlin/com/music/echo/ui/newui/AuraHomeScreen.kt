@@ -464,7 +464,10 @@ fun AuraHomeScreen(
         buildAuraDiscoveryHome(auraHomeFeedKeys(feed), discoveryCharts.takeIf { discoveryTrendsOn },
             discoveryReleases.takeIf { discoveryTrendsOn }, discoveryEditorial, discoverySimilar)
     }
-    val discoveryAnchors = remember(homeSections) { auraDiscoveryAnchors(homeSections) }
+    // Row 1055: the new design puts the week's releases and the country's top where BitChord puts its new releases and charts.
+    val discoveryAnchors = remember(homeSections, newHome) {
+        if (newHome) auraBitChordDiscoveryAnchors(homeSections) else auraDiscoveryAnchors(homeSections)
+    }
     val chartQueueTitle = stringResource(R.string.discovery_country_top)
     val discoveryWorking by discoveryViewModel.working.collectAsState()
     val discoveryActions = AuraDiscoveryActions(
