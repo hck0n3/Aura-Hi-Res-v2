@@ -202,10 +202,11 @@ class AuraAppearanceTest {
         assertEquals(0f, recipe.film, 0f)
     }
 
-    // Owner 2026-12-08 (the new player design): «Predeterminado» paints only the cover-tinted ground; every other style the
-    // user picked, and the previous design, draw exactly as before.
+    // Owner 2026-12-08 (the new player design): «Predeterminado» paints only the cover-tinted ground. Owner 2026-12-09 («solo deja
+    // el nuevo sombreado de TIDAL, nada más»): every other style is flattened too in the new design; the previous design draws
+    // exactly as before.
     @Test
-    fun `the new design flattens DEFAULT only, and only when it is on`() {
+    fun `the new design flattens every style, and only when it is on`() {
         val shipped = auraGroundRecipe(PlayerBackgroundStyle.DEFAULT, hasCover = true, motion = true)
         val flat = auraNewDesignGroundRecipe(true, PlayerBackgroundStyle.DEFAULT, shipped)
         assertEquals(0f, flat.bloom, 0f)
@@ -214,9 +215,10 @@ class AuraAppearanceTest {
         assertEquals(0f, flat.lobes, 0f)
         assertEquals(0f, flat.film, 0f)
         assertEquals(shipped, auraNewDesignGroundRecipe(false, PlayerBackgroundStyle.DEFAULT, shipped))
-        PlayerBackgroundStyle.entries.filter { it != PlayerBackgroundStyle.DEFAULT }.forEach { style ->
+        PlayerBackgroundStyle.entries.forEach { style ->
             val recipe = auraGroundRecipe(style, hasCover = true, motion = true)
-            assertEquals("$style keeps drawing", recipe, auraNewDesignGroundRecipe(true, style, recipe))
+            assertEquals("$style is flat in the new design", AuraGroundRecipe(), auraNewDesignGroundRecipe(true, style, recipe))
+            assertEquals("$style keeps drawing in the previous design", recipe, auraNewDesignGroundRecipe(false, style, recipe))
         }
     }
 

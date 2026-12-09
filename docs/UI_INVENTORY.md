@@ -6571,3 +6571,5 @@ Corrige la fila «Fondo de todas las pantallas…» y la de «Hojas, menús y di
 | Reproductor a pantalla completa (y lo que se abre con él) | Sin cambios: tono, acentos y tinta de la canción que suena | `AuraPalette.kt` | — |
 | Cristal de barras, minirreproductor y ventanas | Sin cambios (tinte fijo de BitChord, fila 1023) | `AuraFixedGlass.kt` | — |
 | Interruptor apagado · TV y coche · AMOLED · «Fondo» propio | Como antes | `AuraPalette.kt` | — |
+
+**Reproductor a pantalla completa, fondo (fila 1033; dueño 2026-12-09: «solo deja el nuevo sombreado de TIDAL»).** Con el diseño nuevo el fondo del reproductor y de su cola es siempre el liso de TIDAL, elija el usuario el «Fondo del reproductor» que elija; la portada lleva solo la sombra de TIDAL. El ajuste «Fondo del reproductor» sigue en Ajustes ▸ Apariencia y manda en el diseño anterior (no se pierde).

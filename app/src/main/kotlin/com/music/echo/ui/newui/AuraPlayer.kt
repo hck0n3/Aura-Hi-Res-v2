@@ -4054,15 +4054,17 @@ internal data class AuraGroundRecipe(
 internal const val AURA_PLAYER_GROUND_MOTION = 0.35f
 
 /**
- * Owner 2026-12-08 (the new player design: «fondo liso teñido de la portada»): with «Predeterminado», the new design paints
- * only the cover-tinted ground — no bloom, no lobes, nothing moving. Any other «Fondo del reproductor» the user picked keeps
- * drawing as it does; the previous design is untouched. Pure, for test.
+ * Owner 2026-12-08 (the new player design: «fondo liso teñido de la portada»): the new design paints only the cover-tinted
+ * ground — no bloom, no lobes, no blurred cover, nothing moving. Owner 2026-12-09 («las sombras que generaba Aura antes en las
+ * portadas elimínalas en la portada del reproductor de pantalla completa y solo deja el nuevo sombreado de TIDAL»): that now holds
+ * for EVERY «Fondo del reproductor», not only «Predeterminado» — the other styles' glow / blurred cover read as the old shade around
+ * the cover. The setting keeps working in the previous design, which is untouched. Pure, for test.
  */
 internal fun auraNewDesignGroundRecipe(
     newDesign: Boolean,
     style: PlayerBackgroundStyle,
     recipe: AuraGroundRecipe,
-): AuraGroundRecipe = if (newDesign && style == PlayerBackgroundStyle.DEFAULT) AuraGroundRecipe() else recipe
+): AuraGroundRecipe = if (newDesign) AuraGroundRecipe() else recipe
 
 /** A [motion]-scaled cycle: slower movement, same loop. Pure, for test. */
 internal fun auraGroundMotionPeriodMs(baseMs: Int, motion: Float): Int =
