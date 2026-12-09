@@ -36,7 +36,7 @@ class GuestShuffleTest {
     @Test
     fun thePlayersShuffleButtonIsGreyedForAGuestAndExplainsOnTap() {
         val player = text("app/src/main/kotlin/com/music/echo/ui/newui/AuraPlayer.kt")
-        val button = player.substringAfter("ActionLog.tap(ActionId.PLR_SHUFFLE)").substringBefore("icon = AuraIcons.SkipPrevious")
+        val button = player.substringAfter("ActionLog.tap(ActionId.PLR_SHUFFLE)").substringBefore("ActionLog.tap(ActionId.PLR_PREV)")
         assertTrue(button.contains("if (isListenTogetherGuest) {"))
         assertTrue(button.contains("iad1tya.echo.music.listentogether.explainGuestShuffleLocked(context)"))
         assertTrue("greyed, not hidden", button.contains("isListenTogetherGuest -> AuraPalette.OnGroundFaint.copy(alpha = AuraPalette.OnGroundFaint.alpha * 0.35f)"))
