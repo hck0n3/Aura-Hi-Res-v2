@@ -394,6 +394,7 @@ fun AuraOnlinePlaylistScreen(
                             coroutineScope = coroutineScope,
                             continuation = viewModel.continuation,
                             onSearch = { isSearching = true },
+                            topBarOpaque = inSelectMode,
                             videoPlaylist = videoPlaylist,
                             shuffleContextId = onlineShuffleContextId,
                             shufflePlayedSet = shufflePlayedSet,
@@ -945,6 +946,8 @@ private fun AuraOnlinePlaylistHeader(
     coroutineScope: CoroutineScope,
     continuation: String?,
     onSearch: () -> Unit,
+    /** Row 1044: the top bar's plate covers the status bar (selection mode). */
+    topBarOpaque: Boolean = false,
     videoPlaylist: Boolean = false,
     shuffleContextId: String? = null,
     shufflePlayedSet: Set<String> = emptySet(),
@@ -1302,6 +1305,7 @@ private fun AuraOnlinePlaylistHeader(
                     listState = listState,
                     seed = playlist.id,
                     generated = generated,
+                    frameTopBarOpaque = topBarOpaque,
                 )
             } else if (generated != null) {
                 // The list's padding already holds the status bar (LocalPlayerAwareWindowInsets, top included).

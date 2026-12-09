@@ -757,6 +757,7 @@ fun AuraLocalPlaylistScreen(
                                 snackbarHostState = snackbarHostState,
                                 onSearch = { isSearching = true },
                                 listState = heroListState,
+                                topBarOpaque = inSelectMode,
                                 downloadState = downloadState,
                                 enhanced = enhanced,
                                 onEnhance = { enhanced = !enhanced },
@@ -1448,6 +1449,8 @@ private fun AuraLocalPlaylistHeader(
     onSearch: () -> Unit,
     onMenu: () -> Unit,
     listState: LazyListState,
+    /** Row 1044: the top bar's plate covers the status bar (selection mode). */
+    topBarOpaque: Boolean = false,
     modifier: Modifier = Modifier,
     downloadState: Int = Download.STATE_STOPPED,
     enhanced: Boolean = false,
@@ -1840,6 +1843,7 @@ private fun AuraLocalPlaylistHeader(
                     )
                 } else AuraAlbumHero(
                     frameStatusBarInset = underStatusBar,
+                    frameTopBarOpaque = topBarOpaque,
                     thumbnailUrl = when {
                         framedHero || playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail
                         else -> null

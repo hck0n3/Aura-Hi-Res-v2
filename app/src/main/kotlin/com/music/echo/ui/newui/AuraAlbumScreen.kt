@@ -889,6 +889,11 @@ internal fun AuraAlbumHero(
      * it (the same flag as [AuraFramedHeaderCard]'s `statusBarInset`).
      */
     frameStatusBarInset: Boolean = true,
+    /**
+     * With [generated] (row 1044, re-review): the page's top bar is opaque right now (selection mode: its dark glass plate covers
+     * the status bar), so the status-bar icons stay the app's light ones even over a light frame.
+     */
+    frameTopBarOpaque: Boolean = false,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Hoisted: inside the inner Box the closest implicit receiver is BoxScope, not
@@ -912,6 +917,7 @@ internal fun AuraAlbumHero(
                 heroWidth = heroWidth,
                 listState = listState,
                 statusBarInset = frameStatusBarInset,
+                topBarOpaque = frameTopBarOpaque,
                 overlay = overlay,
             )
             return@BoxWithConstraints
@@ -1032,8 +1038,8 @@ internal fun AuraAlbumHero(
         }
         // Row 1044 (review): drawn OVER the dissolving hero, not inside it — its mask took the bottom 45 % of whatever it held,
         // and with it the ✎ «Cambiar portada» (≈5 % opacity at the foot): changing a list's cover was practically hidden.
-        // Re-review: gone (no tap, no TalkBack node) once the parallax has faded it out — a boolean derived from the scroll, so
-        // the page recomposes when it flips, never per frame.
+        // Re-review: gone (no tap, no TalkBack node) once the parallax has faded it to a quarter — a boolean derived from the
+        // scroll, so the page recomposes when it flips, never per frame.
         val heroPx = with(LocalDensity.current) { heroWidth.toPx() }
         val overlayLive by remember(listState, heroPx) {
             derivedStateOf { auraHeroScrolled(listState, Float.MAX_VALUE) < heroPx * AURA_HERO_OVERLAY_LIVE }
@@ -1066,6 +1072,7 @@ private fun AuraWholeFrameHero(
     heroWidth: androidx.compose.ui.unit.Dp,
     listState: LazyListState,
     statusBarInset: Boolean,
+    topBarOpaque: Boolean,
     overlay: (@Composable BoxScope.() -> Unit)?,
 ) {
     val groundArgb = remember(generated.frameKey, generated.title) { AuraFrameColours.ground(generated.frameKey ?: generated.title) }
@@ -1079,7 +1086,7 @@ private fun AuraWholeFrameHero(
         minOf(heroWidth.toPx() * 0.6f, AURA_WHOLE_FRAME_FADE.toPx() / AURA_HERO_PARALLAX)
     }
     val frameAlpha: (Float) -> Float = { scrolled -> (1f - scrolled / fadeOutPx).coerceIn(0f, 1f) }
-    // The ✎ leaves with the frame (no tap or TalkBack node at alpha ~0); a boolean, so the page recomposes when it flips.
+    // The ✎ leaves with the frame (no tap or TalkBack node once it is faint); a boolean, so the page recomposes when it flips.
     val overlayLive by remember(listState, fadeOutPx) {
         derivedStateOf { auraHeroScrolled(listState, Float.MAX_VALUE) < fadeOutPx * AURA_HERO_OVERLAY_LIVE }
     }
@@ -1088,12 +1095,16 @@ private fun AuraWholeFrameHero(
         val frameUnderStatusBar by remember(listState, fadeOutPx) {
             derivedStateOf { auraHeroScrolled(listState, Float.MAX_VALUE) < fadeOutPx * 0.5f }
         }
-        AuraDarkStatusBarIcons(dark = frameUnderStatusBar)
+        // Not while the top bar's dark plate covers the status bar (selection mode): the clock would vanish on it.
+        AuraDarkStatusBarIcons(dark = frameUnderStatusBar && !topBarOpaque)
     }
     Column(modifier = Modifier.fillMaxWidth()) {
         // The strip and the square move at the parallax rate; the fade strip below stays with the list, only fading.
+        // Re-review: drawn ABOVE the fade strip (zIndex), which comes later in the Column — the square slides down over it,
+        // so the fade stays under the frame and never covers its foot (photo, name, ✎) while scrolling.
         Column(
             modifier = Modifier
+                .zIndex(1f)
                 .fillMaxWidth()
                 .graphicsLayer {
                     val scrolled = auraHeroScrolled(listState, fadeOutPx)
@@ -1144,8 +1155,11 @@ private fun auraHeroScrolled(listState: LazyListState, past: Float): Float =
 /** The heroes' parallax rate: the cover moves down this share of the scroll. */
 private const val AURA_HERO_PARALLAX = 0.35f
 
-/** Row 1044: the overlay (✎) stays tappable while its hero is above 5 % opacity. */
-private const val AURA_HERO_OVERLAY_LIVE = 0.95f
+/**
+ * Row 1044: the overlay (✎) stays in the page — tappable, read by TalkBack — while its hero is above 25 % opacity (re-review:
+ * a button nobody can see any more must not take a tap); the share of the fade-out scroll after which it leaves.
+ */
+private const val AURA_HERO_OVERLAY_LIVE = 0.75f
 
 /**
  * Row 1044 (re-review): dark status-bar icons over a light frame (yellow, orange, coral, lime, teal, blue, pink — the frames
