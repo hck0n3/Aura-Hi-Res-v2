@@ -394,7 +394,6 @@ fun AuraOnlinePlaylistScreen(
                             coroutineScope = coroutineScope,
                             continuation = viewModel.continuation,
                             onSearch = { isSearching = true },
-                            topBarOpaque = inSelectMode,
                             videoPlaylist = videoPlaylist,
                             shuffleContextId = onlineShuffleContextId,
                             shufflePlayedSet = shufflePlayedSet,
@@ -946,8 +945,6 @@ private fun AuraOnlinePlaylistHeader(
     coroutineScope: CoroutineScope,
     continuation: String?,
     onSearch: () -> Unit,
-    /** Row 1044: the top bar's plate covers the status bar (selection mode). */
-    topBarOpaque: Boolean = false,
     videoPlaylist: Boolean = false,
     shuffleContextId: String? = null,
     shufflePlayedSet: Set<String> = emptySet(),
@@ -1293,8 +1290,9 @@ private fun AuraOnlinePlaylistHeader(
             val generated = auraGeneratedCoverFor(playlist)
             if (newDesignHero && listState != null) {
                 // Row 1044 (owner 2026-12-09: «así como muestra los marcos de Spotify en pantalla completa de sus playlists, así
-                // mismo las quiero para las de YouTube Music»): the Spotify list page's hero — the cover, its frame too, the
-                // width of the page, whole, dissolving into it.
+                // mismo las quiero para las de YouTube Music»): the Spotify list page's hero — the cover the width of the page,
+                // dissolving into it. Row 1049 (owner 2026-12-09, beta8: «siempre se vea en pantalla completa pero sin el marco»):
+                // never the frame there, the list's plain cover.
                 AuraAlbumHero(
                     thumbnailUrl = playlist.thumbnail,
                     albumId = null,
@@ -1304,8 +1302,6 @@ private fun AuraOnlinePlaylistHeader(
                     isPlaying = false,
                     listState = listState,
                     seed = playlist.id,
-                    generated = generated,
-                    frameTopBarOpaque = topBarOpaque,
                 )
             } else if (generated != null) {
                 // The list's padding already holds the status bar (LocalPlayerAwareWindowInsets, top included).

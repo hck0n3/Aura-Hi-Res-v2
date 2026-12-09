@@ -140,7 +140,10 @@ class AuraOwnLayoutGlassGuardTest {
         assertTrue(online.contains("val newDesignHero = auraBitChordChrome() && listState != null"))
         val hero = online.substringAfter("if (newDesignHero && listState != null) {").substringBefore("} else if (generated != null) {")
         assertTrue(hero.contains("AuraAlbumHero(") && hero.contains("thumbnailUrl = playlist.thumbnail,"))
-        assertTrue("the frame too", hero.contains("generated = generated,"))
+        // Row 1049 (owner 2026-12-09, beta8: «se ve horrible… siempre se vea en pantalla completa pero sin el marco»): the big
+        // cover header never draws the frame on a list's page in the new design — the list's plain cover.
+        assertFalse("never the frame (row 1049)", hero.contains("generated"))
+        assertFalse(hero.contains("frameTopBarOpaque") || hero.contains("frameStatusBarInset"))
         assertTrue(hero.contains("listState = listState,"))
         assertTrue(online.contains("listState = if (headerWidth != null) headerListState else lazyListState,"))
         assertTrue(online.contains("if (!newDesignHero) Spacer(Modifier.height(18.dp))"))
@@ -151,12 +154,17 @@ class AuraOwnLayoutGlassGuardTest {
         assertTrue(online.contains("AuraFramedHeaderCard(statusBarInset = false) { side ->"))
 
         val local = main("ui/newui/AuraLocalPlaylistScreen.kt")
-        assertTrue(local.contains("val framedHero = generated != null && auraBitChordChrome()"))
-        assertTrue(local.contains("if (generated != null && !framedHero) {"))
-        assertTrue(local.contains("framedHero || playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail"))
-        assertTrue("✎ kept, the name ends above it", local.contains("generated = generated?.copy(buttonBottomEnd = editable),"))
-        assertTrue(local.contains("onClick = coverEditor.onEditCoverClick,"))
-        assertTrue(local.contains("frameStatusBarInset = underStatusBar,"))
+        // Row 1049: the new design never takes the framed card nor the frame; the previous design keeps the card (row 1002).
+        assertTrue(local.contains("val newDesignHero = auraBitChordChrome()"))
+        assertTrue(local.contains("if (generated != null && !newDesignHero) {\n                    AuraFramedHeaderCard("))
+        val localHero = local.substringAfter("if (generated != null && !newDesignHero) {").substringAfter("} else AuraAlbumHero(")
+            .substringBefore("\n                info(false)")
+        assertFalse("never the frame (row 1049)", localHero.contains("generated"))
+        assertFalse(localHero.contains("frameTopBarOpaque") || localHero.contains("frameStatusBarInset"))
+        // The list's plain cover: its own (or its only song's), else the mosaic of its songs' covers.
+        assertTrue(localHero.contains("playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail"))
+        assertTrue(localHero.contains("mosaic = if (playlist.thumbnails.size >= 2) playlist.thumbnails else null,"))
+        assertTrue("✎ kept over the hero", localHero.contains("onClick = coverEditor.onEditCoverClick,") && localHero.contains("overlay = if (editable) {"))
 
         // Every action of the two lists is still mounted in their headers.
         val onlineHeader = online.substringAfter("private fun AuraOnlinePlaylistHeader(")
@@ -224,10 +232,11 @@ class AuraOwnLayoutGlassGuardTest {
         assertTrue(whole.contains("derivedStateOf { auraHeroScrolled(listState, Float.MAX_VALUE) < fadeOutPx * 0.5f }"))
         // Never under the top bar's opaque plate (selection mode): the clock and battery would vanish on its dark glass.
         assertTrue(whole.contains("AuraDarkStatusBarIcons(dark = frameUnderStatusBar && !topBarOpaque)"))
-        assertTrue(main("ui/newui/AuraLocalPlaylistScreen.kt").contains("topBarOpaque = inSelectMode,"))
-        assertTrue(main("ui/newui/AuraLocalPlaylistScreen.kt").contains("frameTopBarOpaque = topBarOpaque,"))
-        assertTrue(main("ui/newui/AuraOnlinePlaylistScreen.kt").contains("topBarOpaque = inSelectMode,"))
-        assertTrue(main("ui/newui/AuraOnlinePlaylistScreen.kt").contains("frameTopBarOpaque = topBarOpaque,"))
+        // Row 1049: the list pages no longer draw the whole frame (no frame on a list's page in the new design), so they no
+        // longer hand it the top bar's state; no list page may pass a frame to the hero again.
+        for (page in listOf("ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraOnlinePlaylistScreen.kt")) {
+            assertFalse(page, main(page).contains("frameTopBarOpaque = ") || main(page).contains("frameStatusBarInset = "))
+        }
         // Those two pages never bring the bar's plate in on scroll or by force, so selection is its only opaque state.
         for (page in listOf("ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraOnlinePlaylistScreen.kt")) {
             val bar = main(page).substringAfter("AuraDetailTopBar(").substringBefore("selectionActions")

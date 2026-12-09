@@ -757,7 +757,6 @@ fun AuraLocalPlaylistScreen(
                                 snackbarHostState = snackbarHostState,
                                 onSearch = { isSearching = true },
                                 listState = heroListState,
-                                topBarOpaque = inSelectMode,
                                 downloadState = downloadState,
                                 enhanced = enhanced,
                                 onEnhance = { enhanced = !enhanced },
@@ -1449,8 +1448,6 @@ private fun AuraLocalPlaylistHeader(
     onSearch: () -> Unit,
     onMenu: () -> Unit,
     listState: LazyListState,
-    /** Row 1044: the top bar's plate covers the status bar (selection mode). */
-    topBarOpaque: Boolean = false,
     modifier: Modifier = Modifier,
     downloadState: Int = Download.STATE_STOPPED,
     enhanced: Boolean = false,
@@ -1828,27 +1825,20 @@ private fun AuraLocalPlaylistHeader(
             ) {
                 // Row 1002 (owner 2026-12-06: «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño
                 // con marcos»): a list that wears the frame shows it whole, name, mark and ✎, as a centred card.
-                // Row 1044 (owner 2026-12-09: «así como muestra los marcos de Spotify en pantalla completa de sus playlists, así mismo
-                // las quiero»): in the new design the frame is the Spotify list page's hero too — the width of the page, whole
-                // (never under the dissolve: AuraAlbumHero draws a framed list with AuraWholeFrameHero), fading into the page below
-                // it, with its ✎ on top.
-                val framedHero = generated != null && auraBitChordChrome()
-                // The list's top padding is 0 exactly when it has songs (see its contentPadding): then the card holds the bar, and
-                // in the new design the whole frame's colour runs under it. The card's call keeps its own expression (row 1002's guard).
-                val underStatusBar = playlist.songCount > 0 || playlist.playlist.remoteSongCount != 0
-                if (generated != null && !framedHero) {
+                // Row 1044 (owner 2026-12-09): in the new design, the Spotify list page's big cover header. Row 1049 (owner 2026-12-09,
+                // beta8: «se ve horrible… siempre se vea en pantalla completa pero sin el marco»): never the frame there — the list's
+                // plain cover (or the mosaic of its songs' covers), with its ✎ on top.
+                val newDesignHero = auraBitChordChrome()
+                if (generated != null && !newDesignHero) {
                     AuraFramedHeaderCard(
                         statusBarInset = playlist.songCount > 0 || playlist.playlist.remoteSongCount != 0,
                         content = cover,
                     )
                 } else AuraAlbumHero(
-                    frameStatusBarInset = underStatusBar,
-                    frameTopBarOpaque = topBarOpaque,
                     thumbnailUrl = when {
-                        framedHero || playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail
+                        playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail
                         else -> null
                     },
-                    generated = generated?.copy(buttonBottomEnd = editable),
                     albumId = null,
                     canvasPrimaryUrl = null,
                     canvasFallbackUrl = null,

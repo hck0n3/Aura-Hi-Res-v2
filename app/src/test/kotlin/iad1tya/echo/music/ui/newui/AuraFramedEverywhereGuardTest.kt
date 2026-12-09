@@ -172,6 +172,13 @@ class AuraFramedEverywhereGuardTest {
         // previous design.
         val phoneHeader = online.substringAfter("val generated = auraGeneratedCoverFor(playlist)\n            if (newDesignHero && listState != null) {")
         assertTrue(phoneHeader.substringBefore("} else if (generated != null) {").contains("AuraAlbumHero("))
+        // Row 1049 (owner 2026-12-09, beta8: «se ve horrible… siempre se vea en pantalla completa pero sin el marco»): that hero
+        // never draws the frame — the list's plain cover. The previous design's card below is unchanged.
+        assertFalse("no frame on the new design's list page", phoneHeader.substringBefore("} else if (generated != null) {").contains("generated"))
+        val localPhone = main("ui/newui/AuraLocalPlaylistScreen.kt").substringAfter("val newDesignHero = auraBitChordChrome()")
+            .substringBefore("\n                info(false)")
+        assertTrue(localPhone.contains("if (generated != null && !newDesignHero) {\n                    AuraFramedHeaderCard("))
+        assertFalse("no frame on the new design's list page", localPhone.substringAfter("} else AuraAlbumHero(").contains("generated"))
         val phone = phoneHeader.substringAfter("} else if (generated != null) {").substringBefore("} else {")
         assertTrue(phone.contains("AuraFramedHeaderCard(statusBarInset = false) { side ->") && phone.contains("size = side,") && phone.contains("generated = generated,"))
         // The local list's padding drops the top exactly when it has songs: the card holds the bar then.
