@@ -425,6 +425,9 @@
     <string name="about_release_ep">%1$s is an EP by %2$s%3$s. This collection features %4$d tracks showcasing their musical artistry.</string>
     <string name="about_release_single">%1$s is a single by %2$s%3$s.</string>
     <string name="about_release_year">, released in %1$d</string>
+    <string name="artist_about_generated">%1$s is a music artist.</string>
+    <string name="artist_about_generated_songs">%1$s is a music artist. Popular songs: %2$s.</string>
+    <string name="artist_about_song_quote">“%1$s”</string>
     <string name="novedades_new_label">New</string>
     <string name="novedades_more_releases">More new releases</string>
     <string name="novedades_empty_hint">Releases from your artists will show up here.</string>

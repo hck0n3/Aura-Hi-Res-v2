@@ -66,6 +66,21 @@ object InfoSourceOrder {
         return listOf(Step.Wikipedia(language), Step.Apple(language), Step.Wikipedia("en")).distinct()
     }
 
+    /**
+     * Owner 2026-12-09: the titles an edition gives a music act whose plain name is taken (en «Funky (rapper)», es «Funky (rapero)»,
+     * es «Maná (banda)»), in the order tried; none for a name that already has a qualifier or for other editions.
+     */
+    fun wikipediaArtistTitles(artistName: String, edition: String): List<String> {
+        val name = artistName.trim()
+        if (name.isEmpty() || name.contains('(')) return emptyList()
+        val qualifiers = when (edition) {
+            "en" -> listOf("singer", "rapper", "musician", "band", "group")
+            "es" -> listOf("cantante", "rapero", "músico", "banda", "grupo", "grupo musical")
+            else -> emptyList()
+        }
+        return qualifiers.map { "$name ($it)" }
+    }
+
     /** The Wikipedia page titles tried for an album: with the artist ([precise]), then without ([generic]: checked to name the artist). */
     class AlbumTitles(val precise: List<String>, val generic: List<String>)
 

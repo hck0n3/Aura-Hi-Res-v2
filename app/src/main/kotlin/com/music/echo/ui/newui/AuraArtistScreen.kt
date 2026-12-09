@@ -215,6 +215,7 @@ fun AuraArtistScreen(
     val latestReleaseDates by viewModel.latestReleaseDates.collectAsState()
     val expandedPopularSongs by viewModel.expandedPopularSongs.collectAsState()
     val fallbackBio by viewModel.fallbackBio.collectAsState()
+    val fallbackBioSettled by viewModel.fallbackBioSettled.collectAsState()
     // The page's background matching runs only while it is on screen (covered by another page or in the background: paused).
     androidx.lifecycle.compose.LifecycleStartEffect(viewModel) {
         viewModel.setOnScreen(true)
@@ -412,7 +413,8 @@ fun AuraArtistScreen(
     // Row 1025: BitChord closes the artist page with «Acerca de» and, under it, the counts (each behind its own setting, as
     // in the header of the previous design), 28 dp under the last shelf. Nothing to show = nothing drawn.
     val bitChordAbout: @Composable () -> Unit = {
-        val about = artistPage?.takeIf { !showLocal && showArtistDescription }?.let { artistAbout(it, fallbackBio) }
+        val about = artistPage?.takeIf { !showLocal && showArtistDescription }
+            ?.let { artistAbout(it, fallbackBio) ?: artistGeneratedAbout(it, fallbackBioSettled) }
         val subscribers = artistPage?.subscriberCountText?.takeIf { showArtistSubscriberCount && it.isNotBlank() }
         val monthly = if (showMonthlyListeners) iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(artistPage) else null
         val spotifyMonthly = if (showMonthlyListeners) spotifyInfo?.monthlyListeners else null
@@ -431,7 +433,7 @@ fun AuraArtistScreen(
                 if (about != null) {
                     val webBio = about.webBio
                     // Owner 2026-12-03: offered in the app's language («Traducido del inglés · Ver original»).
-                    val translation = rememberAboutTranslation(about.plainText, webBio?.language)
+                    val translation = rememberAboutTranslation(about.translatableText, webBio?.language)
                     AuraDetailDescription(
                         text = if (translation.showsTranslation) translation.text.orEmpty() else about.text,
                         runs = about.runs?.takeUnless { translation.showsTranslation }?.map {
@@ -636,11 +638,11 @@ fun AuraArtistScreen(
                         }
 
                         if (!bitChord && !showLocal && showArtistDescription && artistPage != null) {
-                            val about = artistAbout(artistPage, fallbackBio)
+                            val about = artistAbout(artistPage, fallbackBio) ?: artistGeneratedAbout(artistPage, fallbackBioSettled)
                             if (about != null) {
                                 val webBio = about.webBio
                                 // Owner 2026-12-03: offered in the app's language («Traducido del inglés · Ver original»).
-                                val translation = rememberAboutTranslation(about.plainText, webBio?.language)
+                                val translation = rememberAboutTranslation(about.translatableText, webBio?.language)
                                 Spacer(Modifier.height(16.dp))
                                 AuraSectionLabel(
                                     text = stringResource(R.string.about_artist).uppercase(Locale.ROOT),
@@ -2152,23 +2154,59 @@ internal class ArtistAbout(
     val text: String,
     val runs: List<Run>?,
     val webBio: iad1tya.echo.music.utils.ArtistBioFallback.Bio?,
+    /** Owner 2026-12-09: Aura's own sentence ([artistGeneratedAbout]), already in the app's language. */
+    val generated: Boolean = false,
 ) {
     /** The text as the reader sees it (YouTube Music's runs joined, links aside): what is translated. */
     val plainText: String get() = runs?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: text
+
+    /** What is offered translated: never Aura's own sentence. */
+    val translatableText: String? get() = plainText.takeUnless { generated }
 }
 
 /**
  * «Acerca de» of an online artist: YouTube Music's own bio first; the web one (Wikipedia, [fallbackBio]) only when it
  * sent none. Null when there is nothing to show. Shared by the Aura artist page and the TV one.
+ * Owner 2026-12-09 («el Acerca de de algunos artistas sale vacío»): a blank bio of YouTube Music is none.
  */
 internal fun artistAbout(page: ArtistPage, fallbackBio: iad1tya.echo.music.utils.ArtistBioFallback.Bio?): ArtistAbout? {
-    val descriptionRuns = page.descriptionRuns
-    val ownDescription = page.description
-        .takeUnless { it.isNullOrBlank() && descriptionRuns.isNullOrEmpty() }
-    val webBio = fallbackBio?.takeIf { ownDescription == null && descriptionRuns.isNullOrEmpty() }
-    val description = ownDescription ?: webBio?.text
-    if (description.isNullOrEmpty() && descriptionRuns.isNullOrEmpty()) return null
-    return ArtistAbout(description.orEmpty(), descriptionRuns, webBio)
+    if (iad1tya.echo.music.utils.ArtistBioFallback.hasOwnBio(page)) {
+        return ArtistAbout(page.description.orEmpty(), page.descriptionRuns?.takeIf { runs -> runs.any { it.text.isNotBlank() } }, null)
+    }
+    val webBio = fallbackBio?.takeIf { it.text.isNotBlank() } ?: return null
+    return ArtistAbout(webBio.text, null, webBio)
+}
+
+/** The titles of the artist's popular songs YouTube Music lists first on the page (its first song shelf), up to [max], each once. */
+internal fun artistPopularSongTitles(page: ArtistPage, max: Int = 3): List<String> =
+    page.sections.firstOrNull { it.items.firstOrNull() is SongItem }?.items.orEmpty()
+        .filterIsInstance<SongItem>()
+        .map { it.title.trim() }
+        .filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase(Locale.ROOT) }
+        .take(max)
+
+/**
+ * Owner 2026-12-09 («el Acerca de de algunos artistas sale vacío»): when no source has a bio ([settled]: every one was asked), a
+ * sentence built from the page itself — the artist's name and its popular songs — in the app's language. Null while the sources
+ * are still asked, or without a name (the section is then not drawn).
+ */
+@Composable
+internal fun artistGeneratedAbout(page: ArtistPage, settled: Boolean): ArtistAbout? {
+    val name = page.artist.title.trim()
+    if (!settled || name.isEmpty()) return null
+    val context = LocalContext.current
+    val songs = artistPopularSongTitles(page)
+    val text = if (songs.isEmpty()) {
+        stringResource(R.string.artist_about_generated, name)
+    } else {
+        stringResource(
+            R.string.artist_about_generated_songs,
+            name,
+            songs.joinToString(", ") { context.getString(R.string.artist_about_song_quote, it) },
+        )
+    }
+    return ArtistAbout(text, null, null, generated = true)
 }
 
 /** The source line under a web bio: Wikipedia's text is CC BY-SA; round 2: «Fuente: Spotify». */

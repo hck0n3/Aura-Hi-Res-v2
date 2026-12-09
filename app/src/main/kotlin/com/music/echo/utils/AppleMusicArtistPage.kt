@@ -778,6 +778,19 @@ object AppleMusicArtistPage {
         return parseSeeAll(html) ?: SeeAllPage(emptyList(), emptyList(), false)
     }
 
+    /**
+     * Owner 2026-12-09 («el Acerca de de algunos artistas sale vacío»): the bio of the artist page at [pageUrl] read in [language]
+     * (one request) and the page's language — measured 2026-12-09: Lauren Daigle's es-MX page has no bio, her en-US one has. Null when
+     * the network failed; no bio when Apple has none.
+     */
+    suspend fun bioIn(pageUrl: String, language: String): Pair<String?, String?>? {
+        val page = runCatching { client.get(pageUrl) { parameter("l", language) } }.getOrNull() ?: return null
+        if (!page.status.isSuccess()) return if (page.status.value == 404) null to null else null
+        val html = runCatching { page.bodyAsText() }.getOrNull() ?: return null
+        val sections = parse(html) ?: return null to null
+        return sections.bio to sections.bioLanguage
+    }
+
     /** Apple Music's public search page for [term] in [store] (one request, ~75 KB compressed); null when the network failed. */
     private suspend fun fetchSearchPage(store: String, term: String): String? {
         val page = runCatching { client.get("https://music.apple.com/$store/search") { parameter("term", term) } }.getOrNull() ?: return null
