@@ -2196,16 +2196,18 @@ internal fun AuraShelf(
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
     val (listState, fling) = rememberAuraShelfFlingBehavior()
+    // Row 1025: the new design's artist page lays its shelves out as BitChord's ([LocalAuraShelfMetrics]); null = Inicio's.
+    val metrics = LocalAuraShelfMetrics.current
     LazyRow(
         state = listState,
         flingBehavior = fling,
-        contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
-        horizontalArrangement = Arrangement.spacedBy(AuraSpacing.ShelfItemGap),
+        contentPadding = PaddingValues(horizontal = metrics?.gutter ?: AuraSpacing.Gutter),
+        horizontalArrangement = Arrangement.spacedBy(metrics?.gap ?: AuraSpacing.ShelfItemGap),
         // TV/car: the classic Home carries this on all 20 of its scrollers (e.g. `HomeScreen.kt:1214`),
         // so the D-pad returns to the card it left instead of dropping focus when a shelf scrolls
         // sideways. One call here covers every shelf of this screen. No-op on touch.
         modifier = modifier
-            .padding(top = AuraSpacing.SectionGap)
+            .padding(top = metrics?.top ?: AuraSpacing.SectionGap)
             .passVerticalToParent(listState)
             .tvFocusRestorer(),
         content = content,
