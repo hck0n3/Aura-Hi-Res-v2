@@ -1688,7 +1688,7 @@ private fun AuraPlayerShape(
                             // is a FRACTION of the width, centred where the cover sits, and wears the cover's own corners.
                             val newDesignVideoCard = newDesignPortrait || newDesignWideVideo
                             val videoCardShape = if (newDesignVideoCard) {
-                                RoundedCornerShape(AuraPalette.coverCorners.scale * NEW_DESIGN_VIDEO_COVER_RADIUS)
+                                RoundedCornerShape(NEW_DESIGN_VIDEO_COVER_RADIUS * AuraPalette.coverCorners.scale)
                             } else AuraShapes.PlayerArtwork
                             Box(
                                 Modifier
