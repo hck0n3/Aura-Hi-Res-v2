@@ -41,22 +41,34 @@ class AuraHomeHeroGuardTest {
     }
 
     @Test
-    fun `the day's artist comes from the user's own plays, once a day, and leads the quick picks`() {
+    fun `the day's artist comes from the user's own plays, once a day, kept all day, and leads the queue`() {
         val hero = main("ui/newui/AuraHomeHero.kt")
-        val artists = hero.substringAfter("private object AuraHomeHeroArtists {").substringBefore("\n}\n")
-        assertTrue("one local read a day", artists.contains("cached(day)?.let { return it }") && artists.contains("memo = day to artists"))
-        assertTrue(artists.contains("database.mostPlayedArtists(since, limit = 10).first()"))
-        assertTrue("four weeks", artists.contains("System.currentTimeMillis() - 86400000L * 7 * 4"))
+        // Review of row 1042: picked from the day's most played artists only (never from the quick picks, which reload during
+        // the day), saved with its day so a restart draws it at once; the pure rules are tested in AuraHomeHeroPlanTest.
+        val pick = hero.substringAfter("internal fun auraHomeHeroPick(").substringBefore("\n}\n")
+        assertTrue(pick.contains("topArtists.filter { !it.thumbnailUrl.isNullOrBlank() }"))
+        assertTrue("another each day", pick.contains("candidates[Math.floorMod(epochDay, candidates.size.toLong()).toInt()]"))
+        assertFalse("nothing but the day's artists", pick.contains("Song"))
+        val load = hero.substringAfter("private suspend fun auraHomeHeroLoadPick(").substringBefore("\n}\n")
+        assertTrue(load.contains("database.mostPlayedArtists(since, limit = 10).first()"))
+        assertTrue("four weeks", hero.contains("private const val AURA_HERO_WINDOW_MS = 86400000L * 7 * 4"))
+        val remember = hero.substringAfter("internal fun rememberAuraHomeHeroPlan(").substringBefore("\n}\n")
+        assertTrue("saved, read at once", remember.contains("var saved by rememberPreference(AuraHomeHeroDayKey, \"\")"))
+        assertTrue("one read a day", remember.contains("if (pick?.day == day) return@LaunchedEffect"))
+        assertTrue("the faces saved for the next start", remember.contains("saved = auraHomeHeroEncode(current.copy(faces = plan.faces))"))
         val plan = hero.substringAfter("internal fun auraHomeHeroPlan(").substringBefore("\n}\n")
-        assertTrue(plan.contains("topArtists.filter { it.id in inMix && !it.thumbnailUrl.isNullOrBlank() }"))
-        assertTrue("another each day", plan.contains("candidates[Math.floorMod(epochDay, candidates.size.toLong()).toInt()]"))
-        assertTrue("that artist's songs first", plan.contains("mix.partition { song -> song.artists.any { it.id == artist.id } }") && plan.contains("val queue = lead + rest"))
+        assertTrue("that artist's songs first", plan.contains("val queue = lead + mix.filter { it.id !in leadIds }"))
+        assertTrue("else their most played", plan.contains("mix.filter(byArtist).ifEmpty { artistSongs.filter(byArtist)"))
+        assertTrue(hero.contains("database.mostPlayedSongsByArtist(artistId, since, Long.MAX_VALUE).first()"))
         assertTrue("no artist: the first song's cover, else no hero", plan.contains("val cover = first.thumbnailUrl?.takeIf { it.isNotBlank() } ?: return null"))
-        // The ▶ plays that queue the way the quick picks' «Reproducir todo» does.
+        // The ▶ plays that queue the way the quick picks' «Reproducir todo» does, and logs its tap (row 823).
         val home = main("ui/newui/AuraHomeScreen.kt")
         assertTrue(home.contains("onPlay = { playAllSongs(heroTitle, heroPlan.queue) },"))
-        // No network: no YouTube call, no artwork lookup of its own.
-        for (gone in listOf("YouTube.", "Repository", "okhttp", "HttpClient")) assertFalse(gone, hero.contains(gone))
+        val button = hero.substringAfter("private fun AuraHomeHeroPlayButton(").substringBefore("\n}\n")
+        assertTrue(button.contains("ActionLog.tap(ActionId.HOME_HERO_PLAY)\n                onClick()"))
+        // No network: no YouTube call, no artwork lookup of its own; nothing about the artist in the shared log.
+        for (gone in listOf("YouTube.", "Repository", "okhttp", "HttpClient", "AppLogger")) assertFalse(gone, hero.contains(gone))
+        assertFalse("android Log", Regex("""\bLog\.""").containsMatchIn(hero))
     }
 
     @Test
@@ -67,6 +79,10 @@ class AuraHomeHeroGuardTest {
         assertTrue("the shared pill of every tab", row.contains("AuraBitChordTopActions(barWidth = barWidth)"))
         assertTrue(row.contains(".auraTopControlGlass(AuraShapes.Pill)"))
         assertTrue(row.contains("content = chips,"))
+        // Review of row 1042: the unfolded pill never squeezes the chips to nothing — they go under it.
+        assertTrue(row.contains("val below = pill != null && width - beside < AURA_HERO_CHIPS_MIN.roundToPx()"))
+        assertTrue(row.contains("val height = if (below && row != null) line * 2 else line"))
+        assertFalse("no weight that can reach 0", row.contains("Modifier.weight(1f)"))
         assertFalse("no copy of the shared pill", hero.contains("HDR_HEADER_TOGGLE") || hero.contains("AuraHeaderActions.expanded"))
         val home = main("ui/newui/AuraHomeScreen.kt")
         assertTrue(home.contains("chips = if (showChips) moodChips else null,"))
@@ -79,9 +95,15 @@ class AuraHomeHeroGuardTest {
         }
         // The frosted bar (and its account pill) only once the hero's row has scrolled away: never two account buttons.
         val gate = hero.substringAfter("internal fun AuraHomeHeroBarGate(").substringBefore("\n}\n")
-        assertTrue(gate.contains("!hero || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > clearPx"))
+        assertTrue(gate.contains("!hero || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > chrome.clearPx(barPx)"))
+        assertTrue("the row's real bottom", hero.contains("onHeight = { chrome.rowBottomPx = statusBarPx + it }"))
         val chrome = home.substringAfter("if (newHome) {\n            AuraTopFadeBlur(").substringBefore("\n        }\n")
-        assertTrue(chrome.indexOf("AuraHomeHeroBarGate(listState = listState, hero = heroPlan != null") in 0 until chrome.indexOf("AuraBitChordHomeTopBar("))
+        assertTrue(chrome.indexOf("AuraHomeHeroBarGate(\n                listState = listState,\n                hero = heroPlan != null,\n                chrome = heroChrome,") in 0 until chrome.indexOf("AuraBitChordHomeTopBar("))
+        // Review of row 1042: the top blur is full once the hero's row has gone (when the bar comes in), not over the whole photo.
+        assertTrue(chrome.contains("topFadeAlpha = rememberAuraHomeHeroTopFade(listState, heroPlan != null, heroChrome, homeChrome.topFadeAlpha),"))
+        val fade = hero.substringAfter("internal fun rememberAuraHomeHeroTopFade(").substringBefore("\n}\n")
+        assertTrue(fade.contains("(listState.firstVisibleItemScrollOffset / chrome.clearPx(barPx)).coerceIn(0f, 1f)"))
+        assertTrue("without a hero, as before", fade.contains("return if (hero) heroFade else fallback"))
     }
 
     @Test
@@ -89,7 +111,9 @@ class AuraHomeHeroGuardTest {
         val hero = main("ui/newui/AuraHomeHero.kt")
         assertTrue("from the screen's top edge", hero.contains("val pullUp = auraTopBarContentPadding()") && hero.contains("placeable.place(0, -up)"))
         assertTrue("≈ half the screen", hero.contains("private const val AURA_HERO_SCREEN_SHARE = 0.48f"))
-        assertTrue("the player cover's upsizing", hero.contains("source.resizePlayerCover(px)") && hero.contains(".coerceAtLeast(COVER_PLAYER_BUCKET)"))
+        // Review of row 1042: the player cover's own rule, so Data Saver and Lean mode ask for the smaller files.
+        assertTrue("the player cover's sizes", hero.contains("playerCoverUrl(source, dataSaver, lean, px.toFloat())") && hero.contains(".coerceAtLeast(COVER_PLAYER_BUCKET)"))
+        assertTrue(hero.contains("val dataSaver by rememberPreference(DataSaverEnabledKey, false)"))
         assertTrue("crossfade on load", hero.contains(".crossfade(true)"))
         assertTrue("into the page's ground", hero.contains("0f to ground.copy(alpha = 0.5f),") && hero.contains("1f to ground,"))
         assertTrue("the accent and its ink", hero.contains(".background(AuraPalette.Teal)") && hero.contains("tint = AuraPalette.OnAccent"))
@@ -105,7 +129,14 @@ class AuraHomeHeroGuardTest {
         assertTrue(es.contains("<string name=\"home_hero_lead\">Empieza con %1\$s</string>"))
         assertTrue(en.contains("<string name=\"home_hero_title\">Your sound today</string>"))
         assertTrue(en.contains("<string name=\"home_hero_lead\">Starts with %1\$s</string>"))
+        // Review of row 1042: Levyra's translations, in every language both apps have.
+        for ((folder, title) in listOf("de" to "Dein Sound für heute", "fr" to "Votre son du jour", "pt-rBR" to "Seu som de hoje", "ja" to "今日のあなたのサウンド")) {
+            val text = File(root, "app/src/main/res/values-$folder/echo_strings.xml").readText()
+            assertTrue(folder, text.contains("<string name=\"home_hero_title\">$title</string>") && text.contains("name=\"home_hero_lead\""))
+        }
         val notices = File(root, "THIRD-PARTY-NOTICES.md").readText()
         assertTrue(notices.contains("## Levyra-deepsound «Tu sonido de hoy» — GPL-3.0-only") && notices.contains("at commit `704cef8`"))
+        assertTrue(notices.contains("Copyright 2026 LUC4N3X and Levyra contributors"))
+        assertTrue(notices.contains("`app/src/main/java/com/luc4n3x/levyra/ui/HomeSoundtrackHero.kt`"))
     }
 }
