@@ -63,10 +63,12 @@ class VideoArtistCoverGuardTest {
         assertTrue(resolve.contains("val answer = if (left > 0) withTimeoutOrNull(left) { fetch() } else null"))
         assertTrue(src.contains("private const val VIDEO_COVER_PAGE_WAIT_MS = 3_000L"))
         assertTrue("a failure is retried later", resolve.contains("if (answer === FAILED) failedAt[page] = SystemClock.elapsedRealtime()"))
-        // Every answer is remembered: a real one (and Lean mode's library-only one) for the run, one «for now» (a failure, a page not in
-        // time) until the retry window — or until the late page answers — so a cover that reappears never goes through Pending again.
-        assertTrue(resolve.contains("answers[key(albumId, artistId, pages)] = Memo(answer, real = complete || !pages, at = SystemClock.elapsedRealtime())"))
-        assertTrue(src.contains("return memo.real || SystemClock.elapsedRealtime() - memo.at < CanvasAlbumMemo.TIMED_OUT_TTL_MS"))
+        // Every answer is remembered: a real one for the run, one «for now» (a failure, a page not in time) until the retry window — or
+        // until the late page answers — so a cover that reappears never goes through Pending again. In Lean mode only a library hit is
+        // final: its «none» shows at once and the library is read again, so a photo saved meanwhile appears.
+        assertTrue(resolve.contains("val real = if (pages) complete else answer is VideoSongCover.Found"))
+        assertTrue(resolve.contains("answers[key(albumId, artistId, pages)] = Memo(answer, real = real, at = SystemClock.elapsedRealtime())"))
+        assertTrue(src.contains("return memo.real || pages && SystemClock.elapsedRealtime() - memo.at < CanvasAlbumMemo.TIMED_OUT_TTL_MS"))
         assertTrue("a late answer upgrades it", resolve.contains("else scope.launch { if (fetch() !== FAILED) lateAnswers.add(key(albumId, artistId, pages)) }"))
         assertTrue(src.contains("if (lateAnswers.remove(key)) return false"))
         val composable = src.substringAfter("internal fun rememberVideoSongCover(").substringBefore("internal object VideoSongCoverCache")

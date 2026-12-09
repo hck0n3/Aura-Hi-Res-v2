@@ -99,13 +99,15 @@ internal object VideoSongCoverCache {
     /**
      * Nothing to ask again: a real answer, or one «for now» (a page failed, was not in time, or is waiting out its retry) younger
      * than [CanvasAlbumMemo.TIMED_OUT_TTL_MS] — so the cover reappears straight with it instead of reading the library each time.
+     * Lean mode's «none» is never settled: the cover shows it at once and reads the library again (local, no network), so a photo
+     * saved meanwhile (the artist page opened) appears.
      */
     fun settled(albumId: String?, artistId: String?, pages: Boolean): Boolean {
         val key = key(albumId, artistId, pages)
         val memo = answers[key] ?: return false
         // A page that was not in time and answered afterwards: the next appearance asks again (it is then cached, no new request).
         if (lateAnswers.remove(key)) return false
-        return memo.real || SystemClock.elapsedRealtime() - memo.at < CanvasAlbumMemo.TIMED_OUT_TTL_MS
+        return memo.real || pages && SystemClock.elapsedRealtime() - memo.at < CanvasAlbumMemo.TIMED_OUT_TTL_MS
     }
 
     private val lateAnswers: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -117,7 +119,7 @@ internal object VideoSongCoverCache {
         pages: Boolean,
         beforeNetwork: suspend () -> Unit,
     ): VideoSongCover {
-        // A REAL answer is kept for the run (in Lean mode, the library's); a page that failed or was not in time leaves an answer
+        // A REAL answer is kept for the run (in Lean mode, only a library hit); a page that failed or was not in time leaves an answer
         // «for now» that is asked again after the retry window.
         var complete = true
         var deadline = 0L
@@ -159,7 +161,9 @@ internal object VideoSongCoverCache {
             null
         }
         val answer = url?.let { VideoSongCover.Found(it) } ?: VideoSongCover.None
-        answers[key(albumId, artistId, pages)] = Memo(answer, real = complete || !pages, at = SystemClock.elapsedRealtime())
+        // Lean mode (no pages): only a library HIT is final.
+        val real = if (pages) complete else answer is VideoSongCover.Found
+        answers[key(albumId, artistId, pages)] = Memo(answer, real = real, at = SystemClock.elapsedRealtime())
         return answer
     }
 
