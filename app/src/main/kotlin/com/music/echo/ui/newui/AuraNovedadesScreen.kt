@@ -1529,6 +1529,7 @@ private fun NovedadesFeatured(
             style = AuraType.SheetTitle,
             color = AuraPalette.OnGround,
             maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
         if (artistLine != null) {
             Text(
