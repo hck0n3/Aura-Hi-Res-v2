@@ -42,17 +42,32 @@ internal object AuraFlatGround {
     const val LIGHTNESS_STEP = 0.02f
     const val MIN_WHITE_CONTRAST = 4.5f
 
-    /** The flat ground for a cover given as ARGB [pixels] (any size; mostly-transparent pixels are skipped). */
-    fun groundArgb(pixels: IntArray): Int {
+    /** At most this many pixels are read per cover (a 100 px decode is 10 000; a larger one from Coil's cache is strided). */
+    const val MAX_SAMPLES = 10_000
+
+    /** Stride, in both directions, that keeps a [width]×[height] cover within [MAX_SAMPLES]. */
+    fun sampleStep(width: Int, height: Int): Int {
+        var step = kotlin.math.ceil(kotlin.math.sqrt(width.toDouble() * height / MAX_SAMPLES)).toInt().coerceAtLeast(1)
+        // The rounding up of each side can still add a row and a column: one more step then.
+        while (((width + step - 1) / step).toLong() * ((height + step - 1) / step) > MAX_SAMPLES) step++
+        return step
+    }
+
+    /**
+     * The flat ground for a cover given as the first [size] ARGB [pixels] (a sample of it is enough: the caller strides to
+     * ≤ [MAX_SAMPLES]; mostly-transparent pixels are skipped). Two passes, no allocation per pixel.
+     */
+    fun groundArgb(pixels: IntArray, size: Int = pixels.size): Int {
         val bands = FloatArray(HUE_BANDS)
         var count = 0
         var lightnessSum = 0f
-        for (argb in pixels) {
+        for (i in 0 until size) {
+            val argb = pixels[i]
             if ((argb ushr 24) < 0x80) continue
-            val hlc = hlc(argb)
+            val lightness = lightnessOf(argb)
             count++
-            lightnessSum += hlc[1]
-            if (hlc[1] in PIXEL_MIN_LIGHTNESS..PIXEL_MAX_LIGHTNESS) bands[band(hlc[0])] += hlc[2]
+            lightnessSum += lightness
+            if (lightness in PIXEL_MIN_LIGHTNESS..PIXEL_MAX_LIGHTNESS) bands[band(hueOf(argb))] += chromaOf(argb)
         }
         if (count == 0) return FALLBACK_ARGB
         var winner = 0
@@ -64,10 +79,13 @@ internal object AuraFlatGround {
         var weightedLightness = 0f
         var weightedChroma = 0f
         if (bands[winner] > 0f) {
-            for (argb in pixels) {
+            for (i in 0 until size) {
+                val argb = pixels[i]
                 if ((argb ushr 24) < 0x80) continue
-                val (hue, lightness, chroma) = hlc(argb)
+                val lightness = lightnessOf(argb)
+                val chroma = chromaOf(argb)
                 if (lightness !in PIXEL_MIN_LIGHTNESS..PIXEL_MAX_LIGHTNESS || chroma <= 0f) continue
+                val hue = hueOf(argb)
                 val distance = abs(band(hue) - winner).let { minOf(it, HUE_BANDS - it) }
                 if (distance > 1) continue
                 val radians = Math.toRadians(hue.toDouble())
@@ -105,21 +123,36 @@ internal object AuraFlatGround {
     /** WCAG contrast of white text on [argb]. */
     fun whiteContrast(argb: Int): Float = 1.05f / (relativeLuminance(argb) + 0.05f)
 
-    /** [hue 0..360, HSL lightness 0..1, chroma (max − min) 0..1] of [argb]. */
-    fun hlc(argb: Int): FloatArray {
+    /** [hue 0..360, HSL lightness 0..1, chroma (max − min) 0..1] of [argb], for tests. */
+    fun hlc(argb: Int): FloatArray = floatArrayOf(hueOf(argb), lightnessOf(argb), chromaOf(argb))
+
+    private fun chromaOf(argb: Int): Float {
+        val r = (argb shr 16) and 0xFF
+        val g = (argb shr 8) and 0xFF
+        val b = argb and 0xFF
+        return (maxOf(r, g, b) - minOf(r, g, b)) / 255f
+    }
+
+    private fun lightnessOf(argb: Int): Float {
+        val r = (argb shr 16) and 0xFF
+        val g = (argb shr 8) and 0xFF
+        val b = argb and 0xFF
+        return (maxOf(r, g, b) + minOf(r, g, b)) / 510f
+    }
+
+    private fun hueOf(argb: Int): Float {
         val r = ((argb shr 16) and 0xFF) / 255f
         val g = ((argb shr 8) and 0xFF) / 255f
         val b = (argb and 0xFF) / 255f
         val max = maxOf(r, g, b)
-        val min = minOf(r, g, b)
-        val chroma = max - min
+        val chroma = max - minOf(r, g, b)
         val hue = when {
             chroma <= 0f -> 0f
             max == r -> 60f * (((g - b) / chroma) % 6f)
             max == g -> 60f * ((b - r) / chroma + 2f)
             else -> 60f * ((r - g) / chroma + 4f)
-        }.let { if (it < 0f) it + 360f else it }
-        return floatArrayOf(hue, (max + min) / 2f, chroma)
+        }
+        return if (hue < 0f) hue + 360f else hue
     }
 
     /** [argb]'s HSL saturation and lightness, for tests. */

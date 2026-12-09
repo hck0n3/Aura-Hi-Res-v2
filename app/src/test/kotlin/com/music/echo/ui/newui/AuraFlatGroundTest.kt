@@ -83,6 +83,19 @@ class AuraFlatGroundTest {
         assertTrue(AuraFlatGround.saturationAndLightness(ground).second < AuraFlatGround.MAX_LIGHTNESS)
     }
 
+    @Test
+    fun `the sampler stays within MAX_SAMPLES and only the first size pixels count`() {
+        for ((w, h) in listOf(1 to 1, 100 to 100, 101 to 99, 201 to 199, 256 to 256, 1200 to 1200, 1201 to 1199, 4000 to 3000)) {
+            val stride = AuraFlatGround.sampleStep(w, h)
+            val taken = ((w + stride - 1) / stride).toLong() * ((h + stride - 1) / stride)
+            assertTrue("$w×$h → $taken", taken <= AuraFlatGround.MAX_SAMPLES)
+        }
+        assertEquals(1, AuraFlatGround.sampleStep(100, 100))
+        val blue = cover(0xFF3C78C8.toInt() to 50)
+        val padded = blue + IntArray(50) { 0xFFE0402A.toInt() }
+        assertEquals(AuraFlatGround.groundArgb(blue), AuraFlatGround.groundArgb(padded, blue.size))
+    }
+
     private fun hslProbe(h: Float, s: Float, l: Float): Int {
         val c = (1f - kotlin.math.abs(2f * l - 1f)) * s
         val hp = h / 60f

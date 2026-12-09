@@ -175,12 +175,36 @@ object AuraBloomCache {
     }
 
     /**
+     * Row 1022: whether [ensure] also extracts the new design's flat ground. Written by [AuraPaletteSync] (new design, not
+     * TV / car), so the previous design and the TV never pay for it.
+     */
+    @Volatile
+    var flatGroundWanted = false
+
+    /** Like [claim], but also for an entry that exists without the flat ground (extracted before the new design was on). */
+    @Synchronized
+    private fun claimFlat(mediaId: String): Boolean {
+        if (mediaId.isEmpty() || entries[mediaId]?.flatGround != null) return false
+        return inFlight.add(mediaId)
+    }
+
+    /**
+     * Row 1022: ensures the song PLAYING has an entry WITH its flat ground. An entry without it keeps being served
+     * until the redone one replaces it (no flash through the brand palette). Only [AuraPaletteSync] in the new design.
+     */
+    suspend fun ensureFlat(context: android.content.Context, mediaId: String, thumbnailUrl: String) {
+        if (!claimFlat(mediaId)) return
+        val entry = runCatching { extractAuraBloom(context, thumbnailUrl, withFlatGround = true) }.getOrNull()
+        if (entry != null) put(mediaId, entry) else release(mediaId)
+    }
+
+    /**
      * Ensures [mediaId] has a bloom+seed entry. Safe to call from several compositions: [claim]
      * dedupes in-flight work. Used by [rememberAuraBloom] and [AuraPaletteSync].
      */
     suspend fun ensure(context: android.content.Context, mediaId: String, thumbnailUrl: String) {
         if (!claim(mediaId)) return
-        val entry = runCatching { extractAuraBloom(context, thumbnailUrl) }.getOrNull()
+        val entry = runCatching { extractAuraBloom(context, thumbnailUrl, withFlatGround = flatGroundWanted) }.getOrNull()
         if (entry != null) put(mediaId, entry) else release(mediaId)
     }
 }
@@ -385,6 +409,8 @@ internal const val AURA_COVER_HOLD_MS = 4_000L
 internal suspend fun extractAuraBloom(
     context: android.content.Context,
     thumbnailUrl: String,
+    /** Row 1022: also the new design's flat ground ([AuraBloomEntry.flatGround]); the TV wash never asks for it. */
+    withFlatGround: Boolean = false,
 ): AuraBloomEntry? {
     val bitmap: Bitmap = withContext(Dispatchers.IO) {
         val request = ImageRequest.Builder(context)
@@ -419,10 +445,19 @@ internal suspend fun extractAuraBloom(
             .clearFilters()
             .generate()
     }
-    val flatGround = withContext(Dispatchers.Default) {
-        val pixels = IntArray(bitmap.width * bitmap.height)
-        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        AuraFlatGround.groundArgb(pixels)
+    val flatGround = if (!withFlatGround) null else withContext(Dispatchers.Default) {
+        // Row 1022: ≤ AuraFlatGround.MAX_SAMPLES pixels whatever size Coil hands back — one row read at a time, every step-th.
+        val width = bitmap.width
+        val height = bitmap.height
+        val stride = AuraFlatGround.sampleStep(width, height)
+        val row = IntArray(width)
+        val samples = IntArray(((width + stride - 1) / stride) * ((height + stride - 1) / stride))
+        var n = 0
+        for (y in 0 until height step stride) {
+            bitmap.getPixels(row, 0, width, 0, y, width, 1)
+            for (x in 0 until width step stride) samples[n++] = row[x]
+        }
+        AuraFlatGround.groundArgb(samples, n)
     }
     val trio = CoverColors.pick(palette.swatches.map { CoverColors.Swatch(it.rgb, it.population) })
         ?: return null
@@ -456,7 +491,7 @@ internal suspend fun extractAuraBloom(
         ground = Color(mix.ground),
         groundBottom = Color(mix.groundBottom),
         spectrum = mix.spectrum.map { Color(it) },
-        flatGround = Color(flatGround),
+        flatGround = flatGround?.let { Color(it) },
     )
 }
 

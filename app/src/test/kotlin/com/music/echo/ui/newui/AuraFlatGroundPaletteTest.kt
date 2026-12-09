@@ -1,6 +1,9 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import iad1tya.echo.music.ui.theme.contrastRatio
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,7 +61,11 @@ class AuraFlatGroundPaletteTest {
         assertEquals(0f, AuraPalette.ScreenBloom, 0f)
         assertEquals(flat, AuraPalette.Ground)
         assertEquals(AuraPalette.Ground, AuraPalette.GroundBottom)
-        assertEquals("the chrome is a step of the same flat colour", AuraPalette.WindowGlassTint, AuraPalette.CoverGlassTint)
+        val glass = AuraPalette.CoverGlassTint!!
+        assertEquals("the chrome is the same flat colour, darkened", flatGlassTintOf(AuraPalette.WindowGlassTint, AuraPalette.NavInactive), glass)
+        assertTrue("rows 341/417 ceiling", glass.luminance() <= COVER_GLASS_MAX_LUMINANCE)
+        assertTrue("nav labels ≥ 4.5:1", contrastRatio(AuraPalette.NavInactive.compositeOver(glass), glass) >= 4.5f)
+        assertTrue("main text on the raised step ≥ 4.5:1", contrastRatio(AuraPalette.OnGround, AuraPalette.GroundRaised) >= 4.5f)
 
         // Nothing playing any more: the bloom comes back with the same ease.
         AuraPalette.apply(AuraAccent.Brand, false, AuraCoverCorners.Render, animate = true)
@@ -67,5 +74,24 @@ class AuraFlatGroundPaletteTest {
         AuraPalette.stepGroundTransition(t0 * 2)
         AuraPalette.stepGroundTransition(t0 * 2 + GROUND_TRANSITION_MS)
         assertEquals(1f, AuraPalette.ScreenBloom, 0f)
+    }
+
+    @Test
+    fun `switching between the cover glass and the flat glass eases with the ground`() {
+        AuraPalette.apply(AuraAccent.Brand, false, AuraCoverCorners.Render, artworkInk = ink, artworkGround = flat)
+        val before = AuraPalette.CoverGlassTint!!
+        AuraPalette.apply(
+            AuraAccent.Brand, false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = flat, artworkGroundBottom = flat, animate = true, flatGround = true,
+        )
+        assertEquals("no jump at the instant of the switch", before, AuraPalette.CoverGlassTint)
+        val t0 = 9_000L
+        AuraPalette.stepGroundTransition(t0)
+        AuraPalette.stepGroundTransition(t0 + GROUND_TRANSITION_MS / 2)
+        val middle = AuraPalette.CoverGlassTint!!
+        AuraPalette.stepGroundTransition(t0 + GROUND_TRANSITION_MS)
+        val after = AuraPalette.CoverGlassTint!!
+        assertTrue(middle != before && middle != after)
+        assertEquals(flatGlassTintOf(AuraPalette.WindowGlassTint, AuraPalette.NavInactive), after)
     }
 }

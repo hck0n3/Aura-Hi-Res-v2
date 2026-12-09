@@ -1154,11 +1154,14 @@ fun AuraMiniPlayer(
             mediaMetadata?.thumbnailUrl,
             styleOverride = miniStyle,
         )
-        // Row 1022: with the new design's flat ground the pill's default styles are that flat colour too (its raised step).
-        val flatPill = AuraPalette.FlatGround &&
-            (miniStyle == PlayerBackgroundStyle.GLOW_ANIMATED || miniStyle == PlayerBackgroundStyle.DEFAULT)
-        val pillRecipe = remember(ground.recipe, flatPill) {
-            if (flatPill) AuraGroundRecipe() else auraPillRecipe(ground.recipe)
+        // Row 1022: with the new design's flat ground the pill's default styles fade to that flat colour (its raised step)
+        // over the ground's own 1 s ease — 16 steps of this pill only, then a plain recipe. Previous design: always 1.
+        val flatPillStyle =
+            miniStyle == PlayerBackgroundStyle.GLOW_ANIMATED || miniStyle == PlayerBackgroundStyle.DEFAULT
+        val pillFade = if (flatPillStyle) AuraPalette.ScreenBloom else 1f
+        val pillFlat = pillFade <= 0f
+        val pillRecipe = remember(ground.recipe, pillFlat) {
+            if (pillFlat) AuraGroundRecipe() else auraPillRecipe(ground.recipe)
         }
         // The 45 % scrim exists to keep light text on artwork. Below API 31 (`Modifier.blur` is a no-op,
         // so `coverUrl` is null there) and on a local track there IS no artwork on this pill, and drawing
@@ -1201,13 +1204,14 @@ fun AuraMiniPlayer(
         ) {
             AuraGroundLayer(
                 ground = ground,
+                intensity = pillFade,
                 recipe = pillRecipe,
                 base = AuraPalette.GroundRaised,
                 // The pill's ink is full-alpha OnGround under its own scrim, not the sheet's 48–55 %
                 // steps, so it keeps the full-strength cover it has always drawn instead of the sheet's
                 // 10 % flat ceiling.
                 coverCeiling = 1f,
-                scrim = if (pillHasArtwork) 0.45f else 0f,
+                scrim = if (pillHasArtwork) 0.45f * pillFade else 0f,
             )
         }
 
