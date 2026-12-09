@@ -426,10 +426,11 @@ private fun AuraTopPickCaption(
  */
 @Composable
 private fun AuraTopPickReleaseArt(url: String?, motion: (@Composable () -> Unit)? = null) {
-    if (url == null) return
     val context = LocalContext.current
-    val sharp = if (iad1tya.echo.music.utils.LeanMode.isOn()) url.resize(320, 320) else url.resize(640, 640)
+    // Row 1054: with no cover, the card is still BitChord's — black, the caption's wash, the clip if there is one — not bare.
+    val sharp = url?.let { if (iad1tya.echo.music.utils.LeanMode.isOn()) it.resize(320, 320) else it.resize(640, 640) }
     val foot = remember(sharp) {
+        sharp ?: return@remember null
         ImageRequest.Builder(context)
             .data(sharp)
             // BitChord's BACKDROP_SOURCE_PX: decoded from the sharp cover's download, no request of its own.
