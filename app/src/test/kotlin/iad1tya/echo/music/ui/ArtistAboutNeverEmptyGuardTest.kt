@@ -90,7 +90,12 @@ class ArtistAboutNeverEmptyGuardTest {
         assertTrue(bio.contains("corroborates(\"\${page.description.orEmpty()} \$it\", evidence)"))
         // Review fix: the plain title without the evidence, but never a redirect to another name; the search's page as a music title's.
         // Round 2: a redirect is kept when the page names the artist as its other name or names the evidence (2Pac → Tupac Shakur).
-        assertTrue(bio.contains("summary(base, name)?.takeIf { isAbout(it, name, evidence) }?.let { plain ->"))
+        assertTrue(bio.contains("summary(base, name)?.takeIf { isAbout(it, name) }?.let { plain ->"))
+        // Round 3: another name's page only as its subject's alias, never by the evidence, never a group for a person.
+        assertTrue(bio.contains("return !(looksLikePerson(artistName) && GROUP_INTRO.containsMatchIn(fold(extract)))"))
+        assertTrue(bio.contains("acceptSummary(page, name)?.takeIf { isAbout(page, name) }"))
+        assertTrue(bio.contains("isAbout(page, name) && corroborates("))
+        assertFalse(bio.contains("evidence.filter { it != own }"))
         assertTrue(bio.contains("return summary(base, key)?.let { take(it) }"))
         assertTrue(bio.contains("qualifiedBio(page, name, evidence)?.let { return WikiFind(it, page.wikidata) }"))
         // Round 2: the app language's page of the same Wikidata item is shown once another edition's names the evidence.
