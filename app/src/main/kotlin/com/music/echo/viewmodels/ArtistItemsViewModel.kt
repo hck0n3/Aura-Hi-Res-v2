@@ -39,7 +39,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import timber.log.Timber
 import javax.inject.Inject
@@ -64,10 +63,16 @@ fun isInstrumentalTitle(title: String): Boolean = INSTRUMENTAL.containsMatchIn(t
 /**
  * Row 1039 (review): [title] is an instrumental EDITION of another release — the marker only in its edition part («UNO (Pistas
  * Originales)», «X (Instrumental)»), as [buildInstrumentalTitles] tells them; a release that is instrumental by itself («Instrumental
- * Worship, Vol. 3» of an instrumental pianist) is not one.
+ * Worship, Vol. 3» of an instrumental pianist) is not one. Review 2: a marker after a dash or a colon («Álbum - Instrumental», «X -
+ * Instrumental Version», «Álbum: Pistas») or in brackets is the edition part too.
  */
 fun isInstrumentalEdition(title: String): Boolean =
-    INSTRUMENTAL.containsMatchIn(title) && !INSTRUMENTAL.containsMatchIn(iTunesDiscography.normalizeTitle(title))
+    INSTRUMENTAL.containsMatchIn(title) &&
+        !INSTRUMENTAL.containsMatchIn(iTunesDiscography.normalizeTitle(title.replace(INSTRUMENTAL_EDITION_PART, " ")))
+
+/** Review 2: an edition part that names the instrumental: «- Instrumental», «: Pistas», «(Instrumental Version)», «[Karaoke]». */
+private val INSTRUMENTAL_EDITION_PART =
+    Regex("(?i)(\\s[-–—]\\s*|:\\s*)[^-–—:()\\[\\]]*\\b(instrumental|karaoke|backing track|playback|pistas)\\b[^-–—:()\\[\\]]*$|[(\\[][^()\\[\\]]*\\b(instrumental|karaoke|backing track|playback|pistas)\\b[^()\\[\\]]*[)\\]]")
 
 // Live / acoustic / unplugged editions are DIFFERENT recordings of the same title (common for the
 // app's worship/Latin audience: studio + "En Vivo"). They must NOT collapse into the studio album
@@ -258,206 +263,164 @@ fun titleMatch(ytTitle: String, target: String): Boolean {
     return yt == target || (target.length >= 6 && (yt.contains(target) || target.contains(yt)))
 }
 
-/** Row 1039: the accented letters of the Latin-script languages the catalogues mostly use (es / pt / fr / de / it / nordic). */
-private const val COMMON_ACCENTED = "áàâäãåæéèêëíìîïóòôöõøúùûüñçÿœß"
+/** Row 1039: Latin letters of the Baltic, Slavic and neighbouring alphabets — none of the es / pt / fr / de / it / nordic ones. */
+private const val LATIN_EXTENDED = "ąčęėįšųūžłćńśźżřďěňťůĺľŕőűđăășşțţğıāēģīķļņ"
 
-/** Row 1039 (review): ordinal signs Unicode files as letters («1º», «2ª»): no alphabet's. */
-private const val ORDINAL_SIGNS = "ªº"
+/** Row 1039 (review 2): one mark for the East Asian scripts — a Japanese title may be all Han, a Korean one may carry Han. */
+private val EAST_ASIAN = setOf(
+    Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA,
+    Character.UnicodeScript.HANGUL, Character.UnicodeScript.BOPOMOFO,
+)
+private val OTHER_SCRIPTS = setOf(
+    Character.UnicodeScript.CYRILLIC, Character.UnicodeScript.GREEK, Character.UnicodeScript.ARABIC,
+    Character.UnicodeScript.HEBREW, Character.UnicodeScript.THAI,
+)
 
 /**
- * Row 1039: the letters of [title] beyond ASCII and [COMMON_ACCENTED]: a Latin one as itself («ė»), any other by its script. Ordinal
- * signs, modifier letters and letters of no script of their own («ー», «µ») are no alphabet's and do not count.
+ * Row 1039 (review 2): the writings of [title] that can tell a namesake's album apart — Cyrillic, Greek, Arabic, Hebrew, Thai, the East
+ * Asian scripts (one mark) and the Baltic/Slavic Latin letters (one mark). Plain Latin, the common accents and anything else: none.
  */
-private fun rareMarks(title: String): Set<String> =
-    title.lowercase().filter { c ->
-        c.isLetter() && c.code > 0x7F && c !in COMMON_ACCENTED && c !in ORDINAL_SIGNS &&
-            Character.getType(c) != Character.MODIFIER_LETTER.toInt()
-    }.mapNotNullTo(HashSet()) { letter ->
-        when (val script = Character.UnicodeScript.of(letter.code)) {
-            Character.UnicodeScript.LATIN -> letter.toString()
-            Character.UnicodeScript.COMMON, Character.UnicodeScript.INHERITED -> null
-            else -> script.name
+internal fun writingMarks(title: String): Set<String> =
+    title.lowercase().mapNotNullTo(HashSet()) { c ->
+        when {
+            c in LATIN_EXTENDED -> "LATIN_EXTENDED"
+            !c.isLetter() -> null
+            else -> when (val script = Character.UnicodeScript.of(c.code)) {
+                in EAST_ASIAN -> "EAST_ASIAN"
+                in OTHER_SCRIPTS -> script.name
+                else -> null
+            }
         }
     }
 
 /**
- * Row 1039: [title] has a letter none of [reference] has, outside plain ASCII and [COMMON_ACCENTED] — another script (Cyrillic «Фанки»)
- * or a Latin letter of another alphabet (Lithuanian «ė», «š») than the artist's catalogue is written in.
+ * Row 1039: what the namesake rule says of an artist's albums — those not his ([hidden]); [pending] when they are only suspects yet
+ * (the iTunes catalogue is not known): shown or held back, never hidden for good.
  */
-fun foreignLetters(title: String, reference: Collection<String>): Boolean {
-    val known = reference.flatMapTo(HashSet(), ::rareMarks)
-    return rareMarks(title).any { it !in known }
-}
-
-/** Row 1039 (review): the iTunes stores where a script is the native one — an artist who writes in it shows those titles there. */
-private val SCRIPT_STORES = mapOf(
-    "HAN" to listOf("jp", "tw"),
-    "HIRAGANA" to listOf("jp"),
-    "KATAKANA" to listOf("jp"),
-    "HANGUL" to listOf("kr"),
-    "CYRILLIC" to listOf("ru"),
-    "GREEK" to listOf("gr"),
-    "ARABIC" to listOf("sa"),
-    "HEBREW" to listOf("il"),
-    "THAI" to listOf("th"),
-    "DEVANAGARI" to listOf("in"),
-)
-
-/** Row 1039 (review): the same for the Latin alphabets with letters of their own, each with them; the first that has them all wins. */
-private val LATIN_STORES = listOf(
-    "lt" to "ąčęėįšųūž",
-    "lv" to "āčēģīķļņšūž",
-    "pl" to "ąćęłńśźż",
-    "cz" to "čďěňřšťůž",
-    "sk" to "ďĺľňŕšťž",
-    "hr" to "ćčđšž",
-    "ro" to "ășşțţ",
-    "tr" to "ğış",
-    "hu" to "őű",
-    "is" to "ðþ",
-    "vn" to "ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ",
-)
-
-/** Row 1039 (review): the iTunes stores [marks] ([rareMarks]) are native to; null when one of them has none known (nothing to ask). */
-internal fun nativeStores(marks: Set<String>): List<String>? {
-    val stores = LinkedHashSet<String>()
-    val latin = marks.filter { it.length == 1 }
-    for (mark in marks) if (mark.length > 1) stores += SCRIPT_STORES[mark] ?: return null
-    if (latin.isNotEmpty()) {
-        stores += LATIN_STORES.firstOrNull { (_, letters) -> latin.all { it[0] in letters } }?.first ?: return null
-    }
-    return stores.toList()
-}
-
-/** Row 1039: what one namesake check decided — the candidate albums it judged ([decided]) and those of them that are not the artist's. */
-data class NamesakeVerdict(val decided: Set<String>, val hidden: Set<String>)
-
-/** Row 1039 (review): one release of the artist's own iTunes catalogue in a store (by his iTunes id), with the year it came out. */
-data class CatalogueRelease(val title: String, val year: Int?)
-
-/** iTunes' own single and EP entries: «X - Single», «X - EP». */
-private val SINGLE_OR_EP = Regex("(?i)\\s[-–—]\\s*(single|ep)$")
-
-/** The store the artist's whole catalogue is read from by his iTunes id ([homonymAlbumIds]'s first evidence). */
-internal const val REFERENCE_STORE = "us"
+data class NamesakeVerdict(val hidden: Set<String>, val pending: Boolean)
 
 /**
  * Row 1039 (owner 2026-12-09, Funky: «álbumes que no tienen nada que ver con el cantante»): YouTube Music merges namesakes into one
- * channel. Which of [baseAlbums] are another artist's: not in the artist's iTunes catalogue ([itunes], at least five releases and
- * confirmed as his by the albums it shares with the list: [iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.sameArtistCatalog]),
- * written in letters neither that catalogue nor the list's albums it has use ([foreignLetters]) — a minority of the list, never most
- * of it — AND not one of his own releases ([releases] of a store by his iTunes id, null when that store did not answer).
- *
- * Review: the us and Latin stores romanize or leave out Japanese and Korean releases (ONE OK ROCK's «感情エフェクト» is «Kanjou Effect»
- * there, measured 2026-12-09, even in the jp store), so letters alone are no proof. A suspect is his when his catalogue in
- * [REFERENCE_STORE], or else in the store where its letters are native ([nativeStores]), shows those letters, its title, or one of his
- * albums no album of the list is, from the same year (the romanized title); one with no year, or whose letters have no native store
- * known, is kept. Hidden only when every store asked answered and none shows it; one whose store did not answer is kept and left
- * undecided (asked again later). Null when the catalogue proves nothing.
+ * channel. Review 2 (coordinator, measured: iTunes `kr` lists IU's 55 releases in English, `jp` romanizes ONE OK ROCK): one rule, every
+ * part required —
+ *  (a) the album's title is written in a script or alphabet ([writingMarks]) that NONE of the artist's other items use: [otherTitles]
+ *      (the page's songs, singles, videos, what he appears on, his name) nor his albums that are not suspects;
+ *  (b) the suspects are a minority of [albums];
+ *  (c) his iTunes catalogue ([catalogue]: his own artist id, at least five titles, confirmed by the albums it shares with [albums])
+ *      does not have it;
+ *  (d) any evidence missing keeps it: no catalogue answer yet → [NamesakeVerdict.pending]; a catalogue that proves nothing → kept.
  */
-fun homonymAlbumIds(
-    baseAlbums: List<AlbumItem>,
-    itunes: List<String>,
-    releases: (String) -> List<CatalogueRelease>? = { null },
-): NamesakeVerdict? {
-    if (itunes.size < 5) return null
-    if (!iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.sameArtistCatalog(itunes, baseAlbums.map { it.title })) return null
-    val candidates = baseAlbums.filter(ArtistHomonyms::isCandidate).mapTo(HashSet()) { it.id }
-    val norms = itunes.map(iTunesDiscography::normalizeTitle).filter { it.isNotBlank() }
-    val (inCatalog, absent) = baseAlbums.partition { album -> norms.any { titleMatch(album.title, it) } }
-    val known = (itunes + inCatalog.map { it.title }).flatMapTo(HashSet(), ::rareMarks)
-    val suspects = absent.filter { album -> rareMarks(album.title).any { it !in known } }
-    if (suspects.size * 2 >= baseAlbums.size) return NamesakeVerdict(candidates, emptySet())
-    // An album of his catalogue no album of the list is: the release a romanized title stands for.
-    fun unclaimed(release: CatalogueRelease): Boolean {
-        val norm = iTunesDiscography.normalizeTitle(release.title)
-        return norm.isNotBlank() && !SINGLE_OR_EP.containsMatchIn(release.title.trim()) && baseAlbums.none { titleMatch(it.title, norm) }
-    }
-    fun shows(album: AlbumItem, marks: Set<String>, catalogue: List<CatalogueRelease>): Boolean = catalogue.any { release ->
-        rareMarks(release.title).any { it in marks } ||
-            iTunesDiscography.normalizeTitle(release.title).let { it.isNotBlank() && titleMatch(album.title, it) } ||
-            (album.year != null && release.year == album.year && unclaimed(release))
-    }
-    val hidden = HashSet<String>()
-    val undecided = HashSet<String>()
-    for (album in suspects) {
-        if (album.year == null) continue
-        val marks = rareMarks(album.title) - known
-        val reference = releases(REFERENCE_STORE)
-        if (reference == null) {
-            undecided += album.id
-            continue
-        }
-        if (shows(album, marks, reference)) continue
-        val stores = nativeStores(marks) ?: continue
-        val answers = stores.map(releases)
-        if (answers.any { it == null }) {
-            undecided += album.id
-            continue
-        }
-        if (answers.none { shows(album, marks, it.orEmpty()) }) hidden += album.id
-    }
-    return NamesakeVerdict(candidates - undecided, hidden)
+fun homonymAlbumIds(albums: List<AlbumItem>, otherTitles: Collection<String>, catalogue: List<String>?): NamesakeVerdict {
+    val kept = NamesakeVerdict(emptySet(), pending = false)
+    val candidates = albums.filter { writingMarks(it.title).isNotEmpty() }
+    if (candidates.isEmpty()) return kept
+    val norms = catalogue.orEmpty().map(iTunesDiscography::normalizeTitle).filter { it.isNotBlank() }
+    val confirmed = catalogue != null && norms.size >= 5 &&
+        iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.sameArtistCatalog(catalogue, albums.map { it.title })
+    fun inCatalogue(album: AlbumItem) = confirmed && norms.any { titleMatch(album.title, it) }
+    val his = HashSet<String>()
+    otherTitles.flatMapTo(his, ::writingMarks)
+    albums.filter { writingMarks(it.title).isEmpty() || inCatalogue(it) }.flatMapTo(his) { writingMarks(it.title) }
+    if (confirmed) catalogue.orEmpty().flatMapTo(his, ::writingMarks)
+    val suspects = candidates.filter { album -> !inCatalogue(album) && writingMarks(album.title).none { it in his } }
+    if (suspects.isEmpty() || suspects.size * 2 >= albums.size) return kept
+    if (catalogue == null) return NamesakeVerdict(suspects.mapTo(HashSet()) { it.id }, pending = true)
+    if (!confirmed) return kept
+    return NamesakeVerdict(suspects.mapTo(HashSet()) { it.id }, pending = false)
 }
 
 /**
- * Row 1039: the answers of [homonymAlbumIds] per artist channel, shared by the artist page's shelves and its «Ver todos» lists (phone
- * and TV) so both hide the same albums, and the artist's iTunes catalogue they are read from, shared with «Último lanzamiento» and the
- * «Ver todos» completion. An album that may be a namesake's ([isCandidate]) is held back from the first frame until it is decided or
- * [HOLD_MS] passed — never longer (fail open).
+ * Row 1039: what the namesake rule knows of one artist — gathered by his page and its «Ver todos» lists, never a verdict: the verdict
+ * is worked out again from all of it ([verdict]), so a list with more albums or a later catalogue may still decide.
+ */
+data class NamesakeEvidence(
+    /** The titles of his page's other items and his name; [othersKnown] once his page gave them (without them nothing is a suspect). */
+    val others: Set<String> = emptySet(),
+    val othersKnown: Boolean = false,
+    /** His own albums seen so far, by id (the page's shelves and its lists). */
+    val albums: Map<String, AlbumItem> = emptyMap(),
+    /** His iTunes catalogue's titles; null until iTunes answered every store asked. */
+    val catalogue: List<String>? = null,
+) {
+    fun verdict(): NamesakeVerdict =
+        if (!othersKnown) NamesakeVerdict(emptySet(), pending = false) else homonymAlbumIds(albums.values.toList(), others, catalogue)
+
+    /** With [newAlbums] and [newOthers] added; [page]: these are his page's (rule (a) can be applied from now on). */
+    fun with(newAlbums: List<AlbumItem>, newOthers: Collection<String>, page: Boolean): NamesakeEvidence = copy(
+        others = if (others.size >= 600) others else others + newOthers,
+        othersKnown = othersKnown || page,
+        albums = if (albums.size >= 600) albums else albums + newAlbums.associateBy { it.id },
+    )
+}
+
+/**
+ * Row 1039: the namesake evidence per artist channel, shared by the artist page's shelves and its «Ver todos» lists (phone and TV) so
+ * both hide the same albums, and the artist's iTunes catalogue it uses, shared with «Último lanzamiento» and the «Ver todos»
+ * completion. A suspect waiting for the catalogue is held back at most [HOLD_MS] (then shown); a later «not his» removes it.
  */
 object ArtistHomonyms {
     const val HOLD_MS = 8_000L
 
-    /** Review: the stores one check reads the artist's releases from at most ([nativeStores]); an album needing another is kept. */
-    private const val MAX_NATIVE_STORES = 3
+    /** Review 2: how long the «Ver todos» completion waits for one store's catalogue (another screen may be asking it) before going on. */
+    const val CATALOGUE_WAIT_MS = 12_000L
 
-    private val answers = MutableStateFlow<Map<String, NamesakeVerdict>>(emptyMap())
-    val all: kotlinx.coroutines.flow.StateFlow<Map<String, NamesakeVerdict>> = answers
+    private val evidence = MutableStateFlow<Map<String, NamesakeEvidence>>(emptyMap())
+    val all: kotlinx.coroutines.flow.StateFlow<Map<String, NamesakeEvidence>> = evidence
 
-    /** What [artistId]'s checks decided so far; null while none did. */
-    fun answer(artistId: String): NamesakeVerdict? = answers.value[artistId]
+    fun evidence(artistId: String): NamesakeEvidence? = evidence.value[artistId]
 
-    /**
-     * Review: merged into [artistId]'s answer, never replacing it — a check of a shorter list (the Singles «Ver todos») only adds its
-     * albums, and an album any check found to be the artist's stays shown.
-     */
-    fun record(artistId: String, verdict: NamesakeVerdict) {
-        answers.update { current ->
-            val merged = current[artistId]?.let { merge(it, verdict) } ?: verdict
-            (if (current.size >= 500) emptyMap() else current) + (artistId to merged)
+    /** Adds [albums] (his own) and [others] (rule (a)'s, [othersOf]; [page]: his page's) to [artistId]'s evidence. */
+    fun note(artistId: String, albums: List<AlbumItem>, others: Collection<String>, page: Boolean) {
+        evidence.update { current ->
+            val merged = (current[artistId] ?: NamesakeEvidence()).with(albums, others, page)
+            (if (current.size >= 300) emptyMap() else current) + (artistId to merged)
         }
     }
 
-    internal fun merge(old: NamesakeVerdict, new: NamesakeVerdict): NamesakeVerdict {
-        val kept = (old.decided - old.hidden) + (new.decided - new.hidden)
-        return NamesakeVerdict(old.decided + new.decided, (old.hidden + new.hidden) - kept)
+    private fun noteCatalogue(artistId: String, titles: List<String>) {
+        evidence.update { current -> current + (artistId to (current[artistId] ?: NamesakeEvidence()).copy(catalogue = titles)) }
     }
 
-    /** An album whose title has letters beyond ASCII and [COMMON_ACCENTED]: the only kind [homonymAlbumIds] can hide. */
-    fun isCandidate(item: YTItem): Boolean = item is AlbumItem && rareMarks(item.title).isNotEmpty()
+    /** A shelf (or «Ver todos» list) of singles and EPs: its releases are rule (a)'s other items, never suspects. */
+    val SINGLES_SHELF = Regex("(?i)single|sencillo|\\bep\\b")
 
-    /** Whether [verdict] decided every [isCandidate] of [items]. */
-    fun settles(items: List<YTItem>, verdict: NamesakeVerdict?): Boolean =
-        items.none { isCandidate(it) && (verdict == null || it.id !in verdict.decided) }
+    private fun albumShelf(title: String) =
+        !iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(title) && !SINGLES_SHELF.containsMatchIn(title)
 
-    /** What [items] must not show: the albums [verdict] hides; while [holding], also every [isCandidate] it has not decided. */
-    fun hiddenIds(items: List<YTItem>, verdict: NamesakeVerdict?, holding: Boolean): Set<String> {
-        val hidden = HashSet(verdict?.hidden.orEmpty())
-        if (holding) items.filter { isCandidate(it) && (verdict == null || it.id !in verdict.decided) }.mapTo(hidden) { it.id }
-        return hidden
+    /** The artist page's own albums: those of its album shelves (not a guest shelf, not the singles). */
+    fun ownAlbums(sections: List<com.music.innertube.pages.ArtistSection>): List<AlbumItem> =
+        sections.filter { albumShelf(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>().distinctBy { it.id }
+
+    /** Rule (a)'s other items of the page: its songs, singles, videos and lists, what he appears on, his [artistName] — no other artist. */
+    fun othersOf(sections: List<com.music.innertube.pages.ArtistSection>, artistName: String?): List<String> =
+        listOfNotNull(artistName) + sections.flatMap { section ->
+            val albums = albumShelf(section.title)
+            section.items.filter { it !is com.music.innertube.models.ArtistItem && !(albums && it is AlbumItem) }.map { it.title }
+        }
+
+    /** What [items] must not show by [verdict]: its hidden albums — while [holding], also those still pending. */
+    fun hiddenIds(items: List<YTItem>, verdict: NamesakeVerdict, holding: Boolean): Set<String> {
+        if (verdict.hidden.isEmpty() || (verdict.pending && !holding)) return emptySet()
+        return items.mapNotNullTo(HashSet()) { item -> item.id.takeIf { item is AlbumItem && it in verdict.hidden } }
     }
 
-    /** The artist page's [sections] without [hiddenIds] of its own albums; a shelf left with nothing goes. */
+    /**
+     * The artist page's [sections] without the albums [evidence] (with the page's own items added: rules (a) and (b) need no network)
+     * says are a namesake's; a shelf left with nothing goes.
+     */
     fun withoutHidden(
         sections: List<com.music.innertube.pages.ArtistSection>,
-        answer: NamesakeVerdict?,
+        evidence: NamesakeEvidence?,
         holding: Boolean,
+        artistName: String?,
     ): List<com.music.innertube.pages.ArtistSection> {
-        val own = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
-        val hidden = hiddenIds(own, answer, holding)
+        val own = ownAlbums(sections)
+        if (own.none { writingMarks(it.title).isNotEmpty() }) return sections
+        val verdict = (evidence ?: NamesakeEvidence()).with(own, othersOf(sections, artistName), page = true).verdict()
+        val hidden = hiddenIds(own, verdict, holding)
         if (hidden.isEmpty()) return sections
         return sections.mapNotNull { section ->
+            if (!albumShelf(section.title)) return@mapNotNull section
             val kept = section.items.filterNot { it.id in hidden }
             when {
                 kept.size == section.items.size -> section
@@ -481,76 +444,69 @@ object ArtistHomonyms {
         return out
     }
 
-    // Review: the iTunes answers, for the session — the artist's albums per store (by name) and his own releases per native store (by
-    // his iTunes id). Answers only: a failed or throttled request is not kept, the next look asks again. One request per key at a time.
+    // Review 2: the iTunes answers, for the session, and the requests on their way. A request runs in this object's own scope — never
+    // parked behind a covered page, never cancelled by a screen that stopped waiting — and everyone asking the same store waits for it
+    // (each with its own time limit) instead of asking again. A failed or throttled request is not kept: the next look asks again.
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     private val catalogues = java.util.concurrent.ConcurrentHashMap<String, List<ItunesAlbumHit>>()
-    private val nativeCatalogues = java.util.concurrent.ConcurrentHashMap<String, List<CatalogueRelease>>()
-    private val locks = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
-
-    private suspend fun <T : Any> once(key: String, kept: java.util.concurrent.ConcurrentHashMap<String, T>, ask: suspend () -> T?): T? {
-        kept[key]?.let { return it }
-        if (locks.size >= 1_000) locks.clear()
-        return locks.getOrPut(key) { kotlinx.coroutines.sync.Mutex() }.withLock {
-            kept[key] ?: ask()?.also {
-                if (kept.size >= 400) kept.clear()
-                kept[key] = it
-            }
-        }
-    }
+    private val asking = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<List<ItunesAlbumHit>?>>()
+    private val checking = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
 
     /**
      * The iTunes albums of [artistName] in [store] ([iTunesDiscography.fetchAlbumMetaOrNull]), asked once a session; null when iTunes
-     * did not answer. [paced]: in the app's iTunes turn ([iad1tya.echo.music.utils.AppleMusicArtistPage.inItunesTurn]); the older
-     * callers («Ver todos», «Último lanzamiento») keep asking at once, as before.
+     * did not answer. [paced]: in the app's iTunes turn as an urgent call with no page to wait for; «Último lanzamiento» and the
+     * «Ver todos» completion keep asking at once, as before. Whoever asks first decides; the others wait for that answer.
      */
-    internal suspend fun catalogue(artistName: String, store: String, paced: Boolean): List<ItunesAlbumHit>? =
-        once(artistName.trim().lowercase() + "|" + store, catalogues) {
-            if (paced) {
-                iad1tya.echo.music.utils.AppleMusicArtistPage.inItunesTurn { iTunesDiscography.fetchAlbumMetaOrNull(artistName, store) }
-            } else {
-                iTunesDiscography.fetchAlbumMetaOrNull(artistName, store)
-            }
-        }
-
-    private suspend fun nativeCatalogue(itunesArtistId: String, store: String): List<CatalogueRelease>? =
-        once("$itunesArtistId|$store", nativeCatalogues) {
-            iad1tya.echo.music.utils.AppleMusicArtistPage.inItunesTurn { iTunesDiscography.lookupReleases(itunesArtistId, store) }
-                ?.map { (title, year) -> CatalogueRelease(title, year) }
-        }
-
-    /** The stores a check reads the catalogue from: the US store and the device's (the two «Último lanzamiento» already asks). */
-    fun stores(): List<String> = listOf("us", systemRegionCode()).distinct()
-
-    /**
-     * Checks [artistName]'s own [albums] against his iTunes catalogue ([stores], shared) and, only for the suspects of
-     * [homonymAlbumIds], his releases by his iTunes id: in [REFERENCE_STORE], then in the native stores of the letters it left
-     * unexplained (at most [MAX_NATIVE_STORES]); every request in the app's iTunes turn, each once a session. Records the answer and
-     * returns true; records nothing and returns false when a store of the catalogue did not answer (asked again next time). A catalogue
-     * that proves nothing decides every candidate as his.
-     */
-    suspend fun check(artistId: String, artistName: String, albums: List<AlbumItem>): Boolean {
-        if (albums.none(::isCandidate)) return false
-        val read = stores().map { catalogue(artistName, it, paced = true) ?: return false }.flatten()
-        val titles = read.map { it.title }.distinct()
-        val itunesId = read.mapNotNull { it.artistId }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-        val fetched = HashMap<String, List<CatalogueRelease>?>()
-        // First pass: the reference store; second: the native stores of what it left unexplained. A store asked is never asked again.
-        repeat(2) {
-            val needed = LinkedHashSet<String>()
-            homonymAlbumIds(albums, titles) { store ->
-                if (store in fetched) {
-                    fetched[store]
-                } else {
-                    needed += store
-                    null
+    internal suspend fun catalogue(artistName: String, store: String, paced: Boolean): List<ItunesAlbumHit>? {
+        val key = artistName.trim().lowercase() + "|" + store
+        catalogues[key]?.let { return it }
+        if (asking.size >= 200) asking.clear()
+        val request = asking.computeIfAbsent(key) {
+            lateinit var self: kotlinx.coroutines.Deferred<List<ItunesAlbumHit>?>
+            self = scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                try {
+                    val answer = if (paced) {
+                        kotlinx.coroutines.withContext(iad1tya.echo.music.utils.AppleMusicArtistPage.ItunesCaller(urgent = true)) {
+                            iad1tya.echo.music.utils.AppleMusicArtistPage.inItunesTurn { iTunesDiscography.fetchAlbumMetaOrNull(artistName, store) }
+                        }
+                    } else {
+                        iTunesDiscography.fetchAlbumMetaOrNull(artistName, store)
+                    }
+                    answer?.also {
+                        if (catalogues.size >= 400) catalogues.clear()
+                        catalogues[key] = it
+                    }
+                } finally {
+                    asking.remove(key, self)
                 }
             }
-            for (store in needed.take(MAX_NATIVE_STORES)) fetched[store] = itunesId?.let { nativeCatalogue(it, store) }
+            self
         }
-        val verdict = homonymAlbumIds(albums, titles) { fetched[it] }
-            ?: NamesakeVerdict(albums.filter(::isCandidate).mapTo(HashSet()) { it.id }, emptySet())
-        record(artistId, verdict)
-        return true
+        request.start()
+        return request.await()
+    }
+
+    /** The stores the namesake rule reads the catalogue from: the US store and the device's (the two «Último lanzamiento» asks). */
+    fun stores(): List<String> = listOf("us", systemRegionCode()).distinct()
+
+    /** What this session already read of [artistName]'s catalogue in [stores]: no request. */
+    internal fun knownCatalogue(artistName: String): List<ItunesAlbumHit> =
+        stores().flatMap { store -> catalogues[artistName.trim().lowercase() + "|" + store].orEmpty() }
+
+    /**
+     * Reads [artistName]'s iTunes catalogue ([stores], paced, shared) into [artistId]'s evidence — only the albums of his own artist id
+     * ([iTunesDiscography.filterHomonyms]) — when some album still waits for it. One read per artist at a time, in this object's scope;
+     * when a store does not answer nothing is noted (the albums stay pending: shown once the hold ends, asked again by the next look).
+     */
+    fun requestCatalogue(artistId: String, artistName: String): kotlinx.coroutines.Job? {
+        if (evidence(artistId)?.verdict()?.pending != true) return null
+        if (checking.size >= 200) checking.clear()
+        return checking.compute(artistId) { _, running ->
+            running?.takeIf { it.isActive } ?: scope.launch {
+                val read = stores().map { store -> catalogue(artistName, store, paced = true) ?: return@launch }.flatten()
+                noteCatalogue(artistId, iTunesDiscography.filterHomonyms(read).map { it.title }.distinct())
+            }
+        }
     }
 }
 
@@ -563,21 +519,39 @@ object AlbumEditions {
     private val better = MutableStateFlow<Map<String, AlbumItem>>(emptyMap())
     val all: kotlinx.coroutines.flow.StateFlow<Map<String, AlbumItem>> = better
 
-    fun record(failingBrowseId: String, replacement: AlbumItem) {
-        if (replacement.browseId == failingBrowseId) return
-        better.update { (if (it.size >= 300) emptyMap() else it) + (failingBrowseId to replacement) }
+    /**
+     * Review 2: [replacement] is the same release as [failing] — the same normalized title (no containment: «Greatest Hits» is not
+     * «Greatest Hits, Vol. 2»), the same liveness, and a year at most one apart (known, when [failing]'s is).
+     */
+    fun sameRelease(failing: AlbumItem, replacement: AlbumItem): Boolean {
+        val title = iTunesDiscography.normalizeTitle(failing.title)
+        if (title.isBlank() || iTunesDiscography.normalizeTitle(replacement.title) != title) return false
+        if (!matchesLiveness(replacement.title, reconKey(failing.title))) return false
+        val year = failing.year ?: return true
+        val other = replacement.year ?: return false
+        return abs(other - year) <= 1
+    }
+
+    fun record(failing: AlbumItem, replacement: AlbumItem) {
+        if (replacement.browseId == failing.browseId || !sameRelease(failing, replacement)) return
+        better.update { (if (it.size >= 300) emptyMap() else it) + (failing.browseId to replacement) }
     }
 
     /**
-     * [items] with each album [better] has another edition for replaced by it, in its place — left out instead when that edition is
-     * already listed (an id is never listed twice).
+     * [items] with each album [better] has another edition for opening that edition: the same tile, retargeted to its ids. Review 2:
+     * never removed — left as it is when that edition is already listed (an id is never listed twice).
      */
     fun withBetter(items: List<YTItem>, better: Map<String, AlbumItem>): List<YTItem> {
         if (better.isEmpty() || items.none { it is AlbumItem && it.browseId in better }) return items
         val listed = items.mapTo(HashSet()) { it.id }
-        return items.mapNotNull { item ->
-            val replacement = (item as? AlbumItem)?.let { better[it.browseId] } ?: return@mapNotNull item
-            replacement.takeIf { listed.add(it.id) }
+        return items.map { item ->
+            val album = item as? AlbumItem ?: return@map item
+            val replacement = better[album.browseId] ?: return@map item
+            if (!listed.add(replacement.id)) {
+                item
+            } else {
+                album.copy(browseId = replacement.browseId, playlistId = replacement.playlistId, id = replacement.id)
+            }
         }
     }
 
@@ -591,7 +565,7 @@ object AlbumEditions {
         } else {
             sections.map { section ->
                 val items = withBetter(section.items, better)
-                if (items === section.items || items.isEmpty()) section else section.copy(items = items)
+                if (items === section.items) section else section.copy(items = items)
             }
         }
 }
@@ -747,50 +721,75 @@ constructor(
             emptySet()
         }
 
-    // Row 1039: the albums held back while the artist's namesake check had not decided them ([ArtistHomonyms]), to put back once it
-    // has (those it does not hide) or its wait is over.
-    @Volatile private var holdingNamesakes = false
+    // Row 1039: the albums this list does not show because the namesake rule ([ArtistHomonyms]) hides them or holds them back, kept to
+    // be put back when it lets them go. Review 2: a later «not his» (a catalogue that came late) also takes away one already shown.
+    private val namesakeHolding = MutableStateFlow(false)
     private val heldNamesakes = java.util.Collections.synchronizedMap(LinkedHashMap<String, YTItem>())
+    @Volatile private var namesakeBase: List<YTItem> = emptyList()
+    private var namesakeWatch: kotlinx.coroutines.Job? = null
+
+    private fun namesakeHidden(items: List<YTItem>): Set<String> {
+        val id = artistId ?: return emptySet()
+        val verdict = ArtistHomonyms.evidence(id)?.verdict() ?: return emptySet()
+        return ArtistHomonyms.hiddenIds(items, verdict, namesakeHolding.value)
+    }
 
     private fun withoutNamesakes(items: List<YTItem>): List<YTItem> {
-        val id = artistId ?: return items
-        val verdict = ArtistHomonyms.answer(id)
-        val hidden = ArtistHomonyms.hiddenIds(items, verdict, holdingNamesakes)
+        val hidden = namesakeHidden(items)
         if (hidden.isEmpty()) return items
-        items.filter { it.id in hidden && it.id !in verdict?.hidden.orEmpty() }.forEach { heldNamesakes[it.id] = it }
+        items.filter { it.id in hidden }.forEach { heldNamesakes[it.id] = it }
         return items.filterNot { it.id in hidden }
     }
 
     /**
-     * Row 1039: holds [baseItems]' possible namesake albums back until the artist's check decided them — this list asks for it when
-     * nobody did yet ([ArtistHomonyms.check], shared with the artist page) — or ended without an answer, or [ArtistHomonyms.HOLD_MS]
-     * passed; then puts back, through this list's own filters ([distinctReleases]), those it does not hide.
+     * Row 1039: adds [baseItems] to the artist's namesake evidence (an album list's albums; a singles list's releases are rule (a)'s
+     * other items, [singles]); holds back the suspects still waiting for his iTunes catalogue — asked here when nobody did
+     * ([ArtistHomonyms.requestCatalogue], shared with the artist page) — at most [ArtistHomonyms.HOLD_MS], and from then on follows
+     * every change of the rule: what it lets go comes back through this list's own filters ([distinctReleases]), what it hides goes.
      */
-    private fun holdNamesakes(baseItems: List<YTItem>) {
+    private fun holdNamesakes(baseItems: List<YTItem>, singles: Boolean) {
         val id = artistId ?: return
-        if (ArtistHomonyms.settles(baseItems, ArtistHomonyms.answer(id))) return
-        holdingNamesakes = true
-        val ended = MutableStateFlow(false)
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val name = resolveArtistName()
-                if (name != null) runCatching { ArtistHomonyms.check(id, name, baseItems.filterIsInstance<AlbumItem>()) }
-            } finally {
-                ended.value = true
+        val albums = baseItems.filterIsInstance<AlbumItem>()
+        if (singles) {
+            ArtistHomonyms.note(id, emptyList(), albums.map { it.title }, page = false)
+        } else {
+            ArtistHomonyms.note(id, albums, emptyList(), page = false)
+        }
+        namesakeBase = baseItems
+        if (ArtistHomonyms.evidence(id)?.verdict()?.pending == true) {
+            namesakeHolding.value = true
+            viewModelScope.launch(Dispatchers.IO) { resolveArtistName()?.let { ArtistHomonyms.requestCatalogue(id, it) } }
+            viewModelScope.launch {
+                withTimeoutOrNull(ArtistHomonyms.HOLD_MS) { ArtistHomonyms.all.first { it[id]?.verdict()?.pending != true } }
+                namesakeHolding.value = false
             }
         }
-        viewModelScope.launch {
-            withTimeoutOrNull(ArtistHomonyms.HOLD_MS) {
-                ArtistHomonyms.all.combine(ended) { all, done -> done || ArtistHomonyms.settles(baseItems, all[id]) }.first { it }
+        if (namesakeWatch == null) {
+            namesakeWatch = viewModelScope.launch {
+                ArtistHomonyms.all.combine(namesakeHolding) { all, holding -> all[id] to holding }.collect { refilterNamesakes() }
             }
-            holdingNamesakes = false
-            val hidden = ArtistHomonyms.answer(id)?.hidden.orEmpty()
-            val back = synchronized(heldNamesakes) { heldNamesakes.values.toList().also { heldNamesakes.clear() } }
-                .filterNot { it.id in hidden }
-            if (back.isEmpty()) return@launch
+        }
+    }
+
+    /** The list as the namesake rule says now: the albums it hides taken away, those it let go put back where the list had them. */
+    private fun refilterNamesakes() {
+        while (true) {
+            val current = itemsPage.value ?: return
+            val held = synchronized(heldNamesakes) { heldNamesakes.values.toList() }
+            val hidden = namesakeHidden(current.items + held)
+            val back = held.filterNot { it.id in hidden }
+            val gone = current.items.filter { it.id in hidden }
+            if (back.isEmpty() && gone.isEmpty()) return
             val returning = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(back, liveAlbumsShown)
-            itemsPage.update { current ->
-                current?.copy(items = distinctReleases(ArtistHomonyms.restore(current.items, baseItems, returning)))
+            val next = current.copy(
+                items = distinctReleases(ArtistHomonyms.restore(current.items.filterNot { it.id in hidden }, namesakeBase, returning)),
+            )
+            if (itemsPage.compareAndSet(current, next)) {
+                synchronized(heldNamesakes) {
+                    back.forEach { heldNamesakes.remove(it.id) }
+                    gone.forEach { heldNamesakes[it.id] = it }
+                }
+                return
             }
         }
     }
@@ -941,23 +940,35 @@ constructor(
         /**
          * Row 1039 (review): another edition of [album] (one that failed the check: Lauren Daigle's 8-clip «Lauren Daigle») that
          * passes it — the same search and filters as the «Ver todos» completion (credit, title, liveness, instrumental), the first of
-         * at most three hits that passes ([fetchAlbumQuality], shared). Null when none does: the tile stays as it is.
+         * at most three hits that passes ([fetchAlbumQuality], shared). Null when none does: the tile stays as it is. Review 2: only
+         * the same release ([AlbumEditions.sameRelease]: same title, year ±1 — never «Greatest Hits, Vol. 2» for «Greatest Hits»),
+         * complete against the iTunes count this session already read ([isComplete], the completion's floor) and with at least as
+         * many songs as [failing]; an album not read yet only while [reads] stays within [maxReads] (the page's budget).
          */
-        internal suspend fun betterEdition(album: AlbumItem, artistName: String, artistId: String): AlbumItem? {
-            val target = iTunesDiscography.normalizeTitle(album.title)
-            if (target.isBlank()) return null
-            val key = reconKey(album.title)
+        internal suspend fun betterEdition(
+            album: AlbumItem,
+            failing: AlbumQuality,
+            artistName: String,
+            artistId: String,
+            reads: java.util.concurrent.atomic.AtomicInteger,
+            maxReads: Int,
+        ): AlbumItem? {
             val instrumental = INSTRUMENTAL.containsMatchIn(album.title)
             val hits = YouTube.search("$artistName ${album.title}", YouTube.SearchFilter.FILTER_ALBUM).getOrNull()?.items
                 ?.filterIsInstance<AlbumItem>()
                 ?.filter { hit ->
-                    hit.browseId != album.browseId && titleMatch(hit.title, target) && matchesLiveness(hit.title, key) &&
+                    hit.browseId != album.browseId && AlbumEditions.sameRelease(album, hit) &&
                         (instrumental || !INSTRUMENTAL.containsMatchIn(hit.title)) &&
                         (hit.artists.isNullOrEmpty() || hit.artists.orEmpty().any { it.id == artistId || iTunesDiscography.creditedTo(it.name, artistName) })
                 }
                 .orEmpty()
                 .take(3)
-            return hits.firstOrNull { fetchAlbumQuality(it.browseId)?.basicOk == true }
+            val floor = buildFloorTracks(ArtistHomonyms.knownCatalogue(artistName).map { it.title to it.trackCount })[plainKey(reconKey(album.title))]
+            return hits.firstOrNull { hit ->
+                val quality = albumQualityCache[hit.browseId]
+                    ?: if (reads.incrementAndGet() <= maxReads) fetchAlbumQuality(hit.browseId) else null
+                isComplete(quality, floor) && quality!!.songCount >= failing.songCount
+            }
         }
 
         /**
@@ -1104,7 +1115,7 @@ constructor(
                     // of extra albums popping in seconds later. Other lists publish as-is.
                     // Show the YouTube list IMMEDIATELY (fast), then complete it against iTunes/Apple Music
                     // in the background and publish the full discography in ONE update (not in batches).
-                    if (baseItems.any { it is AlbumItem }) holdNamesakes(baseItems)
+                    if (baseItems.any { it is AlbumItem }) holdNamesakes(baseItems, isSinglesSection)
                     itemsPage.value = ItemsPage(items = withoutLive(baseItems), continuation = continuation)
                     // Row 613: the artist's SONGS list (YouTube's own page of it) leaves songs out; add what a search for the artist finds.
                     // Not for the artist's VIDEOS list (those are songs flagged as video): a song search must not add audio tracks to it.
@@ -1246,8 +1257,13 @@ constructor(
         // YouTube are actually added, so extra stores can only make the list more complete, never add junk.
         val stores = listOf("us", systemRegionCode(), "mx", "es", "co", "ar", "cl").distinct()
         val itunesMeta = stores
-            // Row 1039 (review): through the session's shared answers, so the artist page's and this list's look ask each store once.
-            .map { store -> async { ArtistHomonyms.catalogue(artistName, store, paced = false).orEmpty() } }
+            // Row 1039 (review): through the session's shared answers, so the artist page's and this list's look ask each store once;
+            // review 2: a store another screen is still asking is waited for a bounded time, then left out.
+            .map { store ->
+                async {
+                    withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) { ArtistHomonyms.catalogue(artistName, store, paced = false) }.orEmpty()
+                }
+            }
             .awaitAll()
             .flatten()
         // Two views of the SAME iTunes track counts, per normalized title (built by the pure, unit-tested
@@ -1613,7 +1629,7 @@ constructor(
                 // Row 1039 (review): a base album that failed the check and lost to a real one (Lauren Daigle's bundle, listed alone):
                 // its tile on the artist page and «Más de este artista» opens that one too.
                 if (winner is AlbumItem && albumQualityCache[item.browseId]?.basicOk == false && albumQualityCache[winner.browseId]?.basicOk == true) {
-                    AlbumEditions.record(item.browseId, winner)
+                    AlbumEditions.record(item, winner)
                 }
                 emittedIds.add(winner.id)
                 result.add(winner)

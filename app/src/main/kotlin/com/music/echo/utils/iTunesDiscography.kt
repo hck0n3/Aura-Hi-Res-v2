@@ -180,31 +180,6 @@ object iTunesDiscography {
         }.getOrNull()
 
     /**
-     * Row 1039 (review): the releases (title, year) of the iTunes artist [itunesArtistId] in [country]'s store — his whole catalogue
-     * there, by id, not by name. Null when iTunes did not answer (see [fetchAlbumMetaOrNull]).
-     */
-    internal suspend fun lookupReleases(itunesArtistId: String, country: String): List<Pair<String, Int?>>? =
-        runCatching {
-            val response = client.get("https://itunes.apple.com/lookup") {
-                parameter("id", itunesArtistId)
-                parameter("entity", "album")
-                parameter("limit", "200")
-                parameter("country", country)
-            }
-            if (!response.status.isSuccess()) return@runCatching null
-            val results = json.parseToJsonElement(response.bodyAsText()).jsonObject["results"]?.jsonArray
-                ?: return@runCatching null
-            results.mapNotNull { el ->
-                val o = el.jsonObject
-                if (o["wrapperType"]?.jsonPrimitive?.contentOrNull != "collection") return@mapNotNull null
-                val title = o["collectionName"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                title to o["releaseDate"]?.jsonPrimitive?.contentOrNull?.take(4)?.toIntOrNull()
-            }
-        }.onFailure {
-            Timber.w("iTunes artist lookup failed (%s): %s", country, it.javaClass.simpleName)
-        }.getOrNull()
-
-    /**
      * Primary genre for [artistName] per iTunes (e.g. "Christian & Gospel", "Latin", "Rock", "Hip-Hop/Rap"),
      * taken from their most relevant album. Used to give the taste engine a real genre signal beyond the
      * built-in keyword lanes.

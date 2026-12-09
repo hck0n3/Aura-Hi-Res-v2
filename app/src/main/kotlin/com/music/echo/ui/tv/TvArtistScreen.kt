@@ -187,11 +187,13 @@ internal fun TvArtistScreen(
     LaunchedEffect(allOnlineSections) { viewModel.checkNamesakes(allOnlineSections, artistPage?.artist?.title) }
     val onlineSections = remember(allOnlineSections, namesakeAnswers, namesakeHolding, betterEditions) {
         iad1tya.echo.music.viewmodels.AlbumEditions.withBetterSections(
-            iad1tya.echo.music.viewmodels.ArtistHomonyms.withoutHidden(allOnlineSections, namesakeAnswers[viewModel.artistId], namesakeHolding),
+            iad1tya.echo.music.viewmodels.ArtistHomonyms.withoutHidden(
+                allOnlineSections, namesakeAnswers[viewModel.artistId], namesakeHolding, artistPage?.artist?.title,
+            ),
             betterEditions,
         )
     }
-    // Row 1039 (review): the albums that fail the quality check are looked at as on the phone, so a lone 8-clip bundle opens its real
+    // Row 1039 (review): the albums known to fail the quality check are looked at as on the phone, so a lone 8-clip bundle opens its real
     // album; the shelves below still keep the first of two editions (no rank: row 932's repeated ids stay out the same way).
     LaunchedEffect(onlineSections) { viewModel.probeEditions(onlineSections) }
     // Keyed by title, as on the Aura page: a shelf that arrives late does not take over the others' keys.

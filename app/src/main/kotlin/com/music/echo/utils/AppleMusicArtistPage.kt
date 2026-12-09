@@ -192,7 +192,7 @@ object AppleMusicArtistPage {
         }
     }
 
-    /** Row 1039 (review): an iTunes request made elsewhere (the namesake check), in the same turn as the calls of this object. */
+    /** Row 1039 (review): an iTunes request made elsewhere (the namesake catalogue, the album page's deluxe lookup), in the same turn. */
     internal suspend fun <T> inItunesTurn(block: suspend () -> T): T = itunesTurn(block = block)
 
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject

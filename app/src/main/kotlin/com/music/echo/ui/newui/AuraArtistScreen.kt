@@ -362,7 +362,9 @@ fun AuraArtistScreen(
     LaunchedEffect(allOnlineArtistSections) { viewModel.checkNamesakes(allOnlineArtistSections, artistPage?.artist?.title) }
     val onlineArtistSections = remember(allOnlineArtistSections, namesakeAnswers, namesakeHolding, betterEditions) {
         iad1tya.echo.music.viewmodels.AlbumEditions.withBetterSections(
-            iad1tya.echo.music.viewmodels.ArtistHomonyms.withoutHidden(allOnlineArtistSections, namesakeAnswers[viewModel.artistId], namesakeHolding),
+            iad1tya.echo.music.viewmodels.ArtistHomonyms.withoutHidden(
+                allOnlineArtistSections, namesakeAnswers[viewModel.artistId], namesakeHolding, artistPage?.artist?.title,
+            ),
             betterEditions,
         )
     }
