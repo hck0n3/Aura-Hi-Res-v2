@@ -81,6 +81,7 @@ import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.constants.GridItemSize
 import iad1tya.echo.music.constants.GridItemsSizeKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
@@ -437,6 +438,16 @@ fun AuraHomeScreen(
     val homeReady = !isLoading && (homePage != null || quickPicks != null)
     LaunchedEffect(discoveryOn, homeReady) {
         if (discoveryOn && homeReady) discoveryViewModel.loadHome()
+    }
+    // Row 1054 (owner 2026-12-09): BitChord's other Top Picks cards (mood, «& Similar Artists», featured artist, New Release Mix,
+    // discovery). Built once per app session, off the main thread, only once Inicio's own shelves are there, and only in the new
+    // design with its top row drawn; never with Ahorro de datos, in Performance mode nor offline — then the row stays as it was.
+    val topPicksDataSaver by rememberPreference(DataSaverEnabledKey, false)
+    val topPicksExtrasOn = newHome && !perfOn && !offlineMode && !topPicksDataSaver && !heroCarouselSongs.isNullOrEmpty()
+    val topPicksRow by AuraTopPicksSource.row.collectAsState()
+    val topPicksExtras = topPicksRow.takeIf { topPicksExtrasOn }
+    LaunchedEffect(topPicksExtrasOn, homeReady) {
+        if (topPicksExtrasOn && homeReady) AuraTopPicksSource.loadOnce(database, feed.mixesYt.orEmpty())
     }
     // The seasonal shelf, like the discovery shelves: once a day, after Inicio's own shelves, never in Performance mode nor offline.
     // Asked again on every return to Inicio: a failed load is retried and a new day brings its season.
@@ -1012,6 +1023,11 @@ fun AuraHomeScreen(
                                     // Row 1031: BitChord's «Top Picks for You» over the generic «Para ti»; the recents and the
                                     // mix of the moment keep their own names.
                                     heading = if (heroIsRecents || feed.heroKind == AuraHeroKind.TIME_OF_DAY) null else stringResource(R.string.home_bc_top_picks),
+                                    extras = topPicksExtras,
+                                    onPlayExtra = { pick, shown ->
+                                        ActionLog.tap(ActionId.HOME_ITEM)
+                                        scope.launch { AuraTopPicksSource.queue(pick, shown, database)?.let { playerConnection.playQueue(it) } }
+                                    },
                                 )
                             } else {
                             Spacer(Modifier.height(AuraSpacing.SectionGap))
@@ -1261,7 +1277,9 @@ fun AuraHomeScreen(
 
                         // «Tus mixes»: the feed's mixes shelf, or up to three local mixes (the daily mixes and the genre mix).
                         HomeSection.Mixes -> {
-                            val feedMixes = feed.mixesYt
+                            // Row 1054: a mix the Top Picks row shows as a card is not repeated here (row 928).
+                            val topPickMixIds = AuraTopPicksSource.mixIds(topPicksExtras)
+                            val feedMixes = if (topPickMixIds.isEmpty()) feed.mixesYt else feed.mixesYt?.filter { it.id !in topPickMixIds }?.takeIf { it.isNotEmpty() }
                             if (feedMixes != null) {
                                 item(key = "aura_mixes", contentType = "aura_mixes") {
                                     Column(Modifier.animateItem()) {

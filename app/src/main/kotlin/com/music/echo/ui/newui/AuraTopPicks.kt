@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -69,7 +70,9 @@ import iad1tya.echo.music.constants.AlbumCanvasEnabledKey
 import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.ui.player.CanvasArtworkPlayer
+import iad1tya.echo.music.ui.player.canvasStorefront
 import iad1tya.echo.music.ui.player.rememberCanvasAnimationEnabled
+import iad1tya.echo.music.ui.screens.artistMotionCanvas
 import iad1tya.echo.music.ui.screens.rememberAlbumCanvas
 import iad1tya.echo.music.ui.screens.rememberSongCanvas
 import iad1tya.echo.music.ui.utils.resize
@@ -80,6 +83,7 @@ import iad1tya.echo.music.utils.rememberPowerSaveMode
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlin.math.abs
 
 /*
  * Owner 2026-12-09 (registry row 1025): «reemplaza mi carrusel grande del inicio por el de BitChord, clónalo». The new design's
@@ -88,10 +92,10 @@ import kotlinx.coroutines.flow.first
  *  · BitChord's «latest release» card = the first of «Novedades de tus artistas» (the release radar; it leaves that shelf);
  *  · its personal station card = the hero's own list («Para ti», the time-of-day mix or the recents), played as one queue;
  *  · then every song the hero carousel had, one card each, with its tap (radio), its ⋯ and its long press (the song menu).
- * BitChord's mood / discovery / «artist & similar» / featured-artist cards are not drawn: Aura has no such data on Inicio
- * without new requests, its mixes and discover shelves already have their own place (and Inicio repeats nothing, row 928), and
- * BitChord's own canvases and Apple Music clips are left out. Row 1038 (owner 2026-12-09) gives the release and song cards Aura's
- * animated cover instead; row 1054 shows it as BitChord's row does, one card at a time ([rememberAuraTopPickSlots]).
+ * Row 1038 (owner 2026-12-09) gives the release and song cards Aura's animated cover; row 1054 shows it as BitChord's row does,
+ * one card at a time ([rememberAuraTopPickSlots]). Row 1054 (owner-approved) adds BitChord's other cards — a mood, «& Similar
+ * Artists», a featured artist with their video, the New Release Mix and a discovery station ([AuraTopPickExtraCard]) — built
+ * once per session by [AuraTopPicksSource], only with data saver, Performance mode and offline all off; else the row is as above.
  *
  * Adapted from kushagrasinghx/bitchord@06b6585 (GPL-3.0), sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/
  * TopPicksShelf.kt (`TopPicksShelf`, `TopPickCard`, `CardCaption`, `ReleaseArt`, `ArtistCollageArt`).
@@ -152,6 +156,13 @@ internal fun AuraTopPicksShelf(
     modifier: Modifier = Modifier,
     /** Row 1031: the heading when it is not [title] (BitChord's «Top Picks for You»); [title] still names the station and the queue. */
     heading: String? = null,
+    /**
+     * Row 1054: BitChord's other cards after the release, in their order, the station card among them ([AuraTopPicksSource]);
+     * null = the row as before (release, station, songs).
+     */
+    extras: List<AuraTopPickExtra>? = null,
+    /** Row 1054: a tap on one of [extras], with the title it showed (the queue's name). */
+    onPlayExtra: (AuraTopPickExtra, String) -> Unit = { _, _ -> },
 ) {
     Column(modifier.padding(bottom = 26.dp)) {
         Row(
@@ -179,7 +190,7 @@ internal fun AuraTopPicksShelf(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cardWidth = auraTopPickWidth(maxWidth)
             val (listState, fling) = rememberAuraShelfFlingBehavior()
-            val slots = rememberAuraTopPickSlots(listState, remember(release?.id, songs) { Any() })
+            val slots = rememberAuraTopPickSlots(listState, remember(release?.id, songs, extras) { Any() })
             // Row 1038: each card follows the switch of the page whose animated cover it shows — the release the album page's
             // (AuraAlbumScreen: «Mostrar lienzo del álbum», off with Ahorro de datos or the battery saver), a song the player's;
             // both stop while the phone reports overheating, as the player's does.
@@ -212,15 +223,29 @@ internal fun AuraTopPicksShelf(
                         )
                     }
                 }
-                if (songs.size >= 2) {
-                    item(key = "top_pick_station", contentType = "top_pick_station") {
-                        AuraTopPickStationCard(
-                            title = title,
-                            madeForYou = title == stringResource(R.string.home_for_you),
-                            songs = songs,
-                            onClick = onPlayList,
-                            modifier = Modifier.width(cardWidth),
-                        )
+                (extras ?: listOf(AuraTopPickExtra.Station)).forEach { extra ->
+                    if (extra == AuraTopPickExtra.Station) {
+                        if (songs.size >= 2) {
+                            item(key = "top_pick_station", contentType = "top_pick_station") {
+                                AuraTopPickStationCard(
+                                    title = title,
+                                    madeForYou = title == stringResource(R.string.home_for_you),
+                                    songs = songs,
+                                    onClick = onPlayList,
+                                    modifier = Modifier.width(cardWidth),
+                                )
+                            }
+                        }
+                    } else {
+                        item(key = extra.key, contentType = "top_pick_extra") {
+                            AuraTopPickExtraCard(
+                                extra = extra,
+                                moving = songMotion && slots.looked[extra.key] == true,
+                                slot = slots.slot(extra.key),
+                                onClick = { shown -> onPlayExtra(extra, shown) },
+                                modifier = Modifier.width(cardWidth),
+                            )
+                        }
                     }
                 }
                 itemsIndexed(songs, key = { index, song -> "top_pick_song_${index}_${song.id}" }) { index, song ->
@@ -622,6 +647,166 @@ private fun AuraTopPickStationCard(
             eyebrowColor = palette.eyebrow,
             modifier = Modifier.align(Alignment.BottomStart),
         )
+    }
+}
+
+/** BitChord's eyebrow on its discovery station card. */
+private val DiscoveryEyebrow = Color(0xFFCDBDFF)
+
+/** BitChord's featured-artist card: the caption on the photo's own darkened foot, not on a band of flat black. */
+private val FeaturedFootShade = Brush.verticalGradient(
+    0.45f to Color.Transparent,
+    0.72f to Color.Black.copy(alpha = 0.45f),
+    1f to Color.Black.copy(alpha = 0.82f),
+)
+
+/** BitChord's `croppedAt`: a YouTube photo cut to the card's shape by Google's image server (`-p` crops around the subject). Pure. */
+private val GoogleSizeSuffix = Regex("""=w\d+-h\d+[^/?]*$""")
+
+internal fun auraTopPickCropped(url: String, width: Int, height: Int = width): String =
+    if (GoogleSizeSuffix.containsMatchIn(url)) url.replace(GoogleSizeSuffix, "=w$width-h$height-p-l90-rj") else url.resize(maxOf(width, height), maxOf(width, height))
+
+/**
+ * Row 1054: whether a drawn card (mood, discovery) moves now. It counts as a card with a clip, so it takes the row's one motion
+ * slot as a video does, and its drawing moves only while it holds it, Inicio is shown and the row is at rest — one card moving at a
+ * time, where BitChord moves every drawn card in view (battery, rule 7).
+ */
+@Composable
+private fun auraTopPickDrawnMotion(moving: Boolean, slot: AuraTopPickSlot): Boolean {
+    val reportFound by rememberUpdatedState(slot.onClipFound)
+    DisposableEffect(moving) {
+        reportFound(moving)
+        onDispose { reportFound(false) }
+    }
+    return moving && slot.mayPlay && slot.shown && !slot.scrolling()
+}
+
+/**
+ * Row 1054 (owner 2026-12-09): the cards of BitChord's row that Aura's lacked, drawn as BitChord draws them, with its texts. A tap
+ * plays the card's queue ([AuraTopPicksSource.queue]), named with the title shown. No long press (BitChord's opens its own menus,
+ * Aura has none for these). Adapted from kushagrasinghx/BitChord (GPL-3.0), TopPicksShelf.kt (`cardText`, `TopPickCard`).
+ */
+@Composable
+private fun AuraTopPickExtraCard(
+    extra: AuraTopPickExtra,
+    moving: Boolean,
+    slot: AuraTopPickSlot,
+    onClick: (String) -> Unit,
+    modifier: Modifier,
+) {
+    when (extra) {
+        AuraTopPickExtra.Station -> Unit
+        is AuraTopPickExtra.Mood -> {
+            val style = extra.mood.style()
+            val title = stringResource(extra.mood.titleRes())
+            val animate = auraTopPickDrawnMotion(moving, slot)
+            AuraTopPickFrame(seed = title, clickLabel = title, onClick = { onClick(title) }, onLongClick = null, modifier = modifier) {
+                AuraTopPickMoodArt(extra.mood, animate = animate, modifier = Modifier.fillMaxSize())
+                AuraTopPickCaption(
+                    eyebrow = stringResource(R.string.aura_top_pick_mood_for_you),
+                    title = title,
+                    subtitle = stringResource(extra.mood.lineRes()),
+                    eyebrowColor = style.eyebrow,
+                    modifier = Modifier.align(Alignment.BottomStart),
+                )
+            }
+        }
+        is AuraTopPickExtra.Discovery -> {
+            val title = stringResource(R.string.aura_top_pick_discovery_station)
+            val animate = auraTopPickDrawnMotion(moving, slot)
+            AuraTopPickFrame(seed = title, clickLabel = title, onClick = { onClick(title) }, onLongClick = null, modifier = modifier) {
+                AuraTopPickDiscoveryArt(animate = animate, modifier = Modifier.fillMaxSize())
+                AuraTopPickCaption(
+                    eyebrow = stringResource(R.string.aura_top_pick_made_for_you),
+                    title = title,
+                    subtitle = null,
+                    eyebrowColor = DiscoveryEyebrow,
+                    modifier = Modifier.align(Alignment.BottomStart),
+                )
+            }
+        }
+        is AuraTopPickExtra.Similar -> {
+            val name = extra.artist.name
+            val title = stringResource(R.string.aura_top_pick_and_similar, name)
+            // BitChord's `collagePalette`: abs(hash) % n, written so that Int.MIN_VALUE cannot go negative.
+            val palette = StationPalettes[abs(name.hashCode() % StationPalettes.size)]
+            AuraTopPickFrame(seed = name, clickLabel = title, onClick = { onClick(title) }, onLongClick = null, modifier = modifier) {
+                BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(palette.top, palette.bottom)))) {
+                    val w = maxWidth
+                    val h = maxHeight
+                    val spots = when (extra.images.size) {
+                        0 -> emptyList()
+                        1 -> listOf(Triple(0.5f, 0.34f, 0.66f))
+                        2 -> listOf(Triple(0.40f, 0.28f, 0.60f), Triple(0.72f, 0.52f, 0.36f))
+                        else -> listOf(Triple(0.37f, 0.257f, 0.594f), Triple(0.76f, 0.48f, 0.333f), Triple(0.457f, 0.608f, 0.29f))
+                    }
+                    spots.zip(extra.images).forEach { (spot, url) ->
+                        val (cx, cy, d) = spot
+                        val diameter = w * d
+                        AsyncImage(
+                            // BitChord's HEADER_ART_PX (720) for the big circle, CARD_ART_PX (480) for the small ones.
+                            model = auraTopPickCropped(url, if (d > 0.5f) 720 else 480),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .offset(x = w * cx - diameter / 2, y = h * cy - diameter / 2)
+                                .size(diameter)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.18f)),
+                        )
+                    }
+                }
+                AuraTopPickCaption(
+                    eyebrow = stringResource(R.string.aura_top_pick_featuring, name),
+                    title = title,
+                    subtitle = null,
+                    eyebrowColor = palette.eyebrow,
+                    modifier = Modifier.align(Alignment.BottomStart),
+                )
+            }
+        }
+        is AuraTopPickExtra.Featured -> {
+            val artist = extra.artist
+            AuraTopPickFrame(seed = artist.name, clickLabel = artist.name, onClick = { onClick(artist.name) }, onLongClick = null, modifier = modifier) {
+                AsyncImage(
+                    model = auraTopPickCropped(artist.photo, 540, 720),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                // BitChord's `CardMotion(pick.artistMotion())`: the artist's motion background across the whole card, looked up only
+                // once the card has been in view at rest, and played only while it holds the row's one slot. Aura's source for it is
+                // the one the album page and the player fall back on (Apple Music's artist background, by name).
+                if (moving) {
+                    val motion by produceState<CanvasArtwork?>(null, artist.name) {
+                        value = artistMotionCanvas(artist.name, canvasStorefront())
+                    }
+                    AuraTopPickCanvas(motion, slot)
+                }
+                Box(Modifier.fillMaxSize().background(FeaturedFootShade))
+                AuraTopPickCaption(
+                    eyebrow = stringResource(R.string.aura_top_pick_featuring, artist.name),
+                    title = artist.name,
+                    subtitle = artist.audience,
+                    eyebrowColor = PhotoEyebrow,
+                    modifier = Modifier.align(Alignment.BottomStart),
+                )
+            }
+        }
+        is AuraTopPickExtra.NewReleaseMix -> {
+            val mix = extra.mix
+            AuraTopPickFrame(seed = mix.id, clickLabel = mix.title, onClick = { onClick(mix.title) }, onLongClick = null, modifier = modifier) {
+                // A mix is a playlist: BitChord gives it the release card's blurred foot but no moving sleeve.
+                AuraTopPickReleaseArt(mix.thumbnail)
+                AuraTopPickCaption(
+                    eyebrow = stringResource(R.string.aura_top_pick_made_for_you),
+                    title = mix.title,
+                    subtitle = mix.subtitleRuns?.joinToString("")?.takeIf { it.isNotBlank() } ?: mix.author?.name,
+                    eyebrowColor = PhotoEyebrow,
+                    modifier = Modifier.align(Alignment.BottomStart),
+                )
+            }
+        }
     }
 }
 
