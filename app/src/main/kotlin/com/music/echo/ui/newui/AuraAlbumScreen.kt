@@ -869,24 +869,43 @@ internal fun AuraAlbumHero(
     blurMovingMedia: Boolean = true,
     /** A list YouTube Music or Aura made (registry 961): its generated cover, drawn instead of [mosaic] / [thumbnailUrl]'s image. */
     generated: AuraGeneratedCover? = null,
+    /**
+     * With [generated] (row 1044): the list's own padding does not already hold the status bar, so the frame's colour runs under
+     * it (the same flag as [AuraFramedHeaderCard]'s `statusBarInset`).
+     */
+    frameStatusBarInset: Boolean = true,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Hoisted: inside the inner Box the closest implicit receiver is BoxScope, not
         // BoxWithConstraintsScope, so `maxWidth` cannot be reached there without an explicit receiver.
         val heroWidth = maxWidth
+        // The parallax, a draw-phase read shared by the hero and the layer drawn over it (the ✎).
+        val parallax = Modifier.graphicsLayer {
+            val scrolled = if (listState.firstVisibleItemIndex == 0) {
+                listState.firstVisibleItemScrollOffset.toFloat()
+            } else {
+                size.height
+            }
+            translationY = scrolled * 0.35f
+            alpha = (1f - scrolled / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        }
+        if (generated != null) {
+            AuraWholeFrameHero(
+                generated = generated,
+                artUrl = thumbnailUrl,
+                seed = seed ?: generated.title,
+                heroWidth = heroWidth,
+                parallax = parallax,
+                statusBarInset = frameStatusBarInset,
+                overlay = overlay,
+            )
+            return@BoxWithConstraints
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .graphicsLayer {
-                    val scrolled = if (listState.firstVisibleItemIndex == 0) {
-                        listState.firstVisibleItemScrollOffset.toFloat()
-                    } else {
-                        size.height
-                    }
-                    translationY = scrolled * 0.35f
-                    alpha = (1f - scrolled / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                }
+                .then(parallax)
                 // Fila 355: dissolves into the page instead of ending on a line (AuraHeroFade.kt).
                 .auraHeroDissolve(),
         ) {
@@ -912,7 +931,7 @@ internal fun AuraAlbumHero(
             // Lean mode (registry 395): no blur sampling, a smaller decode — the hero keeps its scrim and its dissolve.
             val lean = rememberLeanMode()
             Box(modifier = Modifier.fillMaxSize().then(if (lean) Modifier else Modifier.hazeSource(heroHaze))) {
-                if (mosaic != null && mosaic.size >= 2 && generated == null) {
+                if (mosaic != null && mosaic.size >= 2) {
                     Column(Modifier.fillMaxSize()) {
                         repeat(2) { rowIndex ->
                             Row(Modifier.weight(1f)) {
@@ -941,7 +960,6 @@ internal fun AuraAlbumHero(
                         shape = androidx.compose.ui.graphics.RectangleShape,
                         decodeTo = if (lean) 640 else 1200,
                         ratio = 1f,
-                        generated = generated,
                     )
                 }
 
@@ -996,11 +1014,79 @@ internal fun AuraAlbumHero(
                         ),
                     ),
             )
-
-            overlay?.invoke(this)
+        }
+        // Row 1044 (review): drawn OVER the dissolving hero, not inside it — its mask took the bottom 45 % of whatever it held,
+        // and with it the ✎ «Cambiar portada» (≈5 % opacity at the foot): changing a list's cover was practically hidden.
+        if (overlay != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .then(parallax),
+                content = overlay,
+            )
         }
     }
 }
+
+/**
+ * Row 1044 (owner 2026-12-09: «así como muestra los marcos de Spotify en pantalla completa de sus playlists, así mismo las quiero»;
+ * review: the dissolve and the blur must not take the frame's own content): a list that wears the frame opens on it the width of
+ * the page and WHOLE — photo, name, mark and ✎ at full opacity, never under the dissolve, the blur or the scrim. The frame's flat
+ * colour runs up under the status bar and the top bar (so the mark and the name never sit under them) and, below the square,
+ * fades into the page: the hero still has no end line (row 355), but the fade happens under the frame, not over it.
+ * No blur, no offscreen layer: cheaper than the photo hero.
+ */
+@Composable
+private fun AuraWholeFrameHero(
+    generated: AuraGeneratedCover,
+    artUrl: String?,
+    seed: String,
+    heroWidth: androidx.compose.ui.unit.Dp,
+    parallax: Modifier,
+    statusBarInset: Boolean,
+    overlay: (@Composable BoxScope.() -> Unit)?,
+) {
+    val ground = remember(generated.frameKey, generated.title) {
+        Color(AuraFrameColours.ground(generated.frameKey ?: generated.title))
+    }
+    val lean = rememberLeanMode()
+    Column(modifier = Modifier.fillMaxWidth().then(parallax)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ground)
+                .then(if (statusBarInset) Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)) else Modifier)
+                // The top bar's height, as in [AuraFramedHeaderCard].
+                .height(56.dp),
+        )
+        Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
+            AuraCover(
+                thumbnailUrl = artUrl,
+                size = heroWidth,
+                seed = seed,
+                shape = androidx.compose.ui.graphics.RectangleShape,
+                decodeTo = if (lean) 640 else 1200,
+                ratio = 1f,
+                generated = generated,
+            )
+            overlay?.invoke(this)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(AURA_WHOLE_FRAME_FADE)
+                .background(
+                    Brush.verticalGradient(
+                        *heroDissolveStops(1f).map { (at, mask) -> at to ground.copy(alpha = mask.alpha) }.toTypedArray(),
+                    ),
+                ),
+        )
+    }
+}
+
+/** Row 1044: how far below the whole frame its colour fades into the page. */
+internal val AURA_WHOLE_FRAME_FADE = 72.dp
 
 // ── Cabecera ──────────────────────────────────────────────────────────────────────────────────────
 
