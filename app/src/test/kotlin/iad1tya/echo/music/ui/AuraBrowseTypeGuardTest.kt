@@ -62,7 +62,8 @@ class AuraBrowseTypeGuardTest {
     fun `item menus wear BitChord's menu row, Ajustes keeps its label`() {
         val menu = main("ui/component/Menu.kt").substringAfter("private fun Material3MenuItemRow(").substringBefore("\n}\n")
         assertTrue(menu.contains("val inter = auraInterInForce()"))
-        assertTrue(menu.contains("if (inter) AuraType.MenuLabel.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.3).sp) else AuraType.MenuLabel"))
+        assertTrue(menu.contains("ProvideTextStyle(auraMenuRowLabel()) {"))
+        assertTrue(main("ui/newui/AuraType.kt").contains("if (auraInterInForce()) AuraType.MenuLabel.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.3).sp) else AuraType.MenuLabel"))
         assertTrue(menu.contains("AuraType.RowSubtitle.copy(fontSize = if (inter) 14.sp else 13.sp, lineHeight = 17.sp, color = rowMuted)"))
         val head = main("ui/component/NewMenuComponents.kt").substringAfter("fun MenuHeader(").substringBefore("\n}\n")
         assertTrue(head.contains("style = if (auraInterInForce()) AuraType.RowTitle else AuraType.RowTitle.copy(fontSize = 18.sp, lineHeight = 22.sp),"))
