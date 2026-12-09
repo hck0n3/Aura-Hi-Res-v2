@@ -26,6 +26,14 @@ class AuraBitChordHomeOrderTest {
     }
 
     @Test
+    fun `Escuchar de nuevo leads, as BitChord's Recents, whatever order the feed gave`() {
+        // Review of row 1031: the docs follow this — the lead shelf IS «Escuchar de nuevo», and the mood shelf comes second.
+        val ordered = auraBitChordHomeOrder(all.reversed())
+        assertEquals(HomeSection.KeepListening, ordered[0])
+        assertEquals(HomeSection.MoodAndGenres, ordered[1])
+    }
+
+    @Test
     fun `nothing is added or lost`() {
         assertEquals(all.toSet(), auraBitChordHomeOrder(all).toSet())
         assertEquals(all.size, auraBitChordHomeOrder(all).size)

@@ -480,10 +480,12 @@ internal fun AuraBitChordHomeTopBar(
 
 /**
  * The new design's order of Inicio's sections (owner 2026-12-09: «el orden y los nombres de BitChord»): BitChord's Home after
- * its Top Picks — the lead shelf, Find Your Mood, Listen again, Mixed for you, Similar to…, Forgotten favorites, the
- * community's lists and the feed's other shelves, then New releases — with Aura's own sections where they fit (the season's
- * lists after the mixes, the month's top and the podcasts after the forgotten favorites). Stable: the feed's shelves keep
- * their own order. Not used when «Orden aleatorio de Inicio» is on. Pure.
+ * its Top Picks (HomeScreen.kt `itemsIndexedShelves`) — the lead shelf, then Find Your Mood, then the rest. BitChord's lead is
+ * «Recents» (the history, YtMusicRepository.kt `recentlyPlayed`); Aura's is «Escuchar de nuevo» ([HomeSection.KeepListening],
+ * its own listening history), and when it is missing the first of the others leads. Then Mixed for you, Similar to…, Forgotten
+ * favorites, the community's lists and the feed's other shelves, and New releases — with Aura's own sections where they fit
+ * (the season's lists after the mixes, the month's top and the podcasts after the forgotten favorites). Stable: the feed's
+ * shelves keep their own order. Not used when «Orden aleatorio de Inicio» is on. Pure.
  */
 internal fun auraBitChordHomeOrder(sections: List<HomeSection>): List<HomeSection> {
     val ranked = sections.filter { it != HomeSection.MoodAndGenres }.sortedBy { auraBitChordRank(it) }
@@ -510,7 +512,8 @@ private fun auraBitChordRank(section: HomeSection): Int = when (section) {
 
 /**
  * Where the new design's «Vídeos musicales recomendados» go: before the first of the community's lists, the feed's other
- * shelves and the new releases (BitChord: after Forgotten favorites); null = after every section. Pure.
+ * shelves and the new releases; null = after every section. Aura's choice: BitChord draws YouTube's feed in the order it comes,
+ * where this shelf has no fixed place. Pure.
  */
 internal fun auraBitChordVideosAnchor(sections: List<HomeSection>): HomeSection? = sections.firstOrNull {
     it == HomeSection.FromTheCommunity || it is HomeSection.HomePageSection || it == HomeSection.NewFromArtists

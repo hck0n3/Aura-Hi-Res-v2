@@ -196,6 +196,10 @@ class AuraBitChordHomeGuardTest {
             "AccountPlaylists", "FromTheCommunity", "is HomeSection.HomePageSection", "NewFromArtists", "MoodAndGenres")) {
             assertTrue(section, order.contains(section))
         }
+        // Review of row 1031: the inventory tells the order the code gives (Escuchar de nuevo leads, the mood shelf next).
+        val inventory = File(root, "docs/UI_INVENTORY.md").readText()
+        assertTrue(inventory.contains("| Orden de las baldas | El de BitChord: **Escuchar de nuevo** abre"))
+        assertFalse(inventory.contains("El de BitChord: la primera balda, **«Encuentra tu estado de ánimo»**"))
         val en = File(root, "app/src/main/res/values/echo_strings.xml").readText()
         val es = File(root, "app/src/main/res/values-es/echo_strings.xml").readText()
         assertTrue(es.contains("<string name=\"home_bc_listen_again\">Escuchar de nuevo</string>"))
