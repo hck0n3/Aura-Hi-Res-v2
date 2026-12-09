@@ -52,7 +52,11 @@ import kotlin.math.ceil
 // Instrumental / karaoke / backing-track uploads: a duplicate of a real album with the vocals
 // stripped. Dropped during reconciliation UNLESS the artist's genuine iTunes release is itself
 // instrumental (see itunesInstrumental in buildCompleteDiscography).
-private val INSTRUMENTAL = Regex("(?i)\\b(instrumental|karaoke|backing track|playback)\\b")
+// Row 1039: «pistas» (Funky, «UNO (Pistas Originales)»: the album's backing tracks) — the plural only; «pista» is a word of titles.
+private val INSTRUMENTAL = Regex("(?i)\\b(instrumental|karaoke|backing track|playback|pistas)\\b")
+
+/** Row 1039: [title] names an instrumental / backing-track edition ([INSTRUMENTAL]). */
+fun isInstrumentalTitle(title: String): Boolean = INSTRUMENTAL.containsMatchIn(title)
 
 // Live / acoustic / unplugged editions are DIFFERENT recordings of the same title (common for the
 // app's worship/Latin audience: studio + "En Vivo"). They must NOT collapse into the studio album
@@ -243,6 +247,43 @@ fun titleMatch(ytTitle: String, target: String): Boolean {
     return yt == target || (target.length >= 6 && (yt.contains(target) || target.contains(yt)))
 }
 
+/** Row 1039: the accented letters of the Latin-script languages the catalogues mostly use (es / pt / fr / de / it / nordic). */
+private const val COMMON_ACCENTED = "áàâäãåæéèêëíìîïóòôöõøúùûüñçÿœß"
+
+/** Row 1039: the letters of [title] beyond ASCII and [COMMON_ACCENTED]: a Latin one as itself («ė»), any other by its script. */
+private fun rareMarks(title: String): Set<String> =
+    title.lowercase().filter { it.isLetter() && it.code > 0x7F && it !in COMMON_ACCENTED }.mapTo(HashSet()) { letter ->
+        val script = Character.UnicodeScript.of(letter.code)
+        if (script == Character.UnicodeScript.LATIN) letter.toString() else script.name
+    }
+
+/**
+ * Row 1039: [title] has a letter none of [reference] has, outside plain ASCII and [COMMON_ACCENTED] — another script (Cyrillic «Фанки»)
+ * or a Latin letter of another alphabet (Lithuanian «ė», «š») than the artist's catalogue is written in.
+ */
+fun foreignLetters(title: String, reference: Collection<String>): Boolean {
+    val known = reference.flatMapTo(HashSet(), ::rareMarks)
+    return rareMarks(title).any { it !in known }
+}
+
+/**
+ * Row 1039 (owner 2026-12-09, Funky: «álbumes que no tienen nada que ver con el cantante»): YouTube Music merges namesakes into one
+ * channel. The ids of [baseAlbums] that are another artist's: not in the artist's iTunes catalogue ([itunes], at least five releases and
+ * confirmed as his by the albums it shares with the list: [iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.sameArtistCatalog])
+ * AND written in letters neither that catalogue nor the list's albums it has use ([foreignLetters]) — a minority of the list, never most
+ * of it. Null when that proves nothing: nothing is hidden then.
+ */
+fun homonymAlbumIds(baseAlbums: List<AlbumItem>, itunes: List<String>): Set<String>? {
+    if (itunes.size < 5) return null
+    if (!iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.sameArtistCatalog(itunes, baseAlbums.map { it.title })) return null
+    val norms = itunes.map(iTunesDiscography::normalizeTitle).filter { it.isNotBlank() }
+    val (inCatalog, absent) = baseAlbums.partition { album -> norms.any { titleMatch(album.title, it) } }
+    val reference = itunes + inCatalog.map { it.title }
+    val foreign = absent.filter { foreignLetters(it.title, reference) }
+    if (foreign.size * 2 >= baseAlbums.size) return null
+    return foreign.mapTo(HashSet()) { it.id }
+}
+
 /**
  * Is this verdict strictly better evidence about an album than [other]? A conclusive "looks like a real
  * album" beats "looks truncated", and between two same-shaped verdicts the one that saw MORE tracks wins.
@@ -400,7 +441,10 @@ constructor(
         distinctReleases(
             ArtistSectionBuffer.withViewCounts(
                 iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(
-                    iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(items, liveAlbumsShown),
+                    iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(
+                        artistId?.let { homonymAlbums[it] }?.let { hidden -> items.filterNot { it.id in hidden } } ?: items,
+                        liveAlbumsShown,
+                    ),
                     appleAdditions,
                 ),
                 shelfViewCounts,
@@ -445,6 +489,9 @@ constructor(
         // browseId the user ever scrolls past). Same pattern as MusicService's shuffleScoreCache: these are
         // pure accelerators, so dropping them wholesale costs at most a re-fetch, never correctness.
         private const val CACHE_MAX_ENTRIES = 2_000
+
+        // Row 1039: per artist channel, the ids of its namesakes' albums ([homonymAlbumIds]).
+        private val homonymAlbums = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
 
         /** Store [value] under [key], clearing the cache first if it has reached [CACHE_MAX_ENTRIES]. */
         private fun <K : Any, V : Any> putCapped(
@@ -839,6 +886,12 @@ constructor(
         // Ronda 9 (dueño): "que se apegue al orden de las discografías de iTunes y Apple Music" — see
         // buildReleaseDates. Used only at final assembly, below, to ORDER the published list.
         val releaseDateByKey: Map<String, String> = buildReleaseDates(itunesMeta.map { it.title to it.releaseDate })
+        // Row 1039: a namesake's albums YouTube Music filed under this channel are left out of every publish ([withoutLive]).
+        if (artistId != null) {
+            homonymAlbumIds(baseAlbums, itunes)?.let { ids ->
+                if (ids.isEmpty()) homonymAlbums.remove(artistId) else putCapped(homonymAlbums, artistId, ids)
+            }
+        }
 
         // 6 concurrent network calls (album fetches + searches): more can itself trip YouTube throttling,
         // which then times out individual lookups and silently drops real albums. Shared across all phases.

@@ -593,14 +593,24 @@ class ArtistViewModel @Inject constructor(
                 // again, and a check of the copy kept on the phone never drops what Deezer added the day before.
                 deezerPending = deezerJob?.isActive == true
                 val deezerRead = deezerReleasesCache.containsKey(artistId)
+                // Row 1039: Apple's, Spotify's and Deezer's releases complete the discography only when their catalogue is this artist's
+                // (found by name, a namesake's otherwise): titles in common with what YouTube Music lists as his.
+                val ownTitles = ArtistExtraSources.ownTitlesOf(sections) + ownCatalog.map { it.title }
+                val appleOwn = apple.takeIf { ArtistExtraSources.sameArtistCatalog(ArtistExtraSources.catalogTitles(it), ownTitles) }
+                    ?: ArtistExtraSources.withoutReleases(apple)
+                val spotifyOwn = spotifyInfoCache[artistId]?.info
+                    ?.takeIf { ArtistExtraSources.sameArtistCatalog(ArtistExtraSources.catalogTitles(it), ownTitles) }
+                val deezerOwn = deezerReleasesCache[artistId].orEmpty()
+                    .takeIf { releases -> ArtistExtraSources.sameArtistCatalog(releases.map { it.name }, ownTitles) }
+                    .orEmpty()
                 val resolved = ArtistExtraSources.resolve(
                     apple = ArtistExtraSources.withSpotifyAppearsOn(
                         ArtistExtraSources.withDeezerReleases(
-                            ArtistExtraSources.withSpotifyReleases(apple, spotifyInfoCache[artistId]?.info?.discography.orEmpty(), name),
-                            deezerReleasesCache[artistId].orEmpty(),
+                            ArtistExtraSources.withSpotifyReleases(appleOwn, spotifyOwn?.discography.orEmpty(), name),
+                            deezerOwn,
                             name,
                         ),
-                        spotifyInfoCache[artistId]?.info?.appearsOn.orEmpty(),
+                        spotifyOwn?.appearsOn.orEmpty(),
                         name,
                     ),
                     artistName = name,
@@ -684,6 +694,7 @@ class ArtistViewModel @Inject constructor(
                             }
                         }
                     },
+                    albumSongs = { id -> YouTube.album(id).getOrNull()?.songs },
                 )
                 // A partial run keeps what an earlier one found. Owner 2026-12-04: a complete run that checks the copy kept on the phone
                 // replaces it — what Apple no longer lists goes — never with nothing.
@@ -823,7 +834,14 @@ class ArtistViewModel @Inject constructor(
                 _spotifyLatest.value = null
             }
             val outcome = spotifyInfoCache[artistId] ?: return@launch
-            val release = outcome.info?.latestRelease ?: return@launch settleNone()
+            // Row 1039: a namesake's profile (no titles in common with the artist's page) brings no latest release.
+            val own = outcome.info?.takeIf {
+                ArtistExtraSources.sameArtistCatalog(
+                    ArtistExtraSources.catalogTitles(it),
+                    ArtistExtraSources.ownTitlesOf(artistPage?.sections ?: page.sections),
+                )
+            }
+            val release = own?.latestRelease ?: return@launch settleNone()
             val date = release.releaseDate ?: release.year?.toString()
             guestShelf.join()
             appleLatestReady.join()
