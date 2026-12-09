@@ -1,0 +1,381 @@
+package iad1tya.echo.music.ui.newui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import iad1tya.echo.music.R
+import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.ui.component.CAST_TOUCH_TARGET
+import kotlin.math.roundToInt
+
+/**
+ * TIDAL's full-screen player as the owner's five screenshots measure it (2026-12-09: «idéntico a TIDAL hasta esos mínimos
+ * detalles»). The screenshots are 1080 px wide; at 2.625 px/dp that is a 411 dp phone, so these values give the same fractions
+ * of the screen there. Pixel values are the screenshots'.
+ */
+internal object TidalPlayerMetrics {
+    /** 63 px: the first artist photo, the speaker and the bottom circles to the screen's edge. */
+    val SideMargin = 24.dp
+
+    /** 126 px: the speaker, queue, share and ⋯ circles (and Aura's Cast). */
+    val Circle = 48.dp
+
+    /** 26 px: share → ⋯ (and Cast → speaker). */
+    val CircleGap = 10.dp
+
+    /** The circles' fill: 7.5–8.6 % white measured over four grounds; no shadow. */
+    const val CircleFillAlpha = 0.08f
+
+    /** The header circles' top under the status bar: their centre is 206 px from the top, 34 dp under a 117 px status bar. */
+    val HeaderTop = 10.dp
+
+    /** 115 px: an artist's photo, its initials and the «+N» circle. */
+    val ArtistPhoto = 44.dp
+
+    /** 99.5 px between the centres of two stacked circles (the second over the first). */
+    val ArtistStep = 38.dp
+
+    /** 8 px: the cut a stacked circle makes in the one under it (the ground shows through). */
+    val ArtistRing = 3.dp
+
+    /** The photos' soft halo: ~16 px, about 15 % darker at the edge, a little lower than higher. */
+    val ArtistShadow = 6.dp
+
+    /** «+2» and «NG»: 29–31 px digits and capitals. */
+    val CircleTextSize = 16.sp
+
+    /** 49 px from the queue circle to «Reproduciendo desde». */
+    val BottomTextStart = 19.dp
+
+    /** Both lines of «Reproduciendo desde»: 22 px capitals, baselines 53 px apart. */
+    val BottomTextSize = 12.sp
+    val BottomLineHeight = 20.sp
+
+    /** The bottom row's centre sits 35 dp over the navigation inset; the docked strip is 64 dp. */
+    val BottomLift = 6.dp
+
+    /** Expanded artists: each photo with its name under it, this wide, this far apart. */
+    val ArtistItemWidth = 64.dp
+    val ArtistOpenStep = 68.dp
+}
+
+/**
+ * The pinned Cast's [CAST_TOUCH_TARGET] box in the new design, centred on its circle just left of the speaker: 106 dp from the
+ * right edge (margin, speaker, gap, half a circle) and level with the header's circles.
+ */
+internal val NEW_DESIGN_CAST_END =
+    TidalPlayerMetrics.SideMargin + TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap + TidalPlayerMetrics.Circle / 2 - CAST_TOUCH_TARGET / 2
+internal val NEW_DESIGN_CAST_TOP = TidalPlayerMetrics.HeaderTop + TidalPlayerMetrics.Circle / 2 - CAST_TOUCH_TARGET / 2
+
+/** The circle fill every translucent button of the new design shares. */
+internal val tidalCircleFill: Color
+    get() = AuraPalette.OnGround.copy(alpha = TidalPlayerMetrics.CircleFillAlpha)
+
+/** First letter of the first two words, uppercase («Nahum Garcia» → «NG»); one word → its first letter. */
+internal fun artistInitials(name: String): String =
+    name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
+        .joinToString("") { String(Character.toChars(it.codePointAt(0))) }
+        .uppercase()
+
+/**
+ * The artist photos at the top left (owner 2026-12-09, TIDAL). One artist: its photo; a tap is [onOpenSingle]. Several: two
+ * photos, the second over the first, and «+N» for the rest; a tap fans them out to the right, one photo per artist with its name
+ * under it, and a photo opens that artist ([onOpen]). A tap outside or Back folds them again. An artist with no photo shows its
+ * initials. Photos are read only for what is drawn: two while folded, every artist once fanned out.
+ */
+@Composable
+internal fun AuraArtistBubbles(
+    artists: List<MediaMetadata.Artist>,
+    onOpenSingle: () -> Unit,
+    onOpen: (MediaMetadata.Artist) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (artists.isEmpty()) return
+    var expanded by remember(artists) { mutableStateOf(false) }
+    val progress = animateFloatAsState(if (expanded) 1f else 0f, AuraMotion.float, label = "aura-artist-bubbles")
+    val fanned by remember { derivedStateOf { progress.value > 0f } }
+    val several = artists.size > 1
+    val label = stringResource(if (several) R.string.artists else R.string.go_to_artist)
+    val tap: () -> Unit = { if (several) expanded = true else onOpenSingle() }
+    val shownPhotos = minOf(artists.size, 2)
+    val density = LocalDensity.current
+    val stepPx = with(density) { TidalPlayerMetrics.ArtistStep.toPx() }
+
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = modifier
+            .sizeIn(minWidth = AuraSpacing.MinTouchTarget, minHeight = AuraSpacing.MinTouchTarget)
+            // Hidden (not removed) while fanned out: the popup below is anchored here and draws the same circles in motion.
+            .graphicsLayer { alpha = if (fanned) 0f else 1f }
+            .unstealableClick(tap)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = tap)
+            .auraButtonName(label),
+    ) {
+        Box(
+            Modifier
+                .height(TidalPlayerMetrics.ArtistPhoto)
+                .width(TidalPlayerMetrics.ArtistPhoto + TidalPlayerMetrics.ArtistStep * (if (artists.size > 2) 2 else shownPhotos - 1)),
+        ) {
+            for (i in 0 until shownPhotos) {
+                val artist = artists[i]
+                key(artist.id, artist.name) {
+                    ArtistCircle(
+                        artist = artist,
+                        photo = iad1tya.echo.music.ui.tv.rememberTvArtistPhoto(artist.id),
+                        nextCentrePx = if (i < artists.size - 1) ({ stepPx }) else null,
+                        modifier = Modifier.offset { IntOffset((stepPx * i).roundToInt(), 0) },
+                    )
+                }
+            }
+            if (artists.size > 2) {
+                PlusCircle(artists.size - 2, Modifier.offset { IntOffset((stepPx * 2).roundToInt(), 0) })
+            }
+        }
+
+        if (fanned || expanded) {
+            val itemWidth = TidalPlayerMetrics.ArtistItemWidth
+            val padPx = with(density) { ((itemWidth - TidalPlayerMetrics.ArtistPhoto) / 2).roundToPx() }
+            val topPx = with(density) { ((AuraSpacing.MinTouchTarget - TidalPlayerMetrics.ArtistPhoto) / 2).roundToPx().coerceAtLeast(0) }
+            // Up to five fit a 411 dp screen at the open step; more close up so the last one still ends inside the screen.
+            val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+            val room = screenWidth - TidalPlayerMetrics.SideMargin * 2 - itemWidth
+            val openStep = if (artists.size > 1) minOf(TidalPlayerMetrics.ArtistOpenStep, room / (artists.size - 1)) else TidalPlayerMetrics.ArtistOpenStep
+            val openStepPx = with(density) { openStep.toPx() }
+            val xOf: (Int, Float) -> Float = { i, p -> (stepPx * minOf(i, 2)) * (1f - p) + (openStepPx * i) * p }
+            Popup(
+                alignment = Alignment.TopStart,
+                offset = IntOffset(-padPx, topPx),
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                Layout(
+                    content = {
+                        artists.forEachIndexed { i, artist ->
+                            key(artist.id, artist.name) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Top,
+                                    modifier = Modifier
+                                        .width(itemWidth)
+                                        // The ones the fold hid under «+N» fade in as they come out.
+                                        .graphicsLayer { if (i >= 2) alpha = progress.value }
+                                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.go_to_artist)) {
+                                            expanded = false
+                                            onOpen(artist)
+                                        }
+                                        .auraButtonName(artist.name),
+                                ) {
+                                    ArtistCircle(
+                                        artist = artist,
+                                        photo = iad1tya.echo.music.ui.tv.rememberTvArtistPhoto(artist.id),
+                                        nextCentrePx = if (i < artists.size - 1) ({ xOf(i + 1, progress.value) - xOf(i, progress.value) }) else null,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = artist.name,
+                                        style = AuraType.RowSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                                        color = AuraPalette.OnGround,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = AuraDefaultOverflow,
+                                        modifier = Modifier.graphicsLayer { alpha = progress.value },
+                                    )
+                                }
+                            }
+                        }
+                        if (artists.size > 2) {
+                            PlusCircle(artists.size - 2, Modifier.graphicsLayer { alpha = 1f - progress.value })
+                        }
+                    },
+                ) { measurables, _ ->
+                    // Read while placing, so the fan-out moves the circles without recomposing them on every frame.
+                    val p = progress.value
+                    val placeables = measurables.map { it.measure(Constraints()) }
+                    val items = artists.size
+                    val width = (0 until items).maxOf { xOf(it, p) }.roundToInt() + (placeables.firstOrNull()?.width ?: 0)
+                    val height = placeables.maxOf { it.height }
+                    layout(width, height) {
+                        for (i in 0 until items) placeables[i].place(xOf(i, p).roundToInt(), 0)
+                        if (placeables.size > items) placeables[items].place((stepPx * 2).roundToInt() + padPx, 0)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One artist's circle: the photo with its soft shadow, or the initials on the translucent fill. [nextCentrePx] is how far
+ * the next circle's centre sits to the right; the ring around it is cut out of this one, as TIDAL draws the stack.
+ */
+@Composable
+private fun ArtistCircle(
+    artist: MediaMetadata.Artist,
+    photo: String?,
+    nextCentrePx: (() -> Float)?,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(TidalPlayerMetrics.ArtistPhoto)
+            .then(if (photo != null) Modifier.shadow(TidalPlayerMetrics.ArtistShadow, CircleShape) else Modifier)
+            .then(if (nextCentrePx != null) Modifier.cutUnderNextCircle(nextCentrePx) else Modifier)
+            .clip(CircleShape)
+            .background(if (photo == null) tidalCircleFill else Color.Transparent),
+    ) {
+        if (photo != null) {
+            AuraCover(
+                thumbnailUrl = photo,
+                size = TidalPlayerMetrics.ArtistPhoto,
+                seed = artist.id ?: artist.name,
+                shape = CircleShape,
+                decodeTo = 128,
+            )
+        } else {
+            Text(
+                text = artistInitials(artist.name),
+                style = AuraType.RowTitle.copy(fontSize = TidalPlayerMetrics.CircleTextSize, fontWeight = FontWeight.SemiBold),
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+    }
+}
+
+/** «+N»: the artists the fold does not draw. Translucent, no shadow, muted digits. */
+@Composable
+private fun PlusCircle(count: Int, modifier: Modifier = Modifier) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(TidalPlayerMetrics.ArtistPhoto)
+            .clip(CircleShape)
+            .background(tidalCircleFill),
+    ) {
+        Text(
+            text = "+$count",
+            style = AuraType.RowTitle.copy(fontSize = TidalPlayerMetrics.CircleTextSize, fontWeight = FontWeight.SemiBold),
+            color = AuraPalette.OnGroundMuted,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+        )
+    }
+}
+
+/** Clears the next circle's disc plus [TidalPlayerMetrics.ArtistRing] out of this one; read at draw time. */
+private fun Modifier.cutUnderNextCircle(nextCentrePx: () -> Float): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val r = size.width / 2f
+        drawCircle(
+            color = Color.Black,
+            radius = r + TidalPlayerMetrics.ArtistRing.toPx(),
+            center = Offset(r + nextCentrePx(), size.height / 2f),
+            blendMode = BlendMode.Clear,
+        )
+    }
+
+/**
+ * YouTube Music's «Canción | Vídeo» pill (owner 2026-12-09), for a song that offers its video. The selected half is the mode
+ * that plays; a tap on the other half is [onPick]. The finger's target is 48 dp tall; the pill draws 32 dp in its middle.
+ */
+@Composable
+internal fun AuraSongVideoSwitch(
+    videoMode: Boolean,
+    onPick: (video: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fill = tidalCircleFill
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .height(AuraSpacing.MinTouchTarget)
+            .drawBehind {
+                val h = 32.dp.toPx()
+                drawRoundRect(fill, topLeft = Offset(0f, (size.height - h) / 2f), size = Size(size.width, h), cornerRadius = CornerRadius(h / 2f))
+            }
+            .padding(horizontal = 3.dp),
+    ) {
+        ModeSegment(stringResource(R.string.player_mode_song), selected = !videoMode) { onPick(false) }
+        ModeSegment(stringResource(R.string.video), selected = videoMode) { onPick(true) }
+    }
+}
+
+@Composable
+private fun RowScope.ModeSegment(label: String, selected: Boolean, onClick: () -> Unit) {
+    val thumb = AuraPalette.OnGround.copy(alpha = 0.18f)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxHeight()
+            .drawBehind {
+                if (selected) {
+                    val h = 26.dp.toPx()
+                    drawRoundRect(thumb, topLeft = Offset(0f, (size.height - h) / 2f), size = Size(size.width, h), cornerRadius = CornerRadius(h / 2f))
+                }
+            }
+            .unstealableClick(onClick)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 10.dp),
+    ) {
+        Text(
+            text = label,
+            style = AuraType.RowSubtitle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+            color = if (selected) AuraPalette.OnGround else AuraPalette.OnGroundMuted,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+        )
+    }
+}

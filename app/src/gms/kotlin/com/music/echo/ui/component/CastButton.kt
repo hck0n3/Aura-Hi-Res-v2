@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -55,6 +56,8 @@ val CAST_TOUCH_TARGET = 64.dp
 fun CastButton(
     modifier: Modifier = Modifier,
     tintColor: Color = MaterialTheme.colorScheme.onSurface,
+    /** The new player design (owner 2026-12-09): the icon sits in a 48 dp translucent circle of this colour, without the shadow. */
+    circleFill: Color? = null,
 ) {
     val context = LocalContext.current
     val playerConnection = LocalPlayerConnection.current
@@ -234,7 +237,7 @@ fun CastButton(
             modifier = modifier
         ) {
             // Shadow background for cast button
-            Box(
+            if (circleFill == null) Box(
                 modifier = Modifier
                     .size(56.dp)
                     .align(Alignment.Center)
@@ -246,8 +249,13 @@ fun CastButton(
                             )
                         )
                     )
+            ) else Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .align(Alignment.Center)
+                    .background(circleFill, CircleShape)
             )
-            
+
             // Cast button
             Box(
                 contentAlignment = Alignment.Center,
