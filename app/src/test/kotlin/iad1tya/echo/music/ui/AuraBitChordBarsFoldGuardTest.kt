@@ -93,8 +93,9 @@ class AuraBitChordBarsFoldGuardTest {
         assertTrue(main.indexOf("val navFoldAllowed =") < main.indexOf("val playerBottomSheetState = rememberBottomSheetState("))
         // The glass bar mode too (not by the bar during layout). Row 1051 (owner 2026-12-09: «que la barra y el mini reproductor
         // nunca pierdan el cristal … y las animaciones sí o sí»): always on the new design's phone on API 31+, no Liquid Glass
-        // switch and no Modo alto rendimiento in between; the Liquid Glass preferences still feed glassEffectConfig.
-        assertTrue(main.contains("val navGlassBar = newDesignPhone && !auraWideBottom && !tvShell && iad1tya.echo.music.ui.component.isGlassSupported()"))
+        // switch in between; the owner's later decision keeps the Modo alto rendimiento's veto («salvo si tú enciendes el Modo
+        // rendimiento: entonces barra opaca para ahorrar batería»). The Liquid Glass preferences still feed glassEffectConfig.
+        assertTrue(main.contains("val navGlassBar = newDesignPhone && !auraWideBottom && !tvShell && !highPerfMode &&\n                    iad1tya.echo.music.ui.component.isGlassSupported()"))
         assertFalse(main.contains("val (navGlassGlobal) = rememberPreference("))
         assertFalse(main.contains("val (navGlassInteractive) = rememberPreference("))
         assertTrue(main.contains("val (liquidGlassGlobalEnabled) = rememberPreference(LiquidGlassGlobalEnabledKey, defaultValue = false)"))
