@@ -45,8 +45,19 @@ object AuraNavFold {
         }
     private var allowedState by mutableStateOf(false)
 
-    /** Written by the bar: the user's Liquid Glass is on for it — the mode where BitChord draws its GlassNavBar. */
-    var glassBar by mutableStateOf(false)
+    /**
+     * Written by MainActivity (before the player sheet's rest reads it): the user's Liquid Glass is on for the bar — the mode
+     * where BitChord draws its GlassNavBar. Off, nothing folds, so a later fold starts from expanded (no stale fold appears
+     * when it is turned on).
+     */
+    var glassBar: Boolean
+        get() = glassBarState
+        set(value) {
+            if (glassBarState == value) return
+            glassBarState = value
+            if (!value) expand()
+        }
+    private var glassBarState by mutableStateOf(false)
 
     /** Written by MainActivity: something is loaded, so the now playing pill sits between the two circles. */
     var hasMini by mutableStateOf(false)
@@ -73,12 +84,22 @@ object AuraNavFold {
 internal val AURA_NAV_FOLD_THRESHOLD: Dp = 50.dp
 
 /**
+ * Review 4: the narrowest window the bar folds in, so the folded mini's 48 dp play box is never squeezed. The folded pill is the
+ * width less two sides of 28 + 48 + 14 dp (180); inside it, 16 dp before the cover, the 16:9 video cover at 30.4 dp (54.04),
+ * the Cast glyph (18), the play box (48) and three 8 dp gaps: 340.04 dp before the title gets any. The title ellipsizes in
+ * what is left. Narrower windows keep the expanded bar (as in beta5).
+ */
+internal val AURA_NAV_FOLD_MIN_WIDTH: Dp = 344.dp
+
+/**
  * BitChord's `FloatingTabBarScrollConnection` with `OnScrollDown`: the scroll is accumulated in one direction (reset when it
- * turns), 50 dp down folds the bar and 50 dp up unfolds it. It consumes nothing. While folding is not allowed it only resets.
+ * turns), 50 dp down folds the bar and 50 dp up unfolds it. It consumes nothing. While folding is not allowed, or the bar has
+ * no Liquid Glass, it only resets.
  */
 class AuraNavFoldScrollConnection(private val thresholdPx: Float) : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (!AuraNavFold.allowed) {
+        // Review 3: without the glass bar nothing can fold, so `inline` never flips (no recomposition of the shell for it).
+        if (!AuraNavFold.allowed || !AuraNavFold.glassBar) {
             AuraNavFold.accumulated = 0f
             return Offset.Zero
         }

@@ -726,6 +726,9 @@ class MainActivity : ComponentActivity() {
         iad1tya.echo.music.utils.MemoryReport.onActivityCreated(this) // row 949: weak count of instances, for the MEM line
         pendingListenInvite = savedInstanceState?.getString(STATE_PENDING_LISTEN_INVITE)
         pendingPairCode = savedInstanceState?.getString(STATE_PENDING_PAIR_CODE)
+        // Row 1027 (review, rotation): a recreated activity starts with the bar expanded, as BitChord's remembered scroll
+        // connection does — its new sheet starts dismissed, so a fold kept from before would show centred circles for a frame.
+        iad1tya.echo.music.ui.newui.AuraNavFold.expand()
         ContextCompat.registerReceiver(
             this, pipReceiver, IntentFilter(PIP_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED,
         )
@@ -1247,7 +1250,18 @@ class MainActivity : ComponentActivity() {
                 // Row 1027: where the glass bar may fold on scroll — the new design on a phone with the bottom bar shown, outside
                 // Buscar and its results (Ajustes and the full-screen player have no bar). Plain idempotent writes (like
                 // AuraFixedGlass.inSearch) before the sheet's rest reads them; they change on a route, form or player change.
-                val navFoldAllowed = newDesignPhone && !auraWideBottom && !tvShell && navBarShown && !inAuraSearchRoute
+                val navFoldAllowed = newDesignPhone && !auraWideBottom && !tvShell && navBarShown && !inAuraSearchRoute &&
+                    maxWidth >= iad1tya.echo.music.ui.newui.AURA_NAV_FOLD_MIN_WIDTH
+                // The bar's Liquid Glass mode (the GlassNavBar), with the same preferences and defaults as glassEffectConfig
+                // below: read here, before the sheet's rest, so its first rest is already the right one (review, cold start).
+                val (navGlassGlobal) = rememberPreference(LiquidGlassGlobalEnabledKey, defaultValue = false)
+                val (navGlassNavBar) = rememberPreference(LiquidGlassNavBarEnabledKey, defaultValue = true)
+                val (navGlassInteractive) = rememberPreference(LiquidGlassInteractiveKey, defaultValue = false)
+                val navGlassBar = navGlassInteractive && navGlassGlobal && !highPerfMode &&
+                    iad1tya.echo.music.ui.component.isGlassSupported() && navGlassNavBar
+                if (iad1tya.echo.music.ui.newui.AuraNavFold.glassBar != navGlassBar) {
+                    iad1tya.echo.music.ui.newui.AuraNavFold.glassBar = navGlassBar
+                }
                 if (iad1tya.echo.music.ui.newui.AuraNavFold.allowed != navFoldAllowed) {
                     iad1tya.echo.music.ui.newui.AuraNavFold.allowed = navFoldAllowed
                 }

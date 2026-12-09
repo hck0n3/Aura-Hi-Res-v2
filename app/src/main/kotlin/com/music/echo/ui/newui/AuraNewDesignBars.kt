@@ -62,6 +62,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -132,11 +133,8 @@ internal fun AuraNewDesignNavigationBar(
     settingsSelected: Boolean = false,
     glassPaused: () -> Boolean = { false },
 ) {
-    // Row 1027: with the user's Liquid Glass on, this is BitChord's GlassNavBar, which folds into one row on scroll
-    // (AuraNavFold). The mode is published for the mini and for the player sheet's rest (idempotent, like AuraFixedGlass.on).
-    val foldConfig = LocalGlassEffectConfig.current
-    val glassBar = foldConfig.interactive && foldConfig.globalEnabled && isGlassSupported() && foldConfig.navBarEnabled
-    if (AuraNavFold.glassBar != glassBar) AuraNavFold.glassBar = glassBar
+    // Row 1027: with the user's Liquid Glass on (AuraNavFold.glassBar, written by MainActivity), this is BitChord's
+    // GlassNavBar, which folds into one row on scroll (AuraNavFold).
     val folded = AuraNavFold.folded
     // BitChord's inline tab: the selected tab, or the last one selected while Buscar (the standalone circle) is.
     val selectedScreen = items.firstOrNull { isSelected(it) }
@@ -154,26 +152,40 @@ internal fun AuraNewDesignNavigationBar(
         modifier = modifier.fillMaxWidth(),
         label = "auraNavFold",
     ) { isFolded ->
-        if (isFolded) {
-            AuraNewDesignFoldedBar(
-                inlineTab = inlineTab,
-                searchTab = searchTab,
-                isSelected = isSelected,
-                onItemClick = onItemClick,
-                bottomInset = bottomInset,
-                hasMini = AuraNavFold.hasMini,
-                glassPaused = glassPaused,
-            )
-        } else {
-            AuraNewDesignExpandedBar(
-                items = items,
-                isSelected = isSelected,
-                onItemClick = onItemClick,
-                bottomInset = bottomInset,
-                onSettingsClick = onSettingsClick,
-                settingsSelected = settingsSelected,
-                glassPaused = glassPaused,
-            )
+        // Review 2: the bar fading out takes no touch while the other fades in — a tap that the incoming bar does not
+        // answer (the folded row's middle) is dropped there instead of reaching a tab the user no longer sees.
+        val leaving = isFolded != AuraNavFold.folded
+        Box(modifier = if (leaving) Modifier.auraSwallowTouches() else Modifier) {
+            if (isFolded) {
+                AuraNewDesignFoldedBar(
+                    inlineTab = inlineTab,
+                    searchTab = searchTab,
+                    isSelected = isSelected,
+                    onItemClick = onItemClick,
+                    bottomInset = bottomInset,
+                    hasMini = AuraNavFold.hasMini,
+                    glassPaused = glassPaused,
+                )
+            } else {
+                AuraNewDesignExpandedBar(
+                    items = items,
+                    isSelected = isSelected,
+                    onItemClick = onItemClick,
+                    bottomInset = bottomInset,
+                    onSettingsClick = onSettingsClick,
+                    settingsSelected = settingsSelected,
+                    glassPaused = glassPaused,
+                )
+            }
+        }
+    }
+}
+
+/** Every pointer change under it is consumed on the way down, so no gesture detector inside sees a tap or a drag. */
+private fun Modifier.auraSwallowTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
         }
     }
 }
@@ -534,8 +546,8 @@ internal val AuraFoldSpacing: Dp = 14.dp
  * them; with nothing loaded the two circles are packed in the middle. Centred on the expanded capsule's centre line, inside the
  * same [AuraNavBarHeight] band MainActivity measures. The inline circle unfolds the bar and acts as its tab (a tap on the
  * selected tab scrolls its page to the top, the same call as the expanded bar); Buscar opens Buscar, where the bar is expanded.
- * Only the two side strips take touches (their gutter and gap go to their circle, as row 825's nearest cell): the middle is
- * the mini's.
+ * With a mini only the two side strips take touches (their gutter and gap go to their circle, as row 825's nearest cell): the
+ * middle is the mini's. Without one the whole band routes a stray tap to the nearer circle.
  */
 @Composable
 private fun AuraNewDesignFoldedBar(
@@ -583,11 +595,32 @@ private fun AuraNewDesignFoldedBar(
             )
         }
     }
+    val latestOnInline by rememberUpdatedState(onInline)
+    val latestOnSearch by rememberUpdatedState(onSearch)
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(AuraNavBarHeight),
+                .height(AuraNavBarHeight)
+                // Row 825 (a)(2): with nothing playing the whole band is the bar's, so a near miss never reaches the page
+                // below: it goes to the nearer circle (the inline one left of the centre, Buscar right of it). With a mini,
+                // the middle is the mini's and only the side strips take touches (AuraFoldSide).
+                .then(
+                    if (hasMini) {
+                        Modifier
+                    } else {
+                        Modifier.pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                                if (down.isConsumed || up.isConsumed) return@awaitEachGesture
+                                if ((up.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+                                up.consume()
+                                if (up.position.x < size.width / 2f) latestOnInline() else latestOnSearch()
+                            }
+                        }
+                    },
+                ),
         ) {
             if (hasMini) {
                 Row(modifier = Modifier.fillMaxSize()) {
