@@ -401,7 +401,8 @@ private fun AuraTopPickCaption(
         }
         Text(
             text = title,
-            style = AuraType.RowTitle.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = 0.sp),
+            // Row 1054: BitChord's titleMedium tracking (0.05 sp) kept, as its card title does.
+            style = AuraType.RowTitle.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = 0.05.sp),
             color = Color.White,
             maxLines = 2,
             overflow = AuraDefaultOverflow,
