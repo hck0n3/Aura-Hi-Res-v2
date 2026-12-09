@@ -29,8 +29,9 @@ object Wikipedia {
                 )
             }
             defaultRequest { url("https://en.wikipedia.org/api/rest_v1/") }
-            // Row 1040: Wikimedia's policy asks every client to name itself; the app's name only, nothing about the user.
-            install(UserAgent) { agent = "AuraHiRes/2 (Android music player)" }
+            // Row 1040: Wikimedia's policy asks every client to name itself with a way to reach its makers: the app's name and its
+            // public repository, nothing about the user.
+            install(UserAgent) { agent = "AuraHiRes/2 (https://github.com/hck0n3/Aura-Hi-Res-v2; Android music player)" }
             expectSuccess = true
         }
     }
@@ -64,6 +65,7 @@ object Wikipedia {
                 // from the album/artist name, and app.log is the file the user shares (AGENTS.md rule 4).
                 Timber.w("Failed to fetch Wikipedia summary: %s", privacySafeSummary(it))
             }
+            noteThrottle(it)
             answered = it is ResponseException && it.response.status.value in 400..499 && it.response.status.value != 429
         }.getOrNull()
         return PageLookup(text, answered, article)
@@ -130,39 +132,43 @@ object Wikipedia {
     private data class ParseAnswer(val parse: ParsedPage? = null)
 
     @Serializable
-    private data class ParsedPage(val sections: List<ParsedSection> = emptyList(), val wikitext: String? = null)
-
-    @Serializable
-    private data class ParsedSection(val level: String = "", val line: String = "", val index: String = "")
+    private data class ParsedPage(val wikitext: String? = null)
 
     /** What the critics said about an album ([AlbumCriticReview], null: nothing), and whether every request was answered. */
     class CriticLookup(val review: AlbumCriticReview?, val answered: Boolean)
 
+    /** Row 1040 review: after a 429 («too many requests») the critics card asks Wikipedia nothing for this long. */
+    private const val THROTTLE_COOLDOWN_MS = 10 * 60_000L
+
+    @Volatile private var throttledUntil = 0L
+
+    private fun noteThrottle(error: Throwable) {
+        if (error is ResponseException && error.response.status.value == 429) throttledUntil = System.currentTimeMillis() + THROTTLE_COOLDOWN_MS
+    }
+
+    private fun throttled() = System.currentTimeMillis() < throttledUntil
+
     /**
      * Row 1040 (owner 2026-12-09): «Lo que dijo la crítica» — the album's article found as «Acerca de» finds it ([albumInfo]), in
-     * the first of [editions] whose critical reception section ([WikipediaCriticReception.receptionSection]) says something.
-     * Two requests per edition once the article is known: its sections, then that section's wikitext.
+     * the first of [editions] whose critical reception ([WikipediaCriticReception.parsePage]) says something. One request per
+     * edition once the article is known: its wikitext. A 429 stops the lookup unanswered (nothing is remembered as «nothing») and
+     * no critics lookup asks again for [THROTTLE_COOLDOWN_MS].
      */
     suspend fun albumCriticReview(albumTitle: String, artistName: String?, editions: List<String>): CriticLookup {
         var answered = true
         for (edition in editions) {
+            if (throttled()) return CriticLookup(null, false)
             val album = albumInfo(albumTitle, artistName, edition)
+            if (throttled()) return CriticLookup(null, false)
             if (!album.answered) answered = false
             val article = album.article ?: continue
-            val sections = parseApi(edition, article, "sections")
-            if (sections == null) {
+            val page = parseApi(edition, article)
+            if (page == null) {
+                if (throttled()) return CriticLookup(null, false)
                 answered = false
                 continue
             }
-            val index = WikipediaCriticReception.receptionSection(
-                sections.parse?.sections.orEmpty().map { WikipediaCriticReception.Section(it.index, it.level.toIntOrNull() ?: 9, it.line) },
-            ) ?: continue
-            val section = parseApi(edition, article, "wikitext", index)
-            if (section == null) {
-                answered = false
-                continue
-            }
-            val parsed = section.parse?.wikitext?.let { WikipediaCriticReception.parse(it) } ?: continue
+            val parsed = page.parse?.wikitext?.let { WikipediaCriticReception.parsePage(it, albumTitle, artistName) } ?: continue
             return CriticLookup(
                 AlbumCriticReview(edition, article, parsed.scoreSource, parsed.score, parsed.quote, parsed.critic, parsed.publication),
                 true,
@@ -171,8 +177,8 @@ object Wikipedia {
         return CriticLookup(null, answered)
     }
 
-    /** `action=parse` of one [article] ([prop] `sections`, or `wikitext` of [section]); null when Wikipedia did not answer. */
-    private suspend fun parseApi(edition: String, article: String, prop: String, section: String? = null): ParseAnswer? =
+    /** `action=parse&prop=wikitext` of one whole [article]; null when Wikipedia did not answer (a 429 starts the cooldown). */
+    private suspend fun parseApi(edition: String, article: String): ParseAnswer? =
         runCatching {
             client.get("https://$edition.wikipedia.org/w/api.php") {
                 parameter("action", "parse")
@@ -180,10 +186,9 @@ object Wikipedia {
                 parameter("formatversion", "2")
                 parameter("redirects", "1")
                 parameter("page", article)
-                parameter("prop", prop)
-                if (section != null) parameter("section", section)
+                parameter("prop", "wikitext")
             }.body<ParseAnswer>()
-        }.getOrNull()
+        }.onFailure { noteThrottle(it) }.getOrNull()
 
     suspend fun fetchPlaylistInfo(playlistTitle: String): String? = fetchPageSummary(playlistTitle)
 }

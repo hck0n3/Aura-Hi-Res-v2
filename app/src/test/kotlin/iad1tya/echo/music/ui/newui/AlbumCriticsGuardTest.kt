@@ -33,7 +33,19 @@ class AlbumCriticsGuardTest {
     @Test
     fun `Wikipedia requests name the app and nothing about the user`() {
         val wiki = main("kotlin/com/music/echo/utils/Wikipedia.kt")
-        assertTrue(wiki.contains("install(UserAgent) { agent = \"AuraHiRes/2 (Android music player)\" }"))
+        assertTrue(wiki.contains("install(UserAgent) { agent = \"AuraHiRes/2 (https://github.com/hck0n3/Aura-Hi-Res-v2; Android music player)\" }"))
+    }
+
+    @Test
+    fun `a 429 stops the critics lookup unanswered and cools every critics lookup down`() {
+        val wiki = main("kotlin/com/music/echo/utils/Wikipedia.kt")
+        assertTrue(wiki.contains("private const val THROTTLE_COOLDOWN_MS = 10 * 60_000L"))
+        assertTrue(wiki.contains("error.response.status.value == 429) throttledUntil = System.currentTimeMillis() + THROTTLE_COOLDOWN_MS"))
+        val lookup = wiki.substringAfter("suspend fun albumCriticReview(").substringBefore("\n    }\n")
+        assertEquals(3, lookup.split("if (throttled()) return CriticLookup(null, false)").size - 1)
+        assertTrue(lookup.indexOf("if (throttled()) return CriticLookup(null, false)") < lookup.indexOf("albumInfo(albumTitle, artistName, edition)"))
+        assertTrue(wiki.contains("}.onFailure { noteThrottle(it) }.getOrNull()"))
+        assertTrue(wiki.substringAfter("private suspend fun pageSummary(").substringBefore("\n    }\n").contains("noteThrottle(it)"))
     }
 
     @Test
@@ -64,11 +76,17 @@ class AlbumCriticsGuardTest {
         assertTrue(load.contains("if (criticJob != null) return"))
         assertTrue(load.indexOf("AlbumCriticMemo.needsLookup(memo, language, today)") in 1 until load.indexOf("Wikipedia.albumCriticReview("))
         assertTrue(load.contains("if (lookup.review != null || lookup.answered)"))
+        // Review fix 2: a card stored by an older parser is not shown while it is read again.
+        assertTrue(load.contains("AlbumCriticMemo.shown(memo)?.let { criticReview.value = it }"))
+        assertFalse(load.contains("memo?.review"))
 
         val wiki = main("kotlin/com/music/echo/utils/Wikipedia.kt")
         assertTrue(wiki.contains("albumLookupLock.withLock"))
-        assertTrue(wiki.contains("parseApi(edition, article, \"sections\")"))
-        assertTrue(wiki.contains("parseApi(edition, article, \"wikitext\", index)"))
+        // One request per edition: the whole article, read with its track listing and infobox (review fix 1).
+        assertTrue(wiki.contains("val page = parseApi(edition, article)"))
+        assertTrue(wiki.contains("WikipediaCriticReception.parsePage(it, albumTitle, artistName)"))
+        assertTrue(wiki.contains("parameter(\"prop\", \"wikitext\")"))
+        assertFalse(wiki.contains("parameter(\"section\""))
     }
 
     @Test

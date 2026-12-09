@@ -475,7 +475,7 @@ constructor(
             val language = InfoLanguage.base(resolveAppLanguageTag(context)) ?: "en"
             val today = System.currentTimeMillis() / 86_400_000L
             val memo = AlbumCriticMemoStore.get(context, albumId)
-            memo?.review?.let { criticReview.value = it }
+            AlbumCriticMemo.shown(memo)?.let { criticReview.value = it }
             if (!AlbumCriticMemo.needsLookup(memo, language, today)) return@launch
             val lookup = Wikipedia.albumCriticReview(albumTitle, artistName, listOf(language, "en").distinct())
             if (lookup.review != null || lookup.answered) {

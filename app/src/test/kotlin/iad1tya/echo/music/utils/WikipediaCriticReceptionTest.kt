@@ -9,26 +9,27 @@ import org.junit.Test
 /**
  * Row 1040 (owner 2026-12-09): «Lo que dijo la crítica». The fixtures are the real critical-reception sections of en.wikipedia
  * «Lauren Daigle (album)» and «1989 (Taylor's Version)» and es.wikipedia «El mal querer», fetched on 2026-12-09 (the last two cut
- * after the sentences the test needs). Wikipedia text, CC BY-SA 4.0.
+ * after the sentences the test needs). Wikipedia text, CC BY-SA 4.0. The review's cases (titles, interviews, templates, sections,
+ * scores, the record's parser version) are short made-up wikitext shaped like the real thing.
  */
 class WikipediaCriticReceptionTest {
     @Test
-    fun `Lauren Daigle - the best-rated review and Alex Caldwell's quote`() {
+    fun `Lauren Daigle - Alex Caldwell's quote with his own outlet's score`() {
         assertEquals(
             WikipediaCriticReception.Parsed(
-                scoreSource = "JubileeCast",
-                score = "4.25/5",
+                scoreSource = "Jesus Freak Hideout",
+                score = "4/5",
                 quote = "Daigle's return after a few years away is a welcome, refreshing moment and this is a great album to turn up",
                 critic = "Alex Caldwell",
                 publication = "Jesus Freak Hideout",
             ),
-            WikipediaCriticReception.parse(LAUREN_DAIGLE),
+            WikipediaCriticReception.parse(LAUREN_DAIGLE, WikipediaCriticReception.Context("Lauren Daigle", listOf("Lauren Daigle"))),
         )
     }
 
     @Test
-    fun `1989 Taylor's Version - Metacritic first, and only a quote whose reference names its critic`() {
-        val parsed = WikipediaCriticReception.parse(NINETEEN_EIGHTY_NINE)!!
+    fun `1989 Taylor's Version - the quoted outlet is not in the box, so Metacritic`() {
+        val parsed = WikipediaCriticReception.parse(NINETEEN_EIGHTY_NINE, WikipediaCriticReception.Context("Taylor Swift"))!!
         assertEquals("Metacritic", parsed.scoreSource)
         assertEquals("90/100", parsed.score)
         // «universal acclaim» is Metacritic's (no author); «the highly engineered setting…» is said by «the lattermost» (no name
@@ -39,27 +40,137 @@ class WikipediaCriticReceptionTest {
     }
 
     @Test
-    fun `El mal querer - Spanish box and Spanish citation parameters`() {
+    fun `El mal querer - Spanish box and Spanish citation parameters, The Guardian's own score`() {
         assertEquals(
             WikipediaCriticReception.Parsed(
-                scoreSource = "Metacritic",
-                score = "89/100",
+                scoreSource = "The Guardian",
+                score = "5/5",
                 quote = "la tarjeta de presentación de un talento nuevo y único",
                 critic = "Alexis Petridis",
                 publication = "The Guardian",
             ),
-            WikipediaCriticReception.parse(EL_MAL_QUERER),
+            WikipediaCriticReception.parse(EL_MAL_QUERER, WikipediaCriticReception.Context("Rosalía")),
         )
     }
 
     @Test
-    fun `without an aggregate the best number wins, the first on a tie, a letter grade never`() {
-        val box = "==Critical reception==\n{{Album ratings|rev1=[[Robert Christgau]]|rev1score=A+|rev2=''[[Pitchfork (website)|Pitchfork]]''" +
-            "|rev2score=8.0/10<ref>{{cite web|title=x}}</ref>|rev3=NME|rev3Score={{rating|4|5}}}}\nThe album was well received."
-        val parsed = WikipediaCriticReception.parse(box)!!
-        assertEquals("Pitchfork", parsed.scoreSource)
-        assertEquals("8.0/10", parsed.score)
-        assertNull(parsed.quote)
+    fun `the score is the quoted outlet's or the aggregate, never another outlet's best`() {
+        val box = "{{Album ratings|rev1=[[Robert Christgau]]|rev1score=A+|rev2=''[[Pitchfork (website)|Pitchfork]]''" +
+            "|rev2score=8.0/10<ref>{{cite web|title=x}}</ref>|rev3=NME|rev3Score={{rating|4|5}}}}\n"
+        // No quote and no aggregate: nothing to show.
+        assertNull(WikipediaCriticReception.parse("==Critical reception==\n${box}The album was well received."))
+        val quoted = "John Doe of ''Mag'' wrote that it was \"a bold and confident record from start to end\"." +
+            "<ref>{{cite web|last=Doe|first=John|work=''Mag''}}</ref>"
+        val noScore = WikipediaCriticReception.parse("==Critical reception==\n$box$quoted")!!
+        assertNull(noScore.scoreSource)
+        assertNull(noScore.score)
+        assertEquals("a bold and confident record from start to end", noScore.quote)
+        val withMc = WikipediaCriticReception.parse("==Critical reception==\n${box.replace("{{Album ratings|", "{{Album ratings|MC=77/100|")}$quoted")!!
+        assertEquals("Metacritic", withMc.scoreSource)
+        assertEquals("77/100", withMc.score)
+        val ownOutlet = WikipediaCriticReception.parse("==Critical reception==\n${box.replace("|rev3=NME|", "|rev3=''Mag''|")}$quoted")!!
+        assertEquals("Mag", ownOutlet.scoreSource)
+        assertEquals("4/5", ownOutlet.score)
+    }
+
+    @Test
+    fun `a song title is never the quote, and a title before the real quote does not hide it`() {
+        val nyt = "<ref>{{cite news|last=Pareles|first=Jon|work=[[The New York Times]]}}</ref>"
+        // Review fix 1: «praised "Style (Taylor's Version)"» is a title; the critic's words come after it in the same sentence.
+        val praised = WikipediaCriticReception.parse(
+            "==Critical reception==\nJon Pareles of ''[[The New York Times]]'' praised \"Style (Taylor's Version)\" and called the album " +
+                "\"a lovely, sharp portrait of pop at its peak\".$nyt",
+        )!!
+        assertEquals("a lovely, sharp portrait of pop at its peak", praised.quote)
+        assertEquals("Jon Pareles", praised.critic)
+        assertEquals("The New York Times", praised.publication)
+        // A quoted link is a title.
+        assertEquals(
+            "a lovely, sharp portrait of pop at its peak",
+            WikipediaCriticReception.parse(
+                "==Reception==\nPareles thought \"[[Wildest Dreams (Taylor Swift song)|Wildest Dreams]] (Taylor's Version) was always the best\" " +
+                    "and wrote \"a lovely, sharp portrait of pop at its peak\".$nyt",
+            )!!.quote,
+        )
+        // A lower-case track title is known from the page's own track listing.
+        val page = "{{Infobox album\n| name = 1989 (Taylor's Version)\n| artist = [[Taylor Swift]]\n}}\n'''''1989 (Taylor's Version)''''' is…\n" +
+            "==Critical reception==\nPareles found \"you're on your own, kid\" the saddest moment and wrote \"a lovely, sharp portrait of pop " +
+            "at its peak\".$nyt\n==Track listing==\n{{Track listing\n| title1 = Welcome to New York\n| title2 = you're on your own, kid\n}}\n"
+        assertEquals("a lovely, sharp portrait of pop at its peak", WikipediaCriticReception.parsePage(page, "1989 (Taylor's Version)", "Taylor Swift")!!.quote)
+        assertEquals(
+            "without the track listing the title would read as a sentence",
+            "you're on your own, kid",
+            WikipediaCriticReception.parse(WikipediaCriticReception.receptionText(page)!!)!!.quote,
+        )
+        // Only titles, nothing else: no card.
+        assertNull(
+            WikipediaCriticReception.parse(
+                "==Reception==\nPareles praised the songs \"Is It Over Now? (Taylor's Version)\" and \"Slut! (Taylor's Version)\".$nyt",
+            ),
+        )
+    }
+
+    @Test
+    fun `the artist's own words are never a critic's`() {
+        val billboard = "<ref>{{cite web|last=Doe|first=Jane|work=''Billboard''}}</ref>"
+        val swift = WikipediaCriticReception.Context("Taylor Swift")
+        // Review fix 6: an interview's words are the artist's, even with the interviewer's name before them.
+        assertNull(
+            WikipediaCriticReception.parse(
+                "==Reception==\nIn an interview with Jane Doe of ''Billboard'', Swift said \"I wanted to make the record I always dreamed of\".$billboard",
+                swift,
+            ),
+        )
+        assertNull(
+            WikipediaCriticReception.parse(
+                "==Reception==\nJane Doe of ''Billboard'' wrote that Swift later told her \"this is the record I always dreamed of making\".$billboard",
+                swift,
+            ),
+        )
+        assertNull(
+            WikipediaCriticReception.parse(
+                "==Reception==\nJane Doe of ''Billboard'' noted that, according to Swift, \"this is the record I always dreamed of making\".$billboard",
+                swift,
+            ),
+        )
+        // A reference written by the artist.
+        assertNull(
+            WikipediaCriticReception.parse(
+                "==Reception==\nTaylor Swift wrote \"this is the record I always dreamed of making\".<ref>{{cite web|last=Swift|first=Taylor|work=Tumblr}}</ref>",
+                swift,
+            ),
+        )
+        // The critic saying it is still the critic.
+        assertEquals(
+            "this is the record she always dreamed of making",
+            WikipediaCriticReception.parse(
+                "==Reception==\nJane Doe of ''Billboard'' said \"this is the record she always dreamed of making\".$billboard",
+                swift,
+            )!!.quote,
+        )
+    }
+
+    @Test
+    fun `templates keep their words, entities are decoded, and a quote with markup left is dropped`() {
+        val mag = "<ref>{{cite web|last=Doe|first=John|work=''Mag''}}</ref>"
+        // Review fix 5: {{not a typo|…}}, {{sic|…}} and {{lang|…}} keep the word; &quot; &#39; &amp; are real characters.
+        assertEquals(
+            "it recieved every bit of the praise & the noise it's got, c'est la vie",
+            WikipediaCriticReception.parse(
+                "==Reception==\nJohn Doe of ''Mag'' wrote &quot;it {{not a typo|recieved}} every bit of the praise &amp; the noise it&#39;s got, " +
+                    "{{lang|fr|c'est la vie}}&quot;.$mag",
+            )!!.quote,
+        )
+        assertEquals("definately", WikipediaCriticReception.plain("{{sic|defin|ately}}"))
+        assertEquals("wrote it", WikipediaCriticReception.plain("wrote{{efn|A footnote.}} it{{citation needed|date=May 2024}}"))
+        assertEquals("Ludovic Hunter-Tilney", WikipediaCriticReception.plain("[[Ludovic Hunter-Tilney|Ludovic&nbsp;Hunter-Tilney]]"))
+        // Markup the parser cannot read stays out of the card.
+        assertNull(
+            WikipediaCriticReception.parse("==Reception==\nJohn Doe of ''Mag'' wrote \"a record that [[sounds like nothing else around today\".$mag"),
+        )
+        assertNull(
+            WikipediaCriticReception.parse("==Reception==\nJohn Doe of ''Mag'' wrote \"a record where &lt;everything&gt; sounds like nothing else\".$mag"),
+        )
     }
 
     @Test
@@ -95,42 +206,58 @@ class WikipediaCriticReceptionTest {
     }
 
     @Test
-    fun `the reception section is found in English and Spanish, the parent heading first`() {
-        fun s(index: String, level: Int, line: String) = WikipediaCriticReception.Section(index, level, line)
-        // en.wikipedia «Lauren Daigle (album)», as listed on 2026-12-09.
-        val daigle = listOf(
-            s("1", 2, "Background"), s("2", 2, "Title and artwork"), s("3", 2, "Release and promotion"), s("4", 3, "Singles"),
-            s("5", 2, "Critical reception"), s("6", 2, "Commercial performance"), s("7", 2, "Accolades"),
-        )
-        assertEquals("5", WikipediaCriticReception.receptionSection(daigle))
-        assertEquals(
-            "4",
-            WikipediaCriticReception.receptionSection(
-                listOf(s("3", 2, "Release"), s("4", 2, "Reception"), s("5", 3, "Critical reception"), s("6", 3, "Commercial performance")),
-            ),
-        )
-        assertEquals(
-            "2",
-            WikipediaCriticReception.receptionSection(listOf(s("1", 2, "Información del álbum"), s("2", 2, "Recepción crítica"))),
-        )
-        assertEquals("3", WikipediaCriticReception.receptionSection(listOf(s("T-1", 2, "Reception"), s("3", 2, "<i>Critical</i> response"))))
-        assertNull(WikipediaCriticReception.receptionSection(listOf(s("1", 2, "Background"), s("2", 2, "Track listing"))))
+    fun `the critics' sections are read, never the commercial, chart or controversy ones`() {
+        val kind = WikipediaCriticReception::sectionKind
+        assertEquals(WikipediaCriticReception.SectionKind.CRITICAL, kind("Critical reception"))
+        assertEquals(WikipediaCriticReception.SectionKind.CRITICAL, kind("<i>Critical</i> response"))
+        assertEquals(WikipediaCriticReception.SectionKind.CRITICAL, kind("Recepción crítica"))
+        assertEquals(WikipediaCriticReception.SectionKind.CRITICAL, kind("Comentarios de la crítica"))
+        assertEquals(WikipediaCriticReception.SectionKind.CRITICAL, kind("Crítica"))
+        assertEquals(WikipediaCriticReception.SectionKind.CRITICAL, kind("Critical and commercial reception"))
+        assertEquals(WikipediaCriticReception.SectionKind.GENERAL, kind("Reception"))
+        assertEquals(WikipediaCriticReception.SectionKind.GENERAL, kind("Recepción"))
+        // Review fix 3: these start like a reception but are not the critics.
+        assertEquals(WikipediaCriticReception.SectionKind.EXCLUDED, kind("Recepción comercial"))
+        assertEquals(WikipediaCriticReception.SectionKind.EXCLUDED, kind("Críticas y controversias"))
+        assertEquals(WikipediaCriticReception.SectionKind.EXCLUDED, kind("Commercial performance"))
+        assertEquals(WikipediaCriticReception.SectionKind.EXCLUDED, kind("Year-end lists"))
+        assertEquals(WikipediaCriticReception.SectionKind.OTHER, kind("Track listing"))
+
+        val page = "Lead.\n==Background==\nB.\n==Recepción==\nGENERAL LEAD\n===Recepción comercial===\nSALES\n===Críticas y controversias===\n" +
+            "SCANDAL\n====Respuesta====\nNESTED SCANDAL\n===Recepción crítica===\nCRITICS\n====Reseñas====\nMORE CRITICS\n" +
+            "==Lista de canciones==\nTRACKS\n"
+        val text = WikipediaCriticReception.receptionText(page)!!
+        assertTrue(text.indexOf("CRITICS") in 0 until text.indexOf("MORE CRITICS"))
+        assertTrue("the critics come before the general lead", text.indexOf("MORE CRITICS") < text.indexOf("GENERAL LEAD"))
+        for (out in listOf("SALES", "SCANDAL", "TRACKS", "Lead.", "B.")) assertFalse(out, text.contains(out))
+        assertNull(WikipediaCriticReception.receptionText("==Background==\nB.\n==Track listing==\nT.\n"))
     }
 
     @Test
-    fun `the critics record keeps what it found, and nothing is asked again only after a month`() {
-        val review = AlbumCriticReview("en", "Lauren Daigle (album)", "JubileeCast", "4.25/5", "Tab\tand\nline \\ end", "Alex Caldwell", "Jesus Freak Hideout")
+    fun `the critics record keeps what it found with its parser, and asks again when either is old`() {
+        val version = WikipediaCriticReception.PARSER_VERSION
+        val review = AlbumCriticReview("en", "Lauren Daigle (album)", "Jesus Freak Hideout", "4/5", "Tab\tand\nline \\ end", "Alex Caldwell", "Jesus Freak Hideout")
         val found = AlbumCriticMemo("es", 20_600L, review)
+        assertEquals(version, found.parserVersion)
         assertEquals(found, AlbumCriticMemo.decode(found.encode()))
         val nothing = AlbumCriticMemo("es", 20_600L, null)
         assertEquals(nothing, AlbumCriticMemo.decode(nothing.encode()))
         assertNull(AlbumCriticMemo.decode("garbage"))
         assertNull(AlbumCriticMemo.decode(null))
         assertTrue(AlbumCriticMemo.needsLookup(null, "es", 20_600L))
-        assertFalse("found is kept", AlbumCriticMemo.needsLookup(found, "es", 30_000L))
+        assertFalse("found is kept three months", AlbumCriticMemo.needsLookup(found, "es", 20_689L))
+        assertTrue("then read again", AlbumCriticMemo.needsLookup(found, "es", 20_690L))
         assertTrue("another app language", AlbumCriticMemo.needsLookup(found, "en", 20_600L))
         assertFalse(AlbumCriticMemo.needsLookup(nothing, "es", 20_629L))
         assertTrue(AlbumCriticMemo.needsLookup(nothing, "es", 20_630L))
+        // Review fix 2: a card stored by the first parser (nine fields, no version) is neither shown nor kept.
+        val legacy = AlbumCriticMemo.decode(found.encode().substringBeforeLast('\t'))!!
+        assertEquals(1, legacy.parserVersion)
+        assertEquals(review, legacy.review)
+        assertNull(AlbumCriticMemo.shown(legacy))
+        assertTrue(AlbumCriticMemo.needsLookup(legacy, "es", 20_601L))
+        assertTrue(AlbumCriticMemo.needsLookup(found.copy(parserVersion = version - 1), "es", 20_601L))
+        assertEquals(review, AlbumCriticMemo.shown(found))
     }
 
     @Test
