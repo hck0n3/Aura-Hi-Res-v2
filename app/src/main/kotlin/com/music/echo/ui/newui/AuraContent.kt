@@ -650,9 +650,13 @@ fun AuraPlayingBars(
     // Lean mode (registry 395): the animated bars keep three Animatables restarting every ~50 ms for as long as a row
     // is on screen and playing — a permanent animation clock. The still «play» glyph below says the same thing.
     val lean = iad1tya.echo.music.utils.rememberLeanMode()
-    val animateBars = !lean && isPlaying && (playbackState == Player.STATE_READY || isCasting)
+    // Row 1032 (review, rule 7): under a page's top blur the bars hold still — animating there would make the blur redo itself
+    // every frame. Flips only when the row crosses the strip's edge; never set off a blurred page.
+    var underTopFade by remember { mutableStateOf(false) }
+    val onUnderTopFade = remember { { covered: Boolean -> underTopFade = covered } }
+    val animateBars = !lean && isPlaying && (playbackState == Player.STATE_READY || isCasting) && !underTopFade
     Box(
-        modifier = modifier.height(17.dp),
+        modifier = modifier.auraTopFadeCoverWatch(onUnderTopFade).height(17.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (animateBars) {

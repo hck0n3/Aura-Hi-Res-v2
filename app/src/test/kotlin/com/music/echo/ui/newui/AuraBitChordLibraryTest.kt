@@ -36,6 +36,26 @@ class AuraBitChordLibraryTest {
         }
     }
 
+    @Test
+    fun `the open actions pill never reaches the back circle`() {
+        // 360 dp with «Atrás»: 360 - (14 + 48 + 8) - 14 - 2 × (48 + 6) = 168 dp of sideways-scrolling buttons.
+        assertEquals(168f, auraBitChordTopActionsScrollWidth(360.dp, withBack = true).value, 0.01f)
+        assertEquals(224f, auraBitChordTopActionsScrollWidth(360.dp, withBack = false).value, 0.01f)
+        // Never below one button on a tiny bar.
+        assertEquals(48f, auraBitChordTopActionsScrollWidth(150.dp, withBack = true).value, 0.01f)
+        val screen = main("ui/newui/AuraLibraryScreen.kt")
+        assertTrue(screen.contains("AuraBitChordTopActions(barWidth = barWidth, withBack = true)"))
+    }
+
+    @Test
+    fun `the centred bar title keeps clear of the actions pill's real width`() {
+        val bar = main("ui/newui/AuraFrostedTopBar.kt")
+        assertTrue(bar.contains("Modifier.onSizeChanged { actionsWidthPx = it.width }"))
+        assertTrue(bar.contains(".padding(horizontal = max(max(if (onBack != null) BackInset else WordmarkInset, ActionsInset), actionsReserve))"))
+        // Measured outside the pill's end padding, so the reserve reaches the screen edge.
+        assertTrue(bar.indexOf("onSizeChanged { actionsWidthPx") < bar.indexOf(".padding(end = BarGutter - TouchSlack),"))
+    }
+
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
         .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
 
@@ -69,10 +89,36 @@ class AuraBitChordLibraryTest {
     }
 
     @Test
+    fun `music playing never makes the top blur redo itself every frame (rule 7)`() {
+        val bar = main("ui/newui/AuraFrostedTopBar.kt")
+        assertTrue(bar.contains("this.then(AuraTopFadeSourceElement)"))
+        val quiet = main("ui/newui/AuraTopFadeQuiet.kt")
+        assertTrue(quiet.contains("findNearestAncestor(AuraTopFadeSourceKey)"))
+        assertTrue("only on a flip, not per frame", quiet.contains("if (now != covered) {"))
+        assertTrue(quiet.contains("GlobalPositionAwareModifierNode"))
+        val content = main("ui/newui/AuraContent.kt")
+        val bars = content.substringAfter("fun AuraPlayingBars(").substringBefore("\n}\n")
+        assertTrue(bars.contains("&& !underTopFade"))
+        assertTrue(bars.contains(".auraTopFadeCoverWatch(onUnderTopFade)"))
+        // The only animated indicator is the one that watches.
+        assertEquals(1, Regex("""PlayingIndicator\(""").findAll(content).count())
+    }
+
+    @Test
+    fun `the shelf heading's text action keeps a 48 dp touch target`() {
+        val parts = main("ui/newui/AuraBitChordLibrary.kt")
+        val header = parts.substringAfter("fun AuraBitChordShelfHeader(").substringBefore("\n}\n")
+        assertTrue(header.contains(".sizeIn(minHeight = AuraSpacing.MinTouchTarget)"))
+        assertTrue(header.indexOf(".sizeIn(minHeight = AuraSpacing.MinTouchTarget)") < header.indexOf(".clickable("))
+    }
+
+    @Test
     fun `every Biblioteca shortcut and the pins' edit action survive in BitChord's layout`() {
         val tabs = main("ui/newui/AuraLibraryTabs.kt")
         assertTrue(Regex("""AuraBitChordLinkList\(\s*links = shortcuts,""").containsMatchIn(tabs))
         assertTrue(tabs.contains("onAction = { ActionLog.tap(ActionId.LIBPIN_PINS_EDIT); toggleEdit() },"))
         assertTrue(tabs.contains("onToggleEdit = toggleEdit,"))
+        // Dragging a pin up scrolls from the bar's edge, not once the row is hidden under it.
+        assertTrue(tabs.contains("auraBitChordContentPadding(reorderInsets, reorderInsets.calculateTopPadding() + auraTopBarContentPadding())"))
     }
 }
