@@ -20,6 +20,7 @@ class AuraFlatGroundPaletteTest {
     @After
     fun restorePalette() {
         AuraPalette.reset()
+        AuraFlatHold.reset()
     }
 
     private val flat = Color(0xFF597284)
@@ -174,5 +175,108 @@ class AuraFlatGroundPaletteTest {
         assertEquals(song, AuraPalette.PlayerGround)
         AuraPalette.stepGroundTransition(t0 + GROUND_TRANSITION_MS)
         assertEquals(onSong.primary, AuraPalette.Teal)
+    }
+
+    @Test
+    fun `row 1028 review - every palette copy shares one held flat entry and one give-up per role`() {
+        val a = AuraBloomEntry(AuraBloomColors.Brand, flat, flatGround = flat)
+        val pending = AuraBloomEntry(AuraBloomColors.Brand, flat)
+        // A copy resolves A; a copy composed LATER, while B is still decoding, sees the same held A (not null).
+        assertEquals(a, AuraFlatHold.resolve(AURA_FLAT_PAGE, "a\nu", a))
+        assertEquals(a, AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", null))
+        assertEquals(a, AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", pending))
+        // The song's role is its own.
+        assertNull(AuraFlatHold.resolve(AURA_FLAT_SONG, "b\nu", null))
+        // B gave up: every copy drops to null together, and B asked for again gets its 4 s again.
+        AuraFlatHold.giveUp(AURA_FLAT_PAGE, "b\nu")
+        assertNull(AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", null))
+        assertNull(AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", null))
+        AuraFlatHold.retry(AURA_FLAT_PAGE, "b\nu")
+        assertNull("nothing held after a give-up", AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", null))
+        assertEquals(a, AuraFlatHold.resolve(AURA_FLAT_PAGE, "a\nu", a))
+        assertNull("no cover, nothing held", AuraFlatHold.resolve(AURA_FLAT_PAGE, null, null))
+    }
+
+    @Test
+    fun `row 1028 2nd review - the player showing cuts the palette to the song's in one write, and back`() {
+        val page = Color(0xFF315D44)
+        val song = flat
+        val onPage = AuraAccent.fromFlatTone(page, page)
+        val onSong = AuraAccent.fromFlatTone(song, song)
+        AuraPalette.apply(
+            onPage, false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = page, artworkGroundBottom = page, animate = true, flatGround = true, playerGround = song,
+        )
+        AuraPalette.stepGroundTransition(30_000L)
+        AuraPalette.stepGroundTransition(30_000L + GROUND_TRANSITION_MS)
+        assertEquals(onPage.primary, AuraPalette.Teal)
+        // The sheet leaves the collapsed bound: from that apply on, the song's accents and ground — no ease.
+        AuraPalette.apply(
+            onSong, false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = song, artworkGroundBottom = song, animate = true, flatGround = true, playerGround = song,
+            playerShown = true,
+        )
+        assertEquals(onSong.primary, AuraPalette.Teal)
+        assertEquals(song, AuraPalette.Ground)
+        assertEquals(song, AuraPalette.PlayerGround)
+        // Another palette copy applying the same thing changes nothing.
+        AuraPalette.apply(
+            onSong, false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = song, artworkGroundBottom = song, animate = true, flatGround = true, playerGround = song,
+            playerShown = true,
+        )
+        assertEquals(onSong.primary, AuraPalette.Teal)
+        // Collapsed again: the page's, cut as well.
+        AuraPalette.apply(
+            onPage, false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = page, artworkGroundBottom = page, animate = true, flatGround = true, playerGround = song,
+        )
+        assertEquals(onPage.primary, AuraPalette.Teal)
+        assertEquals(page, AuraPalette.Ground)
+        assertEquals(song, AuraPalette.PlayerGround)
+        // A song change while nothing switches still eases.
+        val next = Color(0xFF5A3D6B)
+        AuraPalette.apply(
+            AuraAccent.fromFlatTone(next, next), false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = next, artworkGroundBottom = next, animate = true, flatGround = true, playerGround = next,
+        )
+        assertEquals("eased, not cut", onPage.primary, AuraPalette.Teal)
+    }
+
+    @Test
+    fun `row 1028 2nd review - the page keeps its ground while the player shows over or beside it`() {
+        val page = Color(0xFF315D44)
+        val song = flat
+        AuraPalette.apply(
+            AuraAccent.fromFlatTone(page, page), false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = page, artworkGroundBottom = page, flatGround = true, playerGround = song, pageGround = page,
+        )
+        assertEquals(page, AuraPalette.PageGround)
+        assertEquals(page, AuraPalette.PageGroundBottom)
+        // The player shows: palette and Ground are the song's, the page's ground does not move.
+        AuraPalette.apply(
+            AuraAccent.fromFlatTone(song, song), false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = song, artworkGroundBottom = song, animate = true, flatGround = true,
+            playerGround = song, besideGround = page, playerShown = true, pageGround = page,
+        )
+        assertEquals(song, AuraPalette.Ground)
+        assertEquals(song, AuraPalette.PlayerGround)
+        assertEquals(page, AuraPalette.PageGround)
+        // Another page beside the split player: its ground eases, never cuts.
+        val other = Color(0xFF6B4A2E)
+        AuraPalette.apply(
+            AuraAccent.fromFlatTone(song, song), false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = song, artworkGroundBottom = song, animate = true, flatGround = true,
+            playerGround = song, besideGround = other, playerShown = true, pageGround = other,
+        )
+        assertEquals("eased from the page on screen", page, AuraPalette.PageGround)
+        AuraPalette.stepGroundTransition(40_000L)
+        AuraPalette.stepGroundTransition(40_000L + GROUND_TRANSITION_MS)
+        assertEquals(other, AuraPalette.PageGround)
+        assertEquals(song, AuraPalette.Ground)
+        // Outside the flat ground the pages paint Ground and GroundBottom, as before.
+        AuraPalette.reset()
+        assertEquals(AuraPalette.Ground, AuraPalette.PageGround)
+        assertEquals(AuraPalette.GroundBottom, AuraPalette.PageGroundBottom)
     }
 }

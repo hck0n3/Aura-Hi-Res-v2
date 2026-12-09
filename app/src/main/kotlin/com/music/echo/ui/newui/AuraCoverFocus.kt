@@ -43,10 +43,16 @@ object AuraCoverFocus {
     /** Row 1028: the cover the page shown declared, whatever the player does (the new design weighs the player itself). */
     val screen: Cover? get() = screenCover
 
-    /** Row 1028: the player sheet is anything but collapsed OVER the page — from the first pixel of a drag, not only fully open. */
+    /**
+     * Row 1028: the player sheet is anything but collapsed OVER the page — from the first pixel of a drag, not only fully open.
+     * 2nd review: the palette (ink, accents, timeline) is then the song's, switched in one write; the page keeps its ground.
+     */
     var playerCoversPage by mutableStateOf(false)
 
-    /** Row 1028: the player is open in a split pane BESIDE the page (wide windows), which keeps following its own rule. */
+    /**
+     * Row 1028: the player is open in a split pane BESIDE the page (wide windows). 2nd review: the palette is the song's (the
+     * player's), measured to read on the page's ground too, which keeps its own tone.
+     */
     var playerBesidePage by mutableStateOf(false)
 
     fun enter(cover: Cover, by: Any) {

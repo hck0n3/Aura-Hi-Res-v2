@@ -1546,7 +1546,7 @@ private fun AuraArtistTopFade(
 ) {
     AuraTopFadeBlur(
         hazeState = hazeState?.takeUnless { playingHere() },
-        pageColor = AuraPalette.Ground,
+        pageColor = AuraPalette.PageGround,
         topFadeAlpha = topFadeAlpha,
         modifier = modifier,
     )
@@ -1686,7 +1686,7 @@ private fun AuraArtistHero(
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, AuraPalette.Ground.copy(alpha = HERO_SCRIM_ALPHA)),
+                            colors = listOf(Color.Transparent, AuraPalette.PageGround.copy(alpha = HERO_SCRIM_ALPHA)),
                         ),
                     ),
             )

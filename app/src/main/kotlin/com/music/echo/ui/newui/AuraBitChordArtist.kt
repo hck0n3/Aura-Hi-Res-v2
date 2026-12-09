@@ -386,7 +386,7 @@ internal val AuraBitChordShelfMetrics = AuraShelfMetrics(gutter = AURA_BITCHORD_
 /**
  * Row 1029: BitChord's artist header (`ArtistHeader` over `PageBackground`): the photo the width of the page, a little taller
  * than wide ([AURA_BITCHORD_PHOTO_RATIO], at most [maxPhotoHeight]), running up under the status bar and the floating bar; its
- * foot handed over to the page's tone ([AuraPalette.Ground], read while drawing) through a blurred copy of itself and an eased scrim, the whole of it dissolving into the page
+ * foot handed over to the page's tone ([AuraPalette.PageGround], read while drawing) through a blurred copy of itself and an eased scrim, the whole of it dissolving into the page
  * behind ([AURA_BITCHORD_HEADER_DISSOLVE], row 355); the name centred on it. The item ends
  * 20 dp above the photo's foot, so the action row under it sits on that foot, as in BitChord.
  *
@@ -441,7 +441,7 @@ internal fun AuraBitChordArtistHeader(
                     Modifier
                         .matchParentSize()
                         .drawWithCache {
-                            val pageColor = AuraPalette.Ground
+                            val pageColor = AuraPalette.PageGround
                             val scrim = Brush.verticalGradient(
                                 0.45f to Color.Transparent,
                                 0.65f to pageColor.copy(alpha = 0.30f),

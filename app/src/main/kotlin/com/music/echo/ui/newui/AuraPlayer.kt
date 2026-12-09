@@ -686,9 +686,9 @@ private fun AuraPlayerShape(
             AuraCoverFocus.playerExpanded = false
         }
     }
-    // Row 1028: the new design's page tone gives way to the song's from the first pixel the sheet opens over the page; a split
-    // pane opens BESIDE the page and paints the song's ground itself ([AuraPalette.PlayerGround]). Collected, not read in this
-    // body, so the drag never recomposes the player.
+    // Row 1028: from the first pixel the sheet leaves its collapsed bound (or while the split pane is open) the palette is the
+    // song's — cut in one write by [AuraPalette.apply], not eased, so the drag never recolours the app 16 times; the page keeps
+    // its ground. Collected, not read in this body, so the drag never recomposes the player.
     LaunchedEffect(state, inSplitPane) {
         snapshotFlow { !state.isCollapsed }.collect { open ->
             AuraCoverFocus.playerCoversPage = open && !inSplitPane

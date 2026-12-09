@@ -975,7 +975,7 @@ internal fun AuraAlbumHero(
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, AuraPalette.Ground.copy(alpha = HERO_SCRIM_ALPHA)),
+                            colors = listOf(Color.Transparent, AuraPalette.PageGround.copy(alpha = HERO_SCRIM_ALPHA)),
                         ),
                     ),
             )
@@ -1677,7 +1677,7 @@ internal fun AuraDetailTopBar(
     val shellHazeState = LocalShellHazeState.current
     val plate by animateColorAsState(
         targetValue = if (showChrome) {
-            if (shellHazeState != null) Color.Transparent else AuraPalette.Ground.copy(alpha = 0.88f)
+            if (shellHazeState != null) Color.Transparent else AuraPalette.PageGround.copy(alpha = 0.88f)
         } else {
             Color.Transparent
         },

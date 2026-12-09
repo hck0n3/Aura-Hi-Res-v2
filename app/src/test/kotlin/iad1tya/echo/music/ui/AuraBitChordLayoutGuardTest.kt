@@ -144,9 +144,11 @@ class AuraBitChordLayoutGuardTest {
         // Review 4: the page's tone is read by the leaves (the header's scrim while drawing, the top fade's own scope), never at
         // the page's root, whose every colour-ease step would recompose the whole page.
         assertFalse(artist.contains("val bitChordPageColor"))
-        assertTrue(artist.contains("        pageColor = AuraPalette.Ground,"))
+        // Row 1028 (2nd review): the page's tone is [AuraPalette.PageGround] (it stays the page's while the player shows over or
+        // beside it; equal to Ground otherwise) — the same leaf reads as before, only the getter changed.
+        assertTrue(artist.contains("        pageColor = AuraPalette.PageGround,"))
         val header = parts.substringAfter("internal fun AuraBitChordArtistHeader(").substringBefore("\n}\n")
-        assertTrue(header.contains(".drawWithCache {\n                            val pageColor = AuraPalette.Ground"))
+        assertTrue(header.contains(".drawWithCache {\n                            val pageColor = AuraPalette.PageGround"))
         assertFalse(header.contains("pageColor: Color"))
         assertTrue(artist.contains("fadeStart = if (headerWidth == null) AURA_ARTIST_TOP_FADE_START else 0f,"))
         assertTrue(artist.contains("fadeRamp = if (headerWidth == null) AURA_ARTIST_TOP_FADE_RAMP else 1f,"))
