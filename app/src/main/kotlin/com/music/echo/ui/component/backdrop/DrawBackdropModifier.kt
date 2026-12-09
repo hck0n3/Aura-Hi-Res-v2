@@ -299,6 +299,17 @@ private class DrawBackdropNode(
             layer.topLeft =
                 if (padding != 0f) IntOffset(-padding.toInt(), -padding.toInt())
                 else IntOffset.Zero
+            drawRecordedBackdrop()
+        }
+    }
+
+    // Vendored change (from kushagrasinghx/bitchord@06b6585, GPL-3.0): the export
+    // below draws the layer this frame already recorded, rather than recording the
+    // backdrop a second time, which doubled the surface's cost on every exported frame.
+    private val drawRecordedBackdrop: DrawScope.() -> Unit = {
+        val layer = graphicsLayer
+        if (layer != null) {
+            val scale = backdropScale
             if (scale != 1f) {
                 // Vendored addition: stretch the low resolution layer back over the
                 // full surface; the blur in the effect chain masks the upscaling.
@@ -335,7 +346,7 @@ private class DrawBackdropNode(
         exportedBackdrop?.graphicsLayer?.let { layer ->
             recordLayer(this@DrawBackdropNode, layer) {
                 onDrawBehind?.invoke(this)
-                drawBackdropLayer()
+                drawRecordedBackdrop()
                 onDrawSurface?.invoke(this)
                 onDrawFront?.invoke(this)
             }

@@ -625,7 +625,10 @@ private fun AuraFab(
     // vuelve a intentar salvo que él lo pida: queda con la placa + haze de siempre.
     // ✅ PEDIDO DE NUEVO POR EL DUEÑO (2026-12-03): hecho por la vía correcta de arriba — `liquidBackdrop` es la capa
     // PROPIA de la lista (hermana de este botón), provista solo a este modificador; la del NavHost no se toca.
-    val liquidGlass = if (liquidBackdrop != null) {
+    val liquidGlass = if (liquidBackdrop != null && AuraFixedGlass.on) {
+        // Row 1023: BitChord's liquid glass in the new design, over the same list layer.
+        Modifier.auraFixedLiquidGlass(shape = AuraShapes.Pill, backdrop = liquidBackdrop)
+    } else if (liquidBackdrop != null) {
         Modifier.liquidGlassInteractive(
             config = iad1tya.echo.music.ui.component.LocalGlassEffectConfig.current,
             shape = AuraShapes.Pill,
