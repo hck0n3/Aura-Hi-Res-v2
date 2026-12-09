@@ -49,18 +49,30 @@ class AuraTopPickCanvasGuardTest {
     @Test
     fun `each card follows its page's switch and its page's lookup`() {
         val picks = main("ui/newui/AuraTopPicks.kt")
-        // The release: the album page's gate and search; a song: the player's.
+        // The release: the album page's gate and search, the overheating stop the player's gate has; a song: the player's.
         assertTrue(picks.contains("val albumCanvasPref by rememberPerfGatedBoolean(key = AlbumCanvasEnabledKey, defaultValue = false)"))
-        assertTrue(picks.contains("val albumMotion = albumCanvasPref && !dataSaver && !powerSave"))
+        assertTrue(picks.contains("val albumMotion = albumCanvasPref && !dataSaver && !powerSave && !deviceThrottle\n"))
+        assertTrue(picks.contains("val deviceThrottle = rememberDeviceThrottle()"))
         assertTrue(picks.contains("val songMotion = rememberCanvasAnimationEnabled()"))
-        assertTrue(picks.contains("rememberAlbumCanvas(album.title, album.artists?.firstOrNull()?.name, rememberNone = true)"))
+        // «su álbum o el artista»: the release falls back to the artist's motion background too.
+        assertTrue(picks.contains("rememberAlbumCanvas(album.title, album.artists?.firstOrNull()?.name, rememberNone = true, artistFallback = true)"))
         assertTrue(picks.contains("AuraTopPickCanvas(rememberSongCanvas(current))"))
         val resolver = main("ui/screens/CanvasAlbum.kt")
         // The album page keeps its call; «none» is remembered only for who asks, in memory, never in CanvasAlbumMemo (row 578).
         assertTrue(resolver.contains("    rememberNone: Boolean = false,"))
-        assertFalse(main("ui/newui/AuraAlbumScreen.kt").contains("rememberNone"))
-        assertTrue(resolver.contains("if (rememberNone && AlbumCanvasNone.known(cacheKey)) return@LaunchedEffect"))
-        assertTrue(resolver.contains("} else if (rememberNone && isActive) {\n            AlbumCanvasNone.remember(cacheKey, timedOut)"))
+        assertTrue(resolver.contains("    artistFallback: Boolean = false,"))
+        val albumPage = main("ui/newui/AuraAlbumScreen.kt")
+        assertFalse(albumPage.contains("rememberNone") || albumPage.contains("artistFallback"))
+        val album = resolver.substringAfter("fun rememberAlbumCanvas(").substringBefore("\n}\n")
+        // The free memo first (a hit the player saved later wins), then the known «none»: this one or the player's 24 h one on disk.
+        val memoRead = album.indexOf("withContext(Dispatchers.IO) { CanvasAlbumMemo.lookup(memoContext, albumMemoKey) }")
+        val noneCheck = album.indexOf("if (rememberNone && (AlbumCanvasNone.known(cacheKey) || (memo is CanvasAlbumMemo.Answer.None && memo.lasting))) {")
+        assertTrue(memoRead in 0 until noneCheck)
+        assertTrue(noneCheck < album.indexOf("resolveAlbumCanvas("))
+        assertTrue(album.contains("} else if (isActive) {\n            if (rememberNone) AlbumCanvasNone.remember(cacheKey, timedOut)"))
+        assertTrue(album.contains("if (artistFallback) canvasArtwork = artistMotionCanvas(artistName, storefront)"))
+        assertFalse("the artist's clip is never cached as the album's", album.contains("CanvasArtworkPlaybackCache.put(cacheKey, artistMotionCanvas"))
+        assertTrue(resolver.contains("AppleMusicArtistBackgroundProvider.getByArtistName(artistName, storefront)"))
         assertTrue(resolver.contains("until[key] = now + if (timedOut) CanvasAlbumMemo.TIMED_OUT_TTL_MS else NONE_TTL_MS"))
         // A song: the player's lookup and caches, the network only with the app on screen.
         val song = resolver.substringAfter("internal fun rememberSongCanvas(").substringBefore("\n}\n")
@@ -70,12 +82,24 @@ class AuraTopPickCanvasGuardTest {
     }
 
     @Test
-    fun `the TV never draws it`() {
-        for (tv in File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()) {
-            val text = tv.readText()
-            for (piece in listOf("AuraTopPicksShelf(", "rememberSongCanvas(", "rememberNone = true")) {
-                assertFalse("${tv.name}: $piece", text.contains(piece))
-            }
-        }
+    fun `only the new design on a phone or tablet draws the row, never a TV or car screen`() {
+        val home = main("ui/newui/AuraHomeScreen.kt")
+        // Inicio's own gate: the new design and not a TV / car screen.
+        assertTrue(home.contains("val newHomeScale: Float? = if (newDesignOn && !rememberIsTvOrCar()) {"))
+        assertTrue(home.contains("val newHome = newHomeScale != null"))
+        // The row is drawn once, inside that gate.
+        assertEquals(1, Regex(Regex.escape("AuraTopPicksShelf(")).findAll(home).count())
+        val hero = home.substringAfter("item(key = \"aura_quick_picks\"").substringBefore("AuraTopPicksShelf(")
+        // Between the gate's opening and the call there are only comments.
+        assertTrue(hero.contains("if (newHome) {"))
+        assertTrue(hero.substringAfterLast("if (newHome) {").lines().drop(1).all { it.trim().startsWith("//") || it.isBlank() })
+        // The other new-design pages take the same TV / car rule (rememberAuraNewHomeScale).
+        val helper = home.substringAfter("internal fun rememberAuraNewHomeScale(): Float? {").substringBefore("\n}\n")
+        assertTrue(helper.contains("val isTvOrCar = rememberIsTvOrCar()"))
+        assertTrue(helper.contains("return if (newDesignOn && !isTvOrCar) auraNewHomeUserScale(homeRichLayout, gridItemSize) else null"))
+        // Nothing else in the app composes the row.
+        val callers = File(root, "app/src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .filter { it.readText().contains("AuraTopPicksShelf(") }.map { it.name }.toSet()
+        assertEquals(setOf("AuraHomeScreen.kt", "AuraTopPicks.kt"), callers)
     }
 }
