@@ -47,6 +47,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,8 +68,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -80,6 +83,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.NavController
@@ -906,7 +910,7 @@ internal fun AuraAlbumHero(
                 artUrl = thumbnailUrl,
                 seed = seed ?: generated.title,
                 heroWidth = heroWidth,
-                parallax = parallax,
+                listState = listState,
                 statusBarInset = frameStatusBarInset,
                 overlay = overlay,
             )
@@ -1028,7 +1032,13 @@ internal fun AuraAlbumHero(
         }
         // Row 1044 (review): drawn OVER the dissolving hero, not inside it — its mask took the bottom 45 % of whatever it held,
         // and with it the ✎ «Cambiar portada» (≈5 % opacity at the foot): changing a list's cover was practically hidden.
-        if (overlay != null) {
+        // Re-review: gone (no tap, no TalkBack node) once the parallax has faded it out — a boolean derived from the scroll, so
+        // the page recomposes when it flips, never per frame.
+        val heroPx = with(LocalDensity.current) { heroWidth.toPx() }
+        val overlayLive by remember(listState, heroPx) {
+            derivedStateOf { auraHeroScrolled(listState, Float.MAX_VALUE) < heroPx * AURA_HERO_OVERLAY_LIVE }
+        }
+        if (overlay != null && overlayLive) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1054,39 +1064,70 @@ private fun AuraWholeFrameHero(
     artUrl: String?,
     seed: String,
     heroWidth: androidx.compose.ui.unit.Dp,
-    parallax: Modifier,
+    listState: LazyListState,
     statusBarInset: Boolean,
     overlay: (@Composable BoxScope.() -> Unit)?,
 ) {
-    val ground = remember(generated.frameKey, generated.title) {
-        Color(AuraFrameColours.ground(generated.frameKey ?: generated.title))
-    }
+    val groundArgb = remember(generated.frameKey, generated.title) { AuraFrameColours.ground(generated.frameKey ?: generated.title) }
+    val ground = Color(groundArgb)
     val lean = rememberLeanMode()
-    Column(modifier = Modifier.fillMaxWidth().then(parallax)) {
-        Box(
+    // Re-review: the square slides down at the parallax rate (0.35) while the title, the count and the buttons come up at the
+    // list's, so its foot reaches them after AURA_WHOLE_FRAME_FADE / 0.35 of scroll. The frame is opaque to its foot (the
+    // photo hero dissolves its last 45 %), so it is faded out by then — or by 60 % of the square, whichever comes first:
+    // nothing opaque ever slides under the info block.
+    val fadeOutPx = with(LocalDensity.current) {
+        minOf(heroWidth.toPx() * 0.6f, AURA_WHOLE_FRAME_FADE.toPx() / AURA_HERO_PARALLAX)
+    }
+    val frameAlpha: (Float) -> Float = { scrolled -> (1f - scrolled / fadeOutPx).coerceIn(0f, 1f) }
+    // The ✎ leaves with the frame (no tap or TalkBack node at alpha ~0); a boolean, so the page recomposes when it flips.
+    val overlayLive by remember(listState, fadeOutPx) {
+        derivedStateOf { auraHeroScrolled(listState, Float.MAX_VALUE) < fadeOutPx * AURA_HERO_OVERLAY_LIVE }
+    }
+    // A light frame (black ink) under the status bar: dark status-bar icons while it is mostly shown there.
+    if (statusBarInset && AuraFrameColours.ink(groundArgb) == android.graphics.Color.BLACK) {
+        val frameUnderStatusBar by remember(listState, fadeOutPx) {
+            derivedStateOf { auraHeroScrolled(listState, Float.MAX_VALUE) < fadeOutPx * 0.5f }
+        }
+        AuraDarkStatusBarIcons(dark = frameUnderStatusBar)
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // The strip and the square move at the parallax rate; the fade strip below stays with the list, only fading.
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(ground)
-                .then(if (statusBarInset) Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)) else Modifier)
-                // The top bar's height, as in [AuraFramedHeaderCard].
-                .height(56.dp),
-        )
-        Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
-            AuraCover(
-                thumbnailUrl = artUrl,
-                size = heroWidth,
-                seed = seed,
-                shape = androidx.compose.ui.graphics.RectangleShape,
-                decodeTo = if (lean) 640 else 1200,
-                ratio = 1f,
-                generated = generated,
+                .graphicsLayer {
+                    val scrolled = auraHeroScrolled(listState, fadeOutPx)
+                    translationY = scrolled * AURA_HERO_PARALLAX
+                    alpha = frameAlpha(scrolled)
+                },
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ground)
+                    .then(if (statusBarInset) Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)) else Modifier)
+                    // The top bar's height, as in [AuraFramedHeaderCard].
+                    .height(56.dp),
             )
-            overlay?.invoke(this)
+            Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
+                AuraCover(
+                    thumbnailUrl = artUrl,
+                    size = heroWidth,
+                    seed = seed,
+                    shape = androidx.compose.ui.graphics.RectangleShape,
+                    decodeTo = if (lean) 640 else 1200,
+                    ratio = 1f,
+                    generated = generated,
+                )
+                // Read only when there is an overlay: no scroll subscription on a frame without ✎.
+                if (overlay != null && overlayLive) overlay(this)
+            }
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(AURA_WHOLE_FRAME_FADE)
+                .graphicsLayer { alpha = frameAlpha(auraHeroScrolled(listState, fadeOutPx)) }
                 .background(
                     Brush.verticalGradient(
                         *heroDissolveStops(1f).map { (at, mask) -> at to ground.copy(alpha = mask.alpha) }.toTypedArray(),
@@ -1094,6 +1135,57 @@ private fun AuraWholeFrameHero(
                 ),
         )
     }
+}
+
+/** How far the list has scrolled past the top of its first item (the header); [past] once that item has left. */
+private fun auraHeroScrolled(listState: LazyListState, past: Float): Float =
+    if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else past
+
+/** The heroes' parallax rate: the cover moves down this share of the scroll. */
+private const val AURA_HERO_PARALLAX = 0.35f
+
+/** Row 1044: the overlay (✎) stays tappable while its hero is above 5 % opacity. */
+private const val AURA_HERO_OVERLAY_LIVE = 0.95f
+
+/**
+ * Row 1044 (re-review): dark status-bar icons over a light frame (yellow, orange, coral, lime, teal, blue, pink — the frames
+ * whose ink is black; white icons there read at 1.3–2.8 : 1). The app sets light icons once (MainActivity, dark-only design);
+ * this flips them only while [dark] and puts the app's light icons back when [dark] flips, the page leaves or the player sheet is
+ * expanded over it (its haze source is the overlays' then; with no glass, the player cannot be told apart, so nothing changes).
+ */
+@Composable
+private fun AuraDarkStatusBarIcons(dark: Boolean) {
+    val view = LocalView.current
+    val playerSheet = LocalPlayerSheetHazeState.current
+    val playerUp = playerSheet == null || LocalOverlayHazeState.current === playerSheet
+    val want = dark && !playerUp && !view.isInEditMode
+    DisposableEffect(view, want) {
+        val window = view.context.auraFindActivity()?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        if (!want || controller == null) {
+            onDispose { }
+        } else {
+            // Counted, not saved-and-restored: two framed lists composed at once (one opening over the other) must not
+            // hand the icons back in the wrong order. With no request left, the app's own value (light icons: dark-only design).
+            AuraDarkStatusBarRequests.count++
+            controller.isAppearanceLightStatusBars = true
+            onDispose {
+                AuraDarkStatusBarRequests.count = (AuraDarkStatusBarRequests.count - 1).coerceAtLeast(0)
+                if (AuraDarkStatusBarRequests.count == 0) controller.isAppearanceLightStatusBars = false
+            }
+        }
+    }
+}
+
+/** Pages asking for dark status-bar icons right now (main thread only: composition and its effects). */
+private object AuraDarkStatusBarRequests {
+    var count = 0
+}
+
+private tailrec fun android.content.Context.auraFindActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.auraFindActivity()
+    else -> null
 }
 
 /** Row 1044: how far below the whole frame its colour fades into the page. */

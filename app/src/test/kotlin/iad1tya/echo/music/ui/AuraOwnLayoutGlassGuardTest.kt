@@ -176,18 +176,45 @@ class AuraOwnLayoutGlassGuardTest {
         val masked = block(hero, ".auraHeroDissolve(),\n        ) {")
         assertFalse("overlay inside the dissolve", masked.contains("overlay"))
         assertFalse("no frame inside the dissolve", masked.contains("generated = generated"))
-        val over = hero.substringAfter("if (overlay != null) {")
+        val over = hero.substringAfter("if (overlay != null && overlayLive) {")
         assertTrue(over.contains("content = overlay,") && over.contains(".then(parallax)"))
         assertFalse(over.substringBefore("content = overlay,").contains("auraHeroDissolve"))
+        // Re-review: no tap or TalkBack node once faded out, decided by a derived boolean (no per-frame recomposition).
+        assertTrue(hero.contains("derivedStateOf { auraHeroScrolled(listState, Float.MAX_VALUE) < heroPx * AURA_HERO_OVERLAY_LIVE }"))
 
         val whole = album.substringAfter("private fun AuraWholeFrameHero(").substringBefore("\n}\n")
-        assertTrue(whole.contains("generated = generated,") && whole.contains("overlay?.invoke(this)"))
+        assertTrue(whole.contains("generated = generated,") && whole.contains("if (overlay != null && overlayLive) overlay(this)"))
+        assertTrue(whole.contains("derivedStateOf { auraHeroScrolled(listState, Float.MAX_VALUE) < fadeOutPx * AURA_HERO_OVERLAY_LIVE }"))
         for (cover in listOf("auraHeroDissolve", "hazeEffect", "hazeSource", "HERO_SCRIM_ALPHA")) {
             assertFalse("the frame is never $cover", whole.contains(cover))
         }
         // Its colour under the status bar and the top bar, and the fade below the square, not over it.
         assertTrue(whole.contains("AuraFrameColours.ground(generated.frameKey ?: generated.title)"))
         assertTrue(whole.contains("WindowInsets.systemBars.only(WindowInsetsSides.Top)") && whole.contains(".height(56.dp)"))
-        assertTrue(whole.indexOf("overlay?.invoke(this)") < whole.indexOf(".height(AURA_WHOLE_FRAME_FADE)"))
+        assertTrue(whole.indexOf("overlay(this)") < whole.indexOf(".height(AURA_WHOLE_FRAME_FADE)"))
+    }
+
+    @Test
+    fun `the whole frame is gone before it reaches the info block, and light frames get dark status-bar icons (re-review)`() {
+        val album = main("ui/newui/AuraAlbumScreen.kt")
+        val whole = album.substringAfter("private fun AuraWholeFrameHero(").substringBefore("\n}\n")
+        // Faded out by the time its foot (parallax 0.35) has crossed the fade strip, or by 60 % of the square.
+        assertTrue(whole.contains("minOf(heroWidth.toPx() * 0.6f, AURA_WHOLE_FRAME_FADE.toPx() / AURA_HERO_PARALLAX)"))
+        assertTrue(whole.contains("translationY = scrolled * AURA_HERO_PARALLAX") && whole.contains("alpha = frameAlpha(scrolled)"))
+        // The fade strip only fades with it: it is never moved by the parallax.
+        val strip = whole.substringAfter(".height(AURA_WHOLE_FRAME_FADE)").substringBefore(".background(")
+        assertTrue(strip.contains("alpha = frameAlpha(") && !strip.contains("translationY"))
+        assertTrue(album.contains("private const val AURA_HERO_PARALLAX = 0.35f"))
+
+        // Dark icons only over a light frame (black ink) that runs under the status bar, while it is mostly shown there.
+        assertTrue(whole.contains("if (statusBarInset && AuraFrameColours.ink(groundArgb) == android.graphics.Color.BLACK) {"))
+        assertTrue(whole.contains("derivedStateOf { auraHeroScrolled(listState, Float.MAX_VALUE) < fadeOutPx * 0.5f }"))
+        val icons = album.substringAfter("private fun AuraDarkStatusBarIcons(").substringBefore("\n}\n")
+        assertTrue("never over the expanded player", icons.contains("val playerUp = playerSheet == null || LocalOverlayHazeState.current === playerSheet"))
+        assertTrue(icons.contains("val want = dark && !playerUp && !view.isInEditMode"))
+        assertTrue(icons.contains("DisposableEffect(view, want) {"))
+        assertTrue("handed back to the app's light icons", icons.contains("if (AuraDarkStatusBarRequests.count == 0) controller.isAppearanceLightStatusBars = false"))
+        // The app's own value is still «dark design → light icons».
+        assertTrue(main("MainActivity.kt").contains("isAppearanceLightStatusBars = !isDark"))
     }
 }
