@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -351,7 +352,21 @@ internal fun AuraBitChordSearchField(
     focusRequester: FocusRequester,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Row 1030 review: the field is a list item, so the page cannot focus it from a screen-level effect (the item may not
+     * be composed yet, or be off-screen, or come back after a rotation). The page raises this flag when the search opens;
+     * the field asks for focus itself once it is attached, then calls [onFocusHandled] so a later scroll back does not
+     * raise the keyboard again.
+     */
+    focusPending: Boolean = false,
+    onFocusHandled: () -> Unit = {},
 ) {
+    LaunchedEffect(focusPending) {
+        if (focusPending) {
+            runCatching { focusRequester.requestFocus() }
+            onFocusHandled()
+        }
+    }
     val shape = RoundedCornerShape(12.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,

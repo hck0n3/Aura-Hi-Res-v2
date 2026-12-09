@@ -222,8 +222,11 @@ internal fun AuraSongCollectionScaffold(
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
+    // Row 1030: on the release page the field is a list item and focuses itself once attached (searchFocusPending).
+    var searchFocusPending by remember { mutableStateOf(false) }
     LaunchedEffect(isSearching) {
-        if (isSearching) focusRequester.requestFocus()
+        if (isSearching && !bitChordRelease) focusRequester.requestFocus()
+        searchFocusPending = isSearching && bitChordRelease
     }
 
     var inSelectMode by rememberSaveable { mutableStateOf(false) }
@@ -402,6 +405,8 @@ internal fun AuraSongCollectionScaffold(
                             query = ""
                             focusManager.clearFocus()
                         },
+                        focusPending = searchFocusPending,
+                        onFocusHandled = { searchFocusPending = false },
                     )
                 }
             }

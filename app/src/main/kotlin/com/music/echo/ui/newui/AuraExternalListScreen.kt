@@ -158,7 +158,12 @@ internal fun AuraExternalListScreen(
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(isSearching) { if (isSearching) focusRequester.requestFocus() }
+    // Row 1030: on the release page the field is a list item and focuses itself once attached (searchFocusPending).
+    var searchFocusPending by remember { mutableStateOf(false) }
+    LaunchedEffect(isSearching) {
+        if (isSearching && !bitChordRelease) focusRequester.requestFocus()
+        searchFocusPending = isSearching && bitChordRelease
+    }
     if (isSearching) {
         BackHandler {
             isSearching = false
@@ -352,6 +357,8 @@ internal fun AuraExternalListScreen(
                                     query = ""
                                     focusManager.clearFocus()
                                 },
+                                focusPending = searchFocusPending,
+                                onFocusHandled = { searchFocusPending = false },
                             )
                         }
                     }

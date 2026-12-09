@@ -195,7 +195,12 @@ fun AuraOnlinePlaylistScreen(
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(isSearching) { if (isSearching) focusRequester.requestFocus() }
+    // Row 1030: on the release page the field is a list item and focuses itself once attached (searchFocusPending).
+    var searchFocusPending by remember { mutableStateOf(false) }
+    LaunchedEffect(isSearching) {
+        if (isSearching && !bitChordRelease) focusRequester.requestFocus()
+        searchFocusPending = isSearching && bitChordRelease
+    }
 
     var downloadState by remember { mutableIntStateOf(Download.STATE_STOPPED) }
     LaunchedEffect(songs) {
@@ -418,6 +423,8 @@ fun AuraOnlinePlaylistScreen(
                                 query = ""
                                 focusManager.clearFocus()
                             },
+                            focusPending = searchFocusPending,
+                            onFocusHandled = { searchFocusPending = false },
                         )
                     }
                 }

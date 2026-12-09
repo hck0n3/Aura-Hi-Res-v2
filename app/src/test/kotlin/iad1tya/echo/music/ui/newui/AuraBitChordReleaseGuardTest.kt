@@ -106,6 +106,25 @@ class AuraBitChordReleaseGuardTest {
     }
 
     @Test
+    fun `search from the bar focuses the field once it is attached, never from the screen`() {
+        // Review of 0fa5fd5f: the field is a list item, so a screen-level requestFocus ran before it was composed (or
+        // while it was off-screen): no keyboard, or «FocusRequester is not initialized».
+        val field = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraBitChordSearchField(").substringBefore("\n}\n")
+        assertTrue(field.contains("LaunchedEffect(focusPending) {"))
+        assertTrue(field.contains("runCatching { focusRequester.requestFocus() }"))
+        assertTrue("once: a scroll back does not raise the keyboard again", field.contains("onFocusHandled()"))
+        for (page in listOf("ui/newui/AuraOnlinePlaylistScreen.kt", "ui/newui/AuraCollectionScreens.kt",
+            "ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraExternalListScreen.kt")) {
+            val src = main(page)
+            assertTrue(page, src.contains("if (isSearching && !bitChordRelease) focusRequester.requestFocus()"))
+            assertTrue(page, src.contains("searchFocusPending = isSearching && bitChordRelease"))
+            assertTrue(page, src.contains("focusPending = searchFocusPending,"))
+            assertTrue(page, src.contains("onFocusHandled = { searchFocusPending = false },"))
+            assertFalse(page, src.contains("LaunchedEffect(isSearching) { if (isSearching) focusRequester.requestFocus() }"))
+        }
+    }
+
+    @Test
     fun `the local list keeps the smart-mix rule - taps ignored while it builds, never disabled`() {
         val src = main("ui/newui/AuraBitChordReleaseLocalList.kt")
         assertEquals(3, count(src, "if (!smartMixBuilding)"))
