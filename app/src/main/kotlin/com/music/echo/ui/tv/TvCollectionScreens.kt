@@ -95,7 +95,7 @@ import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.albumReleaseType
 import iad1tya.echo.music.ui.newui.appleAudioLabel
-import iad1tya.echo.music.ui.newui.replaceAlbum
+import iad1tya.echo.music.ui.newui.rememberAlbumSwap
 import iad1tya.echo.music.ui.newui.appleReleaseDateText
 import iad1tya.echo.music.ui.newui.albumStaticDescription
 import iad1tya.echo.music.ui.newui.auraAutoPlaylistTitle
@@ -337,6 +337,7 @@ private fun LazyListScope.tvRelatedShelf(
     memory: TvFocusMemory,
     actions: TvItemActions,
     onSeeAll: (() -> Unit)? = null,
+    onOpen: (YTItem) -> Unit = actions.openYt,
 ) {
     if (list.isEmpty()) return
     item(key = key) {
@@ -351,7 +352,7 @@ private fun LazyListScope.tvRelatedShelf(
                     TvCard(
                         tile = yt.toTvTile(kinds),
                         memory = memory,
-                        onClick = { ActionLog.tap(ActionId.TV_COL_RELATED); actions.openYt(yt) },
+                        onClick = { ActionLog.tap(ActionId.TV_COL_RELATED); onOpen(yt) },
                         onLongClick = { ActionLog.tap(ActionId.TV_COL_RELATED_MENU); actions.menuYt(yt) },
                     )
                 }
@@ -400,13 +401,12 @@ internal fun TvAlbumScreen(
     val hideVideoSongsPref by rememberPreference(HideVideoSongsKey, false)
     val hideVideoSongs = dataSaver || hideVideoSongsPref
 
-    // Row 1039 (review 3): an album that fails the quality check opens its better edition in its place; the page stays loading meanwhile.
+    // Row 1039 (review 3): an album of clips opens its better edition in its place; the page stays loading meanwhile (review 4: the
+    // swap is tried again whenever this page is back on top; while it cannot happen the page shows its album).
     val betterEdition by viewModel.betterEdition.collectAsState()
     val lookingForBetterEdition by viewModel.lookingForBetterEdition.collectAsState()
-    LaunchedEffect(betterEdition) {
-        betterEdition?.let { navController.replaceAlbum(viewModel.albumId, it.browseId) }
-    }
-    val album = albumWithSongs.takeUnless { lookingForBetterEdition || betterEdition != null }
+    val swapping = rememberAlbumSwap(navController, viewModel.albumId, betterEdition)
+    val album = albumWithSongs.takeUnless { lookingForBetterEdition || swapping }
     memory.RestoreFocus(ready = album != null || hasFailed || notFound)
     if (album == null || album.songs.isEmpty()) {
         Box(Modifier.fillMaxSize().tvGround(), contentAlignment = Alignment.Center) {
@@ -544,7 +544,8 @@ internal fun TvAlbumScreen(
                     },
                 )
             }
-            tvRelatedShelf("other_versions", context.getString(R.string.other_versions), otherVersions, kinds, memory, actions)
+            tvRelatedShelf("other_versions", context.getString(R.string.other_versions), otherVersions, kinds, memory, actions,
+                onOpen = { yt -> iad1tya.echo.music.viewmodels.AlbumEditions.openAsIs(yt.id); actions.openYt(yt) })
             // What «Más de <artista>» shows at the end is not drawn twice (YouTube's «More from …» can land in releasesForYou too).
             val fromArtistIds = moreFromArtist.mapTo(HashSet()) { it.id }
             tvRelatedShelf("releases", context.getString(R.string.more_to_listen), releasesForYou.filter { it.id !in fromArtistIds }, kinds, memory, actions)

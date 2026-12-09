@@ -83,6 +83,7 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.NavController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.LocalDownloadUtil
@@ -218,10 +219,11 @@ fun AuraAlbumScreen(
     val notFound by viewModel.notFound.collectAsState()
     val radarType by viewModel.radarType.collectAsState()
     val youTubeType by viewModel.youTubeType.collectAsState()
-    // Row 1039 (review 3): an album that fails the quality check opens its better edition in its place; the page stays loading meanwhile.
+    // Row 1039 (review 3): an album of clips opens its better edition in its place; the page stays loading meanwhile (review 4: tried again
+    // whenever this page is back on top; while the swap cannot happen the page shows its album).
     val betterEdition by viewModel.betterEdition.collectAsState()
     val lookingForBetterEdition by viewModel.lookingForBetterEdition.collectAsState()
-    LaunchedEffect(betterEdition) { betterEdition?.let { navController.replaceAlbum(viewModel.albumId, it.browseId) } }
+    val swapping = rememberAlbumSwap(navController, viewModel.albumId, betterEdition)
 
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     // Ahorro de datos, exactly as the classic screen reads it: video songs hidden and the album canvas
@@ -326,7 +328,7 @@ fun AuraAlbumScreen(
         .asPaddingValues()
         .calculateBottomPadding()
 
-    val album = albumWithSongs.takeUnless { lookingForBetterEdition || betterEdition != null }
+    val album = albumWithSongs.takeUnless { lookingForBetterEdition || swapping }
     // Row 1040: «Lo que dijo la crítica» is read once the album is on screen (the TV has its own page and never asks).
     val criticAlbum = album?.takeIf { it.songs.isNotEmpty() }
     LaunchedEffect(criticAlbum?.album?.id) {
@@ -2328,4 +2330,21 @@ internal fun AuraDetailSkeletonRow(modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/**
+ * Row 1039 (review 4): opens [better] (the better edition of the album page of [albumId]) in that page's place as soon as the page is
+ * the one on top — tried again whenever the top entry changes (a page pushed over it while it was loading, a predictive back gesture
+ * given up). True while the page waits for that swap (it shows its loading state); false when the swap is not possible now — the
+ * page then shows the album it has, never an endless skeleton.
+ */
+@Composable
+internal fun rememberAlbumSwap(navController: NavController, albumId: String, better: com.music.innertube.models.AlbumItem?): Boolean {
+    val top by navController.currentBackStackEntryAsState()
+    val onTop = isAlbumPage(top?.destination?.route, top?.arguments?.getString("albumId"), albumId)
+    var swapped by remember(better) { mutableStateOf(false) }
+    LaunchedEffect(better, onTop) {
+        if (better != null && onTop && !swapped) swapped = navController.replaceAlbum(albumId, better.browseId)
+    }
+    return better != null && (onTop || swapped)
 }
