@@ -500,10 +500,24 @@ fun AuraArtistScreen(
         // Row 1029: BitChord's photo is never taller than 60 % of the screen; its foot and the top blur settle into the page's colour.
         val photoMaxHeight = maxHeight * AURA_BITCHORD_PHOTO_MAX_SCREEN
         val bitChordPageColor = AuraPalette.Ground
-        // Battery (rule 7): over the background video the blur would re-sample every video frame, so there BitChord's own
-        // stand-in (the eased page-colour fade, AuraTopFadeBlur with no haze state) takes its place.
+        // Battery (rule 7): the top blur re-samples the list whenever something in it redraws, so it only runs over a still page.
+        // Any video on the page (the background one over the photo, the small one beside the name) or the loading shimmer → no
+        // haze source at all; a playing row's bars → see [AuraArtistTopFade]. There BitChord's own stand-in (the eased
+        // page-colour fade, AuraTopFadeBlur with no haze state) takes its place.
         val topFadeHaze = if (bitChord) rememberAuraTopFadeHazeState() else null
-        val topFadeBlurState = topFadeHaze?.takeUnless { showArtistBackgroundVideo && backgroundVideoUrl != null }
+        val pageAnimates = (showArtistBackgroundVideo && backgroundVideoUrl != null) ||
+            (showArtistVideo && artistVideoUrl != null && artistPage?.artist?.radioEndpoint != null) ||
+            (artistPage == null && !showLocal)
+        val topFadeBlurState = topFadeHaze?.takeUnless { pageAnimates }
+        // What on the page can wear the «playing» bars: its songs and releases (the online sections), and this artist's own
+        // songs (the library and local blocks, matched like those blocks).
+        val pageItemIds = remember(onlineArtistSections) { onlineArtistSections.flatMapTo(HashSet()) { s -> s.items.map { it.id } } }
+        val playingHere: () -> Boolean = {
+            isPlaying && mediaMetadata?.let { m ->
+                m.id in pageItemIds || m.album?.id in pageItemIds ||
+                    m.artists.any { it.id == viewModel.artistId || (artistName != null && it.name == artistName) }
+            } == true
+        }
         // Row 1025: the new design's shelves take BitChord's spacing (16 dp margins, 14 dp gaps); null = as before.
         CompositionLocalProvider(LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else null) {
         AuraDetailColumns(
@@ -1496,10 +1510,11 @@ fun AuraArtistScreen(
                 fadeStart = if (headerWidth == null) AURA_ARTIST_TOP_FADE_START else 0f,
                 fadeRamp = if (headerWidth == null) AURA_ARTIST_TOP_FADE_RAMP else 1f,
             )
-            AuraTopFadeBlur(
+            AuraArtistTopFade(
                 hazeState = topFadeBlurState,
                 pageColor = bitChordPageColor,
                 topFadeAlpha = chrome.topFadeAlpha,
+                playingHere = playingHere,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
             AuraFrostedTopBar(
@@ -1516,6 +1531,27 @@ fun AuraArtistScreen(
             actions = shareAction,
         )
     }
+}
+
+/**
+ * Row 1029 review 3 (battery, rule 7): the artist page's top blur, but never while a row of the page wears the animated
+ * «playing» bars ([playingHere]: read here, so a play / pause or a track change recomposes this leaf, not the page) — the
+ * blur would re-sample the list on every frame of them; BitChord's page-colour fade stands in.
+ */
+@Composable
+private fun AuraArtistTopFade(
+    hazeState: HazeState?,
+    pageColor: Color,
+    topFadeAlpha: () -> Float,
+    playingHere: () -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    AuraTopFadeBlur(
+        hazeState = hazeState?.takeUnless { playingHere() },
+        pageColor = pageColor,
+        topFadeAlpha = topFadeAlpha,
+        modifier = modifier,
+    )
 }
 
 // ── Hero ──────────────────────────────────────────────────────────────────────────────────────────

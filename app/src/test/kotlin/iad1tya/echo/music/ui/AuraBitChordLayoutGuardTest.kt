@@ -132,7 +132,15 @@ class AuraBitChordLayoutGuardTest {
         assertTrue(artist.contains("leading = smallArtistVideo,"))
         // The shared top bar and blur, with the artist's fade; the blur samples the page's own list, never over the video.
         assertTrue(artist.contains(".auraTopFadeSource(topFadeBlurState),"))
-        assertTrue(artist.contains("topFadeHaze?.takeUnless { showArtistBackgroundVideo && backgroundVideoUrl != null }"))
+        // Battery (rule 7, review 3): never a blur over changing content — any video (background or small), the loading
+        // shimmer, or a row wearing the «playing» bars switches it to BitChord's page-colour fade.
+        assertTrue(artist.contains("val topFadeBlurState = topFadeHaze?.takeUnless { pageAnimates }"))
+        assertTrue(artist.contains("val pageAnimates = (showArtistBackgroundVideo && backgroundVideoUrl != null) ||"))
+        assertTrue(artist.contains("(showArtistVideo && artistVideoUrl != null && artistPage?.artist?.radioEndpoint != null) ||"))
+        assertTrue(artist.contains("(artistPage == null && !showLocal)"))
+        assertTrue(artist.contains("hazeState = hazeState?.takeUnless { playingHere() },"))
+        assertTrue(artist.contains("m.id in pageItemIds || m.album?.id in pageItemIds ||"))
+        assertTrue(artist.contains("AuraArtistTopFade(") && artist.contains("playingHere = playingHere,"))
         assertTrue(artist.contains("fadeStart = if (headerWidth == null) AURA_ARTIST_TOP_FADE_START else 0f,"))
         assertTrue(artist.contains("fadeRamp = if (headerWidth == null) AURA_ARTIST_TOP_FADE_RAMP else 1f,"))
         assertTrue(artist.contains("AuraTopFadeBlur(") && artist.contains("AuraFrostedTopBar("))
