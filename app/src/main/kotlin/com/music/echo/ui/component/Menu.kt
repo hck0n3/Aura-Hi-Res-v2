@@ -154,8 +154,13 @@ private fun Material3MenuItemRow(
 
                 item.description?.let { desc ->
                     Spacer(modifier = Modifier.height(1.dp))
+                    // With Inter, BitChord's second line inherits its bodyLarge's +0.2 spacing (RowSubtitle's is +0.3).
                     ProvideTextStyle(
-                        AuraType.RowSubtitle.copy(fontSize = if (inter) 14.sp else 13.sp, lineHeight = 17.sp, color = rowMuted)
+                        if (inter) {
+                            AuraType.RowSubtitle.copy(fontSize = 14.sp, lineHeight = 17.sp, letterSpacing = 0.2.sp, color = rowMuted)
+                        } else {
+                            AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 17.sp, color = rowMuted)
+                        }
                     ) {
                         desc()
                     }
