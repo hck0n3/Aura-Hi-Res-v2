@@ -401,7 +401,6 @@ fun AuraNovedadesScreen(
             bitChord = bitChord,
         )
         // Row 1032: BitChord's top chrome over the list.
-        val bitChordChrome = if (bitChord) rememberAuraTopChromeScroll(listState) else null
         val topFadeHaze = if (bitChord) rememberAuraTopFadeHazeState() else null
         val activeId = mediaMetadata?.id
         val activeAlbumId = mediaMetadata?.album?.id
@@ -687,7 +686,7 @@ fun AuraNovedadesScreen(
         }
         // Row 1032: BitChord's top chrome — the blur over the list's top edge (always on, as on its Explore page) and the
         // frosted bar with the actions pill (row 1037: no title comes in on scroll).
-        if (bitChordChrome != null) {
+        if (bitChord) {
             AuraTopFadeBlur(
                 hazeState = topFadeHaze,
                 pageColor = AuraPalette.Ground,
@@ -696,7 +695,7 @@ fun AuraNovedadesScreen(
             )
             AuraFrostedTopBar(
                 title = null,
-                scrolled = bitChordChrome.scrolled,
+                scrolled = { false },
                 actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = paneWidth) }) else null,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
