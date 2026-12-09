@@ -100,6 +100,10 @@ class AuraBitChordReleaseGuardTest {
         // The release row leads with the explicit badge too (registry 978).
         val row = release.substringAfter("internal fun AuraBitChordTrackRow(").substringBefore("\n}\n")
         assertTrue(row.contains("badge = if (explicit) ({ AuraExplicitBadge() }) else null,"))
+        // Review of 0fa5fd5f: the current row is tinted (BitChord's accent) and TalkBack hears «Reproduciendo».
+        assertTrue(row.contains("isActive -> AuraPalette.Teal"))
+        assertTrue(row.contains("val nowPlaying = stringResource(R.string.now_playing)"))
+        assertTrue(row.contains(".then(if (isActive) Modifier.semantics { stateDescription = nowPlaying } else Modifier)"))
     }
 
     @Test

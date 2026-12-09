@@ -56,6 +56,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -525,7 +527,7 @@ internal fun AuraReleaseTopChrome(
  * BitChord's `SongRowContent` on a release page, with what Aura's rows add kept in its trailing cluster (the «ya
  * reproducida» tick, in library, liked, the download tick, the quality badge) and Aura's selection checkbox:
  * the number in a 24 × 52 box (or the 52 dp art, 8 dp corners, 16:9 for a video), 16 / 14 dp, the title in titleMedium
- * (never tinted: the bars say what plays), the subtitle in bodyMedium, the duration in labelMedium, ⋮ hanging into the gutter.
+ * (in the accent on the current row, as BitChord's), the subtitle in bodyMedium, the duration in labelMedium, ⋮ hanging into the gutter.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -559,13 +561,21 @@ internal fun AuraBitChordTrackRow(
     menuContentDescription: String = title,
     leading: (@Composable () -> Unit)? = null,
 ) {
-    val titleColor = if (dimmed) AuraPalette.OnGround.copy(alpha = 0.6f) else AuraPalette.OnGround
+    // BitChord tints the current row's title with its accent (SongRowContent: `if (isCurrent) palette.accent`).
+    val titleColor = when {
+        isActive -> AuraPalette.Teal
+        dimmed -> AuraPalette.OnGround.copy(alpha = 0.6f)
+        else -> AuraPalette.OnGround
+    }
     val subtitleColor = AuraPalette.OnGroundMuted.copy(alpha = AuraPalette.OnGroundMuted.alpha * (if (dimmed) 0.6f else 1f))
     val clickable = onClick != null || onLongClick != null
+    // Row 1030 review: the playing bars say nothing to TalkBack; the current row says «Reproduciendo».
+    val nowPlaying = stringResource(R.string.now_playing)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
+            .then(if (isActive) Modifier.semantics { stateDescription = nowPlaying } else Modifier)
             .then(
                 if (clickable) {
                     Modifier.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick, role = Role.Button)
