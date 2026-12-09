@@ -155,7 +155,9 @@ class AuraGeneratedCoverGuardTest {
         assertTrue("the pin of Listas", main("ui/newui/AuraLibraryTabs.kt").contains("badge = if (pinned) {"))
         val grid = main("ui/newui/AuraSearchWide.kt").substringAfter("internal fun AuraSearchGridCard(").substringBefore("// ── The split")
         assertTrue("the type badge of Buscar a lo ancho", grid.contains("generated = entry.generated?.copy(badgeTopStart = true),"))
-        assertTrue("the ✎ of the wide header", main("ui/newui/AuraLocalPlaylistScreen.kt").contains("generated = generated.copy(buttonBottomEnd = editable),"))
+        // Row 1049 (review): the frame of the wide header / old design's card is `headerFrame` (none in the new design); its name
+        // still ends above the ✎.
+        assertTrue("the ✎ of the wide header", main("ui/newui/AuraLocalPlaylistScreen.kt").contains("generated = headerFrame.copy(buttonBottomEnd = editable),"))
         // Row 1002: the frame draws every generated cover; the name ends above the ✎ there (AuraFramedCoverGuardTest).
         assertTrue(main("ui/newui/AuraFramedCover.kt").contains("if (cover.buttonBottomEnd) margin.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else margin"))
         // The ✎ (8 + 36 dp).

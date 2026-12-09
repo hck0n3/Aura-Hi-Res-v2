@@ -1477,15 +1477,17 @@ private fun AuraLocalPlaylistHeader(
     // Registry 961: a list YouTube Music or Aura made wears the shared generated cover instead of the mosaic. A cover the
     // user just chose with the ✎ wins at once, before the database row catches up.
     val generated = auraGeneratedCoverFor(playlist.playlist)?.takeUnless { coverEditor.isCustomThumbnail }
+    // Row 1049 (review): with the new design no list header draws the frame, the wide one included — its plain cover or mosaic.
+    val headerFrame = if (auraBitChordChrome()) null else generated
     val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize ->
                 when {
-                    generated != null -> AuraCover(
+                    headerFrame != null -> AuraCover(
                         thumbnailUrl = coverEditor.displayThumbnail,
                         size = coverSize,
                         seed = contextId,
                         shape = AuraShapes.Artwork,
                         decodeTo = 512,
-                        generated = generated.copy(buttonBottomEnd = editable),
+                        generated = headerFrame.copy(buttonBottomEnd = editable),
                     )
 
                     playlist.thumbnails.isEmpty() -> AuraCover(

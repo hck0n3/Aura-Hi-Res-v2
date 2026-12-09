@@ -1275,7 +1275,8 @@ private fun AuraOnlinePlaylistHeader(
                 seed = playlist.id,
                 lean = rememberLeanMode(),
                 modifier = Modifier.padding(bottom = 8.dp),
-                generated = auraGeneratedCoverFor(playlist),
+                // Row 1049 (review): with the new design the wide header draws no frame either — the list's plain cover.
+                generated = if (auraBitChordChrome()) null else auraGeneratedCoverFor(playlist),
                 info = info,
             )
         } else {

@@ -68,6 +68,18 @@ class AuraReleaseAndFrameToneGuardTest {
         for (page in listOf(online, local)) {
             assertFalse(page.contains("frameTopBarOpaque = ") || page.contains("frameStatusBarInset = "))
         }
+
+        // Review: the wide header (landscape phone, open foldable, tablet) draws no frame either in the new design; the old
+        // design keeps it (and the ✎ clearance on its frame), the ✎ stays over the plain cover / mosaic.
+        val onlineWide = online.substringAfter("if (wide) {\n            AuraWideTop(").substringBefore("} else {")
+        assertTrue(onlineWide.contains("generated = if (auraBitChordChrome()) null else auraGeneratedCoverFor(playlist),"))
+        assertFalse(onlineWide.contains("generated = auraGeneratedCoverFor(playlist),"))
+        assertTrue(local.contains("val headerFrame = if (auraBitChordChrome()) null else generated"))
+        val cover = local.substringAfter("val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize ->").substringBefore("\n    }\n")
+        assertTrue(cover.contains("headerFrame != null -> AuraCover(") && cover.contains("generated = headerFrame.copy(buttonBottomEnd = editable),"))
+        assertFalse("only headerFrame frames the header's cover", cover.contains("generated != null") || cover.contains("generated.copy"))
+        assertTrue("the ✎ over the plain cover", cover.contains("onClick = coverEditor.onEditCoverClick,"))
+        assertTrue(local.contains("coverContent = { cover(AURA_WIDE_TOP_COVER) },"))
     }
 
     @Test
