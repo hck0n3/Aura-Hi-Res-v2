@@ -260,7 +260,9 @@ class AuraBitChordHomeGuardTest {
         // Find Your Mood tiles: BitChord's MoodTile name.
         val genre = main("ui/newui/AuraGenreArt.kt").substringAfter("internal fun AuraGenreCoverCard(").substringBefore("\n}\n")
         assertTrue(genre.contains("val bitChord = auraBitChordHomePhone()"))
-        assertTrue(genre.contains("style = if (bitChord) AuraType.RowTitle else AuraType.CoverTitle,") && genre.contains("maxLines = if (bitChord) 1 else 2,"))
+        assertTrue(genre.contains("style = if (bitChord) AuraType.RowTitle else AuraType.CoverTitle,") && genre.contains("maxLines = 2,"))
+        // Review of row 1055: BitChord's 16 sp, but a long mood name is never cut to one line.
+        assertFalse(genre.contains("maxLines = 1") || genre.contains("maxLines = if (bitChord) 1"))
         // Discovery cards at the one 150 dp cover size.
         val shelves = main("ui/newui/AuraDiscoveryShelves.kt")
         assertEquals(3, Regex(Regex.escape("width = if (auraBitChordHomePhone()) AuraAlbumShelfWidth * cardScale else ")).findAll(shelves).count())
