@@ -703,11 +703,19 @@ fun AuraAlbumScreen(
             }
         }
 
+        // Row 1030 review (row 876's rule, AGENTS rule 7): the animated sleeve sits under BitChord's top blur strip (and in
+        // two columns its header never scrolls away), so a blur there would re-blur every canvas frame. While the moving
+        // sleeve's header is the first item of its list, the strip wears BitChord's plain gradient instead (null state).
+        val releaseMovingSleeve = bitChordRelease && albumCanvasEnabled &&
+            (canvasArtwork?.animated != null || canvasArtwork?.videoUrl != null)
+        val sleeveList = if (headerWidth != null) headerListState else listState
+        val sleeveUnderStrip by remember(sleeveList) { derivedStateOf { sleeveList.firstVisibleItemIndex == 0 } }
+
         // ── Barra superior ────────────────────────────────────────────────────────────────────────
         AuraDetailTopBar(
             listState = listState,
             title = album?.album?.title.orEmpty(),
-            topFadeHaze = fadeHaze,
+            topFadeHaze = if (releaseMovingSleeve && sleeveUnderStrip) null else fadeHaze,
             inSelectMode = inSelectMode,
             selectionCount = selection.size,
             onBack = { if (inSelectMode) onExitSelectionMode() else navController.navigateUp() },

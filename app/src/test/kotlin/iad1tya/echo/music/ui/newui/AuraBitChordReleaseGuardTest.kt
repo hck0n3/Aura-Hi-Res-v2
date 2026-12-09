@@ -52,7 +52,9 @@ class AuraBitChordReleaseGuardTest {
             val src = main(page)
             assertTrue(page, src.contains("val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null"))
             assertTrue(page, src.contains(".auraTopFadeSource(fadeHaze)"))
-            assertTrue(page, src.contains("topFadeHaze = fadeHaze,"))
+            // The album hands it through the moving-sleeve rule (test below); every other page directly.
+            val handed = if (page.endsWith("AuraAlbumScreen.kt")) "else fadeHaze," else "topFadeHaze = fadeHaze,"
+            assertTrue(page, src.contains(handed))
         }
         val album = main("ui/newui/AuraAlbumScreen.kt")
         val bar = album.substringAfter("internal fun AuraDetailTopBar(").substringBefore("\n}\n")
@@ -62,6 +64,19 @@ class AuraBitChordReleaseGuardTest {
         assertTrue(chrome.contains("AuraFrostedTopBar("))
         assertTrue(chrome.contains("scrolledAfter = AuraDetailTitleDrop"))
         assertTrue("back still logs", chrome.contains("ActionLog.tap(ActionId.ALBUM_BACK)"))
+    }
+
+    @Test
+    fun `a moving sleeve under the top strip is never blurred frame by frame (row 876, rule 7)`() {
+        val album = main("ui/newui/AuraAlbumScreen.kt")
+        assertTrue(album.contains("val releaseMovingSleeve = bitChordRelease && albumCanvasEnabled &&"))
+        assertTrue("two columns: the header's own list", album.contains("val sleeveList = if (headerWidth != null) headerListState else listState"))
+        assertTrue(album.contains("derivedStateOf { sleeveList.firstVisibleItemIndex == 0 }"))
+        assertTrue(album.contains("topFadeHaze = if (releaseMovingSleeve && sleeveUnderStrip) null else fadeHaze,"))
+        assertFalse("no other path hands the strip its haze", album.contains("topFadeHaze = fadeHaze,"))
+        // A null state draws BitChord's gradient, never a blur.
+        val blur = main("ui/newui/AuraFrostedTopBar.kt").substringAfter("fun AuraTopFadeBlur(").substringBefore("\n}\n")
+        assertTrue(blur.contains("if (auraTopFadeGlassOn() && hazeState != null) {"))
     }
 
     @Test
