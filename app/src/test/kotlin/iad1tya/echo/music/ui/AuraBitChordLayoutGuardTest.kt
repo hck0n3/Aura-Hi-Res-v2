@@ -104,6 +104,48 @@ class AuraBitChordLayoutGuardTest {
         assertTrue(picks.contains(".size(16, 16)") && picks.contains(".memoryCacheKey(\"aura_top_pick_foot:\$url\")"))
     }
 
+    /**
+     * Row 1029 (owner 2026-12-09, beta6: «la interfaz exacta de BitChord» on the artist page, the header too, keeping Aura's
+     * background video): BitChord's photo header, its top bar and top blur, its sizes; the old design keeps its hero.
+     */
+    @Test
+    fun `the new design's artist page wears BitChord's header and top chrome, keeping Aura's video`() {
+        val artist = main("ui/newui/AuraArtistScreen.kt")
+        val parts = main("ui/newui/AuraBitChordArtist.kt")
+        // The header: BitChord's photo (0.95, ≤ 60 % of the screen, the item 20 dp short of its foot), its scrim, its name.
+        assertTrue(parts.contains("internal const val AURA_BITCHORD_PHOTO_RATIO = 0.95f"))
+        assertTrue(parts.contains("internal const val AURA_BITCHORD_PHOTO_MAX_SCREEN = 0.6f"))
+        assertTrue(parts.contains("private val HEADER_OVERLAP = 20.dp"))
+        assertTrue(parts.contains("0.45f to Color.Transparent,") && parts.contains("0.94f to pageColor.copy(alpha = 0.95f),"))
+        assertTrue(parts.contains("private const val PLAY_ICON_SCALE = 0.56f"))
+        // The soft foot is a 16 px still, never a live blur (battery).
+        assertTrue(parts.contains(".size(16, 16)") && parts.contains(".memoryCacheKey(\"aura_artist_foot:\$url\")"))
+        for (gone in listOf("withFrameNanos", "rememberInfiniteTransition", "hazeEffect", "Modifier.blur", "LaunchedEffect")) {
+            assertFalse("AuraBitChordArtist.kt: $gone", parts.contains(gone))
+        }
+        // Only in the new design's narrow page; the wide top (row 497) and the old design's hero stay.
+        assertTrue(artist.contains("} else if (bitChord) {\n                    // Row 1029"))
+        assertTrue(artist.contains("item(key = \"aura_artist_hero\", contentType = \"aura_artist_bitchord_hero\") {"))
+        assertTrue(artist.contains("AuraBitChordArtistHeader(") && artist.contains("AuraArtistHero("))
+        // Aura's background video plays over the photo; the small artist video sits beside the name.
+        assertTrue(artist.contains("canvas = if (showArtistBackgroundVideo && clip != null) {"))
+        assertTrue(artist.contains("leading = smallArtistVideo,"))
+        // The shared top bar and blur, with the artist's fade; the blur samples the page's own list, never over the video.
+        assertTrue(artist.contains(".auraTopFadeSource(topFadeBlurState),"))
+        assertTrue(artist.contains("topFadeHaze?.takeUnless { showArtistBackgroundVideo && backgroundVideoUrl != null }"))
+        assertTrue(artist.contains("fadeStart = if (headerWidth == null) AURA_ARTIST_TOP_FADE_START else 0f,"))
+        assertTrue(artist.contains("fadeRamp = if (headerWidth == null) AURA_ARTIST_TOP_FADE_RAMP else 1f,"))
+        assertTrue(artist.contains("AuraTopFadeBlur(") && artist.contains("AuraFrostedTopBar("))
+        assertFalse("the blur never samples the shell", artist.contains("LocalShellHazeState"))
+        // The previous design keeps its own top bar; the share action is the same in both.
+        assertTrue(artist.contains("} else AuraDetailTopBar(") && artist.contains("actions = { shareAction() },"))
+        // The release card says what it is, as BitChord.
+        assertTrue(artist.contains("AuraContentKind.Single -> R.string.artist_recent_single"))
+        for (tv in File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()) {
+            assertFalse(tv.name, tv.readText().contains("AuraBitChordArtistHeader("))
+        }
+    }
+
     @Test
     fun `the TV never draws the new pieces`() {
         for (tv in File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()) {
