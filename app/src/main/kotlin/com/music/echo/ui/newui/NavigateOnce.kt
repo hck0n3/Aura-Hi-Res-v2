@@ -33,13 +33,18 @@ internal fun NavController.navigateOnce(route: String) {
 
 /**
  * Row 1039 (review 3): the album page of [currentAlbumId], on top, gives its place to [albumId]'s (its better edition: Lauren Daigle's
- * real album for her 8-clip bundle), so Back leaves to where the user came from. Nothing when another screen is on top.
+ * real album for her 8-clip bundle), so Back leaves to where the user came from. Nothing when another screen is on top (false).
  */
-internal fun NavController.replaceAlbum(currentAlbumId: String, albumId: String) {
-    val here = currentBackStackEntry ?: return
-    if (here.destination.route != "album/{albumId}" || here.arguments?.getString("albumId") != currentAlbumId) return
+internal fun NavController.replaceAlbum(currentAlbumId: String, albumId: String): Boolean {
+    val here = currentBackStackEntry ?: return false
+    if (!isAlbumPage(here.destination.route, here.arguments?.getString("albumId"), currentAlbumId)) return false
     navigate("album/$albumId") { popUpTo(here.destination.id) { inclusive = true } }
+    return true
 }
+
+/** Row 1039 (review 4): a back-stack entry ([route], its [albumIdArg]) is the album page of [albumId]. */
+internal fun isAlbumPage(route: String?, albumIdArg: String?, albumId: String): Boolean =
+    route == "album/{albumId}" && albumIdArg == albumId
 
 /**
  * Row 995: a route with a query (`artist/<id>/items?browseId=…&params=…`, the page of a list of another platform) is the

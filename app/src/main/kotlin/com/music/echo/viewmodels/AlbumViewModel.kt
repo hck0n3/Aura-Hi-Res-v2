@@ -133,37 +133,43 @@ constructor(
      */
     val betterEdition = MutableStateFlow<AlbumItem?>(null)
 
-    /** While that edition is looked for (once per failing album and session, at most [BETTER_EDITION_WAIT_MS]) the page stays loading. */
+    /** While that edition is looked for the page stays loading — at most [BETTER_EDITION_WAIT_MS], then it shows this album. */
     val lookingForBetterEdition = MutableStateFlow(false)
 
     /**
-     * Row 1039 (review 3): when [current] (its songs: [songs], (seconds, title)) fails the quality check, looks for its better edition —
-     * [ArtistItemsViewModel.betterEdition]'s rules: the same release, complete, at least as many songs — and records it. A healthy
-     * album costs nothing; a failing one, one search and at most [BETTER_EDITION_READS] album reads, once a session.
+     * Row 1039 (review 3): when [current] (its songs: [songs], (seconds, title)) is an album of clips ([looksLikeClipBundle], review 4:
+     * not any album failing the median check — punk, classical sets, a reprise are not looked at), looks for its better edition —
+     * [ArtistItemsViewModel.betterEditionAnswer]'s rules: the same release, complete, at least as many songs — and records it. One
+     * search and at most [BETTER_EDITION_READS] album reads. Review 4: the look goes on after the page shows (found then, only the
+     * tiles take it); only a definite answer ends the album's looks for the session — leaving the page, a cut or no network leave
+     * it to the next open ([AlbumEditions.startLook] / [AlbumEditions.endLook]).
      */
     private fun lookForBetterEdition(current: AlbumItem, songs: List<Pair<Int, String>>) {
-        if (AlbumEditions.isChosen(albumId) || songs.size < 2) return
+        if (AlbumEditions.isChosen(albumId) || !looksLikeClipBundle(songs.map { it.first })) return
         val quality = ArtistItemsViewModel.qualityOf(songs)
-        if (quality.basicOk) return
         val artist = current.artists?.firstOrNull()
         val artistId = artist?.id ?: return
-        if (!AlbumEditions.firstLook(albumId)) return
+        if (!AlbumEditions.startLook(albumId, android.os.SystemClock.elapsedRealtime())) return
         lookingForBetterEdition.value = true
         viewModelScope.launch(Dispatchers.IO) {
+            val shown = launch {
+                kotlinx.coroutines.delay(BETTER_EDITION_WAIT_MS)
+                lookingForBetterEdition.value = false
+            }
+            var answered = false
             try {
-                val found = kotlinx.coroutines.withTimeoutOrNull(BETTER_EDITION_WAIT_MS) {
-                    runCatching {
-                        ArtistItemsViewModel.betterEdition(
-                            current, quality, artist.name, artistId,
-                            java.util.concurrent.atomic.AtomicInteger(0), BETTER_EDITION_READS,
-                        )
-                    }.getOrNull()
-                }
+                val answer = ArtistItemsViewModel.betterEditionAnswer(
+                    current, quality, artist.name, artistId, java.util.concurrent.atomic.AtomicInteger(0), BETTER_EDITION_READS,
+                )
+                answered = answer.isSuccess
+                val found = answer.getOrNull()
                 if (found != null) {
                     AlbumEditions.record(current, found)
-                    betterEdition.value = found
+                    if (lookingForBetterEdition.value) betterEdition.value = found
                 }
             } finally {
+                shown.cancel()
+                AlbumEditions.endLook(albumId, answered, android.os.SystemClock.elapsedRealtime(), cutOff = !isActive)
                 lookingForBetterEdition.value = false
             }
         }

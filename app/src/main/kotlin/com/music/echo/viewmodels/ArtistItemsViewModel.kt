@@ -537,10 +537,15 @@ object AlbumEditions {
         better.update { (if (it.size >= 300) emptyMap() else it) + (failing.browseId to replacement) }
     }
 
-    // Review 3: the albums the user opened as themselves («Otras versiones» of an album page) — never swapped for another edition —
-    // and those the album page already looked for a better edition of (once a session each).
+    // Review 3: the albums the user opened as themselves («Otras versiones» of an album page) — never swapped for another edition.
+    // Review 4: the albums the album page has a definite answer for (found or none), those it is looking for now, and when a look
+    // that ended without an answer (no network, a hit not judged) did — asked again on the next open, not sooner than [LOOK_BACKOFF_MS];
+    // one cut off by leaving the page is asked again on the next open.
     private val chosen = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     private val looked = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val looking = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val unanswered = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    const val LOOK_BACKOFF_MS = 30_000L
 
     /** The user picked [browseId] itself (another version of an album): its album page shows it as it is. */
     fun openAsIs(browseId: String) {
@@ -550,10 +555,34 @@ object AlbumEditions {
 
     fun isChosen(browseId: String): Boolean = browseId in chosen
 
-    /** True the first time the album page looks for [browseId]'s better edition this session; false after. */
-    fun firstLook(browseId: String): Boolean {
-        if (looked.size >= 300) looked.clear()
-        return looked.add(browseId)
+    /** Review 4: the album page that opens [browseId] opens this one — its better edition when known, unless picked as itself. */
+    fun openId(browseId: String): String = if (browseId in chosen) browseId else better.value[browseId]?.browseId ?: browseId
+
+    /**
+     * Review 4: whether the album page may look for [browseId]'s better edition now — no definite answer yet, no look running, and
+     * the last unanswered one at least [LOOK_BACKOFF_MS] ago ([nowMs]); true marks it as running until [endLook].
+     */
+    fun startLook(browseId: String, nowMs: Long): Boolean {
+        if (browseId in looked) return false
+        if (unanswered[browseId]?.let { nowMs - it < LOOK_BACKOFF_MS } == true) return false
+        if (looking.size >= 300) looking.clear()
+        return looking.add(browseId)
+    }
+
+    /**
+     * Review 4: the look for [browseId] ended — with a definite answer ([answered]) it is not asked again this session; [cutOff] (the
+     * page left before the answer) leaves it free for the next open.
+     */
+    fun endLook(browseId: String, answered: Boolean, nowMs: Long, cutOff: Boolean = false) {
+        looking.remove(browseId)
+        if (answered) {
+            if (looked.size >= 300) looked.clear()
+            looked += browseId
+            unanswered.remove(browseId)
+        } else if (!cutOff) {
+            if (unanswered.size >= 300) unanswered.clear()
+            unanswered[browseId] = nowMs
+        }
     }
 
     /**
@@ -624,6 +653,17 @@ internal fun hasTruncatedTrack(durations: List<Int>, median: Int, titles: List<S
     }
 
 private val SHORT_PIECE = Regex("(?i)\\b(interlude|interludio|intro|outro|skit)\\b")
+
+/**
+ * Row 1039 (review 4): an album of clips (Lauren Daigle's TikTok bundle: 8 tracks of 0:23–1:04), not one of short songs — at least
+ * three quarters of its timed tracks ([durations], seconds; 0 or less = unknown) under 65 s AND under 90 s a track on average. What
+ * makes the album page look for another edition; punk, classical sets and an album with a few interludes are not.
+ */
+fun looksLikeClipBundle(durations: List<Int>): Boolean {
+    val timed = durations.filter { it > 0 }
+    if (timed.size < 2) return false
+    return timed.count { it < 65 } * 4 >= timed.size * 3 && timed.sum() < timed.size * 90
+}
 
 /**
  * Row 1039: the score [iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupe] keeps the better of two editions of one release
@@ -971,23 +1011,40 @@ constructor(
             artistId: String,
             reads: java.util.concurrent.atomic.AtomicInteger,
             maxReads: Int,
-        ): AlbumItem? {
+        ): AlbumItem? = betterEditionAnswer(album, failing, artistName, artistId, reads, maxReads).getOrNull()
+
+        /**
+         * Review 4: [betterEdition] telling «none» apart from «not known»: a failure when the search did not answer or a hit could not
+         * be judged (its read failed or the budget ran out) and none passed; success (the edition, or null: there is none) otherwise.
+         */
+        internal suspend fun betterEditionAnswer(
+            album: AlbumItem,
+            failing: AlbumQuality,
+            artistName: String,
+            artistId: String,
+            reads: java.util.concurrent.atomic.AtomicInteger,
+            maxReads: Int,
+        ): Result<AlbumItem?> {
             val instrumental = INSTRUMENTAL.containsMatchIn(album.title)
-            val hits = YouTube.search("$artistName ${album.title}", YouTube.SearchFilter.FILTER_ALBUM).getOrNull()?.items
-                ?.filterIsInstance<AlbumItem>()
-                ?.filter { hit ->
+            val page = YouTube.search("$artistName ${album.title}", YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
+                ?: return Result.failure(IllegalStateException("search not answered"))
+            val hits = page.items
+                .filterIsInstance<AlbumItem>()
+                .filter { hit ->
                     hit.browseId != album.browseId && AlbumEditions.sameRelease(album, hit) &&
                         (instrumental || !INSTRUMENTAL.containsMatchIn(hit.title)) &&
                         (hit.artists.isNullOrEmpty() || hit.artists.orEmpty().any { it.id == artistId || iTunesDiscography.creditedTo(it.name, artistName) })
                 }
-                .orEmpty()
                 .take(3)
             val floor = buildFloorTracks(ArtistHomonyms.knownCatalogue(artistName).map { it.title to it.trackCount })[plainKey(reconKey(album.title))]
-            return hits.firstOrNull { hit ->
+            var unjudged = false
+            val found = hits.firstOrNull { hit ->
                 val quality = albumQualityCache[hit.browseId]
                     ?: if (reads.incrementAndGet() <= maxReads) fetchAlbumQuality(hit.browseId) else null
+                if (quality == null) unjudged = true
                 isComplete(quality, floor) && quality!!.songCount >= failing.songCount
             }
+            return if (found == null && unjudged) Result.failure(IllegalStateException("not judged")) else Result.success(found)
         }
 
         /**

@@ -1929,6 +1929,7 @@ private fun AuraPlayerShape(
                     val goToAlbumFromArtists: () -> Unit = {
                         resolvedAlbum?.let { album ->
                             coroutineScope.launch {
+                                // Row 1039 (review 4): a known better edition is the page on top, so the check compares with it.
                                 val browseId = if (needsOnlineBrowseResolution(album.id)) {
                                     val query = listOfNotNull(
                                         album.title.takeIf { it.isNotBlank() },
@@ -1936,10 +1937,10 @@ private fun AuraPlayerShape(
                                             .takeIf { it.isNotBlank() },
                                     ).joinToString(" ")
                                     withContext(Dispatchers.IO) {
-                                        resolveOnlineAlbumBrowseId(query)
+                                        resolveOnlineAlbumBrowseId(query)?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
                                     }
                                 } else {
-                                    album.id
+                                    iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id)
                                 }
                                 if (!browseId.isNullOrBlank()) {
                                     navigateFromPlayer("album/$browseId")
@@ -2036,6 +2037,7 @@ private fun AuraPlayerShape(
                                     ActionLog.tap(ActionId.PLR_TITLE)
                                     resolvedAlbum?.let { album ->
                                         coroutineScope.launch {
+                                            // Row 1039 (review 4): a known better edition is the page on top, so the check compares with it.
                                             val browseId = if (needsOnlineBrowseResolution(album.id)) {
                                                 val query = listOfNotNull(
                                                     album.title.takeIf { it.isNotBlank() },
@@ -2043,10 +2045,10 @@ private fun AuraPlayerShape(
                                                         .takeIf { it.isNotBlank() },
                                                 ).joinToString(" ")
                                                 withContext(Dispatchers.IO) {
-                                                    resolveOnlineAlbumBrowseId(query)
+                                                    resolveOnlineAlbumBrowseId(query)?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
                                                 }
                                             } else {
-                                                album.id
+                                                iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id)
                                             }
                                             if (!browseId.isNullOrBlank()) {
                                                 navController.navigateOnce("album/$browseId")
