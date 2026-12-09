@@ -84,6 +84,14 @@ object AuraNavFold {
 internal val AURA_NAV_FOLD_THRESHOLD: Dp = 50.dp
 
 /**
+ * Review 4: the narrowest window the bar folds in, so the folded mini's 48 dp play box is never squeezed. The folded pill is the
+ * width less two sides of 28 + 48 + 14 dp (180); inside it, 16 dp before the cover, the 16:9 video cover at 30.4 dp (54.04),
+ * the Cast glyph (18), the play box (48) and three 8 dp gaps: 340.04 dp before the title gets any. The title ellipsizes in
+ * what is left. Narrower windows keep the expanded bar (as in beta5).
+ */
+internal val AURA_NAV_FOLD_MIN_WIDTH: Dp = 344.dp
+
+/**
  * BitChord's `FloatingTabBarScrollConnection` with `OnScrollDown`: the scroll is accumulated in one direction (reset when it
  * turns), 50 dp down folds the bar and 50 dp up unfolds it. It consumes nothing. While folding is not allowed, or the bar has
  * no Liquid Glass, it only resets.

@@ -71,7 +71,18 @@ class AuraBitChordBarsFoldGuardTest {
     @Test
     fun `MainActivity allows the fold on the new design's phone bar outside Buscar, from the pages only`() {
         val main = main("MainActivity.kt")
-        assertTrue(main.contains("val navFoldAllowed = newDesignPhone && !auraWideBottom && !tvShell && navBarShown && !inAuraSearchRoute"))
+        assertTrue(main.contains("val navFoldAllowed = newDesignPhone && !auraWideBottom && !tvShell && navBarShown && !inAuraSearchRoute &&\n                    maxWidth >= iad1tya.echo.music.ui.newui.AURA_NAV_FOLD_MIN_WIDTH"))
+        // Review 4: the folded mini's play box is never squeezed — the narrowest window the bar folds in holds both folded sides,
+        // the pill's start padding, the 16:9 video cover at 30.4 dp, the Cast glyph, the 48 dp play box and three 8 dp gaps.
+        val needed = 2 * (28f + 48f + 14f) + 16f + 30.4f * 16f / 9f + 18f + 48f + 3 * 8f
+        val minWidth = Regex("""internal val AURA_NAV_FOLD_MIN_WIDTH: Dp = (\d+)\.dp""").find(main("ui/newui/AuraNavFold.kt"))!!.groupValues[1].toFloat()
+        assertTrue("$minWidth < $needed", minWidth >= needed)
+        val shell = main("ui/newui/AuraShell.kt")
+        assertTrue(shell.contains("private val AURA_MINI_ACCESSORY_ART: Dp = 30.4.dp"))
+        assertTrue(shell.contains("foldedAccessory -> 8.dp"))
+        assertTrue(shell.contains("start = if (glassAccessory) 16.dp else 12.dp,"))
+        assertTrue(shell.contains("end = if (foldedAccessory) 0.dp else 8.dp,"))
+        assertTrue(shell.contains("size = 18.dp,\n                    tint = AuraPalette.Teal,"))
         assertTrue(main.contains("iad1tya.echo.music.ui.newui.AuraNavFold.allowed = navFoldAllowed"))
         // Written before the sheet's rest reads it.
         assertTrue(main.indexOf("val navFoldAllowed =") < main.indexOf("val playerBottomSheetState = rememberBottomSheetState("))
@@ -155,7 +166,9 @@ class AuraBitChordBarsFoldGuardTest {
         val mini = shell.substringAfter("fun AuraMiniPlayer(").substringBefore("internal fun Modifier.unstealableClick(")
         assertTrue(mini.contains("val glassAccessory = fixedGlass && widePillMode == null && AuraNavFold.glassBar"))
         assertTrue(mini.contains("val foldedAccessory = glassAccessory && AuraNavFold.folded"))
-        assertEquals(2, Regex("""if \(widePillMode\?\.miniCompact != true && !foldedAccessory\) \{""").findAll(mini).count())
+        // Review 4: the skips are dropped folded and come back only once the pill has widened again.
+        assertEquals(2, Regex("""if \(widePillMode\?\.miniCompact != true && miniSkipsRoom\) \{""").findAll(mini).count())
+        assertTrue(mini.contains("val miniSkipsRoom = !foldedAccessory && miniGutter <= AuraBarGutter - AuraFloatingInset + 1.dp"))
         assertTrue(mini.contains("foldedAccessory -> AuraFoldGutter + AuraFoldCircle + AuraFoldSpacing - AuraFloatingInset"))
         // The previous design, TV and car keep Aura's glyphs.
         assertTrue(mini.contains("icon = if (fixedGlass) AuraBitChordBarIcons.SkipPrevious else AuraIcons.SkipPrevious,"))

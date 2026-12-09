@@ -1081,6 +1081,9 @@ fun AuraMiniPlayer(
         animationSpec = iad1tya.echo.music.constants.NavigationBarAnimationSpec,
         label = "auraMiniGutter",
     )
+    // Review 4: the skip buttons come back once the pill has widened again (the gutter back to the unfolded one), not while
+    // it still narrows the three 48 dp boxes into the folded width.
+    val miniSkipsRoom = !foldedAccessory && miniGutter <= AuraBarGutter - AuraFloatingInset + 1.dp
 
     val castHandler = remember(playerConnection) {
         runCatching { playerConnection.service.castConnectionHandler }.getOrNull()
@@ -1524,8 +1527,9 @@ fun AuraMiniPlayer(
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
                 }
-                // Row 1027: folded, BitChord's accessory drops the skip buttons (the swipe still skips).
-                if (widePillMode?.miniCompact != true && !foldedAccessory) {
+                // Row 1027: folded, BitChord's accessory drops the skip buttons (the swipe still skips); unfolding, they
+                // return once there is room (miniSkipsRoom).
+                if (widePillMode?.miniCompact != true && miniSkipsRoom) {
                     AuraIconButton(
                         // Row 1027: BitChord's rounded skip glyphs in the new design.
                         icon = if (fixedGlass) AuraBitChordBarIcons.SkipPrevious else AuraIcons.SkipPrevious,
@@ -1589,7 +1593,7 @@ fun AuraMiniPlayer(
                     modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                 )
 
-                if (widePillMode?.miniCompact != true && !foldedAccessory) {
+                if (widePillMode?.miniCompact != true && miniSkipsRoom) {
                     AuraIconButton(
                         icon = if (fixedGlass) AuraBitChordBarIcons.SkipNext else AuraIcons.SkipNext,
                         contentDescription = stringResource(R.string.next),
