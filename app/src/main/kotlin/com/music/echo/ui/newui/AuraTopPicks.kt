@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -25,8 +26,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,15 +46,29 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.music.innertube.models.AlbumItem
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
+import iad1tya.echo.music.canvas.CanvasArtwork
+import iad1tya.echo.music.constants.AlbumCanvasEnabledKey
+import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.ui.player.CanvasArtworkPlayer
+import iad1tya.echo.music.ui.player.rememberCanvasAnimationEnabled
+import iad1tya.echo.music.ui.screens.rememberAlbumCanvas
+import iad1tya.echo.music.ui.screens.rememberSongCanvas
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
+import iad1tya.echo.music.utils.rememberPerfGatedBoolean
+import iad1tya.echo.music.utils.rememberPowerSaveMode
+import iad1tya.echo.music.utils.rememberPreference
+import kotlin.math.abs
 
 /*
  * Owner 2026-12-09 (registry row 1025): «reemplaza mi carrusel grande del inicio por el de BitChord, clónalo». The new design's
@@ -61,7 +79,8 @@ import iad1tya.echo.music.ui.utils.tvFocusRestorer
  *  · then every song the hero carousel had, one card each, with its tap (radio), its ⋯ and its long press (the song menu).
  * BitChord's mood / discovery / «artist & similar» / featured-artist cards are not drawn: Aura has no such data on Inicio
  * without new requests, its mixes and discover shelves already have their own place (and Inicio repeats nothing, row 928), and
- * the animated canvases and Apple Music clips are left out (nothing per frame while music plays, rule 7).
+ * BitChord's own canvases and Apple Music clips are left out. Row 1038 (owner 2026-12-09) gives the release and song cards Aura's
+ * animated cover instead, on the centred card only ([rememberAuraTopPickMovingKey]).
  *
  * Adapted from kushagrasinghx/bitchord@06b6585 (GPL-3.0), sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/
  * TopPicksShelf.kt (`TopPicksShelf`, `TopPickCard`, `CardCaption`, `ReleaseArt`, `ArtistCollageArt`).
@@ -104,8 +123,8 @@ private val StationPalettes = listOf(
 
 /**
  * The new design's «Top Picks» row: [title] above it (with Aura's «Reproducir todo»), then the [release] card when there is
- * one, the station card of [songs] (two or more) and one card per song. Nothing in here runs per frame: no animation, the
- * blurred foot of a cover is a 16 px decode stretched once by the image loader, never a live blur.
+ * one, the station card of [songs] (two or more) and one card per song. Only the centred card's animated cover moves (row 1038,
+ * one video at most); the blurred foot of a cover is a 16 px decode stretched once by the image loader, never a live blur.
  */
 @Composable
 internal fun AuraTopPicksShelf(
@@ -149,6 +168,14 @@ internal fun AuraTopPicksShelf(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cardWidth = auraTopPickWidth(maxWidth)
             val (listState, fling) = rememberAuraShelfFlingBehavior()
+            val movingKey = rememberAuraTopPickMovingKey(listState)
+            // Row 1038: each card follows the switch of the page whose animated cover it shows — the release the album page's
+            // (AuraAlbumScreen: «Mostrar lienzo del álbum», off with Ahorro de datos or the battery saver), a song the player's.
+            val albumCanvasPref by rememberPerfGatedBoolean(key = AlbumCanvasEnabledKey, defaultValue = false)
+            val dataSaver by rememberPreference(key = DataSaverEnabledKey, defaultValue = false)
+            val powerSave = rememberPowerSaveMode()
+            val albumMotion = albumCanvasPref && !dataSaver && !powerSave
+            val songMotion = rememberCanvasAnimationEnabled()
             LazyRow(
                 state = listState,
                 flingBehavior = fling,
@@ -160,9 +187,11 @@ internal fun AuraTopPicksShelf(
                     .tvFocusRestorer(),
             ) {
                 if (release != null) {
-                    item(key = "top_pick_release_${release.id}", contentType = "top_pick_release") {
+                    val releaseKey = "top_pick_release_${release.id}"
+                    item(key = releaseKey, contentType = "top_pick_release") {
                         AuraTopPickReleaseCard(
                             album = release,
+                            moving = albumMotion && movingKey == releaseKey,
                             onClick = { onReleaseClick(release) },
                             onLongClick = { onReleaseLongClick(release) },
                             modifier = Modifier.width(cardWidth),
@@ -180,9 +209,10 @@ internal fun AuraTopPicksShelf(
                         )
                     }
                 }
-                itemsIndexed(songs, key = { index, song -> "top_pick_song_${index}_${song.id}" }) { _, song ->
+                itemsIndexed(songs, key = { index, song -> "top_pick_song_${index}_${song.id}" }) { index, song ->
                     AuraTopPickSongCard(
                         originalSong = song,
+                        moving = songMotion && movingKey == "top_pick_song_${index}_${song.id}",
                         activeId = activeId,
                         isPlaying = isPlaying,
                         onClick = onSongClick,
@@ -193,6 +223,47 @@ internal fun AuraTopPicksShelf(
             }
         }
     }
+}
+
+/**
+ * Row 1038 — the key of the one card that may play its animated cover: the card nearest the row's centre, once the row has
+ * stopped (nothing is looked up or decoded mid-swipe), and only while Inicio is the screen shown — its destination resumed (not
+ * another screen, not in the background) and the full player not over it. Null = none plays.
+ */
+@Composable
+private fun rememberAuraTopPickMovingKey(listState: LazyListState): Any? {
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val centred by remember(listState) {
+        derivedStateOf {
+            if (listState.isScrollInProgress) {
+                null
+            } else {
+                val info = listState.layoutInfo
+                val centre = (info.viewportStartOffset + info.viewportEndOffset) / 2
+                info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - centre) }?.key
+            }
+        }
+    }
+    val shown = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && !AuraCoverFocus.playerCoversPage
+    return if (shown) centred else null
+}
+
+/**
+ * Row 1038 — a card's animated cover over its square: the album page's and the player's own [CanvasArtworkPlayer] (muted loop,
+ * cached on disk, paused in the background). Held still while the card is under Inicio's top blur (row 1032's watch), so the
+ * blur is never redone each frame.
+ */
+@Composable
+private fun AuraTopPickCanvas(artwork: CanvasArtwork?) {
+    if (artwork == null || artwork.preferredAnimationUrl.isNullOrBlank()) return
+    var underTopFade by remember { mutableStateOf(false) }
+    val onUnderTopFade = remember { { covered: Boolean -> underTopFade = covered } }
+    CanvasArtworkPlayer(
+        primaryUrl = artwork.animated,
+        fallbackUrl = artwork.videoUrl,
+        isPlaying = !underTopFade,
+        modifier = Modifier.fillMaxSize().auraTopFadeCoverWatch(onUnderTopFade),
+    )
 }
 
 /** The frame every card shares: 3:4, 12 dp corners, a thin line, the cover's placeholder behind. */
@@ -261,7 +332,7 @@ private fun AuraTopPickCaption(
  * stretched (its own memory-cache slot, so a sharp copy is never reused for it): done once, drawn as a still.
  */
 @Composable
-private fun AuraTopPickReleaseArt(url: String?) {
+private fun AuraTopPickReleaseArt(url: String?, motion: (@Composable () -> Unit)? = null) {
     if (url == null) return
     val context = LocalContext.current
     val sharp = if (iad1tya.echo.music.utils.LeanMode.isOn()) url.resize(320, 320) else url.resize(640, 640)
@@ -284,21 +355,26 @@ private fun AuraTopPickReleaseArt(url: String?) {
                 .fillMaxHeight(0.42f),
         )
         Box(Modifier.fillMaxSize().background(ReleaseFootWash))
-        AsyncImage(
-            // The hero's decode sizes (lean mode, registry 395: 320 px).
-            model = sharp,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                // Offscreen so the fade cuts the cover alone; the cover never animates, so the layer is drawn once.
+                // Offscreen so the fade cuts the cover alone; drawn once unless the card's animated cover plays in it (row 1038).
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
                     drawRect(ReleaseSleeveFade, blendMode = BlendMode.DstIn)
                 },
-        )
+        ) {
+            AsyncImage(
+                // The hero's decode sizes (lean mode, registry 395: 320 px).
+                model = sharp,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            motion?.invoke()
+        }
     }
 }
 
@@ -306,13 +382,20 @@ private fun AuraTopPickReleaseArt(url: String?) {
 @Composable
 private fun AuraTopPickReleaseCard(
     album: AlbumItem,
+    /** Row 1038: this card is the one that may play its animated cover (the album page's search and cache). */
+    moving: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier,
 ) {
     val artists = album.artists?.joinToString { it.name }.orEmpty()
     AuraTopPickFrame(seed = album.id, clickLabel = album.title, onClick = onClick, onLongClick = onLongClick, modifier = modifier) {
-        AuraTopPickReleaseArt(album.thumbnail)
+        AuraTopPickReleaseArt(
+            url = album.thumbnail,
+            motion = if (moving) {
+                { AuraTopPickCanvas(rememberAlbumCanvas(album.title, album.artists?.firstOrNull()?.name, rememberNone = true)) }
+            } else null,
+        )
         AuraTopPickCaption(
             eyebrow = if (artists.isNotBlank()) {
                 stringResource(R.string.aura_top_pick_new_from, artists)
@@ -386,6 +469,8 @@ private fun AuraTopPickStationCard(
 @Composable
 private fun AuraTopPickSongCard(
     originalSong: Song,
+    /** Row 1038: this card is the one that may play its animated cover (its album's, else its artist's, as the player finds it). */
+    moving: Boolean,
     activeId: String?,
     isPlaying: Boolean,
     onClick: (Song) -> Unit,
@@ -402,7 +487,12 @@ private fun AuraTopPickSongCard(
         onLongClick = { onLongClick(current) },
         modifier = modifier,
     ) {
-        AuraTopPickReleaseArt(current.song.thumbnailUrl)
+        AuraTopPickReleaseArt(
+            url = current.song.thumbnailUrl,
+            motion = if (moving) {
+                { AuraTopPickCanvas(rememberSongCanvas(current)) }
+            } else null,
+        )
         if (current.id == activeId && isPlaying) {
             AuraPlayingBars(modifier = Modifier.align(Alignment.TopStart).padding(10.dp))
         }
