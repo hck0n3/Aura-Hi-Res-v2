@@ -90,8 +90,8 @@ internal object PlayerPlaylistRoute {
         after("OL:")?.let { browseId ->
             return lookup.savedPlaylistFor(browseId)?.takeUnless(::opensOnline)?.let { route(it.id) } ?: "online_playlist/$browseId"
         }
-        // Row 1039 (review 6): the album the queue was started from, as itself (never swapped for its better edition).
-        after("AL:")?.let { return "album/$it?asIs=true" }
+        // Row 1039 (review 6): the album the queue was started from — as itself when the user had opened it so (review 7).
+        after("AL:")?.let { return "album/" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(it, id) }
         after("AR:")?.let { return "artist/$it" }
         return when (id) {
             "AP:liked", "AP:downloaded", "AP:exported", "AP:exported_videos" -> "auto_playlist/" + id.removePrefix("AP:")

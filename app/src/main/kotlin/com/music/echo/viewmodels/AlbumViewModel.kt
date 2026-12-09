@@ -145,7 +145,8 @@ constructor(
      * search and at most [BETTER_EDITION_READS] album reads. Review 4: the look goes on after the page shows (found then, only the
      * tiles take it); only a definite answer ends the album's looks for the session — leaving the page, a cut or no network leave
      * it to the next open ([AlbumEditions.startLook] / [AlbumEditions.endLook]). Review 6: a [retry] (the second look of one load)
-     * comes after the page showed this album: it never brings the loading state back, and an edition it finds replaces the page.
+     * comes after the page showed this album: it never brings the loading state back (review 7: and, like a late answer of the first
+     * look, an edition it finds is only remembered for the next tap — the page on screen is never replaced).
      */
     private fun lookForBetterEdition(current: AlbumItem, songs: List<Pair<Int, String>>, retry: Boolean = false): Boolean {
         if (asIs || !looksLikeClipBundle(songs.map { it.first })) return false
@@ -168,7 +169,7 @@ constructor(
                 val found = answer.getOrNull()
                 if (found != null) {
                     AlbumEditions.record(current, found)
-                    if (retry || lookingForBetterEdition.value) betterEdition.value = found
+                    if (lookingForBetterEdition.value) betterEdition.value = found
                 }
             } finally {
                 shown?.cancel()
@@ -222,6 +223,8 @@ constructor(
     }
 
     init {
+        // Row 1039 (review 7): remembered for the player's doors of a queue started here ([AlbumEditions.playerPath]).
+        if (asIs) AlbumEditions.noteOpenedAsIs(albumId)
         load()
     }
 

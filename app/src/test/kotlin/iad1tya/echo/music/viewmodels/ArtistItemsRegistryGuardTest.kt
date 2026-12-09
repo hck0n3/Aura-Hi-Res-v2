@@ -129,7 +129,9 @@ class ArtistItemsRegistryGuardTest {
         assertTrue(vm.contains("                        retry = lookedFromPhone,\n"))
         // The page loads at most BETTER_EDITION_WAIT_MS; an edition found later is only remembered.
         assertTrue(vm.contains("kotlinx.coroutines.delay(BETTER_EDITION_WAIT_MS)\n                lookingForBetterEdition.value = false"))
-        assertTrue(vm.contains("AlbumEditions.record(current, found)\n                    if (retry || lookingForBetterEdition.value) betterEdition.value = found"))
+        // Review 7: only while the page still loads; later (the second look included) it is only remembered for the next tap.
+        assertTrue(vm.contains("AlbumEditions.record(current, found)\n                    if (lookingForBetterEdition.value) betterEdition.value = found"))
+        assertFalse(vm.contains("if (retry || lookingForBetterEdition.value) betterEdition.value = found"))
         // Review 6: the second look of one load (after the page showed the album) never brings the loading state back.
         assertTrue(vm.contains("if (!retry) lookingForBetterEdition.value = true"))
         assertTrue(vm.contains("val shown = if (retry) null else launch {\n                kotlinx.coroutines.delay(BETTER_EDITION_WAIT_MS)"))
@@ -153,8 +155,10 @@ class ArtistItemsRegistryGuardTest {
         // Review 5: only on a RESUMED entry (a predictive back gesture holds it at STARTED).
         assertTrue(phone.contains("entry.lifecycle.currentStateAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)"))
         assertTrue(phone.contains("LaunchedEffect(better, onTop && resumed) {\n        if (better != null && onTop && resumed && !swapped) swapped = navController.replaceAlbum(albumId, better.browseId)"))
-        // Review 6: never a skeleton while the entry only waits at STARTED.
-        assertTrue(phone.contains("return better != null && ((onTop && resumed) || swapped)"))
+        // Review 6: never a skeleton while the entry only waits at STARTED — review 7: once it has been RESUMED (an entering entry,
+        // at STARTED for its enter animation, keeps the loading state: no flash of the bundle).
+        assertTrue(phone.contains("LaunchedEffect(onTop && resumed) { if (onTop && resumed) wasResumed = true }"))
+        assertTrue(phone.contains("return better != null && (swapped || (onTop && (resumed || !wasResumed)))"))
         // Another version picked by hand opens as itself, on the phone and on TV — in its route.
         assertTrue(phone.contains("navController.navigateOnce(\"album/\${item.id}?asIs=true\")"))
         val tv = File(root, "app/src/main/kotlin/com/music/echo/ui/tv/TvCollectionScreens.kt").readText()
@@ -187,11 +191,16 @@ class ArtistItemsRegistryGuardTest {
             assertTrue(file, text.contains("iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId)"))
             assertFalse(file, text.contains("iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id)"))
         }
-        assertTrue(items.contains("if (sourceContextId == \"AL:\$browseId\") \"\$browseId?asIs=true\" else openId(browseId)"))
+        // Review 7: only an album the user opened as itself (every album play sets `AL:`); plain `AL:` goes through openId.
+        assertTrue(items.contains("if (sourceContextId == \"AL:\$browseId\" && browseId in openedAsIs) \"\$browseId?asIs=true\" else openId(browseId)"))
+        assertTrue(vm.contains("if (asIs) AlbumEditions.noteOpenedAsIs(albumId)"))
         val source = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/PlayerPlaylistRoute.kt").readText()
-        assertTrue(source.contains("after(\"AL:\")?.let { return \"album/\$it?asIs=true\" }"))
+        assertTrue(source.contains("after(\"AL:\")?.let { return \"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(it, id) }"))
         // An album page is the same page with or without `asIs`: «no page on itself» holds for it.
         assertTrue(nav.contains("if (route.startsWith(\"album/\") && '?' in route) return isAlreadyAt(route.substringBefore('?'))"))
+        // Review 7: the full-screen lyrics' title too.
+        assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraLyricsScreen.kt").readText()
+            .contains("\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId),"))
         // Review 5: and the queue's and YouTube song menu's «Ver álbum» (review 6: the queue's, its own album as itself).
         assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/menu/QueueMenu.kt").readText()
             .contains("navController.navigateOnce(\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId))"))
