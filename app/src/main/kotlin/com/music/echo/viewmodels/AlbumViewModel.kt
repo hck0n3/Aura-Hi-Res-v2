@@ -417,7 +417,10 @@ constructor(
             // Owner 2026-12-04: what Apple said is kept on the phone (painted by [load]) and asked again at most once a day; a failed or
             // empty answer leaves the painted copy on screen.
             val disk = iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir)
-            AppleMusicAlbumPage.fetch(albumId, page.album.title, artistName, page.album.year, systemRegionCode(), resolveAppLanguageTag(context), disk)
+            AppleMusicAlbumPage.fetch(
+                albumId, page.album.title, artistName, page.album.year, systemRegionCode(), resolveAppLanguageTag(context), disk,
+                trackCount = page.songs.size.takeIf { it > 0 },
+            )
                 .also { info ->
                     info?.takeIf { it.appleId.isNotEmpty() }?.let {
                         appleFound = true

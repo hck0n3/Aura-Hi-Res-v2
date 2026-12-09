@@ -55,6 +55,8 @@ object AppleMusicAlbumPage {
         val url: String,
         val releaseDate: LocalDate?,
         val copyright: String?,
+        /** Row 1039: iTunes' `trackCount`; null when the answer has none (Apple's search page). */
+        val trackCount: Int? = null,
     )
 
     /** What the public album page adds to a [Hit]; [language] is the one the page is written in (its `<html lang>`). */
@@ -134,7 +136,20 @@ object AppleMusicAlbumPage {
         val id = o["collectionId"].str() ?: return null
         val title = o["collectionName"].str() ?: return null
         val url = o["collectionViewUrl"].str()?.let(::withoutTracking)?.takeIf { it.startsWith("https://music.apple.com/") } ?: return null
-        return Hit(id, title.trim(), o["artistName"].str().orEmpty().trim(), url, dateOf(o["releaseDate"].str()), o["copyright"].str()?.trim())
+        return Hit(
+            id, title.trim(), o["artistName"].str().orEmpty().trim(), url, dateOf(o["releaseDate"].str()), o["copyright"].str()?.trim(),
+            o["trackCount"].str()?.toIntOrNull(),
+        )
+    }
+
+    /**
+     * Row 1039: Apple's album has about as many songs as the YouTube Music one — within 3, or 30 % of the larger — or either count is
+     * unknown. Lauren Daigle's 8-clip «Lauren Daigle» bundle (YouTube Music) took the date, ℗ and Dolby Atmos of her 23-song album of
+     * the same title and year; a standard edition against its deluxe (PARÉNTESIS 13 / 18) stays within it.
+     */
+    internal fun similarTrackCount(apple: Int?, youtube: Int?): Boolean {
+        if (apple == null || youtube == null || apple <= 0 || youtube <= 0) return true
+        return abs(apple - youtube) <= maxOf(3, maxOf(apple, youtube) * 3 / 10)
     }
 
     /** Every album of an iTunes search or lookup answer; null when it is not an iTunes answer (an error page, a throttle). */
@@ -145,11 +160,12 @@ object AppleMusicAlbumPage {
 
     /**
      * The Apple album of a YouTube Music album among [hits]: credited to [artist], the same title ([titleRank]) and year ([sameYear]).
-     * An exact title wins over a normalized one, then the exact year; among equals, Apple's order.
+     * An exact title wins over a normalized one, then the exact year; among equals, Apple's order. Row 1039: with [trackCount] (the
+     * YouTube album's songs), only an album of about as many songs ([similarTrackCount]).
      */
-    internal fun pickAlbum(hits: List<Hit>, title: String, artist: String, year: Int?): Hit? =
+    internal fun pickAlbum(hits: List<Hit>, title: String, artist: String, year: Int?, trackCount: Int? = null): Hit? =
         hits.asSequence()
-            .filter { sameArtist(it.artist, artist) && sameYear(it.releaseDate, year) }
+            .filter { sameArtist(it.artist, artist) && sameYear(it.releaseDate, year) && similarTrackCount(it.trackCount, trackCount) }
             .map { it to titleRank(it.title, title) }
             .filter { it.second > 0 }
             .sortedWith(compareByDescending<Pair<Hit, Int>> { it.second }.thenByDescending { it.first.releaseDate?.year == year })
@@ -243,14 +259,16 @@ object AppleMusicAlbumPage {
         country: String,
         language: String? = null,
         disk: CompletedDataStore? = null,
+        trackCount: Int? = null,
     ): Info? {
         val cacheKey = if (language == null) albumId else "$albumId|$language"
         cache[cacheKey]?.let { return it }
-        if (disk == null) return fetchLive(albumId, title, artist, year, country, language, null)
-        val file = AppleInfoDisk.albumFile(albumId, language) ?: return fetchLive(albumId, title, artist, year, country, language, null)
-        val kept = AppleInfoDisk.read(disk, file, AppleInfoDisk.Album.serializer())
+        if (disk == null) return fetchLive(albumId, title, artist, year, country, language, null, trackCount)
+        val file = AppleInfoDisk.albumFile(albumId, language)
+            ?: return fetchLive(albumId, title, artist, year, country, language, null, trackCount)
+        val kept = AppleInfoDisk.read(disk, file, AppleInfoDisk.Album.serializer())?.takeIf(::matchedByCount)
         if (kept != null && kept.fresh(System.currentTimeMillis())) return infoOf(kept.value).also { cache[cacheKey] = it }
-        val raw = fetchLive(albumId, title, artist, year, country, language, disk) ?: return null
+        val raw = fetchLive(albumId, title, artist, year, country, language, disk, trackCount) ?: return null
         val stored = kept?.value?.takeIf { it.appleId.isNotEmpty() && it.appleId == raw.appleId }
         val live = if (stored != null && raw.notes == null && !raw.badges.any) {
             raw.copy(
@@ -268,11 +286,18 @@ object AppleMusicAlbumPage {
     /** The answer kept on the phone for [albumId] in [language] (fresh or not), only to paint at once; null when none. File I/O. */
     fun kept(disk: CompletedDataStore, albumId: String, language: String?): Info? =
         AppleInfoDisk.albumFile(albumId, language)?.let { AppleInfoDisk.read(disk, it, AppleInfoDisk.Album.serializer()) }
-            ?.value?.takeIf { it.appleId.isNotEmpty() }?.let(::infoOf)
+            ?.takeIf(::matchedByCount)?.value?.takeIf { it.appleId.isNotEmpty() }?.let(::infoOf)
+
+    /**
+     * Row 1039: an Apple album kept on the phone counts only when it was matched with the song-count rule ([similarTrackCount]); one
+     * kept before it may be another edition (the bundle showing the album's ℗ and Dolby Atmos) and is asked again. «No such album» stays.
+     */
+    private fun matchedByCount(kept: AppleInfoDisk.Kept<AppleInfoDisk.Album>): Boolean =
+        kept.value.appleId.isEmpty() || kept.value.countChecked
 
     private fun keptOf(info: Info) = AppleInfoDisk.Album(
         info.appleId, info.releaseDate?.toString(), info.copyright, info.notes, info.notesLanguage, info.url,
-        info.badges.lossless, info.badges.hiResLossless, info.badges.dolbyAtmos,
+        info.badges.lossless, info.badges.hiResLossless, info.badges.dolbyAtmos, countChecked = true,
     )
 
     private fun infoOf(album: AppleInfoDisk.Album) =
@@ -294,6 +319,7 @@ object AppleMusicAlbumPage {
         country: String,
         language: String?,
         disk: CompletedDataStore?,
+        trackCount: Int?,
     ): Info? {
         val cacheKey = if (language == null) albumId else "$albumId|$language"
         cache[cacheKey]?.let { return it }
@@ -311,7 +337,7 @@ object AppleMusicAlbumPage {
             searchBody = getText("https://itunes.apple.com/search", mapOf("term" to term, "entity" to "album", "country" to "us", "limit" to "25"))
         }
         val hits = searchBody?.let(::parseItunes) ?: return null
-        var hit = pickAlbum(hits, title, name, year)
+        var hit = pickAlbum(hits, title, name, year, trackCount)
         if (hit == null) {
             // iTunes Search does not list every album (it missed Bad Bunny's «DeBÍ TiRAR MáS FOToS», 2026-12-03); Apple's own search does.
             val page = getText("https://music.apple.com/$usedStore/search", mapOf("term" to term)) ?: return null
@@ -319,7 +345,7 @@ object AppleMusicAlbumPage {
             if (candidate != null) {
                 val lookup = getText("https://itunes.apple.com/lookup", mapOf("id" to candidate.appleId, "country" to usedStore)) ?: return null
                 hit = parseItunes(lookup)?.firstOrNull { it.appleId == candidate.appleId }
-                    ?.takeIf { sameYear(it.releaseDate, year) }
+                    ?.takeIf { sameYear(it.releaseDate, year) && similarTrackCount(it.trackCount, trackCount) }
             }
         }
         if (hit == null) return Info.NOT_FOUND.also { cache[cacheKey] = it }
