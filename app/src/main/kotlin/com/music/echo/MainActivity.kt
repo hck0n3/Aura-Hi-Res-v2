@@ -1265,9 +1265,11 @@ class MainActivity : ComponentActivity() {
                 // The bar's glass mode (BitChord's GlassNavBar), read here, before the sheet's rest, so its first rest is already
                 // the right one (review, cold start). Row 1051 (owner 2026-12-09: «que la barra y el mini reproductor nunca pierdan
                 // el cristal, sin importar en dónde o en qué pantalla estemos, y las animaciones sí o sí»): always on the new
-                // design's phone, whatever the Liquid Glass switches or the Modo alto rendimiento say. Below API 31 there is no
-                // liquid glass: BitChord's two stacked bars on their plate, as before.
-                val navGlassBar = newDesignPhone && !auraWideBottom && !tvShell && iad1tya.echo.music.ui.component.isGlassSupported()
+                // design's phone, whatever the Liquid Glass switches say — except with the Modo alto rendimiento on (owner: «salvo si
+                // tú enciendes el Modo rendimiento: entonces barra opaca para ahorrar batería»): then the opaque bar, no fold. Below
+                // API 31 there is no liquid glass: BitChord's two stacked bars on their plate, as before.
+                val navGlassBar = newDesignPhone && !auraWideBottom && !tvShell && !highPerfMode &&
+                    iad1tya.echo.music.ui.component.isGlassSupported()
                 if (iad1tya.echo.music.ui.newui.AuraNavFold.glassBar != navGlassBar) {
                     iad1tya.echo.music.ui.newui.AuraNavFold.glassBar = navGlassBar
                 }

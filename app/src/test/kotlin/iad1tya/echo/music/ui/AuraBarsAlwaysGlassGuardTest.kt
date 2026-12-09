@@ -12,8 +12,9 @@ import org.junit.Test
  *
  * Pinned as source text: on the new design's phone (not wide, not TV / car) the bar and the mini always draw BitChord's liquid
  * glass and the bar is always its GlassNavBar (folds on scroll, Buscar included), whatever «Activar Liquid Glass», «Cristal
- * interactivo», «Barra de navegación de cristal», «Mini reproductor de cristal» or the Modo alto rendimiento say; the page layer
- * they sample is recorded for them; below API 31 they keep their plate; the wide capsule and the previous design still follow
+ * interactivo», «Barra de navegación de cristal» or «Mini reproductor de cristal» say — but the Modo alto rendimiento still
+ * turns both glass and fold off (owner: «salvo si tú enciendes el Modo rendimiento: entonces barra opaca para ahorrar
+ * batería»); the page layer they sample is recorded for them; below API 31 they keep their plate; the wide capsule and the previous design still follow
  * the user's switches.
  */
 class AuraBarsAlwaysGlassGuardTest {
@@ -28,7 +29,7 @@ class AuraBarsAlwaysGlassGuardTest {
     @Test
     fun `the new design's phone bar and mini ignore the Liquid Glass switches, and only they do`() {
         val fixed = main("ui/newui/AuraFixedGlass.kt")
-        assertTrue(fixed.contains("fun GlassEffectConfig.auraBarsGlass(): GlassEffectConfig =\n    copy(globalEnabled = true, interactive = true, navBarEnabled = true, miniPlayerEnabled = true)"))
+        assertTrue(fixed.contains("fun GlassEffectConfig.auraBarsGlass(): GlassEffectConfig =\n    if (AuraNavFold.glassBar) copy(globalEnabled = true, interactive = true, navBarEnabled = true, miniPlayerEnabled = true) else this"))
         assertTrue("API < 31 keeps the plate", fixed.contains("if (!isGlassSupported()) return this"))
 
         val bars = main("ui/newui/AuraNewDesignBars.kt")
@@ -60,7 +61,15 @@ class AuraBarsAlwaysGlassGuardTest {
     @Test
     fun `MainActivity makes the bar BitChord's GlassNavBar everywhere and records the layer the glass samples`() {
         val main = main("MainActivity.kt")
-        assertTrue(main.contains("val navGlassBar = newDesignPhone && !auraWideBottom && !tvShell && iad1tya.echo.music.ui.component.isGlassSupported()"))
+        assertTrue(main.contains("val navGlassBar = newDesignPhone && !auraWideBottom && !tvShell && !highPerfMode &&\n                    iad1tya.echo.music.ui.component.isGlassSupported()"))
+        // The Modo alto rendimiento vetoes the glass bar (and with it the forced glass and the fold), and the user's own config
+        // under it has no glass either: glassEffectConfig's globalEnabled carries the same veto.
+        assertTrue(main.contains("globalEnabled = liquidGlassGlobalEnabled && glassRuntimeAllowed,"))
+        assertTrue(main.contains("val glassRuntimeAllowed = !highPerfMode"))
+        // The Liquid Glass switches stay out of the glass bar.
+        val glassBar = main.substringAfter("val navGlassBar =").substringBefore("\n                if (")
+        assertFalse(glassBar.contains("LiquidGlass"))
+        assertFalse(glassBar.contains("navGlass"))
         val allowed = main.substringAfter("val navFoldAllowed =").substringBefore("\n                val ")
         assertFalse("Buscar folds too, as BitChord's bar does on every page", allowed.contains("inAuraSearchRoute"))
         // The NavHost's layer is recorded for the bar and the mini (never on the WebView logins).

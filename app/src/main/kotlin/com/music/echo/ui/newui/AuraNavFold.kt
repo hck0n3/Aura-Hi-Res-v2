@@ -48,7 +48,7 @@ object AuraNavFold {
 
     /**
      * Written by MainActivity (before the player sheet's rest reads it): the bar is BitChord's GlassNavBar (row 1051: always on
-     * the new design's phone on API 31+, whatever the Liquid Glass switches say). Off, nothing folds, so a later fold starts
+     * the new design's phone on API 31+, whatever the Liquid Glass switches say, but not with the Modo alto rendimiento on). Off, nothing folds, so a later fold starts
      * from expanded (no stale fold appears when it is turned on).
      */
     var glassBar: Boolean

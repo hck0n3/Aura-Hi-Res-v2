@@ -1293,7 +1293,8 @@ fun AuraMiniPlayer(
         // drift=false/spin=false, the HALLAZGO-059 guardian), so there is nothing here to disable;
         // with the film frozen the idle-animated ground under the pill no longer re-blurs either.
         // AUDIT P6: dead bus read removed — no consumer; it recomposed the pill per gesture.
-        // Row 1051: the new design's phone mini always wears the liquid glass on API 31+, whatever the Liquid Glass switches say.
+        // Row 1051: the new design's phone mini always wears the liquid glass on API 31+, whatever the Liquid Glass switches say
+        // (not with the Modo alto rendimiento: auraBarsGlass).
         val pillGlassConfig = LocalGlassEffectConfig.current.let { if (bitChordTransport) it.auraBarsGlass() else it }
         // "Cristal interactivo" (SimpMusic) en la píldora. Aquí SÍ reacciona al tacto — es una cápsula,
         // el caso para el que se diseñó el efecto — pero con el escalado suave (1.04) que el propio

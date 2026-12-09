@@ -204,7 +204,7 @@ private fun AuraNewDesignExpandedBar(
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
-    // Row 1051: always the liquid glass on API 31+, whatever the Liquid Glass switches say.
+    // Row 1051: always the liquid glass on API 31+, whatever the Liquid Glass switches say (not with the Modo alto rendimiento).
     val glassConfig = LocalGlassEffectConfig.current.auraBarsGlass()
     val liquid = glassConfig.interactive && glassConfig.globalEnabled && isGlassSupported() && glassConfig.navBarEnabled
     val hazeState = LocalShellHazeState.current

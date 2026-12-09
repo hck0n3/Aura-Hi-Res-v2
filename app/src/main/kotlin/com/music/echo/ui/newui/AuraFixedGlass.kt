@@ -112,12 +112,14 @@ object AuraFixedGlass {
 
 /**
  * Row 1051 (owner 2026-12-09: «que la barra y el mini reproductor nunca pierdan el cristal»): the new design's phone bar and mini
- * always draw BitChord's liquid glass, whatever «Activar Liquid Glass», «Cristal interactivo», «Barra de navegación de cristal»,
- * «Mini reproductor de cristal» or the Modo alto rendimiento say; the user's blur, vibrancy, opacity, tint and aberration still
- * apply. Below API 31 there is no liquid glass and they keep their plate, as BitChord's bars do.
+ * always draw BitChord's liquid glass, whatever «Activar Liquid Glass», «Cristal interactivo», «Barra de navegación de cristal» or
+ * «Mini reproductor de cristal» say; the user's blur, vibrancy, opacity, tint and aberration still apply. Only while
+ * [AuraNavFold.glassBar] is on (MainActivity): the Modo alto rendimiento still vetoes it (owner: «salvo si tú enciendes el Modo
+ * rendimiento: entonces barra opaca para ahorrar batería»), and below API 31 there is no liquid glass — then the user's own
+ * config, whose glass the Modo alto rendimiento already turns off: the plate, as BitChord's bars below API 31.
  */
 fun GlassEffectConfig.auraBarsGlass(): GlassEffectConfig =
-    copy(globalEnabled = true, interactive = true, navBarEnabled = true, miniPlayerEnabled = true)
+    if (AuraNavFold.glassBar) copy(globalEnabled = true, interactive = true, navBarEnabled = true, miniPlayerEnabled = true) else this
 
 /** haze-materials' `hazeMaterial` over BitChord's container. */
 fun auraFixedHazeStyle(thin: Boolean = false): HazeStyle {
