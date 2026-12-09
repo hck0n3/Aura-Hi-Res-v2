@@ -52,18 +52,37 @@ class AuraFlatGroundGuardTest {
         // playing's, and with neither the new design is BitChord's black instead of going back to the previous colours. These
         // lines replace row 1022's song-only versions (`ensureFlat(context, playingId, playingUrl)`, `playingEntry`,
         // `flatEntry != null && …`); everything else row 1022 pins here is unchanged.
-        assertTrue(sync.contains("val pageCover = if (flatNewDesign) AuraCoverFocus.active?.takeIf { it.page } else null"))
+        // Row 1028 review: the page gives way to the song from the first pixel the sheet opens OVER it (not only fully open),
+        // and a split pane beside it does not take the page's tone away (it paints the song's ground itself).
+        assertTrue(sync.contains("val pageCover = if (flatNewDesign && !AuraCoverFocus.playerCoversPage) AuraCoverFocus.screen?.takeIf { it.page } else null"))
         assertTrue(sync.contains("val flatKey = pageCover?.key ?: playingId"))
         assertTrue(sync.contains("val flatUrl = pageCover?.url ?: playingUrl"))
-        assertTrue(sync.contains("AuraBloomCache.ensureFlat(context, flatKey, flatUrl)"))
-        assertTrue(sync.contains("val flatEntry = if (flatNewDesign) flatSource?.takeIf { it.flatGround != null } ?: heldFlatEntry[0] else null"))
+        assertTrue(sync.contains("val flatEntry = rememberAuraFlatEntry(flatKey, flatUrl, flatNewDesign)"))
+        assertTrue(sync.contains("val songFlatEntry = rememberAuraFlatEntry(playingId, playingUrl, flatNewDesign)"))
+        assertTrue(sync.contains("AuraBloomCache.ensureFlat(context, key, url)"))
+        assertTrue(sync.contains("return if (enabled) flatSource?.takeIf { it.flatGround != null } ?: heldFlatEntry[0] else null"))
         assertTrue("AMOLED and a custom Fondo still win", sync.contains("val flatInForce = flatNewDesign && !pureBlack && customRoles.background == null"))
         assertTrue("nothing to show: BitChord's black", sync.contains("if (flatInForce && entry == null) BitChordPageBlack"))
         assertTrue(palette.contains("internal val BitChordPageBlack = Color(0xFF000000)"))
         assertTrue("no darker step under black", palette.contains("if (flatCoverGround && it == BitChordPageBlack) AmoledGroundRaised"))
-        // Row 1028 («ya no quiero nada de los anteriores colores»): outside the open player the accents, the ink and the
-        // timeline are that flat tone too; the open player keeps the previous recipe of the song playing.
-        assertTrue(sync.contains("val flatTone = if (flatInForce && !AuraCoverFocus.playerExpanded) artworkEntry?.flatGround else null"))
+        // Row 1028 («ya no quiero nada de los anteriores colores»): the accents, the ink and the timeline are always the flat tone
+        // in force — the open player included (review: never the previous recipe in the new design); they ease with the ground.
+        assertTrue(sync.contains("val flatTone = if (flatInForce) artworkEntry?.flatGround else null"))
+        assertTrue(palette.contains("if (animate && groundMoves && flatGround && (accentTarget != next || fromAccent != null)) {"))
+        assertTrue("one accent per step, not per frame", palette.contains("accent = if (next >= 1f) accentTarget else AuraAccent.mix(from, accentTarget, next)"))
+        // Row 1028 review: the player (and its queue) paint the song playing's tone, also beside a page in a split pane, and the
+        // ink / accents / text steps read on both grounds there.
+        assertTrue(sync.contains("val playerGround = if (flatInForce) songFlatEntry?.flatGround ?: BitChordPageBlack else null"))
+        assertTrue(sync.contains("val besideGround = if (AuraCoverFocus.playerBesidePage) playerGround else null"))
+        assertTrue(sync.contains("val ground = if (besideGround != null && besideGround.luminance() > screenGround.luminance()) besideGround else screenGround"))
+        assertTrue(palette.contains(".atLeast(besideGround?.let { flatTextAlphasOn(roles.onBackground ?: artworkInk ?: BrandOnGround, it) })"))
+        assertTrue(palette.contains("get() = playerGroundTarget?.let { eased(fromPlayerGround, it) } ?: Ground"))
+        val playerSrc = main("ui/newui/AuraPlayer.kt")
+        assertTrue(playerSrc.contains("                base = AuraPalette.PlayerGround,\n                motion = AURA_PLAYER_GROUND_MOTION,"))
+        assertTrue(playerSrc.contains("snapshotFlow { !state.isCollapsed }.collect { open ->"))
+        assertTrue(playerSrc.contains("AuraCoverFocus.playerCoversPage = open && !inSplitPane"))
+        assertTrue(playerSrc.contains("AuraCoverFocus.playerBesidePage = open && inSplitPane"))
+        assertTrue(main("ui/newui/AuraQueue.kt").contains("base = AuraPalette.PlayerGround,"))
         assertTrue(sync.contains("flatTone != null -> AuraAccent.fromFlatTone(flatTone, ground)"))
         assertTrue(sync.contains("val inkSeed = flatTone ?: artworkSeed"))
         assertTrue(sync.contains("if (flatTone != null) return@remember null"))

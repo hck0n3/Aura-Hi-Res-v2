@@ -164,6 +164,17 @@ object AuraPalette {
     /** Row 1022: [artworkGround] is the new design's flat TIDAL-like ground of the song playing. */
     private var flatCoverGround by mutableStateOf(false)
 
+    /** Row 1028: the song playing's flat tone, the player's own ground ([PlayerGround]); null outside the new design's flat ground. */
+    private var playerGroundTarget by mutableStateOf<Color?>(null)
+
+    /** Row 1028: a second ground the same ink and text steps must read on — the split player pane beside a page. */
+    private var paneGround by mutableStateOf<Color?>(null)
+
+    // Row 1028: on the new design's flat ground the accents ease with the ground (one [AuraAccent] per transition step, never
+    // per frame). Only [apply] and [stepGroundTransition] touch them; snapshot state, so a discarded composition discards them too.
+    private var accentTarget by mutableStateOf(AuraAccent.Brand)
+    private var fromAccent by mutableStateOf<AuraAccent?>(null)
+
     // ── Track-change transition (owner 2026-10-09) ──────────────────────────────────────────────────
     // The lobes always dissolved over ~1 s on a track change, but the flat ground and the cover-tinted ink
     // JUMPED — a full-screen colour cut under a slow dissolve. Now they ease too: [apply] samples what is
@@ -176,6 +187,7 @@ object AuraPalette {
     private var fromInk by mutableStateOf(BrandOnGround)
     private var fromScreenBloom by mutableFloatStateOf(1f)
     private var fromCoverGlass by mutableStateOf<Color?>(null)
+    private var fromPlayerGround by mutableStateOf(BrandGround)
     private var textAlphaTarget by mutableStateOf(AuraTextAlphas.Default)
     private var fromTextAlphas by mutableStateOf(AuraTextAlphas.Default)
     private var transition by mutableFloatStateOf(1f)
@@ -205,17 +217,32 @@ object AuraPalette {
         /** True from [AuraPaletteSync]: ease ground + ink to the new cover instead of cutting. */
         animate: Boolean = false,
         flatGround: Boolean = false,
+        /** Row 1028: the song playing's flat tone ([PlayerGround]); null = the player paints [Ground]. */
+        playerGround: Color? = null,
+        /** Row 1028: a second ground the ink and the text steps must also read on (the split player pane beside a page). */
+        besideGround: Color? = null,
     ) {
-        if (accent != next) accent = next
         if (pureBlackGround != pureBlack) pureBlackGround = pureBlack
         if (corners != coverCorners) corners = coverCorners
         if (roleOverrides != roles) roleOverrides = roles
         if (coverSpectrum != spectrum) coverSpectrum = spectrum
-        if (this.artworkInk != artworkInk ||
+        val groundMoves = this.artworkInk != artworkInk ||
             this.artworkGround != artworkGround ||
             this.artworkGroundBottom != artworkGroundBottom ||
-            flatCoverGround != flatGround
-        ) {
+            flatCoverGround != flatGround ||
+            playerGroundTarget != playerGround ||
+            paneGround != besideGround
+        // Row 1028: on the flat ground the accents ease with the ground they come from (page tone ↔ song tone ↔ black);
+        // anywhere else, and for a change of theme alone, they move at once as before.
+        if (animate && groundMoves && flatGround && (accentTarget != next || fromAccent != null)) {
+            fromAccent = Snapshot.withoutReadObservation { accent }
+            accentTarget = next
+        } else if (accentTarget != next || (fromAccent != null && !animate)) {
+            fromAccent = null
+            accentTarget = next
+            accent = next
+        }
+        if (groundMoves) {
             if (animate) {
                 // Sample what is on screen NOW — mid-transition included, so a fast skip never jumps.
                 // Without read observation: the caller is a composition, which must not subscribe to the
@@ -234,10 +261,12 @@ object AuraPalette {
                     } else {
                         null
                     }
+                    val player = PlayerGround
                     fromGround = ground
                     fromGroundBottom = bottom
                     fromGroundRaised = raised
                     fromInk = ink
+                    fromPlayerGround = player
                     val alphas = textAlphas
                     fromScreenBloom = bloom
                     fromCoverGlass = glass
@@ -250,10 +279,13 @@ object AuraPalette {
             this.artworkGround = artworkGround
             this.artworkGroundBottom = artworkGroundBottom
             flatCoverGround = flatGround
+            playerGroundTarget = playerGround
+            paneGround = besideGround
             if (!animate) fromCoverGlass = null
             // Row 1022: once per change, off the previous design entirely (Default there, the literals of row 341).
             val alphas = if (flatGround && artworkGround != null) {
                 flatTextAlphasOn(roles.onBackground ?: artworkInk ?: BrandOnGround, artworkGround)
+                    .atLeast(besideGround?.let { flatTextAlphasOn(roles.onBackground ?: artworkInk ?: BrandOnGround, it) })
             } else {
                 AuraTextAlphas.Default
             }
@@ -273,9 +305,22 @@ object AuraPalette {
         if (transition >= 1f) return true
         if (transitionStartMs == TRANSITION_NOT_STARTED) transitionStartMs = nowMs
         val next = groundTransitionProgress(nowMs - transitionStartMs)
-        if (next > transition) transition = next
+        if (next > transition) {
+            transition = next
+            fromAccent?.let { from ->
+                accent = if (next >= 1f) accentTarget else AuraAccent.mix(from, accentTarget, next)
+                if (next >= 1f) fromAccent = null
+            }
+        }
         return next >= 1f
     }
+
+    /**
+     * Row 1028: the ground of the full-screen player and its queue — the song playing's flat tone, eased like [Ground], even
+     * while the page beside it (split pane) or under it wears its own; [Ground] itself outside the new design's flat ground.
+     */
+    val PlayerGround: Color
+        get() = playerGroundTarget?.let { eased(fromPlayerGround, it) } ?: Ground
 
     private val groundTarget: Color get() = artworkGround ?: BrandGround
     private val groundBottomTarget: Color get() = artworkGroundBottom ?: groundTarget
@@ -950,6 +995,13 @@ class AuraAccent(
             val accent = ensureLegibleOn(tone, ground, MIN_TEXT_CONTRAST)
             return AuraAccent(primary = accent, secondary = accent, tertiary = accent)
         }
+
+        /** Row 1028: one step of the accents' ease ([progress] 0 = [from], 1 = [to]), the Oklab mix the ground uses. */
+        fun mix(from: AuraAccent, to: AuraAccent, progress: Float): AuraAccent = AuraAccent(
+            primary = lerp(from.primary, to.primary, progress),
+            secondary = lerp(from.secondary, to.secondary, progress),
+            tertiary = lerp(from.tertiary, to.tertiary, progress),
+        )
     }
 }
 
@@ -1017,26 +1069,15 @@ fun AuraPaletteSync() {
     val playingId = nowPlaying?.id
     val playingUrl = nowPlaying?.thumbnailUrl?.listCoverUrl()
     // Row 1028 (owner 2026-12-09): a page with its own cover (artist, album, EP, single, playlist — [AuraCoverFocusEffect],
-    // [AuraPageGround]) wears THAT cover's flat tone whatever plays; elsewhere, and in the open player
-    // ([AuraCoverFocus.active] is null while it is open), the song playing's; with neither, BitChord's black.
-    val pageCover = if (flatNewDesign) AuraCoverFocus.active?.takeIf { it.page } else null
+    // [AuraPageGround]) wears THAT cover's flat tone whatever plays; elsewhere the song playing's; with neither, BitChord's
+    // black. From the first pixel the player sheet opens OVER the page the page gives way to the song (the full-screen player
+    // keeps the song's tone); a split pane BESIDE the page leaves it its own and paints the song's itself ([PlayerGround]).
+    val pageCover = if (flatNewDesign && !AuraCoverFocus.playerCoversPage) AuraCoverFocus.screen?.takeIf { it.page } else null
     val flatKey = pageCover?.key ?: playingId
     val flatUrl = pageCover?.url ?: playingUrl
-    val flatSource = AuraBloomCache.entry(flatKey)
-    var flatGaveUp by remember(flatKey, flatUrl) { mutableStateOf(false) }
-    LaunchedEffect(flatKey, flatUrl, flatNewDesign, flatSource != null && flatSource.flatGround == null) {
-        if (!flatNewDesign || flatKey.isNullOrEmpty() || flatUrl.isNullOrEmpty()) return@LaunchedEffect
-        AuraBloomCache.ensureFlat(context, flatKey, flatUrl)
-        if (AuraBloomCache.entry(flatKey)?.flatGround == null) {
-            delay(AURA_COVER_HOLD_MS)
-            if (AuraBloomCache.entry(flatKey)?.flatGround == null) flatGaveUp = true
-        }
-    }
-    // While the next cover resolves, the previous one's flat colour holds (no lobes flashing back in between).
-    val heldFlatEntry = remember { arrayOfNulls<AuraBloomEntry>(1) }
-    if (flatSource?.flatGround != null) heldFlatEntry[0] = flatSource
-    if (flatKey.isNullOrEmpty() || flatUrl.isNullOrEmpty() || flatGaveUp) heldFlatEntry[0] = null
-    val flatEntry = if (flatNewDesign) flatSource?.takeIf { it.flatGround != null } ?: heldFlatEntry[0] else null
+    val flatEntry = rememberAuraFlatEntry(flatKey, flatUrl, flatNewDesign)
+    // The song playing's own, for the player's ground (the same entry as [flatEntry] whenever no page wears its own).
+    val songFlatEntry = rememberAuraFlatEntry(playingId, playingUrl, flatNewDesign)
     // Row 1028: the new design never goes back to the previous colours — with no flat colour to show it is BitChord's black.
     // Only what the user chose over it (AMOLED, a custom Fondo) still wins, with the previous rules.
     val flatInForce = flatNewDesign && !pureBlack && customRoles.background == null
@@ -1102,14 +1143,19 @@ fun AuraPaletteSync() {
     val paintedGround = artworkGround ?: customRoles.effectiveAuraGround(pureBlack, fallback = scheme.surface)
     // Text and accents are measured against the LIGHTER of the two ground tones: light ink on a dark
     // ground has its worst contrast on the lighter one, so the guarantee holds over the whole gradient.
-    val ground = if (artworkGroundBottom != null && artworkGroundBottom.luminance() > paintedGround.luminance()) {
+    val screenGround = if (artworkGroundBottom != null && artworkGroundBottom.luminance() > paintedGround.luminance()) {
         artworkGroundBottom
     } else {
         paintedGround
     }
-    // Row 1028 (owner 2026-12-09, «ya no quiero nada de los anteriores colores»): outside the open player the accents, the ink
-    // and the timeline come from that same flat tone, not from the cover's previous colours; the open player keeps its own.
-    val flatTone = if (flatInForce && !AuraCoverFocus.playerExpanded) artworkEntry?.flatGround else null
+    // Row 1028: the player's ground is the song playing's flat tone; beside a page (split pane) the one ink, the accents and the
+    // text steps are measured on the lighter of the two grounds, so they read on both.
+    val playerGround = if (flatInForce) songFlatEntry?.flatGround ?: BitChordPageBlack else null
+    val besideGround = if (AuraCoverFocus.playerBesidePage) playerGround else null
+    val ground = if (besideGround != null && besideGround.luminance() > screenGround.luminance()) besideGround else screenGround
+    // Row 1028 (owner 2026-12-09, «ya no quiero nada de los anteriores colores»): in the new design the accents, the ink and the
+    // timeline always come from the flat tone in force (the page's, else the song's), never from the cover's previous colours.
+    val flatTone = if (flatInForce) artworkEntry?.flatGround else null
     val resolved = remember(followsUser, scheme.primary, ground, artworkEntry, flatTone) {
         when {
             flatTone != null -> AuraAccent.fromFlatTone(flatTone, ground)
@@ -1146,7 +1192,7 @@ fun AuraPaletteSync() {
     }
     // Drives the ground/ink ease of [AuraPalette.apply]. A ~16 Hz timer for one second per track change —
     // not a frame callback — and it ends by itself.
-    LaunchedEffect(artworkGround, artworkGroundBottom, artworkInk, flatInForce) {
+    LaunchedEffect(artworkGround, artworkGroundBottom, artworkInk, flatInForce, playerGround, besideGround, resolved) {
         while (!AuraPalette.stepGroundTransition(android.os.SystemClock.uptimeMillis())) {
             delay(GROUND_TRANSITION_TICK_MS)
         }
@@ -1169,7 +1215,34 @@ fun AuraPaletteSync() {
         spectrum = spectrum,
         animate = true,
         flatGround = flatInForce,
+        playerGround = playerGround,
+        besideGround = besideGround,
     )
+}
+
+/**
+ * Row 1028: the flat-ground entry of the cover [key] / [url] (the page's or the song's), extracted once and cached
+ * ([AuraBloomCache.ensureFlat]); while a new cover resolves the previous one holds, and after [AURA_COVER_HOLD_MS] without it,
+ * null. Null outside the new design ([enabled]).
+ */
+@Composable
+private fun rememberAuraFlatEntry(key: String?, url: String?, enabled: Boolean): AuraBloomEntry? {
+    val context = LocalContext.current
+    val flatSource = AuraBloomCache.entry(key)
+    var flatGaveUp by remember(key, url) { mutableStateOf(false) }
+    LaunchedEffect(key, url, enabled, flatSource != null && flatSource.flatGround == null) {
+        if (!enabled || key.isNullOrEmpty() || url.isNullOrEmpty()) return@LaunchedEffect
+        AuraBloomCache.ensureFlat(context, key, url)
+        if (AuraBloomCache.entry(key)?.flatGround == null) {
+            delay(AURA_COVER_HOLD_MS)
+            if (AuraBloomCache.entry(key)?.flatGround == null) flatGaveUp = true
+        }
+    }
+    // While the next cover resolves, the previous one's flat colour holds (no lobes flashing back in between).
+    val heldFlatEntry = remember { arrayOfNulls<AuraBloomEntry>(1) }
+    if (flatSource?.flatGround != null) heldFlatEntry[0] = flatSource
+    if (key.isNullOrEmpty() || url.isNullOrEmpty() || flatGaveUp) heldFlatEntry[0] = null
+    return if (enabled) flatSource?.takeIf { it.flatGround != null } ?: heldFlatEntry[0] else null
 }
 
 /** Duration of the ground/ink ease on a track change — the feel of the lobes' ~1 s dissolve. */
@@ -1263,6 +1336,10 @@ internal val BitChordPageBlack = Color(0xFF000000)
 /** The alpha of the three secondary-text steps over [AuraPalette.OnGround] (row 341: muted 0.58, faint 0.55, ghost 0.54). */
 @Immutable
 internal data class AuraTextAlphas(val muted: Float, val faint: Float, val ghost: Float) {
+    /** Row 1028: each step at least [other]'s, so the text reads on both grounds. */
+    fun atLeast(other: AuraTextAlphas?): AuraTextAlphas =
+        if (other == null) this else AuraTextAlphas(maxOf(muted, other.muted), maxOf(faint, other.faint), maxOf(ghost, other.ghost))
+
     companion object {
         val Default = AuraTextAlphas(muted = 0.58f, faint = 0.55f, ghost = 0.54f)
     }

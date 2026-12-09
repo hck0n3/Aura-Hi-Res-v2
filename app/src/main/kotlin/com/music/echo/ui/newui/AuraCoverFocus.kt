@@ -40,6 +40,15 @@ object AuraCoverFocus {
     /** The cover the colours follow now, or null = the song playing. */
     val active: Cover? get() = if (playerExpanded) null else screenCover
 
+    /** Row 1028: the cover the page shown declared, whatever the player does (the new design weighs the player itself). */
+    val screen: Cover? get() = screenCover
+
+    /** Row 1028: the player sheet is anything but collapsed OVER the page — from the first pixel of a drag, not only fully open. */
+    var playerCoversPage by mutableStateOf(false)
+
+    /** Row 1028: the player is open in a split pane BESIDE the page (wide windows), which keeps following its own rule. */
+    var playerBesidePage by mutableStateOf(false)
+
     fun enter(cover: Cover, by: Any) {
         owner = by
         screenCover = cover
