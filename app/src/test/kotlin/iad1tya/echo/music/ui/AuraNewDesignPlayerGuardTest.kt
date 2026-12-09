@@ -53,7 +53,8 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(header.contains("contentDescription = stringResource(R.string.cd_close_lyrics),"))
         assertTrue(header.contains("onClick = { ActionLog.tap(ActionId.PLR_LYRICS_FULL); isFullScreen = !isFullScreen },"))
         assertTrue(header.contains("onClick = openLyricsMenu,"))
-        assertTrue(header.contains("if (!showInlineLyrics) Spacer(Modifier.width(CAST_TOUCH_TARGET - 8.dp))"))
+        // Owner 2026-12-09 (TIDAL): the pinned Cast sits in its own circle just left of the speaker; the header leaves it that slot.
+        assertTrue(header.contains("if (!showInlineLyrics) Spacer(Modifier.width(TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap))"))
         assertEquals("one lyrics-menu body", 1, Regex("""LyricsMenu\(""").findAll(player).count())
         assertTrue(player.contains("showInlineLyrics = !showInlineLyrics\n            }"))
         // The queue under the player wears the same plain ground.
@@ -109,11 +110,21 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(menu.contains("val artistChipsOnPlayer = fromPlayer && extras == null && mediaMetadata.artists.any { it.name.isNotBlank() }"))
         val volume = menu.indexOf("VolumeSlider(")
         val chips = menu.indexOf("AuraSleepTimerChip(visible = true)")
-        val playbackSlab = menu.indexOf("extras.playback.forEach")
-        val songSlab = menu.indexOf("extras.song.forEach")
+        // Owner 2026-12-09: what one needs most comes first (playlist, download, artist / album, lyrics, video, timer), then the
+        // one-tap timer presets, then the rest of the playback rows and the rest of the song's own.
+        val atHandSong = menu.indexOf("extras.song.forEach { extra -> if (extra.atHand) extraRow(extra, onDismiss) }")
+        val atHandArtist = menu.indexOf("artistAndAlbumRows()\n")
+        val atHandPlayback = menu.indexOf("extras.playback.forEach { extra -> if (extra.atHand) extraRow(extra, onDismiss) }")
+        val atHandTimer = menu.indexOf("sleepTimerRow()\n")
+        val presets = menu.indexOf("AuraSleepTimerPresets(onPicked = onDismiss")
+        val playbackSlab = menu.indexOf("extras.playback.forEach { extra -> if (!extra.atHand) extraRow(extra, onDismiss) }")
+        val songSlab = menu.indexOf("extras.song.forEach { extra -> if (!extra.atHand) extraRow(extra, onDismiss) }")
         val fixed = menu.indexOf("// ── Fijas (siempre visibles)")
         assertTrue("volume, then the running timer and the offline notice", volume in 0 until chips)
-        assertTrue("then the playback rows", chips < playbackSlab)
+        assertTrue("then the rows at hand", chips in 0 until atHandSong)
+        assertTrue(atHandSong < atHandArtist && atHandArtist < atHandPlayback && atHandPlayback < atHandTimer)
+        assertTrue("then the timer's presets", atHandTimer < presets)
+        assertTrue("then the playback rows", presets < playbackSlab)
         assertTrue("then the song's own", playbackSlab < songSlab)
         assertTrue("then everything the menu already had", songSlab < fixed)
         assertTrue(menu.contains("AuraOfflinePlaybackChip(playsHere = extras.playsHere)"))
@@ -137,7 +148,7 @@ class AuraNewDesignPlayerGuardTest {
             .substringBefore("val newDesignMenuExtras")
         assertTrue(header.contains("rememberAuraBluetoothHeadphone()"))
         assertTrue(header.contains("showNewDesignAudioOutput = true"))
-        assertTrue("the pinned Cast keeps the corner", header.contains("Spacer(Modifier.width(CAST_TOUCH_TARGET - 8.dp))"))
+        assertTrue("the pinned Cast keeps its slot, left of the speaker", header.contains("Spacer(Modifier.width(TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap))"))
         // Its cover is TIDAL's (owner 2026-12-08, «idénticas en tamaño y estilo»): square, 24 dp side margins, even with
         // «Inspirado en Apple Music»; every other caller keeps the default, so the previous cover is unchanged.
         val thumbnail = main("ui/player/Thumbnail.kt")
@@ -150,4 +161,78 @@ class AuraNewDesignPlayerGuardTest {
         // Its ground: «Predeterminado» goes plain; the user's other styles keep drawing.
         assertTrue(player.contains("recipe = auraNewDesignGroundRecipe(newDesignPortrait, ground.style, ground.recipe),"))
     }
+
+    @Test
+    fun `owner 2026-12-09, TIDAL's header, bottom row and menu`() {
+        val player = main("ui/newui/AuraPlayer.kt")
+        val parts = main("ui/newui/AuraNewDesignPlayerParts.kt")
+        val menu = main("ui/newui/AuraPlayerMenu.kt")
+
+        // 1. In the new design only the queue button (and the drag) opens the queue: the docked strip's own tap is off there,
+        // and kept for the previous design's bar.
+        val sheet = main("ui/component/BottomSheet.kt")
+        assertTrue(sheet.contains("    expandOnCollapsedTap: Boolean = true,\n"))
+        assertTrue(sheet.contains("if (!expandOnCollapsedTap) Modifier else Modifier.clickable("))
+        val queue = main("ui/newui/AuraQueue.kt")
+        assertTrue(queue.contains("expandOnCollapsedTap = newDesignBar == null,"))
+        val bar = player.substringAfter("val newDesignBar: @Composable (Boolean, () -> Unit) -> Unit = { interactive, openQueue ->")
+            .substringBefore("// ── LA DISPOSICIÓN")
+        assertTrue(bar.contains("onClick = { ActionLog.tap(ActionId.QBAR_QUEUE); openQueue() },"))
+
+        // 2. «Canción | Vídeo» at the header's top centre, only when the ⋯ row's «Vídeo / Música» is offered (one rule for both).
+        val header = player.substringAfter("val newDesignHeader: @Composable (Modifier) -> Unit = { headerModifier ->")
+            .substringBefore("val newDesignMenuExtras")
+        assertTrue(header.contains("if (meta != null && !showInlineLyrics && newDesignOffersVideo(meta)) {"))
+        assertTrue(header.contains("playerConnection.toggleVideoMode()"))
+        assertTrue(header.contains("modifier = Modifier.align(Alignment.Center),"))
+        assertTrue(player.contains("val offersVideo = newDesignOffersVideo(meta)"))
+        assertTrue(parts.contains("ModeSegment(stringResource(R.string.player_mode_song), selected = !videoMode) { onPick(false) }"))
+        assertTrue(parts.contains("ModeSegment(stringResource(R.string.video), selected = videoMode) { onPick(true) }"))
+        for (dir in listOf("values", "values-es")) {
+            assertTrue(dir, res("$dir/echo_strings.xml").contains("name=\"player_mode_song\""))
+        }
+
+        // 3. The speaker's sheet: the outputs, «Ecualizador» and «Sonido», and «Mis dispositivos» while paired. The new
+        // design's ⋯ no longer lists the two; the previous design's ⋯ still does.
+        assertTrue(player.contains("AuraPlayerOutputExtras(\n                    navController = navController,"))
+        val outputExtras = menu.substringAfter("fun androidx.compose.foundation.layout.ColumnScope.AuraPlayerOutputExtras(")
+        assertTrue(outputExtras.contains("SlabRowsColumn { soundRows(navController, playerBottomSheetState, onDismiss) }"))
+        assertTrue(outputExtras.contains("if (pairedBy != iad1tya.echo.music.devicesync.DeviceSyncHub.PairedBy.None) {\n        AuraDevicesSheetContent("))
+        assertTrue(menu.contains("if (extras == null) soundRows(navController, playerBottomSheetState, onDismiss)"))
+        assertEquals("one «Ecualizador» row body", 1, Regex(Regex.escape("ActionLog.tap(ActionId.PMENU_EQUALIZER)")).findAll(menu).count())
+        val audioSheet = main("echomusic/AudioDeviceBottomSheet.kt")
+        assertEquals("the extras under both bodies' volume", 2, Regex(Regex.escape("extras?.invoke(this)")).findAll(audioSheet).count())
+
+        // 4. The translucent circles: queue, share, ⋯, speaker and (gms) Cast; the previous design's Cast keeps its shadow.
+        assertEquals(3, Regex(Regex.escape("modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),")).findAll(bar).count())
+        assertTrue(header.contains(".background(tidalCircleFill, CircleShape)"))
+        assertTrue(player.contains("circleFill = if (newDesignPlayer) tidalCircleFill else null,"))
+        assertTrue(player.contains(".offset(y = if (newDesignPlayer) NEW_DESIGN_CAST_TOP else (-8).dp)"))
+        val gmsCast = File(root, "app/src/gms/kotlin/com/music/echo/ui/component/CastButton.kt").readText()
+        assertTrue(gmsCast.contains("if (circleFill == null) Box("))
+        assertTrue(File(root, "app/src/foss/kotlin/com/music/echo/ui/component/CastButton.kt").readText().contains("circleFill: Color? = null,"))
+        assertTrue(parts.contains("const val CircleFillAlpha = 0.08f"))
+        assertTrue(parts.contains("val Circle = 48.dp"))
+        assertTrue(parts.contains("val SideMargin = 24.dp"))
+
+        // 5. Several artists: two photos and «+N», fanned out on a tap, one photo per artist (initials without one); one
+        // artist keeps the single door, and a photo of the fan opens its artist through the same door.
+        assertTrue(header.contains("AuraArtistBubbles("))
+        assertTrue(header.contains("goToArtistOf(meta)"))
+        assertTrue(header.contains("openArtistPage(artist)"))
+        assertTrue(player.contains("openArtistPage(named.first())"))
+        assertTrue(parts.contains("val shownPhotos = minOf(artists.size, 2)"))
+        assertTrue(parts.contains("text = \"+\$count\","))
+        assertTrue(parts.contains("text = artistInitials(artist.name),"))
+        assertTrue(parts.contains("onDismissRequest = { expanded = false },"))
+        assertTrue("the fan moves while placing, not by recomposing", parts.contains("// Read while placing"))
+
+        // 6. The rows the ⋯ menu puts first.
+        val extras = player.substringAfter("val newDesignMenuExtras: @Composable () -> AuraPlayerMenuExtras = extras@{")
+            .substringBefore("val openPlayerMenuFromPlayer: () -> Unit = {")
+        assertEquals("playlist, download, lyrics, video", 4, Regex("atHand = true").findAll(extras).count())
+        assertTrue(menu.contains("if (extras == null) artistAndAlbumRows()"))
+        assertTrue(menu.contains("if (extras == null) sleepTimerRow()"))
+    }
+
 }
