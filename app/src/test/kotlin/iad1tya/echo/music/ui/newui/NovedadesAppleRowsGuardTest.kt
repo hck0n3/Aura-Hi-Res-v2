@@ -25,7 +25,7 @@ class NovedadesAppleRowsGuardTest {
     private val screen by lazy { kt("ui/newui/AuraNovedadesScreen.kt") }
 
     /** The type rows' branch, up to the previous design's shelves. */
-    private val rows by lazy { screen.substringAfter("                if (bitChord) {\n                    // Row 1052").substringBefore("                } else {\n                    val heroRest") }
+    private val rows by lazy { screen.substringAfter("                if (bitChord && !wide) {\n                    // Row 1052").substringBefore("                } else {\n                    val heroRest") }
 
     @Test
     fun `the new design draws one row per type, none hidden for being short, each card marked seen when shown`() {
@@ -48,6 +48,21 @@ class NovedadesAppleRowsGuardTest {
         assertTrue(before.contains("NovedadesWideCarousel("))
         assertTrue("the featured release only on a phone with the new design", screen.contains("if (bitChord && !wide) {\n                                NovedadesFeatured("))
         assertEquals("the wide pane and the previous design keep the hero", 1, Regex("""\n\s+NovedadesHero\(\n""").findAll(screen).count())
+    }
+
+    @Test
+    fun `the wide pane in the new design keeps the hero plate and the carousel`() {
+        // Review of row 1052: the owner asked about the phone; a foldable or tablet in the new design stays as row 1032 left it.
+        assertTrue(rows.contains("kindRows.forEach"))
+        assertTrue("the type rows only on the phone", screen.contains("                if (bitChord && !wide) {\n                    // Row 1052"))
+        assertFalse("never for every width of the new design", screen.contains("                if (bitChord) {\n                    // Row 1052"))
+        val before = screen.substringAfter("                } else {\n                    val heroRest = shown.hero.drop(1)").substringBefore("// 🔴 \"Playlists actualizadas\" FUERA")
+        assertTrue(before.contains("if (wide && heroRest.size >= NovedadesShelves.MIN_SHELF_ITEMS) {"))
+        assertTrue(before.contains("carouselOverride = heroRestCarousel,"))
+        assertTrue(before.contains("newHomeScale = newHomeScale,"))
+        // Phone held sideways (not wide): the 320 dp featured cover centred, as the hero's was.
+        val featured = screen.substringAfter("private fun NovedadesFeatured(").substringBefore("\n}\n")
+        assertTrue(featured.contains("modifier = Modifier\n                .align(Alignment.CenterHorizontally)\n                .auraTvRing(AuraShapes.Artwork)"))
     }
 
     @Test
