@@ -97,6 +97,9 @@ class AuraBitChordBarsFoldGuardTest {
         assertTrue(main.indexOf("AuraNavFold.glassBar = navGlassBar") < main.indexOf("val playerBottomSheetState = rememberBottomSheetState("))
         assertFalse("one writer", main("ui/newui/AuraNewDesignBars.kt").contains("AuraNavFold.glassBar ="))
         assertEquals(1, Regex("""Modifier\.nestedScroll\(navFoldScroll\)""").findAll(main).count())
+        // A recreated activity (rotation) starts expanded, as BitChord's remembered connection does.
+        val create = main.substringAfter("override fun onCreate(savedInstanceState: Bundle?) {").take(1500)
+        assertTrue(create.contains("iad1tya.echo.music.ui.newui.AuraNavFold.expand()"))
         assertTrue(main.contains(".then(if (newDesignPhone) Modifier.nestedScroll(navFoldScroll) else Modifier)"))
         val fold = main.indexOf("Modifier.nestedScroll(navFoldScroll)")
         val topBar = main.lastIndexOf(".nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)", fold)

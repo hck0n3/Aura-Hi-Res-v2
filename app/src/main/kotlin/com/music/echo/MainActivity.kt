@@ -726,6 +726,9 @@ class MainActivity : ComponentActivity() {
         iad1tya.echo.music.utils.MemoryReport.onActivityCreated(this) // row 949: weak count of instances, for the MEM line
         pendingListenInvite = savedInstanceState?.getString(STATE_PENDING_LISTEN_INVITE)
         pendingPairCode = savedInstanceState?.getString(STATE_PENDING_PAIR_CODE)
+        // Row 1027 (review, rotation): a recreated activity starts with the bar expanded, as BitChord's remembered scroll
+        // connection does — its new sheet starts dismissed, so a fold kept from before would show centred circles for a frame.
+        iad1tya.echo.music.ui.newui.AuraNavFold.expand()
         ContextCompat.registerReceiver(
             this, pipReceiver, IntentFilter(PIP_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED,
         )
