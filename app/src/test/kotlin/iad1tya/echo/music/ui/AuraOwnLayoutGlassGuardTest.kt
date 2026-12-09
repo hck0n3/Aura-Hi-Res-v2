@@ -205,10 +205,30 @@ class AuraOwnLayoutGlassGuardTest {
         val strip = whole.substringAfter(".height(AURA_WHOLE_FRAME_FADE)").substringBefore(".background(")
         assertTrue(strip.contains("alpha = frameAlpha(") && !strip.contains("translationY"))
         assertTrue(album.contains("private const val AURA_HERO_PARALLAX = 0.35f"))
+        // Drawing order (second re-review): the fade strip comes later in the Column, so the moving strip + square carry a
+        // higher zIndex — the square slides OVER the fade, never under it (its photo, name and ✎ stay uncovered).
+        val moving = whole.substringAfter("Column(modifier = Modifier.fillMaxWidth()) {").substringBefore("translationY = scrolled * AURA_HERO_PARALLAX")
+        assertTrue(moving.contains(".zIndex(1f)"))
+        assertTrue(whole.indexOf("translationY = scrolled * AURA_HERO_PARALLAX") < whole.indexOf(".height(AURA_WHOLE_FRAME_FADE)"))
+        assertFalse("the fade strip is never raised above the frame", strip.contains("zIndex"))
+        assertTrue(album.contains("import androidx.compose.ui.zIndex"))
+        // The ✎ leaves once its hero is under 25 % opacity: a button nobody can see takes no tap.
+        assertTrue(album.contains("private const val AURA_HERO_OVERLAY_LIVE = 0.75f"))
 
         // Dark icons only over a light frame (black ink) that runs under the status bar, while it is mostly shown there.
         assertTrue(whole.contains("if (statusBarInset && AuraFrameColours.ink(groundArgb) == android.graphics.Color.BLACK) {"))
         assertTrue(whole.contains("derivedStateOf { auraHeroScrolled(listState, Float.MAX_VALUE) < fadeOutPx * 0.5f }"))
+        // Never under the top bar's opaque plate (selection mode): the clock and battery would vanish on its dark glass.
+        assertTrue(whole.contains("AuraDarkStatusBarIcons(dark = frameUnderStatusBar && !topBarOpaque)"))
+        assertTrue(main("ui/newui/AuraLocalPlaylistScreen.kt").contains("topBarOpaque = inSelectMode,"))
+        assertTrue(main("ui/newui/AuraLocalPlaylistScreen.kt").contains("frameTopBarOpaque = topBarOpaque,"))
+        assertTrue(main("ui/newui/AuraOnlinePlaylistScreen.kt").contains("topBarOpaque = inSelectMode,"))
+        assertTrue(main("ui/newui/AuraOnlinePlaylistScreen.kt").contains("frameTopBarOpaque = topBarOpaque,"))
+        // Those two pages never bring the bar's plate in on scroll or by force, so selection is its only opaque state.
+        for (page in listOf("ui/newui/AuraLocalPlaylistScreen.kt", "ui/newui/AuraOnlinePlaylistScreen.kt")) {
+            val bar = main(page).substringAfter("AuraDetailTopBar(").substringBefore("selectionActions")
+            assertTrue(page, bar.contains("forceOpaque = false,") && bar.contains("pinTitleOnScroll = false,"))
+        }
         val icons = album.substringAfter("private fun AuraDarkStatusBarIcons(").substringBefore("\n}\n")
         assertTrue("never over the expanded player", icons.contains("val playerUp = playerSheet == null || LocalOverlayHazeState.current === playerSheet"))
         assertTrue(icons.contains("val want = dark && !playerUp && !view.isInEditMode"))
