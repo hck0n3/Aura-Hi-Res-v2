@@ -213,6 +213,11 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(gmsCast.contains("if (circleFill == null) Box("))
         assertTrue(File(root, "app/src/foss/kotlin/com/music/echo/ui/component/CastButton.kt").readText().contains("circleFill: Color? = null,"))
         assertTrue(parts.contains("const val CircleFillAlpha = 0.08f"))
+        // TIDAL's measured whites, explicit: the app-wide OnGroundMuted / Faint move on their own.
+        assertTrue(parts.contains("internal val tidalCircleFill: Color = Color.White.copy(alpha = TidalPlayerMetrics.CircleFillAlpha)"))
+        assertTrue(parts.contains("val MutedInk = Color.White.copy(alpha = 0.6f)"))
+        assertFalse(parts.contains("OnGroundMuted,") || parts.contains("OnGroundFaint"))
+        assertTrue(bar.contains("color = TidalPlayerMetrics.MutedInk,"))
         assertTrue(parts.contains("val Circle = 48.dp"))
         assertTrue(parts.contains("val SideMargin = 24.dp"))
 

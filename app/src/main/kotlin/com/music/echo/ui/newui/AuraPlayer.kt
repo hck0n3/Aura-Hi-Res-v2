@@ -3002,7 +3002,7 @@ private fun AuraPlayerShape(
                                             fontSize = TidalPlayerMetrics.BottomTextSize,
                                             lineHeight = TidalPlayerMetrics.BottomLineHeight,
                                         ),
-                                        color = AuraPalette.OnGroundMuted,
+                                        color = TidalPlayerMetrics.MutedInk,
                                         maxLines = 1,
                                         overflow = AuraDefaultOverflow,
                                     )

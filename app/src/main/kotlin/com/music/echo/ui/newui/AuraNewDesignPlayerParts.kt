@@ -75,6 +75,15 @@ internal object TidalPlayerMetrics {
     /** The circles' fill: 7.5–8.6 % white measured over four grounds; no shadow. */
     const val CircleFillAlpha = 0.08f
 
+    /**
+     * «Reproduciendo desde», «+N», initials, the pill's other half: 58–60 % white measured. Explicit, not
+     * [AuraPalette.OnGroundMuted], which moves app-wide; the flat ground keeps white text readable (row 1022).
+     */
+    val MutedInk = Color.White.copy(alpha = 0.6f)
+
+    /** The pill's selected half (YouTube Music's; not in the TIDAL screenshots). */
+    val PillThumb = Color.White.copy(alpha = 0.18f)
+
     /** The header circles' top under the status bar: their centre is 206 px from the top, 34 dp under a 117 px status bar. */
     val HeaderTop = 10.dp
 
@@ -117,8 +126,7 @@ internal val NEW_DESIGN_CAST_END =
 internal val NEW_DESIGN_CAST_TOP = TidalPlayerMetrics.HeaderTop + TidalPlayerMetrics.Circle / 2 - CAST_TOUCH_TARGET / 2
 
 /** The circle fill every translucent button of the new design shares. */
-internal val tidalCircleFill: Color
-    get() = AuraPalette.OnGround.copy(alpha = TidalPlayerMetrics.CircleFillAlpha)
+internal val tidalCircleFill: Color = Color.White.copy(alpha = TidalPlayerMetrics.CircleFillAlpha)
 
 /** First letter of the first two words, uppercase («Nahum Garcia» → «NG»); one word → its first letter. */
 internal fun artistInitials(name: String): String =
@@ -285,7 +293,7 @@ private fun ArtistCircle(
             Text(
                 text = artistInitials(artist.name),
                 style = AuraType.RowTitle.copy(fontSize = TidalPlayerMetrics.CircleTextSize, fontWeight = FontWeight.SemiBold),
-                color = AuraPalette.OnGroundMuted,
+                color = TidalPlayerMetrics.MutedInk,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
             )
@@ -306,7 +314,7 @@ private fun PlusCircle(count: Int, modifier: Modifier = Modifier) {
         Text(
             text = "+$count",
             style = AuraType.RowTitle.copy(fontSize = TidalPlayerMetrics.CircleTextSize, fontWeight = FontWeight.SemiBold),
-            color = AuraPalette.OnGroundMuted,
+            color = TidalPlayerMetrics.MutedInk,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
         )
@@ -355,7 +363,7 @@ internal fun AuraSongVideoSwitch(
 
 @Composable
 private fun RowScope.ModeSegment(label: String, selected: Boolean, onClick: () -> Unit) {
-    val thumb = AuraPalette.OnGround.copy(alpha = 0.18f)
+    val thumb = TidalPlayerMetrics.PillThumb
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -373,7 +381,7 @@ private fun RowScope.ModeSegment(label: String, selected: Boolean, onClick: () -
         Text(
             text = label,
             style = AuraType.RowSubtitle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-            color = if (selected) AuraPalette.OnGround else AuraPalette.OnGroundMuted,
+            color = if (selected) AuraPalette.OnGround else TidalPlayerMetrics.MutedInk,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
         )
