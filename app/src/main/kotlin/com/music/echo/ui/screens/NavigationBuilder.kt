@@ -332,10 +332,16 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(
-        route = "album/{albumId}",
+        // Row 1039 (review 5): `asIs=true` — another version picked in «Otras versiones», opened as itself (kept in the entry).
+        route = iad1tya.echo.music.ui.newui.ALBUM_ROUTE,
         arguments = listOf(
             navArgument("albumId") {
                 type = NavType.StringType
+            },
+            navArgument("asIs") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
             },
         ),
     ) {

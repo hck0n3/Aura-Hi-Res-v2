@@ -2,6 +2,7 @@
 
 package iad1tya.echo.music.ui.menu
 
+import iad1tya.echo.music.ui.newui.navigateOnce
 import iad1tya.echo.music.ui.component.MenuLikeButton
 import iad1tya.echo.music.ui.component.MenuHeaderCover
 import iad1tya.echo.music.ui.component.MenuHeader
@@ -1052,13 +1053,14 @@ fun SongMenu(
                                                     .takeIf { it.isNotBlank() },
                                             ).joinToString(" ")
                                             withContext(Dispatchers.IO) {
-                                                resolveOnlineAlbumBrowseId(query)
+                                                resolveOnlineAlbumBrowseId(query)?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
                                             }
                                         } else {
-                                            album.id
+                                            iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id)
                                         }
                                         if (!browseId.isNullOrBlank()) {
-                                            navController.navigate("album/$browseId")
+                                            // Row 1039 (review 5): «Ver álbum» opens the known better edition, never a page on itself.
+                                            navController.navigateOnce("album/$browseId")
                                         } else if (album.title.isNotBlank()) {
                                             navController.navigate(
                                                 "search/${URLEncoder.encode(album.title, "UTF-8")}"

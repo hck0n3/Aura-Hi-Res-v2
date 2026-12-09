@@ -2,6 +2,7 @@
 
 package iad1tya.echo.music.ui.menu
 
+import iad1tya.echo.music.ui.newui.navigateOnce
 import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.utils.joinByBullet
 import iad1tya.echo.music.ui.component.MenuLikeButton
@@ -546,7 +547,8 @@ fun QueueMenu(
                                 },
                                 onClick = {
                                     ActionLog.tap(ActionId.QMENU_VIEW_ALBUM)
-                                    navController.navigate("album/${album.id}")
+                                    // Row 1039 (review 5): «Ver álbum» opens the known better edition, never a page on itself.
+                                    navController.navigateOnce("album/" + iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id))
                                     playerBottomSheetState.collapseAfterNavigate()
                                     onDismiss()
                                 }

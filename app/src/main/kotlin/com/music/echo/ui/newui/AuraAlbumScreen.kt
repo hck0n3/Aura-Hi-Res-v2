@@ -87,6 +87,7 @@ import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.NavController
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.navigation.compose.currentBackStackEntryAsState
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalSyncUtils
@@ -590,9 +591,8 @@ fun AuraAlbumScreen(
                                     isPlaying = isPlaying,
                                     onClick = {
                                         ActionLog.tap(ActionId.ALBUM_OTHER_VERSION)
-                                        // Row 1039 (review 3): another version picked by hand opens as itself.
-                                        iad1tya.echo.music.viewmodels.AlbumEditions.openAsIs(item.id)
-                                        navController.navigateOnce("album/${item.id}")
+                                        // Row 1039 (review 3): another version picked by hand opens as itself (review 5: in its route).
+                                        navController.navigateOnce("album/${item.id}?asIs=true")
                                     },
                                     onLongClick = {
                                         ActionLog.tap(ActionId.ALBUM_OTHER_VERSION_MENU)
@@ -2514,15 +2514,22 @@ internal fun AuraDetailSkeletonRow(modifier: Modifier = Modifier) {
  * Row 1039 (review 4): opens [better] (the better edition of the album page of [albumId]) in that page's place as soon as the page is
  * the one on top — tried again whenever the top entry changes (a page pushed over it while it was loading, a predictive back gesture
  * given up). True while the page waits for that swap (it shows its loading state); false when the swap is not possible now — the
- * page then shows the album it has, never an endless skeleton.
+ * page then shows the album it has, never an endless skeleton. Review 5: swapped only once that entry is RESUMED — a predictive back
+ * gesture holds it at STARTED, so the page never turns into another album mid-gesture.
  */
 @Composable
 internal fun rememberAlbumSwap(navController: NavController, albumId: String, better: com.music.innertube.models.AlbumItem?): Boolean {
     val top by navController.currentBackStackEntryAsState()
-    val onTop = isAlbumPage(top?.destination?.route, top?.arguments?.getString("albumId"), albumId)
+    val entry = top
+    val onTop = isAlbumPage(entry?.destination?.route, entry?.arguments?.getString("albumId"), albumId)
+    val resumed = if (entry == null) {
+        false
+    } else {
+        entry.lifecycle.currentStateAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    }
     var swapped by remember(better) { mutableStateOf(false) }
-    LaunchedEffect(better, onTop) {
-        if (better != null && onTop && !swapped) swapped = navController.replaceAlbum(albumId, better.browseId)
+    LaunchedEffect(better, onTop && resumed) {
+        if (better != null && onTop && resumed && !swapped) swapped = navController.replaceAlbum(albumId, better.browseId)
     }
     return better != null && (onTop || swapped)
 }

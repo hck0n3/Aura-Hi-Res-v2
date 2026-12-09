@@ -58,6 +58,8 @@ constructor(
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val albumId = savedStateHandle.get<String>("albumId")!!
+    /** Row 1039 (review 5): this page was opened as itself (another version picked in «Otras versiones»): never swapped. */
+    private val asIs = savedStateHandle.get<String>("asIs") == "true"
     val playlistId = MutableStateFlow("")
     val albumWithSongs =
         database
@@ -129,7 +131,7 @@ constructor(
     /**
      * Row 1039 (review 3, owner: «Lauren Daigle» must open the real album on the first tap): the album to show instead of this one —
      * the better edition ([AlbumEditions]) of an album that fails the quality check (Lauren Daigle's 8-clip bundle); the screen opens it
-     * in this page's place. Null otherwise, and for an album opened as itself from «Otras versiones» ([AlbumEditions.isChosen]).
+     * in this page's place. Null otherwise, and for an album opened as itself from «Otras versiones» ([asIs]).
      */
     val betterEdition = MutableStateFlow<AlbumItem?>(null)
 
@@ -144,12 +146,12 @@ constructor(
      * tiles take it); only a definite answer ends the album's looks for the session — leaving the page, a cut or no network leave
      * it to the next open ([AlbumEditions.startLook] / [AlbumEditions.endLook]).
      */
-    private fun lookForBetterEdition(current: AlbumItem, songs: List<Pair<Int, String>>) {
-        if (AlbumEditions.isChosen(albumId) || !looksLikeClipBundle(songs.map { it.first })) return
+    private fun lookForBetterEdition(current: AlbumItem, songs: List<Pair<Int, String>>, retry: Boolean = false): Boolean {
+        if (asIs || !looksLikeClipBundle(songs.map { it.first })) return false
         val quality = ArtistItemsViewModel.qualityOf(songs)
         val artist = current.artists?.firstOrNull()
-        val artistId = artist?.id ?: return
-        if (!AlbumEditions.startLook(albumId, android.os.SystemClock.elapsedRealtime())) return
+        val artistId = artist?.id ?: return false
+        if (!AlbumEditions.startLook(albumId, android.os.SystemClock.elapsedRealtime(), retry)) return false
         lookingForBetterEdition.value = true
         viewModelScope.launch(Dispatchers.IO) {
             val shown = launch {
@@ -173,6 +175,7 @@ constructor(
                 lookingForBetterEdition.value = false
             }
         }
+        return true
     }
 
     // Ronda 6 (dueño): "cuesta que muestre el contenido" al entrar a un álbum. Álbum era la única de
@@ -236,7 +239,7 @@ constructor(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             // Row 1039 (review 3): a better edition this session already found opens at once, nothing of this one is read.
-            AlbumEditions.all.value[albumId]?.takeUnless { AlbumEditions.isChosen(albumId) }?.let {
+            AlbumEditions.all.value[albumId]?.takeUnless { asIs }?.let {
                 betterEdition.value = it
                 return@launch
             }
@@ -258,6 +261,8 @@ constructor(
                 cachedSongCount >= album.album.songCount
             // Row 1039 (review 3): the songs kept on the phone are judged at once, before YouTube answers.
             val storedArtist = album?.artists?.firstOrNull()
+            // Review 5: a look from the phone's songs lets YouTube's answer below look once more in this load, whatever its wait.
+            var lookedFromPhone = false
             if (album != null && hasSongs && storedArtist != null) {
                 val stored = AlbumItem(
                     browseId = albumId,
@@ -268,7 +273,7 @@ constructor(
                     thumbnail = album.album.thumbnailUrl.orEmpty(),
                 )
                 val songs = database.albumWithSongs(albumId).first()?.songs.orEmpty()
-                lookForBetterEdition(stored, songs.map { song -> song.song.duration to song.song.title })
+                lookedFromPhone = lookForBetterEdition(stored, songs.map { song -> song.song.duration to song.song.title })
             }
 
             // Paint instantly from this session's cache while the network refresh below still runs.
@@ -333,6 +338,7 @@ constructor(
                         it.songs.map { song -> (song.duration ?: 0) to song.title }.ifEmpty {
                             database.albumWithSongs(albumId).first()?.songs?.map { song -> song.song.duration to song.song.title }.orEmpty()
                         },
+                        retry = lookedFromPhone,
                     )
                     database.transaction {
                         if (album == null) {

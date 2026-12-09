@@ -537,51 +537,47 @@ object AlbumEditions {
         better.update { (if (it.size >= 300) emptyMap() else it) + (failing.browseId to replacement) }
     }
 
-    // Review 3: the albums the user opened as themselves («Otras versiones» of an album page) — never swapped for another edition.
     // Review 4: the albums the album page has a definite answer for (found or none), those it is looking for now, and when a look
     // that ended without an answer (no network, a hit not judged) did — asked again on the next open, not sooner than [LOOK_BACKOFF_MS];
-    // one cut off by leaving the page is asked again on the next open.
-    private val chosen = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    // one cut off by leaving the page is asked again on the next open. Review 5: after [MAX_UNANSWERED_RETRIES] retries without an
+    // answer, none for the session. An album opened as itself («Otras versiones») carries that in its own route (`asIs`), not here.
     private val looked = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     private val looking = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
-    private val unanswered = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val unanswered = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Int>>()
     const val LOOK_BACKOFF_MS = 30_000L
+    const val MAX_UNANSWERED_RETRIES = 2
 
-    /** The user picked [browseId] itself (another version of an album): its album page shows it as it is. */
-    fun openAsIs(browseId: String) {
-        if (chosen.size >= 300) chosen.clear()
-        chosen += browseId
-    }
-
-    fun isChosen(browseId: String): Boolean = browseId in chosen
-
-    /** Review 4: the album page that opens [browseId] opens this one — its better edition when known, unless picked as itself. */
-    fun openId(browseId: String): String = if (browseId in chosen) browseId else better.value[browseId]?.browseId ?: browseId
+    /** Review 4: the album page that opens [browseId] opens this one — its better edition when known. */
+    fun openId(browseId: String): String = better.value[browseId]?.browseId ?: browseId
 
     /**
      * Review 4: whether the album page may look for [browseId]'s better edition now — no definite answer yet, no look running, and
-     * the last unanswered one at least [LOOK_BACKOFF_MS] ago ([nowMs]); true marks it as running until [endLook].
+     * the last unanswered one at least [LOOK_BACKOFF_MS] ago ([nowMs]); true marks it as running until [endLook]. Review 5: [retry]
+     * (the second look of one load of the page, after its first ended without an answer) is not held by that wait.
      */
-    fun startLook(browseId: String, nowMs: Long): Boolean {
+    fun startLook(browseId: String, nowMs: Long, retry: Boolean = false): Boolean {
         if (browseId in looked) return false
-        if (unanswered[browseId]?.let { nowMs - it < LOOK_BACKOFF_MS } == true) return false
+        if (!retry && unanswered[browseId]?.let { nowMs - it.first < LOOK_BACKOFF_MS } == true) return false
         if (looking.size >= 300) looking.clear()
         return looking.add(browseId)
     }
 
     /**
      * Review 4: the look for [browseId] ended — with a definite answer ([answered]) it is not asked again this session; [cutOff] (the
-     * page left before the answer) leaves it free for the next open.
+     * page left before the answer) leaves it free for the next open. Review 5: the look after [MAX_UNANSWERED_RETRIES] retries that
+     * ended without an answer counts as «none».
      */
     fun endLook(browseId: String, answered: Boolean, nowMs: Long, cutOff: Boolean = false) {
         looking.remove(browseId)
-        if (answered) {
+        if (cutOff && !answered) return
+        val misses = if (answered) 0 else (unanswered[browseId]?.second ?: 0) + 1
+        if (answered || misses > MAX_UNANSWERED_RETRIES) {
             if (looked.size >= 300) looked.clear()
             looked += browseId
             unanswered.remove(browseId)
-        } else if (!cutOff) {
+        } else {
             if (unanswered.size >= 300) unanswered.clear()
-            unanswered[browseId] = nowMs
+            unanswered[browseId] = nowMs to misses
         }
     }
 

@@ -545,7 +545,7 @@ internal fun TvAlbumScreen(
                 )
             }
             tvRelatedShelf("other_versions", context.getString(R.string.other_versions), otherVersions, kinds, memory, actions,
-                onOpen = { yt -> iad1tya.echo.music.viewmodels.AlbumEditions.openAsIs(yt.id); actions.openYt(yt) })
+                onOpen = { yt -> if (yt is com.music.innertube.models.AlbumItem) navController.navigateOnce("album/${yt.id}?asIs=true") else actions.openYt(yt) })
             // What «Más de <artista>» shows at the end is not drawn twice (YouTube's «More from …» can land in releasesForYou too).
             val fromArtistIds = moreFromArtist.mapTo(HashSet()) { it.id }
             tvRelatedShelf("releases", context.getString(R.string.more_to_listen), releasesForYou.filter { it.id !in fromArtistIds }, kinds, memory, actions)
