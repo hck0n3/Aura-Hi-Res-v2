@@ -106,6 +106,13 @@ object VideoModePlanning {
         394 to 144, 395 to 240, 396 to 360, 397 to 480, 398 to 720, 399 to 1080, 400 to 1440, 401 to 2160,
     )
 
+    /**
+     * Row 1048: YouTube's audio-only itags (the app's pickers: AAC 139/140/141, Opus 249/250/251/774, Vorbis 171/172,
+     * surround 256/258/327/328/338/380/325, low-rate 599/600, IAMF 773, HLS 233/234). The merged video's audio sub-source
+     * shares the `yt-video-<id>` cache key, so such a copy under that prefix is the song's sound, never the picture.
+     */
+    val AUDIO_ONLY_ITAGS = setOf(139, 140, 141, 171, 172, 233, 234, 249, 250, 251, 256, 258, 325, 327, 328, 338, 380, 599, 600, 773, 774)
+
     /** The tallest height whose 16:9 frame the track selector's [maxVideoDim] accepts: a taller one would be rejected (black). */
     fun heightCapForDim(maxVideoDim: Int): Int =
         VIDEO_QUALITY_HEIGHTS.firstOrNull { (it.toLong() * 16 + 8) / 9 <= maxVideoDim } ?: VIDEO_QUALITY_HEIGHTS.last()

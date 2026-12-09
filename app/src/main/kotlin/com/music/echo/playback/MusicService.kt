@@ -1819,7 +1819,7 @@ class MusicService :
             scheduleInstantVideoPrepare()
         } else {
             // Sheet collapsed → the speculative player has no plausible toggle anymore; release it.
-            teardownInstantVideoSwap("player sheet collapsed")
+            teardownInstantVideoSwap("player sheet collapsed", keepOnDemandEntry = true)
         }
     }
 
@@ -2135,7 +2135,7 @@ class MusicService :
                     )
                     // INSTANT VIDEO SWAP: screen off = invisible → no speculative player may keep
                     // buffering video bytes (heat/battery rule). No-op when nothing is prepared.
-                    teardownInstantVideoSwap("screen off")
+                    teardownInstantVideoSwap("screen off", keepOnDemandEntry = true)
                     // HyperOS ScreenOffCPUCheckKill: binder spam (widgets) with the screen off is a
                     // proven playback killer on the owner's device. Widgets are not visible anyway.
                     stopWidgetUpdates()
@@ -2993,7 +2993,7 @@ class MusicService :
                 if (!isConnected ||
                     runCatching { connectivityManager.isActiveNetworkMetered }.getOrDefault(true)
                 ) {
-                    teardownInstantVideoSwap("network lost or metered")
+                    teardownInstantVideoSwap("network lost or metered", keepOnDemandEntry = true)
                 }
                 if (isConnected && waitingForNetworkConnection.value) {
                     triggerRetry()
@@ -10780,14 +10780,14 @@ class MusicService :
      * no URL resolve: returns a googlevideo-host URI carrying that itag — never fetched, the cache serves
      * every byte — plus whether that itag is a MUXED (audio-embedded) format. Null when not fully cached.
      * [acceptItag] limits the copies that count (row 936: a Full HD TV takes only a 1080 copy); by default, any.
-     * Row 1048: only a known video itag ([VideoModePlanning.VIDEO_ITAG_HEIGHTS]) is a copy of the video — the merged
-     * audio sub-source carries the same `yt-video-<id>` key, so the song's audio (251, 140…) is cached under this prefix too.
+     * Row 1048: an audio itag ([VideoModePlanning.AUDIO_ONLY_ITAGS]) is never a copy of the video — the merged audio
+     * sub-source carries the same `yt-video-<id>` key, so the song's audio (251, 140…) is cached under this prefix too.
      */
     internal fun fullyCachedVideoUri(songId: String, acceptItag: (Int) -> Boolean = { true }): Pair<String, Boolean>? = runCatching {
         val prefix = "yt-stream-yt-video-$songId-"
         val completeKey = playerCache.keys.firstOrNull { key ->
             key.startsWith(prefix) && key.removePrefix(prefix).toIntOrNull()?.let(acceptItag) == true &&
-                key.removePrefix(prefix).toIntOrNull() in VideoModePlanning.VIDEO_ITAG_HEIGHTS && run {
+                key.removePrefix(prefix).toIntOrNull() !in VideoModePlanning.AUDIO_ONLY_ITAGS && run {
                 val length = androidx.media3.datasource.cache.ContentMetadata
                     .getContentLength(playerCache.getContentMetadata(key))
                 length > 0 && playerCache.isCached(key, 0, length)
@@ -11550,9 +11550,13 @@ class MusicService :
 
     /** Full teardown: cancel any pending pre-prepare AND release the pre-player. Called on sheet collapse,
      *  track transition, network→metered, video-on via the normal path, crossfade preload, destroy. */
-    internal fun teardownInstantVideoSwap(reason: String) {
+    internal fun teardownInstantVideoSwap(reason: String, keepOnDemandEntry: Boolean = false) {
         instantVideoPrepareJob?.cancel()
         instantVideoPrepareJob = null
+        // Row 1048: the speculative gates (sheet collapsed, screen off, network) leave the entry the user asked for alone —
+        // cancelled, it neither published nor rebuilt (video mode on, sound only); it ends by itself within
+        // SEAMLESS_VIDEO_READY_TIMEOUT_MS, published or rebuilt.
+        if (keepOnDemandEntry && seamlessEntryJob?.isActive == true) return
         // An on-demand entry that is still waiting for its player must not publish (nor fall back) after this.
         seamlessEntryJob?.cancel()
         seamlessEntryJob = null

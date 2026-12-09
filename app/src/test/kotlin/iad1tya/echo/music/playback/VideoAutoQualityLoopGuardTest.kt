@@ -31,20 +31,23 @@ class VideoAutoQualityLoopGuardTest {
     }
 
     @Test
-    fun `only a known video itag is a listen-cache copy of the video, never the song's own audio`() {
+    fun `a listen-cache copy of the video is never the song's own audio, and any real video copy still counts`() {
         val service = main("playback/MusicService.kt")
         val copy = service.substringAfter("internal fun fullyCachedVideoUri(").substringBefore("}.getOrNull()")
         assertTrue(
-            "la copia del disco solo cuenta con un itag de vídeo conocido",
-            copy.contains("key.removePrefix(prefix).toIntOrNull() in VideoModePlanning.VIDEO_ITAG_HEIGHTS"),
+            "una copia con itag de audio nunca cuenta como el vídeo",
+            copy.contains("key.removePrefix(prefix).toIntOrNull() !in VideoModePlanning.AUDIO_ONLY_ITAGS"),
         )
+        // Review: an allowlist of the ladder's itags refused the InnerTube fallback's copies (HFR, VP9/AV1 HDR…), so
+        // «Solo sin conexión» lost the offline replay of a video that is on the disk.
+        assertFalse(copy.contains("in VideoModePlanning.VIDEO_ITAG_HEIGHTS"))
         // The audio itags the app's own pickers use (YTPlayerUtils.pickNewPipeAudio / AUDIO_ITAG_PREFERENCE, CapturedStream).
         for (audio in listOf(139, 140, 141, 171, 172, 249, 250, 251, 256, 258, 774)) {
-            assertFalse("$audio es audio", audio in VideoModePlanning.VIDEO_ITAG_HEIGHTS)
+            assertTrue("$audio es audio", audio in VideoModePlanning.AUDIO_ONLY_ITAGS)
         }
-        // Video copies still count: avc, VP9, AV1 and the progressive 22 / 18 (picture and sound).
-        for (video in listOf(137, 136, 135, 134, 248, 247, 399, 398, 22, 18)) {
-            assertTrue("$video es vídeo", video in VideoModePlanning.VIDEO_ITAG_HEIGHTS)
+        // Video copies still count: every itag of the ladder (avc, VP9, AV1, muxed 22 / 18) and those outside it.
+        for (video in VideoModePlanning.VIDEO_ITAG_HEIGHTS.keys + listOf(298, 299, 302, 303, 308, 315, 264, 266, 571)) {
+            assertFalse("$video es vídeo", video in VideoModePlanning.AUDIO_ONLY_ITAGS)
         }
     }
 
@@ -81,8 +84,29 @@ class VideoAutoQualityLoopGuardTest {
     }
 
     @Test
+    fun `the speculative gates never cancel the video entry the user asked for`() {
+        // Review: sheet collapsed, screen off or network lost/metered during the entry window cancelled it with neither
+        // publish nor rebuild — video mode on, sound only, the same black as (2).
+        val service = main("playback/MusicService.kt")
+        val teardown = service.substringAfter("internal fun teardownInstantVideoSwap(").substringBefore("    // ── SEAMLESS FIRST ENTRY")
+        val keep = teardown.indexOf("if (keepOnDemandEntry && seamlessEntryJob?.isActive == true) return")
+        assertTrue(keep >= 0)
+        assertTrue("se respeta antes de cancelar o liberar nada", keep < teardown.indexOf("seamlessEntryJob?.cancel()"))
+        assertTrue(keep < teardown.indexOf("releaseInstantVideoPlayer(reason)"))
+        for (reason in listOf("player sheet collapsed", "screen off", "network lost or metered")) {
+            assertTrue(reason, service.contains("teardownInstantVideoSwap(\"$reason\", keepOnDemandEntry = true)"))
+        }
+        // A real track change, exit, Cast or crossfade still cancels it (their own path owns the picture).
+        assertEquals(3, Regex("keepOnDemandEntry = true").findAll(service).count())
+    }
+
+    @Test
     fun `the phone card's first-frame flag is per song too, so the next video shows the cover until its picture`() {
         val player = main("ui/newui/AuraPlayer.kt")
         assertTrue(player.contains("var hasFirstVideoFrame by remember(videoUrl, mediaMetadata?.id) { mutableStateOf(false) }"))
+        // The effect that sets it must re-run per song as well: a disk copy's URL names only the itag, so two songs at the same
+        // itag (or Next while buffering, same player and URL) left it detached and the cover over the playing video for good.
+        assertTrue(player.contains("DisposableEffect(playerConnection.player, videoUrl, mediaMetadata?.id) {"))
+        assertFalse(player.contains("DisposableEffect(playerConnection.player, videoUrl) {"))
     }
 }
