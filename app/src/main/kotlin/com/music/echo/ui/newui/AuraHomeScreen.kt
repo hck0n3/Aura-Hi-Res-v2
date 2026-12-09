@@ -266,6 +266,10 @@ fun AuraHomeScreen(
         auraNewHomeUserScale(homeRichLayout, gridItemSize)
     } else null
     val newHome = newHomeScale != null
+    // Row 1055: BitChord's order, lead rows, card width and type are for the phone (compact width, not landscape), as the hero
+    // ([rememberAuraHomeHeroPlan]); a tablet, an unfolded foldable or a landscape phone keeps the new Inicio it had.
+    val homeWindow = auraWindowInfo()
+    val phoneBitChord = newHome && homeWindow.widthClass == AuraWidthClass.Compact && !homeWindow.isCompactHeight
     val cardScale = if (newHomeScale != null) {
         auraNewHomeCardWidth(AuraContentKind.Album, newHomeScale) / AuraAlbumShelfWidth
     } else {
@@ -476,8 +480,8 @@ fun AuraHomeScreen(
             discoveryReleases.takeIf { discoveryTrendsOn }, discoveryEditorial, discoverySimilar)
     }
     // Row 1055: the new design puts the week's releases and the country's top where BitChord puts its new releases and charts.
-    val discoveryAnchors = remember(homeSections, newHome) {
-        if (newHome) auraBitChordDiscoveryAnchors(homeSections) else auraDiscoveryAnchors(homeSections)
+    val discoveryAnchors = remember(homeSections, phoneBitChord) {
+        if (phoneBitChord) auraBitChordDiscoveryAnchors(homeSections) else auraDiscoveryAnchors(homeSections)
     }
     val chartQueueTitle = stringResource(R.string.discovery_country_top)
     val discoveryWorking by discoveryViewModel.working.collectAsState()
@@ -702,7 +706,7 @@ fun AuraHomeScreen(
                     modifier = if (newHome) Modifier.padding(top = auraTopBarHeight()) else Modifier,
                 )
             },
-        ) { AuraBitChordHomeScope(enabled = newHome) {
+        ) { AuraBitChordHomeScope(enabled = newHome, phone = phoneBitChord) {
             LazyColumn(
                 state = listState,
                 contentPadding = if (newHome) {
@@ -1118,7 +1122,7 @@ fun AuraHomeScreen(
                             Text(
                                 text = stringResource(R.string.home_cold_empty_title),
                                 // Row 1055: BitChord's empty-feed message (Common.kt `MessageState`, bodyLarge).
-                                style = if (newHome) androidx.compose.material3.MaterialTheme.typography.bodyLarge else AuraType.ContentSection,
+                                style = if (phoneBitChord) androidx.compose.material3.MaterialTheme.typography.bodyLarge else AuraType.ContentSection,
                                 color = AuraPalette.OnGround,
                             )
                             Text(
@@ -1147,7 +1151,7 @@ fun AuraHomeScreen(
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(title = stringResource(if (newHome) R.string.home_bc_listen_again else R.string.keep_listening))
                                         // Row 1055: BitChord's lead shelf (HomeScreen.kt `RecentShelf`): rows, four to a column.
-                                        if (newHome) {
+                                        if (phoneBitChord) {
                                             AuraSongPages(itemCount = listenAgain.size) { index ->
                                                 val item = listenAgain[index]
                                                 val visual = auraTypeVisual(item)
@@ -1161,6 +1165,7 @@ fun AuraHomeScreen(
                                                     artworkShape = visual.shape,
                                                     artworkRatio = visual.ratio,
                                                     artworkSize = auraBitChordLeadArtSize(visual),
+                                                    artworkModifier = if (item is AlbumItem) Modifier.auraSharedAlbumCoverElement(item.id) else Modifier,
                                                     typeChip = visual.label.takeIf { visual.badgeShowsLabel },
                                                     generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },
                                                     isActive = item.id == mediaMetadata?.id || item.id == mediaMetadata?.album?.id,
@@ -1195,7 +1200,7 @@ fun AuraHomeScreen(
                                             }
                                             val showKlLabels = klGroups.size > 1
                                             // Row 1055: BitChord's lead shelf (HomeScreen.kt `RecentShelf`): rows, four to a column.
-                                            if (newHome) {
+                                            if (phoneBitChord) {
                                                 AuraSongPages(itemCount = items.size) { index ->
                                                     val item = items[index]
                                                     val visual = auraTypeVisual(item)

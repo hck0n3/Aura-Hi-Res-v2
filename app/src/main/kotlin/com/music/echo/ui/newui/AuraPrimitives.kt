@@ -308,8 +308,8 @@ fun AuraSectionLabel(
 ) {
     Text(
         text = text,
-        // Row 1055: on the new design's Inicio, BitChord's grey strapline (HomeScreen.kt `SectionHeader` subtitle, bodyMedium).
-        style = if (LocalAuraBitChordHome.current) AuraType.RowSubtitle else AuraType.SectionLabel,
+        // Row 1055: on the new design's Inicio on a phone, BitChord's grey strapline (HomeScreen.kt `SectionHeader` subtitle, bodyMedium).
+        style = if (auraBitChordHomePhone()) AuraType.RowSubtitle else AuraType.SectionLabel,
         color = color,
         maxLines = 1,
         overflow = AuraDefaultOverflow,
@@ -680,8 +680,8 @@ fun AuraChip(
     ) {
         Text(
             text = text,
-            // Row 1055: on the new design's Inicio, BitChord's chip label (PillSegmentedControl / StatChip: labelMedium).
-            style = if (LocalAuraBitChordHome.current) MaterialTheme.typography.labelMedium else AuraType.Chip,
+            // Row 1055: on the new design's Inicio on a phone, BitChord's chip label (PillSegmentedControl / StatChip: labelMedium).
+            style = if (auraBitChordHomePhone()) MaterialTheme.typography.labelMedium else AuraType.Chip,
             color = tvMenuRowInk(tvMenuFocus, inkColor),
             maxLines = 1,
             overflow = AuraDefaultOverflow,

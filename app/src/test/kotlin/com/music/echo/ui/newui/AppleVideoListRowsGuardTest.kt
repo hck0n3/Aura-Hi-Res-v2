@@ -53,7 +53,7 @@ class AppleVideoListRowsGuardTest {
     fun `every list row takes the video's shape, and the wide columns line up`() {
         val row = main("ui/newui/AuraContent.kt").substringAfter("fun AuraSongRow(").substringBefore("fun AuraSongPages(")
         assertTrue(row.contains("artworkSlotWidth: Dp? = null,"))
-        assertTrue(row.contains("modifier = artworkSlotWidth?.let { Modifier.padding(end = maxOf(it - artworkSize, 0.dp)) } ?: Modifier,"))
+        assertTrue(row.contains("modifier = (artworkSlotWidth?.let { Modifier.padding(end = maxOf(it - artworkSize, 0.dp)) } ?: Modifier).then(artworkModifier),"))
         for ((path, isVideo) in listOf(
             "ui/newui/AuraOnlinePlaylistScreen.kt" to "songItem.isVideoSong",
             "ui/newui/AuraLocalPlaylistScreen.kt" to "song.song.song.isVideo",

@@ -1163,6 +1163,8 @@ fun AuraSongRow(
     artworkSize: Dp = 50.dp,
     /** Width reserved for the artwork, the cover at its start (row 957: a list's wide columns line up); null = the cover's own. */
     artworkSlotWidth: Dp? = null,
+    /** On the cover only (row 1055: Inicio's album rows pass [auraSharedAlbumCoverElement], as [AuraCoverCard.imageModifier]). */
+    artworkModifier: Modifier = Modifier,
     /** Small type chip on the cover (Vídeo / EP / Playlist…); null = none. */
     typeChip: String? = null,
     leading: (@Composable () -> Unit)? = null,
@@ -1266,7 +1268,7 @@ fun AuraSongRow(
                 AuraCover(
                     thumbnailUrl = thumbnailUrl,
                     size = rowArtSize,
-                    modifier = artworkSlotWidth?.let { Modifier.padding(end = maxOf(it - artworkSize, 0.dp)) } ?: Modifier,
+                    modifier = (artworkSlotWidth?.let { Modifier.padding(end = maxOf(it - artworkSize, 0.dp)) } ?: Modifier).then(artworkModifier),
                     seed = seed ?: title,
                     shape = rowArtShape,
                     ratio = artworkRatio,
