@@ -1,0 +1,92 @@
+package iad1tya.echo.music.ui.newui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Row 1040 (owner 2026-12-09): the album's «Acerca de» without Apple's web-player token, Wikipedia's credit under a Wikipedia
+ * text, and «Lo que dijo la crítica» on the phone page (both designs), never on the TV. The parser itself is pinned by
+ * `utils/WikipediaCriticReceptionTest`.
+ */
+class AlbumCriticsGuardTest {
+    private val root: File by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    }
+
+    private fun main(path: String) =
+        File(root, "app/src/main/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    @Test
+    fun `the album description never uses Apple's web-player token`() {
+        val vm = main("kotlin/com/music/echo/viewmodels/AlbumViewModel.kt")
+        assertFalse(vm.contains("AppleMusicAboutAlbum"))
+        assertFalse(vm.contains("AppleMusicTokenProvider"))
+        assertFalse(File(root, "app/src/main/kotlin/com/music/echo/utils/AppleMusicAboutAlbum.kt").exists())
+        assertFalse(File(root, "app/src/main/kotlin/com/music/echo/utils/AppleMusicTokenProvider.kt").exists())
+        assertTrue(vm.contains("return Described(null, answered)"))
+    }
+
+    @Test
+    fun `Wikipedia requests name the app and nothing about the user`() {
+        val wiki = main("kotlin/com/music/echo/utils/Wikipedia.kt")
+        assertTrue(wiki.contains("install(UserAgent) { agent = \"AuraHiRes/2 (Android music player)\" }"))
+    }
+
+    @Test
+    fun `a Wikipedia description carries its credit line, opening the article, in both designs`() {
+        val screen = main("kotlin/com/music/echo/ui/newui/AuraAlbumScreen.kt")
+        assertEquals(2, screen.split("descriptionWikipediaUrl?.let { AlbumWikipediaSourceLine(it) }").size - 1)
+        val line = screen.substringAfter("private fun AlbumWikipediaSourceLine(url: String)").substringBefore("\n}\n")
+        assertTrue(line.contains("R.string.artist_bio_source_wikipedia"))
+        assertTrue(line.contains("uriHandler.openUri(url)"))
+        val vm = main("kotlin/com/music/echo/viewmodels/AlbumViewModel.kt")
+        assertTrue(vm.contains("wiki?.second?.takeIf { runs.isNullOrEmpty() && text != null && text == wiki.first }"))
+        assertTrue(vm.contains("FoundDescription(it, step.edition, fromApple = false, wikiArticle = lookup.article)"))
+    }
+
+    @Test
+    fun `the critics card is read once by the phone page, kept, and drawn in both designs`() {
+        val screen = main("kotlin/com/music/echo/ui/newui/AuraAlbumScreen.kt")
+        assertTrue(screen.contains("criticAlbum?.let { viewModel.loadCriticReview(it.album.title, it.artists.firstOrNull()?.name) }"))
+        assertEquals(2, screen.split("criticReview?.let { review ->").size - 1)
+        val card = screen.substringAfter("private fun AlbumCriticsCard(").substringBefore("\n}\n")
+        assertTrue(card.contains("rememberAboutTranslation(review.quote, review.edition)"))
+        assertTrue(card.contains("AboutTranslationLine(translation)"))
+        assertTrue(card.contains("R.string.album_critics_credit"))
+        assertTrue(card.contains("uriHandler.openUri(review.url)"))
+
+        val vm = main("kotlin/com/music/echo/viewmodels/AlbumViewModel.kt")
+        val load = vm.substringAfter("fun loadCriticReview(").substringBefore("\n    }\n")
+        assertTrue(load.contains("if (criticJob != null) return"))
+        assertTrue(load.indexOf("AlbumCriticMemo.needsLookup(memo, language, today)") in 1 until load.indexOf("Wikipedia.albumCriticReview("))
+        assertTrue(load.contains("if (lookup.review != null || lookup.answered)"))
+
+        val wiki = main("kotlin/com/music/echo/utils/Wikipedia.kt")
+        assertTrue(wiki.contains("albumLookupLock.withLock"))
+        assertTrue(wiki.contains("parseApi(edition, article, \"sections\")"))
+        assertTrue(wiki.contains("parseApi(edition, article, \"wikitext\", index)"))
+    }
+
+    @Test
+    fun `the TV pages never ask for the critics`() {
+        File(root, "app/src/main/kotlin/com/music/echo/ui/tv").walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach {
+            val text = it.readText()
+            assertFalse(it.name, text.contains("loadCriticReview") || text.contains("criticReview"))
+        }
+    }
+
+    @Test
+    fun `the card's texts exist in English and Spanish`() {
+        val en = main("res/values/strings.xml")
+        val es = main("res/values-es/strings.xml")
+        for (key in listOf("album_critics_title", "album_critics_quote", "album_critics_byline", "album_critics_credit", "album_critics_open_article")) {
+            assertTrue(key, en.contains("<string name=\"$key\">"))
+            assertTrue("$key (es)", es.contains("<string name=\"$key\">"))
+        }
+        assertTrue(es.contains("<string name=\"album_critics_title\">Lo que dijo la crítica</string>"))
+    }
+}
