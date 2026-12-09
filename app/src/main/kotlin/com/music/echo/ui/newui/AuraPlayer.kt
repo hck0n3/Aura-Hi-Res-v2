@@ -1665,7 +1665,7 @@ private fun AuraPlayerShape(
                     // compose a second one (two lyric tickers under one screen = needless heat/battery).
                     if (!isFullScreen) {
                         Box(Modifier.fillMaxSize().padding(horizontal = AuraSpacing.Gutter)) {
-                            AuraLyricsInk {
+                            AuraLyricsInk(playerFace = newDesignPortrait) {
                                 InlineLyricsView(
                                     mediaMetadata = mediaMetadata,
                                     showLyrics = true,
@@ -3720,6 +3720,7 @@ private fun AuraPlayerShape(
                 modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } },
                 positionProvider = { sliderPosition ?: if (isCasting) castPosition else null },
                 lyricsFooter = lyricsFooter,
+                playerFace = newDesignPortrait,
             )
         }
 

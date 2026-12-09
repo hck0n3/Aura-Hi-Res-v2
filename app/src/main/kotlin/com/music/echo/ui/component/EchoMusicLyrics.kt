@@ -89,6 +89,7 @@ fun echomusicLyricsLine(
     modifier: Modifier = Modifier
 ) {
     val appleMusicLyricsBlur by iad1tya.echo.music.utils.rememberPerfGatedBoolean(AppleMusicLyricsBlurKey, true)
+    val lyricsFontFamily = LocalLyricsFontFamily.current
 
     val targetBlur = if (!appleMusicLyricsBlur || !isAutoScrollActive || isActive || !isSynced || isSelectionModeActive) {
         0f
@@ -266,6 +267,7 @@ fun echomusicLyricsLine(
                     text = wordText,
                     fontSize = textSize.sp,
                     style = TextStyle(
+                        fontFamily = lyricsFontFamily,
                         brush = Brush.horizontalGradient(
                             0.0f to textColor,
                             (progress - 0.05f).coerceAtLeast(0f) to textColor,
@@ -291,6 +293,7 @@ fun echomusicLyricsLine(
                         color = textColor.copy(alpha = if (wordFilled) 1f else 0.45f),
                         lineHeight = (textSize * lineSpacing.coerceAtMost(1.3f)).sp,
                         style = TextStyle(
+                            fontFamily = lyricsFontFamily,
                             shadow = if (wordFilled) {
                                 androidx.compose.ui.graphics.Shadow(
                                     color = textColor.copy(alpha = 0.3f),

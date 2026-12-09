@@ -281,6 +281,12 @@ val LocalLyricsInk = compositionLocalOf<Color?> { null }
 val LocalLyricsInactiveAlpha = compositionLocalOf { 0.5f }
 val LocalLyricsTextScale = compositionLocalOf { 1f }
 
+/**
+ * Typeface of the styles that build their own [androidx.compose.ui.text.TextStyle] (EchoMusic, Metro), which does not inherit
+ * the theme's. `null` (every classic caller) keeps their default face; the new design's player provides its own (row 1047).
+ */
+val LocalLyricsFontFamily = compositionLocalOf<androidx.compose.ui.text.font.FontFamily?> { null }
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @SuppressLint("UnusedBoxWithConstraintsScope", "StringFormatInvalid")
 @Composable

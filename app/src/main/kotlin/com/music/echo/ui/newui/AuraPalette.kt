@@ -41,7 +41,9 @@ import iad1tya.echo.music.constants.ThumbnailCornerRadiusKey
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.ui.component.ColorPickerConversions
+import iad1tya.echo.music.ui.component.LocalLyricsFontFamily
 import iad1tya.echo.music.ui.component.LocalLyricsInk
+import iad1tya.echo.music.ui.theme.AppFontFamily
 import iad1tya.echo.music.ui.theme.CustomThemeRoles
 import iad1tya.echo.music.ui.theme.DefaultThemeColor
 import iad1tya.echo.music.ui.theme.ThemePreset
@@ -906,11 +908,16 @@ class AuraCoverCorners(val scale: Float) {
 /**
  * Hands the lyrics view the now-playing cover's ink ([AuraPalette.LyricsInk]). Wrap every Aura call of
  * `InlineLyricsView` in it: the lyrics composable itself lives in the shared `ui/component/Lyrics.kt`
- * and falls back to white / theme primary when nobody provides one.
+ * and falls back to white / theme primary when nobody provides one. [playerFace] (the new design's player, row 1047):
+ * every lyrics style is drawn in the player's own face ([AppFontFamily]).
  */
 @Composable
-fun AuraLyricsInk(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalLyricsInk provides AuraPalette.LyricsInk, content = content)
+fun AuraLyricsInk(playerFace: Boolean = false, content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalLyricsInk provides AuraPalette.LyricsInk,
+        LocalLyricsFontFamily provides if (playerFace) AppFontFamily else LocalLyricsFontFamily.current,
+        content = content,
+    )
 }
 
 /**

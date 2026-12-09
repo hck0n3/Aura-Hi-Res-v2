@@ -785,7 +785,7 @@ fun AuraQueue(
                                             .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                                     ),
                             ) {
-                                AuraLyricsInk {
+                                AuraLyricsInk(playerFace = newDesignGround) {
                                     InlineLyricsView(
                                         mediaMetadata = mediaMetadata,
                                         showLyrics = true,
