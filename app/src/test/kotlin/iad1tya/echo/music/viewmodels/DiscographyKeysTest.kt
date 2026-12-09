@@ -657,14 +657,41 @@ class DiscographyKeysTest {
         assertFalse(AlbumEditions.startLook(id, 10_000_000))
     }
 
-    @Test fun row1039_thePlayersAlbumDoorOpensTheKnownBetterEditionUnlessPickedAsItself() {
+    @Test fun row1039_aLookThatNeverGetsAnAnswerStopsAfterTwoRetries() {
+        // Review 5: a hit that can never be judged does not search every 30 s all session.
+        val id = "row1039-unanswered-" + System.nanoTime()
+        var now = 0L
+        repeat(1 + AlbumEditions.MAX_UNANSWERED_RETRIES) {
+            now += AlbumEditions.LOOK_BACKOFF_MS
+            assertTrue("look ${it + 1}", AlbumEditions.startLook(id, now))
+            AlbumEditions.endLook(id, answered = false, nowMs = now)
+        }
+        assertFalse("none for the session", AlbumEditions.startLook(id, now + 100 * AlbumEditions.LOOK_BACKOFF_MS))
+        // Leaving the page never counts as a miss.
+        val left = "row1039-left-" + System.nanoTime()
+        repeat(5) {
+            assertTrue(AlbumEditions.startLook(left, 0))
+            AlbumEditions.endLook(left, answered = false, nowMs = 0, cutOff = true)
+        }
+    }
+
+    @Test fun row1039_theSecondLookOfOneLoadIsNotHeldByTheWait() {
+        // Review 5: the phone's songs looked first and got no answer; YouTube's answer in the same load looks once more at once.
+        val id = "row1039-retry-" + System.nanoTime()
+        assertTrue(AlbumEditions.startLook(id, 1_000))
+        AlbumEditions.endLook(id, answered = false, nowMs = 1_200)
+        assertFalse(AlbumEditions.startLook(id, 1_300))
+        assertTrue(AlbumEditions.startLook(id, 1_300, retry = true))
+        assertFalse("never two at a time", AlbumEditions.startLook(id, 1_301, retry = true))
+    }
+
+    @Test fun row1039_thePlayersAlbumDoorOpensTheKnownBetterEdition() {
         val bundle = yt("row1039-door-bundle", "Lauren Daigle", 2023)
         val real = yt("row1039-door-real", "Lauren Daigle", 2023)
         assertEquals("nothing known", bundle.browseId, AlbumEditions.openId(bundle.browseId))
         AlbumEditions.record(bundle, real)
         assertEquals(real.browseId, AlbumEditions.openId(bundle.browseId))
-        AlbumEditions.openAsIs(bundle.browseId)
-        assertEquals("picked in «Otras versiones»", bundle.browseId, AlbumEditions.openId(bundle.browseId))
+        // Review 5: a version picked in «Otras versiones» is opened as itself by its own route (`asIs`), never for later taps.
     }
 
     @Test fun row1039_aStoreOnlyInstrumentalReleaseIsKeptAndItsEditionsAreNot() {

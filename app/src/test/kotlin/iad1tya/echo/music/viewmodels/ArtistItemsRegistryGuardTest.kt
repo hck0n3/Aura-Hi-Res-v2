@@ -118,19 +118,26 @@ class ArtistItemsRegistryGuardTest {
         val vm = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/AlbumViewModel.kt").readText()
         // Review 4: only a bundle of clips is looked at (a real album of short songs costs nothing), at most one look at a time, and
         // it is spent only by a definite answer — a look cut off (the page left, no network) is tried again on a later open.
-        assertTrue(vm.contains("if (AlbumEditions.isChosen(albumId) || !looksLikeClipBundle(songs.map { it.first })) return"))
-        assertTrue(vm.contains("if (!AlbumEditions.startLook(albumId, android.os.SystemClock.elapsedRealtime())) return"))
+        // Review 5: an album opened as itself carries it in its own route (it survives the process; later taps still swap).
+        assertTrue(vm.contains("private val asIs = savedStateHandle.get<String>(\"asIs\") == \"true\""))
+        assertTrue(vm.contains("if (asIs || !looksLikeClipBundle(songs.map { it.first })) return false"))
+        assertTrue(vm.contains("if (!AlbumEditions.startLook(albumId, android.os.SystemClock.elapsedRealtime(), retry)) return false"))
         assertTrue(vm.contains("answered = answer.isSuccess"))
         assertTrue(vm.contains("} finally {\n                shown.cancel()\n                AlbumEditions.endLook(albumId, answered, android.os.SystemClock.elapsedRealtime(), cutOff = !isActive)"))
+        // Review 5: YouTube's answer looks once more in the same load when the phone's songs' look got no answer.
+        assertTrue(vm.contains("lookedFromPhone = lookForBetterEdition(stored, songs.map { song -> song.song.duration to song.song.title })"))
+        assertTrue(vm.contains("                        retry = lookedFromPhone,\n"))
         // The page loads at most BETTER_EDITION_WAIT_MS; an edition found later is only remembered.
         assertTrue(vm.contains("kotlinx.coroutines.delay(BETTER_EDITION_WAIT_MS)\n                lookingForBetterEdition.value = false"))
         assertTrue(vm.contains("AlbumEditions.record(current, found)\n                    if (lookingForBetterEdition.value) betterEdition.value = found"))
-        assertTrue(vm.contains("AlbumEditions.all.value[albumId]?.takeUnless { AlbumEditions.isChosen(albumId) }?.let {"))
+        assertTrue(vm.contains("AlbumEditions.all.value[albumId]?.takeUnless { asIs }?.let {"))
         // Judged before YouTube's answer is stored and shown.
         val success = vm.substringAfter(".onSuccess {")
         assertTrue(success.indexOf("lookForBetterEdition(") in 0 until success.indexOf("database.transaction {"))
         val items = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/ArtistItemsViewModel.kt").readText()
         assertTrue(items.contains("return timed.count { it < 65 } * 4 >= timed.size * 3 && timed.sum() < timed.size * 90"))
+        assertTrue(items.contains("if (answered || misses > MAX_UNANSWERED_RETRIES) {"))
+        assertFalse("no global as-is set (lost with the process)", items.contains("fun openAsIs("))
         // Review 4: the swap is tried whenever the page is on top; while it cannot happen the page shows its album, never a skeleton.
         for (screen in listOf("ui/newui/AuraAlbumScreen.kt", "ui/tv/TvCollectionScreens.kt")) {
             val text = File(root, "app/src/main/kotlin/com/music/echo/$screen").readText()
@@ -139,21 +146,34 @@ class ArtistItemsRegistryGuardTest {
         }
         val phone = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraAlbumScreen.kt").readText()
         assertTrue(phone.contains("val top by navController.currentBackStackEntryAsState()"))
-        assertTrue(phone.contains("LaunchedEffect(better, onTop) {\n        if (better != null && onTop && !swapped) swapped = navController.replaceAlbum(albumId, better.browseId)"))
+        // Review 5: only on a RESUMED entry (a predictive back gesture holds it at STARTED).
+        assertTrue(phone.contains("entry.lifecycle.currentStateAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)"))
+        assertTrue(phone.contains("LaunchedEffect(better, onTop && resumed) {\n        if (better != null && onTop && resumed && !swapped) swapped = navController.replaceAlbum(albumId, better.browseId)"))
         assertTrue(phone.contains("return better != null && (onTop || swapped)"))
-        // Another version picked by hand opens as itself, on the phone and on TV.
-        assertTrue(phone.contains("AlbumEditions.openAsIs(item.id)"))
+        // Another version picked by hand opens as itself, on the phone and on TV — in its route.
+        assertTrue(phone.contains("navController.navigateOnce(\"album/\${item.id}?asIs=true\")"))
         val tv = File(root, "app/src/main/kotlin/com/music/echo/ui/tv/TvCollectionScreens.kt").readText()
-        assertTrue(tv.contains("onOpen = { yt -> iad1tya.echo.music.viewmodels.AlbumEditions.openAsIs(yt.id); actions.openYt(yt) })"))
+        assertTrue(tv.contains("onOpen = { yt -> if (yt is com.music.innertube.models.AlbumItem) navController.navigateOnce(\"album/\${yt.id}?asIs=true\") else actions.openYt(yt) })"))
         assertTrue(tv.contains("onClick = { ActionLog.tap(ActionId.TV_COL_RELATED); onOpen(yt) },"))
+        val routes = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt").readText()
+        assertTrue(routes.contains("route = iad1tya.echo.music.ui.newui.ALBUM_ROUTE,"))
+        assertTrue(routes.contains("navArgument(\"asIs\") {"))
         val nav = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/NavigateOnce.kt").readText()
+        assertTrue(nav.contains("internal const val ALBUM_ROUTE = \"album/{albumId}?asIs={asIs}\""))
         assertTrue(nav.contains("navigate(\"album/\$albumId\") { popUpTo(here.destination.id) { inclusive = true } }"))
-        assertTrue(nav.contains("route == \"album/{albumId}\" && albumIdArg == albumId"))
+        assertTrue(nav.contains("route == ALBUM_ROUTE && albumIdArg == albumId"))
+        // Review 5: the page below already is the better edition — this one is only closed.
+        assertTrue(nav.contains("if (below != null && isAlbumPage(below.destination.route, below.arguments?.getString(\"albumId\"), albumId)) return popBackStack()"))
         // Review 4: the player's album doors open the known better edition, so «no page on itself» compares with the page on top.
-        for (file in listOf("AuraPlayer.kt", "AuraPlayerMenu.kt")) {
-            val text = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/$file").readText()
+        for (file in listOf("newui/AuraPlayer.kt", "newui/AuraPlayerMenu.kt", "menu/SongMenu.kt")) {
+            val text = File(root, "app/src/main/kotlin/com/music/echo/ui/$file").readText()
             assertTrue(file, text.contains("resolveOnlineAlbumBrowseId(query)?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)"))
             assertTrue(file, text.contains("iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id)"))
+        }
+        // Review 5: and the queue's and YouTube song menu's «Ver álbum».
+        for (file in listOf("QueueMenu.kt", "YouTubeSongMenu.kt")) {
+            val text = File(root, "app/src/main/kotlin/com/music/echo/ui/menu/$file").readText()
+            assertTrue(file, text.contains("navController.navigateOnce(\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id))"))
         }
     }
 }
