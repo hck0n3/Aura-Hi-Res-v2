@@ -1819,7 +1819,7 @@ class MusicService :
             scheduleInstantVideoPrepare()
         } else {
             // Sheet collapsed → the speculative player has no plausible toggle anymore; release it.
-            teardownInstantVideoSwap("player sheet collapsed")
+            teardownInstantVideoSwap("player sheet collapsed", keepOnDemandEntry = true)
         }
     }
 
@@ -2135,7 +2135,7 @@ class MusicService :
                     )
                     // INSTANT VIDEO SWAP: screen off = invisible → no speculative player may keep
                     // buffering video bytes (heat/battery rule). No-op when nothing is prepared.
-                    teardownInstantVideoSwap("screen off")
+                    teardownInstantVideoSwap("screen off", keepOnDemandEntry = true)
                     // HyperOS ScreenOffCPUCheckKill: binder spam (widgets) with the screen off is a
                     // proven playback killer on the owner's device. Widgets are not visible anyway.
                     stopWidgetUpdates()
@@ -2993,7 +2993,7 @@ class MusicService :
                 if (!isConnected ||
                     runCatching { connectivityManager.isActiveNetworkMetered }.getOrDefault(true)
                 ) {
-                    teardownInstantVideoSwap("network lost or metered")
+                    teardownInstantVideoSwap("network lost or metered", keepOnDemandEntry = true)
                 }
                 if (isConnected && waitingForNetworkConnection.value) {
                     triggerRetry()
@@ -11550,9 +11550,13 @@ class MusicService :
 
     /** Full teardown: cancel any pending pre-prepare AND release the pre-player. Called on sheet collapse,
      *  track transition, network→metered, video-on via the normal path, crossfade preload, destroy. */
-    internal fun teardownInstantVideoSwap(reason: String) {
+    internal fun teardownInstantVideoSwap(reason: String, keepOnDemandEntry: Boolean = false) {
         instantVideoPrepareJob?.cancel()
         instantVideoPrepareJob = null
+        // Row 1048: the speculative gates (sheet collapsed, screen off, network) leave the entry the user asked for alone —
+        // cancelled, it neither published nor rebuilt (video mode on, sound only); it ends by itself within
+        // SEAMLESS_VIDEO_READY_TIMEOUT_MS, published or rebuilt.
+        if (keepOnDemandEntry && seamlessEntryJob?.isActive == true) return
         // An on-demand entry that is still waiting for its player must not publish (nor fall back) after this.
         seamlessEntryJob?.cancel()
         seamlessEntryJob = null

@@ -81,6 +81,23 @@ class VideoAutoQualityLoopGuardTest {
     }
 
     @Test
+    fun `the speculative gates never cancel the video entry the user asked for`() {
+        // Review: sheet collapsed, screen off or network lost/metered during the entry window cancelled it with neither
+        // publish nor rebuild — video mode on, sound only, the same black as (2).
+        val service = main("playback/MusicService.kt")
+        val teardown = service.substringAfter("internal fun teardownInstantVideoSwap(").substringBefore("    // ── SEAMLESS FIRST ENTRY")
+        val keep = teardown.indexOf("if (keepOnDemandEntry && seamlessEntryJob?.isActive == true) return")
+        assertTrue(keep >= 0)
+        assertTrue("se respeta antes de cancelar o liberar nada", keep < teardown.indexOf("seamlessEntryJob?.cancel()"))
+        assertTrue(keep < teardown.indexOf("releaseInstantVideoPlayer(reason)"))
+        for (reason in listOf("player sheet collapsed", "screen off", "network lost or metered")) {
+            assertTrue(reason, service.contains("teardownInstantVideoSwap(\"$reason\", keepOnDemandEntry = true)"))
+        }
+        // A real track change, exit, Cast or crossfade still cancels it (their own path owns the picture).
+        assertEquals(3, Regex("keepOnDemandEntry = true").findAll(service).count())
+    }
+
+    @Test
     fun `the phone card's first-frame flag is per song too, so the next video shows the cover until its picture`() {
         val player = main("ui/newui/AuraPlayer.kt")
         assertTrue(player.contains("var hasFirstVideoFrame by remember(videoUrl, mediaMetadata?.id) { mutableStateOf(false) }"))
