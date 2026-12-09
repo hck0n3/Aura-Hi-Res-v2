@@ -332,6 +332,11 @@ fun AuraSectionHeader(
     onPlayAll: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
 ) {
+    // Row 1031: the new design's Inicio draws BitChord's shelf heading (AuraBitChordHome.kt); everywhere else, this one.
+    if (LocalAuraBitChordHome.current) {
+        AuraBitChordShelfHeader(title = title, modifier = modifier, label = label, onClick = onClick, onPlayAll = onPlayAll, leading = leading)
+        return
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -811,6 +816,10 @@ fun AuraCoverCard(
     /** See [AuraCover.generated] (registry 961). */
     generated: AuraGeneratedCover? = null,
 ) {
+    // Row 1031: on the new design's Inicio, BitChord's shelf card (ShelfRow.kt `ShelfCard`): 12 dp corners on the cover (a
+    // caller's own shape, e.g. an artist's, is kept), no padding around the card, the title and the subtitle on one line each.
+    val bitChord = LocalAuraBitChordHome.current
+    val coverShape = if (bitChord && shape == AuraShapes.Artwork) auraBitChordCardShape() else shape
     Column(
         modifier = modifier
             // Row 897: TV ring inside an AuraTvFocusScope only; a ring the caller passed is not doubled.
@@ -826,14 +835,14 @@ fun AuraCoverCard(
                     )
                 } else Modifier,
             )
-            .padding(vertical = 4.dp),
+            .padding(vertical = if (bitChord) 0.dp else 4.dp),
     ) {
         AuraCover(
             thumbnailUrl = thumbnailUrl,
             size = width,
             modifier = imageModifier,
             seed = seed ?: title,
-            shape = shape,
+            shape = coverShape,
             decodeTo = decodeTo,
             ratio = ratio,
             fillBleed = fillBleed,
@@ -901,14 +910,15 @@ fun AuraCoverCard(
         // moves its own subtitle down.
         val density = LocalDensity.current
         // +2.dp slack: a Box height equal to lineHeight alone clips glyph bottoms (album years).
-        val titleMinHeight = with(density) { AuraType.CoverTitle.lineHeight.toDp() } + 2.dp
+        val titleStyle = if (bitChord) AuraType.RowTitle else AuraType.CoverTitle
+        val titleMinHeight = with(density) { titleStyle.lineHeight.toDp() } + 2.dp
         val subtitleBlockHeight = with(density) { AuraType.RowSubtitle.lineHeight.toDp() } + 2.dp
         AuraBadgedTitle(
             text = title,
             badge = if (explicit) ({ AuraExplicitBadge() }) else null,
-            style = AuraType.CoverTitle,
+            style = titleStyle,
             color = AuraPalette.OnGround,
-            maxLines = if (fullTitle) Int.MAX_VALUE else 2,
+            maxLines = if (fullTitle) Int.MAX_VALUE else if (bitChord) 1 else 2,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = titleMinHeight),
@@ -1169,6 +1179,11 @@ fun AuraSongRow(
     val playedCheck = playedInShuffle && !isActive
     val dimmed = dimContent || playedCheck
     val columnsLayout = appleLayout && rememberAuraTrackColumns()
+    // Row 1031: on the new design's Inicio, BitChord's song row artwork (HomeScreen.kt `CompactTrackRow`: 48 dp, 7 dp corners)
+    // when the caller kept the default square cover; a caller's own size or shape is kept.
+    val bitChordArt = LocalAuraBitChordHome.current && artworkSize == 50.dp && artworkShape == AuraShapes.Artwork && artworkRatio == 1f
+    val rowArtSize = if (bitChordArt) AURA_BITCHORD_ROW_ART else artworkSize
+    val rowArtShape = if (bitChordArt) auraBitChordRowArtShape() else artworkShape
 
     val row: @Composable () -> Unit = {
         AuraRow(
@@ -1200,10 +1215,10 @@ fun AuraSongRow(
             artwork = {
                 AuraCover(
                     thumbnailUrl = thumbnailUrl,
-                    size = artworkSize,
+                    size = rowArtSize,
                     modifier = artworkSlotWidth?.let { Modifier.padding(end = maxOf(it - artworkSize, 0.dp)) } ?: Modifier,
                     seed = seed ?: title,
-                    shape = artworkShape,
+                    shape = rowArtShape,
                     ratio = artworkRatio,
                     fillBleed = true,
                     generated = generated,
@@ -1345,6 +1360,11 @@ fun AuraSongPages(
     itemContent: @Composable (index: Int) -> Unit,
 ) {
     if (itemCount <= 0) return
+    // Row 1031: the new design's Inicio lays its songs out as BitChord's Recents (columns of four, 26 dp under them).
+    if (LocalAuraBitChordHome.current) {
+        AuraBitChordSongColumns(itemCount = itemCount, modifier = modifier.padding(bottom = AURA_BITCHORD_SHELF_BOTTOM), itemContent = itemContent)
+        return
+    }
     val pageCount = (itemCount + AuraSongPageSize - 1) / AuraSongPageSize
     // Row 870 (large font): a fixed 66 dp slot clipped the artist line; the slot now grows with the two text lines.
     val rowSlot = with(LocalDensity.current) {
