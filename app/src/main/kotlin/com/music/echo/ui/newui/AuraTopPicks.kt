@@ -65,6 +65,7 @@ import iad1tya.echo.music.ui.screens.rememberAlbumCanvas
 import iad1tya.echo.music.ui.screens.rememberSongCanvas
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
+import iad1tya.echo.music.utils.rememberDeviceThrottle
 import iad1tya.echo.music.utils.rememberPerfGatedBoolean
 import iad1tya.echo.music.utils.rememberPowerSaveMode
 import iad1tya.echo.music.utils.rememberPreference
@@ -170,11 +171,13 @@ internal fun AuraTopPicksShelf(
             val (listState, fling) = rememberAuraShelfFlingBehavior()
             val movingKey = rememberAuraTopPickMovingKey(listState)
             // Row 1038: each card follows the switch of the page whose animated cover it shows — the release the album page's
-            // (AuraAlbumScreen: «Mostrar lienzo del álbum», off with Ahorro de datos or the battery saver), a song the player's.
+            // (AuraAlbumScreen: «Mostrar lienzo del álbum», off with Ahorro de datos or the battery saver), a song the player's;
+            // both stop while the phone reports overheating, as the player's does.
             val albumCanvasPref by rememberPerfGatedBoolean(key = AlbumCanvasEnabledKey, defaultValue = false)
             val dataSaver by rememberPreference(key = DataSaverEnabledKey, defaultValue = false)
             val powerSave = rememberPowerSaveMode()
-            val albumMotion = albumCanvasPref && !dataSaver && !powerSave
+            val deviceThrottle = rememberDeviceThrottle()
+            val albumMotion = albumCanvasPref && !dataSaver && !powerSave && !deviceThrottle
             val songMotion = rememberCanvasAnimationEnabled()
             LazyRow(
                 state = listState,
@@ -382,7 +385,7 @@ private fun AuraTopPickReleaseArt(url: String?, motion: (@Composable () -> Unit)
 @Composable
 private fun AuraTopPickReleaseCard(
     album: AlbumItem,
-    /** Row 1038: this card is the one that may play its animated cover (the album page's search and cache). */
+    /** Row 1038: this card is the one that may play its animated cover (the album page's search and cache, else the artist's). */
     moving: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -393,7 +396,11 @@ private fun AuraTopPickReleaseCard(
         AuraTopPickReleaseArt(
             url = album.thumbnail,
             motion = if (moving) {
-                { AuraTopPickCanvas(rememberAlbumCanvas(album.title, album.artists?.firstOrNull()?.name, rememberNone = true)) }
+                {
+                    AuraTopPickCanvas(
+                        rememberAlbumCanvas(album.title, album.artists?.firstOrNull()?.name, rememberNone = true, artistFallback = true),
+                    )
+                }
             } else null,
         )
         AuraTopPickCaption(
