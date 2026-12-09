@@ -1,17 +1,18 @@
 package iad1tya.echo.music.utils
 
+import java.text.Normalizer
 import java.util.Locale
 
 /**
  * Row 1040 (owner 2026-12-09): «Lo que dijo la crítica» on an album / EP / single page — what Wikipedia's article quotes of the
- * critics: the aggregate score (Metacritic, Album of the Year) or else the best-rated review of its ratings box, and the first
- * critic's sentence it quotes with the critic and the publication. Only what the article says: nothing found, no card.
+ * critics: the first critic's sentence it quotes with the critic and the publication, and the score that publication gave (else the
+ * aggregate: Metacritic, Album of the Year). Only what the article says: nothing found, no card.
  */
 data class AlbumCriticReview(
     /** The Wikipedia edition (`es`, `en`…) the article is in: the quote's language. */
     val edition: String,
     val article: String,
-    /** Who gave [score] («Metacritic», «Jesus Freak Hideout»); null when the ratings box gave no number. */
+    /** Who gave [score] («Metacritic», «Jesus Freak Hideout»); null when the ratings box gave no number to show. */
     val scoreSource: String? = null,
     /** As the article writes it: «90/100», «4/5». */
     val score: String? = null,
@@ -22,15 +23,18 @@ data class AlbumCriticReview(
     val url: String get() = wikipediaArticleUrl(edition, article)
 }
 
-/** The pure part (JVM-tested): which section holds the critics, and what its wikitext says. */
+/** The pure part (JVM-tested): which sections hold the critics, and what their wikitext says. */
 object WikipediaCriticReception {
     /** A quote longer than this is cut at a word and ends in «…». */
     const val MAX_QUOTE_CHARS = 280
 
-    /** One heading of the article, as `action=parse&prop=sections` lists it. */
-    class Section(val index: String, val level: Int, val line: String)
+    /**
+     * Raised whenever what the parser picks changes, so a card stored by an older parser is looked up again (row 1040 review).
+     * 1: the first card. 2: critics' sentences only (no titles, no interviews), the quoted outlet's own score, critical sections only.
+     */
+    const val PARSER_VERSION = 2
 
-    /** What one reception section gave: a score, a quote (with its critic and publication), or both. */
+    /** What the reception said: a score, a quote (with its critic and publication), or both. */
     data class Parsed(
         val scoreSource: String? = null,
         val score: String? = null,
@@ -39,65 +43,160 @@ object WikipediaCriticReception {
         val publication: String? = null,
     )
 
-    private val RECEPTION_STARTS = listOf(
-        "critical reception", "critical response", "reception", "recepción", "recepcion", "crítica", "critica", "comentarios de la crítica",
-        "recibimiento", "respuesta crítica", "respuesta de la crítica",
+    /** What the rest of the page says: the album's artist (whose own words are never a critic's) and titles (never a quote). */
+    class Context(val artist: String? = null, titles: Collection<String> = emptyList()) {
+        val titleKeys: Set<String> = titles.flatMap { titleKeys(it) }.toSet()
+    }
+
+    /** One whole article: its critical reception ([receptionText]) read with the page's artist, album and track titles. */
+    fun parsePage(page: String, albumTitle: String?, artist: String?): Parsed? {
+        val reception = receptionText(page) ?: return null
+        return parse(reception, Context(artist, listOfNotNull(albumTitle) + pageTitles(page)), page)
+    }
+
+    // ── Sections ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    enum class SectionKind { CRITICAL, GENERAL, EXCLUDED, OTHER }
+
+    private val CRITICAL_STARTS = listOf(
+        "critical", "reviews", "recepcion critica", "recepcion de la critica", "recepcion por parte de la critica", "respuesta critica",
+        "respuesta de la critica", "comentarios de la critica", "critica", "resenas", "recibimiento critico", "acogida critica",
+    )
+    private val GENERAL_STARTS = listOf("reception", "recepcion", "recibimiento", "acogida", "respuesta")
+    private val NEVER_CRITICS = listOf("controvers", "polemica", "escandalo")
+    private val NOT_CRITICS = listOf(
+        "commercial", "comercial", "chart", "listas", "ventas", "sales", "accolade", "reconocimiento", "premio", "award", "year-end",
+        "fin de ano", "ranking", "posicionamiento",
     )
 
     /**
-     * The section index (`N` of `section=N`) of the critical reception: the highest heading named like one in English or Spanish
-     * («Reception» holds «Critical reception» and the ratings box above it), the first of them on a tie; null when there is none.
+     * What a heading holds: the critics («Critical reception», «Recepción crítica», «Comentarios de la crítica», «Crítica»…), a
+     * general reception («Reception», «Recepción»), something to leave out (commercial, charts, awards, controversies — «Recepción
+     * comercial», «Críticas y controversias»), or anything else.
      */
-    fun receptionSection(sections: List<Section>): String? =
-        sections.filter { section ->
-            val name = section.line.replace(Regex("<[^>]+>"), "").trim().lowercase(Locale.ROOT)
-            section.index.toIntOrNull() != null && RECEPTION_STARTS.any { name.startsWith(it) }
-        }.minByOrNull { it.level }?.index
+    fun sectionKind(heading: String): SectionKind {
+        val name = fold(plain(heading))
+        val critical = CRITICAL_STARTS.any { name.startsWith(it) }
+        return when {
+            NEVER_CRITICS.any { it in name } -> SectionKind.EXCLUDED
+            critical -> SectionKind.CRITICAL
+            NOT_CRITICS.any { it in name } -> SectionKind.EXCLUDED
+            GENERAL_STARTS.any { name.startsWith(it) } -> SectionKind.GENERAL
+            else -> SectionKind.OTHER
+        }
+    }
+
+    private val HEADING = Regex("(?m)^(={2,6})[ \\t]*(.+?)[ \\t]*\\1[ \\t]*$")
+
+    /**
+     * The article's text about the critics: every critical section (with its sub-sections, but never a commercial, chart, award or
+     * controversy one) first, then the opening text of a general «Reception» (where the ratings box usually sits); null without any.
+     */
+    fun receptionText(page: String): String? {
+        val text = page.replace(COMMENT, "")
+        val headings = HEADING.findAll(text).toList()
+        val critical = StringBuilder()
+        val general = StringBuilder()
+        val open = ArrayList<Pair<Int, SectionKind>>()
+        headings.forEachIndexed { i, heading ->
+            val level = heading.groupValues[1].length
+            while (open.isNotEmpty() && open.last().first >= level) open.removeAt(open.size - 1)
+            val kind = sectionKind(heading.groupValues[2])
+            val body = text.substring(heading.range.last + 1, headings.getOrNull(i + 1)?.range?.first ?: text.length)
+            when {
+                kind == SectionKind.EXCLUDED || open.any { it.second == SectionKind.EXCLUDED } -> Unit
+                kind == SectionKind.CRITICAL || open.any { it.second == SectionKind.CRITICAL } -> critical.append(body).append('\n')
+                kind == SectionKind.GENERAL -> general.append(body).append('\n')
+            }
+            open.add(level to kind)
+        }
+        return (critical.toString() + general.toString()).trim().ifEmpty { null }
+    }
+
+    private val TRACK_LISTS = listOf("track listing", "tracklist", "lista de canciones", "listado de canciones")
+    private val TRACK_TITLE = Regex("(?:title|t[ií]tulo)\\d+")
+    private val INFOBOX_TITLE = setOf("name", "nombre", "title", "título", "titulo")
+
+    /** The album's and its tracks' titles the page itself lists (infobox, track listings). */
+    private fun pageTitles(page: String): List<String> {
+        val text = page.replace(COMMENT, "")
+        return templates(text).flatMap { (name, range) ->
+            val p = params(text.substring(range))
+            when {
+                TRACK_LISTS.any { name.startsWith(it) } -> p.filterKeys { TRACK_TITLE.matches(it) }.values.toList()
+                name.startsWith("infobox") || name.startsWith("ficha de") -> p.filterKeys { it in INFOBOX_TITLE }.values.toList()
+                else -> emptyList()
+            }
+        }.map { plain(it) }.filter { it.isNotBlank() }
+    }
+
+    // ── Parsing ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
     private val RATINGS_TEMPLATES = setOf("music ratings", "album ratings", "album reviews", "professional ratings", "calificaciones profesionales")
     private val AGGREGATES = listOf("mc" to "Metacritic", "aoty" to "Album of the Year")
 
-    fun parse(wikitext: String): Parsed? {
-        val text = wikitext.replace(COMMENT, "")
+    /**
+     * The quote and the score of a reception's wikitext ([page]: the whole article, for references named elsewhere and a ratings box
+     * outside the section). The score is the quoted publication's own when the ratings box lists it, else the aggregate; never another
+     * outlet's number next to the quote.
+     */
+    fun parse(reception: String, context: Context = Context(), page: String = reception): Parsed? {
+        val text = reception.replace(COMMENT, "")
+        val whole = page.replace(COMMENT, "")
         val named = HashMap<String, String>()
-        REF.findAll(text).forEach { match ->
+        REF.findAll(whole + "\n" + text).forEach { match ->
             val name = refName(match.groupValues[1])
             val content = match.groupValues[2]
             if (name != null && content.isNotBlank()) named.putIfAbsent(name, content)
         }
-        val box = templates(text).firstOrNull { (name, _) -> name in RATINGS_TEMPLATES }
-        val score = box?.let { bestScore(params(text.substring(it.second))) }
-        val prose = if (box != null) text.removeRange(box.second) else text
-        val quote = firstCriticQuote(prose, named)
+        val box = ratingsBox(text)
+        val ratings = (box?.let { params(text.substring(it)) } ?: ratingsBox(whole)?.let { params(whole.substring(it)) }).orEmpty()
+        val prose = if (box != null) text.removeRange(box) else text
+        val quote = firstCriticQuote(prose, named, context)
+        val score = quote?.let { outletScore(ratings, it.publication) } ?: aggregateScore(ratings)
         if (score == null && quote == null) return null
         return Parsed(score?.first, score?.second, quote?.text, quote?.critic, quote?.publication)
     }
 
+    private fun ratingsBox(text: String): IntRange? = templates(text).firstOrNull { (name, _) -> name in RATINGS_TEMPLATES }?.second
+
     // ── Ratings box ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /** The aggregate (Metacritic, then Album of the Year) or else the best-rated review (the first on a tie): source and score. */
-    private fun bestScore(params: Map<String, String>): Pair<String, String>? {
+    private fun aggregateScore(params: Map<String, String>): Pair<String, String>? {
         for ((key, label) in AGGREGATES) {
-            params[key]?.let { score(it) }?.let { return label to it.first }
+            params[key]?.let { score(it) }?.let { return label to it }
         }
-        var best: Triple<String, String, Double>? = null
-        params.keys.mapNotNull { REV_KEY.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }.sorted().forEach { n ->
-            val source = params["rev$n"]?.let { plain(it) }?.takeIf { it.isNotBlank() } ?: return@forEach
-            val (shown, ratio) = params["rev${n}score"]?.let { score(it) } ?: return@forEach
-            if (best == null || ratio > best!!.third) best = Triple(source, shown, ratio)
-        }
-        return best?.let { it.first to it.second }
+        return null
     }
 
-    /** «{{Rating|4|5}}» or «4.25/5» (refs and comments aside) as «4/5» and its ratio; null for a letter grade or anything else. */
-    private fun score(raw: String): Pair<String, Double>? {
+    /** The score the ratings box gives [publication] (its name as the box writes it, and the score); null when it is not listed. */
+    private fun outletScore(params: Map<String, String>, publication: String): Pair<String, String>? {
+        params.keys.mapNotNull { REV_KEY.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }.sorted().forEach { n ->
+            val source = params["rev$n"]?.let { plain(it) }?.takeIf { it.isNotBlank() } ?: return@forEach
+            if (!sameOutlet(source, publication)) return@forEach
+            params["rev${n}score"]?.let { score(it) }?.let { return source to it }
+        }
+        return null
+    }
+
+    private fun outletKey(name: String) = fold(plain(name)).removePrefix("the ").filter { it.isLetterOrDigit() }
+
+    private fun sameOutlet(a: String, b: String): Boolean {
+        val x = outletKey(a)
+        val y = outletKey(b)
+        if (x.isEmpty() || y.isEmpty()) return false
+        return x == y || (minOf(x.length, y.length) >= 4 && (x.startsWith(y) || y.startsWith(x)))
+    }
+
+    /** «{{Rating|4|5}}» or «4.25/5» (refs and comments aside) as «4/5»; null for a letter grade or anything else. */
+    private fun score(raw: String): String? {
         val value = raw.replace(REF, "").replace(COMMENT, "").trim()
         val match = RATING_TEMPLATE.find(value)?.takeIf { value.startsWith("{{") } ?: PLAIN_SCORE.find(value) ?: return null
         val (x, y) = match.destructured
         val got = x.replace(',', '.').toDoubleOrNull() ?: return null
         val of = y.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 } ?: return null
         if (got > of) return null
-        return "$x/$y" to got / of
+        return "$x/$y"
     }
 
     // ── The quote ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -105,35 +204,39 @@ object WikipediaCriticReception {
     private class Quote(val text: String, val critic: String, val publication: String)
 
     /**
-     * The first sentence the prose quotes («"…"», “…”, «…») whose reference (the next one after it, in the same paragraph) names
-     * an author whose surname appears just before the quote and a publication: the quote, the critic and the publication.
+     * The first quoted critic's sentence («"…"», “…”, «…») of the prose, every quote tried in order: its reference (the next one
+     * after it, in the same paragraph) names an author whose surname comes before it in its sentence and a publication; it is not a
+     * title (of the page's tracks or album, after «the song», «praised»…, or a quoted link); it is not the artist speaking or an
+     * interview; it is a sentence (four words or more) with no markup left.
      */
-    private fun firstCriticQuote(prose: String, named: Map<String, String>): Quote? {
+    private fun firstCriticQuote(prose: String, named: Map<String, String>, context: Context): Quote? {
         val refs = ArrayList<String?>()
         val marked = REF.replace(prose) { match ->
             refs.add(match.groupValues[2].ifBlank { null } ?: refName(match.groupValues[1])?.let { named[it] })
             "\u0001${refs.size - 1}\u0002"
         }
-        val clean = plain(marked.replace(FILE_LINK, ""), keepMarkers = true)
+        val unlinkedTitles = QUOTED_LINK.replace(marked.replace(FILE_LINK, "")) { (it.groups[1] ?: it.groups[2])!!.value }
+        val clean = plain(unlinkedTitles, keepMarkers = true)
         for (line in clean.split('\n')) {
             val paragraph = line.trim()
             if (paragraph.isEmpty() || paragraph[0] in "|!=*#:;{") continue
-            var previousEnd = 0
             for (match in QUOTE.findAll(paragraph)) {
                 val start = match.range.first
                 val end = match.range.last + 1
                 val body = match.groups[1]?.value ?: match.groups[2]?.value ?: match.groups[3]?.value ?: continue
                 val marker = MARKER.find(paragraph, end)
-                val cite = marker?.groupValues?.get(1)?.toIntOrNull()?.let { refs.getOrNull(it) }?.let { cite(it) }
+                val cite = marker?.groupValues?.get(1)?.toIntOrNull()?.let { refs.getOrNull(it) }?.let { cite(it) } ?: continue
                 val from = maxOf(
-                    previousEnd,
                     SENTENCE_END.findAll(paragraph.substring(0, start)).lastOrNull()?.range?.last?.plus(1) ?: 0,
                     MARKER.findAll(paragraph.substring(0, start)).lastOrNull()?.range?.last?.plus(1) ?: 0,
                 )
-                previousEnd = end
-                if (cite == null || !paragraph.substring(from, start).contains(cite.surname)) continue
+                val lead = paragraph.substring(from, start)
+                if (!lead.contains(cite.surname)) continue
                 val text = body.replace(MARKER, "").replace(Regex("\\s+"), " ").trim()
-                if (text.length < MIN_QUOTE_CHARS) continue
+                if (text.length < MIN_QUOTE_CHARS || text.split(' ').size < MIN_QUOTE_WORDS) continue
+                if (LEFTOVER_MARKUP.containsMatchIn(text)) continue
+                if (isTitle(text, lead, context)) continue
+                if (notTheCritic(lead, cite, context)) continue
                 return Quote(shorten(text), cite.name, cite.publication)
             }
         }
@@ -141,6 +244,41 @@ object WikipediaCriticReception {
     }
 
     private const val MIN_QUOTE_CHARS = 20
+    private const val MIN_QUOTE_WORDS = 4
+
+    private val TITLE_CUES = setOf(
+        "praised", "praising", "single", "singles", "song", "songs", "track", "tracks", "titled", "entitled", "named", "called", "highlighted",
+        "highlighting", "opener", "closer", "ballad", "cut", "interlude", "on", "sencillo", "sencillos", "cancion", "canciones", "tema", "temas",
+        "titulado", "titulada", "titulados", "tituladas", "llamado", "llamada", "elogio", "destaco", "balada", "en",
+    )
+    private val SMALL_WORDS = setOf("a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with")
+
+    /** A song or album title, not a critic's words: one the page lists, one introduced as a title, or a Title Case phrase. */
+    private fun isTitle(quote: String, lead: String, context: Context): Boolean {
+        if (titleKeys(quote).any { it in context.titleKeys }) return true
+        val cue = fold(lead).trimEnd().split(Regex("[^\\p{L}]+")).lastOrNull { it.isNotEmpty() }
+        if (cue != null && cue in TITLE_CUES && lead.trimEnd().lastOrNull()?.isLetter() == true) return true
+        val words = quote.split(' ').filter { word -> word.any { it.isLetter() } }
+        val significant = words.filter { it.lowercase(Locale.ROOT).trim('(', ')', ',', '.') !in SMALL_WORDS }
+        return significant.isNotEmpty() && significant.all { word -> word.first { it.isLetter() }.isUpperCase() }
+    }
+
+    private val INTERVIEW = Regex("interview|entrevista", RegexOption.IGNORE_CASE)
+    private const val SPEECH_VERBS =
+        "said|says|told|tells|stated|states|explained|explains|added|recalled|commented|remarked|dijo|declaró|declaro|afirmó|afirmo|" +
+            "explicó|explico|comentó|comento|contó|conto|señaló|senalo|aseguró|aseguro"
+
+    /** The words are the artist's (in an interview, «Swift said», «according to Swift») or the reference is the artist's own. */
+    private fun notTheCritic(lead: String, cite: Cite, context: Context): Boolean {
+        if (INTERVIEW.containsMatchIn(lead)) return true
+        val artist = context.artist?.trim()?.takeIf { it.length >= 2 } ?: return false
+        val names = listOfNotNull(artist, artist.split(' ').lastOrNull()?.takeIf { it.length >= 3 && it != artist }).map { Regex.escape(it) }
+        if (names.any { Regex("(?<!\\p{L})$it(?!\\p{L})", RegexOption.IGNORE_CASE).containsMatchIn(cite.name) }) return true
+        return names.any { name ->
+            Regex("(?<!\\p{L})$name(?!\\p{L})(?:\\s+\\S+){0,2}?\\s+(?:$SPEECH_VERBS)(?!\\p{L})", RegexOption.IGNORE_CASE).containsMatchIn(lead) ||
+                Regex("(?:according to|según|segun)\\s+$name(?!\\p{L})", RegexOption.IGNORE_CASE).containsMatchIn(lead)
+        }
+    }
 
     private fun shorten(text: String): String {
         if (text.length <= MAX_QUOTE_CHARS) return text
@@ -185,12 +323,25 @@ object WikipediaCriticReception {
     private val RATING_TEMPLATE = Regex("^\\{\\{\\s*rating\\s*\\|\\s*([0-9]+(?:[.,][0-9]+)?)\\s*\\|\\s*([0-9]+(?:[.,][0-9]+)?)", RegexOption.IGNORE_CASE)
     private val PLAIN_SCORE = Regex("^([0-9]+(?:[.,][0-9]+)?)\\s*/\\s*([0-9]+(?:[.,][0-9]+)?)")
     private val QUOTE = Regex("\"([^\"\\n]+)\"|“([^”\\n]+)”|«([^»\\n]+)»")
+    /** A quote that opens on a link («"[[Style (Taylor Swift song)|Style]] (Taylor's Version)"») is a title: its quotes go. */
+    private val QUOTED_LINK = Regex("\"(\\[\\[[^\"\\n]*)\"|“(\\[\\[[^”\\n]*)”")
     private val MARKER = Regex("\u0001(\\d+)\u0002")
     private val SENTENCE_END = Regex("[.!?]\\s")
+    private val LEFTOVER_MARKUP = Regex("\\{\\{|\\}\\}|\\[\\[|\\]\\]|[<>]")
     private val FILE_LINK = Regex("\\[\\[\\s*(?:File|Image|Archivo|Imagen)\\s*:[^\\[\\]]*(?:\\[\\[[^\\]]*\\]\\][^\\[\\]]*)*\\]\\]", RegexOption.IGNORE_CASE)
 
     private fun refName(attributes: String): String? =
         REF_NAME.find(attributes)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.trim()
+
+    /** Lower case without accents («Recepción crítica» → «recepcion critica»). */
+    private fun fold(s: String): String =
+        Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").trim()
+
+    /** A title as compared: folded, letters and digits; also without its parentheses («Style (Taylor's Version)» → «style»). */
+    private fun titleKeys(title: String): List<String> {
+        fun key(s: String) = fold(s).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        return listOf(key(title), key(title.replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), ""))).filter { it.isNotEmpty() }.distinct()
+    }
 
     /** The top-level templates of [text]: their name (lower case, «_» as a space) and the range from «{{» to «}}». */
     private fun templates(text: String): List<Pair<String, IntRange>> {
@@ -259,59 +410,100 @@ object WikipediaCriticReception {
     }
 
     private val INLINE_TEMPLATE = Regex("\\{\\{([^{}]*)\\}\\}")
+    private val NAMED_ARGUMENT = Regex("^\\s*[\\p{L}\\p{N} _-]+\\s*=")
 
-    /** Readable text of a piece of wikitext: links as their words, templates out (a few spacing ones kept), no markup. */
+    /** Inline templates whose words are written as they stand (one argument, or a word split in parts): kept, joined. */
+    private val JOINED_TEMPLATES = setOf("sic", "not a typo", "notatypo", "proper name", "as written", "typo")
+    /** Inline templates that show their first argument. */
+    private val FIRST_ARGUMENT_TEMPLATES = setOf(
+        "nowrap", "nobr", "small", "big", "nobold", "noitalic", "em", "strong", "smallcaps", "abbr", "linktext", "tooltip", "ill",
+        "interlanguage link", "citation needed span",
+    )
+    /** Footnotes, citations and maintenance tags: never words of the sentence. */
+    private val DROPPED_TEMPLATES = setOf(
+        "efn", "efn-ua", "efn-lr", "efn-lg", "refn", "sfn", "sfnp", "sfnm", "harv", "harvp", "harvnb", "r", "rp", "ref label", "note label",
+        "cn", "citation needed", "fact", "clarify", "dubious", "when", "who", "which", "by whom", "according to whom", "page needed", "vague",
+        "better source needed", "failed verification", "verify source", "update needed", "anchor", "nota", "cita requerida", "cr", "rating",
+    )
+
+    private val ENTITIES = mapOf(
+        "quot" to "\"", "apos" to "'", "amp" to "&", "nbsp" to " ", "lt" to "<", "gt" to ">", "ndash" to "–", "mdash" to "—",
+        "hellip" to "…", "lsquo" to "‘", "rsquo" to "’", "ldquo" to "“", "rdquo" to "”", "laquo" to "«", "raquo" to "»", "minus" to "−",
+    )
+    private val ENTITY = Regex("&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]+);")
+
+    private fun decodeEntities(s: String): String = ENTITY.replace(s) { match ->
+        val code = match.groupValues[1]
+        when {
+            code.startsWith("#x") || code.startsWith("#X") -> code.substring(2).toIntOrNull(16)?.let { String(Character.toChars(it)) }
+            code.startsWith("#") -> code.substring(1).toIntOrNull()?.takeIf { Character.isValidCodePoint(it) }?.let { String(Character.toChars(it)) }
+            else -> ENTITIES[code.lowercase(Locale.ROOT)]
+        } ?: match.value
+    }
+
+    /**
+     * Readable text of a piece of wikitext: links as their words, inline templates as the words they show (an unknown one as its
+     * last positional argument, a footnote or tag as nothing), HTML entities decoded, no markup.
+     */
     fun plain(wikitext: String, keepMarkers: Boolean = false): String {
         var s = wikitext.replace(COMMENT, "")
         if (!keepMarkers) s = s.replace(REF, "")
+        s = s.replace(Regex("\\[\\[[^\\]|]*\\|([^\\]]*)\\]\\]"), "$1")
+            .replace(Regex("\\[\\[([^\\]]*)\\]\\]"), "$1")
         while (true) {
             val next = INLINE_TEMPLATE.replace(s) { match ->
                 val parts = match.groupValues[1].split('|')
-                when (parts[0].trim().lowercase(Locale.ROOT)) {
-                    "'s" -> "'s"
-                    "'" -> "'"
-                    "!" -> "|"
-                    "esd", "nbsp", "sp" -> " "
-                    "snd", "spaced ndash" -> " – "
-                    "ndash" -> "–"
-                    "lang", "lang-xx" -> parts.getOrNull(2).orEmpty()
-                    "nowrap", "small", "nobold", "noitalic" -> parts.getOrNull(1).orEmpty()
-                    else -> ""
+                val name = parts[0].trim().replace('_', ' ').lowercase(Locale.ROOT)
+                val positional = parts.drop(1).filterNot { NAMED_ARGUMENT.containsMatchIn(it) }.map { it.trim() }
+                when {
+                    name == "'s" -> "'s"
+                    name == "'" -> "'"
+                    name == "!" -> "|"
+                    name in setOf("esd", "nbsp", "sp") -> " "
+                    name in setOf("snd", "spaced ndash") -> " – "
+                    name == "ndash" -> "–"
+                    name == "mdash" -> "—"
+                    name in DROPPED_TEMPLATES || name.startsWith("efn") || name.startsWith("sfn") -> ""
+                    name in JOINED_TEMPLATES -> positional.joinToString("")
+                    name in FIRST_ARGUMENT_TEMPLATES -> positional.firstOrNull().orEmpty()
+                    else -> positional.lastOrNull().orEmpty()
                 }
             }
             if (next == s) break
             s = next
         }
-        s = s.replace(Regex("\\[\\[[^\\]|]*\\|([^\\]]*)\\]\\]"), "$1")
-            .replace(Regex("\\[\\[([^\\]]*)\\]\\]"), "$1")
-            .replace(Regex("\\[https?://[^\\s\\]]+\\s+([^\\]]*)\\]"), "$1")
+        s = s.replace(Regex("\\[https?://[^\\s\\]]+\\s+([^\\]]*)\\]"), "$1")
             .replace(Regex("\\[https?://[^\\]]*\\]"), "")
             .replace("'''", "")
             .replace("''", "")
             .replace(Regex("<[^>]+>"), "")
-            .replace("&nbsp;", " ")
-            .replace("&#124;", "|")
-            .replace("&ndash;", "–")
-            .replace("&mdash;", "—")
-            .replace("&amp;", "&")
-            .replace(Regex("[ \\t]+"), " ")
+        s = decodeEntities(s).replace('\u00A0', ' ').replace(Regex("[ \\t]+"), " ")
         return s.trim()
     }
 }
 
 /**
  * What the album page remembers of its «Lo que dijo la crítica» lookup (a small side record per album id): the app language it was
- * looked up for ([checkedFor]), the day ([checkedDay], epoch days) and what it found ([review], null: nothing).
+ * looked up for ([checkedFor]), the day ([checkedDay], epoch days), what it found ([review], null: nothing) and which parser read it
+ * ([parserVersion]; a record from before the version was kept reads as 1).
  */
-data class AlbumCriticMemo(val checkedFor: String, val checkedDay: Long, val review: AlbumCriticReview?) {
+data class AlbumCriticMemo(
+    val checkedFor: String,
+    val checkedDay: Long,
+    val review: AlbumCriticReview?,
+    val parserVersion: Int = WikipediaCriticReception.PARSER_VERSION,
+) {
     fun encode(): String = listOf(
         checkedFor, checkedDay.toString(), review?.edition, review?.article, review?.scoreSource, review?.score, review?.quote,
-        review?.critic, review?.publication,
+        review?.critic, review?.publication, parserVersion.toString(),
     ).joinToString("\t") { escape(it.orEmpty()) }
 
     companion object {
         /** An album the article had nothing for is asked again after this many days, like «Acerca de» (row 1040). */
         const val NOTHING_FOUND_RECHECK_DAYS = AlbumDescriptionMemo.NOTHING_FOUND_RECHECK_DAYS
+
+        /** A card found is read again after this many days: articles gain and lose reviews (row 1040 review). */
+        const val FOUND_RECHECK_DAYS = 90L
 
         private fun escape(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
 
@@ -338,22 +530,30 @@ data class AlbumCriticMemo(val checkedFor: String, val checkedDay: Long, val rev
 
         fun decode(raw: String?): AlbumCriticMemo? {
             val parts = raw?.split('\t')?.map { unescape(it) } ?: return null
-            if (parts.size != 9 || parts[0].isEmpty()) return null
+            if (parts.size !in 9..10 || parts[0].isEmpty()) return null
             val day = parts[1].toLongOrNull() ?: return null
+            val version = if (parts.size == 10) parts[9].toIntOrNull() ?: return null else 1
             fun at(i: Int) = parts[i].ifEmpty { null }
             val review = if (parts[2].isNotEmpty() && parts[3].isNotEmpty()) {
                 AlbumCriticReview(parts[2], parts[3], at(4), at(5), at(6), at(7), at(8))
             } else {
                 null
             }
-            return AlbumCriticMemo(parts[0], day, review)
+            return AlbumCriticMemo(parts[0], day, review, version)
         }
 
-        /** Whether to read the article again: never read for this app language, or nothing found a month ago or more. */
+        /** The card to show from a record: only one the current parser read (an older one may quote a title). */
+        fun shown(memo: AlbumCriticMemo?): AlbumCriticReview? =
+            memo?.takeIf { it.parserVersion == WikipediaCriticReception.PARSER_VERSION }?.review
+
+        /**
+         * Whether to read the article again: never read for this app language or by this parser, a card found three months ago or
+         * more, or nothing found a month ago or more.
+         */
         fun needsLookup(memo: AlbumCriticMemo?, appLanguage: String, today: Long): Boolean {
-            if (memo == null || memo.checkedFor != appLanguage) return true
-            if (memo.review != null) return false
-            return today - memo.checkedDay !in 0 until NOTHING_FOUND_RECHECK_DAYS
+            if (memo == null || memo.checkedFor != appLanguage || memo.parserVersion != WikipediaCriticReception.PARSER_VERSION) return true
+            val days = if (memo.review != null) FOUND_RECHECK_DAYS else NOTHING_FOUND_RECHECK_DAYS
+            return today - memo.checkedDay !in 0 until days
         }
     }
 }
