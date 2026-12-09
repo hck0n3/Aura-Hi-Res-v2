@@ -410,6 +410,7 @@
     <string name="liquid_glass_player_not_available">Not available yet — the full screen player does not use the glass effect</string>
     <string name="liquid_glass_mini_player">Glass mini player</string>
     <string name="liquid_glass_nav_bar">Glass navigation bar</string>
+    <string name="liquid_glass_new_design_bars_desc">With the new design on a phone, the bottom bar and the mini player always wear glass (except with High-performance mode on); this switch applies to the previous design and to wide windows</string>
     <string name="liquid_glass_performance_warning">Rendering liquid glass is performance heavy and may reduce smoothness and battery life on some devices</string>
     <string name="liquid_glass_unavailable">Not available on this device</string>
     <string name="liquid_glass_forced_description">Forced: the effect renders with the in-app blur pipeline, even if the device OEM layer disables system blur. On very low-tier devices it may cost smoothness and battery</string>

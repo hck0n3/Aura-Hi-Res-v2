@@ -81,4 +81,30 @@ class AuraBarsAlwaysGlassGuardTest {
         assertTrue(ticker.contains("navGlassBar"))
         assertTrue(ticker.contains("!playerBottomSheetState.isExpanded"))
     }
+
+    /** Review of row 1051 (rule 2, no placebo): Ajustes ▸ Liquid Glass tells the truth about the always-on bar and mini glass. */
+    @Test
+    fun `the Liquid Glass settings say the new design's phone bars always wear glass and let its values be tuned`() {
+        val settings = main("ui/screens/settings/GlassEffectSettings.kt")
+        // The fine values the always-on glass uses (vibrancy, blur, aberration) are live under the same gate as auraBarsGlass.
+        assertTrue(settings.contains("val fineEffectsLive = (globalEnabled && interactiveGlass) || iad1tya.echo.music.ui.newui.AuraNavFold.glassBar"))
+        assertEquals(4, Regex("""enabled = fineEffectsLive,""").findAll(settings).count())
+        // The master switch and the two per-surface switches say what they govern now.
+        assertEquals(3, Regex("""R\.string\.liquid_glass_new_design_bars_desc""").findAll(settings).count())
+        val mini = settings.substringAfter("R.string.liquid_glass_mini_player").substringBefore("Material3SettingsItem(")
+        assertTrue(mini.contains("description = { Text(stringResource(R.string.liquid_glass_new_design_bars_desc)) },"))
+        val navBar = settings.substringAfter("R.string.liquid_glass_nav_bar").substringBefore("Material3SettingsGroup(")
+        assertTrue(navBar.contains("description = { Text(stringResource(R.string.liquid_glass_new_design_bars_desc)) },"))
+        assertTrue(settings.contains(") + \"\\n\" + stringResource(R.string.liquid_glass_new_design_bars_desc)"))
+        // The switches still work (old design, wide windows).
+        assertTrue(settings.contains("onClick = { onMiniPlayerEnabledChange(!miniPlayerEnabled) }"))
+        assertTrue(settings.contains("onClick = { onNavBarEnabledChange(!navBarEnabled) }"))
+        assertTrue(settings.contains("siempre en la barra de abajo y el mini reproductor (salvo con el Modo"))
+        // Same languages as the nearest description strings (values + values-es).
+        for (dir in listOf("values", "values-es")) {
+            val res = File(root, "app/src/main/res/$dir/strings.xml").readText()
+            assertTrue(dir, res.contains("<string name=\"liquid_glass_new_design_bars_desc\">"))
+        }
+        assertTrue(File(root, "app/src/main/res/values-es/strings.xml").readText().contains("(salvo con el Modo alto rendimiento)"))
+    }
 }

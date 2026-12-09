@@ -170,7 +170,7 @@ fun GlassEffectSettings(
                                 } else {
                                     R.string.liquid_glass_forced_description
                                 }
-                            )
+                            ) + "\n" + stringResource(R.string.liquid_glass_new_design_bars_desc)
                         )
                     },
                     enabled = true,
@@ -235,6 +235,8 @@ fun GlassEffectSettings(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.music_note),
                     title = { Text(stringResource(R.string.liquid_glass_mini_player)) },
+                    // Row 1051: the new design's phone bar and mini always wear glass, whatever these two switches say.
+                    description = { Text(stringResource(R.string.liquid_glass_new_design_bars_desc)) },
                     trailingContent = {
                         Switch(
                             checked = miniPlayerEnabled,
@@ -258,6 +260,7 @@ fun GlassEffectSettings(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.nav_bar),
                     title = { Text(stringResource(R.string.liquid_glass_nav_bar)) },
+                    description = { Text(stringResource(R.string.liquid_glass_new_design_bars_desc)) },
                     trailingContent = {
                         Switch(
                             checked = navBarEnabled,
@@ -286,7 +289,8 @@ fun GlassEffectSettings(
         // Owner 2026-12-02 («no quiero que dejes nada pendiente»): the Aura glass with «Cristal interactivo» on DOES read
         // three of these values (vibrancy, blur radius, chromatic aberration — GlassEffect.kt liquidGlassInteractive), so
         // they are offered there and work. Lens height/amount and depth only ever drove the classic glass, deleted with it.
-        val fineEffectsLive = globalEnabled && interactiveGlass
+        // Row 1051: the new design's phone bar and mini always use them too (auraBarsGlass, while AuraNavFold.glassBar).
+        val fineEffectsLive = (globalEnabled && interactiveGlass) || iad1tya.echo.music.ui.newui.AuraNavFold.glassBar
         val vibrancyRow = Material3SettingsItem(
             icon = painterResource(R.drawable.tune),
             title = { Text(stringResource(R.string.liquid_glass_vibrancy)) },
@@ -333,7 +337,9 @@ fun GlassEffectSettings(
                         Text(
                             "El cristal del reproductor, el mini reproductor y la barra de abajo toma los colores de " +
                                 "la portada automáticamente. Con «Cristal interactivo» encendido, la viveza, el " +
-                                "desenfoque y la aberración cromática de abajo también lo cambian.",
+                                "desenfoque y la aberración cromática de abajo también lo cambian; con el diseño nuevo " +
+                                "en el teléfono, siempre en la barra de abajo y el mini reproductor (salvo con el Modo " +
+                                "alto rendimiento).",
                         )
                     },
                     enabled = false,

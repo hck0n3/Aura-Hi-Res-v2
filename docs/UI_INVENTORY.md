@@ -2748,8 +2748,8 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/GlassEffectSett
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Activar Liquid Glass — desc. «Renderizar el cristal líquido consume muchos recursos…» / «No disponible en este dispositivo» | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:168 | conmutador | rara | fila visible siempre; habilitada solo si `glassEligible` |
-| Viveza — «Aumenta la saturación del fondo del cristal» | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:209 | navegación (diálogo con slider 0–2) | rara | siempre |
+| Activar Liquid Glass — desc. «Renderizar el cristal líquido consume muchos recursos…» / «No disponible en este dispositivo», y debajo (fila 1051) la nota del diseño nuevo en el teléfono (la de «Mini reproductor de cristal») | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:168 | conmutador | rara | fila visible siempre; habilitada solo si `glassEligible` |
+| Viveza — «Aumenta la saturación del fondo del cristal» | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:209 | navegación (diálogo con slider 0–2) | rara | siempre; habilitada con Liquid Glass + «Cristal interactivo» o, desde la fila 1051, con el diseño nuevo en el teléfono sin Modo alto rendimiento (lo usan la barra y el mini); igual Radio de desenfoque y Aberración cromática |
 | Radio de desenfoque — «Cantidad de desenfoque en la superficie de cristal» | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:215 | navegación (diálogo con slider 0–100) | rara | siempre |
 | Altura de refracción de la lente | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:221 | navegación (diálogo con slider 0–1) | rara | siempre |
 | Cantidad de refracción de la lente | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:226 | navegación (diálogo con slider 0–1) | rara | siempre |
@@ -2759,8 +2759,8 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/GlassEffectSett
 | Opacidad de la superficie — «Opacidad del tinte del cristal para mejorar la legibilidad» | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:285 | navegación (diálogo con slider 0–1) | rara | siempre |
 | Color del texto sobre cristal | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:291 | navegación (abre selector de color) | rara | siempre |
 | Reproductor de cristal — desc. «Aún no disponible — el reproductor a pantalla completa no usa el efecto de cristal» | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:309 | conmutador (DESHABILITADO en código: `enabled = false`, `onCheckedChange = null`) | rara | nunca operable |
-| Mini reproductor de cristal | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:329 | conmutador | rara | siempre |
-| Barra de navegación de cristal | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:349 | conmutador | rara | siempre |
+| Mini reproductor de cristal — desc. (fila 1051) «Con el diseño nuevo en el teléfono, la barra de abajo y el mini reproductor llevan siempre cristal (salvo con el Modo alto rendimiento); este interruptor se aplica al diseño anterior y a las ventanas anchas» | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:237 | conmutador | rara | siempre |
+| Barra de navegación de cristal — desc. (fila 1051) la misma que «Mini reproductor de cristal» | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:262 | conmutador | rara | siempre |
 | Atrás (tap) / Ir al inicio (mantener) | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:515 | navegación | constante | siempre |
 
 Botones dentro de cada diálogo de slider (Viveza / Radio / Altura lente / Cantidad lente / Opacidad): **Restablecer** (GlassEffectSettings.kt:385, 404, 423, 442, 461), **Cancelar** (387, 406, 425, 444, 463), **OK [SIN TRADUCIR]** (388, 407, 426, 445, 464). El slider en sí: 394, 413, 432, 451, 471.
