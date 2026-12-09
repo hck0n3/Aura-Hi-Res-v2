@@ -45,7 +45,15 @@ internal fun AuraRelatedShelf(
 ) {
     if (items.isEmpty()) return
     val playerConnection = LocalPlayerConnection.current ?: return
-    AuraSectionLabel(
+    // Row 1030: on the new design's album / playlist pages, BitChord's shelf (heading, 16 dp in, 14 dp apart, 150 / 248 dp cards).
+    val release = LocalAuraBitChordRelease.current
+    if (release) {
+        AuraBitChordSectionHeading(
+            title = stringResource(R.string.album_you_might_also_like),
+            onShowAll = null,
+            modifier = modifier.padding(top = 22.dp),
+        )
+    } else AuraSectionLabel(
         text = stringResource(R.string.album_you_might_also_like).uppercase(Locale.ROOT),
         modifier = modifier.padding(
             start = AuraSpacing.Gutter,
@@ -57,15 +65,15 @@ internal fun AuraRelatedShelf(
     // Row 897 (TV remote): one gate read for the whole shelf; left/right walks it and comes back to the card it left.
     val isTvOrCar = rememberAuraTvFocus()
     LazyRow(
-        contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = if (release) AuraReleaseRowGutter else AuraSpacing.Gutter),
+        horizontalArrangement = Arrangement.spacedBy(if (release) 14.dp else 12.dp),
         modifier = modifier.fillMaxWidth().tvFocusRestorer(),
     ) {
         // POSITION as the key: the list comes from the server and entries can share an id (beta 0.6.148-beta1 crashed on it).
         itemsIndexed(items, key = { position, _ -> "aura_related_$position" }) { _, item ->
             AuraTypedYtCoverCard(
                 item = item,
-                cardScale = 1f,
+                cardScale = if (release) auraReleaseShelfCardScale(item) else 1f,
                 modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
                 onClick = {
                     ActionLog.tap(ActionId.RELATED_ITEM)

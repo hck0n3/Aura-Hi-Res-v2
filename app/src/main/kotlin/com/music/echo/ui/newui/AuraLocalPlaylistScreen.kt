@@ -204,6 +204,14 @@ fun AuraLocalPlaylistScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: LocalPlaylistViewModel = hiltViewModel(),
 ) {
+    // Row 1030: the new design on a phone draws this page as BitChord's release page (LocalAuraBitChordRelease).
+    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+            AuraLocalPlaylistScreen(navController, scrollBehavior, viewModel)
+        }
+        return
+    }
+    val bitChordRelease = LocalAuraBitChordRelease.current
     val context = LocalContext.current
     val menuState = LocalMenuState.current
     val database = LocalDatabase.current
@@ -682,10 +690,20 @@ fun AuraLocalPlaylistScreen(
         !isSearching && playlist?.let { it.songCount != 0 || it.playlist.remoteSongCount != 0 } == true
     }
     val heroListState = if (headerWidth != null) headerListState else lazyListState
+    val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null
+    if (bitChordRelease) {
+        // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
+        val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
+        LaunchedEffect(isSearching) {
+            if (isSearching && playlist?.let { it.songCount != 0 || it.playlist.remoteSongCount != 0 } == true) {
+                lazyListState.animateScrollToItem(if (headerWidth == null) 1 else 0, -topPadPx)
+            }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize().auraScreenBackground(bloom, intensity = 0.40f)) {
         Column(Modifier.fillMaxSize()) {
-            if (isSearching) {
+            if (isSearching && !bitChordRelease) {
                 AuraInlineSearchField(
                     value = query,
                     onValueChange = { query = it },
@@ -719,7 +737,8 @@ fun AuraLocalPlaylistScreen(
             },
             modifier = Modifier
                 .weight(1f)
-                .fillMaxSize(),
+                .fillMaxSize()
+                .auraTopFadeSource(fadeHaze),
             header = {
             val current = playlist
             if (current != null) {
@@ -731,7 +750,7 @@ fun AuraLocalPlaylistScreen(
                         )
                     }
                 } else {
-                    if (!isSearching) {
+                    if (!isSearching || bitChordRelease) {
                         item(key = "aura_lp_header", contentType = "aura_lp_header") {
                             AuraLocalPlaylistHeader(
                                 playlist = current,
@@ -820,6 +839,22 @@ fun AuraLocalPlaylistScreen(
         ) {
             val current = playlist
             if (current != null) {
+                if (bitChordRelease && isSearching && (current.songCount != 0 || current.playlist.remoteSongCount != 0)) {
+                    // Row 1030: BitChord's search field, right under the header.
+                    item(key = "aura_lp_search", contentType = "aura_lp_search") {
+                        AuraBitChordSearchField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = stringResource(R.string.search),
+                            focusRequester = focusRequester,
+                            onClose = {
+                                isSearching = false
+                                query = ""
+                                focusManager.clearFocus()
+                            },
+                        )
+                    }
+                }
                 if (current.songCount != 0 || current.playlist.remoteSongCount != 0) {
                     item(key = "aura_lp_sort", contentType = "aura_lp_sort") {
                         AuraInlineSortControl(
@@ -1247,6 +1282,53 @@ fun AuraLocalPlaylistScreen(
         AuraDetailTopBar(
             listState = lazyListState,
             title = playlist?.playlist?.name.orEmpty(),
+            topFadeHaze = fadeHaze,
+            // Row 1030: the header's Search and ⋯ ride in the top bar's pill on the release page.
+            actions = if (bitChordRelease && playlist?.let { it.songCount != 0 || it.playlist.remoteSongCount != 0 } == true) {
+                {
+                    AuraIconButton(
+                        icon = if (isSearching) AuraReleaseCloseIcon else AuraIcons.Search,
+                        contentDescription = stringResource(if (isSearching) R.string.close else R.string.search),
+                        onClick = {
+                            ActionLog.tap(ActionId.LPL_SEARCH)
+                            if (isSearching) {
+                                isSearching = false
+                                query = ""
+                                focusManager.clearFocus()
+                            } else {
+                                isSearching = true
+                            }
+                        },
+                        size = 20.dp,
+                    )
+                    AuraIconButton(
+                        icon = AuraIcons.More,
+                        contentDescription = stringResource(R.string.cd_playlist_more_options),
+                        onClick = {
+                            ActionLog.tap(ActionId.LPL_MENU)
+                            val current = playlist
+                            if (current != null) menuState.show {
+                                AuraLocalPlaylistMenuHost(
+                                    playlist = current,
+                                    songs = songs,
+                                    downloadState = downloadState,
+                                    snackbarHostState = snackbarHostState,
+                                    onAiModify = if (canAiModify) {
+                                        { showAiModifyDialog = true }
+                                    } else null,
+                                    onEdit = { showEditDialog = true },
+                                    onDelete = { showDeletePlaylistDialog = true },
+                                    onShowRemoveDownloadDialog = {
+                                        showRemoveDownloadDialog = true
+                                    },
+                                    onDismiss = menuState::dismiss,
+                                )
+                            }
+                        },
+                        size = 20.dp,
+                    )
+                }
+            } else null,
             onBack = {
                 when {
                     isSearching -> {
@@ -1447,6 +1529,24 @@ private fun AuraLocalPlaylistHeader(
                     )
                 }
     }
+    if (LocalAuraBitChordRelease.current) {
+        AuraLocalPlaylistReleaseHeader(
+            playlist = playlist,
+            songs = songs,
+            songCount = songCount,
+            playlistLength = playlistLength,
+            contextId = contextId,
+            cover = cover,
+            downloadState = downloadState,
+            editable = editable,
+            enhanced = enhanced,
+            onEnhance = onEnhance,
+            onSmartMix = onSmartMix,
+            smartMixBuilding = smartMixBuilding,
+            onDownload = { showDownloadSheet = true },
+            modifier = modifier,
+        )
+    } else {
     val info: @Composable ColumnScope.(Boolean) -> Unit = { wide ->
         val sidePad = if (wide) 0.dp else AuraSpacing.Gutter
         val textPad = if (wide) 0.dp else 32.dp
@@ -1757,6 +1857,7 @@ private fun AuraLocalPlaylistHeader(
                 info(false)
             }
         }
+    }
     }
 
     if (showDownloadSheet) {

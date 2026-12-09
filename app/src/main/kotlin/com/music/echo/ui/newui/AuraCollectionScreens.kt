@@ -192,6 +192,21 @@ internal fun AuraSongCollectionScaffold(
     /** 16:9 header cover; rows open in video mode, long press = the menu (exported videos). */
     videoPosterLayout: Boolean = false,
 ) {
+    // Row 1030: the new design on a phone draws these lists as BitChord's release page (LocalAuraBitChordRelease).
+    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+            AuraSongCollectionScaffold(
+                title = title, songs = songs, contextId = contextId, aboutTitleRes = aboutTitleRes, aboutText = aboutText,
+                onBack = onBack, onHeaderMenu = onHeaderMenu, onSongMenu = onSongMenu, modifier = modifier,
+                queueTitle = queueTitle, coverUrl = coverUrl, showDownloadTick = showDownloadTick, canRefresh = canRefresh,
+                isRefreshing = isRefreshing, onRefresh = onRefresh, sortItem = sortItem, extraItemsPresent = extraItemsPresent,
+                extraItems = extraItems, emptyText = emptyText, emptyActionLabel = emptyActionLabel, onEmptyAction = onEmptyAction,
+                useVideoCount = useVideoCount, videoPosterLayout = videoPosterLayout,
+            )
+        }
+        return
+    }
+    val bitChordRelease = LocalAuraBitChordRelease.current
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
@@ -273,6 +288,16 @@ internal fun AuraSongCollectionScaffold(
     // the right one. Only with songs and outside the search, as the header itself.
     val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { songs?.isNotEmpty() == true && !isSearching }
     val heroListState = if (headerWidth != null) headerListState else listState
+    val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null
+    if (bitChordRelease) {
+        // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
+        val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
+        LaunchedEffect(isSearching) {
+            if (isSearching && songs?.isNotEmpty() == true) {
+                listState.animateScrollToItem(if (headerWidth == null) 1 else 0, -topPadPx)
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -289,7 +314,7 @@ internal fun AuraSongCollectionScaffold(
             ),
     ) {
         Column(Modifier.fillMaxSize()) {
-            if (isSearching) {
+            if (isSearching && !bitChordRelease) {
                 AuraInlineSearchField(
                     value = query,
                     onValueChange = { query = it },
@@ -321,7 +346,8 @@ internal fun AuraSongCollectionScaffold(
             },
             modifier = Modifier
                 .weight(1f)
-                .fillMaxSize(),
+                .fillMaxSize()
+                .auraTopFadeSource(fadeHaze),
             header = header@{
             // Still loading: nothing is drawn, exactly as the classic screens do. Bound to a local so
             // every nested lambda below reads the same non-null list without a smart cast.
@@ -338,7 +364,7 @@ internal fun AuraSongCollectionScaffold(
                 }
             }
 
-            if (list.isNotEmpty() && !isSearching) {
+            if (list.isNotEmpty() && (!isSearching || bitChordRelease)) {
                 item(key = "aura_coll_header", contentType = "aura_coll_header") {
                     AuraCollectionHeader(
                         name = title,
@@ -361,6 +387,23 @@ internal fun AuraSongCollectionScaffold(
             },
         ) {
             val list = songs ?: return@AuraDetailColumns
+
+            if (bitChordRelease && isSearching && list.isNotEmpty()) {
+                // Row 1030: BitChord's search field, right under the header.
+                item(key = "aura_coll_search", contentType = "aura_coll_search") {
+                    AuraBitChordSearchField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = stringResource(R.string.search),
+                        focusRequester = focusRequester,
+                        onClose = {
+                            isSearching = false
+                            query = ""
+                            focusManager.clearFocus()
+                        },
+                    )
+                }
+            }
 
             extraItems?.invoke(this, isSearching)
 
@@ -559,6 +602,33 @@ internal fun AuraSongCollectionScaffold(
             // and results (owner: New UI playlists / liked / downloads / cache / exported).
             forceOpaque = false,
             pinTitleOnScroll = false,
+            topFadeHaze = fadeHaze,
+            // Row 1030: the header's Search and ⋯ ride in the top bar's pill on the release page.
+            actions = if (bitChordRelease && songs?.isNotEmpty() == true) {
+                {
+                    AuraIconButton(
+                        icon = if (isSearching) AuraReleaseCloseIcon else AuraIcons.Search,
+                        contentDescription = stringResource(if (isSearching) R.string.close else R.string.search),
+                        onClick = {
+                            ActionLog.tap(ActionId.COLL_SEARCH)
+                            if (isSearching) {
+                                isSearching = false
+                                query = ""
+                                focusManager.clearFocus()
+                            } else {
+                                isSearching = true
+                            }
+                        },
+                        size = 20.dp,
+                    )
+                    AuraIconButton(
+                        icon = AuraIcons.More,
+                        contentDescription = stringResource(R.string.cd_collection_more_options),
+                        onClick = { ActionLog.tap(ActionId.COLL_MORE); onHeaderMenu() },
+                        size = 20.dp,
+                    )
+                }
+            } else null,
             selectionActions = {
                 Checkbox(
                     checked = selection.size == filteredSongs.size && selection.isNotEmpty(),
@@ -681,6 +751,71 @@ internal fun AuraCollectionHeader(
     }
 
     val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize -> AuraCollectionCover(covers, coverSize, seed) }
+
+    if (LocalAuraBitChordRelease.current) {
+        // Row 1030: BitChord's release header for a list that lives on this device — its pair Play · Aleatorio; Search and
+        // ⋯ are in the top bar's pill.
+        val playedForStart = rememberPlayedShuffleSet(contextId)
+        val onShuffleClick = rememberShuffleMemoryPrompt(
+            contextId = contextId,
+            playedCount = songs.count { it.id in playedForStart },
+            totalCount = songs.size,
+        ) { resetMemory ->
+            auraStartSongCollectionShuffle(playerConnection, queueTitle, songs, contextId, playedForStart, resetMemory)
+        }
+        val meta = listOfNotNull(
+            pluralStringResource(countPlural, songs.size, songs.size),
+            likeLength.takeIf { it > 0 }?.let { makeTimeString(it * 1000L) },
+        ).joinToString(" · ")
+        Column(modifier.fillMaxWidth()) {
+            AuraBitChordReleaseHeader(
+                title = name,
+                credit = null,
+                meta = meta,
+                topPadding = auraReleaseHeaderTop(),
+                sleeve = { side -> AuraCollectionCover(covers, side, seed) },
+                actions = {
+                    AuraReleasePill(
+                        icon = AuraIcons.Play,
+                        label = stringResource(R.string.play),
+                        filled = true,
+                        onClick = {
+                            ActionLog.tap(ActionId.COLL_PLAY)
+                            playerConnection.playQueue(
+                                ListQueue(
+                                    title = queueTitle,
+                                    items = songs.map { it.toMediaItem() },
+                                    contextId = contextId,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    AuraReleasePill(
+                        icon = AuraIcons.Shuffle,
+                        label = stringResource(R.string.shuffle),
+                        filled = false,
+                        onClick = onShuffleClick,
+                        modifier = Modifier.weight(1f),
+                    )
+                },
+                below = if (contextId != null) {
+                    {
+                        val playedCount = remember(playedForStart, songs) { songs.count { it.id in playedForStart } }
+                        EnhancedShuffleChip(playedCount = playedCount, total = songs.size, modifier = Modifier.padding(top = 12.dp))
+                    }
+                } else null,
+            )
+            AuraReleaseAboutTitle(stringResource(aboutTitleRes))
+            AuraExpandableText(
+                text = aboutText,
+                collapsedMaxLines = 2,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = AuraReleaseAboutGutter),
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+        return
+    }
 
     val info: @Composable ColumnScope.(Boolean) -> Unit = { wide ->
         val sidePad = if (wide) 0.dp else AuraSpacing.Gutter
@@ -896,11 +1031,16 @@ internal fun AuraExpandableText(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var hasOverflow by rememberSaveable { mutableStateOf(false) }
+    // Row 1030: BitChord's «About» text on a release page — bodyLarge Medium, the toggle in labelLarge.
+    val release = LocalAuraBitChordRelease.current
 
     Column(modifier) {
         Text(
             text = text,
-            style = AuraType.RowSubtitle,
+            style = if (release) {
+                androidx.compose.material3.MaterialTheme.typography.bodyLarge
+                    .copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+            } else AuraType.RowSubtitle,
             color = AuraPalette.OnGroundMuted,
             maxLines = if (expanded) Int.MAX_VALUE else collapsedMaxLines,
             overflow = AuraDefaultOverflow,
@@ -909,18 +1049,18 @@ internal fun AuraExpandableText(
         if (hasOverflow || expanded) {
             Text(
                 text = stringResource(if (expanded) R.string.show_less else R.string.show_more),
-                style = AuraType.Chip,
+                style = if (release) androidx.compose.material3.MaterialTheme.typography.labelLarge else AuraType.Chip,
                 color = AuraPalette.Teal,
                 maxLines = 2,
                 overflow = AuraDefaultOverflow,
                 modifier = Modifier
-                    .padding(top = 4.dp)
+                    .padding(top = if (release) 0.dp else 4.dp)
                     .clip(AuraShapes.Pill)
                     .auraClickableInternal(
                         onClick = { ActionLog.tap(ActionId.COLL_DESCRIPTION); expanded = !expanded },
                         contentDescription = null,
                     )
-                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                    .padding(vertical = if (release) 4.dp else 8.dp, horizontal = if (release) 0.dp else 4.dp),
             )
         }
     }

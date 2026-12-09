@@ -96,6 +96,14 @@ internal fun AuraExternalListScreen(
     navController: NavController,
     viewModel: ArtistItemsViewModel,
 ) {
+    // Row 1030: the new design on a phone draws this page as BitChord's release page (LocalAuraBitChordRelease).
+    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+            AuraExternalListScreen(navController, viewModel)
+        }
+        return
+    }
+    val bitChordRelease = LocalAuraBitChordRelease.current
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
@@ -176,6 +184,16 @@ internal fun AuraExternalListScreen(
     val bloom = rememberAuraBloomForCover(screenCover, mediaMetadata?.id)
     val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { page != null && !isSearching }
     val heroListState = if (headerWidth != null) headerListState else lazyListState
+    val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null
+    // The release page's download button is in the top bar, so its sheet lives here (the header may be scrolled away).
+    var releaseSheetSongs by remember { mutableStateOf<List<SongItem>?>(null) }
+    if (bitChordRelease) {
+        // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
+        val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
+        LaunchedEffect(isSearching) {
+            if (isSearching && page != null) lazyListState.animateScrollToItem(if (headerWidth == null) 1 else 0, -topPadPx)
+        }
+    }
 
     val shownTitle = title.ifBlank { stringResource(R.string.songs) }
     // Row 1006 (owner 2026-12-07): a Spotify or Apple playlist can be saved to Biblioteca ▸ Listas as a shortcut that reads it again.
@@ -213,7 +231,7 @@ internal fun AuraExternalListScreen(
 
     Box(modifier = Modifier.fillMaxSize().auraScreenBackground(bloom, intensity = 0.40f)) {
         Column(Modifier.fillMaxSize()) {
-            if (isSearching) {
+            if (isSearching && !bitChordRelease) {
                 AuraInlineSearchField(
                     value = query,
                     onValueChange = { query = it },
@@ -241,6 +259,7 @@ internal fun AuraExternalListScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxSize()
+                    .auraTopFadeSource(fadeHaze)
                     .tvFocusRestorer(),
                 header = {
                     if (page == null) {
@@ -270,7 +289,7 @@ internal fun AuraExternalListScreen(
                             }
                         }
                     } else {
-                        if (!isSearching) {
+                        if (!isSearching || bitChordRelease) {
                             item(key = "aura_xl_header", contentType = "aura_xl_header") {
                                 AuraExternalListHeader(
                                     title = shownTitle,
@@ -320,6 +339,22 @@ internal fun AuraExternalListScreen(
                 },
             ) {
                 if (page != null) {
+                    if (bitChordRelease && isSearching) {
+                        // Row 1030: BitChord's search field, right under the header.
+                        item(key = "aura_xl_search", contentType = "aura_xl_search") {
+                            AuraBitChordSearchField(
+                                value = query,
+                                onValueChange = { query = it },
+                                placeholder = stringResource(R.string.search),
+                                focusRequester = focusRequester,
+                                onClose = {
+                                    isSearching = false
+                                    query = ""
+                                    focusManager.clearFocus()
+                                },
+                            )
+                        }
+                    }
                     if (query.isNotEmpty() && shownRows.isEmpty()) {
                         item(key = "aura_xl_no_results", contentType = "aura_xl_no_results") {
                             AuraEmpty(
@@ -511,6 +546,62 @@ internal fun AuraExternalListScreen(
             // With no header yet (loading, failed) the bar is what shows the list's name.
             forceOpaque = page == null,
             pinTitleOnScroll = false,
+            topFadeHaze = fadeHaze,
+            // Row 1030: the header's Search, Download and ⋯ ride in the top bar's pill on the release page.
+            actions = if (bitChordRelease && page != null) {
+                {
+                    AuraIconButton(
+                        icon = if (isSearching) AuraReleaseCloseIcon else AuraIcons.Search,
+                        contentDescription = stringResource(if (isSearching) R.string.close else R.string.search),
+                        onClick = {
+                            ActionLog.tap(ActionId.ARTITEMS_LIST_SEARCH)
+                            if (isSearching) {
+                                isSearching = false
+                                query = ""
+                                focusManager.clearFocus()
+                            } else {
+                                isSearching = true
+                            }
+                        },
+                        size = 20.dp,
+                    )
+                    AuraIconButton(
+                        icon = if (downloadState == Download.STATE_COMPLETED) AuraIcons.Downloaded else AuraIcons.Download,
+                        contentDescription = stringResource(R.string.download_or_export_title),
+                        tint = if (downloadState == Download.STATE_COMPLETED) AuraPalette.Teal else AuraPalette.OnGround,
+                        enabled = songs.isNotEmpty() && !listFilling,
+                        onClick = { ActionLog.tap(ActionId.ARTITEMS_LIST_DOWNLOAD); releaseSheetSongs = songs },
+                        size = 20.dp,
+                    )
+                    AuraIconButton(
+                        icon = AuraIcons.More,
+                        contentDescription = stringResource(R.string.more_options),
+                        enabled = songs.isNotEmpty() && !listFilling,
+                        onClick = {
+                            ActionLog.tap(ActionId.ARTITEMS_LIST_MENU)
+                            menuState.show {
+                                YouTubeSelectionSongMenu(
+                                    songSelection = songs,
+                                    onDismiss = menuState::dismiss,
+                                    clearAction = {},
+                                )
+                            }
+                        },
+                        size = 20.dp,
+                    )
+                }
+            } else null,
+        )
+    }
+
+    val sheetSongs = releaseSheetSongs
+    if (sheetSongs != null) {
+        val downloadItems = remember(sheetSongs) { sheetSongs.map { it.toAuraDownloadItem() } }
+        AuraDownloadSheet(
+            songs = downloadItems,
+            title = shownTitle,
+            offlineState = downloadState,
+            onDismiss = { releaseSheetSongs = null },
         )
     }
 }
@@ -636,6 +727,66 @@ private fun AuraExternalListHeader(
                 }
             }
         }
+    }
+
+    if (LocalAuraBitChordRelease.current) {
+        // Row 1030: BitChord's release header — the found artist as the credit, the platform under the meta, Shuffle · Play ·
+        // Save (dimmed, never dropped, where the list cannot be saved: an album of another platform). Search, Download and ⋯
+        // are in the top bar's pill.
+        val meta = listOfNotNull(
+            pluralStringResource(R.plurals.n_song, songs.size, songs.size),
+            totalDuration.takeIf { it > 0 }?.let { makeTimeString(it * 1000L) },
+        ).joinToString(" · ")
+        AuraBitChordReleaseHeader(
+            title = title,
+            credit = artistName?.let { androidx.compose.ui.text.AnnotatedString(it) },
+            onCredit = if (artistName != null) {
+                { onOpenArtist() }
+            } else null,
+            meta = meta,
+            topPadding = auraReleaseHeaderTop(),
+            modifier = modifier,
+            sleeve = { side -> cover(side) },
+            extras = if (origin != null || hasExplicitContent) {
+                {
+                    if (origin != null) {
+                        Text(
+                            text = origin,
+                            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                            color = AuraPalette.Teal,
+                            maxLines = 1,
+                            overflow = AuraDefaultOverflow,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    if (hasExplicitContent) AuraExplicitBadge(modifier = Modifier.padding(top = 6.dp))
+                }
+            } else null,
+            actions = {
+                AuraReleaseCircle(
+                    icon = AuraIcons.Shuffle,
+                    contentDescription = stringResource(R.string.shuffle_label),
+                    onClick = { ActionLog.tap(ActionId.ARTITEMS_LIST_SHUFFLE); onShuffle() },
+                    enabled = songs.isNotEmpty() && !filling,
+                    busy = filling,
+                )
+                AuraReleasePill(
+                    icon = AuraIcons.Play,
+                    label = stringResource(R.string.play),
+                    filled = true,
+                    onClick = { ActionLog.tap(ActionId.ARTITEMS_LIST_PLAY); onPlay() },
+                    enabled = songs.isNotEmpty() && !filling,
+                    modifier = Modifier.weight(1f),
+                )
+                AuraReleaseCircle(
+                    icon = if (saved == true) AuraIcons.Check else AuraIcons.Plus,
+                    contentDescription = stringResource(if (saved == true) R.string.remove_from_library else R.string.add_to_library),
+                    onClick = { ActionLog.tap(ActionId.ARTITEMS_LIST_SAVE); onToggleSave() },
+                    enabled = saved != null,
+                )
+            },
+        )
+        return
     }
 
     val info: @Composable ColumnScope.(Boolean) -> Unit = { wide ->
