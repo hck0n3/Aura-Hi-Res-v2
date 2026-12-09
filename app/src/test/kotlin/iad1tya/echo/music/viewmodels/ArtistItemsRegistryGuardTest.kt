@@ -189,9 +189,11 @@ class ArtistItemsRegistryGuardTest {
             assertTrue(file, text.contains("iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId)"))
             assertFalse(file, text.contains("iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id)"))
         }
-        assertTrue(items.contains("if (sourceContextId == \"AL:\$browseId\") \"\$browseId?asIs=true\" else openId(browseId)"))
+        // Review 7: only an album the user opened as itself (every album play sets `AL:`); plain `AL:` goes through openId.
+        assertTrue(items.contains("if (sourceContextId == \"AL:\$browseId\" && browseId in openedAsIs) \"\$browseId?asIs=true\" else openId(browseId)"))
+        assertTrue(vm.contains("if (asIs) AlbumEditions.noteOpenedAsIs(albumId)"))
         val source = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/PlayerPlaylistRoute.kt").readText()
-        assertTrue(source.contains("after(\"AL:\")?.let { return \"album/\$it?asIs=true\" }"))
+        assertTrue(source.contains("after(\"AL:\")?.let { return \"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(it, id) }"))
         // An album page is the same page with or without `asIs`: «no page on itself» holds for it.
         assertTrue(nav.contains("if (route.startsWith(\"album/\") && '?' in route) return isAlreadyAt(route.substringBefore('?'))"))
         // Review 5: and the queue's and YouTube song menu's «Ver álbum» (review 6: the queue's, its own album as itself).

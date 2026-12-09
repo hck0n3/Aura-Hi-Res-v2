@@ -692,7 +692,10 @@ class DiscographyKeysTest {
         AlbumEditions.record(bundle, real)
         assertEquals(real.browseId, AlbumEditions.openId(bundle.browseId))
         // Review 5: a version picked in «Otras versiones» is opened as itself by its own route (`asIs`), never for later taps.
-        // Review 6: but the album the playing queue was started from (that bundle, played) opens as itself from the player.
+        // Review 7: every album play sets `AL:` — the bundle played from the Library still opens the real album from the player.
+        assertEquals(real.browseId, AlbumEditions.playerPath(bundle.browseId, "AL:row1039-door-bundle"))
+        // Review 6: but the bundle the user opened as itself and played opens as itself from the player.
+        AlbumEditions.noteOpenedAsIs(bundle.browseId)
         assertEquals("row1039-door-bundle?asIs=true", AlbumEditions.playerPath(bundle.browseId, "AL:row1039-door-bundle"))
         assertEquals(real.browseId, AlbumEditions.playerPath(bundle.browseId, "PL:mine"))
         assertEquals(real.browseId, AlbumEditions.playerPath(bundle.browseId, null))

@@ -540,7 +540,8 @@ object AlbumEditions {
     // Review 4: the albums the album page has a definite answer for (found or none), those it is looking for now, and when a look
     // that ended without an answer (no network, a hit not judged) did — asked again on the next open, not sooner than [LOOK_BACKOFF_MS];
     // one cut off by leaving the page is asked again on the next open. Review 5: after [MAX_UNANSWERED_RETRIES] retries without an
-    // answer, none for the session. An album opened as itself («Otras versiones») carries that in its own route (`asIs`), not here.
+    // answer, none for the session. An album opened as itself («Otras versiones») carries that in its own route (`asIs`), not here
+    // (review 7: [openedAsIs] only serves the player's doors).
     private val looked = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     private val looking = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     private val unanswered = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Int>>()
@@ -550,12 +551,22 @@ object AlbumEditions {
     /** Review 4: the album page that opens [browseId] opens this one — its better edition when known. */
     fun openId(browseId: String): String = better.value[browseId]?.browseId ?: browseId
 
+    // Review 7: the albums the user opened as themselves in this run (an album page with `asIs=true`: «Otras versiones»).
+    private val openedAsIs = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    /** Review 7: [browseId]'s album page was opened as itself ([playerPath] then keeps it so for its queue). */
+    fun noteOpenedAsIs(browseId: String) {
+        if (openedAsIs.size >= 300) openedAsIs.clear()
+        openedAsIs += browseId
+    }
+
     /**
      * Review 6: what follows `album/` when the player (or its queue) opens [browseId]'s page: the album itself when the playing queue
-     * was started from it ([sourceContextId] `AL:<id>` — Lauren Daigle's bundle picked in «Otras versiones» and played), else [openId].
+     * was started from it ([sourceContextId] `AL:<id>`) and the user had opened it as itself (review 7: [noteOpenedAsIs] — Lauren
+     * Daigle's bundle picked in «Otras versiones» and played; every album play sets `AL:`), else [openId].
      */
     fun playerPath(browseId: String, sourceContextId: String?): String =
-        if (sourceContextId == "AL:$browseId") "$browseId?asIs=true" else openId(browseId)
+        if (sourceContextId == "AL:$browseId" && browseId in openedAsIs) "$browseId?asIs=true" else openId(browseId)
 
     /**
      * Review 4: whether the album page may look for [browseId]'s better edition now — no definite answer yet, no look running, and
