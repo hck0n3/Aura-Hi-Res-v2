@@ -207,6 +207,8 @@ data class AuraBloomEntry(
     val groundBottom: Color? = null,
     /** Every light-carrying colour of the cover (hues + its white), opaque — the timeline gradient. */
     val spectrum: List<Color> = emptyList(),
+    /** Row 1022: the new design's flat TIDAL-like ground ([AuraFlatGround]). Null on an entry built without it. */
+    val flatGround: Color? = null,
 )
 
 /**
@@ -417,6 +419,11 @@ internal suspend fun extractAuraBloom(
             .clearFilters()
             .generate()
     }
+    val flatGround = withContext(Dispatchers.Default) {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        AuraFlatGround.groundArgb(pixels)
+    }
     val trio = CoverColors.pick(palette.swatches.map { CoverColors.Swatch(it.rgb, it.population) })
         ?: return null
 
@@ -449,6 +456,7 @@ internal suspend fun extractAuraBloom(
         ground = Color(mix.ground),
         groundBottom = Color(mix.groundBottom),
         spectrum = mix.spectrum.map { Color(it) },
+        flatGround = Color(flatGround),
     )
 }
 
