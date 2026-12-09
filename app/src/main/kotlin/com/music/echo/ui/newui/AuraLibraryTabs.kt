@@ -199,7 +199,7 @@ private fun <T : Enum<T>> AuraSortControl(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = AuraSpacing.Gutter, end = 6.dp, top = 12.dp),
+            .padding(start = auraLibraryGutter(), end = 6.dp, top = 12.dp),
     ) {
         Box {
             Row(
@@ -284,6 +284,10 @@ private fun <T : Enum<T>> AuraSortControl(
     }
 }
 
+/** Row 1032: BitChord's 16 dp gutter where the new design's Biblioteca provides its metrics; Aura's otherwise. */
+@Composable
+private fun auraLibraryGutter(): androidx.compose.ui.unit.Dp = LocalAuraShelfMetrics.current?.gutter ?: AuraSpacing.Gutter
+
 /** A count line: "%d canciones", "%d álbumes"… kept as the same plural resource. */
 @Composable
 private fun AuraCount(text: String, modifier: Modifier = Modifier) {
@@ -309,7 +313,7 @@ private fun AuraSearchField(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = AuraSpacing.Gutter, vertical = 10.dp)
+            .padding(horizontal = auraLibraryGutter(), vertical = 10.dp)
             .clip(AuraShapes.Card)
             .background(AuraPalette.SurfaceFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
@@ -375,6 +379,13 @@ fun AuraLibraryHub(
     onOpenLocal: () -> Unit,
     onOpenFilter: (LibraryFilter) -> Unit,
     viewModel: LibraryMixViewModel = hiltViewModel(),
+    /**
+     * Row 1032: BitChord's Library page (new design). Non-null: this big title and [bitChordChips] scroll as the list's first
+     * item, the shortcuts are BitChord's folder rows, «Fijados» takes its shelf heading and grid, and the frosted bar and the top
+     * blur float over the list. Null: exactly as before.
+     */
+    bitChordTitle: String? = null,
+    bitChordChips: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -510,6 +521,9 @@ fun AuraLibraryHub(
     AuraScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
     ScrollStateBusReporter { listState.isScrollInProgress }
+    // Row 1032: BitChord's top chrome — the bar's title after 24 px of scroll, the blur over what passes under it.
+    val bitChordChrome = if (bitChordTitle != null) rememberAuraTopChromeScroll(listState) else null
+    val topFadeHaze = if (bitChordTitle != null) rememberAuraTopFadeHazeState() else null
     val editKeys = remember { mutableStateListOf<String>() }
     var dragDirty by remember { mutableStateOf(false) }
     val reorderState = rememberReorderableLazyListState(
@@ -581,18 +595,43 @@ fun AuraLibraryHub(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // The PANE, not the window: with the player column open the Library is much narrower than the screen.
             val paneWidth = maxWidth
-            val columns = auraLibraryPinColumns(paneWidth)
-            val cardWidth = auraLibraryPinCardWidth(paneWidth, columns)
+            // Row 1032: BitChord's library grid (as many 140 dp cards as fit, 2 to 5, 12 dp apart) inside its 16 dp gutters.
+            val bitChordGrid = if (bitChordTitle != null) auraBitChordLibraryGrid(paneWidth - AURA_BITCHORD_GUTTER * 2) else null
+            val columns = bitChordGrid?.first ?: auraLibraryPinColumns(paneWidth)
+            val cardWidth = bitChordGrid?.second ?: auraLibraryPinCardWidth(paneWidth, columns)
+            val gutter = if (bitChordTitle != null) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter
             val compactHeight = auraWindowInfo().isCompactHeight
+            val insetPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
             LazyColumn(
                 state = listState,
-                contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+                contentPadding = if (bitChordTitle != null) {
+                    auraBitChordContentPadding(insetPadding, insetPadding.calculateTopPadding() + auraTopBarContentPadding())
+                } else {
+                    insetPadding
+                },
                 // Row 897: the remote comes back to the row it left instead of the first one.
-                modifier = Modifier.fillMaxSize().tvFocusRestorer(),
+                modifier = Modifier.fillMaxSize().auraTopFadeSource(topFadeHaze).tvFocusRestorer(),
             ) {
+                if (bitChordTitle != null) {
+                    item(key = "aura_hub_bitchord_header", contentType = "aura_hub_bitchord_header") {
+                        Column {
+                            AuraBitChordPageTitle(bitChordTitle)
+                            bitChordChips?.invoke()
+                        }
+                    }
+                }
                 // While reordering the shortcuts step aside: the list being dragged gets the screen (they are back on «Listo»).
                 if (!editing) {
                     item(key = "aura_hub_shortcuts", contentType = "aura_hub_shortcuts") {
+                        if (bitChordTitle != null) {
+                            // Row 1032: BitChord's folder rows, every shortcut kept.
+                            AuraBitChordLinkList(
+                                links = shortcuts,
+                                modifier = Modifier
+                                    .animateItem()
+                                    .padding(top = 10.dp),
+                            )
+                        } else {
                         AuraLibraryShortcutGrid(
                             shortcuts = shortcuts,
                             columns = auraLibraryShortcutColumns(paneWidth),
@@ -600,23 +639,42 @@ fun AuraLibraryHub(
                                 .animateItem()
                                 .padding(top = 10.dp),
                         )
+                        }
                     }
                 }
 
+                val toggleEdit = {
+                    if (!editing) {
+                        // Seeded here too, not only by the effect, so the first edit frame is not an empty list.
+                        editKeys.clear()
+                        editKeys.addAll(pins.map { it.key })
+                    }
+                    editing = !editing
+                }
                 item(key = "aura_hub_pins_header", contentType = "aura_hub_pins_header") {
+                    if (bitChordTitle != null) {
+                        // Row 1032: «Fijados» as BitChord's shelf heading; «Editar» / «Listo» is its text action.
+                        val count = resolved.size
+                        AuraBitChordShelfHeader(
+                            title = stringResource(R.string.library_pins_title),
+                            subtitle = if (count > 0) pluralStringResource(R.plurals.library_pins_count, count, count) else null,
+                            action = if (count > 0) {
+                                stringResource(if (editing) R.string.library_pins_done else R.string.library_pins_edit)
+                            } else {
+                                null
+                            },
+                            actionDescription = stringResource(if (editing) R.string.library_pins_done else R.string.library_pins_edit_cd),
+                            onAction = { ActionLog.tap(ActionId.LIBPIN_PINS_EDIT); toggleEdit() },
+                            modifier = Modifier.animateItem(),
+                        )
+                    } else {
                     AuraPinsHeader(
                         count = resolved.size,
                         editing = editing,
-                        onToggleEdit = {
-                            if (!editing) {
-                                // Seeded here too, not only by the effect, so the first edit frame is not an empty list.
-                                editKeys.clear()
-                                editKeys.addAll(pins.map { it.key })
-                            }
-                            editing = !editing
-                        },
+                        onToggleEdit = toggleEdit,
                         modifier = Modifier.animateItem(),
                     )
+                    }
                 }
 
                 if (resolved.isEmpty()) {
@@ -631,7 +689,7 @@ fun AuraLibraryHub(
                             color = AuraPalette.OnGroundMuted,
                             modifier = Modifier
                                 .animateItem()
-                                .padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp),
+                                .padding(horizontal = gutter, vertical = 8.dp),
                         )
                     }
                     items(editKeys, key = { it }, contentType = { "aura_hub_pin_edit_row" }) { key ->
@@ -691,7 +749,7 @@ fun AuraLibraryHub(
                                                 Modifier
                                             },
                                         )
-                                        .padding(horizontal = AuraSpacing.Gutter),
+                                        .padding(horizontal = gutter),
                                 )
                             }
                         }
@@ -742,7 +800,9 @@ fun AuraLibraryHub(
                                 modifier = Modifier
                                     .animateItem()
                                     .fillMaxWidth()
-                                    .padding(horizontal = AuraSpacing.Gutter),
+                                    .padding(horizontal = gutter)
+                                    // Row 1032: BitChord's 20 dp between grid rows (each card keeps 4 dp above and below).
+                                    .then(if (bitChordTitle != null) Modifier.padding(bottom = AURA_BC_GRID_ROW_GAP - 8.dp) else Modifier),
                             ) {
                                 row.forEach { r ->
                                     AuraPinCard(
@@ -779,7 +839,7 @@ fun AuraLibraryHub(
                                 onLongClick = { ActionLog.tap(ActionId.LIB_PIN_MENU); openPinMenu(r) },
                                 onMenuClick = { openPinMenu(r) },
                                 modifier = rowModifier
-                                    .padding(horizontal = AuraSpacing.Gutter),
+                                    .padding(horizontal = gutter),
                             )
                         }
                         // Row 875: on a wide pane the pinned rows sit in two or three columns; one on a phone, as always.
@@ -812,6 +872,21 @@ fun AuraLibraryHub(
                     }
                 }
             }
+            if (bitChordTitle != null && bitChordChrome != null) {
+                // Row 1032: siblings drawn over the list they sample (AuraFrostedTopBar.kt); BitChord's Library fades from the top.
+                AuraTopFadeBlur(
+                    hazeState = topFadeHaze,
+                    pageColor = AuraPalette.Ground,
+                    topFadeAlpha = { 1f },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+                AuraFrostedTopBar(
+                    title = auraBitChordBarTitle(bitChordTitle),
+                    scrolled = bitChordChrome.scrolled,
+                    actions = if (auraHasTopActions()) ({ AuraBitChordTopActions() }) else null,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
         }
     }
 
@@ -827,6 +902,8 @@ fun AuraLibraryHub(
                 AuraPullRefreshIndicator(
                     state = pullRefreshState,
                     isRefreshing = isRefreshing,
+                    // Row 1032: under BitChord's bar, not behind it.
+                    modifier = if (bitChordTitle != null) Modifier.padding(top = auraTopBarHeight()) else Modifier,
                 )
             },
         ) { body() }
@@ -1030,7 +1107,7 @@ fun AuraLibrarySongsTab(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxSize()
-                    .then(if (isGrid) Modifier.padding(horizontal = AuraSpacing.Gutter) else Modifier)
+                    .then(if (isGrid) Modifier.padding(horizontal = auraLibraryGutter()) else Modifier)
                     .tvFocusRestorer(),
             ) {
             item(key = "aura_songs_subfilters", contentType = "aura_songs_subfilters", span = { GridItemSpan(maxLineSpan) }) {
@@ -1321,7 +1398,7 @@ fun AuraLibraryAlbumsTab(
         horizontalArrangement = Arrangement.spacedBy(11.dp),
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = AuraSpacing.Gutter)
+            .padding(horizontal = auraLibraryGutter())
             .tvFocusRestorer(),
     ) {
         item(key = "aura_albums_subfilters", contentType = "aura_albums_subfilters", span = { GridItemSpan(maxLineSpan) }) {
@@ -1476,7 +1553,7 @@ fun AuraLibraryArtistsTab(
         modifier = Modifier
             .weight(1f)
             .fillMaxSize()
-            .padding(horizontal = AuraSpacing.Gutter)
+            .padding(horizontal = auraLibraryGutter())
             .tvFocusRestorer(),
     ) {
         item(key = "aura_artists_sort", contentType = "aura_artists_sort", span = { GridItemSpan(maxLineSpan) }) {
@@ -1654,7 +1731,7 @@ fun AuraLibraryPlaylistsTab(
         modifier = Modifier
             .weight(1f)
             .fillMaxSize()
-            .padding(horizontal = AuraSpacing.Gutter)
+            .padding(horizontal = auraLibraryGutter())
             .tvFocusRestorer(),
     ) {
         item(key = "aura_playlists_sort", contentType = "aura_playlists_sort", span = { GridItemSpan(maxLineSpan) }) {
@@ -1878,7 +1955,7 @@ private fun <T> AuraSubFilterRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 8.dp),
+            .padding(start = auraLibraryGutter(), end = auraLibraryGutter(), top = 8.dp),
     ) {
         options.forEach { (option, labelRes) ->
             AuraChip(
