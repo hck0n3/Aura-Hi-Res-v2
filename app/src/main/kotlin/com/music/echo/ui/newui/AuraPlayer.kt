@@ -1905,11 +1905,37 @@ private fun AuraPlayerShape(
                     }
                     val titleRowLiked = currentSong?.song?.liked == true
                     val heartGlyph = if (dense) 24.dp else 26.dp
-                    AuraIconButton(
-                        // Owner 2026-12-08: the new design draws Tidal's «+» here — the same like, the same tap.
-                        icon = if (newDesignPlayer) {
-                            if (titleRowLiked) AuraIcons.Check else AuraIcons.Plus
-                        } else if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
+                    if (newDesignPlayer) {
+                        // Owner 2026-12-09 (registry 1020): the heart (the like) BEFORE Tidal's «+», and the «+» opens
+                        // «Añadir a playlist» — the ⋯ menu row's own action. Both move by the same optical offset, so
+                        // their spacing stays the 48 dp touch targets'.
+                        AuraIconButton(
+                            icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
+                            contentDescription = stringResource(R.string.action_like),
+                            onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
+                            firstTap = true,
+                            size = heartGlyph,
+                            tint = if (titleRowLiked) transportAccent else AuraPalette.OnGround.copy(alpha = 0.85f),
+                            modifier = Modifier
+                                .offset(
+                                    x = auraHeartOpticalOffset(heartGlyph).first,
+                                    y = auraHeartOpticalOffset(heartGlyph).second,
+                                )
+                                .tvFocusable(isTvOrCar, CircleShape),
+                        )
+                        AuraIconButton(
+                            icon = AuraIcons.Plus,
+                            contentDescription = stringResource(R.string.add_to_playlist),
+                            onClick = { ActionLog.tap(ActionId.PLR_ADD_PLAYLIST); showChoosePlaylistDialog = true },
+                            firstTap = true,
+                            size = heartGlyph,
+                            tint = AuraPalette.OnGround.copy(alpha = 0.85f),
+                            modifier = Modifier
+                                .offset(x = auraHeartOpticalOffset(heartGlyph).first)
+                                .tvFocusable(isTvOrCar, CircleShape),
+                        )
+                    } else AuraIconButton(
+                        icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
                         contentDescription = stringResource(R.string.action_like),
                         onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
                         firstTap = true,
