@@ -158,28 +158,62 @@ object ArtistBioFallback {
     }
 
     /**
-     * Review fix (row 1043, round 2): a page under another name is still the artist's when its intro gives [artistName] as the
-     * subject's other name — «also known by his stage names 2Pac», «conocido artísticamente como X» — as whole words.
+     * Review fix (row 1043, rounds 2-3): a page under another name is still the artist's when its intro gives [artistName] as the
+     * subject's other name — «also known by his stage names 2Pac», «más conocido por su nombre artístico Funky» — the name right after
+     * the alias phrase, or in its short list of other names («stage names Makaveli and 2Pac»), quotes allowed, no other clause between:
+     * «también conocido como MSM, es un grupo de los hermanos Josh Morales» does not give «Josh Morales» as the subject's name.
      */
     fun namesAsAlias(extract: String?, artistName: String): Boolean {
         val name = fold(artistName.trim()).takeIf { it.isNotEmpty() } ?: return false
         val text = fold(extract ?: return false)
-        return Regex("$ALIAS[^.;]{0,60}?(?<![\\p{L}\\p{N}])" + Regex.escape(name) + "(?![\\p{L}\\p{N}])").containsMatchIn(text)
+        return Regex(
+            "\\b$ALIAS_PHRASE$ALIAS_QUOTES$ALIAS_OTHER_NAMES(?<![\\p{L}\\p{N}])" + Regex.escape(name) + "(?![\\p{L}\\p{N}])",
+        ).containsMatchIn(text)
     }
 
-    private const val ALIAS =
-        "\\b(stage names?|known (as|by)|better known|also called|nicknamed|alias|conocid[oa]s? (artisticamente )?(como|por)|" +
-            "nombre artistico|apodad[oa]|seudonimo|pseudonym)\\b"
+    /** The phrases that introduce the subject's other names (on [fold]ed text). */
+    private const val ALIAS_PHRASE =
+        "(?:known (?:professionally |mononymously |simply )?(?:as|by)(?: (?:his|her|their) (?:stage |professional )?names?)?|" +
+            "better known (?:as|by)(?: (?:his|her|their) (?:stage )?names?)?|stage names?|also called|nicknamed|pseudonyms?|" +
+            "(?:mas |mejor )?conocid[oa]s? (?:artisticamente |profesionalmente )?(?:como|por)(?: (?:su|el) (?:nombre artistico|seudonimo|apodo))?|" +
+            "nombre artistico(?: de)?|apodad[oa]|seudonimo(?: de)?)"
+
+    /** Spaces, a colon and quotes (or italics marks) before a name. */
+    private const val ALIAS_QUOTES = "[\\s:\"'“”«»‘’*_]*"
+
+    /** At most three other names of up to three words before the artist's, each followed by «,», «and», «y», «or» or «o». */
+    private const val ALIAS_OTHER_NAMES =
+        "(?:[^\\s,.;:()]+(?: [^\\s,.;:()]+){0,2}[\"'“”«»‘’*_]*(?:, and |, y |, | and | y | or | o )[\\s\"'“”«»‘’*_]*){0,3}"
+
+    /** An intro that says its subject is a group («es un grupo guatemalteco», «is a band», «was a duo»), on [fold]ed text. */
+    private val GROUP_INTRO = Regex(
+        "\\b(?:es|era|fue|son|eran|is|was|are|were) (?:un|una|a|an) (?:[^\\s.;]+ ){0,3}?" +
+            "(?:grupo|banda|duo|dueto|trio|cuarteto|ministerio|coro|orquesta|colectivo|band|group|quartet|ministry|choir|orchestra|" +
+            "collective|ensemble)\\b",
+    )
+
+    /** Words that make a name a group's, not a person's. */
+    private val GROUP_NAME_WORDS = setOf("los", "las", "the", "band", "banda", "grupo", "ministerio", "coro", "worship", "church", "iglesia", "y", "and")
+
+    /** «Josh Morales»: two or three capitalised words, none of a group's ([GROUP_NAME_WORDS]). */
+    fun looksLikePerson(artistName: String): Boolean {
+        val words = artistName.trim().split(Regex("\\s+"))
+        return words.size in 2..3 &&
+            words.all { word -> word.first().isUpperCase() && word.all { it.isLetter() || it == '.' || it == '\'' || it == '-' } } &&
+            words.none { fold(it) in GROUP_NAME_WORDS }
+    }
 
     /**
-     * Review fix (row 1043, round 2): the page Wikipedia answered is [artistName]'s — its own title (a qualifier aside), or another
-     * one that names the artist as its subject's other name ([namesAsAlias]: «2Pac» → «Tupac Shakur») or names the page's
-     * [evidence] besides its own title ([corroborates]). «Josh Morales» → «Miel San Marcos» (his band) does neither.
+     * Review fix (row 1043, round 3): the page Wikipedia answered is [artistName]'s — its own title (a qualifier aside), or another
+     * that gives the artist as its subject's other name ([namesAsAlias]: «2Pac» → «Tupac Shakur»), never a group's page for a
+     * person's name ([GROUP_INTRO]). The page's evidence does not make another name's page the artist's: «Josh Morales» redirects to
+     * «Miel San Marcos», his band, whose intro names him («los tres hermanos Josh, Luis y Sammy Morales») — not his bio.
      */
-    fun isAbout(summary: WikiSummary, artistName: String, evidence: List<String>): Boolean {
-        if (isTitleOf(summary, artistName) || namesAsAlias(summary.extract, artistName)) return true
-        val own = summary.title?.replace('_', ' ')?.replace(QUALIFIER, "")?.let { fold(it.trim()) }
-        return corroborates("${summary.description.orEmpty()} ${summary.extract.orEmpty()}", evidence.filter { it != own })
+    fun isAbout(summary: WikiSummary, artistName: String): Boolean {
+        if (isTitleOf(summary, artistName)) return true
+        val extract = summary.extract ?: return false
+        if (!namesAsAlias(extract, artistName)) return false
+        return !(looksLikePerson(artistName) && GROUP_INTRO.containsMatchIn(fold(extract)))
     }
 
     /** A text worth showing as [artistName]'s bio: it has letters and is more than the name itself. */
@@ -429,7 +463,7 @@ object ArtistBioFallback {
         held: MutableMap<String, Pair<String, String>>,
     ): WikiFind? {
         val base = "https://$edition.wikipedia.org"
-        summary(base, name)?.takeIf { isAbout(it, name, evidence) }?.let { plain ->
+        summary(base, name)?.takeIf { isAbout(it, name) }?.let { plain ->
             acceptSummary(plain, name)?.let { return WikiFind(it, plain.wikidata) }
         }
         // A page of the artist's name without the evidence is held for a later edition's page of the same item.
@@ -475,12 +509,12 @@ object ArtistBioFallback {
      * Wikidata item names the artist page's evidence.
      */
     internal fun heldBio(page: WikiSummary, name: String): String? =
-        acceptSummary(page, name)?.takeIf { isTitleOf(page, name) || namesAsAlias(it, name) }
+        acceptSummary(page, name)?.takeIf { isAbout(page, name) }
 
     /** A page found under another title than the artist's name: its bio only when it is the artist's and names the page's [evidence]. */
     internal fun qualifiedBio(page: WikiSummary, name: String, evidence: List<String>): String? =
         acceptSummary(page, name)?.takeIf {
-            (isTitleOf(page, name) || namesAsAlias(it, name)) && corroborates("${page.description.orEmpty()} $it", evidence)
+            isAbout(page, name) && corroborates("${page.description.orEmpty()} $it", evidence)
         }
 
     private suspend fun summary(base: String, title: String): WikiSummary? =
