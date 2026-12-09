@@ -1149,6 +1149,7 @@ fun AuraHomeScreen(
                                                     artworkShape = visual.shape,
                                                     artworkRatio = visual.ratio,
                                                     artworkSize = auraBitChordLeadArtSize(visual),
+                                                    artworkModifier = if (item is AlbumItem) Modifier.auraSharedAlbumCoverElement(item.id) else Modifier,
                                                     typeChip = visual.label.takeIf { visual.badgeShowsLabel },
                                                     generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },
                                                     isActive = item.id == mediaMetadata?.id || item.id == mediaMetadata?.album?.id,

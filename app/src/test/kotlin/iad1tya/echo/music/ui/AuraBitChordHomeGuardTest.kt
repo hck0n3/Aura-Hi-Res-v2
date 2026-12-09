@@ -251,6 +251,11 @@ class AuraBitChordHomeGuardTest {
             kl.contains("onMenuClick = { ytItemMenu(item) },"))
         assertTrue(kl.contains("is Album -> navController.navigateOnce(\"album/\${item.id}\")") && kl.contains("is Song -> playSong(item)"))
         assertTrue("type labels stay", kl.contains("typeChip = visual.label.takeIf { visual.badgeShowsLabel },"))
+        // Review of row 1055: an album row still opens its page with the cover's shared-element transition (as its card did).
+        assertTrue(kl.contains("artworkModifier = if (item is AlbumItem) Modifier.auraSharedAlbumCoverElement(item.id) else Modifier,"))
+        val songRow = main("ui/newui/AuraContent.kt").substringAfter("fun AuraSongRow(").substringBefore("fun AuraSongPages(")
+        assertTrue(songRow.contains("artworkModifier: Modifier = Modifier,") &&
+            songRow.contains("?: Modifier).then(artworkModifier),"))
         assertTrue(local.contains("if (visual.shape == AuraShapes.Artwork && visual.ratio == 1f) 50.dp else AURA_BITCHORD_ROW_ART * visual.ratio"))
         // Find Your Mood tiles: BitChord's MoodTile name.
         val genre = main("ui/newui/AuraGenreArt.kt").substringAfter("internal fun AuraGenreCoverCard(").substringBefore("\n}\n")
