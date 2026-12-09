@@ -282,6 +282,9 @@ fun AuraHomeScreen(
 
     val pullRefreshState = rememberPullToRefreshState()
     val listState = rememberLazyListState()
+    // Row 1031: the new design's frosted top bar and top blur (row 1026), BitChord's tab thresholds.
+    val homeChrome = rememberAuraTopChromeScroll(listState)
+    val fadeHaze = if (newHome) rememberAuraTopFadeHazeState() else null
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
     ScrollStateBusReporter { listState.isScrollInProgress }
     var randomSeed by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
@@ -358,7 +361,7 @@ fun AuraHomeScreen(
     val homeSections = remember(
         randomizeHomeOrder, randomSeed, tasteOnlyHome, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
         genreMix, similarRecommendations, forgottenFavorites, monthTop, pinnedPodcasts, accountPlaylists,
-        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf,
+        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf, newHome,
     ) {
         val used = ytmShelves?.usedSections.orEmpty()
         computeHomeSections(
@@ -378,7 +381,10 @@ fun AuraHomeScreen(
             homePageSectionIndexes = homePage?.sections.orEmpty().indices.filter { it !in used },
             hasMoodAndGenres = explorePage?.moodAndGenres != null,
             hasSeasonal = !seasonalShelf?.playlists.isNullOrEmpty(),
-        )
+        ).let { sections ->
+            // Row 1031 (owner 2026-12-09): the new design follows BitChord's order; «Orden aleatorio» still shuffles it.
+            if (newHome && !randomizeHomeOrder) auraBitChordHomeOrder(sections) else sections
+        }
     }
 
     // Owner 2026-12-02 («no quiero contenido repetitivo»): ONE «already shown» set for the whole Inicio, filled in the order
@@ -630,15 +636,20 @@ fun AuraHomeScreen(
                 AuraPullRefreshIndicator(
                     state = pullRefreshState,
                     isRefreshing = isRefreshing,
+                    modifier = if (newHome) Modifier.padding(top = auraTopBarHeight()) else Modifier,
                 )
             },
-        ) {
+        ) { AuraBitChordHomeScope(enabled = newHome) {
             LazyColumn(
                 state = listState,
-                contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+                contentPadding = if (newHome) {
+                    auraBitChordHomeContentPadding(LocalPlayerAwareWindowInsets.current.asPaddingValues())
+                } else {
+                    LocalPlayerAwareWindowInsets.current.asPaddingValues()
+                },
                 // TV/car: keep the D-pad's place vertically the same way the classic Home does
                 // (`HomeScreen.kt:1137`). No-op on touch.
-                modifier = Modifier.fillMaxSize().tvFocusRestorer(),
+                modifier = Modifier.fillMaxSize().auraTopFadeSource(fadeHaze).tvFocusRestorer(),
             ) {
                 // ── Why every item carries `animateItem()` ────────────────────────────────────────
                 // The shelves of this screen arrive ASYNCHRONOUSLY (quickPicks, homePage, dailyMixes,
@@ -666,6 +677,15 @@ fun AuraHomeScreen(
                             pop()
                         }
                     }
+                    // Row 1031: the new design's large heading (BitChord's Home / Explorar): the wordmark, «Inicio», the greeting.
+                    if (newHome) {
+                        AuraBitChordHomeTitle(
+                            title = stringResource(R.string.home),
+                            wordmark = wordmark,
+                            greeting = auraGreetingFor(accountName),
+                            modifier = Modifier.animateItem(),
+                        )
+                    } else {
                     AuraScreenHeader(
                         modifier = Modifier.animateItem(),
                         label = auraGreetingFor(accountName),
@@ -679,6 +699,7 @@ fun AuraHomeScreen(
                         // Row 579: the unfolded buttons in the glass capsule Biblioteca already has (owner 2026-10-31).
                         glassActions = true,
                     )
+                    }
                 }
 
                 // Row 910: «Tu año en Aura» in December and the first days of January, until the user hides it. Owner 2026-12-03
@@ -732,9 +753,11 @@ fun AuraHomeScreen(
                 if (!offlineMode) {
                     item(key = "aura_home_music_request", contentType = "aura_home_music_request") {
                         AuraMusicRequestCard(
+                            // Row 1031: BitChord's glass bar in the new design.
+                            bitChordBar = newHome,
                             modifier = Modifier
                                 .animateItem()
-                                .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
+                                .padding(horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter, vertical = 4.dp),
                         )
                     }
                 }
@@ -746,6 +769,22 @@ fun AuraHomeScreen(
                 // [AuraQuickAccess].
                 if (selectedChip == null) {
                     item(key = "aura_home_quick_access", contentType = "aura_home_quick_access") {
+                        // Row 1031 (owner 2026-12-09): the new design's four quick buttons are a row of glass pills.
+                        if (newHome) {
+                            AuraBitChordQuickPills(
+                                navController = navController,
+                                surprising = isRandomizing,
+                                onSurprise = onSurprise,
+                                tasteMixCount = tasteMixCount,
+                                tasteMixFallback = tasteMixFallback,
+                                pins = pins,
+                                onPinClick = openYtItem,
+                                onPinLongClick = ytItemMenu,
+                                modifier = Modifier
+                                    .animateItem()
+                                    .padding(top = 4.dp, bottom = 6.dp),
+                            )
+                        } else {
                         AuraQuickAccess(
                             navController = navController,
                             surprising = isRandomizing,
@@ -760,6 +799,7 @@ fun AuraHomeScreen(
                                 .animateItem()
                                 .padding(top = AURA_QUICK_TILE_GAP),
                         )
+                        }
                     }
                 }
 
@@ -769,7 +809,7 @@ fun AuraHomeScreen(
                 if (chips.isNotEmpty() || wrappedChipYear != null || discoveryOn) {
                     item(key = "aura_home_chips", contentType = "aura_home_chips") {
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
+                            contentPadding = PaddingValues(horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
                                 .animateItem()
@@ -944,6 +984,9 @@ fun AuraHomeScreen(
                                     onPlayList = { playAllSongs(forYouTitle, heroCarouselSongs) },
                                     onSongClick = playSong,
                                     onSongLongClick = songMenu,
+                                    // Row 1031: BitChord's «Top Picks for You» over the generic «Para ti»; the recents and the
+                                    // mix of the moment keep their own names.
+                                    heading = if (heroIsRecents || feed.heroKind == AuraHeroKind.TIME_OF_DAY) null else stringResource(R.string.home_bc_top_picks),
                                 )
                             } else {
                             Spacer(Modifier.height(AuraSpacing.SectionGap))
@@ -967,11 +1010,14 @@ fun AuraHomeScreen(
                     }
                 }
 
-                // «Videos musicales» (owner 2026-12-08: «que en inicio hayan videos musicales»), new design only, right under the
-                // hero. Loaded with the rest of Inicio ([HomeViewModel.musicVideos]); nothing already on Inicio is repeated.
-                if (newHomeScale != null && videosShown != null) {
+                // «Videos musicales» (owner 2026-12-08: «que en inicio hayan videos musicales»), new design only. Loaded with the
+                // rest of Inicio ([HomeViewModel.musicVideos]); nothing already on Inicio is repeated. Row 1031: drawn where
+                // BitChord draws its «Recommended music videos» — after the forgotten favorites, before the community's lists
+                // and the feed's other shelves ([auraBitChordVideosAnchor]); was right under the hero.
+                val videosAnchor = auraBitChordVideosAnchor(homeSections)
+                fun musicVideosShelf() { if (newHomeScale != null && videosShown != null) {
                     item(key = "aura_home_music_videos", contentType = "aura_home_music_videos") {
-                        val videosTitle = stringResource(R.string.artist_music_videos)
+                        val videosTitle = stringResource(R.string.home_bc_recommended_videos)
                         val videoScale = auraNewHomeCardWidth(AuraContentKind.Video, newHomeScale) /
                             auraTypeVisual(AuraContentKind.Video).shelfWidth
                         Column(Modifier.animateItem()) {
@@ -991,7 +1037,7 @@ fun AuraHomeScreen(
                             }
                         }
                     }
-                }
+                } }
 
                 // Cold home: onboarding/import done but never played — taste shelves stay empty on purpose.
                 val tasteShelvesEmpty = quickPicks.isNullOrEmpty() &&
@@ -1041,8 +1087,10 @@ fun AuraHomeScreen(
                 }
 
                 homeSections.forEach { section ->
+                    if (section == videosAnchor) musicVideosShelf()
                     // «Estado de ánimo y géneros» closes Inicio: the discovery shelves with no section of their kind go before it.
-                    if (discoveryOn && section == HomeSection.MoodAndGenres) {
+                    // Row 1031: in the new design it follows the lead shelf (BitChord's Find Your Mood), so they go last.
+                    if (discoveryOn && section == HomeSection.MoodAndGenres && !newHome) {
                         auraDiscoveryHomeItems(null, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions, discoveryWorking, songPages = newHome)
                     }
                     when (section) {
@@ -1052,7 +1100,7 @@ fun AuraHomeScreen(
                             if (listenAgain != null) {
                                 item(key = "aura_keep_listening", contentType = "aura_keep_listening") {
                                     Column(Modifier.animateItem()) {
-                                        AuraSectionHeader(title = stringResource(R.string.keep_listening))
+                                        AuraSectionHeader(title = stringResource(if (newHome) R.string.home_bc_listen_again else R.string.keep_listening))
                                         AuraGroupedYtItemShelves(
                                             items = listenAgain,
                                             cardScale = cardScale,
@@ -1068,7 +1116,7 @@ fun AuraHomeScreen(
                             } else {
                                 feed.keepListeningLocal?.let { items ->
                                     item(key = "aura_keep_listening", contentType = "aura_keep_listening") {
-                                        val klTitle = stringResource(R.string.keep_listening)
+                                        val klTitle = stringResource(if (newHome) R.string.home_bc_listen_again else R.string.keep_listening)
                                         Column(Modifier.animateItem()) {
                                             // Albums, playlists and artists only (no single songs): nothing to «play all».
                                             AuraSectionHeader(title = klTitle)
@@ -1192,7 +1240,7 @@ fun AuraHomeScreen(
                             if (feedMixes != null) {
                                 item(key = "aura_mixes", contentType = "aura_mixes") {
                                     Column(Modifier.animateItem()) {
-                                        AuraSectionHeader(title = stringResource(R.string.home_your_mixes))
+                                        AuraSectionHeader(title = stringResource(if (newHome) R.string.home_bc_mixed_for_you else R.string.home_your_mixes))
                                         AuraGroupedYtItemShelves(
                                             items = feedMixes,
                                             cardScale = cardScale,
@@ -1368,8 +1416,11 @@ fun AuraHomeScreen(
                                         }
                                         Column(Modifier.animateItem()) {
                                             AuraSectionHeader(
-                                                title = stringResource(R.string.similar_to),
-                                                label = recommendation.title.title,
+                                                // Row 1031: BitChord's «Similar a …» in the new design.
+                                                title = if (newHome) {
+                                                    stringResource(R.string.home_bc_similar_to, recommendation.title.title)
+                                                } else stringResource(R.string.similar_to),
+                                                label = if (newHome) null else recommendation.title.title,
                                                 onClick = similarDest?.let { d -> { navController.navigate(d) } },
                                                 onPlayAll = {
                                                     auraPlayAllYtSongs(playerConnection, recommendation.title.title, recommendation.items)
@@ -1544,10 +1595,10 @@ fun AuraHomeScreen(
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(title = stringResource(R.string.from_the_community))
                                         LazyRow(
-                                            contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
-                                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                            contentPadding = PaddingValues(horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter),
+                                            horizontalArrangement = Arrangement.spacedBy(if (newHome) 14.dp else 16.dp),
                                             modifier = Modifier
-                                                .padding(top = AuraSpacing.SectionGap)
+                                                .padding(top = if (newHome) 0.dp else AuraSpacing.SectionGap, bottom = if (newHome) AURA_BITCHORD_SHELF_BOTTOM else 0.dp)
                                                 .tvFocusRestorer(),
                                         ) {
                                             items(playlists, key = { it.playlist.id }) { item ->
@@ -1670,7 +1721,7 @@ fun AuraHomeScreen(
                                 item(key = "aura_mood_and_genres", contentType = "aura_mood_and_genres") {
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(
-                                            title = stringResource(R.string.mood_and_genres),
+                                            title = stringResource(if (newHome) R.string.home_bc_find_your_mood else R.string.mood_and_genres),
                                             onClick = { ActionLog.tap(ActionId.HOME_MOODS); navController.navigate("mood_and_genres") },
                                         )
                                         AuraShelf {
@@ -1699,7 +1750,8 @@ fun AuraHomeScreen(
                         auraDiscoveryHomeItems(section, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions, discoveryWorking, songPages = newHome)
                     }
                 }
-                if (discoveryOn && HomeSection.MoodAndGenres !in homeSections) {
+                if (videosAnchor == null) musicVideosShelf()
+                if (discoveryOn && (newHome || HomeSection.MoodAndGenres !in homeSections)) {
                     auraDiscoveryHomeItems(null, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions, discoveryWorking, songPages = newHome)
                 }
 
@@ -1725,7 +1777,7 @@ fun AuraHomeScreen(
                     )
                 }
             }
-        }
+        } }
 
         // No internet + the network home never loaded: offer to continue offline (downloads only).
         if (!isLoading && homePage == null &&
@@ -1780,6 +1832,23 @@ fun AuraHomeScreen(
                 }
             }
             }
+        }
+
+        // Row 1031: BitChord's top blur and frosted bar over Inicio (row 1026 components). The big heading owns «Inicio» at
+        // rest; the bar's title comes in once the list leaves its top (hidden while the actions are unfolded, so they fit).
+        if (newHome) {
+            AuraTopFadeBlur(
+                hazeState = fadeHaze,
+                pageColor = AuraPalette.Ground,
+                topFadeAlpha = homeChrome.topFadeAlpha,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+            AuraFrostedTopBar(
+                title = if (AuraHeaderActions.expanded) null else stringResource(R.string.home),
+                scrolled = homeChrome.scrolled,
+                modifier = Modifier.align(Alignment.TopCenter),
+                actions = { AuraBitChordHomeBarActions() },
+            )
         }
     }
 }
@@ -2036,11 +2105,13 @@ internal fun AuraGroupedYtItemShelves(
         groups.forEach { (kind, group) ->
             if (group.isEmpty()) return@forEach
             if (showGroupLabels) {
+                // Row 1031: on the new design's Inicio, on BitChord's 16 dp gutter like its shelves.
+                val labelGutter = if (LocalAuraBitChordHome.current) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter
                 AuraSectionLabel(
                     text = auraTypeLabel(kind).uppercase(),
                     modifier = Modifier.padding(
-                        start = AuraSpacing.Gutter,
-                        end = AuraSpacing.Gutter,
+                        start = labelGutter,
+                        end = labelGutter,
                         top = 10.dp,
                     ),
                 )
@@ -2219,7 +2290,9 @@ internal fun AuraShelf(
 ) {
     val (listState, fling) = rememberAuraShelfFlingBehavior()
     // Row 1025: the new design's artist page lays its shelves out as BitChord's ([LocalAuraShelfMetrics]); null = Inicio's.
-    val metrics = LocalAuraShelfMetrics.current
+    // Row 1031: the new design's Inicio too ([LocalAuraBitChordHome]), with BitChord's 26 dp under each shelf.
+    val metrics = LocalAuraShelfMetrics.current ?: auraBitChordHomeShelfMetrics()
+    val bottom = if (LocalAuraBitChordHome.current) AURA_BITCHORD_SHELF_BOTTOM else 0.dp
     LazyRow(
         state = listState,
         flingBehavior = fling,
@@ -2230,6 +2303,7 @@ internal fun AuraShelf(
         // sideways. One call here covers every shelf of this screen. No-op on touch.
         modifier = modifier
             .padding(top = metrics?.top ?: AuraSpacing.SectionGap)
+            .padding(bottom = bottom)
             .passVerticalToParent(listState)
             .tvFocusRestorer(),
         content = content,

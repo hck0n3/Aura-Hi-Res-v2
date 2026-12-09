@@ -20,10 +20,11 @@ class TidalShadowGuardTest {
     @Test
     fun `the measured layers stay as measured`() {
         val shadow = main("ui/newui/TidalShadow.kt")
-        assertTrue(shadow.contains("TidalShadowLayer(alpha = 0.20f, sigma = 2.dp, dropY = 0.dp),\n    TidalShadowLayer(alpha = 0.25f, sigma = 8.dp, dropY = 4.dp),"))
+        assertTrue(shadow.contains("TidalShadowLayer(alpha = 0.22f, sigma = 2.dp, dropY = 0.dp),\n    TidalShadowLayer(alpha = 0.16f, sigma = 8.dp, dropY = 4.dp),"))
         assertTrue(shadow.contains("TidalShadowLayer(alpha = 0.10f, sigma = 1.dp, dropY = 0.dp),\n    TidalShadowLayer(alpha = 0.25f, sigma = 2.dp, dropY = 6.dp),"))
-        assertTrue("sigma back to the mask-blur radius", shadow.contains("radius = ((layer.sigma - 0.2.dp) / 0.57735f).coerceAtLeast(0.5.dp),"))
-        assertTrue("no mask blur before Android 9", shadow.contains("if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return fallback()"))
+        assertTrue("sigma back to the mask-blur radius", shadow.contains("radius = ((sigma - 0.2.dp) / 0.57735f).coerceAtLeast(0.5.dp),"))
+        assertTrue("no mask blur before Android 9, and only rounded shapes (not the rotating clover)", shadow.contains("if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || shape !is RoundedCornerShape) return fallback()"))
+        assertTrue("stable elements, own layer: nothing re-records the blur", shadow.contains("shapeProviders.getOrPut(shape)") && shadow.contains("layers.fold(this.graphicsLayer())") && shadow.contains("shadow = layer.shadowBlock"))
     }
 
     @Test
@@ -32,5 +33,6 @@ class TidalShadowGuardTest {
         assertTrue(thumb.contains("this.tidalShadow(shape, TidalCoverShadow) {"))
         val parts = main("ui/newui/AuraNewDesignPlayerParts.kt")
         assertTrue(parts.contains("Modifier.tidalShadow(CircleShape, TidalArtistPhotoShadow) { shadow(TidalPlayerMetrics.ArtistShadow, CircleShape) }"))
+        assertTrue(main("ui/newui/AuraPlayer.kt").contains(".then(if (newDesignVideoCard) Modifier.tidalCoverLift(videoCardShape) else Modifier)"))
     }
 }

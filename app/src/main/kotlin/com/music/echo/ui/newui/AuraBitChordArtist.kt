@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -106,6 +107,12 @@ private const val PLAY_ICON_SCALE = 0.56f
 
 /** The inset the header's name and its action row share (`HEADER_GUTTER` = `PAGE_GUTTER` + 8). */
 internal val AURA_BITCHORD_HEADER_GUTTER = 24.dp
+
+/**
+ * Review 2 (row 355): the share of the photo, from its foot, that dissolves into the page (`auraHeroDissolve`) — from where
+ * BitChord's scrim starts (0.45 down), so its opaque last stop never meets the page as an edge.
+ */
+internal const val AURA_BITCHORD_HEADER_DISSOLVE = 0.55f
 
 /** The artist photo, very slightly taller than it is wide (`ARTIST_PHOTO_RATIO`), never more than 60 % of the screen. */
 internal const val AURA_BITCHORD_PHOTO_RATIO = 0.95f
@@ -379,7 +386,8 @@ internal val AuraBitChordShelfMetrics = AuraShelfMetrics(gutter = AURA_BITCHORD_
 /**
  * Row 1029: BitChord's artist header (`ArtistHeader` over `PageBackground`): the photo the width of the page, a little taller
  * than wide ([AURA_BITCHORD_PHOTO_RATIO], at most [maxPhotoHeight]), running up under the status bar and the floating bar; its
- * foot handed over to [pageColor] through a blurred copy of itself and an eased scrim; the name centred on it. The item ends
+ * foot handed over to the page's tone ([AuraPalette.PageGround], read while drawing) through a blurred copy of itself and an eased scrim, the whole of it dissolving into the page
+ * behind ([AURA_BITCHORD_HEADER_DISSOLVE], row 355); the name centred on it. The item ends
  * 20 dp above the photo's foot, so the action row under it sits on that foot, as in BitChord.
  *
  * Kept from Aura (owner, beta6): [canvas] — the artist's background video — plays over the photo, under the scrim, and then
@@ -395,7 +403,6 @@ internal fun AuraBitChordArtistHeader(
     seed: String?,
     name: String,
     maxPhotoHeight: Dp,
-    pageColor: Color,
     modifier: Modifier = Modifier,
     canvas: (@Composable BoxScope.() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
@@ -413,7 +420,10 @@ internal fun AuraBitChordArtistHeader(
                 Modifier
                     .fillMaxWidth()
                     .wrapContentHeight(align = Alignment.Top, unbounded = true)
-                    .height(photoHeight),
+                    .height(photoHeight)
+                    // Review 2: the foot dissolves into whatever the page draws behind it (the two-tone ground, the bloom's
+                    // lobes with AMOLED or a custom «Fondo»), from where BitChord's scrim starts — never a flat edge (row 355).
+                    .auraHeroDissolve(fadeFraction = AURA_BITCHORD_HEADER_DISSOLVE),
             ) {
                 AuraCover(
                     thumbnailUrl = thumbnailUrl,
@@ -425,19 +435,22 @@ internal fun AuraBitChordArtistHeader(
                 )
                 canvas?.invoke(this)
                 if (canvas == null && !lean && thumbnailUrl != null) AuraBitChordSoftFoot(thumbnailUrl)
-                val scrim = remember(pageColor) {
-                    Brush.verticalGradient(
-                        0.45f to Color.Transparent,
-                        0.65f to pageColor.copy(alpha = 0.30f),
-                        0.82f to pageColor.copy(alpha = 0.72f),
-                        0.94f to pageColor.copy(alpha = 0.95f),
-                        1.00f to pageColor,
-                    )
-                }
+                // The page's tone is read in the draw phase (review 4): its ease on a cover change redraws this box, it recomposes
+                // nothing.
                 Box(
                     Modifier
                         .matchParentSize()
-                        .background(scrim),
+                        .drawWithCache {
+                            val pageColor = AuraPalette.PageGround
+                            val scrim = Brush.verticalGradient(
+                                0.45f to Color.Transparent,
+                                0.65f to pageColor.copy(alpha = 0.30f),
+                                0.82f to pageColor.copy(alpha = 0.72f),
+                                0.94f to pageColor.copy(alpha = 0.95f),
+                                1.00f to pageColor,
+                            )
+                            onDrawBehind { drawRect(scrim) }
+                        },
                 )
             }
             Row(

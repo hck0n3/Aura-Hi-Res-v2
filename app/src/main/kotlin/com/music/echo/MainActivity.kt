@@ -1244,6 +1244,13 @@ class MainActivity : ComponentActivity() {
                     label = "navBarHeight",
                 )
 
+                // Row 1027: where the glass bar may fold on scroll — the new design on a phone with the bottom bar shown, outside
+                // Buscar and its results (Ajustes and the full-screen player have no bar). Plain idempotent writes (like
+                // AuraFixedGlass.inSearch) before the sheet's rest reads them; they change on a route, form or player change.
+                val navFoldAllowed = newDesignPhone && !auraWideBottom && !tvShell && navBarShown && !inAuraSearchRoute
+                if (iad1tya.echo.music.ui.newui.AuraNavFold.allowed != navFoldAllowed) {
+                    iad1tya.echo.music.ui.newui.AuraNavFold.allowed = navFoldAllowed
+                }
                 val playerBottomSheetState = rememberBottomSheetState(
                     dismissedBound = 0.dp,
                     collapsedBound = if (auraWideBottom && navBarShown) {
@@ -1251,11 +1258,26 @@ class MainActivity : ComponentActivity() {
                         bottomInset + AuraNavBarHeight + AuraWideBarMargin
                     } else bottomInset +
                         (if (!tvShell && navBarShown) navPadding else 0.dp) +
-                        // The mini player is a detached pill (the render's `.mi`), so it needs breathing room.
-                        MiniPlayerBottomSpacing +
-                        MiniPlayerHeight,
+                        if (newDesignPhone && !tvShell && navBarShown) {
+                            // Row 1027: BitChord's 8 dp between the mini and the bar, or the mini lowered into the folded bar.
+                            iad1tya.echo.music.ui.newui.auraNewDesignMiniRest(
+                                glassBar = iad1tya.echo.music.ui.newui.AuraNavFold.glassBar,
+                                folded = iad1tya.echo.music.ui.newui.AuraNavFold.folded,
+                            )
+                        } else {
+                            // The mini player is a detached pill (the render's `.mi`), so it needs breathing room.
+                            MiniPlayerBottomSpacing +
+                                MiniPlayerHeight
+                        },
                     expandedBound = maxHeight,
+                    // Row 1027: the new design's phone sheet stays at rest while it slides to the folded / unfolded bar's rest.
+                    holdRestWhileFollowing = newDesignPhone && !auraWideBottom && !tvShell,
                 )
+                val navFoldScroll = iad1tya.echo.music.ui.newui.rememberAuraNavFoldScrollConnection()
+                val navFoldHasMini = !playerBottomSheetState.isDismissed
+                if (iad1tya.echo.music.ui.newui.AuraNavFold.hasMini != navFoldHasMini) {
+                    iad1tya.echo.music.ui.newui.AuraNavFold.hasMini = navFoldHasMini
+                }
 
                 // ── Wide windows, new UI: split player (owner 2026-10-15, Spotify's behaviour) ──────────────
                 // Expanded, the player is the RIGHT PANE next to the screen you were on (default), or the
@@ -2863,6 +2885,9 @@ class MainActivity : ComponentActivity() {
                                             }
                                         )
                                         .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
+                                        // Row 1027: every page's scroll reaches the glass bar's fold (BitChord's `nestedScroll(navBarScroll)`
+                                        // on its pages). Only the pages: the player sheet is not inside this container.
+                                        .then(if (newDesignPhone) Modifier.nestedScroll(navFoldScroll) else Modifier)
                                         // TV shell: the screens sit below its top bar and never take the remote under the player.
                                         .then(if (tvTopBar) Modifier.tvScreensFocusGate(playerBottomSheetState) else Modifier)
                                 ) {

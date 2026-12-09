@@ -497,13 +497,27 @@ fun AuraArtistScreen(
         // emitted by the header part, which then is the whole page).
         val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { isKnownArtist || showLocal }
         val heroListState = if (headerWidth != null) headerListState else listState
-        // Row 1029: BitChord's photo is never taller than 60 % of the screen; its foot and the top blur settle into the page's colour.
+        // Row 1029: BitChord's photo is never taller than 60 % of the screen; its foot and the top blur settle into the page's colour,
+        // which each of them reads itself (review 4: read here, its ease on a cover change recomposed the whole page 16 times).
         val photoMaxHeight = maxHeight * AURA_BITCHORD_PHOTO_MAX_SCREEN
-        val bitChordPageColor = AuraPalette.PageGround
-        // Battery (rule 7): over the background video the blur would re-sample every video frame, so there BitChord's own
-        // stand-in (the eased page-colour fade, AuraTopFadeBlur with no haze state) takes its place.
+        // Battery (rule 7): the top blur re-samples the list whenever something in it redraws, so it only runs over a still page.
+        // Any video on the page (the background one over the photo, the small one beside the name) or the loading shimmer → no
+        // haze source at all; a playing row's bars → see [AuraArtistTopFade]. There BitChord's own stand-in (the eased
+        // page-colour fade, AuraTopFadeBlur with no haze state) takes its place.
         val topFadeHaze = if (bitChord) rememberAuraTopFadeHazeState() else null
-        val topFadeBlurState = topFadeHaze?.takeUnless { showArtistBackgroundVideo && backgroundVideoUrl != null }
+        val pageAnimates = (showArtistBackgroundVideo && backgroundVideoUrl != null) ||
+            (showArtistVideo && artistVideoUrl != null && artistPage?.artist?.radioEndpoint != null) ||
+            (artistPage == null && !showLocal)
+        val topFadeBlurState = topFadeHaze?.takeUnless { pageAnimates }
+        // What on the page can wear the «playing» bars: its songs and releases (the online sections), and this artist's own
+        // songs (the library and local blocks, matched like those blocks).
+        val pageItemIds = remember(onlineArtistSections) { onlineArtistSections.flatMapTo(HashSet()) { s -> s.items.map { it.id } } }
+        val playingHere: () -> Boolean = {
+            isPlaying && mediaMetadata?.let { m ->
+                m.id in pageItemIds || m.album?.id in pageItemIds ||
+                    m.artists.any { it.id == viewModel.artistId || (artistName != null && it.name == artistName) }
+            } == true
+        }
         // Row 1025: the new design's shelves take BitChord's spacing (16 dp margins, 14 dp gaps); null = as before.
         CompositionLocalProvider(LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else null) {
         AuraDetailColumns(
@@ -847,7 +861,6 @@ fun AuraArtistScreen(
                             seed = artistName,
                             name = artistName ?: stringResource(R.string.unknown_artist),
                             maxPhotoHeight = photoMaxHeight,
-                            pageColor = bitChordPageColor,
                             canvas = if (showArtistBackgroundVideo && clip != null) {
                                 {
                                     ArtistVideo(
@@ -1091,13 +1104,21 @@ fun AuraArtistScreen(
                     }
                     if (topReleaseIndex >= 0) {
                         val release = onlineShelfItems[topReleaseIndex].first()
+                        val releaseKind = artistReleaseCardKind(
+                            release = release,
+                            titles = onlineArtistSections.map { it.title },
+                            // The sections' own items: the drawn shelves (onlineShelfItems) drop what the card already shows.
+                            shelves = onlineArtistSections.map { it.items },
+                            skip = topReleaseIndex,
+                        )
                         item(key = "aura_artist_top_release", contentType = "aura_artist_top_release") {
                             AuraBitChordTopReleaseCard(
                                 title = release.title,
-                                // Row 1029: BitChord's lines — the year above the title, «Sencillo / EP / Álbum reciente» under it.
+                                // Row 1029: BitChord's lines — the year above the title, «Sencillo / EP / Álbum reciente» under it,
+                                // only when the shelf it sits on says so; otherwise the neutral «Último lanzamiento» (row 319).
                                 topLine = (release as? AlbumItem)?.year?.toString(),
                                 bottomLine = stringResource(
-                                    when (auraContentKind(release)) {
+                                    when (releaseKind) {
                                         AuraContentKind.Single -> R.string.artist_recent_single
                                         AuraContentKind.Ep -> R.string.artist_recent_ep
                                         AuraContentKind.Album -> R.string.artist_recent_album
@@ -1488,10 +1509,10 @@ fun AuraArtistScreen(
                 fadeStart = if (headerWidth == null) AURA_ARTIST_TOP_FADE_START else 0f,
                 fadeRamp = if (headerWidth == null) AURA_ARTIST_TOP_FADE_RAMP else 1f,
             )
-            AuraTopFadeBlur(
+            AuraArtistTopFade(
                 hazeState = topFadeBlurState,
-                pageColor = bitChordPageColor,
                 topFadeAlpha = chrome.topFadeAlpha,
+                playingHere = playingHere,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
             AuraFrostedTopBar(
@@ -1508,6 +1529,27 @@ fun AuraArtistScreen(
             actions = shareAction,
         )
     }
+}
+
+/**
+ * Row 1029 review 3 (battery, rule 7): the artist page's top blur, but never while a row of the page wears the animated
+ * «playing» bars ([playingHere]: read here, so a play / pause or a track change recomposes this leaf, not the page) — the
+ * blur would re-sample the list on every frame of them; BitChord's page-colour fade stands in. The page's tone is read here too
+ * (review 4), so its ease on a cover change recomposes this leaf only.
+ */
+@Composable
+private fun AuraArtistTopFade(
+    hazeState: HazeState?,
+    topFadeAlpha: () -> Float,
+    playingHere: () -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    AuraTopFadeBlur(
+        hazeState = hazeState?.takeUnless { playingHere() },
+        pageColor = AuraPalette.PageGround,
+        topFadeAlpha = topFadeAlpha,
+        modifier = modifier,
+    )
 }
 
 // ── Hero ──────────────────────────────────────────────────────────────────────────────────────────
@@ -2192,6 +2234,36 @@ internal fun pinLatestArtistRelease(
     return (listOf(
         ArtistSection(title = latestTitle, items = listOf(latest), moreEndpoint = null),
     ) + sections).sortedBy { appleArtistSectionRank(it.title) }
+}
+
+/**
+ * Row 1029 review: what the latest-release card may call [release] («Álbum / Sencillo / EP reciente»), or null for the neutral
+ * «Último lanzamiento». A YouTube artist page's `AlbumItem` carries no type (no description, its «Single • 2024» subtitle is not
+ * kept), so its title alone would call every single an album — the lie of row 319. The type comes from the artist's OWN shelf the
+ * release also sits on ([shelves] / [titles], [skip] = the latest-release section itself): the Albums shelf → album; a «Singles»
+ * shelf → single; a mixed «Singles & EP» shelf → EP or single only when the title says it. Anything else (a guest, live or
+ * compilation shelf, an Apple / Spotify release built from its songs, not on any shelf) → null.
+ */
+internal fun artistReleaseCardKind(
+    release: YTItem,
+    titles: List<String>,
+    shelves: List<List<YTItem>>,
+    skip: Int,
+): AuraContentKind? {
+    val shelf = titles.indices.firstOrNull { index ->
+        index != skip && shelves.getOrNull(index).orEmpty().any { it.id == release.id }
+    } ?: return null
+    val title = titles[shelf]
+    val album = release as? AlbumItem ?: return null
+    return when {
+        ArtistExtraSources.isAlbumsShelf(title) -> AuraContentKind.Album
+        !ArtistExtraSources.isSinglesShelf(title) -> null
+        auraLooksLikeEp(album) -> AuraContentKind.Ep
+        auraLooksLikeSingle(album) -> AuraContentKind.Single
+        // The shelf names no EP («Singles», «Sencillos»): all it holds are singles.
+        !Regex("""(?i)(^|[^\p{L}])eps?([^\p{L}]|$)""").containsMatchIn(title) -> AuraContentKind.Single
+        else -> null
+    }
 }
 
 /**

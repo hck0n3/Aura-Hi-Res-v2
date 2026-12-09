@@ -43,8 +43,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -105,6 +108,9 @@ private val BackInset = 54.dp
 private val WordmarkInset = 96.dp
 private val ActionsInset = 56.dp
 
+/** Row 1032 (review): between a centred title and an actions pill wider than [ActionsInset]. */
+private val TitleActionsGap = 8.dp
+
 /** Between a filling accessory and the actions pill (FrostedTopBar.kt `ACCESSORY_GAP`). */
 private val AccessoryGap = 8.dp
 
@@ -162,6 +168,14 @@ fun AuraFrostedTopBar(
         animationSpec = tween(220),
         label = "auraTopBarTitleAlpha",
     )
+    // Row 1032 (review): the actions pill's real width (its 14 dp edge included), measured — a pill with an account and a toggle
+    // is ~116 dp, more than [ActionsInset], and a long title ran under it. Changes only when the pill does (its toggle).
+    var actionsWidthPx by remember { mutableIntStateOf(0) }
+    val actionsReserve = if (actions == null || accessory != null) {
+        0.dp
+    } else {
+        with(LocalDensity.current) { actionsWidthPx.toDp() } + TitleActionsGap
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -179,7 +193,7 @@ fun AuraFrostedTopBar(
                 modifier = Modifier
                     .align(Alignment.Center)
                     // The same room on both sides, so the title stays on the bar's centre (FrostedTopBar.kt).
-                    .padding(horizontal = max(if (onBack != null) BackInset else WordmarkInset, ActionsInset))
+                    .padding(horizontal = max(max(if (onBack != null) BackInset else WordmarkInset, ActionsInset), actionsReserve))
                     .fillMaxWidth()
                     // Faded in the draw phase; hidden from TalkBack while the page's own heading owns the title.
                     .graphicsLayer { alpha = titleAlpha.value }
@@ -238,6 +252,8 @@ fun AuraFrostedTopBar(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .then(if (accessory != null) Modifier.fillMaxWidth().padding(start = BarGutter) else Modifier)
+                    // A filling accessory leaves no title to centre: only the pill alone is measured.
+                    .then(if (accessory == null) Modifier.onSizeChanged { actionsWidthPx = it.width } else Modifier)
                     .padding(end = BarGutter - TouchSlack),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -346,7 +362,7 @@ fun rememberAuraTopChromeScroll(
 }
 
 /** How far below the bar the blur runs out (TopFadeBlur.kt `FADE_RUN`). */
-private val FadeRun = 16.dp
+internal val FadeRun = 16.dp
 
 /** The blur along the very top edge, where it is strongest (TopFadeBlur.kt `BLUR_MAX`). */
 private val BlurMax = 24.dp
@@ -378,9 +394,13 @@ private fun auraTopFadeGlassOn(): Boolean =
 fun rememberAuraTopFadeHazeState(): HazeState? =
     if (auraTopFadeGlassOn()) remember { HazeState() } else null
 
-/** Marks the page content (the list) as what [AuraTopFadeBlur] blurs. Nothing with a null [state]. */
+/**
+ * Marks the page content (the list) as what [AuraTopFadeBlur] blurs. Nothing with a null [state].
+ * Row 1032 (review): also tells the «sonando» bars inside it to hold still while under the strip ([auraTopFadeCoverWatch]),
+ * so music playing never makes the blur redo itself every frame.
+ */
 fun Modifier.auraTopFadeSource(state: HazeState?): Modifier =
-    if (state == null) this else hazeSource(state)
+    (if (state == null) this else this.then(AuraTopFadeSourceElement)).run { if (state == null) this else hazeSource(state) }
 
 /**
  * BitChord's scroll edge at the top of the screen: what scrolls up under the status bar and the floating controls is

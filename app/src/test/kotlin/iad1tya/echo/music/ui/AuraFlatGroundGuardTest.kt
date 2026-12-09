@@ -110,7 +110,9 @@ class AuraFlatGroundGuardTest {
             assertTrue(name, page.contains("colors = listOf(Color.Transparent, AuraPalette.PageGround.copy(alpha = HERO_SCRIM_ALPHA)),"))
             assertFalse(name, page.contains("AuraPalette.Ground.copy(alpha = HERO_SCRIM_ALPHA)"))
         }
-        assertTrue(main("ui/newui/AuraArtistScreen.kt").contains("val bitChordPageColor = AuraPalette.PageGround"))
+        // The artist page's tone is read by its leaves since row 1029 review 4 (the top fade, the header's foot while drawing).
+        assertTrue(main("ui/newui/AuraArtistScreen.kt").contains("        pageColor = AuraPalette.PageGround,"))
+        assertTrue(main("ui/newui/AuraBitChordArtist.kt").contains("val pageColor = AuraPalette.PageGround"))
         assertTrue(main("ui/newui/AuraAlbumScreen.kt").contains("else AuraPalette.PageGround.copy(alpha = 0.88f)"))
         assertTrue(sync.contains("flatTone != null -> AuraAccent.fromFlatTone(flatTone, ground)"))
         assertTrue(sync.contains("val inkSeed = flatTone ?: artworkSeed"))
