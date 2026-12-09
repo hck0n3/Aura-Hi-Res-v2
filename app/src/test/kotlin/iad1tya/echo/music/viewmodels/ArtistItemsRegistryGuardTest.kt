@@ -129,7 +129,9 @@ class ArtistItemsRegistryGuardTest {
         assertTrue(vm.contains("                        retry = lookedFromPhone,\n"))
         // The page loads at most BETTER_EDITION_WAIT_MS; an edition found later is only remembered.
         assertTrue(vm.contains("kotlinx.coroutines.delay(BETTER_EDITION_WAIT_MS)\n                lookingForBetterEdition.value = false"))
-        assertTrue(vm.contains("AlbumEditions.record(current, found)\n                    if (retry || lookingForBetterEdition.value) betterEdition.value = found"))
+        // Review 7: only while the page still loads; later (the second look included) it is only remembered for the next tap.
+        assertTrue(vm.contains("AlbumEditions.record(current, found)\n                    if (lookingForBetterEdition.value) betterEdition.value = found"))
+        assertFalse(vm.contains("if (retry || lookingForBetterEdition.value) betterEdition.value = found"))
         // Review 6: the second look of one load (after the page showed the album) never brings the loading state back.
         assertTrue(vm.contains("if (!retry) lookingForBetterEdition.value = true"))
         assertTrue(vm.contains("val shown = if (retry) null else launch {\n                kotlinx.coroutines.delay(BETTER_EDITION_WAIT_MS)"))
