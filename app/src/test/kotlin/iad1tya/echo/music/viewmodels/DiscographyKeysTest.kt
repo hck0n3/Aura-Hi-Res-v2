@@ -627,6 +627,46 @@ class DiscographyKeysTest {
         assertEquals(listOf("real", "luc"), AlbumEditions.withBetterSections(sections, better).single().items.map { it.id })
     }
 
+    @Test fun row1039_onlyABundleOfClipsMakesTheAlbumPageLookForAnotherEdition() {
+        // Review 4: the TikTok bundle (Apple's durations) is clips; the real album, with its three interludes, is not.
+        assertTrue(looksLikeClipBundle(listOf(30, 23, 43, 63, 64, 51, 26, 38)))
+        assertFalse(looksLikeClipBundle(laurenDaigle2023))
+        // Real albums of short songs are not bundles: a punk record, a grindcore record, a record of minute-long sketches.
+        assertFalse("punk", looksLikeClipBundle(listOf(95, 120, 88, 140, 101, 76, 130, 99, 112, 84, 150, 70, 93, 105)))
+        assertFalse("grindcore", looksLikeClipBundle(listOf(48, 62, 35, 90, 55, 120, 41, 66, 58, 102, 39, 140)))
+        assertFalse("sketches", looksLikeClipBundle(listOf(70, 72, 68, 75, 80, 66, 71, 69)))
+        // A short intro and outro around one long piece; one track; durations not known.
+        assertFalse(looksLikeClipBundle(listOf(40, 1260, 45)))
+        assertFalse(looksLikeClipBundle(listOf(30)))
+        assertFalse(looksLikeClipBundle(listOf(0, 0, 0, 0)))
+    }
+
+    @Test fun row1039_theAlbumPageAsksAgainOnlyWithoutADefiniteAnswerAndNotInBursts() {
+        val id = "row1039-look-" + System.nanoTime()
+        assertTrue(AlbumEditions.startLook(id, 1_000))
+        assertFalse("one look at a time", AlbumEditions.startLook(id, 1_001))
+        // Cut off by leaving the page: free for the next open at once.
+        AlbumEditions.endLook(id, answered = false, nowMs = 1_500, cutOff = true)
+        assertTrue(AlbumEditions.startLook(id, 1_600))
+        // No network, a hit not judged: asked again on a later open, after the backoff.
+        AlbumEditions.endLook(id, answered = false, nowMs = 2_000)
+        assertFalse(AlbumEditions.startLook(id, 2_000 + AlbumEditions.LOOK_BACKOFF_MS - 1))
+        assertTrue(AlbumEditions.startLook(id, 2_000 + AlbumEditions.LOOK_BACKOFF_MS))
+        // A definite answer (found or none): not asked again this session.
+        AlbumEditions.endLook(id, answered = true, nowMs = 40_000)
+        assertFalse(AlbumEditions.startLook(id, 10_000_000))
+    }
+
+    @Test fun row1039_thePlayersAlbumDoorOpensTheKnownBetterEditionUnlessPickedAsItself() {
+        val bundle = yt("row1039-door-bundle", "Lauren Daigle", 2023)
+        val real = yt("row1039-door-real", "Lauren Daigle", 2023)
+        assertEquals("nothing known", bundle.browseId, AlbumEditions.openId(bundle.browseId))
+        AlbumEditions.record(bundle, real)
+        assertEquals(real.browseId, AlbumEditions.openId(bundle.browseId))
+        AlbumEditions.openAsIs(bundle.browseId)
+        assertEquals("picked in «Otras versiones»", bundle.browseId, AlbumEditions.openId(bundle.browseId))
+    }
+
     @Test fun row1039_aStoreOnlyInstrumentalReleaseIsKeptAndItsEditionsAreNot() {
         for (title in listOf(
             "UNO (Pistas Originales)", "Lenguaje de Amor (Instrumental)", "Álbum - Instrumental", "Álbum - Instrumental Version",
