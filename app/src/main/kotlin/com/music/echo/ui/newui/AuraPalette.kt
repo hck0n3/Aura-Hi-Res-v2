@@ -708,7 +708,8 @@ object AuraPalette {
      * user's is used as it is, never darkened.
      */
     val WindowGlassTint: Color
-        get() = GroundRaised.let { ground ->
+        // Row 1046: in the new design the user's own surface colour wins over AMOLED's raised ground here (rows 1023/1041).
+        get() = (AuraFixedGlass.surfaceOverride ?: GroundRaised).let { ground ->
             // Straight sRGB scaling (not an Oklab lerp): the same arithmetic the contrast sweep and the test use.
             if (roleOverrides.surface != null) {
                 ground

@@ -100,9 +100,13 @@ class AuraBitChordGlassGuardTest {
         assertFalse("no fixed tone in the plate", plate.contains("AuraFixedGlass"))
         // The tint is the ground of the screen behind (the page's flat tone outside the player, the song's inside), not a literal.
         val tint = palette.substringAfter("val WindowGlassTint: Color").substringBefore("\n    /**")
-        assertTrue(tint.contains("get() = GroundRaised.let { ground ->"))
-        assertFalse(tint.contains("AuraFixedGlass"))
+        // Row 1023's rule (a custom «Superficie / paneles» colour replaces only the tint) holds with AMOLED on too: in the new
+        // design the user's surface is read BEFORE GroundRaised, whose AMOLED branch would otherwise give near-black windows.
+        assertTrue(tint.contains("get() = (AuraFixedGlass.surfaceOverride ?: GroundRaised).let { ground ->"))
+        assertFalse("no fixed tone, only the user's own colour", tint.contains("AuraFixedGlass.WindowFill") || tint.contains("FixedWindowFill"))
         assertFalse(tint.contains("Color(0x"))
+        val raised = palette.substringAfter("val GroundRaised: Color").substringBefore("\n    /**")
+        assertTrue("the other grounds keep AMOLED first", raised.indexOf("pureBlackGround -> AmoledGroundRaised") in 0 until raised.indexOf("roleOverrides.surface != null"))
 
         val glass = main("ui/newui/AuraGlass.kt")
         val style = glass.substringAfter("fun floatingWindowGlassStyle(): HazeStyle {").substringBefore("\n}\n")
