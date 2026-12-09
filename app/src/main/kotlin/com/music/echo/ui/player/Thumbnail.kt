@@ -239,6 +239,27 @@ private fun Modifier.coverLift(shape: androidx.compose.ui.graphics.Shape): Modif
         spotColor = Color.Black.copy(alpha = COVER_SHADOW_SPOT_ALPHA),
     )
 
+/**
+ * Owner 2026-12-09 (registry 1020, «las sombras… tal cual»): the new design's cover shadow, measured on his five Tidal screenshots
+ * (same phone): at the cover's edge the ground is ~22 % darker (~28 % below), and the shade fades out ~12 dp to the left and right
+ * (equal), ~7 dp above and ~17 dp below. That is the platform's own elevation shadow at a LOW elevation with the theme's full
+ * shadow alpha — the light sits above the screen, so the shade falls longer below. Still ONE platform shadow drawn with the cover
+ * (no blur, nothing per frame, AGENTS rule 7).
+ */
+private val TIDAL_COVER_SHADOW_ELEVATION = 8.dp
+private const val TIDAL_COVER_SHADOW_AMBIENT_ALPHA = 1.0f
+private const val TIDAL_COVER_SHADOW_SPOT_ALPHA = 1.0f
+
+/** The room the new design's slot keeps around its cover, beyond the ~17 dp the shade reaches below it, so the slot never clips it (row 538). */
+internal val TIDAL_COVER_SHADOW_ROOM = 20.dp
+
+private fun Modifier.tidalCoverLift(shape: androidx.compose.ui.graphics.Shape): Modifier =
+    this.shadow(
+        TIDAL_COVER_SHADOW_ELEVATION, shape, clip = false,
+        ambientColor = Color.Black.copy(alpha = TIDAL_COVER_SHADOW_AMBIENT_ALPHA),
+        spotColor = Color.Black.copy(alpha = TIDAL_COVER_SHADOW_SPOT_ALPHA),
+    )
+
 @Stable
 private fun getMediaItems(
     player: Player,
@@ -510,7 +531,9 @@ fun Thumbnail(
     // each queue change — a burst of N full-size downloads when only the next few will be seen.
     // Prewarm a small window ahead of the current song; distant covers load on scroll (the disk
     // cache serves repeats). Keyed on currentMediaIndex too so the window slides with the song.
-    val coverWindowPx = playerCoverWindowPx()
+    // Registry 1020 (owner 2026-12-09, «las portadas en la más alta calidad, como TIDAL»): the new design always asks for the largest
+    // rendition (an unbounded window = PLAYER_COVER_MAX_PX); Data Saver and Lean mode keep theirs ([playerCoverPx]).
+    val coverWindowPx = if (tidalCover) Float.MAX_VALUE else playerCoverWindowPx()
     val dataSaverForCover by rememberPreference(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
     LaunchedEffect(mediaItems, currentMediaIndex, coverWindowPx, dataSaverForCover, hidePlayerThumbnail) {
         // Data Saver: the current song only, nothing ahead.
@@ -629,7 +652,7 @@ fun Thumbnail(
                     
                     val dimensions = remember(
                         maxWidth, maxHeight, isLandscape, thumbnailCornerRadius, isWideLayout, isTabletWindow, host,
-                        appleMusicCoverStyle,
+                        appleMusicCoverStyle, tidalCover,
                     ) {
                         calculateThumbnailDimensions(
                             containerWidth = maxWidth,
@@ -672,6 +695,8 @@ fun Thumbnail(
                                 // the 8 dp elevation inset was what kept it height-capped below TIDAL's size.
                                 // Row 538: the new player's cover leaves room for its shadow (see [COVER_SHADOW_ROOM]).
                                 val slotCap = (maxHeight - COVER_SHADOW_ROOM * 2).coerceAtLeast(0.dp)
+                                    // Registry 1020: the new design's own shadow keeps its own room (see [TIDAL_COVER_SHADOW_ROOM]).
+                                    .let { if (tidalCover) (maxHeight - TIDAL_COVER_SHADOW_ROOM * 2).coerceAtLeast(0.dp) else it }
                                 // #50 unchanged: on a wide screen the 420 dp ceiling still applies — it is
                                 // now simply the SMALLER of the two caps, because a 420 dp square in a
                                 // 300 dp-tall slot letterboxes exactly the same way.
@@ -742,6 +767,7 @@ fun Thumbnail(
                                 appleMusicCoverStyle = appleMusicCoverStyle,
                                 suppressCoverSettle = suppressCoverSettle,
                                 onCoverSettleSuppressed = { suppressCoverSettle = false },
+                                tidalCover = tidalCover,
                             )
                         }
                     }
@@ -838,6 +864,8 @@ private fun ThumbnailItem(
     appleMusicCoverStyle: Boolean = false,
     suppressCoverSettle: Boolean = false,
     onCoverSettleSuppressed: () -> Unit = {},
+    /** See [Thumbnail]'s `tidalCover`: the new design's shadow ([tidalCoverLift]). */
+    tidalCover: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val rotatingThumbnail by iad1tya.echo.music.utils.rememberPerfGatedBoolean(RotatingThumbnailKey, defaultValue = false)
@@ -1000,7 +1028,7 @@ private fun ThumbnailItem(
                 // overriding it here would make that control dead in the new player.
                 .then(
                     // Owner 2026-12-02: Tidal's lift (one soft dark shadow) for the card style and for «Inspirado en Apple Music».
-                    Modifier.coverLift(coverShape)
+                    if (tidalCover) Modifier.tidalCoverLift(coverShape) else Modifier.coverLift(coverShape)
                 )
                 .clip(coverShape)
                 .graphicsLayer {
