@@ -192,6 +192,9 @@ object AppleMusicArtistPage {
         }
     }
 
+    /** Row 1039 (review): an iTunes request made elsewhere (the namesake check), in the same turn as the calls of this object. */
+    internal suspend fun <T> inItunesTurn(block: suspend () -> T): T = itunesTurn(block = block)
+
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
     private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
     private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }

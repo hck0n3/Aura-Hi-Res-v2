@@ -80,14 +80,28 @@ class ArtistItemsRegistryGuardTest {
         // Every publish of «Ver todos» goes through the shared answer; the first one holds the possible ones back.
         assertTrue(source.substringAfter("private fun withoutLive(").substringBefore("val title = ").contains("withoutNamesakes(items),"))
         assertTrue(source.contains("if (baseItems.any { it is AlbumItem }) holdNamesakes(baseItems)\n                    itemsPage.value = ItemsPage(items = withoutLive(baseItems)"))
-        assertTrue(source.contains("withTimeoutOrNull(ArtistHomonyms.HOLD_MS) { ArtistHomonyms.all.first { it.containsKey(id) } }"))
-        assertTrue(source.contains("ArtistHomonyms.record(artistId, ids ?: emptySet())"))
+        // Review: the list asks the shared check itself, ends its hold when the albums are decided or the check ended, and puts back
+        // what it held through its own filters.
+        assertTrue(source.contains("if (name != null) runCatching { ArtistHomonyms.check(id, name, baseItems.filterIsInstance<AlbumItem>()) }"))
+        assertTrue(source.contains("ArtistHomonyms.all.combine(ended) { all, done -> done || ArtistHomonyms.settles(baseItems, all[id]) }.first { it }"))
+        assertTrue(source.contains("current?.copy(items = distinctReleases(ArtistHomonyms.restore(current.items, baseItems, returning)))"))
+        // One iTunes answer per store and session for the page, its lists and «Último lanzamiento».
+        assertTrue(source.contains(".map { store -> async { ArtistHomonyms.catalogue(artistName, store, paced = false).orEmpty() } }"))
+        // A failing base album that lost to a real one is that one on the artist page too.
+        assertTrue(source.contains("AlbumEditions.record(item.browseId, winner)"))
         for (screen in listOf("ui/newui/AuraArtistScreen.kt", "ui/tv/TvArtistScreen.kt")) {
             val text = File(root, "app/src/main/kotlin/com/music/echo/$screen").readText()
-            assertTrue(screen, text.contains("viewModel.checkNamesakes(artistPage?.sections.orEmpty(), artistPage?.artist?.title)"))
+            assertTrue(screen, text.contains("viewModel.checkNamesakes(allOnline"))
             assertTrue(screen, text.contains("iad1tya.echo.music.viewmodels.ArtistHomonyms.withoutHidden("))
+            assertTrue(screen, text.contains("iad1tya.echo.music.viewmodels.AlbumEditions.withBetterSections("))
+            assertTrue(screen, text.contains("viewModel.probeEditions(online"))
         }
         val page = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/ArtistViewModel.kt").readText()
-        assertTrue(page.contains("kotlinx.coroutines.delay(ArtistHomonyms.HOLD_MS)\n            _namesakeHolding.value = false"))
+        // The hold always ends in «show»: 8 s after the first albums, with nothing to check, or when the checks end.
+        assertTrue(page.contains("kotlinx.coroutines.delay(ArtistHomonyms.HOLD_MS)\n                _namesakeHolding.value = false"))
+        assertTrue(page.contains("if (namesakeChecks.get() == 0) _namesakeHolding.value = false"))
+        assertTrue(page.contains("if (namesakeChecks.decrementAndGet() == 0) _namesakeHolding.value = false"))
+        assertTrue(page.contains("async { ArtistHomonyms.catalogue(name, store, paced = false).orEmpty() }"))
+        assertTrue(page.contains("?.let { AlbumEditions.record(album.browseId, it) }"))
     }
 }

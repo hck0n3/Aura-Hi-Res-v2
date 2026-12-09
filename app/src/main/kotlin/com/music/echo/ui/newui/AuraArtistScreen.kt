@@ -307,7 +307,7 @@ fun AuraArtistScreen(
     // Row 1039: a namesake's albums YouTube Music filed under this channel are not shown (the same answer as «Ver todos»).
     val namesakeAnswers by viewModel.namesakeAnswers.collectAsState()
     val namesakeHolding by viewModel.namesakeHolding.collectAsState()
-    LaunchedEffect(artistPage?.sections) { viewModel.checkNamesakes(artistPage?.sections.orEmpty(), artistPage?.artist?.title) }
+    val betterEditions by viewModel.betterEditions.collectAsState()
     val allOnlineArtistSections = remember(
         artistPage?.sections,
         fromYourLibraryTitle,
@@ -354,8 +354,14 @@ fun AuraArtistScreen(
             spotifySimilar = spotifySimilar,
         )
     }
-    val onlineArtistSections = remember(allOnlineArtistSections, namesakeAnswers, namesakeHolding) {
-        iad1tya.echo.music.viewmodels.ArtistHomonyms.withoutHidden(allOnlineArtistSections, namesakeAnswers[viewModel.artistId], namesakeHolding)
+    // Row 1039 (review): checked on the shelves as drawn, the stores' releases included; an album that failed the quality check opens
+    // its better edition when one was found ([iad1tya.echo.music.viewmodels.AlbumEditions]).
+    LaunchedEffect(allOnlineArtistSections) { viewModel.checkNamesakes(allOnlineArtistSections, artistPage?.artist?.title) }
+    val onlineArtistSections = remember(allOnlineArtistSections, namesakeAnswers, namesakeHolding, betterEditions) {
+        iad1tya.echo.music.viewmodels.AlbumEditions.withBetterSections(
+            iad1tya.echo.music.viewmodels.ArtistHomonyms.withoutHidden(allOnlineArtistSections, namesakeAnswers[viewModel.artistId], namesakeHolding),
+            betterEditions,
+        )
     }
     val onlineSectionKeys = remember(onlineArtistSections) { artistSectionKeys(onlineArtistSections.map { it.title }) }
     // Row 1039: of two albums with the same title and year, the shelf shows the better edition (probed once, only those).

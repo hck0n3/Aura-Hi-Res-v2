@@ -152,6 +152,25 @@ object AppleMusicAlbumPage {
         return abs(apple - youtube) <= maxOf(3, maxOf(apple, youtube) * 3 / 10)
     }
 
+    /**
+     * Row 1039 (review): Apple's [appleTracks] hold [youtubeTitles] — nine in ten at least, the brackets of «(feat. …)» and accents,
+     * case and punctuation aside: a deluxe edition of the YouTube album, not another release.
+     */
+    internal fun containsSongs(appleTracks: List<String>, youtubeTitles: List<String>): Boolean {
+        if (youtubeTitles.isEmpty()) return false
+        fun key(title: String) = ArtistDiscography.fold(title.replace(BRACKETS, " "))
+        val apple = appleTracks.mapTo(HashSet(), ::key)
+        return youtubeTitles.count { key(it) in apple } * 10 >= youtubeTitles.size * 9
+    }
+
+    private val BRACKETS = Regex("\\(.*?\\)|\\[.*?\\]")
+
+    /** The song titles of an iTunes lookup answer (`entity=song`); null when it is not an iTunes answer. */
+    internal fun parseTrackNames(body: String): List<String>? = runCatching {
+        val results = json.parseToJsonElement(body.trim()).obj()?.get("results").arr() ?: return@runCatching null
+        results.mapNotNull { it.obj() }.filter { it["wrapperType"].str() == "track" }.mapNotNull { it["trackName"].str() }
+    }.getOrNull()
+
     /** Every album of an iTunes search or lookup answer; null when it is not an iTunes answer (an error page, a throttle). */
     internal fun parseItunes(body: String): List<Hit>? = runCatching {
         val results = json.parseToJsonElement(body.trim()).obj()?.get("results").arr() ?: return@runCatching null
@@ -260,15 +279,16 @@ object AppleMusicAlbumPage {
         language: String? = null,
         disk: CompletedDataStore? = null,
         trackCount: Int? = null,
+        songTitles: List<String>? = null,
     ): Info? {
         val cacheKey = if (language == null) albumId else "$albumId|$language"
         cache[cacheKey]?.let { return it }
-        if (disk == null) return fetchLive(albumId, title, artist, year, country, language, null, trackCount)
+        if (disk == null) return fetchLive(albumId, title, artist, year, country, language, null, trackCount, songTitles)
         val file = AppleInfoDisk.albumFile(albumId, language)
-            ?: return fetchLive(albumId, title, artist, year, country, language, null, trackCount)
+            ?: return fetchLive(albumId, title, artist, year, country, language, null, trackCount, songTitles)
         val kept = AppleInfoDisk.read(disk, file, AppleInfoDisk.Album.serializer())?.takeIf(::matchedByCount)
         if (kept != null && kept.fresh(System.currentTimeMillis())) return infoOf(kept.value).also { cache[cacheKey] = it }
-        val raw = fetchLive(albumId, title, artist, year, country, language, disk, trackCount) ?: return null
+        val raw = fetchLive(albumId, title, artist, year, country, language, disk, trackCount, songTitles) ?: return null
         val stored = kept?.value?.takeIf { it.appleId.isNotEmpty() && it.appleId == raw.appleId }
         val live = if (stored != null && raw.notes == null && !raw.badges.any) {
             raw.copy(
@@ -279,7 +299,10 @@ object AppleMusicAlbumPage {
         } else {
             raw
         }
-        AppleInfoDisk.write(disk, file, AppleInfoDisk.Album.serializer(), keptOf(live), kept) { album -> album.appleId.isEmpty() }
+        // Row 1039 (review): marked as matched by song count only when there was a YouTube count to compare with.
+        AppleInfoDisk.write(disk, file, AppleInfoDisk.Album.serializer(), keptOf(live, countChecked = trackCount != null), kept) { album ->
+            album.appleId.isEmpty()
+        }
         return live
     }
 
@@ -295,9 +318,9 @@ object AppleMusicAlbumPage {
     private fun matchedByCount(kept: AppleInfoDisk.Kept<AppleInfoDisk.Album>): Boolean =
         kept.value.appleId.isEmpty() || kept.value.countChecked
 
-    private fun keptOf(info: Info) = AppleInfoDisk.Album(
+    private fun keptOf(info: Info, countChecked: Boolean) = AppleInfoDisk.Album(
         info.appleId, info.releaseDate?.toString(), info.copyright, info.notes, info.notesLanguage, info.url,
-        info.badges.lossless, info.badges.hiResLossless, info.badges.dolbyAtmos, countChecked = true,
+        info.badges.lossless, info.badges.hiResLossless, info.badges.dolbyAtmos, countChecked = countChecked,
     )
 
     private fun infoOf(album: AppleInfoDisk.Album) =
@@ -320,6 +343,7 @@ object AppleMusicAlbumPage {
         language: String?,
         disk: CompletedDataStore?,
         trackCount: Int?,
+        songTitles: List<String>?,
     ): Info? {
         val cacheKey = if (language == null) albumId else "$albumId|$language"
         cache[cacheKey]?.let { return it }
@@ -338,6 +362,16 @@ object AppleMusicAlbumPage {
         }
         val hits = searchBody?.let(::parseItunes) ?: return null
         var hit = pickAlbum(hits, title, name, year, trackCount)
+        // Row 1039 (review): a deluxe edition of the YouTube album — more songs, every one of the YouTube album's among them — is it
+        // too (one more request, only then); never for an album of clips ([songTitles] is only given for one that passes the check).
+        val wider = if (hit == null && songTitles != null && trackCount != null) pickAlbum(hits, title, name, year) else null
+        if (wider != null && (wider.trackCount ?: 0) > trackCount!!) {
+            val tracks = getText(
+                "https://itunes.apple.com/lookup",
+                mapOf("id" to wider.appleId, "entity" to "song", "country" to usedStore, "limit" to "200"),
+            )?.let(::parseTrackNames) ?: return null
+            if (containsSongs(tracks, songTitles!!)) hit = wider
+        }
         if (hit == null) {
             // iTunes Search does not list every album (it missed Bad Bunny's «DeBÍ TiRAR MáS FOToS», 2026-12-03); Apple's own search does.
             val page = getText("https://music.apple.com/$usedStore/search", mapOf("term" to term)) ?: return null

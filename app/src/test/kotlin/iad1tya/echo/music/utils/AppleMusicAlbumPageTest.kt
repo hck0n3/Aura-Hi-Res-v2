@@ -62,6 +62,23 @@ class AppleMusicAlbumPageTest {
     }
 
     @Test
+    fun `row 1039 - a deluxe edition holding every song of the YouTube album is that album`() {
+        // Review: a 10-song standard edition on YouTube Music against Apple's 16-song deluxe.
+        val tracks = AppleMusicAlbumPage.parseTrackNames(
+            """{"resultCount":4,"results":[
+              {"wrapperType":"collection","collectionName":"Album (Deluxe)"},
+              {"wrapperType":"track","trackName":"Canción Uno"},
+              {"wrapperType":"track","trackName":"Dos (feat. Otro)"},
+              {"wrapperType":"track","trackName":"Tres [Bonus Track]"}]}""",
+        )!!
+        assertEquals(listOf("Canción Uno", "Dos (feat. Otro)", "Tres [Bonus Track]"), tracks)
+        assertTrue(AppleMusicAlbumPage.containsSongs(tracks, listOf("Cancion uno", "Dos")))
+        assertFalse("another release", AppleMusicAlbumPage.containsSongs(tracks, listOf("Canción Uno", "Cuatro", "Cinco")))
+        assertFalse(AppleMusicAlbumPage.containsSongs(tracks, emptyList()))
+        assertNull(AppleMusicAlbumPage.parseTrackNames("<html>403 Forbidden</html>"))
+    }
+
+    @Test
     fun `an answer that is not iTunes is a failure, not an empty catalogue`() {
         assertNull(AppleMusicAlbumPage.parseItunes("<html>403 Forbidden</html>"))
         assertEquals(emptyList<AppleMusicAlbumPage.Hit>(), AppleMusicAlbumPage.parseItunes("""{"resultCount":0,"results":[]}"""))
