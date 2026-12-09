@@ -419,7 +419,8 @@ fun AuraPlayerMenu(
                 onClick = {
                     ActionLog.tap(ActionId.PMENU_VIEW_ALBUM)
                     coroutineScope.launch {
-                        // Row 1039 (review 4): a known better edition is the page on top, so the check compares with it.
+                        // Row 1039 (review 4): a known better edition is the page on top, so the check compares with it (review 6: the album the
+                        // playing queue was started from opens as itself).
                         val browseId = if (needsOnlineBrowseResolution(album.id)) {
                             val query = listOfNotNull(
                                 album.title.takeIf { it.isNotBlank() },
@@ -429,7 +430,7 @@ fun AuraPlayerMenu(
                                 resolveOnlineAlbumBrowseId(query)?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
                             }
                         } else {
-                            iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id)
+                            iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId)
                         }
                         if (!browseId.isNullOrBlank()) {
                             navController.navigateOnce("album/$browseId")

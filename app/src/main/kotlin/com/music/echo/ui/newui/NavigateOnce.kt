@@ -7,6 +7,8 @@ import androidx.navigation.NavController
  * same destination pattern, same argument value).
  */
 internal fun NavController.isAlreadyAt(route: String): Boolean {
+    // Row 1039 (review 6): an album page is the same page with or without `asIs` (opened as itself).
+    if (route.startsWith("album/") && '?' in route) return isAlreadyAt(route.substringBefore('?'))
     if ('?' in route) {
         val current = currentBackStackEntry ?: return false
         val pattern = current.destination.route ?: return false

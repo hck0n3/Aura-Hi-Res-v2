@@ -84,7 +84,8 @@ class PlayerPlaylistRouteTest {
         assertEquals("a YouTube list never saved still opens", "online_playlist/PLxyz", source("OL:PLxyz"))
         assertEquals("a saved YouTube list opens its library page, like «Ir a la lista» (works offline)",
             "local_playlist/row1", source("OL:PLxyz", lookup = FakeLookup(saved = mapOf("PLxyz" to savedList("row1")))))
-        assertEquals("album/MPREb_1", source("AL:MPREb_1"))
+        // Row 1039 (review 6): the album the queue was started from opens as itself (never swapped for its better edition).
+        assertEquals("album/MPREb_1?asIs=true", source("AL:MPREb_1"))
         assertEquals("artist/UC123", source("AR:UC123"))
         for (auto in listOf("liked", "downloaded", "exported", "exported_videos")) {
             assertEquals("auto_playlist/$auto", source("AP:$auto"))

@@ -168,12 +168,23 @@ class ArtistItemsRegistryGuardTest {
         for (file in listOf("newui/AuraPlayer.kt", "newui/AuraPlayerMenu.kt", "menu/SongMenu.kt")) {
             val text = File(root, "app/src/main/kotlin/com/music/echo/ui/$file").readText()
             assertTrue(file, text.contains("resolveOnlineAlbumBrowseId(query)?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)"))
-            assertTrue(file, text.contains("iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id)"))
         }
-        // Review 5: and the queue's and YouTube song menu's «Ver álbum».
-        for (file in listOf("QueueMenu.kt", "YouTubeSongMenu.kt")) {
-            val text = File(root, "app/src/main/kotlin/com/music/echo/ui/menu/$file").readText()
-            assertTrue(file, text.contains("navController.navigateOnce(\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id))"))
+        assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/menu/SongMenu.kt").readText().contains("iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id)"))
+        // Review 6: the player's own album (its queue started from it, row 995) opens as itself — the bundle the user is playing.
+        for (file in listOf("AuraPlayer.kt", "AuraPlayerMenu.kt")) {
+            val text = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/$file").readText()
+            assertTrue(file, text.contains("iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId)"))
+            assertFalse(file, text.contains("iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id)"))
         }
+        assertTrue(items.contains("if (sourceContextId == \"AL:\$browseId\") \"\$browseId?asIs=true\" else openId(browseId)"))
+        val source = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/PlayerPlaylistRoute.kt").readText()
+        assertTrue(source.contains("after(\"AL:\")?.let { return \"album/\$it?asIs=true\" }"))
+        // An album page is the same page with or without `asIs`: «no page on itself» holds for it.
+        assertTrue(nav.contains("if (route.startsWith(\"album/\") && '?' in route) return isAlreadyAt(route.substringBefore('?'))"))
+        // Review 5: and the queue's and YouTube song menu's «Ver álbum» (review 6: the queue's, its own album as itself).
+        assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/menu/QueueMenu.kt").readText()
+            .contains("navController.navigateOnce(\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId))"))
+        assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/menu/YouTubeSongMenu.kt").readText()
+            .contains("navController.navigateOnce(\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id))"))
     }
 }

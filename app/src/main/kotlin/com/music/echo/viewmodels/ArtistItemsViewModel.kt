@@ -551,6 +551,13 @@ object AlbumEditions {
     fun openId(browseId: String): String = better.value[browseId]?.browseId ?: browseId
 
     /**
+     * Review 6: what follows `album/` when the player (or its queue) opens [browseId]'s page: the album itself when the playing queue
+     * was started from it ([sourceContextId] `AL:<id>` — Lauren Daigle's bundle picked in «Otras versiones» and played), else [openId].
+     */
+    fun playerPath(browseId: String, sourceContextId: String?): String =
+        if (sourceContextId == "AL:$browseId") "$browseId?asIs=true" else openId(browseId)
+
+    /**
      * Review 4: whether the album page may look for [browseId]'s better edition now — no definite answer yet, no look running, and
      * the last unanswered one at least [LOOK_BACKOFF_MS] ago ([nowMs]); true marks it as running until [endLook]. Review 5: [retry]
      * (the second look of one load of the page, after its first ended without an answer) is not held by that wait.
