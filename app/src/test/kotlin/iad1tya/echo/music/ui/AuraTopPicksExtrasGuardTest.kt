@@ -1,0 +1,108 @@
+package iad1tya.echo.music.ui
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Registry row 1054, second part (owner 2026-12-09, approved: BitChord's missing Top Picks cards — mood, «& Similar Artists»,
+ * featured artist with its full-card video, New Release Mix, discovery — with YouTube Music data). This replaces, for these
+ * cards only, the row's old «no new request on Inicio» rule with a still strict one, pinned as source text:
+ *  · the network lives in AuraTopPicksSource.kt only (AuraTopPicks.kt still asks for nothing: AuraTopPickCanvasGuardTest);
+ *  · building the row asks for three artist pages at most, once per app session, off the main thread; every other request
+ *    (a mood's playlists, a discovery station) waits for a tap;
+ *  · Inicio asks only in the new design with its top row drawn, and never with Ahorro de datos, Performance mode or offline;
+ *  · a failure is silent and nothing is logged (no titles, no artists);
+ *  · a drawn card moves only while it holds the row's one motion slot, at BitChord's ~30 fps cap;
+ *  · a mix the row shows is not repeated in the mixes shelf (row 928).
+ */
+class AuraTopPicksExtrasGuardTest {
+    private val root: File by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    }
+
+    private fun main(path: String): String =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    @Test
+    fun `the row is built once per session, off the main thread, from three artist pages at most`() {
+        val source = main("ui/newui/AuraTopPicksSource.kt")
+        val load = source.substringAfter("suspend fun loadOnce(").substringBefore("\n    }\n")
+        assertTrue("once per app session", load.contains("if (!started.compareAndSet(false, true)) return"))
+        assertTrue("off the main thread", load.contains("withContext(Dispatchers.IO) { build("))
+        assertTrue("a cancelled build may run again", load.contains("started.set(false)"))
+        assertTrue("a failure is silent", load.contains("} catch (_: Exception) {"))
+        assertTrue(source.contains("private val started = AtomicBoolean(false)"))
+        // Building asks only for the artist pages (BitChord's three), the chart comes from the database.
+        val build = source.substringAfter("private suspend fun build(").substringBefore("\n    }\n")
+        assertEquals(listOf("YouTube.artist("), Regex("""YouTube\.[a-zA-Z]+\(""").findAll(build).map { it.value }.toList())
+        assertTrue(build.contains("database.mostPlayedArtists(since, limit = ARTIST_POOL).first()"))
+        assertTrue(source.contains("private const val ARTISTS = 3"))
+        // Every other request waits for a tap.
+        val beforeQueue = source.substringBefore("suspend fun queue(")
+        assertEquals(1, Regex("""YouTube\.[a-zA-Z]+\(""").findAll(beforeQueue).count())
+        val queue = source.substringAfter("suspend fun queue(")
+        assertTrue(queue.startsWith("pick: AuraTopPickExtra, title: String, database: MusicDatabase): Queue? = withContext(Dispatchers.IO) {"))
+        assertTrue("a failed tap plays nothing, silently", queue.contains("} catch (_: Exception) {\n            null\n        }"))
+        // Nothing logged: no titles, no artists, no list names in the shared log.
+        for (source2 in listOf(source, main("ui/newui/AuraTopPickMoodArt.kt"))) {
+            for (gone in listOf("AppLogger", "Timber", "println", "ActionLog")) assertFalse(gone, source2.contains(gone))
+            assertFalse("android Log", Regex("""\bLog\.""").containsMatchIn(source2))
+        }
+    }
+
+    @Test
+    fun `Inicio asks only in the new design, never with data saver, Performance mode or offline`() {
+        val home = main("ui/newui/AuraHomeScreen.kt")
+        assertTrue(home.contains("val topPicksDataSaver by rememberPreference(DataSaverEnabledKey, false)"))
+        assertTrue(home.contains(
+            "val topPicksExtrasOn = newHome && !perfOn && !offlineMode && !topPicksDataSaver && !heroCarouselSongs.isNullOrEmpty()",
+        ))
+        assertTrue(home.contains("val topPicksExtras = topPicksRow.takeIf { topPicksExtrasOn }"))
+        assertTrue("after Inicio's own shelves", home.contains(
+            "LaunchedEffect(topPicksExtrasOn, homeReady) {\n        if (topPicksExtrasOn && homeReady) AuraTopPicksSource.loadOnce(database, feed.mixesYt.orEmpty())\n    }",
+        ))
+        assertEquals("one place asks", 1, Regex(Regex.escape("AuraTopPicksSource.loadOnce(")).findAll(home).count())
+        val callers = File(root, "app/src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .filter { it.readText().contains("AuraTopPicksSource.") }.map { it.name }.toSet()
+        assertEquals(setOf("AuraHomeScreen.kt", "AuraTopPicks.kt"), callers)
+        // Off: the row is exactly as before (release, Aura's station, the songs).
+        val shelf = main("ui/newui/AuraTopPicks.kt")
+        assertTrue(shelf.contains("(extras ?: listOf(AuraTopPickExtra.Station)).forEach { extra ->"))
+        assertTrue(home.contains("extras = topPicksExtras,"))
+        // A tap logs the Home tap (row 823) and plays the card's queue, fetched then.
+        assertTrue(home.contains(
+            "ActionLog.tap(ActionId.HOME_ITEM)\n                                        scope.launch { AuraTopPicksSource.queue(pick, shown, database)?.let { playerConnection.playQueue(it) } }",
+        ))
+        // Inicio repeats nothing (row 928): a mix the row shows leaves the mixes shelf.
+        assertTrue(home.contains("val topPickMixIds = AuraTopPicksSource.mixIds(topPicksExtras)"))
+        assertTrue(home.contains("feed.mixesYt?.filter { it.id !in topPickMixIds }"))
+    }
+
+    @Test
+    fun `a drawn card moves only while it holds the one slot, and the artist video only in view at rest`() {
+        val art = main("ui/newui/AuraTopPickMoodArt.kt")
+        assertTrue(art.contains("private const val AURA_MOOD_FRAME_GAP_MS = 25L"))
+        assertEquals("one loop", 1, Regex(Regex.escape("LaunchedEffect(")).findAll(art).count())
+        assertTrue("stops when not animating", art.contains("LaunchedEffect(key, animate) {\n        if (!animate) return@LaunchedEffect"))
+        assertTrue(art.contains("delay(AURA_MOOD_FRAME_GAP_MS)"))
+        assertFalse(art.contains("rememberInfiniteTransition"))
+        val picks = main("ui/newui/AuraTopPicks.kt")
+        val drawn = picks.substringAfter("private fun auraTopPickDrawnMotion(").substringBefore("\n}\n")
+        assertTrue(drawn.contains("return moving && slot.mayPlay && slot.shown && !slot.scrolling()"))
+        assertTrue(picks.contains("moving = songMotion && slots.looked[extra.key] == true,"))
+        // The featured artist's video: looked up only once its card was in view at rest, played through the row's one slot.
+        val card = picks.substringAfter("private fun AuraTopPickExtraCard(").substringBefore("\n}\n")
+        assertTrue(card.contains("if (moving) {\n                    val motion by produceState<CanvasArtwork?>(null, artist.name) {"))
+        assertTrue(card.contains("AuraTopPickCanvas(motion, slot)"))
+        // BitChord's shade on the photo and its eyebrows / texts.
+        assertTrue(card.contains("eyebrowColor = DiscoveryEyebrow,") && picks.contains("private val DiscoveryEyebrow = Color(0xFFCDBDFF)"))
+        assertTrue(picks.contains("0.72f to Color.Black.copy(alpha = 0.45f),") && picks.contains("1f to Color.Black.copy(alpha = 0.82f),"))
+        // A New Release Mix gets the release card's blurred foot (BitChord's), and no moving sleeve.
+        assertTrue(card.contains("AuraTopPickReleaseArt(mix.thumbnail)\n"))
+        assertTrue(main("ui/screens/CanvasAlbum.kt").contains("internal suspend fun artistMotionCanvas(artistName: String, storefront: String): CanvasArtwork? {"))
+    }
+}
