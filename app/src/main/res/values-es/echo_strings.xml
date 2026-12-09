@@ -1248,6 +1248,7 @@
     <string name="cd_open_queue">Abrir la cola</string>
     <string name="cd_audio_output">Salida de audio</string>
     <string name="video">Vídeo</string>
+    <string name="player_mode_song">Canción</string>
     <string name="cd_selection_actions">Acciones de la selección</string>
     <string name="cd_shuffle_already_played">Ya reproducida</string>
     <string name="cd_collection_more_options">Más opciones de la colección</string>

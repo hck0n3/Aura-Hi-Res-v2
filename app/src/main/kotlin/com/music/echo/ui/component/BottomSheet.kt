@@ -96,6 +96,9 @@ fun BottomSheet(
     // gestures (~24 dp). Callers whose collapsed content pays the inset pass the same bound they used for
     // the strip, so the inset comes out of the strip and the controls keep their full size.
     collapsedContentHeight: Dp = MiniPlayerHeight,
+    // false: a tap on the docked strip does not expand the sheet; only [collapsedContent]'s own buttons act. Owner 2026-12-09:
+    // the new player's bottom row opened the queue from a tap beside ⋯ / share / the text.
+    expandOnCollapsedTap: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -192,11 +195,13 @@ fun BottomSheet(
                     }
                     .graphicsLayer {
                         alpha = BottomSheetVisuals.miniAlpha(state.progress)
-                    }.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        enabled = !state.isExpanded,
-                        onClick = { ActionLog.tap(ActionId.SHEET_EXPAND); if (isExpandable) state.expandSoft() },
+                    }.then(
+                        if (!expandOnCollapsedTap) Modifier else Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            enabled = !state.isExpanded,
+                            onClick = { ActionLog.tap(ActionId.SHEET_EXPAND); if (isExpandable) state.expandSoft() },
+                        ),
                     ).fillMaxWidth()
                     .height(collapsedContentHeight),
                 content = collapsedContent,

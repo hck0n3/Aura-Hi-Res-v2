@@ -369,6 +369,8 @@ fun AuraQueue(
         // with the three-button navigation bar the four controls collapsed to ~16 dp. See
         // [BottomSheet]'s `collapsedContentHeight`.
         collapsedContentHeight = state.dismissedBound,
+        // The new design's row (owner 2026-12-09): only its queue button opens the queue, never a tap beside ⋯ / share / the text.
+        expandOnCollapsedTap = newDesignBar == null,
         collapsedContent = {
             if (newDesignBar != null) newDesignBar(state.isCollapsed) { state.expandSoft() } else AuraQueueBar(
                 // Owner 2026-10-15 (*"no me gusta que cuando toque un botón accione otra cosa"*): this
