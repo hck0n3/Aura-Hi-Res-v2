@@ -158,6 +158,8 @@ internal fun AuraExplicitBadge(
     size: Dp = 15.dp,
     ink: Color = AuraPalette.OnGround,
     letter: Color = AuraPalette.OnGroundMuted,
+    /** How much of [ink] fills the square: 1 = Tidal's solid badge in the new player design (registry 1020). */
+    fillAlpha: Float = 0.20f,
 ) {
     val description = stringResource(R.string.explicit)
     Box(
@@ -165,7 +167,7 @@ internal fun AuraExplicitBadge(
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(size / 5))
-            .background(ink.copy(alpha = 0.20f))
+            .background(ink.copy(alpha = fillAlpha))
             .semantics { contentDescription = description },
     ) {
         Text(

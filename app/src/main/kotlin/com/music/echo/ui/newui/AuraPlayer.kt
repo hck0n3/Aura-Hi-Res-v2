@@ -1794,6 +1794,9 @@ private fun AuraPlayerShape(
                     val goToArtist: () -> Unit = { goToArtistOf(meta) }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
+                    // Owner 2026-12-09 (registry 1020): Tidal's solid «E» right after an explicit title (new design only).
+                    val titleExplicitBadge = newDesignPlayer && meta.explicit
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = meta.title,
                         style = if (newDesignPlayer) AuraType.NewDesignPlayerTitle else AuraType.PlayerTitle,
@@ -1801,7 +1804,8 @@ private fun AuraPlayerShape(
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
                         modifier = Modifier
-                            .fillMaxWidth()
+                            // The badge follows the text's own end: the title takes only its width, up to what the badge leaves.
+                            .then(if (titleExplicitBadge) Modifier.weight(1f, fill = false) else Modifier.fillMaxWidth())
                             .basicMarquee(
                                 iterations = if (iad1tya.echo.music.utils.LeanMode.isOn()) 0 else Int.MAX_VALUE, // lean mode: a still title (registry 395)
                                 initialDelayMillis = 1200,
@@ -1852,6 +1856,17 @@ private fun AuraPlayerShape(
                                 },
                             ),
                     )
+                    if (titleExplicitBadge) {
+                        // Measured on the owner's Tidal screenshot: an 18 dp white square, a dark «E», 7 dp after the title.
+                        Spacer(Modifier.width(7.dp))
+                        AuraExplicitBadge(
+                            size = 18.dp,
+                            ink = AuraPalette.OnGround,
+                            letter = AuraPalette.Ground,
+                            fillAlpha = 1f,
+                        )
+                    }
+                    }
                     if (meta.artists.any { it.name.isNotBlank() }) {
                         val artistText = meta.artists.joinToString(", ") { it.name }
                         // 🔴 Petición del dueño (2026-09-17): *"al tocar donde salen los nombres de
