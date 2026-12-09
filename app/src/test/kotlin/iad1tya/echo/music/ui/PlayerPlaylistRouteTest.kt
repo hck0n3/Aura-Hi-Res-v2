@@ -86,8 +86,16 @@ class PlayerPlaylistRouteTest {
             "local_playlist/row1", source("OL:PLxyz", lookup = FakeLookup(saved = mapOf("PLxyz" to savedList("row1")))))
         assertEquals("album/MPREb_1", source("AL:MPREb_1"))
         // Row 1039 (review 7): as itself only when the user had opened it so («Otras versiones»); every album play sets `AL:`.
-        iad1tya.echo.music.viewmodels.AlbumEditions.noteOpenedAsIs("MPREb_asIs")
-        assertEquals("album/MPREb_asIs?asIs=true", source("AL:MPREb_asIs"))
+        // Review 8: that choice is carried by the queue itself (its saved route), not remembered apart.
+        val asIs = iad1tya.echo.music.viewmodels.AlbumEditions.asIsSourceRoute("MPREb_asIs")
+        assertEquals("album/MPREb_asIs?asIs=true", source("AL:MPREb_asIs", explicit = asIs))
+        // …and it survives a restart: an album radio started as itself is saved and restored with its page.
+        val savedAlbum = iad1tya.echo.music.playback.queues.YouTubeAlbumRadio("OLAK5row1039", contextId = "AL:MPREb_asIs", sourceRoute = asIs)
+            .toPersistQueue(title = "T", items = emptyList(), mediaItemIndex = 0, position = 0L, sourceRoute = asIs)
+        val backAlbum = ObjectInputStream(ByteArrayInputStream(
+            ByteArrayOutputStream().also { out -> ObjectOutputStream(out).use { it.writeObject(savedAlbum) } }.toByteArray(),
+        )).use { it.readObject() as PersistQueue }
+        assertEquals(asIs, (backAlbum.toQueue() as ListQueue).sourceRoute)
         assertEquals("artist/UC123", source("AR:UC123"))
         for (auto in listOf("liked", "downloaded", "exported", "exported_videos")) {
             assertEquals("auto_playlist/$auto", source("AP:$auto"))

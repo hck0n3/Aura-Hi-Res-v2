@@ -110,6 +110,7 @@ fun YouTubeAlbumMenu(
     val database = LocalDatabase.current
     val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
+    val asIsSourceRoute = if (asIs) iad1tya.echo.music.viewmodels.AlbumEditions.asIsSourceRoute(albumItem.id) else null
     val listenTogetherManager = LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
     val album by database.albumWithSongs(albumItem.id).collectAsState(initial = null)
@@ -397,6 +398,8 @@ fun YouTubeAlbumMenu(
                                         YouTubeAlbumRadio(
                                             albumItem.playlistId.ifBlank { loaded.album.playlistId.orEmpty() },
                                             contextId = iad1tya.echo.music.playback.ShuffleContexts.album(albumItem.id),
+                                            // Row 1039 (review 8): an «Otras versiones» item played as itself keeps that page.
+                                            sourceRoute = asIsSourceRoute,
                                         ),
                                     )
                                 }
@@ -425,6 +428,7 @@ fun YouTubeAlbumMenu(
                                             // See AlbumMenu: without this the mode stays OFF and the
                                             // scramble is frozen, bypassing the whole anti-repeat system.
                                             startShuffled = true,
+                                            sourceRoute = asIsSourceRoute,
                                         )
                                     )
                                 }

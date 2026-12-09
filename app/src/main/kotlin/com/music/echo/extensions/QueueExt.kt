@@ -107,7 +107,9 @@ fun PersistQueue.toQueue(): Queue {
                 title = title,
                 items = items.map { it.toMediaItem() },
                 startIndex = mediaItemIndex,
-                position = position
+                position = position,
+                // Row 1039 (review 8): an album opened as itself keeps its «Reproduciendo desde» page across a restart.
+                sourceRoute = sourceRoute,
             )
         }
         is QueueType.LOCAL_ALBUM_RADIO -> {

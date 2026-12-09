@@ -108,6 +108,8 @@ fun AlbumMenu(
     originalAlbum: Album,
     navController: NavController,
     onDismiss: () -> Unit,
+    /** Row 1039 (review 8): from an album page opened as itself — the «Reproduciendo desde» page its Play / Shuffle queues carry. */
+    sourceRoute: String? = null,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -165,6 +167,7 @@ fun AlbumMenu(
                     contextId = menuShuffleContextId,
                     startShuffled = true,
                     seedPlayedIds = seed,
+                    sourceRoute = sourceRoute,
                 ),
             )
         }
@@ -384,7 +387,8 @@ fun AlbumMenu(
                                     playerConnection.playQueue(
                                         ListQueue(
                                             title = album.album.title,
-                                            items = songs.map(Song::toMediaItem)
+                                            items = songs.map(Song::toMediaItem),
+                                            sourceRoute = sourceRoute,
                                         )
                                     )
                                 }

@@ -188,22 +188,51 @@ class ArtistItemsRegistryGuardTest {
         // Review 6: the player's own album (its queue started from it, row 995) opens as itself — the bundle the user is playing.
         for (file in listOf("AuraPlayer.kt", "AuraPlayerMenu.kt")) {
             val text = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/$file").readText()
-            assertTrue(file, text.contains("iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId)"))
+            assertTrue(file, text.contains("iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceRoute)"))
             assertFalse(file, text.contains("iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id)"))
         }
         // Review 7: only an album the user opened as itself (every album play sets `AL:`); plain `AL:` goes through openId.
-        assertTrue(items.contains("if (sourceContextId == \"AL:\$browseId\" && browseId in openedAsIs) \"\$browseId?asIs=true\" else openId(browseId)"))
-        assertTrue(vm.contains("if (asIs) AlbumEditions.noteOpenedAsIs(albumId)"))
+        // Review 8: the as-is choice travels with the queue (its saved `sourceRoute`), so it survives the
+        // long-press menu's «Reproducir» and process death; no in-memory set.
+        assertTrue(items.contains("fun asIsSourceRoute(browseId: String): String = \"album/\$browseId?asIs=true\""))
+        assertTrue(items.contains("if (queueSourceRoute == asIsSourceRoute(browseId)) \"\$browseId?asIs=true\" else openId(browseId)"))
+        assertFalse(items.contains("openedAsIs"))
+        assertFalse(vm.contains("noteOpenedAsIs"))
         val source = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/PlayerPlaylistRoute.kt").readText()
-        assertTrue(source.contains("after(\"AL:\")?.let { return \"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(it, id) }"))
+        assertTrue(source.contains("after(\"AL:\")?.let { return \"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.openId(it) }"))
+        // Every queue started from an as-is page or an as-is menu carries the marker…
+        val albumScreen = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraAlbumScreen.kt").readText()
+        assertTrue(albumScreen.contains("internal fun rememberAlbumQueueSourceRoute(albumId: String): String?"))
+        assertTrue(albumScreen.contains("args?.getString(\"asIs\") == \"true\" && args.getString(\"albumId\") == albumId"))
+        assertTrue(albumScreen.contains("LocalAlbumRadio(album, contextId = albumShuffleContextId, sourceRoute = rememberedSourceRoute)"))
+        assertTrue(albumScreen.contains("sourceRoute = albumSourceRoute"))
+        val tvAlbum = File(root, "app/src/main/kotlin/com/music/echo/ui/tv/TvCollectionScreens.kt").readText()
+        assertTrue(tvAlbum.contains("iad1tya.echo.music.ui.newui.rememberAlbumQueueSourceRoute(album.album.id)"))
+        assertTrue(tvAlbum.contains("sourceRoute = albumSourceRoute"))
+        assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/menu/AlbumMenu.kt").readText().contains("sourceRoute = sourceRoute"))
+        val ytAlbumMenu = File(root, "app/src/main/kotlin/com/music/echo/ui/menu/YouTubeAlbumMenu.kt").readText()
+        assertTrue(ytAlbumMenu.contains("if (asIs) iad1tya.echo.music.viewmodels.AlbumEditions.asIsSourceRoute(albumItem.id) else null"))
+        assertTrue(ytAlbumMenu.contains("sourceRoute = asIsSourceRoute"))
+        // …the album queues hold it, the service keeps it as the queue's route and the saved queue brings it back.
+        for (queue in listOf("LocalAlbumRadio.kt", "YouTubeAlbumRadio.kt")) {
+            assertTrue(queue, File(root, "app/src/main/kotlin/com/music/echo/playback/queues/$queue").readText()
+                .contains("val sourceRoute: String? = null"))
+        }
+        assertTrue(File(root, "app/src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
+            .contains("?: (queue as? LocalAlbumRadio)?.sourceRoute ?: (queue as? YouTubeAlbumRadio)?.sourceRoute"))
+        val restore = File(root, "app/src/main/kotlin/com/music/echo/extensions/QueueExt.kt").readText()
+            .substringAfter("fun PersistQueue.toQueue(): Queue")
+        for (type in listOf("QueueType.LIST ->", "QueueType.YOUTUBE_ALBUM_RADIO ->", "QueueType.LOCAL_ALBUM_RADIO ->")) {
+            assertTrue(type, restore.substringAfter(type).substringBefore("is QueueType.").contains("sourceRoute = sourceRoute,"))
+        }
         // An album page is the same page with or without `asIs`: «no page on itself» holds for it.
         assertTrue(nav.contains("if (route.startsWith(\"album/\") && '?' in route) return isAlreadyAt(route.substringBefore('?'))"))
         // Review 7: the full-screen lyrics' title too.
         assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraLyricsScreen.kt").readText()
-            .contains("\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId),"))
+            .contains("\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceRoute),"))
         // Review 5: and the queue's and YouTube song menu's «Ver álbum» (review 6: the queue's, its own album as itself).
         assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/menu/QueueMenu.kt").readText()
-            .contains("navController.navigateOnce(\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId))"))
+            .contains("navController.navigateOnce(\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceRoute))"))
         assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/menu/YouTubeSongMenu.kt").readText()
             .contains("navController.navigateOnce(\"album/\" + iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id))"))
     }

@@ -695,9 +695,14 @@ class DiscographyKeysTest {
         // Review 7: every album play sets `AL:` — the bundle played from the Library still opens the real album from the player.
         assertEquals(real.browseId, AlbumEditions.playerPath(bundle.browseId, "AL:row1039-door-bundle"))
         // Review 6: but the bundle the user opened as itself and played opens as itself from the player.
-        AlbumEditions.noteOpenedAsIs(bundle.browseId)
-        assertEquals("row1039-door-bundle?asIs=true", AlbumEditions.playerPath(bundle.browseId, "AL:row1039-door-bundle"))
-        assertEquals(real.browseId, AlbumEditions.playerPath(bundle.browseId, "PL:mine"))
+        // Review 8: the queue says so itself (its saved route), so a long-press «Reproducir» and a restart keep it.
+        val asIsRoute = AlbumEditions.asIsSourceRoute(bundle.browseId)
+        assertEquals("album/row1039-door-bundle?asIs=true", asIsRoute)
+        assertEquals("row1039-door-bundle?asIs=true", AlbumEditions.playerPath(bundle.browseId, asIsRoute))
+        assertEquals("a plain album queue", real.browseId, AlbumEditions.playerPath(bundle.browseId, "album/row1039-door-bundle"))
+        assertEquals("another album's as-is queue", real.browseId,
+            AlbumEditions.playerPath(bundle.browseId, AlbumEditions.asIsSourceRoute(real.browseId)))
+        assertEquals(real.browseId, AlbumEditions.playerPath(bundle.browseId, "local_playlist/mine"))
         assertEquals(real.browseId, AlbumEditions.playerPath(bundle.browseId, null))
     }
 

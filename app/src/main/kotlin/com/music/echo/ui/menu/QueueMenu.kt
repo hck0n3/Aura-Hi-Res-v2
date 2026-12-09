@@ -549,7 +549,7 @@ fun QueueMenu(
                                     ActionLog.tap(ActionId.QMENU_VIEW_ALBUM)
                                     // Row 1039 (review 5): «Ver álbum» opens the known better edition, never a page on itself (review 6: the album the queue
                                     // was started from opens as itself).
-                                    navController.navigateOnce("album/" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId))
+                                    navController.navigateOnce("album/" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceRoute))
                                     playerBottomSheetState.collapseAfterNavigate()
                                     onDismiss()
                                 }
