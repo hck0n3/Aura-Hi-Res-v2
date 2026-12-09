@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.StarHalf
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
@@ -489,14 +490,33 @@ internal fun coverButtonCentre(coverRadius: Dp): Dp {
 }
 
 /**
+ * «Portada giratoria» clips the cover to Material's Clover8Leaf, which turns with the music: its sharp valleys sit 0.464 of
+ * the side from the centre (material3 1.5.0 `MaterialShapes.clover8`, normalized to the side), so every point within
+ * [CLOVER_INNER_RADIUS] of the side stays on the artwork at any angle. A hair less, for the outline's antialiasing.
+ */
+internal const val CLOVER_INNER_RADIUS = 0.45f
+
+/**
+ * The same corner distance as [coverButtonCentre] for the clover: the button's whole circle (and [CoverButtonMargin]) inside
+ * that innermost circle, on the cover's diagonal. Static: the clover turns, the buttons do not need to follow it.
+ */
+internal fun coverButtonCentreInClover(side: Dp): Dp {
+    val reach = side * CLOVER_INNER_RADIUS - CoverButtonCircle / 2 - CoverButtonMargin
+    return side / 2 - reach / kotlin.math.sqrt(2f)
+}
+
+/**
  * Owner 2026-12-09 (row 1035): «Letra» at the cover's bottom-left and the artist's ⭐ at its bottom-right, as small dark-glass
  * circles on the square cover [iad1tya.echo.music.ui.player.Thumbnail] draws in this slot (the slot less 24 dp at each side and
- * its shadow room above and below, centred). [starred] null: no star (no artist). 48 dp touch boxes.
+ * its shadow room above and below, centred). [star] null: no star (no artist); otherwise the song's artists as the chip reads
+ * them (row 1035 review): all followed = filled, some = half, none = outline. [clover]: «Portada giratoria» is on, so the
+ * circles sit inside the turning clover ([coverButtonCentreInClover]). 48 dp touch boxes.
  */
 @Composable
 internal fun AuraCoverCornerButtons(
     coverRadius: Dp,
-    starred: Boolean?,
+    clover: Boolean,
+    star: PlayerArtistFollow.Several?,
     lyricsLabel: String,
     starLabel: String,
     onLyrics: () -> Unit,
@@ -508,15 +528,21 @@ internal fun AuraCoverCornerButtons(
             maxWidth - TidalPlayerMetrics.SideMargin * 2,
             maxHeight - iad1tya.echo.music.ui.player.TIDAL_COVER_SHADOW_ROOM * 2,
         )
-        val centre = coverButtonCentre(coverRadius)
-        if (side < centre * 4) return@BoxWithConstraints
+        val centre = if (clover) coverButtonCentreInClover(side) else coverButtonCentre(coverRadius)
+        // Too small a cover: no buttons (on the clover, too small for them to fit its innermost circle a touch apart).
+        val tooSmall = if (clover) side - centre * 2 < AuraSpacing.MinTouchTarget * 2 else side < centre * 4
+        if (tooSmall) return@BoxWithConstraints
         val half = AuraSpacing.MinTouchTarget / 2
         val left = (maxWidth - side) / 2 + centre - half
         val top = (maxHeight + side) / 2 - centre - half
         CoverCornerButton(AuraIcons.Lyrics, lyricsLabel, onLyrics, Modifier.offset(x = left, y = top))
-        if (starred != null) {
+        if (star != null) {
             CoverCornerButton(
-                icon = if (starred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                icon = when (star) {
+                    PlayerArtistFollow.Several.ALL -> Icons.Rounded.Star
+                    PlayerArtistFollow.Several.SOME -> Icons.AutoMirrored.Rounded.StarHalf
+                    PlayerArtistFollow.Several.NONE -> Icons.Rounded.StarBorder
+                },
                 label = starLabel,
                 onClick = onStar,
                 modifier = Modifier.offset(x = left + side - centre * 2, y = top),
