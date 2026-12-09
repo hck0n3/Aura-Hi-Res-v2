@@ -84,5 +84,9 @@ class VideoAutoQualityLoopGuardTest {
     fun `the phone card's first-frame flag is per song too, so the next video shows the cover until its picture`() {
         val player = main("ui/newui/AuraPlayer.kt")
         assertTrue(player.contains("var hasFirstVideoFrame by remember(videoUrl, mediaMetadata?.id) { mutableStateOf(false) }"))
+        // The effect that sets it must re-run per song as well: a disk copy's URL names only the itag, so two songs at the same
+        // itag (or Next while buffering, same player and URL) left it detached and the cover over the playing video for good.
+        assertTrue(player.contains("DisposableEffect(playerConnection.player, videoUrl, mediaMetadata?.id) {"))
+        assertFalse(player.contains("DisposableEffect(playerConnection.player, videoUrl) {"))
     }
 }

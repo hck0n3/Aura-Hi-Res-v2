@@ -1718,7 +1718,7 @@ private fun AuraPlayerShape(
                         var hasFirstVideoFrame by remember(videoUrl, mediaMetadata?.id) { mutableStateOf(false) }
                         // Owner 2026-12-08: the quality the card's button names — the decoded frame's, so it never lies.
                         var videoQualityHeight by remember(videoUrl) { mutableStateOf(0) }
-                        DisposableEffect(playerConnection.player, videoUrl) {
+                        DisposableEffect(playerConnection.player, videoUrl, mediaMetadata?.id) {
                             val p = playerConnection.player
                             // Re-entering video with a warm decoder often already painted a frame
                             // BEFORE this listener attaches — waiting for onRenderedFirstFrame then
