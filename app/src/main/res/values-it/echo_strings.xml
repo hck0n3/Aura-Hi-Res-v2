@@ -638,4 +638,6 @@
     <string name="lyrics_romanize_hindi">Romanizza testo in hindi</string>
     <string name="lyrics_romanize_punjabi">Romanizza testo in punjabi</string>
     <string name="lyrics_romanize_as_main">Mostra i testi romanizzati come principali</string>
+    <string name="home_hero_title">Il tuo sound di oggi</string>
+    <string name="home_hero_lead">Inizia con %1$s</string>
 </resources>

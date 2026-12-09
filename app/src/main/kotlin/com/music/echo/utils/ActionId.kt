@@ -893,6 +893,8 @@ enum class ActionId(val code: String) {
     HOME_DISCOVERY_CHART_PLAY_ALL("UI.HOME.DISCOVERY_CHART_PLAY_ALL"),
     // Owner 2026-12-08: a playlist of Inicio's seasonal shelf (plays it at once).
     HOME_SEASONAL("UI.HOME.SEASONAL"),
+    // Owner 2026-12-09 (row 1042): the ▶ of «Tu sonido de hoy» at the top of Inicio.
+    HOME_HERO_PLAY("UI.HOME.HERO_PLAY"),
     SEARCHTAB_CATEGORY("UI.SEARCHTAB.CATEGORY"),
     SEARCHTAB_CATEGORY_PLAYLIST("UI.SEARCHTAB.CATEGORY_PLAYLIST"),
     STATS_POPULARITY_ARTIST("UI.STATS.POPULARITY_ARTIST"),

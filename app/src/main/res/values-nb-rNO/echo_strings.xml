@@ -146,4 +146,6 @@
     <string name="show_wrapped_card">Vis Wrapped-kort</string>
     <string name="skip_silence_desc">Hopp forbi stille deler av sanger</string>
     <string name="skip_silence_instant">Hopp over stillhet øyeblikkelig</string>
+    <string name="home_hero_title">Din lyd i dag</string>
+    <string name="home_hero_lead">Starter med %1$s</string>
 </resources>

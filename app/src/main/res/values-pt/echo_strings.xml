@@ -391,4 +391,6 @@
     <string name="crossfade">Transição suave</string>
     <string name="crossfade_desc">Transição suave entre músicas</string>
     <string name="crossfade_duration">Duração da transição suave</string>
+    <string name="home_hero_title">O seu som de hoje</string>
+    <string name="home_hero_lead">Começa com %1$s</string>
 </resources>

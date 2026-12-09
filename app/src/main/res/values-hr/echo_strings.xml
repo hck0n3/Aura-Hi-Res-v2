@@ -178,4 +178,6 @@
     <string name="updater">Ažuriranja</string>
     <string name="check_for_updates">Automatska provjera ažuriranja</string>
     <string name="integrations">Ugradnja</string>
+    <string name="home_hero_title">Tvoj zvuk za danas</string>
+    <string name="home_hero_lead">Za početak: %1$s</string>
 </resources>

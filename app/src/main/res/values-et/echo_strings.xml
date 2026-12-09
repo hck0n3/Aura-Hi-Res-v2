@@ -172,4 +172,6 @@
     <string name="share_playlist_desc">Jaga esitlusloendit teistega</string>
     <string name="delete_playlist_desc">Kustuta see esitlusloend jäädavalt</string>
     <string name="sync_playlist_desc">Sünkroniseeri esitlusloend Youtube Music\'ga</string>
+    <string name="home_hero_title">Sinu tänane heli</string>
+    <string name="home_hero_lead">Alguseks: %1$s</string>
 </resources>

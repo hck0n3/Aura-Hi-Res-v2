@@ -643,4 +643,6 @@
     <string name="lyrics_romanize_hindi">Романизировать тексты на хинди</string>
     <string name="lyrics_romanize_punjabi">Романизировать тексты на панджаби</string>
     <string name="lyrics_romanize_as_main">Показывать романизированные тексты как основные</string>
+    <string name="home_hero_title">Ваш звук на сегодня</string>
+    <string name="home_hero_lead">Для начала: %1$s</string>
 </resources>

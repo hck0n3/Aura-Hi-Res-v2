@@ -985,4 +985,6 @@
     <string name="download_quality_title">کیفیت دانلود</string>
     <string name="enable_lossless_audio">فعال‌سازی صدای بدون افت کیفیت (Lossless)</string>
     <string name="lossless_audio_warning">صدا با کیفیت عالی (Lossless) نیازمند اینترنت پرسرعت است. این کار ممکن است داده و باتری بیشتری مصرف کند. ادامه می‌دهید؟</string>
+    <string name="home_hero_title">صدای امروز تو</string>
+    <string name="home_hero_lead">شروع با %1$s</string>
 </resources>

@@ -329,4 +329,6 @@
     <string name="show_less">Ukázať menej</string>
     <string name="about_artist">O umelcovi</string>
     <string name="enable">Povoliť</string>
+    <string name="home_hero_title">Tvoj zvuk na dnes</string>
+    <string name="home_hero_lead">Na úvod: %1$s</string>
 </resources>

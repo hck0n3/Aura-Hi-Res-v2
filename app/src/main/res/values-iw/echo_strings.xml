@@ -45,4 +45,6 @@
     <string name="lyrics">מילות השיר</string>
     <string name="close">סגור</string>
     <string name="next">הבא</string>
+    <string name="home_hero_title">הסאונד שלך להיום</string>
+    <string name="home_hero_lead">מתחיל עם %1$s</string>
 </resources>

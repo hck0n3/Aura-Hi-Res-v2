@@ -82,4 +82,6 @@
     <string name="secondary_color_style">ద్వితీయ</string>
     <string name="default_style">డిఫాల్ట్</string>
     <string name="seek_seconds_addup_description">సక్రియమైనట్లయితే, ప్రతి సీక్ స్కిప్‌కి 5 అదనపు సెకండ్లను క్రమంగా జోడిస్తుంది</string>
+    <string name="home_hero_title">ఈ రోజు మీ ధ్వని</string>
+    <string name="home_hero_lead">%1$sతో ప్రారంభమవుతుంది</string>
 </resources>

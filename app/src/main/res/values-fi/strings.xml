@@ -279,4 +279,6 @@
     <string name="new_version_available">Uusi versio saatavilla</string>
     <string name="translation_models">Käännösmallit</string>
     <string name="clear_translation_models">Tyhjennä käännösmallit</string>
+    <string name="home_hero_title">Päivän soundisi</string>
+    <string name="home_hero_lead">Aluksi: %1$s</string>
 </resources>

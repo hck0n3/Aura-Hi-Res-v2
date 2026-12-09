@@ -109,7 +109,9 @@ offset. Same licence as Aura, so this component **is** redistributable with the 
 | `app/src/main/kotlin/com/music/echo/viewmodels/LiveSearchRules.kt` (`shownKeys`) | A chip that repeats a name the results already show is dropped, adapted from `searchEntityTextKeys` |
 
 Source: <https://github.com/LUC4N3X/Levyra-deepsound> (GPL-3.0), `app/src/main/java/com/luc4n3x/levyra/feature/search/SearchQueryKey.kt`,
-`feature/search/SearchMemoCache.kt`, `feature/search/SearchProgressiveMerge.kt` and `ui/SearchQuerySuggestions.kt` at commit `257240b`.
+`app/src/main/java/com/luc4n3x/levyra/feature/search/SearchMemoCache.kt`, `app/src/main/java/com/luc4n3x/levyra/feature/search/SearchProgressiveMerge.kt`
+and `app/src/main/java/com/luc4n3x/levyra/ui/SearchQuerySuggestions.kt` at commit `257240b`.
+Copyright 2026 LUC4N3X and Levyra contributors (the holder its `REUSE.toml` names for all of its files).
 The timing (75 ms before the suggestion call, the full search when they arrive or at 525 ms) follows that app's search; the
 network calls, the layout and the rows are Aura's own. Same licence as Aura, so this component **is** redistributable with the
 rest of the repository.
@@ -120,7 +122,8 @@ rest of the repository.
 | `app/src/main/kotlin/com/music/echo/playback/HeadPrefetchPlanning.kt` (`headBytes`) | Head sizes of the next songs (384 / 192 / 64 KB), adapted from `queuePrefetchPrimeBytes` with `PlaybackWarmup`'s default prime |
 
 Source: <https://github.com/LUC4N3X/Levyra-deepsound> (GPL-3.0), `app/src/main/java/com/luc4n3x/levyra/player/QueuePrefetchPolicy.kt`
-and `PlaybackWarmup.kt` (`DEFAULT_PRIME_BYTES`) at commit `257240b`. The idea (the first bytes of the next songs in the player cache)
+and `app/src/main/java/com/luc4n3x/levyra/player/PlaybackWarmup.kt` (`DEFAULT_PRIME_BYTES`) at commit `257240b`
+(Copyright 2026 LUC4N3X and Levyra contributors, per its `REUSE.toml`). The idea (the first bytes of the next songs in the player cache)
 is Levyra's; Aura's writer (`MusicService.writeStreamHead`) is its own: its key factory and network chain, after its own URL preload,
 a short locked commit, and never whole tracks. Same licence as Aura, so this component **is** redistributable with the rest of the repository.
 
@@ -128,9 +131,11 @@ a short locked commit, and never whole tracks. Same licence as Aura, so this com
 
 | Path | Contents |
 | --- | --- |
-| `app/src/main/kotlin/com/music/echo/ui/newui/AuraHomeHero.kt` | Kotlin/Compose adaptation of Levyra's Home hero (`skins/default/src/main/java/com/luc4n3x/levyra/ui/DefaultSoundtrackCard.kt`: `DefaultSoundtrackCard`, `SoundtrackPlayButton`; `app/src/main/java/com/luc4n3x/levyra/ui/LevyraApp.kt`: `HomeSoundtrackCompanionStack`; `ui/HomeSoundtrackHero.kt`: `homeSoundtrackQueue`; the strings `core_home_soundtrack_today_title` / `core_home_soundtrack_lead_artists`, es + en), registry row 1042 — the photo's ground fades and alignment, the overline / title / lead stack, the overlapping faces, the 72 dp play button and its shadow, the lead artist first in the queue |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraHomeHero.kt` | Kotlin/Compose adaptation of Levyra's Home hero (`skins/default/src/main/java/com/luc4n3x/levyra/ui/DefaultSoundtrackCard.kt`: `DefaultSoundtrackCard`, `SoundtrackPlayButton`; `app/src/main/java/com/luc4n3x/levyra/ui/LevyraApp.kt`: `HomeSoundtrackCompanionStack`; `app/src/main/java/com/luc4n3x/levyra/ui/HomeSoundtrackHero.kt`: `homeSoundtrackQueue`), registry row 1042 — the photo's ground fades and alignment, the overline / title / lead stack, the overlapping faces, the 72 dp play button and its shadow, the lead artist first in the queue |
+| `app/src/main/res/values*/echo_strings.xml`, `app/src/main/res/values-fi/strings.xml` (`home_hero_title`, `home_hero_lead`) | Levyra's translations of `core_home_soundtrack_today_title` / `core_home_soundtrack_lead_artists` (`l10n/app/values*/strings.xml`), in the languages both apps have, `{artists}` written as `%1$s` |
 
 Source: <https://github.com/LUC4N3X/Levyra-deepsound> at commit `704cef8` (GPL-3.0-only, compatible with Aura's GPL-3.0).
+Copyright 2026 LUC4N3X and Levyra contributors (the holder its `REUSE.toml` names for all of its files).
 Adapted, not copied verbatim: rewritten against Aura's own data (its play history and «Selección rápida»), actions, palette
 and top bar; Levyra's fixed per-language artist list, its artwork lookups, its animated morphing shapes and its colour
 extraction are not used (the scalloped button is a plain path, not `MaterialShapes`).

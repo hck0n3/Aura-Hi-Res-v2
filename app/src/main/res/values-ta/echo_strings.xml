@@ -23,4 +23,6 @@
     <string name="remote_history">புறம்</string>
     <string name="sync_playlist">ஒத்திசைவு பாடல்கள்</string>
     <string name="sync_disabled">ஒத்திசைவு முடக்கப்பட்டுள்ளது</string>
+    <string name="home_hero_title">இன்று உங்கள் ஒலி</string>
+    <string name="home_hero_lead">%1$s உடன் தொடங்குகிறது</string>
 </resources>

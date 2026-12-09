@@ -627,6 +627,7 @@ fun AuraHomeScreen(
     // Row 1042 (owner 2026-12-09, «como la de Levyra»): on a phone the new design opens on «Tu sonido de hoy» (AuraHomeHero.kt),
     // which takes the large heading's place and draws the chips row on its photo; null everywhere else (Inicio as before).
     val heroPlan = rememberAuraHomeHeroPlan(enabled = newHome, songs = heroCarouselSongs)
+    val heroChrome = remember { AuraHomeHeroChrome() }
     // Chips de estado de ánimo de YouTube (dynamic text; only when YouTube returns chips), led by the «Tu año en Aura»
     // chip while the recap's window is open (owner 2026-12-03, «así como lo muestra Spotify»).
     val chips = homePage?.chips.orEmpty()
@@ -735,6 +736,7 @@ fun AuraHomeScreen(
                             greeting = auraGreeting(),
                             name = remember(accountName) { auraFirstName(accountName)?.uppercase() },
                             chips = if (showChips) moodChips else null,
+                            chrome = heroChrome,
                             onPlay = { playAllSongs(heroTitle, heroPlan.queue) },
                             modifier = Modifier.animateItem(),
                         )
@@ -1865,11 +1867,17 @@ fun AuraHomeScreen(
             AuraTopFadeBlur(
                 hazeState = fadeHaze,
                 pageColor = AuraPalette.Ground,
-                topFadeAlpha = homeChrome.topFadeAlpha,
+                // Row 1042: with the hero, full once its own row has scrolled away (not over the whole tall photo).
+                topFadeAlpha = rememberAuraHomeHeroTopFade(listState, heroPlan != null, heroChrome, homeChrome.topFadeAlpha),
                 modifier = Modifier.align(Alignment.TopCenter),
             )
             // Row 1042: while the hero shows, the bar (and its account pill) comes in once the hero's own row has scrolled away.
-            AuraHomeHeroBarGate(listState = listState, hero = heroPlan != null, modifier = Modifier.align(Alignment.TopCenter)) {
+            AuraHomeHeroBarGate(
+                listState = listState,
+                hero = heroPlan != null,
+                chrome = heroChrome,
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
                 AuraBitChordHomeTopBar(
                     scrolled = homeChrome.scrolled,
                 )

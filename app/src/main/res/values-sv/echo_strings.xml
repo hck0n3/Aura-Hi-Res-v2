@@ -181,4 +181,6 @@
     <string name="auto_scroll">Synka en gång till</string>
     <string name="show_uploaded_playlist">Visa spellista \"Uppladdade\"</string>
     <string name="shuffle_playlist_first">Blanda spellistan/albumet först</string>
+    <string name="home_hero_title">Ditt sound i dag</string>
+    <string name="home_hero_lead">Börjar med %1$s</string>
 </resources>

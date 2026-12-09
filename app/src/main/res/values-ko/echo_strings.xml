@@ -73,4 +73,6 @@
     <string name="lyrics_text_size">가사 글씨 크기</string>
     <string name="lyrics_line_spacing">가사 줄간격</string>
     <string name="karaoke">노래방</string>
+    <string name="home_hero_title">오늘의 나의 사운드</string>
+    <string name="home_hero_lead">%1$s부터 시작해요</string>
 </resources>

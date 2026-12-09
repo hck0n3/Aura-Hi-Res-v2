@@ -633,4 +633,6 @@
     <string name="discord_activity_name_description">Nume personalizat pentru activitate (lasă gol pentru numele prestabilit)</string>
     <string name="discord_advanced_mode">Mod avansat</string>
     <string name="discord_advanced_mode_description">Afișează opțiuni adiționale de personalizare pentru Rich Presence</string>
+    <string name="home_hero_title">Sunetul tău de azi</string>
+    <string name="home_hero_lead">Începe cu %1$s</string>
 </resources>

@@ -585,4 +585,6 @@
     <string name="listen_together_in_top_bar_desc">Gemeinsam hören in der oberen App-Leiste anstelle der Navigationsleiste anzeigen</string>
     <string name="player_background_solid">Einfärbig</string>
     <string name="prevent_duplicate_tracks_in_queue">Doppelte Songs in der Warteschlange vermeiden</string>
+    <string name="home_hero_title">Dein Sound für heute</string>
+    <string name="home_hero_lead">Startet mit %1$s</string>
 </resources>
