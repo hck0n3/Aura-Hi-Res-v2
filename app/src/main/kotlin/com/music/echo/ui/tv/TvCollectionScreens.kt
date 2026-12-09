@@ -338,6 +338,7 @@ private fun LazyListScope.tvRelatedShelf(
     actions: TvItemActions,
     onSeeAll: (() -> Unit)? = null,
     onOpen: (YTItem) -> Unit = actions.openYt,
+    onMenu: (YTItem) -> Unit = actions.menuYt,
 ) {
     if (list.isEmpty()) return
     item(key = key) {
@@ -353,7 +354,7 @@ private fun LazyListScope.tvRelatedShelf(
                         tile = yt.toTvTile(kinds),
                         memory = memory,
                         onClick = { ActionLog.tap(ActionId.TV_COL_RELATED); onOpen(yt) },
-                        onLongClick = { ActionLog.tap(ActionId.TV_COL_RELATED_MENU); actions.menuYt(yt) },
+                        onLongClick = { ActionLog.tap(ActionId.TV_COL_RELATED_MENU); onMenu(yt) },
                     )
                 }
                 if (onSeeAll != null) item(key = "see_all") { TvSeeAllCard(onClick = onSeeAll) }
@@ -545,7 +546,16 @@ internal fun TvAlbumScreen(
                 )
             }
             tvRelatedShelf("other_versions", context.getString(R.string.other_versions), otherVersions, kinds, memory, actions,
-                onOpen = { yt -> if (yt is com.music.innertube.models.AlbumItem) navController.navigateOnce("album/${yt.id}?asIs=true") else actions.openYt(yt) })
+                onOpen = { yt -> if (yt is com.music.innertube.models.AlbumItem) navController.navigateOnce("album/${yt.id}?asIs=true") else actions.openYt(yt) },
+                onMenu = { yt ->
+                    if (yt is com.music.innertube.models.AlbumItem) {
+                        menuState.show {
+                            iad1tya.echo.music.ui.menu.YouTubeAlbumMenu(albumItem = yt, navController = navController, onDismiss = menuState::dismiss, asIs = true)
+                        }
+                    } else {
+                        actions.menuYt(yt)
+                    }
+                })
             // What «Más de <artista>» shows at the end is not drawn twice (YouTube's «More from …» can land in releasesForYou too).
             val fromArtistIds = moreFromArtist.mapTo(HashSet()) { it.id }
             tvRelatedShelf("releases", context.getString(R.string.more_to_listen), releasesForYou.filter { it.id !in fromArtistIds }, kinds, memory, actions)

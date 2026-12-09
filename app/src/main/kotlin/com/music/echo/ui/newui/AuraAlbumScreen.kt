@@ -602,6 +602,7 @@ fun AuraAlbumScreen(
                                                 albumItem = item,
                                                 navController = navController,
                                                 onDismiss = menuState::dismiss,
+                                                asIs = true,
                                             )
                                         }
                                     },

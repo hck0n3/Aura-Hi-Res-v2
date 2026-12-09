@@ -103,6 +103,8 @@ fun YouTubeAlbumMenu(
     onDismiss: () -> Unit,
     /** Owner 2026-12-08, Novedades only: «No recomendar» also takes back the artist's likes and subscription (dislike/ArtistDrop.kt). */
     dropArtistToo: Boolean = false,
+    /** Row 1039 (review 6): the album is another version picked in «Otras versiones»: «Ver álbum» opens it as itself. */
+    asIs: Boolean = false,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -700,7 +702,7 @@ fun YouTubeAlbumMenu(
                         showChevron = true,
                         onClick = {
                             ActionLog.tap(ActionId.YTALBUMMENU_VIEW_ALBUM)
-                            navController.navigate("album/${albumItem.id}")
+                            navController.navigate("album/${albumItem.id}" + if (asIs) "?asIs=true" else "")
                             onDismiss()
                         }
                     ),

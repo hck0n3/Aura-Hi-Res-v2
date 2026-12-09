@@ -153,8 +153,14 @@ class ArtistItemsRegistryGuardTest {
         // Another version picked by hand opens as itself, on the phone and on TV — in its route.
         assertTrue(phone.contains("navController.navigateOnce(\"album/\${item.id}?asIs=true\")"))
         val tv = File(root, "app/src/main/kotlin/com/music/echo/ui/tv/TvCollectionScreens.kt").readText()
-        assertTrue(tv.contains("onOpen = { yt -> if (yt is com.music.innertube.models.AlbumItem) navController.navigateOnce(\"album/\${yt.id}?asIs=true\") else actions.openYt(yt) })"))
+        assertTrue(tv.contains("onOpen = { yt -> if (yt is com.music.innertube.models.AlbumItem) navController.navigateOnce(\"album/\${yt.id}?asIs=true\") else actions.openYt(yt) },"))
         assertTrue(tv.contains("onClick = { ActionLog.tap(ActionId.TV_COL_RELATED); onOpen(yt) },"))
+        // Review 6: its long-press menu's «Ver álbum» too (without it the page below closed it at once).
+        assertTrue(tv.contains("onLongClick = { ActionLog.tap(ActionId.TV_COL_RELATED_MENU); onMenu(yt) },"))
+        assertTrue(tv.contains("iad1tya.echo.music.ui.menu.YouTubeAlbumMenu(albumItem = yt, navController = navController, onDismiss = menuState::dismiss, asIs = true)"))
+        assertTrue(phone.contains("onDismiss = menuState::dismiss,\n                                                asIs = true,\n"))
+        assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/menu/YouTubeAlbumMenu.kt").readText()
+            .contains("navController.navigate(\"album/\${albumItem.id}\" + if (asIs) \"?asIs=true\" else \"\")"))
         val routes = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt").readText()
         assertTrue(routes.contains("route = iad1tya.echo.music.ui.newui.ALBUM_ROUTE,"))
         assertTrue(routes.contains("navArgument(\"asIs\") {"))
