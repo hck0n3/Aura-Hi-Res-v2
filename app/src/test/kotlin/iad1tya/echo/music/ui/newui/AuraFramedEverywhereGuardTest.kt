@@ -167,7 +167,12 @@ class AuraFramedEverywhereGuardTest {
         assertTrue(card.contains("val side = minOf(maxWidth, AURA_WIDE_TOP_COVER)") && card.contains(".size(side)") && card.contains("content(side)"))
         assertTrue(card.contains("if (statusBarInset) Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)) else Modifier"))
         val online = main("ui/newui/AuraOnlinePlaylistScreen.kt")
-        val phone = online.substringAfter("val generated = auraGeneratedCoverFor(playlist)\n            if (generated != null) {").substringBefore("} else {")
+        // Row 1044 (owner 2026-12-09: «así como muestra los marcos de Spotify en pantalla completa de sus playlists, así mismo las
+        // quiero para las de YouTube Music»): the new design draws the frame as the full-bleed hero first; the card stays for the
+        // previous design.
+        val phoneHeader = online.substringAfter("val generated = auraGeneratedCoverFor(playlist)\n            if (newDesignHero && listState != null) {")
+        assertTrue(phoneHeader.substringBefore("} else if (generated != null) {").contains("AuraAlbumHero("))
+        val phone = phoneHeader.substringAfter("} else if (generated != null) {").substringBefore("} else {")
         assertTrue(phone.contains("AuraFramedHeaderCard(statusBarInset = false) { side ->") && phone.contains("size = side,") && phone.contains("generated = generated,"))
         // The local list's padding drops the top exactly when it has songs: the card holds the bar then.
         val local = main("ui/newui/AuraLocalPlaylistScreen.kt")
