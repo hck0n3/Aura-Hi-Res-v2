@@ -85,6 +85,14 @@ class AuraBitChordLibraryTest {
     }
 
     @Test
+    fun `the shelf heading's text action keeps a 48 dp touch target`() {
+        val parts = main("ui/newui/AuraBitChordLibrary.kt")
+        val header = parts.substringAfter("fun AuraBitChordShelfHeader(").substringBefore("\n}\n")
+        assertTrue(header.contains(".sizeIn(minHeight = AuraSpacing.MinTouchTarget)"))
+        assertTrue(header.indexOf(".sizeIn(minHeight = AuraSpacing.MinTouchTarget)") < header.indexOf(".clickable("))
+    }
+
+    @Test
     fun `every Biblioteca shortcut and the pins' edit action survive in BitChord's layout`() {
         val tabs = main("ui/newui/AuraLibraryTabs.kt")
         assertTrue(Regex("""AuraBitChordLinkList\(\s*links = shortcuts,""").containsMatchIn(tabs))

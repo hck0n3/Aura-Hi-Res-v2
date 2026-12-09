@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -121,10 +123,11 @@ internal fun AuraBitChordShelfHeader(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .padding(horizontal = AURA_BITCHORD_GUTTER, vertical = 10.dp)
+            .padding(horizontal = AURA_BITCHORD_GUTTER)
             .fillMaxWidth(),
     ) {
-        Column(Modifier.weight(1f)) {
+        // BitChord's 10 dp above and below the heading; the action's 48 dp touch box (review) sits beside it, centred.
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             Text(
                 text = title,
                 style = AuraType.RowTitle,
@@ -150,9 +153,12 @@ internal fun AuraBitChordShelfHeader(
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
                 modifier = Modifier
+                    // Row 1032 (review): a 48 dp tall target, as the pills it replaces had; the text stays where BitChord draws it.
+                    .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
                     .clip(AuraShapes.Highlight)
                     .clickable(role = Role.Button, onClickLabel = actionDescription, onClick = onAction)
-                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+                    .padding(start = 12.dp)
+                    .wrapContentHeight(Alignment.CenterVertically),
             )
         }
     }
