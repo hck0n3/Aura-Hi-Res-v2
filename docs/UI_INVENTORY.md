@@ -6255,6 +6255,9 @@ portada de la lista dentro abajo a la izquierda, el nombre en letra muy gruesa s
 pequeña arriba a la derecha, en negro o en blanco según el color. Solo cambia el dibujo: la imagen guardada, el color de la
 pantalla, el menú y el ✎ «Cambiar portada» siguen igual. Corrige las filas «Listas del usuario … Sin cambios» y «… artista …
 tarjeta de una lista de YouTube Music» del anexo anterior de la fila 961.
+**Fila 1049 (2026-12-09, beta8), con el diseño nuevo:** el color del marco ya no es uno de los vivos sino uno de los tonos del
+reproductor a pantalla completa (estilo TIDAL: doce tonos apagados, siempre de color, el mismo para la misma lista) y el nombre y
+la marca van siempre en blanco. La TV, el coche y el interruptor apagado conservan los colores vivos.
 
 | Pantalla | Qué cambia |
 |---|---|

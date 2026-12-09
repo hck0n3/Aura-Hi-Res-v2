@@ -123,6 +123,23 @@ internal object AuraFlatGround {
     /** WCAG contrast of white text on [argb]. */
     fun whiteContrast(argb: Int): Float = 1.05f / (relativeLuminance(argb) + 0.05f)
 
+    /**
+     * Row 1049 — a tone of this palette for [hue] (degrees) with no cover behind it (the lists' frames): TIDAL's chroma
+     * ([MAX_CHROMA], both measured grounds' 43) at the middle of [MIN_LIGHTNESS]..[MAX_LIGHTNESS], its saturation kept within
+     * [MIN_SATURATION]..[MAX_SATURATION] (always coloured, never grey), then step 4's darkening until white reads at
+     * ≥ [MIN_WHITE_CONTRAST]:1.
+     */
+    fun toneArgb(hue: Float): Int {
+        var lightness = (MIN_LIGHTNESS + MAX_LIGHTNESS) / 2f
+        val saturation = (MAX_CHROMA / (1f - abs(2f * lightness - 1f))).coerceIn(MIN_SATURATION, MAX_SATURATION)
+        var tone = hslToArgb(hue, saturation, lightness)
+        while (whiteContrast(tone) < MIN_WHITE_CONTRAST && lightness > 0f) {
+            lightness = (lightness - LIGHTNESS_STEP).coerceAtLeast(0f)
+            tone = hslToArgb(hue, saturation, lightness)
+        }
+        return tone
+    }
+
     /** [hue 0..360, HSL lightness 0..1, chroma (max − min) 0..1] of [argb], for tests. */
     fun hlc(argb: Int): FloatArray = floatArrayOf(hueOf(argb), lightnessOf(argb), chromaOf(argb))
 
