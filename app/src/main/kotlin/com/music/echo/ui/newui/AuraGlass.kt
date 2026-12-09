@@ -197,9 +197,8 @@ fun shellGlassStyle(): HazeStyle {
  */
 @Composable
 fun floatingWindowGlassStyle(): HazeStyle {
-    // Row 1023: BitChord's menu frost in the new design (not for what opens inside the full-screen player).
-    if (AuraFixedGlass.windowsOn) return auraFixedWindowFrostStyle()
-    val tint = AuraPalette.WindowGlassTint
+    // Row 1041: in the new design (not inside the full-screen player) the player menu's glass, in BitChord's fixed charcoal.
+    val tint = if (AuraFixedGlass.windowGlassOn) AuraFixedGlass.WindowFill else AuraPalette.WindowGlassTint
     val lean = iad1tya.echo.music.utils.rememberLeanMode()
     val alpha = if (lean) maxOf(AuraPalette.WindowGlassAlpha, FLOATING_WINDOW_LEAN_ALPHA) else AuraPalette.WindowGlassAlpha
     return HazeStyle(
@@ -216,7 +215,7 @@ fun floatingWindowGlassStyle(): HazeStyle {
 @Composable
 fun Modifier.floatingWindowGlass(state: HazeState?): Modifier {
     if (state == null) return this
-    if (AuraFixedGlass.windowsOn) return auraFixedHaze(state, floatingWindowGlassStyle())
+    if (AuraFixedGlass.windowGlassOn) return auraFixedHaze(state, floatingWindowGlassStyle())
     return hazeChild(state = state, style = floatingWindowGlassStyle())
 }
 
