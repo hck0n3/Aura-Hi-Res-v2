@@ -546,7 +546,8 @@ internal val AuraFoldSpacing: Dp = 14.dp
  * start, Buscar's circle at the end, and the now playing pill (the mini, which the player sheet lowers into this band) between
  * them; with nothing loaded the two circles are packed in the middle. Centred on the expanded capsule's centre line, inside the
  * same [AuraNavBarHeight] band MainActivity measures. The inline circle unfolds the bar and acts as its tab (a tap on the
- * selected tab scrolls its page to the top, the same call as the expanded bar); Buscar opens Buscar, where the bar is expanded.
+ * selected tab scrolls its page to the top, the same call as the expanded bar); Buscar opens Buscar and the bar stays folded
+ * (row 1051: Buscar folds too, as BitChord's bar does on every page) until a page scrolls back up or the tab circle is tapped.
  * With a mini only the two side strips take touches (their gutter and gap go to their circle, as row 825's nearest cell): the
  * middle is the mini's. Without one the whole band routes a stray tap to the nearer circle.
  */
