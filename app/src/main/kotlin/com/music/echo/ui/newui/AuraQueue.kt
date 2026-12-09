@@ -536,6 +536,7 @@ fun AuraQueue(
                 intensity = 0.45f,
                 // Row 1028: the song playing's flat tone, as the player under it.
                 base = AuraPalette.PlayerGround,
+                drawnBase = if (newDesignGround) { { AuraPalette.PlayerGroundDrawn } } else null,
                 recipe = auraNewDesignGroundRecipe(newDesignGround, ground.style, ground.recipe),
             )
             Column(

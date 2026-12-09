@@ -1308,6 +1308,7 @@ private fun AuraPlayerShape(
                 // Row 1028: the song playing's own flat tone, also beside a page that wears its own (split pane).
                 base = AuraPalette.PlayerGround,
                 motion = AURA_PLAYER_GROUND_MOTION,
+                drawnBase = if (newDesignOn && !isTvOrCar) { { AuraPalette.PlayerGroundDrawn } } else null,
                 // Row 1022: any width (not TV / car) — the app's flat colour is the wide player's ground too.
                 recipe = auraNewDesignGroundRecipe(newDesignOn && !isTvOrCar, ground.style, ground.recipe),
             )
@@ -4430,6 +4431,11 @@ internal fun AuraGroundLayer(
     scrim: Float = 0f,
     /** How much of the ambient movement this surface keeps, 0f..1f (1 = unchanged). See [AURA_PLAYER_GROUND_MOTION]. */
     motion: Float = 1f,
+    /**
+     * Row 1047: the flat fill read while drawing ([AuraPalette.PlayerGroundDrawn], the new design's player), in its own layer:
+     * the song change's colour ease redraws only this rect on every frame, nothing recomposes. Null: [base], as before.
+     */
+    drawnBase: (() -> Color)? = null,
 ) {
     val i = intensity.coerceIn(0f, 1f)
     // One brush per (top, bottom) — not per frame, not per recomposition of the rhythm buckets.
@@ -4437,8 +4443,8 @@ internal fun AuraGroundLayer(
         if (base == baseBottom) null else auraGroundBrush(base, baseBottom)
     }
     Box(
-        modifier.fillMaxSize().drawBehind {
-            if (baseBrush != null) drawRect(baseBrush) else drawRect(base)
+        modifier.fillMaxSize().then(if (drawnBase != null) Modifier.graphicsLayer() else Modifier).drawBehind {
+            if (baseBrush != null) drawRect(baseBrush) else drawRect(drawnBase?.invoke() ?: base)
         },
     ) {
         val cover = ground.coverUrl

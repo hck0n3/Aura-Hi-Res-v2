@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -194,8 +195,9 @@ object AuraPalette {
     // The lobes always dissolved over ~1 s on a track change, but the flat ground and the cover-tinted ink
     // JUMPED — a full-screen colour cut under a slow dissolve. Now they ease too: [apply] samples what is
     // on screen ("from") and [stepGroundTransition] walks [transition] 0→1 in [GROUND_TRANSITION_STEPS]
-    // quantised steps on a ~16 Hz timer (not per frame): every step is ONE snapshot write, so the screens
-    // that read these colours redraw/recompose at most 16 times per track change, never per frame.
+    // quantised steps: every step is ONE snapshot write, so the screens that read these colours recompose at
+    // most 16 times per track change, never per frame (row 1047: only the player's ground, read while drawing,
+    // follows [drawTransition] on every frame of the ease).
     private var fromGround by mutableStateOf(BrandGround)
     private var fromGroundBottom by mutableStateOf(BrandGround)
     private var fromGroundRaised by mutableStateOf(BrandGroundRaised)
@@ -208,6 +210,13 @@ object AuraPalette {
     private var fromTextAlphas by mutableStateOf(AuraTextAlphas.Default)
     private var transition by mutableFloatStateOf(1f)
     private var transitionStartMs = TRANSITION_NOT_STARTED
+
+    /**
+     * Row 1047 (owner 2026-12-09, «no es fluido, se ven los cuadros por segundo»): the same ease, not quantised, advanced on
+     * every frame while it runs. Read only while drawing ([PlayerGroundDrawn]): it redraws the player's ground, never
+     * recomposes; at rest nothing reads a frame.
+     */
+    private var drawTransition by mutableFloatStateOf(1f)
 
     /**
      * "Radio de esquina de la miniatura" ([ThumbnailCornerRadiusKey]) resolved into the two shapes the
@@ -289,7 +298,7 @@ object AuraPalette {
                     } else {
                         null
                     }
-                    val player = PlayerGround
+                    val player = PlayerGroundDrawn
                     val page = PageGround
                     fromGround = ground
                     fromGroundBottom = bottom
@@ -304,6 +313,7 @@ object AuraPalette {
                 }
                 transitionStartMs = TRANSITION_NOT_STARTED
                 transition = 0f
+                drawTransition = 0f
             }
             this.artworkInk = artworkInk
             this.artworkGround = artworkGround
@@ -326,16 +336,19 @@ object AuraPalette {
         // A direct (non-animated) apply — tests, [reset], the player showing or hiding — always lands on the target, even
         // mid-transition.
         if (!ease && transition < 1f) transition = 1f
+        if (!ease && drawTransition < 1f) drawTransition = 1f
     }
 
     /**
      * Advances the track-change transition to [nowMs] (uptime). Returns true once it has finished. Driven
-     * by [AuraPaletteSync] on a [GROUND_TRANSITION_TICK_MS] timer; idempotent, so several syncs composed at
+     * by [AuraPaletteSync] once per frame while it runs; idempotent, so several syncs composed at
      * once (gate, nav bar, mini player) can all drive it without speeding it up.
      */
     internal fun stepGroundTransition(nowMs: Long): Boolean {
         if (transition >= 1f) return true
         if (transitionStartMs == TRANSITION_NOT_STARTED) transitionStartMs = nowMs
+        val smooth = groundTransitionEase(nowMs - transitionStartMs)
+        if (smooth > drawTransition) drawTransition = smooth
         val next = groundTransitionProgress(nowMs - transitionStartMs)
         if (next > transition) {
             transition = next
@@ -353,6 +366,10 @@ object AuraPalette {
      */
     val PlayerGround: Color
         get() = playerGroundTarget?.let { eased(fromPlayerGround, it) } ?: Ground
+
+    /** Row 1047: [PlayerGround] on the unquantised ease — for draw-phase reads only (each frame of the ease is one redraw). */
+    val PlayerGroundDrawn: Color
+        get() = playerGroundTarget?.let { eased(fromPlayerGround, it, drawTransition) } ?: Ground
 
     /**
      * Row 1028 (2nd review): the ground of the pages ([auraGroundFill] and the detail pages' own plates and scrims) — the page's
@@ -380,8 +397,7 @@ object AuraPalette {
     private val inkTarget: Color get() = artworkInk ?: BrandOnGround
 
     /** [to] once the transition is over; until then the Oklab mix (Compose's [lerp]) from [from]. */
-    private fun eased(from: Color, to: Color): Color {
-        val p = transition
+    private fun eased(from: Color, to: Color, p: Float = transition): Color {
         return when {
             p >= 1f -> to
             p <= 0f -> from
@@ -1242,11 +1258,11 @@ fun AuraPaletteSync() {
             ensureLegibleOn(it, ground, PROGRESS_MIN_CONTRAST)
         }
     }
-    // Drives the ground/ink ease of [AuraPalette.apply]. A ~16 Hz timer for one second per track change —
-    // not a frame callback — and it ends by itself.
+    // Drives the ground/ink ease of [AuraPalette.apply]: one step per frame for one second per track change (row 1047: the
+    // player's ground is drawn on every frame of it, the composed colours still change 16 times), and it ends by itself.
     LaunchedEffect(artworkGround, artworkGroundBottom, artworkInk, flatInForce, playerGround, besideGround, pageGround, resolved) {
         while (!AuraPalette.stepGroundTransition(android.os.SystemClock.uptimeMillis())) {
-            delay(GROUND_TRANSITION_TICK_MS)
+            withFrameMillis { }
         }
     }
     // 3 is the shipped default of ThumbnailCornerRadiusKey and 1.0 the identity multiplier, so a user
@@ -1352,9 +1368,6 @@ internal const val GROUND_TRANSITION_MS = 1_000L
 /** Quantised steps of that ease: each one is a single snapshot write. */
 internal const val GROUND_TRANSITION_STEPS = 16
 
-/** Timer of the ease driver (~16 Hz). */
-internal const val GROUND_TRANSITION_TICK_MS = 62L
-
 private const val TRANSITION_NOT_STARTED = Long.MIN_VALUE
 
 /** WCAG 1.4.11 (graphical objects): the timeline's colours against the ground. */
@@ -1365,12 +1378,15 @@ internal const val PROGRESS_MIN_CONTRAST = 3f
  * landing, like the lobes' no-bounce spring), quantised to [GROUND_TRANSITION_STEPS] so it costs at most
  * that many writes. Pure, for test.
  */
-internal fun groundTransitionProgress(elapsedMs: Long): Float {
+internal fun groundTransitionProgress(elapsedMs: Long): Float =
+    (kotlin.math.floor(groundTransitionEase(elapsedMs) * GROUND_TRANSITION_STEPS) / GROUND_TRANSITION_STEPS).coerceIn(0f, 1f)
+
+/** Row 1047: the same ease-out cubic, not quantised — what the player's ground draws ([AuraPalette.PlayerGroundDrawn]). Pure, for test. */
+internal fun groundTransitionEase(elapsedMs: Long): Float {
     if (elapsedMs <= 0L) return 0f
     if (elapsedMs >= GROUND_TRANSITION_MS) return 1f
     val t = elapsedMs.toFloat() / GROUND_TRANSITION_MS
-    val eased = 1f - (1f - t) * (1f - t) * (1f - t)
-    return (kotlin.math.floor(eased * GROUND_TRANSITION_STEPS) / GROUND_TRANSITION_STEPS).coerceIn(0f, 1f)
+    return 1f - (1f - t) * (1f - t) * (1f - t)
 }
 
 /**

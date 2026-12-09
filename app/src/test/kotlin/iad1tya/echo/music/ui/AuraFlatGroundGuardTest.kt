@@ -103,7 +103,8 @@ class AuraFlatGroundGuardTest {
         val bloomSrc = main("ui/newui/AuraBloom.kt")
         assertTrue(bloomSrc.contains("    val topColor = AuraPalette.PageGround\n    val bottomColor = AuraPalette.PageGroundBottom"))
         assertTrue(bloomSrc.contains(".then(if (onPlayer) Modifier.auraPlayerGroundFill() else Modifier.auraGroundFill())"))
-        assertTrue(bloomSrc.contains("    val topColor = AuraPalette.PlayerGround\n"))
+        // Row 1047: the song's ground on the unquantised ease, read while drawing.
+        assertTrue(bloomSrc.contains("    val topColor = AuraPalette.PlayerGroundDrawn\n"))
         assertTrue(main("ui/newui/AuraLyricsScreen.kt").contains(".auraScreenBackground(bloom, intensity = 0.55f, onPlayer = true),"))
         listOf("AuraArtistScreen.kt", "AuraAlbumScreen.kt", "AuraOnlinePlaylistScreen.kt").forEach { name ->
             val page = main("ui/newui/$name")

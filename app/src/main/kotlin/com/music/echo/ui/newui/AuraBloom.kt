@@ -598,7 +598,7 @@ fun Modifier.auraGroundFill(): Modifier = this.drawWithCache {
  * the previous design's two tones whenever that is [AuraPalette.Ground] (as [AuraGroundLayer]'s `baseBottom`).
  */
 fun Modifier.auraPlayerGroundFill(): Modifier = this.drawWithCache {
-    val topColor = AuraPalette.PlayerGround
+    val topColor = AuraPalette.PlayerGroundDrawn
     val bottomColor = if (topColor == AuraPalette.Ground) AuraPalette.GroundBottom else topColor
     if (topColor == bottomColor) {
         onDrawBehind { drawRect(topColor) }
