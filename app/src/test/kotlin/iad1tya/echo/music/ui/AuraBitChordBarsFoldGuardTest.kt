@@ -170,7 +170,9 @@ class AuraBitChordBarsFoldGuardTest {
         assertTrue(mini.contains("val glassAccessory = fixedGlass && widePillMode == null && AuraNavFold.glassBar"))
         assertTrue(mini.contains("val foldedAccessory = glassAccessory && AuraNavFold.folded"))
         // Review 4: the skips are dropped folded and come back only once the pill has widened again.
-        assertEquals(2, Regex("""if \(widePillMode\?\.miniCompact != true && miniSkipsRoom\) \{""").findAll(mini).count())
+        // Row 1045 (owner 2026-12-09, BitChord's buttons): next keeps this gate; previous also leaves the new design's phone mini.
+        assertEquals(1, Regex("""if \(widePillMode\?\.miniCompact != true && miniSkipsRoom\) \{""").findAll(mini).count())
+        assertEquals(1, Regex("""if \(widePillMode\?\.miniCompact != true && miniSkipsRoom && !bitChordTransport\) \{""").findAll(mini).count())
         assertTrue(mini.contains("val miniSkipsRoom = !foldedAccessory && miniGutter <= AuraBarGutter - AuraFloatingInset + 1.dp"))
         assertTrue(mini.contains("foldedAccessory -> AuraFoldGutter + AuraFoldCircle + AuraFoldSpacing - AuraFloatingInset"))
         // The previous design, TV and car keep Aura's glyphs.

@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -92,6 +93,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -1071,6 +1073,10 @@ fun AuraMiniPlayer(
     // Otherwise BitChord's MiniPlayer. Wide windows keep row 1023's mini.
     val glassAccessory = fixedGlass && widePillMode == null && AuraNavFold.glassBar
     val foldedAccessory = glassAccessory && AuraNavFold.folded
+    // Row 1045 (owner 2026-12-09: «los botones del mini reproductor no coinciden con los de BitChord y su comportamiento»):
+    // BitChord's MiniPlayer and its glass accessory carry play / pause and next only, with its morph and skip conveyor, and a
+    // spinner in play's place while buffering. Wide windows keep row 1023's mini.
+    val bitChordTransport = fixedGlass && widePillMode == null
     val miniGutter by androidx.compose.animation.core.animateDpAsState(
         targetValue = when {
             foldedAccessory -> AuraFoldGutter + AuraFoldCircle + AuraFoldSpacing - AuraFloatingInset
@@ -1454,6 +1460,9 @@ fun AuraMiniPlayer(
                     // 12 sp +0.35 at 70 %).
                     style = if (glassAccessory) {
                         AuraType.MiniTitle.copy(fontSize = 13.sp, fontWeight = FontWeight.W700, letterSpacing = 0.15.sp)
+                    } else if (bitChordTransport) {
+                        // Row 1045: BitChord's MiniPlayer title, its titleMedium (16 sp, the font's own line height).
+                        AuraType.MiniTitle.copy(fontSize = 16.sp, lineHeight = TextUnit.Unspecified)
                     } else {
                         AuraType.MiniTitle
                     },
@@ -1476,7 +1485,12 @@ fun AuraMiniPlayer(
                         if (artists.isNotBlank()) {
                             Text(
                                 text = artists,
-                                style = if (glassAccessory) AuraType.MiniArtist.copy(fontSize = 12.sp, letterSpacing = 0.35.sp) else AuraType.MiniArtist,
+                                style = if (glassAccessory) {
+                                    AuraType.MiniArtist.copy(fontSize = 12.sp, letterSpacing = 0.35.sp)
+                                } else if (bitChordTransport) {
+                                    // Row 1045: BitChord's MiniPlayer artist line, its bodyMedium (14 sp).
+                                    AuraType.MiniArtist.copy(fontSize = 14.sp, lineHeight = TextUnit.Unspecified)
+                                } else AuraType.MiniArtist,
                                 color = if (glassAccessory) AuraFixedGlass.Content.copy(alpha = 0.7f) else AuraPalette.OnGroundMuted,
                                 maxLines = 1,
                                 overflow = AuraDefaultOverflow,
@@ -1504,6 +1518,16 @@ fun AuraMiniPlayer(
                 )
             }
 
+            // Row 1045: BitChord's play / pause morph and next-button conveyor, only while the pill shows (draw phase, during the
+            // animation only); and its spinner in play's place while this device buffers, the pill on screen.
+            val miniBuffering = bitChordTransport && gesturesEnabled && !isCasting && !isListenTogetherGuest &&
+                playbackState == Player.STATE_BUFFERING
+            val playPauseMotion = rememberAuraPlayPauseMotion(
+                isPlaying = effectiveIsPlaying,
+                active = bitChordTransport && gesturesEnabled && !miniBuffering && !isListenTogetherGuest,
+            )
+            val nextMotion = rememberAuraSkipMotion(active = bitChordTransport && gesturesEnabled)
+
             // The transport group. Zero spacing between the three: each [AuraIconButton] already
             // reserves AuraSpacing.MinTouchTarget (48 dp), so the fingers never overlap and the pill
             // stays as compact as the render's row while carrying all three controls.
@@ -1528,8 +1552,9 @@ fun AuraMiniPlayer(
                     )
                 }
                 // Row 1027: folded, BitChord's accessory drops the skip buttons (the swipe still skips); unfolding, they
-                // return once there is room (miniSkipsRoom).
-                if (widePillMode?.miniCompact != true && miniSkipsRoom) {
+                // return once there is room (miniSkipsRoom). Row 1045: BitChord's bar has no previous button (a swipe to the right
+                // and the full player go back); the previous design, TV, car and wide windows keep it.
+                if (widePillMode?.miniCompact != true && miniSkipsRoom && !bitChordTransport) {
                     AuraIconButton(
                         // Row 1027: BitChord's rounded skip glyphs in the new design.
                         icon = if (fixedGlass) AuraBitChordBarIcons.SkipPrevious else AuraIcons.SkipPrevious,
@@ -1546,7 +1571,30 @@ fun AuraMiniPlayer(
                     )
                 }
 
-                AuraIconButton(
+                // Row 1023: BitChord's 32 dp play glyph (its 40 dp slot is inside the 48 dp touch box). Row 1027: the glass
+                // accessory's 29 dp, 24 dp folded.
+                val playGlyphSize = when {
+                    foldedAccessory -> 24.dp
+                    glassAccessory -> 29.dp
+                    fixedGlass -> 32.dp
+                    else -> 25.dp
+                }
+                if (miniBuffering) {
+                    // Row 1045: BitChord's spinner (22 dp in its MiniPlayer, 20 / 18 dp in the glass accessory, 2 dp stroke).
+                    Box(Modifier.size(AuraSpacing.MinTouchTarget), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            color = AuraPalette.OnGround,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(
+                                when {
+                                    foldedAccessory -> 18.dp
+                                    glassAccessory -> 20.dp
+                                    else -> 22.dp
+                                },
+                            ),
+                        )
+                    }
+                } else AuraIconButton(
                     // A Listen Together GUEST cannot pause the room — the classic mini turns this
                     // button into the local mute, so the new one does exactly the same rather than
                     // showing a play/pause that would do nothing.
@@ -1577,20 +1625,17 @@ fun AuraMiniPlayer(
                     interactive = gesturesEnabled,
                     // Registry row 473: a plain clickable under the row's shield is cancelled by any MOVE event.
                     firstTap = true,
-                    // Row 1023: BitChord's 32 dp play glyph (its 40 dp slot is inside the 48 dp touch box). Row 1027: the glass
-                    // accessory's 29 dp, 24 dp folded.
-                    size = when {
-                        foldedAccessory -> 24.dp
-                        glassAccessory -> 29.dp
-                        fixedGlass -> 32.dp
-                        else -> 25.dp
-                    },
+                    size = playGlyphSize,
                     tint = if (isListenTogetherGuest && isMuted) {
                         AuraPalette.OnGroundDisabled
                     } else {
                         AuraPalette.OnGround
                     },
-                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape).then(
+                        if (bitChordTransport && !isListenTogetherGuest) {
+                            Modifier.auraPlayPauseMorph(playPauseMotion, Icons.Rounded.PlayArrow, Icons.Rounded.Pause, AuraPalette.OnGround, playGlyphSize)
+                        } else Modifier,
+                    ),
                 )
 
                 if (widePillMode?.miniCompact != true && miniSkipsRoom) {
@@ -1599,13 +1644,18 @@ fun AuraMiniPlayer(
                         contentDescription = stringResource(R.string.next),
                         onClick = {
                             ActionLog.tap(ActionId.MINI_NEXT)
+                            if (bitChordTransport) nextMotion.onTap()
                             iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
                         },
                         enabled = canSkipNext && !isListenTogetherGuest,
                         interactive = gesturesEnabled,
                         firstTap = true,
                         size = if (fixedGlass) 25.dp else 22.dp,
-                        modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+                        modifier = Modifier.tvFocusable(isTvOrCar, CircleShape).then(
+                            if (bitChordTransport) {
+                                Modifier.auraSkipConveyor(nextMotion, AuraBitChordBarIcons.SkipNext, AuraPalette.OnGround, 25.dp)
+                            } else Modifier,
+                        ),
                     )
                 }
 
