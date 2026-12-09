@@ -8389,7 +8389,7 @@ class MusicService :
         // INSTANT VIDEO SWAP: any pre-prepared player was built for the PREVIOUS track — released BEFORE the video branches
         // below (row 1048): their applyVideoToCurrent may start the NEW track's seamless entry at once (URL cache hit, listen
         // cache), and releasing after it cancelled that entry with neither publish nor rebuild — black video, audio only.
-        teardownInstantVideoSwap("media item transition")
+        teardownInstantVideoSwap("media item transition", keepOnDemandEntry = !trackChanged)
         if (_videoMode.value && mediaItem != null) {
             // MUSIC FIRST (owner directive 2026-09-14: "la prioridad del reproductor sea sí o sí la música
             // primero antes que el video"): video belongs only to the track the user switched to Video.
@@ -10794,7 +10794,7 @@ class MusicService :
             }
         } ?: return@runCatching null
         val itag = completeKey.removePrefix(prefix).toInt()
-        "https://listen-cache.googlevideo.com/videoplayback?itag=$itag" to (itag in MUXED_VIDEO_ITAGS)
+        "$LISTEN_CACHE_VIDEO_URL$itag" to (itag in MUXED_VIDEO_ITAGS)
     }.getOrNull()
 
 
@@ -13604,6 +13604,8 @@ class MusicService :
 
         /** How long the on-demand pre-player gets to buffer picture and sound before the rebuild takes over. */
         private const val SEAMLESS_VIDEO_READY_TIMEOUT_MS = 6_000L
+        /** The never-fetched URL of a video copy complete in the listen cache ([fullyCachedVideoUri]); the itag follows. */
+        internal const val LISTEN_CACHE_VIDEO_URL = "https://listen-cache.googlevideo.com/videoplayback?itag="
         // Delay before pre-preparing after a track transition / video exit, so the speculative player never
         // competes with the running track's own startup buffering. 1200 ms is enough once the URL is warm
         // without waiting a full 2.5 s of dead air before the speculative path can help.

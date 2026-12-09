@@ -74,7 +74,8 @@ class VideoAutoQualityLoopGuardTest {
     fun `a track change releases the old instant-video player before the next video's entry starts, never after`() {
         val service = main("playback/MusicService.kt")
         val transition = service.substringAfter("override fun onMediaItemTransition(").substringBefore("\n    override fun ")
-        val teardown = "teardownInstantVideoSwap(\"media item transition\")"
+        // Review 2: a rebuild of the SAME song (error recovery, Opus refetch, quality change) keeps the entry the user asked for.
+        val teardown = "teardownInstantVideoSwap(\"media item transition\", keepOnDemandEntry = !trackChanged)"
         assertEquals("una sola liberación por cambio de pista", 1, Regex(Regex.escape(teardown)).findAll(transition).count())
         val release = transition.indexOf(teardown)
         val nextVideo = transition.indexOf("videoCoordinator.applyVideoToCurrent(armModeWhenReady = true)")
@@ -98,15 +99,58 @@ class VideoAutoQualityLoopGuardTest {
         }
         // A real track change, exit, Cast or crossfade still cancels it (their own path owns the picture).
         assertEquals(3, Regex("keepOnDemandEntry = true").findAll(service).count())
+        // Review 2, music first: an entry kept alive with the network lost must not end in a rebuild onto a stream that cannot
+        // load (the song stops) — back to the song with the usual notice; a copy on disk still plays.
+        val coordinator = main("playback/VideoModeCoordinator.kt")
+        val fallback = coordinator.substringAfter("val tookOver = service.beginSeamlessVideoSwap(id, url, isMuxed) {").substringBefore("if (tookOver) return")
+        val offline = fallback.indexOf("!service.hasLiveInternetConnection()")
+        assertTrue(offline >= 0)
+        assertTrue(fallback.contains("!url.startsWith(MusicService.LISTEN_CACHE_VIDEO_URL)"))
+        assertTrue(offline < fallback.indexOf("disarmVideoModeKeepAudio()"))
+        assertTrue(fallback.indexOf("disarmVideoModeKeepAudio()") < fallback.indexOf("swapToVideoRebuild(id, url, isMuxed)"))
+        assertTrue(fallback.contains("R.string.video_unavailable_back_to_audio"))
+        assertTrue(service.contains("\"\$LISTEN_CACHE_VIDEO_URL\$itag\" to (itag in MUXED_VIDEO_ITAGS)"))
     }
 
     @Test
-    fun `the phone card's first-frame flag is per song too, so the next video shows the cover until its picture`() {
+    fun `the next video of a list that finds no stream goes back to the song, never video mode with no picture`() {
+        // Review: with video mode already on (the sticky branch of a track change) the failure skipped the disarm.
+        val coordinator = main("playback/VideoModeCoordinator.kt")
+        val apply = coordinator.substringAfter("internal fun applyVideoToCurrent(").substringBefore("internal data class ResolvedVideo(")
+        val failure = apply.substringAfter("if (resolved == null) {").substringAfter("markVideoFormatIncompatible(id)")
+            .substringBefore("if (!armModeWhenReady) {")
+        assertTrue(failure.contains("if (armModeWhenReady && snapshot.videoModeOn) {\n                        "))
+        assertTrue(failure.contains("disarmVideoModeKeepAudio()"))
+        assertTrue("el aviso de siempre", failure.contains("R.string.video_unavailable_back_to_audio"))
+        // A lost network says nothing about the video's formats: never mark it incompatible for good.
+        assertTrue(apply.contains("val networkFailed = !service.hasLiveInternetConnection() || outcome.innerTubeError is java.io.IOException"))
+        assertTrue(apply.contains("if (!networkFailed) markVideoFormatIncompatible(id)"))
+    }
+
+    @Test
+    fun `the card, the full screen and the mini keep the cover until the next video's first frame, per song`() {
+        // One rule for the three phone surfaces (review 2: the full screen and the mini still showed black). Per URL AND per
+        // song: a disk copy's URL names only the itag, so two songs at the same itag (or Next while buffering, same player and
+        // URL) left the flag stale. A 0 size (the video renderer stopped) brings the cover back, as on the TV.
+        val helper = main("ui/newui/AuraVideoFirstFrame.kt")
+        assertTrue(helper.contains("internal fun rememberVideoFirstFrameShown(player: Player, videoUrl: String?, songId: String?): Boolean {"))
+        assertTrue(helper.contains("var shown by remember(videoUrl, songId) { mutableStateOf(false) }"))
+        assertTrue(helper.contains("DisposableEffect(player, videoUrl, songId) {"))
+        assertTrue("un decodificador caliente ya pintó (fila 148)", helper.contains("shown = player.videoSize.width > 0"))
+        assertTrue(helper.contains("override fun onRenderedFirstFrame() {\n                shown = true"))
+        assertTrue(helper.contains("override fun onVideoSizeChanged(videoSize: VideoSize) {\n                shown = videoSize.width > 0"))
         val player = main("ui/newui/AuraPlayer.kt")
-        assertTrue(player.contains("var hasFirstVideoFrame by remember(videoUrl, mediaMetadata?.id) { mutableStateOf(false) }"))
-        // The effect that sets it must re-run per song as well: a disk copy's URL names only the itag, so two songs at the same
-        // itag (or Next while buffering, same player and URL) left it detached and the cover over the playing video for good.
-        assertTrue(player.contains("DisposableEffect(playerConnection.player, videoUrl, mediaMetadata?.id) {"))
-        assertFalse(player.contains("DisposableEffect(playerConnection.player, videoUrl) {"))
+        assertTrue(
+            "la tarjeta",
+            player.contains("val hasFirstVideoFrame = rememberVideoFirstFrameShown(playerConnection.player, videoUrl, mediaMetadata?.id)"),
+        )
+        val immersive = player.substringAfter("private fun AuraImmersiveVideo(").substringBefore("if ((inPipMode || controlsVisible) && title != null) {")
+        assertTrue("pantalla completa", immersive.contains("if (!rememberVideoFirstFrameShown(playerConnection.player, videoUrl, mediaMetadata?.id)) {"))
+        assertTrue(immersive.indexOf("PlayerVideoSurface(") < immersive.indexOf("rememberVideoFirstFrameShown("))
+        val shell = main("ui/newui/AuraShell.kt")
+        assertTrue("mini", shell.contains("val miniVideoFrameShown = rememberVideoFirstFrameShown(playerConnection.player, videoUrl, mediaMetadata?.id)"))
+        assertTrue(shell.contains("if (!(videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface) || !miniVideoFrameShown) {"))
+        // No surface keeps its own per-URL-only flag.
+        assertFalse(player.contains("var hasFirstVideoFrame by remember(videoUrl)"))
     }
 }
