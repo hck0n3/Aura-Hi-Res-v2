@@ -956,7 +956,9 @@ fun androidx.compose.foundation.layout.ColumnScope.AuraPlayerOutputExtras(
     }
     val pairedBy by iad1tya.echo.music.devicesync.DeviceSyncHub.pairedBy.collectAsState()
     if (pairedBy != iad1tya.echo.music.devicesync.DeviceSyncHub.PairedBy.None) {
-        AuraDevicesSheetContent(navController = navController, onDismiss = onDismiss)
+        // The sheet's own slider already moves the device being controlled (row 608): no second slider for it.
+        val remoteTarget by iad1tya.echo.music.devicesync.RemotePlayback.target.collectAsState()
+        AuraDevicesSheetContent(navController = navController, onDismiss = onDismiss, volumeAboveFor = remoteTarget?.deviceId)
     }
 }
 
