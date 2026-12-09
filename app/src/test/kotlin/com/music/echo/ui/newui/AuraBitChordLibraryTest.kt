@@ -47,6 +47,15 @@ class AuraBitChordLibraryTest {
         assertTrue(screen.contains("AuraBitChordTopActions(barWidth = barWidth, withBack = true)"))
     }
 
+    @Test
+    fun `the centred bar title keeps clear of the actions pill's real width`() {
+        val bar = main("ui/newui/AuraFrostedTopBar.kt")
+        assertTrue(bar.contains("Modifier.onSizeChanged { actionsWidthPx = it.width }"))
+        assertTrue(bar.contains(".padding(horizontal = max(max(if (onBack != null) BackInset else WordmarkInset, ActionsInset), actionsReserve))"))
+        // Measured outside the pill's end padding, so the reserve reaches the screen edge.
+        assertTrue(bar.indexOf("onSizeChanged { actionsWidthPx") < bar.indexOf(".padding(end = BarGutter - TouchSlack),"))
+    }
+
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
         .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
 
