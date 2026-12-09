@@ -147,7 +147,8 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(thumbnail.contains("cropAlbumArt = cropAlbumArt || appleMusicCoverStyle || tidalCover,"))
         assertTrue(thumbnail.contains("private val TIDAL_COVER_SIDE_PADDING = 24.dp"))
         assertTrue(thumbnail.contains("appleMusicCoverStyle -> 4.dp\n                    else -> TIDAL_COVER_SIDE_PADDING"))
-        // Its ground: «Predeterminado» goes plain; the user's other styles keep drawing.
-        assertTrue(player.contains("recipe = auraNewDesignGroundRecipe(newDesignPortrait, ground.style, ground.recipe),"))
+        // Its ground: «Predeterminado» goes plain; the user's other styles keep drawing. Row 1022: at any width (the app's
+        // flat colour is the wide player's ground too), never on TV / car.
+        assertTrue(player.contains("recipe = auraNewDesignGroundRecipe(newDesignOn && !isTvOrCar, ground.style, ground.recipe),"))
     }
 }

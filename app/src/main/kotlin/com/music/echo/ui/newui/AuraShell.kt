@@ -188,6 +188,10 @@ val AuraNavCapsuleInset: Dp = 6.dp
  */
 private val AuraMiniCoverCorner: Dp = 6.dp
 
+/** The new design's mini thumbnail while a video plays: 16:9 at the music cover's 40 dp height (≈ 71 dp wide). */
+internal const val AURA_MINI_VIDEO_THUMB_RATIO = 16f / 9f
+internal val AURA_MINI_VIDEO_THUMB_WIDTH: Dp = 40.dp * AURA_MINI_VIDEO_THUMB_RATIO
+
 // ── Global actions, re-hosted ─────────────────────────────────────────────────────────────────────
 
 /**
@@ -1010,6 +1014,12 @@ fun AuraMiniPlayer(
     // Row 826: the transport buttons fire on lift (`firstTap`), a path with focus but no focus indication; the TV ring
     // is what shows a D-pad user which of them OK will press. A no-op off TV / car.
     val isTvOrCar = rememberIsTvOrCar()
+    // Owner 2026-12-09 («la vista previa del mini reproductor cuando esté reproduciendo un vídeo… se vea estrecha»): in the new
+    // design (Ajustes ▸ Apariencia) the thumbnail is 16:9 while video mode is on; music keeps its square. TV / car unchanged.
+    val (newDesignOn) = rememberPreference(
+        iad1tya.echo.music.constants.AuraNewDesignKey,
+        iad1tya.echo.music.constants.AuraNewDesignDefault,
+    )
 
     val castHandler = remember(playerConnection) {
         runCatching { playerConnection.service.castConnectionHandler }.getOrNull()
@@ -1144,7 +1154,15 @@ fun AuraMiniPlayer(
             mediaMetadata?.thumbnailUrl,
             styleOverride = miniStyle,
         )
-        val pillRecipe = remember(ground.recipe) { auraPillRecipe(ground.recipe) }
+        // Row 1022: with the new design's flat ground the pill's default styles fade to that flat colour (its raised step)
+        // over the ground's own 1 s ease — 16 steps of this pill only, then a plain recipe. Previous design: always 1.
+        val flatPillStyle =
+            miniStyle == PlayerBackgroundStyle.GLOW_ANIMATED || miniStyle == PlayerBackgroundStyle.DEFAULT
+        val pillFade = if (flatPillStyle) AuraPalette.ScreenBloom else 1f
+        val pillFlat = pillFade <= 0f
+        val pillRecipe = remember(ground.recipe, pillFlat) {
+            if (pillFlat) AuraGroundRecipe() else auraPillRecipe(ground.recipe)
+        }
         // The 45 % scrim exists to keep light text on artwork. Below API 31 (`Modifier.blur` is a no-op,
         // so `coverUrl` is null there) and on a local track there IS no artwork on this pill, and drawing
         // the scrim anyway would only darken the ground for nothing — which is what the shipped pill
@@ -1186,13 +1204,14 @@ fun AuraMiniPlayer(
         ) {
             AuraGroundLayer(
                 ground = ground,
+                intensity = pillFade,
                 recipe = pillRecipe,
                 base = AuraPalette.GroundRaised,
                 // The pill's ink is full-alpha OnGround under its own scrim, not the sheet's 48–55 %
                 // steps, so it keeps the full-strength cover it has always drawn instead of the sheet's
                 // 10 % flat ceiling.
                 coverCeiling = 1f,
-                scrim = if (pillHasArtwork) 0.45f else 0f,
+                scrim = if (pillHasArtwork) 0.45f * pillFade else 0f,
             )
         }
 
@@ -1281,15 +1300,19 @@ fun AuraMiniPlayer(
             val coverShape = remember(coverScale) {
                 androidx.compose.foundation.shape.RoundedCornerShape((AuraMiniCoverCorner * coverScale).coerceAtMost(16.dp))
             }
+            // Same 40 dp height either way: 16:9 is 40 × 16/9 ≈ 71 dp wide; the title column takes what is left and ellipsizes.
+            val wideVideoThumb = newDesignOn && !isTvOrCar && videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface
             AuraArtwork(
-                size = 40.dp,
+                size = if (wideVideoThumb) AURA_MINI_VIDEO_THUMB_WIDTH else 40.dp,
                 shape = coverShape,
                 placeholderSeed = mediaMetadata?.id,
+                ratio = if (wideVideoThumb) AURA_MINI_VIDEO_THUMB_RATIO else 1f,
             ) {
                 if (videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface) {
                     PlayerVideoSurface(
                         playerConnection = playerConnection,
                         modifier = Modifier.fillMaxSize().clip(coverShape),
+                        fillCrop = wideVideoThumb,
                         videoUrl = videoUrl,
                     )
                 } else {
