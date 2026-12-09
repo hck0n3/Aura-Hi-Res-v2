@@ -184,13 +184,8 @@ fun AuraAlbumScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: AlbumViewModel = hiltViewModel(),
 ) {
-    // Row 1030: the new design (phone, tablet, foldable) draws this page as BitChord's release page (LocalAuraBitChordRelease).
-    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
-            AuraAlbumScreen(navController, scrollBehavior, viewModel)
-        }
-        return
-    }
+    // Row 1044 (owner 2026-12-09, «estos estilos me gustan más»): the new design no longer draws this page as BitChord's release
+    // page (row 1030); it keeps the page's own layout with BitChord's glass on its buttons.
     val bitChordRelease = LocalAuraBitChordRelease.current
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -223,6 +218,10 @@ fun AuraAlbumScreen(
     val notFound by viewModel.notFound.collectAsState()
     val radarType by viewModel.radarType.collectAsState()
     val youTubeType by viewModel.youTubeType.collectAsState()
+    // Row 1039 (review 3): an album that fails the quality check opens its better edition in its place; the page stays loading meanwhile.
+    val betterEdition by viewModel.betterEdition.collectAsState()
+    val lookingForBetterEdition by viewModel.lookingForBetterEdition.collectAsState()
+    LaunchedEffect(betterEdition) { betterEdition?.let { navController.replaceAlbum(viewModel.albumId, it.browseId) } }
 
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     // Ahorro de datos, exactly as the classic screen reads it: video songs hidden and the album canvas
@@ -327,7 +326,7 @@ fun AuraAlbumScreen(
         .asPaddingValues()
         .calculateBottomPadding()
 
-    val album = albumWithSongs
+    val album = albumWithSongs.takeUnless { lookingForBetterEdition || betterEdition != null }
     // Row 1040: «Lo que dijo la crítica» is read once the album is on screen (the TV has its own page and never asks).
     val criticAlbum = album?.takeIf { it.songs.isNotEmpty() }
     LaunchedEffect(criticAlbum?.album?.id) {
@@ -583,7 +582,12 @@ fun AuraAlbumScreen(
                                     cardScale = if (bitChordRelease) auraReleaseShelfCardScale(item) else 1f,
                                     isActive = mediaMetadata?.album?.id == item.id,
                                     isPlaying = isPlaying,
-                                    onClick = { ActionLog.tap(ActionId.ALBUM_OTHER_VERSION); navController.navigateOnce("album/${item.id}") },
+                                    onClick = {
+                                        ActionLog.tap(ActionId.ALBUM_OTHER_VERSION)
+                                        // Row 1039 (review 3): another version picked by hand opens as itself.
+                                        iad1tya.echo.music.viewmodels.AlbumEditions.openAsIs(item.id)
+                                        navController.navigateOnce("album/${item.id}")
+                                    },
                                     onLongClick = {
                                         ActionLog.tap(ActionId.ALBUM_OTHER_VERSION_MENU)
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -874,24 +878,43 @@ internal fun AuraAlbumHero(
     blurMovingMedia: Boolean = true,
     /** A list YouTube Music or Aura made (registry 961): its generated cover, drawn instead of [mosaic] / [thumbnailUrl]'s image. */
     generated: AuraGeneratedCover? = null,
+    /**
+     * With [generated] (row 1044): the list's own padding does not already hold the status bar, so the frame's colour runs under
+     * it (the same flag as [AuraFramedHeaderCard]'s `statusBarInset`).
+     */
+    frameStatusBarInset: Boolean = true,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Hoisted: inside the inner Box the closest implicit receiver is BoxScope, not
         // BoxWithConstraintsScope, so `maxWidth` cannot be reached there without an explicit receiver.
         val heroWidth = maxWidth
+        // The parallax, a draw-phase read shared by the hero and the layer drawn over it (the ✎).
+        val parallax = Modifier.graphicsLayer {
+            val scrolled = if (listState.firstVisibleItemIndex == 0) {
+                listState.firstVisibleItemScrollOffset.toFloat()
+            } else {
+                size.height
+            }
+            translationY = scrolled * 0.35f
+            alpha = (1f - scrolled / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        }
+        if (generated != null) {
+            AuraWholeFrameHero(
+                generated = generated,
+                artUrl = thumbnailUrl,
+                seed = seed ?: generated.title,
+                heroWidth = heroWidth,
+                parallax = parallax,
+                statusBarInset = frameStatusBarInset,
+                overlay = overlay,
+            )
+            return@BoxWithConstraints
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .graphicsLayer {
-                    val scrolled = if (listState.firstVisibleItemIndex == 0) {
-                        listState.firstVisibleItemScrollOffset.toFloat()
-                    } else {
-                        size.height
-                    }
-                    translationY = scrolled * 0.35f
-                    alpha = (1f - scrolled / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                }
+                .then(parallax)
                 // Fila 355: dissolves into the page instead of ending on a line (AuraHeroFade.kt).
                 .auraHeroDissolve(),
         ) {
@@ -917,7 +940,7 @@ internal fun AuraAlbumHero(
             // Lean mode (registry 395): no blur sampling, a smaller decode — the hero keeps its scrim and its dissolve.
             val lean = rememberLeanMode()
             Box(modifier = Modifier.fillMaxSize().then(if (lean) Modifier else Modifier.hazeSource(heroHaze))) {
-                if (mosaic != null && mosaic.size >= 2 && generated == null) {
+                if (mosaic != null && mosaic.size >= 2) {
                     Column(Modifier.fillMaxSize()) {
                         repeat(2) { rowIndex ->
                             Row(Modifier.weight(1f)) {
@@ -946,7 +969,6 @@ internal fun AuraAlbumHero(
                         shape = androidx.compose.ui.graphics.RectangleShape,
                         decodeTo = if (lean) 640 else 1200,
                         ratio = 1f,
-                        generated = generated,
                     )
                 }
 
@@ -1001,11 +1023,79 @@ internal fun AuraAlbumHero(
                         ),
                     ),
             )
-
-            overlay?.invoke(this)
+        }
+        // Row 1044 (review): drawn OVER the dissolving hero, not inside it — its mask took the bottom 45 % of whatever it held,
+        // and with it the ✎ «Cambiar portada» (≈5 % opacity at the foot): changing a list's cover was practically hidden.
+        if (overlay != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .then(parallax),
+                content = overlay,
+            )
         }
     }
 }
+
+/**
+ * Row 1044 (owner 2026-12-09: «así como muestra los marcos de Spotify en pantalla completa de sus playlists, así mismo las quiero»;
+ * review: the dissolve and the blur must not take the frame's own content): a list that wears the frame opens on it the width of
+ * the page and WHOLE — photo, name, mark and ✎ at full opacity, never under the dissolve, the blur or the scrim. The frame's flat
+ * colour runs up under the status bar and the top bar (so the mark and the name never sit under them) and, below the square,
+ * fades into the page: the hero still has no end line (row 355), but the fade happens under the frame, not over it.
+ * No blur, no offscreen layer: cheaper than the photo hero.
+ */
+@Composable
+private fun AuraWholeFrameHero(
+    generated: AuraGeneratedCover,
+    artUrl: String?,
+    seed: String,
+    heroWidth: androidx.compose.ui.unit.Dp,
+    parallax: Modifier,
+    statusBarInset: Boolean,
+    overlay: (@Composable BoxScope.() -> Unit)?,
+) {
+    val ground = remember(generated.frameKey, generated.title) {
+        Color(AuraFrameColours.ground(generated.frameKey ?: generated.title))
+    }
+    val lean = rememberLeanMode()
+    Column(modifier = Modifier.fillMaxWidth().then(parallax)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ground)
+                .then(if (statusBarInset) Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)) else Modifier)
+                // The top bar's height, as in [AuraFramedHeaderCard].
+                .height(56.dp),
+        )
+        Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
+            AuraCover(
+                thumbnailUrl = artUrl,
+                size = heroWidth,
+                seed = seed,
+                shape = androidx.compose.ui.graphics.RectangleShape,
+                decodeTo = if (lean) 640 else 1200,
+                ratio = 1f,
+                generated = generated,
+            )
+            overlay?.invoke(this)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(AURA_WHOLE_FRAME_FADE)
+                .background(
+                    Brush.verticalGradient(
+                        *heroDissolveStops(1f).map { (at, mask) -> at to ground.copy(alpha = mask.alpha) }.toTypedArray(),
+                    ),
+                ),
+        )
+    }
+}
+
+/** Row 1044: how far below the whole frame its colour fades into the page. */
+internal val AURA_WHOLE_FRAME_FADE = 72.dp
 
 // ── Cabecera ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -1275,6 +1365,7 @@ private fun AuraAlbumHeader(
             },
             total = album.songs.size,
             modifier = Modifier.padding(top = 10.dp),
+            glass = auraBitChordChrome(),
         )
 
         Spacer(Modifier.height(18.dp))
@@ -1844,8 +1935,10 @@ internal fun AuraDetailTopBar(
                 .padding(horizontal = 4.dp)
                 // The title belongs to the hero until the hero is gone; fading it in the draw phase
                 // keeps the whole bar out of the scroll's recomposition path.
+                // Row 1044 (row 1037's rule): in the new design no title comes in on scroll — only «N seleccionadas» and a
+                // list's name while it has no header.
                 .graphicsLayer {
-                    alpha = if (showChrome) 1f else 0f
+                    alpha = if (showChrome && (!bitChord || inSelectMode || forceOpaque)) 1f else 0f
                 },
         )
         if (inSelectMode) {
@@ -2101,7 +2194,10 @@ internal fun AuraDetailActionButton(
             .height(48.dp)
             .clip(AuraShapes.Pill)
             .then(
-                if (accent) {
+                if (accent && auraBitChordChrome()) {
+                    // Row 1044: the main button as accent glass in the new design.
+                    Modifier.auraAccentGlassButton(AuraShapes.Pill)
+                } else if (accent) {
                     Modifier.background(AuraPalette.PlayButtonGradient)
                 } else if (auraBitChordChrome()) {
                     // Row 1024: BitChord's light veil + glass rim in the new design.

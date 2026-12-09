@@ -414,12 +414,13 @@ class ArtistViewModel @Inject constructor(
     private var artistExtrasRequested = false
 
     // Row 1039: the quality of the own albums that share title and year with another one on the page (Lauren Daigle's 8-clip bundle and
-    // her album), so the shelves show the better edition ([ArtistDiscography.dedupe]). Only those albums, at most [MAX_EDITION_PROBES]
-    // per page, each once; the «Ver todos» list's session verdicts are reused.
+    // her album), so the shelves show the better edition ([ArtistDiscography.dedupe]). Review 2: only those are read, at most
+    // [MAX_EDITION_READS] album reads a page (the better-edition searches' own reads included); another album only by the session's
+    // verdict on it (its «Ver todos» or its album page read it) — never read for nothing.
     private val _editionQuality = MutableStateFlow<Map<String, AlbumQuality>>(emptyMap())
     val editionQuality: StateFlow<Map<String, AlbumQuality>> = _editionQuality
     private val editionsAsked = HashSet<String>()
-    private var editionsFetched = 0
+    private val editionReads = java.util.concurrent.atomic.AtomicInteger(0)
     private val betterEditionsAsked = java.util.concurrent.atomic.AtomicInteger(0)
 
     // Row 1039 (review): the better editions found for the albums that failed the check — by this page or a «Ver todos» list — the
@@ -427,27 +428,26 @@ class ArtistViewModel @Inject constructor(
     val betterEditions: StateFlow<Map<String, com.music.innertube.models.AlbumItem>> = AlbumEditions.all
 
     /**
-     * Row 1039: probes the page's own albums that share title and year with another one, then (review: a page may list only Lauren
-     * Daigle's bundle) the other albums of its album shelves, in the page's order — at most [MAX_EDITION_PROBES] requests a page, an
-     * album the session already judged for free. An album that fails gets its better edition looked for ([ArtistItemsViewModel.betterEdition],
-     * at most [MAX_BETTER_EDITION_SEARCHES] a page).
+     * Row 1039: probes the page's own albums that share title and year with another one; the other albums of its album shelves count
+     * only by what the session already knows of them. An album that fails gets its better edition looked for
+     * ([ArtistItemsViewModel.betterEdition], at most [MAX_BETTER_EDITION_SEARCHES] a page, in the same read budget).
      */
     fun probeEditions(sections: List<ArtistSection>) {
         val own = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
         val albums = own.flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().distinctBy { it.browseId }
         val repeated = albums.groupBy { iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(it.title) + "|" + (it.year ?: 0) }
             .values.filter { it.size > 1 }.flatten()
-        val shelved = own.filterNot { SINGLES_SHELF.containsMatchIn(it.title) }
+        val shelved = own.filterNot { ArtistHomonyms.SINGLES_SHELF.containsMatchIn(it.title) }
             .flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().filterNot { isEpOrSingle(it.title) }
         val open = (repeated + shelved).distinctBy { it.browseId }.filter { it.browseId !in editionsAsked }
         val known = open.mapNotNull { album -> ArtistItemsViewModel.knownAlbumQuality(album.browseId)?.let { album to it } }
         val knownIds = known.mapTo(HashSet()) { it.first.browseId }
-        val budget = (MAX_EDITION_PROBES - editionsFetched).coerceAtLeast(0)
-        val wanted = open.filter { it.browseId !in knownIds }.take(budget)
+        val repeatedIds = repeated.mapTo(HashSet()) { it.browseId }
+        val wanted = open.filter { it.browseId in repeatedIds && it.browseId !in knownIds }
+            .filter { editionReads.incrementAndGet() <= MAX_EDITION_READS }
         if (known.isEmpty() && wanted.isEmpty()) return
         known.forEach { editionsAsked += it.first.browseId }
         wanted.forEach { editionsAsked += it.browseId }
-        editionsFetched += wanted.size
         val name = artistPage?.artist?.title?.trim().orEmpty()
         viewModelScope.launch(Dispatchers.IO) {
             val found = known + wanted.mapNotNull { album -> ArtistItemsViewModel.fetchAlbumQuality(album.browseId)?.let { album to it } }
@@ -456,29 +456,28 @@ class ArtistViewModel @Inject constructor(
             for ((album, quality) in found) {
                 if (quality.basicOk || quality.songCount < 2 || album.browseId in AlbumEditions.all.value) continue
                 if (betterEditionsAsked.incrementAndGet() > MAX_BETTER_EDITION_SEARCHES) break
-                runCatching { ArtistItemsViewModel.betterEdition(album, name, artistId) }.getOrNull()
-                    ?.let { AlbumEditions.record(album.browseId, it) }
+                runCatching { ArtistItemsViewModel.betterEdition(album, quality, name, artistId, editionReads, MAX_EDITION_READS) }.getOrNull()
+                    ?.let { AlbumEditions.record(album, it) }
             }
         }
     }
 
-    // Row 1039: the albums of this channel that are a namesake's ([ArtistHomonyms], shared with its «Ver todos»), and whether the page
-    // still holds back the possible ones while they are not decided (at most [ArtistHomonyms.HOLD_MS] from its first albums).
-    val namesakeAnswers: StateFlow<Map<String, NamesakeVerdict>> = ArtistHomonyms.all
+    // Row 1039: the namesake evidence of this channel ([ArtistHomonyms], shared with its «Ver todos»), and whether the page still holds
+    // back the suspects waiting for the artist's iTunes catalogue: until it is read (or could not be), at most [ArtistHomonyms.HOLD_MS]
+    // from the first albums.
+    val namesakeAnswers: StateFlow<Map<String, NamesakeEvidence>> = ArtistHomonyms.all
     private val _namesakeHolding = MutableStateFlow(true)
     val namesakeHolding: StateFlow<Boolean> = _namesakeHolding
     private var namesakeTimer: kotlinx.coroutines.Job? = null
-    private val namesakesAsked = HashSet<String>()
-    private val namesakeChecks = java.util.concurrent.atomic.AtomicInteger(0)
+    private var namesakeCatalogueAsked = false
 
     /**
-     * Row 1039: checks the albums the page shows ([sections]: its shelves as drawn, the stores' releases included) against the artist's
-     * iTunes catalogue when one of them may be a namesake's and is not decided yet. Review: the hold ends — the page shows them — when
-     * there is nothing to check, when the checks end with or without an answer, or [ArtistHomonyms.HOLD_MS] after the first albums.
+     * Row 1039: adds the albums and the other items the page shows ([sections]: its shelves as drawn, the stores' releases included)
+     * to the artist's namesake evidence and, when a suspect waits for his iTunes catalogue, has it read
+     * ([ArtistHomonyms.requestCatalogue]: shared, paced, never parked behind this page) — once a page.
      */
     fun checkNamesakes(sections: List<ArtistSection>, artistName: String?) {
-        val own = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
-            .flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().distinctBy { it.id }
+        val own = ArtistHomonyms.ownAlbums(sections)
         if (own.isEmpty()) return
         if (namesakeTimer == null) {
             namesakeTimer = viewModelScope.launch {
@@ -487,19 +486,15 @@ class ArtistViewModel @Inject constructor(
             }
         }
         val name = artistName?.trim()?.takeIf { it.isNotEmpty() }
-        val verdict = ArtistHomonyms.answer(artistId)
-        val open = own.filter { ArtistHomonyms.isCandidate(it) && (verdict == null || it.id !in verdict.decided) && it.id !in namesakesAsked }
-        if (name == null || open.isEmpty()) {
-            if (namesakeChecks.get() == 0) _namesakeHolding.value = false
-            return
-        }
-        open.forEach { namesakesAsked += it.id }
-        namesakeChecks.incrementAndGet()
-        viewModelScope.launch(Dispatchers.IO + iad1tya.echo.music.utils.AppleMusicArtistPage.ItunesCaller(urgent = true, visible = onScreen)) {
+        ArtistHomonyms.note(artistId, own, ArtistHomonyms.othersOf(sections, name), page = true)
+        if (name == null || namesakeCatalogueAsked) return
+        val reading = ArtistHomonyms.requestCatalogue(artistId, name) ?: return
+        namesakeCatalogueAsked = true
+        viewModelScope.launch {
             try {
-                runCatching { ArtistHomonyms.check(artistId, name, own) }
+                reading.join()
             } finally {
-                if (namesakeChecks.decrementAndGet() == 0) _namesakeHolding.value = false
+                _namesakeHolding.value = false
             }
         }
     }
@@ -1473,11 +1468,10 @@ class ArtistViewModel @Inject constructor(
         // Round 4: pages of each own album / single shelf's «Ver todos» read to match Apple's releases without a search.
         private const val OWN_CATALOG_PAGES = 4
 
-        // Row 1039: albums of the same title and year probed per artist page to show the better edition.
-        private const val MAX_EDITION_PROBES = 4
-        // Row 1039 (review): the better-edition searches one page makes at most, and the shelves whose albums are singles and EPs.
+        // Row 1039 (review 2): the album reads one artist page makes at most to show the better edition, every read counted.
+        private const val MAX_EDITION_READS = 4
+        // Row 1039 (review): the better-edition searches one page makes at most.
         private const val MAX_BETTER_EDITION_SEARCHES = 2
-        private val SINGLES_SHELF = Regex("(?i)single|sencillo|\\bep\\b")
 
         // Session cache of Spotify's latest release matched on YouTube Music, keyed by the navigated artistId (a null latest = not found).
         private val spotifyLatestCache = java.util.concurrent.ConcurrentHashMap<String, ArtistExtraSources.LatestResolved>()

@@ -1,0 +1,193 @@
+package iad1tya.echo.music.ui
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Registry row 1044 (owner 2026-12-09, with screenshots of the artist, album and Spotify list pages): «estos estilos me gustan
+ * más… adapta esos diseños al nuevo estilo con el cristal líquido» — asked: «mismo diseño, botones de cristal» — and «así como
+ * muestra los marcos de Spotify en pantalla completa de sus playlists, así mismo las quiero para las de YouTube Music»
+ * («portada grande arriba», his own lists too). New design only (Ajustes ▸ Apariencia); switch off, TV and car unchanged.
+ * Pinned as source text (no Android SDK in the unit job).
+ */
+class AuraOwnLayoutGlassGuardTest {
+    private val root: File by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    }
+
+    private fun main(path: String): String =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    private fun count(text: String, literal: String) = Regex(Regex.escape(literal)).findAll(text).count()
+
+    /** The block that the first `{` at or after [opener]'s end opens, up to its matching `}` (no braces in strings there). */
+    private fun block(text: String, opener: String): String {
+        val at = text.indexOf(opener).also { assertTrue("missing: $opener", it >= 0) }
+        val open = text.indexOf('{', at + opener.length - 1)
+        var depth = 0
+        for (i in open until text.length) {
+            when (text[i]) {
+                '{' -> depth++
+                '}' -> if (--depth == 0) return text.substring(open + 1, i)
+            }
+        }
+        error("unbalanced: $opener")
+    }
+
+    @Test
+    fun `the new design keeps the pages' own layout - no BitChord artist or release layout on them`() {
+        assertTrue(main("ui/newui/AuraArtistScreen.kt").contains("    val bitChord = false\n"))
+        for (page in listOf(
+            "ui/newui/AuraAlbumScreen.kt",
+            "ui/newui/AuraOnlinePlaylistScreen.kt",
+            "ui/newui/AuraLocalPlaylistScreen.kt",
+            "ui/newui/AuraExternalListScreen.kt",
+            // Review of row 1044: the collections too (Me gusta, Descargadas, Más escuchadas, Caché, automatic lists).
+            "ui/newui/AuraCollectionScreens.kt",
+        )) {
+            assertFalse(page, main(page).contains("LocalAuraBitChordRelease provides true"))
+        }
+        // The collections' own header: the big cover at the top (phone), the name, the count and duration, the buttons.
+        val collectionHeader = main("ui/newui/AuraCollectionScreens.kt").substringAfter("internal fun AuraCollectionHeader(")
+            .substringBefore("internal fun AuraCollectionCover(")
+        assertTrue(collectionHeader.contains("AuraAlbumHero(") && collectionHeader.contains("listState = listState,"))
+        for (id in listOf("COLL_PLAY", "COLL_SEARCH", "COLL_MORE")) {
+            assertTrue(id, collectionHeader.contains("ActionLog.tap(ActionId.$id)"))
+        }
+        assertTrue("shuffle with its memory", collectionHeader.contains("auraStartSongCollectionShuffle(playerConnection, queueTitle, songs, contextId, playedForStart, resetMemory)"))
+        // Sort, extra cards, refresh and selection live in the scaffold, outside the header: mounted in both designs.
+        val scaffold = main("ui/newui/AuraCollectionScreens.kt").substringAfter("internal fun AuraSongCollectionScaffold(")
+            .substringBefore("internal fun auraStartSongCollectionShuffle(")
+        assertTrue(scaffold.contains("sortItem") && scaffold.contains("extraItems") && scaffold.contains("pullToRefresh("))
+
+        // The local artist page's «Reproducir» (ART_PLAY) is in the page's own row in the new design.
+        val artist = main("ui/newui/AuraArtistScreen.kt")
+        assertTrue(artist.contains("val ownRowPlay = localPlay?.takeIf { auraBitChordChrome() }"))
+        assertTrue("one primary: Aleatorio is accent only without it", artist.contains("accent = ownRowPlay == null,"))
+        // The new design's gate is still the phone's new design only (false on TV, in the car and with the switch off).
+        assertTrue(main("ui/newui/AuraBitChordChrome.kt").contains(
+            "internal fun auraBitChordChrome(): Boolean = LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current",
+        ))
+    }
+
+    @Test
+    fun `buttons and chips wear BitChord's glass in the new design, the previous surfaces otherwise`() {
+        val chrome = main("ui/newui/AuraBitChordChrome.kt")
+        val accent = chrome.substringAfter("internal fun Modifier.auraAccentGlassButton(shape: Shape): Modifier =").substringBefore("\n\n")
+        assertTrue(accent.contains("background(AuraPalette.PlayButtonGradient, shape)"))
+        assertTrue(accent.contains(".auraGlassRim(shape)") && accent.contains(".border(1.dp, RimEdgeColor, shape)"))
+        assertFalse("nothing sampled (rule 7)", chrome.contains("hazeChild") || chrome.contains("drawBackdrop"))
+
+        // Reproducir / Radio (and the lists' Reproducir): accent glass in the new design, the gradient as before otherwise.
+        val album = main("ui/newui/AuraAlbumScreen.kt")
+        val collections = main("ui/newui/AuraCollectionScreens.kt")
+        assertEquals(1, count(album, "if (accent && auraBitChordChrome()) {\n                    // Row 1044: the main button as accent glass in the new design.\n                    Modifier.auraAccentGlassButton(AuraShapes.Pill)"))
+        assertEquals(2, count(collections, "if (accent && auraBitChordChrome()) {"))
+        assertEquals(1, count(collections, "Modifier.auraAccentGlassButton(AuraShapes.Pill)"))
+        assertEquals(1, count(collections, "Modifier.auraAccentGlassButton(shape)"))
+        assertEquals(1, count(album, "} else if (accent) {\n                    Modifier.background(AuraPalette.PlayButtonGradient)"))
+        assertEquals(2, count(collections, "} else if (accent) {\n                    Modifier.background(AuraPalette.PlayButtonGradient)"))
+        // The other buttons (Suscrito, Aleatorio, ♥, download, search, ⋯, shuffle) keep row 1024's glass.
+        assertEquals(2, count(album, "auraRimButton("))
+        assertEquals(2, count(collections, "auraRimButton("))
+
+        // The artist's counts: the top controls' glass (BitChord's StatChip), the previous pill otherwise.
+        val stat = main("ui/newui/AuraArtistScreen.kt").substringAfter("private fun AuraArtistStatChip(").substringBefore("\n}\n")
+        assertTrue(stat.contains("if (auraBitChordChrome()) {\n                    Modifier.auraTopControlGlass(AuraShapes.Pill)"))
+        assertTrue(stat.contains(".background(AuraPalette.SurfaceFill)") && stat.contains(".border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)"))
+
+        // «Aleatorio mejorado»: glass only where a new-design header asks for it; every other caller keeps the Material pill.
+        val chip = main("ui/component/EnhancedShuffleIndicator.kt").substringAfter("fun EnhancedShuffleChip(").substringBefore("\n}\n")
+        assertTrue(chip.contains("glass: Boolean = false,"))
+        assertTrue(chip.contains("Modifier.auraTopControlGlass(CircleShape)"))
+        assertTrue(chip.contains(".background(MaterialTheme.colorScheme.secondaryContainer)"))
+        assertTrue(chip.contains("val ink = if (glass) iad1tya.echo.music.ui.newui.AuraPalette.OnGround else MaterialTheme.colorScheme.onSecondaryContainer"))
+        for (page in listOf(
+            "ui/newui/AuraAlbumScreen.kt",
+            "ui/newui/AuraOnlinePlaylistScreen.kt",
+            "ui/newui/AuraLocalPlaylistScreen.kt",
+            "ui/newui/AuraCollectionScreens.kt",
+        )) {
+            assertEquals(page, 1, count(main(page), "glass = auraBitChordChrome(),"))
+        }
+        for (tv in File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()) {
+            assertFalse(tv.name, tv.readText().contains("auraAccentGlassButton("))
+        }
+    }
+
+    @Test
+    fun `no title comes into the pages' top bar on scroll in the new design (row 1037)`() {
+        val bar = main("ui/newui/AuraAlbumScreen.kt").substringAfter("internal fun AuraDetailTopBar(").substringBefore("\n}\n")
+        assertTrue(bar.contains("val bitChord = auraBitChordChrome()"))
+        assertTrue(bar.contains("alpha = if (showChrome && (!bitChord || inSelectMode || forceOpaque)) 1f else 0f"))
+    }
+
+    @Test
+    fun `YouTube Music and own lists open on the Spotify list page's hero in the new design`() {
+        // The Spotify / Apple list page: AuraAlbumHero, the width of the page, then the title.
+        val external = main("ui/newui/AuraExternalListScreen.kt").substringAfter("private fun AuraExternalListHeader(")
+        assertTrue(external.contains("AuraAlbumHero(") && external.contains("listState = listState,"))
+
+        val online = main("ui/newui/AuraOnlinePlaylistScreen.kt")
+        assertTrue(online.contains("val newDesignHero = auraBitChordChrome() && listState != null"))
+        val hero = online.substringAfter("if (newDesignHero && listState != null) {").substringBefore("} else if (generated != null) {")
+        assertTrue(hero.contains("AuraAlbumHero(") && hero.contains("thumbnailUrl = playlist.thumbnail,"))
+        assertTrue("the frame too", hero.contains("generated = generated,"))
+        assertTrue(hero.contains("listState = listState,"))
+        assertTrue(online.contains("listState = if (headerWidth != null) headerListState else lazyListState,"))
+        assertTrue(online.contains("if (!newDesignHero) Spacer(Modifier.height(18.dp))"))
+        assertTrue(online.contains("if (newDesignHero) append(makeTimeString(totalDuration * 1000L))"))
+        assertTrue(online.contains("contentPadding = if (isSearching || bitChordRelease || auraBitChordChrome() && currentPlaylist != null) {"))
+        // The previous design keeps the framed card (row 1002) and its own hero.
+        assertTrue(online.contains("} else if (generated != null) {\n                // The list's padding already holds the status bar"))
+        assertTrue(online.contains("AuraFramedHeaderCard(statusBarInset = false) { side ->"))
+
+        val local = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        assertTrue(local.contains("val framedHero = generated != null && auraBitChordChrome()"))
+        assertTrue(local.contains("if (generated != null && !framedHero) {"))
+        assertTrue(local.contains("framedHero || playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail"))
+        assertTrue("✎ kept, the name ends above it", local.contains("generated = generated?.copy(buttonBottomEnd = editable),"))
+        assertTrue(local.contains("onClick = coverEditor.onEditCoverClick,"))
+        assertTrue(local.contains("frameStatusBarInset = underStatusBar,"))
+
+        // Every action of the two lists is still mounted in their headers.
+        val onlineHeader = online.substringAfter("private fun AuraOnlinePlaylistHeader(")
+        for (id in listOf("OPL_SHUFFLE", "OPL_PLAY", "OPL_SAVE", "OPL_DOWNLOAD", "OPL_SHARE", "OPL_SEARCH", "OPL_MENU")) {
+            assertTrue(id, onlineHeader.contains("ActionLog.tap(ActionId.$id)"))
+        }
+        val localHeader = local.substringAfter("private fun AuraLocalPlaylistHeader(")
+        for (id in listOf("LPL_SHUFFLE", "LPL_PLAY", "LPL_SEARCH", "LPL_DOWNLOAD", "LPL_SMART_MIX", "LPL_MENU", "LPL_ENHANCE")) {
+            assertTrue(id, localHeader.contains("ActionLog.tap(ActionId.$id)"))
+        }
+    }
+
+    @Test
+    fun `the frame and the edit button are never under the hero's dissolve (review of row 1044)`() {
+        val album = main("ui/newui/AuraAlbumScreen.kt")
+        val hero = album.substringAfter("internal fun AuraAlbumHero(").substringBefore("\n/**")
+        // A framed list leaves before the dissolving box is built: the frame is drawn whole, by AuraWholeFrameHero.
+        assertTrue(hero.indexOf("if (generated != null) {\n            AuraWholeFrameHero(") in 0 until hero.indexOf(".auraHeroDissolve(),"))
+        assertTrue(hero.contains("return@BoxWithConstraints"))
+        // Nothing the caller lays over the hero (the ✎) is inside the masked box: it is a sibling layer on top.
+        val masked = block(hero, ".auraHeroDissolve(),\n        ) {")
+        assertFalse("overlay inside the dissolve", masked.contains("overlay"))
+        assertFalse("no frame inside the dissolve", masked.contains("generated = generated"))
+        val over = hero.substringAfter("if (overlay != null) {")
+        assertTrue(over.contains("content = overlay,") && over.contains(".then(parallax)"))
+        assertFalse(over.substringBefore("content = overlay,").contains("auraHeroDissolve"))
+
+        val whole = album.substringAfter("private fun AuraWholeFrameHero(").substringBefore("\n}\n")
+        assertTrue(whole.contains("generated = generated,") && whole.contains("overlay?.invoke(this)"))
+        for (cover in listOf("auraHeroDissolve", "hazeEffect", "hazeSource", "HERO_SCRIM_ALPHA")) {
+            assertFalse("the frame is never $cover", whole.contains(cover))
+        }
+        // Its colour under the status bar and the top bar, and the fade below the square, not over it.
+        assertTrue(whole.contains("AuraFrameColours.ground(generated.frameKey ?: generated.title)"))
+        assertTrue(whole.contains("WindowInsets.systemBars.only(WindowInsetsSides.Top)") && whole.contains(".height(56.dp)"))
+        assertTrue(whole.indexOf("overlay?.invoke(this)") < whole.indexOf(".height(AURA_WHOLE_FRAME_FADE)"))
+    }
+}

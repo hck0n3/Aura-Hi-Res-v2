@@ -366,10 +366,15 @@ object AppleMusicAlbumPage {
         // too (one more request, only then); never for an album of clips ([songTitles] is only given for one that passes the check).
         val wider = if (hit == null && songTitles != null && trackCount != null) pickAlbum(hits, title, name, year) else null
         if (wider != null && (wider.trackCount ?: 0) > trackCount!!) {
-            val tracks = getText(
-                "https://itunes.apple.com/lookup",
-                mapOf("id" to wider.appleId, "entity" to "song", "country" to usedStore, "limit" to "200"),
-            )?.let(::parseTrackNames) ?: return null
+            // Review 2: in the app's iTunes turn, as an urgent call (the album page is open).
+            val tracks = kotlinx.coroutines.withContext(AppleMusicArtistPage.ItunesCaller(urgent = true)) {
+                AppleMusicArtistPage.inItunesTurn {
+                    getText(
+                        "https://itunes.apple.com/lookup",
+                        mapOf("id" to wider.appleId, "entity" to "song", "country" to usedStore, "limit" to "200"),
+                    )
+                }
+            }?.let(::parseTrackNames) ?: return null
             if (containsSongs(tracks, songTitles!!)) hit = wider
         }
         if (hit == null) {

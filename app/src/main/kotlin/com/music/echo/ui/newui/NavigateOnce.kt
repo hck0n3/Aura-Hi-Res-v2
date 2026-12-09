@@ -32,6 +32,16 @@ internal fun NavController.navigateOnce(route: String) {
 }
 
 /**
+ * Row 1039 (review 3): the album page of [currentAlbumId], on top, gives its place to [albumId]'s (its better edition: Lauren Daigle's
+ * real album for her 8-clip bundle), so Back leaves to where the user came from. Nothing when another screen is on top.
+ */
+internal fun NavController.replaceAlbum(currentAlbumId: String, albumId: String) {
+    val here = currentBackStackEntry ?: return
+    if (here.destination.route != "album/{albumId}" || here.arguments?.getString("albumId") != currentAlbumId) return
+    navigate("album/$albumId") { popUpTo(here.destination.id) { inclusive = true } }
+}
+
+/**
  * Row 995: a route with a query (`artist/<id>/items?browseId=…&params=…`, the page of a list of another platform) is the
  * screen on top when its destination [pattern], filled with that screen's own arguments ([arg]), names the same path and the same
  * non-empty query values. Values in [route] may be URL-encoded; the screen's arguments are already decoded.

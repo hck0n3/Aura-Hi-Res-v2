@@ -193,20 +193,10 @@ internal fun AuraSongCollectionScaffold(
     /** 16:9 header cover; rows open in video mode, long press = the menu (exported videos). */
     videoPosterLayout: Boolean = false,
 ) {
-    // Row 1030: the new design (phone, tablet, foldable) draws these lists as BitChord's release page (LocalAuraBitChordRelease).
-    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
-            AuraSongCollectionScaffold(
-                title = title, songs = songs, contextId = contextId, aboutTitleRes = aboutTitleRes, aboutText = aboutText,
-                onBack = onBack, onHeaderMenu = onHeaderMenu, onSongMenu = onSongMenu, modifier = modifier,
-                queueTitle = queueTitle, coverUrl = coverUrl, showDownloadTick = showDownloadTick, canRefresh = canRefresh,
-                isRefreshing = isRefreshing, onRefresh = onRefresh, sortItem = sortItem, extraItemsPresent = extraItemsPresent,
-                extraItems = extraItems, emptyText = emptyText, emptyActionLabel = emptyActionLabel, onEmptyAction = onEmptyAction,
-                useVideoCount = useVideoCount, videoPosterLayout = videoPosterLayout,
-            )
-        }
-        return
-    }
+    // Row 1044 (owner 2026-12-09: «Mismo diseño, botones de cristal» / «Portada grande arriba»; review: going from one of his
+    // lists to «Me gusta» must not change design): the new design no longer draws these lists as BitChord's release page
+    // (row 1030). They keep the page's own layout — the big cover at the top, fading into the page, the name, the count and
+    // the duration centred, then the buttons — with BitChord's glass on the buttons and on «Aleatorio mejorado».
     val bitChordRelease = LocalAuraBitChordRelease.current
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
@@ -865,6 +855,7 @@ internal fun AuraCollectionHeader(
                 playedCount = playedCount,
                 total = songs.size,
                 modifier = Modifier.padding(top = 10.dp),
+                glass = auraBitChordChrome(),
             )
         }
 
@@ -1101,7 +1092,10 @@ internal fun AuraHeaderButton(
             .height(48.dp)
             .clip(AuraShapes.Pill)
             .then(
-                if (accent) {
+                if (accent && auraBitChordChrome()) {
+                    // Row 1044: the main button as accent glass in the new design.
+                    Modifier.auraAccentGlassButton(AuraShapes.Pill)
+                } else if (accent) {
                     Modifier.background(AuraPalette.PlayButtonGradient)
                 } else if (auraBitChordChrome()) {
                     // Row 1024: BitChord's light veil + glass rim in the new design.
@@ -1179,7 +1173,10 @@ internal fun AuraHeaderCircleButton(
             .size(48.dp)
             .clip(shape)
             .then(
-                if (accent) {
+                if (accent && auraBitChordChrome()) {
+                    // Row 1044: the main button as accent glass in the new design.
+                    Modifier.auraAccentGlassButton(shape)
+                } else if (accent) {
                     Modifier.background(AuraPalette.PlayButtonGradient)
                 } else if (auraBitChordChrome()) {
                     // Row 1024: BitChord's light veil + glass rim in the new design.
