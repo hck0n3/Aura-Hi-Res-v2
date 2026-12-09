@@ -575,7 +575,7 @@ internal fun AuraBitChordTrackRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .then(if (isActive) Modifier.semantics { stateDescription = nowPlaying } else Modifier)
+            .then(if (isActive && isPlaying) Modifier.semantics { stateDescription = nowPlaying } else Modifier)
             .then(
                 if (clickable) {
                     Modifier.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick, role = Role.Button)

@@ -90,6 +90,8 @@ class AuraFrostedTopBarGuardTest {
         assertTrue(src.contains("barWidthPx.toDp() } - mirroredInset * 2 >= MinCentredTitle"))
         // Centred as before whenever it fits; otherwise the room between back and the pill.
         assertTrue(src.contains("if (titleFitsCentred) {"))
-        assertTrue(src.contains("Modifier.padding(start = leftInset, end = max(ActionsInset, actionsReserve))"))
+        // Second review of row 1030: beside the pill the title clears the back circle (66 dp), the wordmark keeps its inset.
+        assertTrue(src.contains("Modifier.padding(start = if (onBack != null) BackCircleClear else leftInset, end = max(ActionsInset, actionsReserve))"))
+        assertTrue(src.contains("private val BackCircleClear = 66.dp"))
     }
 }

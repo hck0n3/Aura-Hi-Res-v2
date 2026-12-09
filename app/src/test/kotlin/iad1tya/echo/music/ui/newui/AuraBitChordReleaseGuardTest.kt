@@ -76,7 +76,8 @@ class AuraBitChordReleaseGuardTest {
         assertTrue(album.contains("val releaseMovingSleeve = bitChordRelease && albumCanvasEnabled &&"))
         assertTrue("two columns: the header's own list", album.contains("val sleeveList = if (headerWidth != null) headerListState else listState"))
         assertTrue(album.contains("derivedStateOf { sleeveList.firstVisibleItemIndex == 0 }"))
-        assertTrue(album.contains("topFadeHaze = if (releaseMovingSleeve && sleeveUnderStrip) null else fadeHaze,"))
+        // Second review: also no blur over the loading skeleton's shimmer (rule 7).
+        assertTrue(album.contains("topFadeHaze = if (releaseMovingSleeve && sleeveUnderStrip || bitChordRelease && album == null) null else fadeHaze,"))
         assertFalse("no other path hands the strip its haze", album.contains("topFadeHaze = fadeHaze,"))
         // A null state draws BitChord's gradient, never a blur.
         val blur = main("ui/newui/AuraFrostedTopBar.kt").substringAfter("fun AuraTopFadeBlur(").substringBefore("\n}\n")
@@ -103,7 +104,8 @@ class AuraBitChordReleaseGuardTest {
         // Review of 0fa5fd5f: the current row is tinted (BitChord's accent) and TalkBack hears «Reproduciendo».
         assertTrue(row.contains("isActive -> AuraPalette.Teal"))
         assertTrue(row.contains("val nowPlaying = stringResource(R.string.now_playing)"))
-        assertTrue(row.contains(".then(if (isActive) Modifier.semantics { stateDescription = nowPlaying } else Modifier)"))
+        // Second review: «Reproduciendo» only while it plays, not while paused.
+        assertTrue(row.contains(".then(if (isActive && isPlaying) Modifier.semantics { stateDescription = nowPlaying } else Modifier)"))
     }
 
     @Test

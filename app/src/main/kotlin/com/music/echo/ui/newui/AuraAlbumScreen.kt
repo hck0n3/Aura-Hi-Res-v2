@@ -77,6 +77,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.NavController
@@ -716,7 +717,8 @@ fun AuraAlbumScreen(
         AuraDetailTopBar(
             listState = listState,
             title = album?.album?.title.orEmpty(),
-            topFadeHaze = if (releaseMovingSleeve && sleeveUnderStrip) null else fadeHaze,
+            // While loading, the skeleton's shimmer sits under the strip too (rule 7, as the artist page).
+            topFadeHaze = if (releaseMovingSleeve && sleeveUnderStrip || bitChordRelease && album == null) null else fadeHaze,
             inSelectMode = inSelectMode,
             selectionCount = selection.size,
             onBack = { if (inSelectMode) onExitSelectionMode() else navController.navigateUp() },
@@ -2107,6 +2109,8 @@ internal fun AuraDetailDescription(
     Column(modifier) {
         Text(
             text = annotated,
+            // Row 1030 review: the toggle's 48 dp touch area hangs over the last line; the description's links are hit first.
+            modifier = if (release) Modifier.zIndex(1f) else Modifier,
             style = if (release) {
                 androidx.compose.material3.MaterialTheme.typography.bodyLarge
                     .copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)

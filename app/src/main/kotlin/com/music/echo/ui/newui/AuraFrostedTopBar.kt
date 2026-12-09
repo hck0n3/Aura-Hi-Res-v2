@@ -105,6 +105,7 @@ val AuraTopBarContentGap = 12.dp
 
 /** What each end of the bar holds, so a long title truncates instead of running under it (FrostedTopBar.kt). */
 private val BackInset = 54.dp
+private val BackCircleClear = 66.dp
 private val WordmarkInset = 96.dp
 private val ActionsInset = 56.dp
 
@@ -213,7 +214,8 @@ fun AuraFrostedTopBar(
                         if (titleFitsCentred) {
                             Modifier.padding(horizontal = max(max(if (onBack != null) BackInset else WordmarkInset, ActionsInset), actionsReserve))
                         } else {
-                            Modifier.padding(start = leftInset, end = max(ActionsInset, actionsReserve))
+                            // Beside the pill the title starts past the back circle's 44 dp glass (14 + 2 + 44 = 60 dp), not under it.
+                            Modifier.padding(start = if (onBack != null) BackCircleClear else leftInset, end = max(ActionsInset, actionsReserve))
                         },
                     )
                     .fillMaxWidth()
