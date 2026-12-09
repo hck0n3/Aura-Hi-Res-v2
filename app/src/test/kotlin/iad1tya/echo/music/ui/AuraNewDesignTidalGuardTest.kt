@@ -52,10 +52,12 @@ class AuraNewDesignTidalGuardTest {
     }
 
     @Test
-    fun `the new design's cover wears Tidal's shadow and asks for the largest rendition`() {
+    fun `the new design's cover wears Tidal's shadow and the same rendition as the previous design`() {
         val thumb = main("ui/player/Thumbnail.kt")
         assertTrue(thumb.contains("if (tidalCover) Modifier.tidalCoverLift(coverShape) else Modifier.coverLift(coverShape)"))
-        assertTrue("Data Saver / Lean keep their own sizes", thumb.contains("val coverWindowPx = if (tidalCover) Float.MAX_VALUE else playerCoverWindowPx()"))
+        // Review of row 1020: one window-based rendition for both designs, so rotating (which switches design) keeps the URL.
+        assertTrue(thumb.contains("    val coverWindowPx = playerCoverWindowPx()\n"))
+        assertFalse(thumb.contains("if (tidalCover) Float.MAX_VALUE"))
         assertTrue(thumb.contains(".let { if (tidalCover) (maxHeight - TIDAL_COVER_SHADOW_ROOM * 2).coerceAtLeast(0.dp) else it }"))
         assertTrue(player.contains("tidalCover = newDesignPortrait,"))
     }
@@ -80,6 +82,13 @@ class AuraNewDesignTidalGuardTest {
         assertTrue(player.contains("} else if (tidalLayout == null) {\n                            artworkContent(Modifier.weight(1f).fillMaxWidth())\n                            controlsContent(denseControls)"))
         assertTrue(player.contains("internal val LocalAuraTidalLayout = androidx.compose.runtime.compositionLocalOf<AuraTidalPlayerLayout?> { null }"))
         assertEquals("one portrait call site hands the layout in", 1, Regex("""LocalAuraTidalLayout provides""").findAll(player).count())
+
+        // Review 2026-12-09: the cover slot is the one part that gives way (the read-out or a large font never pushes the
+        // transport under the docked bar); the text blocks follow the font scale; the layout compares by value.
+        assertTrue(player.contains("artworkContent(Modifier.weight(1f, fill = false).heightIn(max = tidalLayout.slotHeight).fillMaxWidth())"))
+        assertTrue(player.contains("Modifier.fillMaxWidth().then(if (tidal != null) Modifier.heightIn(min = TIDAL_TITLE_ROW_HEIGHT) else Modifier)"))
+        assertTrue(player.contains("timesLineHeight = with(tidalDensity) { AuraType.NewDesignTimecode.lineHeight.toDp() },"))
+        assertTrue(player.contains("internal data class AuraTidalPlayerLayout("))
     }
 
     @Test
@@ -114,6 +123,12 @@ class AuraNewDesignTidalGuardTest {
         // «Mostrar códec» still silences the previous design's read-out.
         assertTrue(player.contains("if (!showCodecOnPlayer) AuraTechInfo(emptyList(), isHiRes = false)"))
         assertTrue(player.contains("val centreLabel = newDesignTechInfo.streamLabel"))
+        // Its touch target is the band between the slider's box and the transport, never inside either.
+        assertTrue(player.contains("Modifier.height(tidal.timesHeight + tidal.timesToTransport).padding(horizontal = TIDAL_SLIDER_BLEED)"))
+        assertTrue(player.contains(".then(if (tidal != null) Modifier.fillMaxHeight() else Modifier)\n                                        .widthIn(min = 48.dp)"))
+        assertTrue(player.contains("Spacer(Modifier.height(if (tidal != null) 0.dp else if (dense) 6.dp else 12.dp))"))
+        // «Mostrar códec» says it is the previous design's.
+        assertTrue(main("ui/screens/settings/AppearanceSettings.kt").contains("(diseño anterior; el diseño nuevo la muestra siempre entre los tiempos)"))
         assertTrue(player.contains("val timeText: (Long) -> String = if (newDesignPlayer) ::auraTidalTime else ::makeTimeString"))
         assertTrue(player.contains("val timeStyle = if (newDesignPlayer) AuraType.NewDesignTimecode else AuraType.Timecode"))
     }

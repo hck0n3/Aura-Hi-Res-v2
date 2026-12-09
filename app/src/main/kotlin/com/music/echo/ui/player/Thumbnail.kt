@@ -531,9 +531,10 @@ fun Thumbnail(
     // each queue change — a burst of N full-size downloads when only the next few will be seen.
     // Prewarm a small window ahead of the current song; distant covers load on scroll (the disk
     // cache serves repeats). Keyed on currentMediaIndex too so the window slides with the song.
-    // Registry 1020 (owner 2026-12-09, «las portadas en la más alta calidad, como TIDAL»): the new design always asks for the largest
-    // rendition (an unbounded window = PLAYER_COVER_MAX_PX); Data Saver and Lean mode keep theirs ([playerCoverPx]).
-    val coverWindowPx = if (tidalCover) Float.MAX_VALUE else playerCoverWindowPx()
+    // Registry 1020 review: both designs ask for the same window-based rendition — the largest the window can show (1200 px up
+    // to a 1200 px short side, 2048 px above). Forcing 2048 in the new design looked no sharper on a 1080 px phone, decoded
+    // ~3× the bytes (cover and prewarm) and swapped the URL on rotation, where the previous design takes over.
+    val coverWindowPx = playerCoverWindowPx()
     val dataSaverForCover by rememberPreference(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
     LaunchedEffect(mediaItems, currentMediaIndex, coverWindowPx, dataSaverForCover, hidePlayerThumbnail) {
         // Data Saver: the current song only, nothing ahead.

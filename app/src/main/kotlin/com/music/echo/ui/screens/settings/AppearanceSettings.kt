@@ -1515,7 +1515,7 @@ fun AppearanceSettings(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.info),
                     title = { Text("Mostrar códec en el reproductor") },
-                    description = { Text("Muestra la información del códec de audio debajo de la línea de tiempo") },
+                    description = { Text("Muestra la información del códec de audio debajo de la línea de tiempo (diseño anterior; el diseño nuevo la muestra siempre entre los tiempos)") },
                     trailingContent = {
                         Switch(
                             checked = showCodecOnPlayer,
