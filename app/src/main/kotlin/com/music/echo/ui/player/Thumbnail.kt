@@ -107,6 +107,8 @@ import iad1tya.echo.music.constants.ThumbnailCornerRadius
 // The motion grammar of the redesigned interface. Imported by the ONE host-gated animation below; the
 // classic paths in this file never reach it.
 import iad1tya.echo.music.ui.newui.AuraMotion
+import iad1tya.echo.music.ui.newui.TidalCoverShadow
+import iad1tya.echo.music.ui.newui.tidalShadow
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.constants.CanvasThumbnailAnimationKey
 import iad1tya.echo.music.canvas.TidalCanvasProvider
@@ -253,12 +255,19 @@ private const val TIDAL_COVER_SHADOW_SPOT_ALPHA = 1.0f
 /** The room the new design's slot keeps around its cover, beyond the ~17 dp the shade reaches below it, so the slot never clips it (row 538). */
 internal val TIDAL_COVER_SHADOW_ROOM = 20.dp
 
+/**
+ * Owner 2026-12-09 (registry 1034, «solo deja el nuevo sombreado de tidal… y lo quiero exacto», three more screenshots on
+ * brown, olive and blue-grey grounds): the measured two-layer blur [TidalCoverShadow], drawn once with the cover. The
+ * platform shadow above stays only where Android cannot blur a mask (before Android 9).
+ */
 internal fun Modifier.tidalCoverLift(shape: androidx.compose.ui.graphics.Shape): Modifier =
-    this.shadow(
-        TIDAL_COVER_SHADOW_ELEVATION, shape, clip = false,
-        ambientColor = Color.Black.copy(alpha = TIDAL_COVER_SHADOW_AMBIENT_ALPHA),
-        spotColor = Color.Black.copy(alpha = TIDAL_COVER_SHADOW_SPOT_ALPHA),
-    )
+    this.tidalShadow(shape, TidalCoverShadow) {
+        shadow(
+            TIDAL_COVER_SHADOW_ELEVATION, shape, clip = false,
+            ambientColor = Color.Black.copy(alpha = TIDAL_COVER_SHADOW_AMBIENT_ALPHA),
+            spotColor = Color.Black.copy(alpha = TIDAL_COVER_SHADOW_SPOT_ALPHA),
+        )
+    }
 
 @Stable
 private fun getMediaItems(

@@ -101,7 +101,7 @@ internal object TidalPlayerMetrics {
     /** 8 px: the cut a stacked circle makes in the one under it (the ground shows through). */
     val ArtistRing = 3.dp
 
-    /** The photos' soft halo: ~16 px, about 15 % darker at the edge, a little lower than higher. */
+    /** Before Android 9 only (no mask blur there): the photos' platform halo. Elsewhere [TidalArtistPhotoShadow], measured. */
     val ArtistShadow = 6.dp
 
     /** «+2» and «NG»: 29–31 px digits and capitals. */
@@ -331,7 +331,7 @@ private fun ArtistCircle(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(TidalPlayerMetrics.ArtistPhoto)
-            .then(if (photo != null) Modifier.shadow(TidalPlayerMetrics.ArtistShadow, CircleShape) else Modifier)
+            .then(if (photo != null) Modifier.tidalShadow(CircleShape, TidalArtistPhotoShadow) { shadow(TidalPlayerMetrics.ArtistShadow, CircleShape) } else Modifier)
             .then(if (nextCentrePx != null) Modifier.cutUnderNextCircle(nextCentrePx) else Modifier)
             .clip(CircleShape)
             .background(if (photo == null) tidalCircleFill else Color.Transparent),
