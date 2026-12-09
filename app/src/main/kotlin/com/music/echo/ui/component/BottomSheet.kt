@@ -217,7 +217,15 @@ class BottomSheetState(
     private val animatable: Animatable<Dp, AnimationVector1D>,
     private val onAnchorChanged: (Int) -> Unit,
     val collapsedBound: Dp,
+    private val readAnchor: () -> Int,
 ) : DraggableState by draggableState {
+    /**
+     * Row 1053: the anchor this sheet rests at or is heading to — the one saved with the screen — not where its animation is
+     * this frame (a sheet restored open after the activity came back starts its slide at 0, where [isDismissed] reads true).
+     */
+    val anchor: Int
+        get() = readAnchor()
+
     /**
      * Split player (wide windows, new UI): the sheet IS the right pane, so navigating — a tap on the bottom bar,
      * «Ver álbum», «Ir al artista», Ajustes… — must leave it open. Owner 2026-10-15: «que si el reproductor está
@@ -501,7 +509,8 @@ fun rememberBottomSheetState(
             onAnchorChanged = { previousAnchor = it },
             coroutineScope = coroutineScope,
             animatable = animatable,
-            collapsedBound = collapsedBound
+            collapsedBound = collapsedBound,
+            readAnchor = { previousAnchor },
         ).also { state ->
             state.holdRestWhileFollowing = holdRestWhileFollowing
             // Only a sheet that SITS collapsed: one still animating there (a collapse after «Ver álbum») keeps its content.
