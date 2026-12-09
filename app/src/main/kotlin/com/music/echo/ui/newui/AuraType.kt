@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -47,15 +48,25 @@ fun AuraKeepTodayFace(keep: Boolean = true, content: @Composable () -> Unit) {
     }
 }
 
+/** True where [AuraType] answers with Inter: the new design on a phone, outside [AuraKeepTodayFace]. */
 @Composable
 @ReadOnlyComposable
-private fun face(inter: TextStyle, today: TextStyle): TextStyle =
-    if (LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current) inter else today
+internal fun auraInterInForce(): Boolean = LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current
 
-/** The mini player's two lines: the mini player is not the full-screen player, so it wears the app's face even in there. */
 @Composable
 @ReadOnlyComposable
-private fun appFace(inter: TextStyle, today: TextStyle): TextStyle = if (LocalAuraInterFace.current) inter else today
+private fun face(inter: TextStyle, today: TextStyle): TextStyle = if (auraInterInForce()) inter else today
+
+/**
+ * Row 1024: Inter's screen title is BitChord's 34 sp, wider than today's 29 sp. Where it would not fit on one line (large
+ * font on a ~360 dp phone: «Biblioteca») it shrinks step by step, down to 85 % of today's size, instead of ellipsizing a
+ * title that fitted in today's face. Where it fits, it is the full 34 sp. Only with [auraInterInForce].
+ */
+internal val AuraScreenTitleAutoSize: TextAutoSize
+    get() = TextAutoSize.StepBased(
+        minFontSize = AuraTodayType.ScreenTitle.fontSize * 0.85f,
+        maxFontSize = AuraInterType.ScreenTitle.fontSize,
+    )
 
 /**
  * The app's text styles. Each one is today's ([AuraTodayType]) or, with [LocalAuraInterFace], Inter's ([AuraInterType]);
@@ -79,9 +90,9 @@ object AuraType {
     val MenuLabel: TextStyle
         @Composable @ReadOnlyComposable get() = face(AuraInterType.MenuLabel, AuraTodayType.MenuLabel)
     val MiniTitle: TextStyle
-        @Composable @ReadOnlyComposable get() = appFace(AuraInterType.MiniTitle, AuraTodayType.MiniTitle)
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.MiniTitle, AuraTodayType.MiniTitle)
     val MiniArtist: TextStyle
-        @Composable @ReadOnlyComposable get() = appFace(AuraInterType.MiniArtist, AuraTodayType.MiniArtist)
+        @Composable @ReadOnlyComposable get() = face(AuraInterType.MiniArtist, AuraTodayType.MiniArtist)
     val ContentSection: TextStyle
         @Composable @ReadOnlyComposable get() = face(AuraInterType.ContentSection, AuraTodayType.ContentSection)
     val CoverTitle: TextStyle

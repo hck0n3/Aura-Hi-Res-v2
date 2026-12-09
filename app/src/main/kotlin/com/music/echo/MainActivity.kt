@@ -1142,6 +1142,10 @@ class MainActivity : ComponentActivity() {
                 val inSearchScreen by remember {
                     derivedStateOf { currentRoute?.startsWith("search/") == true }
                 }
+                // Row 1024: Buscar and its results keep today's type and look — and so do the menus, pages and dialogs they open.
+                val inAuraSearchRoute by remember {
+                    derivedStateOf { iad1tya.echo.music.ui.newui.isAuraSearchRoute(currentRoute) }
+                }
                 val navigationItemRoutes = remember(navigationItems) {
                     navigationItems.map { it.route }.toSet()
                 }
@@ -2901,8 +2905,8 @@ class MainActivity : ComponentActivity() {
                     // Online songs only play from that menu, so nothing played. The menu now
                     // composes LAST = on top: a menu opened while the page is visible covers it,
                     // exactly like the ModalBottomSheet era when both were separate windows.
-                    // Row 1024: a menu or page opened from the expanded player keeps the player's (today's) type.
-                    iad1tya.echo.music.ui.newui.AuraKeepTodayFace(keep = playerBottomSheetState.isExpanded) {
+                    // Row 1024: a menu or page opened from the expanded player, or from Buscar, keeps today's type.
+                    iad1tya.echo.music.ui.newui.AuraKeepTodayFace(keep = playerBottomSheetState.isExpanded || inAuraSearchRoute) {
                     BottomSheetPage(
                         state = LocalBottomSheetPageState.current,
                         modifier = Modifier.align(Alignment.BottomCenter)
@@ -2924,7 +2928,10 @@ class MainActivity : ComponentActivity() {
 
                     // Floating windows (dialogs) LAST: above the page, the menu and the player sheet,
                     // and a sibling of the haze source so their glass samples like the mini pill's.
+                    // Row 1024: the dialogs portalled from the expanded player or from Buscar keep today's type and chips too.
+                    iad1tya.echo.music.ui.newui.AuraKeepTodayFace(keep = playerBottomSheetState.isExpanded || inAuraSearchRoute) {
                     iad1tya.echo.music.ui.newui.AuraOverlayOutlet(auraOverlayHost)
+                    }
 
                     // PICTURE-IN-PICTURE: cover everything with JUST the video so the floating window is a
                     // clean fullscreen video (no title bar / Home / playlist behind it). The NavHost stays

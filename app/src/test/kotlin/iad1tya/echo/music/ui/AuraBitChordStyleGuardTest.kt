@@ -66,7 +66,8 @@ class AuraBitChordStyleGuardTest {
         assertTrue(activity.contains("interFace = newDesignPhone,"))
         val auraType = main("ui/newui/AuraType.kt")
         assertTrue(auraType.contains("val LocalAuraInterFace = staticCompositionLocalOf { false }"))
-        assertTrue(auraType.contains("if (LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current) inter else today"))
+        assertTrue(auraType.contains("internal fun auraInterInForce(): Boolean = LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current"))
+        assertTrue(auraType.contains("private fun face(inter: TextStyle, today: TextStyle): TextStyle = if (auraInterInForce()) inter else today"))
         // Without the new type the keep wrapper is the content itself, nothing around it.
         assertTrue(auraType.contains("if (!LocalAuraInterFace.current) {\n        content()\n        return\n    }"))
         // Today's styles are still Google Sans Flex.
@@ -88,6 +89,16 @@ class AuraBitChordStyleGuardTest {
     }
 
     @Test
+    fun `Inter's 34 sp screen title shrinks to fit rather than cut a title today's face fitted`() {
+        val type = main("ui/newui/AuraType.kt")
+        assertTrue(type.contains("minFontSize = AuraTodayType.ScreenTitle.fontSize * 0.85f,"))
+        assertTrue(type.contains("maxFontSize = AuraInterType.ScreenTitle.fontSize,"))
+        val header = main("ui/newui/AuraContent.kt").substringAfter("fun AuraScreenHeader(").substringBefore("if (label != null)")
+        assertTrue(header.contains("maxLines = 1,"))
+        assertTrue(header.contains("autoSize = if (auraInterInForce()) AuraScreenTitleAutoSize else null,"))
+    }
+
+    @Test
     fun `the full-screen player, its menu and queue, and Buscar keep today's type`() {
         val hosts = main("ui/newui/NewUiHosts.kt")
         assertTrue(hosts.contains("AuraKeepTodayFace {\n    AuraPaletteSync()\n    AuraPlayer("))
@@ -100,10 +111,19 @@ class AuraBitChordStyleGuardTest {
         // The TIDAL player's own two styles never change.
         assertTrue(auraType.contains("val NewDesignPlayerTitle = AuraTodayType.NewDesignPlayerTitle"))
         assertTrue(auraType.contains("val NewDesignPlayerArtist = AuraTodayType.NewDesignPlayerArtist"))
-        // A menu or page opened from the expanded player keeps it too; the mini player's lines follow the app.
-        assertTrue(main("MainActivity.kt").contains("AuraKeepTodayFace(keep = playerBottomSheetState.isExpanded) {\n                    BottomSheetPage("))
-        assertTrue(auraType.contains("private fun appFace(inter: TextStyle, today: TextStyle): TextStyle = if (LocalAuraInterFace.current) inter else today"))
-        assertEquals(2, Regex("""get\(\) = appFace\(""").findAll(auraType).count())
+        // A menu, page or dialog opened from the expanded player or from Buscar (search_input, search/{query}) keeps it too.
+        val activity = main("MainActivity.kt")
+        assertTrue(activity.contains("derivedStateOf { iad1tya.echo.music.ui.newui.isAuraSearchRoute(currentRoute) }"))
+        // The literal in isAuraSearchRoute is Buscar's real route.
+        assertTrue(main("ui/screens/Screens.kt").contains("route = \"search_input\""))
+        assertTrue(main("ui/newui/AuraPageMotion.kt").contains("route == \"search_input\" || route?.startsWith(\"search/\") == true"))
+        assertTrue(main("ui/screens/NavigationBuilder.kt").contains("route = \"search/{query}\","))
+        assertTrue(activity.contains("AuraKeepTodayFace(keep = playerBottomSheetState.isExpanded || inAuraSearchRoute) {\n                    BottomSheetPage("))
+        assertTrue(activity.contains("AuraKeepTodayFace(keep = playerBottomSheetState.isExpanded || inAuraSearchRoute) {\n                    iad1tya.echo.music.ui.newui.AuraOverlayOutlet(auraOverlayHost)"))
+        // Every Inter style answers to the keep scope (the mini lines too: the download sheet uses them inside the player).
+        assertFalse(auraType.contains("appFace("))
+        assertEquals(0, Regex("""@ReadOnlyComposable get\(\) = (?!face\()""").findAll(auraType).count())
+        assertTrue(Regex("""@ReadOnlyComposable get\(\) = face\(""").findAll(auraType).count() >= 15)
     }
 
     @Test
@@ -113,6 +133,8 @@ class AuraBitChordStyleGuardTest {
         assertTrue(motion.contains("if (this == TabSwap) EnterTransition.None else fadeIn(tween(AURA_PAGE_FADE_MS))"))
         assertTrue(motion.contains("if (this == TabSwap) ExitTransition.None else fadeOut(tween(AURA_PAGE_FADE_MS))"))
         assertTrue(motion.contains("!on -> null"))
+        // Buscar keeps its transitions exactly as before, into it and out of it.
+        assertTrue(motion.contains("isAuraSearchRoute(fromRoute) || isAuraSearchRoute(toRoute) -> null"))
         // The slide is still the default; lean mode still wins over both.
         val nav = main("ui/component/AuraNavMotion.kt")
         assertTrue(nav.contains("else page?.enter() ?: (fadeIn() + slideInHorizontally { if (forward) it else -it })"))
@@ -146,7 +168,10 @@ class AuraBitChordStyleGuardTest {
         // Each call site keeps today's surface in its else branch.
         val album = main("ui/newui/AuraAlbumScreen.kt")
         assertTrue(album.contains("AuraDetailBackButton(onClick = { ActionLog.tap(ActionId.ALBUM_BACK); onBack() }, glass = bitChord)"))
-        assertTrue(album.contains(".height(AuraTopControlSize)\n                    .auraTopControlGlass(AuraShapes.Pill),"))
+        // The pill draws 44 dp but the buttons over it keep their 48 dp touch target (no height cap on them).
+        assertTrue(album.contains(".padding(vertical = (AuraSpacing.MinTouchTarget - AuraTopControlSize) / 2)\n                        .auraTopControlGlass(AuraShapes.Pill),"))
+        assertTrue(album.contains("Row(verticalAlignment = Alignment.CenterVertically) { actions() }"))
+        assertFalse(album.contains(".height(AuraTopControlSize)"))
         assertEquals(2, Regex("""auraRimButton\(""").findAll(album).count())
         assertEquals(2, Regex("""auraRimButton\(""").findAll(main("ui/newui/AuraCollectionScreens.kt")).count())
         val back = main("ui/newui/AuraDetailChrome.kt").substringAfter("fun AuraDetailBackButton(")
@@ -154,6 +179,11 @@ class AuraBitChordStyleGuardTest {
         assertTrue(back.contains("tint = if (glass) AuraPalette.OnGround else AuraPalette.OnGroundMuted,"))
         val chip = main("ui/newui/AuraPrimitives.kt").substringAfter("fun AuraChip(").substringBefore("\n}\n")
         assertTrue(chip.contains("val bitChord = auraBitChordChrome()"))
+        // The glass fades with the fill's spring, read at draw time — it does not pop with `selected`.
+        assertTrue(chip.contains("val glassAlpha by transition.animateFloat(\n        transitionSpec = { AuraMotion.color() },"))
+        assertTrue(chip.contains("Modifier.auraTopControlGlass(AuraShapes.Pill, alpha = { glassAlpha })"))
+        assertFalse(chip.contains("bitChord && !selected"))
+        assertTrue(chrome.contains("val a = alpha().coerceIn(0f, 1f)"))
         assertTrue(chip.contains("if (glass) AuraPalette.SurfaceFill else Color.White.copy(alpha = 0.08f)"))
         assertTrue(chip.contains("Modifier.border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)"))
         // The player and its queue sit in AuraKeepTodayFace, so the queue's AuraChip tabs keep today's look.

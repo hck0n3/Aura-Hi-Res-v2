@@ -1448,12 +1448,16 @@ internal fun AuraDetailTopBar(
         if (inSelectMode) {
             selectionActions?.invoke()
         } else if (bitChord && actions != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .height(AuraTopControlSize)
-                    .auraTopControlGlass(AuraShapes.Pill),
-            ) { actions() }
+            Box(contentAlignment = Alignment.Center) {
+                // The pill DRAWS 44 dp tall; the buttons over it keep their 48 dp touch target.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .padding(vertical = (AuraSpacing.MinTouchTarget - AuraTopControlSize) / 2)
+                        .auraTopControlGlass(AuraShapes.Pill),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) { actions() }
+            }
         } else {
             actions?.invoke()
         }
