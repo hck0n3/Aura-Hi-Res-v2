@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -30,6 +31,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.constants.AppThemePresetKey
+import iad1tya.echo.music.constants.AuraNewDesignDefault
+import iad1tya.echo.music.constants.AuraNewDesignKey
 import iad1tya.echo.music.constants.DynamicThemeKey
 import iad1tya.echo.music.constants.PureBlackKey
 import iad1tya.echo.music.constants.LiquidGlassGlobalEnabledKey
@@ -47,6 +50,7 @@ import iad1tya.echo.music.ui.theme.effectiveAuraGround
 import iad1tya.echo.music.ui.theme.ensureLegibleOn
 import iad1tya.echo.music.ui.theme.rememberCustomThemeRoles
 import iad1tya.echo.music.ui.utils.listCoverUrl
+import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.utils.PrefsBridge
 import iad1tya.echo.music.utils.isWindowBlurSupported
 import iad1tya.echo.music.utils.rememberEnumPreference
@@ -157,6 +161,9 @@ object AuraPalette {
     /** The cover's light-carrying colours, each ≥ 3:1 on the ground, for the timeline gradient. */
     private var coverSpectrum by mutableStateOf<List<Color>?>(null)
 
+    /** Row 1022: [artworkGround] is the new design's flat TIDAL-like ground of the song playing. */
+    private var flatCoverGround by mutableStateOf(false)
+
     // ── Track-change transition (owner 2026-10-09) ──────────────────────────────────────────────────
     // The lobes always dissolved over ~1 s on a track change, but the flat ground and the cover-tinted ink
     // JUMPED — a full-screen colour cut under a slow dissolve. Now they ease too: [apply] samples what is
@@ -167,6 +174,8 @@ object AuraPalette {
     private var fromGroundBottom by mutableStateOf(BrandGround)
     private var fromGroundRaised by mutableStateOf(BrandGroundRaised)
     private var fromInk by mutableStateOf(BrandOnGround)
+    private var fromScreenBloom by mutableFloatStateOf(1f)
+    private var fromCoverGlass by mutableStateOf<Color?>(null)
     private var transition by mutableFloatStateOf(1f)
     private var transitionStartMs = TRANSITION_NOT_STARTED
 
@@ -193,6 +202,7 @@ object AuraPalette {
         spectrum: List<Color>? = null,
         /** True from [AuraPaletteSync]: ease ground + ink to the new cover instead of cutting. */
         animate: Boolean = false,
+        flatGround: Boolean = false,
     ) {
         if (accent != next) accent = next
         if (pureBlackGround != pureBlack) pureBlackGround = pureBlack
@@ -201,7 +211,8 @@ object AuraPalette {
         if (coverSpectrum != spectrum) coverSpectrum = spectrum
         if (this.artworkInk != artworkInk ||
             this.artworkGround != artworkGround ||
-            this.artworkGroundBottom != artworkGroundBottom
+            this.artworkGroundBottom != artworkGroundBottom ||
+            flatCoverGround != flatGround
         ) {
             if (animate) {
                 // Sample what is on screen NOW — mid-transition included, so a fast skip never jumps.
@@ -212,10 +223,21 @@ object AuraPalette {
                     val bottom = eased(fromGroundBottom, groundBottomTarget)
                     val raised = eased(fromGroundRaised, groundRaisedTarget)
                     val ink = eased(fromInk, inkTarget)
+                    val bloom = ScreenBloom
+                    // Row 1022: the glass eases only across a switch between the flat ground and the previous recipe
+                    // (or while such an ease is still running); never with the previous design alone.
+                    val glass = if (flatCoverGround != flatGround || (fromCoverGlass != null && transition < 1f)) {
+                        // No cover glass yet: the chrome's own fallback, the raised ground (AuraGlass.shellGlassTint).
+                        CoverGlassTint ?: raised
+                    } else {
+                        null
+                    }
                     fromGround = ground
                     fromGroundBottom = bottom
                     fromGroundRaised = raised
                     fromInk = ink
+                    fromScreenBloom = bloom
+                    fromCoverGlass = glass
                 }
                 transitionStartMs = TRANSITION_NOT_STARTED
                 transition = 0f
@@ -223,6 +245,8 @@ object AuraPalette {
             this.artworkInk = artworkInk
             this.artworkGround = artworkGround
             this.artworkGroundBottom = artworkGroundBottom
+            flatCoverGround = flatGround
+            if (!animate) fromCoverGlass = null
         }
         // A direct (non-animated) apply — tests, [reset] — always lands on the target, even mid-transition.
         if (!animate && transition < 1f) transition = 1f
@@ -244,7 +268,11 @@ object AuraPalette {
     private val groundTarget: Color get() = artworkGround ?: BrandGround
     private val groundBottomTarget: Color get() = artworkGroundBottom ?: groundTarget
     private val groundRaisedTarget: Color
-        get() = artworkGround?.let { Color.White.copy(alpha = 0.04f).compositeOver(it) } ?: BrandGroundRaised
+        get() = artworkGround?.let {
+            // Row 1022: the flat ground is lighter, so its raised step goes DOWN — the ink, ≥ 4.5:1 on the ground, keeps it here.
+            if (flatCoverGround) Color.Black.copy(alpha = FLAT_RAISED_SHADE).compositeOver(it)
+            else Color.White.copy(alpha = 0.04f).compositeOver(it)
+        } ?: BrandGroundRaised
     private val inkTarget: Color get() = artworkInk ?: BrandOnGround
 
     /** [to] once the transition is over; until then the Oklab mix (Compose's [lerp]) from [from]. */
@@ -304,6 +332,29 @@ object AuraPalette {
             pureBlackGround -> Color.Black
             roleOverrides.background != null -> roleOverrides.background!!
             else -> eased(fromGroundBottom, groundBottomTarget)
+        }
+
+    /**
+     * Row 1022: the new design paints the song playing's flat TIDAL-like ground ([AuraFlatGround]) on every screen, the player's
+     * own ground: the screens then draw no bloom ([auraScreenBackground]). False with the previous design, on TV / car, with
+     * nothing playing, AMOLED or a custom Fondo.
+     */
+    val FlatGround: Boolean get() = flatCoverGround
+
+    /**
+     * How much of their bloom the screens draw ([auraScreenBackground]): 1, or 0 while [FlatGround] — eased with the ground's
+     * own 1 s transition (the same 16 steps), so the lobes fade out instead of vanishing. Always 1 with the previous design.
+     */
+    val ScreenBloom: Float
+        get() {
+            val to = if (flatCoverGround) 0f else 1f
+            if (fromScreenBloom == to) return to
+            val p = transition
+            return when {
+                p >= 1f -> to
+                p <= 0f -> fromScreenBloom
+                else -> fromScreenBloom + (to - fromScreenBloom) * p
+            }
         }
 
     /** The lifted ground of the mini pill and the merged player menu sheet. */
@@ -459,9 +510,21 @@ object AuraPalette {
      * darkened to a deep, saturated shade ([COVER_GLASS_VALUE]) mixed in at [COVER_GLASS_MIX]: clearly the cover's
      * colour, yet dark — so the nav labels keep their ≥ 4.5:1 (AuraAppearanceTest pins it over every hue). A grey
      * cover stays grey: saturation is never invented.
+     *
+     * Row 1022: with the new design's flat ground ([FlatGround]) the chrome is that same flat colour, same hue, no saturated
+     * shade — darkened ([flatGlassTintOf]) under the same ceiling as before (rows 341/417: nav labels ≥ 4.5:1, the Liquid
+     * Glass darkening layer stays dark). Switching between the two eases with the ground's own 1 s transition.
      */
     val CoverGlassTint: Color?
+        get() {
+            val target = coverGlassTarget ?: return null
+            val from = fromCoverGlass ?: return target
+            return eased(from, target)
+        }
+
+    private val coverGlassTarget: Color?
         get() = if (artworkInk == null || roleOverrides.surface != null) null
+        else if (flatCoverGround) flatGlassTintOf(WindowGlassTint, NavInactive)
         else coverGlassTintOf(Teal, GroundRaised, mutedInk = OnGroundMuted)
 
     /**
@@ -887,9 +950,36 @@ fun AuraPaletteSync() {
         remember { mutableStateOf<MediaMetadata?>(null) }
     }
     val nowPlaying by nowPlayingState
+    // Row 1022 (owner 2026-12-09): with the new design (not on TV / car) the whole app wears the player's colours — the song
+    // playing's flat TIDAL-like ground, whatever screen is shown. Off: exactly the previous colours (row 360 included).
+    val newDesignOn by rememberPreference(AuraNewDesignKey, AuraNewDesignDefault)
+    val isTvOrCar = rememberIsTvOrCar()
+    val flatNewDesign = newDesignOn && !isTvOrCar
+    SideEffect { AuraBloomCache.flatGroundWanted = flatNewDesign }
+    // The song playing's own extraction, with its flat ground (redone once if it was extracted before the switch was on).
+    val playingId = nowPlaying?.id
+    val playingUrl = nowPlaying?.thumbnailUrl?.listCoverUrl()
+    val playingEntry = AuraBloomCache.entry(playingId)
+    var playingGaveUp by remember(playingId, playingUrl) { mutableStateOf(false) }
+    LaunchedEffect(playingId, playingUrl, flatNewDesign, playingEntry != null && playingEntry.flatGround == null) {
+        if (!flatNewDesign || playingId.isNullOrEmpty() || playingUrl.isNullOrEmpty()) return@LaunchedEffect
+        AuraBloomCache.ensureFlat(context, playingId, playingUrl)
+        if (AuraBloomCache.entry(playingId)?.flatGround == null) {
+            delay(AURA_COVER_HOLD_MS)
+            if (AuraBloomCache.entry(playingId)?.flatGround == null) playingGaveUp = true
+        }
+    }
+    // While the next song's cover resolves, the previous one's flat colour holds (no lobes flashing back in between).
+    val heldFlatEntry = remember { arrayOfNulls<AuraBloomEntry>(1) }
+    if (playingEntry?.flatGround != null) heldFlatEntry[0] = playingEntry
+    if (playingId.isNullOrEmpty() || playingUrl.isNullOrEmpty() || playingGaveUp) heldFlatEntry[0] = null
+    val flatEntry = if (flatNewDesign) playingEntry?.takeIf { it.flatGround != null } ?: heldFlatEntry[0] else null
+    // The flat colour is IN FORCE only with a resolved cover of the song playing and nothing the user chose over it
+    // (AMOLED, a custom Fondo); otherwise the previous colours apply, the screens' own covers included.
+    val flatInForce = flatEntry != null && !pureBlack && customRoles.background == null
     // Fila 360 — a screen with its own cover (album, playlist, single, artist) drives the colours while it is
     // shown; Inicio and the open player follow the song playing (see AuraCoverFocus).
-    val focus = AuraCoverFocus.active
+    val focus = if (flatInForce) null else AuraCoverFocus.active
     val mediaId = focus?.key ?: nowPlaying?.id
     val thumbnailUrl = focus?.url ?: nowPlaying?.thumbnailUrl?.listCoverUrl()
     var gaveUp by remember(mediaId, thumbnailUrl) { mutableStateOf(false) }
@@ -923,7 +1013,7 @@ fun AuraPaletteSync() {
     val heldEntry = remember { arrayOfNulls<AuraBloomEntry>(1) }
     if (cachedEntry != null) heldEntry[0] = cachedEntry
     val wantsCover = !mediaId.isNullOrEmpty() && !thumbnailUrl.isNullOrEmpty()
-    val artworkEntry = cachedEntry ?: if (wantsCover && !gaveUp) heldEntry[0] else null
+    val artworkEntry = if (flatInForce) flatEntry else cachedEntry ?: if (wantsCover && !gaveUp) heldEntry[0] else null
     val artworkSeed = artworkEntry?.accentSeed
 
     val followsUser = selectedThemeColorInt != DefaultThemeColor.toArgb() ||
@@ -936,13 +1026,14 @@ fun AuraPaletteSync() {
     // chose already decides the ground: AMOLED and a custom Fondo keep winning, exactly as before.
     // Owner 2026-10-09: the ground is the cover's own mix ([AuraCoverMix]) — near-black when the cover is
     // mostly black, two-toned with its second colour — instead of only the main colour's hue.
-    val artworkGround = remember(artworkEntry, pureBlack, customRoles.background) {
+    val artworkGround = remember(artworkEntry, pureBlack, customRoles.background, flatInForce) {
         val entry = artworkEntry
         if (entry == null || pureBlack || customRoles.background != null) null
+        else if (flatInForce) entry.flatGround ?: Color(AuraFlatGround.FALLBACK_ARGB)
         else entry.ground ?: auraArtworkGround(entry.accentSeed)
     }
-    val artworkGroundBottom = remember(artworkEntry, artworkGround) {
-        if (artworkGround == null) null else artworkEntry?.groundBottom ?: artworkGround
+    val artworkGroundBottom = remember(artworkEntry, artworkGround, flatInForce) {
+        if (artworkGround == null || flatInForce) artworkGround else artworkEntry?.groundBottom ?: artworkGround
     }
     val paintedGround = artworkGround ?: customRoles.effectiveAuraGround(pureBlack, fallback = scheme.surface)
     // Text and accents are measured against the LIGHTER of the two ground tones: light ink on a dark
@@ -985,7 +1076,7 @@ fun AuraPaletteSync() {
     }
     // Drives the ground/ink ease of [AuraPalette.apply]. A ~16 Hz timer for one second per track change —
     // not a frame callback — and it ends by itself.
-    LaunchedEffect(artworkGround, artworkGroundBottom, artworkInk) {
+    LaunchedEffect(artworkGround, artworkGroundBottom, artworkInk, flatInForce) {
         while (!AuraPalette.stepGroundTransition(android.os.SystemClock.uptimeMillis())) {
             delay(GROUND_TRANSITION_TICK_MS)
         }
@@ -1007,6 +1098,7 @@ fun AuraPaletteSync() {
         artworkGroundBottom = artworkGroundBottom,
         spectrum = spectrum,
         animate = true,
+        flatGround = flatInForce,
     )
 }
 
@@ -1084,6 +1176,29 @@ internal const val FLOATING_WINDOW_PLATE_ALPHA = 0.72f
 
 /** How much darker than [AuraPalette.GroundRaised] the window tint is: the floor that keeps the ink readable over a mid bloom. */
 internal const val FLOATING_WINDOW_VEIL = 0.15f
+
+/**
+ * Row 1022: how much black the new design's flat ground takes for its raised step ([AuraPalette.GroundRaised]: the pill, the
+ * player's merged menu). Darker, not lighter: the ink is walked to ≥ 4.5:1 on the ground, so it keeps it on a darker step.
+ */
+internal const val FLAT_RAISED_SHADE = 0.08f
+
+/**
+ * Row 1022: the chrome's glass on the new design's flat ground — [base] (the flat colour's window tint) darkened in plain sRGB
+ * steps, so its hue and saturation stay the flat colour's, until it is under [COVER_GLASS_MAX_LUMINANCE] and [navInk] (the
+ * unselected nav labels) reads ≥ [COVER_GLASS_MIN_MUTED_CONTRAST] on it: the same ceiling rows 341/417 hold for the cover glass.
+ */
+internal fun flatGlassTintOf(base: Color, navInk: Color): Color {
+    var glass = base
+    var steps = 0
+    fun navTooFaint(): Boolean =
+        navInk.luminance() > glass.luminance() &&
+            contrastRatio(navInk.compositeOver(glass), glass) < COVER_GLASS_MIN_MUTED_CONTRAST
+    while ((glass.luminance() > COVER_GLASS_MAX_LUMINANCE || navTooFaint()) && steps++ < 48) {
+        glass = Color(glass.red * 0.92f, glass.green * 0.92f, glass.blue * 0.92f, glass.alpha)
+    }
+    return glass
+}
 
 /** Blur of the window glass, in dp (the bars use 18): wide enough that the detail behind stops competing with the text. */
 internal const val FLOATING_WINDOW_BLUR_DP = 28f

@@ -220,8 +220,8 @@
          the player's VOLUME control. The label states what the switch actually does. -->
     <string name="hide_player_volume">Hide volume control</string>
     <string name="hide_player_volume_desc">Hides the volume control in the player</string>
-    <string name="aura_new_design_title">New player and Home design</string>
-    <string name="aura_new_design_desc">Square cover with the controls in one row, and a Home with music videos and song lists in pages of four. Off: the previous design</string>
+    <string name="aura_new_design_title">New design (Tidal style)</string>
+    <string name="aura_new_design_desc">Tidal-like player, Home with music videos and song lists in pages of four, and the whole app coloured by the cover playing. Off: the previous design</string>
     <string name="apple_music_inspired">Apple Music inspired</string>
     <string name="apple_music_inspired_desc_new_ui">Only restyles the cover (fuller artwork). Buttons and controls stay the same</string>
     <string name="player_background_style_desc_new_ui">Repaints the ground of the player and its queue. Everything drawn on top — the cover, the title, the controls — keeps the new design. "Default" is the ambient background. The mini player has its own style, in the Mini-player group</string>

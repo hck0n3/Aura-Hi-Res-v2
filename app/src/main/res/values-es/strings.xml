@@ -388,8 +388,8 @@
     <string name="hide_status_bar_on_fullscreen_desc">Oculta la barra de estado cuando el modo de letras a pantalla completa está activo</string>
     <string name="hide_player_volume">Ocultar control de volumen</string>
     <string name="hide_player_volume_desc">Oculta el control de volumen del reproductor</string>
-    <string name="aura_new_design_title">Nuevo diseño del reproductor y de Inicio</string>
-    <string name="aura_new_design_desc">Portada cuadrada con los controles en una fila, e Inicio con videos musicales y listas de canciones de cuatro en cuatro. Apagado: el diseño anterior</string>
+    <string name="aura_new_design_title">Diseño nuevo (estilo Tidal)</string>
+    <string name="aura_new_design_desc">Reproductor como Tidal, Inicio con videos musicales y listas de cuatro en cuatro, y los colores de toda la app según la portada que suena. Apagado: el diseño anterior</string>
     <string name="apple_music_inspired">Inspirado en Apple Music</string>
     <string name="apple_music_inspired_desc_new_ui">Solo cambia la portada (más a pantalla). Los botones y controles no cambian</string>
     <string name="player_background_style_desc_new_ui">Repinta el fondo del reproductor y de la cola. Lo que va encima —la portada, el título, los controles— mantiene el diseño nuevo. «Predeterminado» es el fondo ambiental. El minirreproductor tiene su propio estilo, en el grupo Minirreproductor</string>

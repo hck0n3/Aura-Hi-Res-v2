@@ -1237,7 +1237,8 @@ private fun AuraPlayerShape(
                     Modifier
                 },
                 motion = AURA_PLAYER_GROUND_MOTION,
-                recipe = auraNewDesignGroundRecipe(newDesignPortrait, ground.style, ground.recipe),
+                // Row 1022: any width (not TV / car) — the app's flat colour is the wide player's ground too.
+                recipe = auraNewDesignGroundRecipe(newDesignOn && !isTvOrCar, ground.style, ground.recipe),
             )
         },
         // DESTRUCTIVE GESTURE, PRESERVED VERBATIM: dragging the sheet below the dismiss threshold stops

@@ -261,7 +261,7 @@ fun AuraHomeScreen(
     // grid size still scale it (1 at their defaults). Off, or on a TV / car screen: exactly the previous Inicio.
     val (newDesignOn) = rememberPreference(iad1tya.echo.music.constants.AuraNewDesignKey, iad1tya.echo.music.constants.AuraNewDesignDefault)
     val newHomeScale: Float? = if (newDesignOn && !rememberIsTvOrCar()) {
-        (if (homeRichLayout) 1f else 1f / 1.25f) * (if (gridItemSize == GridItemSize.BIG) 1f else 104f / 128f)
+        auraNewHomeUserScale(homeRichLayout, gridItemSize)
     } else null
     val newHome = newHomeScale != null
     val cardScale = if (newHomeScale != null) {
@@ -938,6 +938,8 @@ fun AuraHomeScreen(
                             AuraQuickPicksCarousel(
                                 songs = distinctQuickPicks,
                                 itemWidth = carouselWidth,
+                                // Owner 2026-12-09: the new design's hero as tall as Inicio's album covers (150 dp × its scale).
+                                cardHeight = newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it) },
                                 activeId = mediaMetadata?.id,
                                 isPlaying = isPlaying,
                                 onClick = playSong,
@@ -2165,6 +2167,28 @@ internal fun auraNewHomeCardWidth(kind: AuraContentKind, userScale: Float): andr
     else -> AURA_NEW_HOME_COVER_WIDTH
 } * userScale
 
+/** The new Inicio's user scale: «Inicio enriquecido» off shrinks by 1.25, «Pequeño» grid size by 104/128; 1 at their defaults. Pure. */
+internal fun auraNewHomeUserScale(homeRichLayout: Boolean, gridItemSize: GridItemSize): Float =
+    (if (homeRichLayout) 1f else 1f / 1.25f) * (if (gridItemSize == GridItemSize.BIG) 1f else 104f / 128f)
+
+/** The card scale that draws [item] at the new Inicio's size for its kind ([auraNewHomeCardWidth]) through [AuraTypedYtCoverCard]. */
+internal fun auraNewHomeCardScale(item: YTItem, userScale: Float): Float =
+    auraNewHomeCardWidth(auraContentKind(item), userScale) / auraTypeVisual(item).shelfWidth
+
+/**
+ * Owner 2026-12-09 («que el contenido cuando accedo a [un artista] se vea igual de premium que el inicio… así mismo… cuando
+ * entro en un género»): the new Inicio's scale for the pages that follow its sizes — the same switch (Ajustes ▸ Apariencia),
+ * the same two settings and the same TV / car rule as Inicio. Null = the previous design (those pages exactly as before).
+ */
+@Composable
+internal fun rememberAuraNewHomeScale(): Float? {
+    val (newDesignOn) = rememberPreference(iad1tya.echo.music.constants.AuraNewDesignKey, iad1tya.echo.music.constants.AuraNewDesignDefault)
+    val (homeRichLayout) = rememberPreference(HomeRichLayoutKey, true)
+    val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
+    val isTvOrCar = rememberIsTvOrCar()
+    return if (newDesignOn && !isTvOrCar) auraNewHomeUserScale(homeRichLayout, gridItemSize) else null
+}
+
 /** The render's horizontal shelf: gutter-aligned, 8 px gaps, sitting under a section rule. */
 @Composable
 internal fun AuraShelf(
@@ -2236,6 +2260,8 @@ private fun AuraQuickPicksCarousel(
     onClick: (Song) -> Unit,
     onLongClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
+    /** The new design's card height (the album cover's, [auraNewHomeCardWidth]); null = the previous design's heights. */
+    cardHeight: androidx.compose.ui.unit.Dp? = null,
 ) {
     // Read once for the whole carousel instead of once per item: the value is identical for every item
     // and this keeps the per-item composable call count down (standing heat gate).
@@ -2274,13 +2300,14 @@ private fun AuraQuickPicksCarousel(
                             .maskBorder(BorderStroke(1.dp, AuraPalette.SurfaceLine), AuraShapes.Card),
                         onClick = onClick,
                         onLongClick = onLongClick,
+                        compact = cardHeight != null,
                     )
                 }
             }
             val carouselModifier = modifier
                 .fillMaxWidth()
                 .padding(top = AuraSpacing.SectionGap)
-                .height(wideSize?.height ?: 260.dp)
+                .then(if (cardHeight != null) Modifier.height(cardHeight) else Modifier.height(wideSize?.height ?: 260.dp))
                 // TV/car: hand focus back to the hero the D-pad last stood on when it re-enters, so the
                 // ring does not drop to the container root while the carousel scrolls. No-op on touch.
                 .tvFocusRestorer()
@@ -2328,6 +2355,11 @@ private fun AuraHeroCarouselCard(
     onClick: (Song) -> Unit,
     onLongClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * The new design's card, as tall as Inicio's album covers (down to ~97 dp with «Inicio enriquecido» off and «Pequeño»):
+     * one line of title and one of artist in the mini pill's sizes, so with font scale 1.3 they stay under the ⋯ and the bars.
+     */
+    compact: Boolean = false,
 ) {
     val database = LocalDatabase.current
     val song by database.song(originalSong.id).collectAsState(initial = originalSong)
@@ -2403,20 +2435,20 @@ private fun AuraHeroCarouselCard(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(12.dp),
+                .then(if (compact) Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp) else Modifier.padding(12.dp)),
         ) {
             Text(
                 text = current.song.title,
-                style = AuraType.RowTitle,
+                style = if (compact) AuraType.MiniTitle else AuraType.RowTitle,
                 color = AuraPalette.OnGround,
-                maxLines = 2,
+                maxLines = if (compact) 1 else 2,
                 overflow = AuraDefaultOverflow,
             )
             Text(
                 text = current.artists.joinToString { it.name },
-                style = AuraType.RowSubtitle,
+                style = if (compact) AuraType.MiniArtist else AuraType.RowSubtitle,
                 color = AuraPalette.OnGroundMuted,
-                maxLines = 2,
+                maxLines = if (compact) 1 else 2,
                 overflow = AuraDefaultOverflow,
             )
         }

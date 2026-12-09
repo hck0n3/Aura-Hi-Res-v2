@@ -184,6 +184,9 @@ fun AuraArtistScreen(
     val coroutineScope = rememberCoroutineScope()
     val playerConnection = LocalPlayerConnection.current ?: return
     val isTvOrCar = rememberIsTvOrCar()
+    // Owner 2026-12-09: in the new design the artist's shelves take the new Inicio's sizes and distribution (one row of
+    // 150 / 248 dp cards, songs in pages of four). Null = the previous design, unchanged.
+    val newHomeScale = rememberAuraNewHomeScale()
 
     val listenTogetherManager = LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
@@ -789,47 +792,59 @@ fun AuraArtistScreen(
                         }
                         item(key = "aura_artist_local_albums_row", contentType = "aura_artist_local_albums_row") {
                             // Same scale as the artist's video cards, like the online album shelves below.
-                            val albumW = AuraAlbumShelfWidth * 1.2f
-                            AuraDoubleRowShelf(
-                                rowHeight = auraShelfCardStackHeight(albumW),
-                                itemCount = filteredLibraryAlbums.size,
-                                cardWidth = albumW,
-                                modifier = Modifier.animateItem(),
-                            ) {
-                                items(
-                                    count = filteredLibraryAlbums.size,
-                                    key = { position -> "aura_artist_local_album_$position" },
-                                ) { position ->
-                                    val album = filteredLibraryAlbums[position]
-                                    AuraCoverCard(
-                                        title = album.album.title,
-                                        subtitle = album.artists.joinToString { it.name }
-                                            .takeIf { it.isNotBlank() },
-                                        explicit = album.album.explicit,
-                                        thumbnailUrl = album.album.thumbnailUrl,
-                                        seed = album.id,
-                                        width = albumW,
-                                        isActive = mediaMetadata?.album?.id == album.id,
-                                        isPlaying = isPlaying,
-                                        onClick = { ActionLog.tap(ActionId.ART_ALBUM); navController.navigateOnce("album/${album.id}") },
-                                        onLongClick = {
-                                            ActionLog.tap(ActionId.ART_ALBUM_MENU)
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            menuState.show {
-                                                AlbumMenu(
-                                                    originalAlbum = album,
-                                                    navController = navController,
-                                                    onDismiss = menuState::dismiss,
-                                                )
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .tvFocusable(
-                                                isTvOrCar,
-                                                AuraShapes.Highlight,
-                                                scaleFocused = 1f,
-                                            ),
-                                    )
+                            // New design: the new Inicio's album size, in one row as its shelves.
+                            val albumW = newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it) }
+                                ?: AuraAlbumShelfWidth * 1.2f
+                            val albumCard: @Composable (Int) -> Unit = { position ->
+                                val album = filteredLibraryAlbums[position]
+                                AuraCoverCard(
+                                    title = album.album.title,
+                                    subtitle = album.artists.joinToString { it.name }
+                                        .takeIf { it.isNotBlank() },
+                                    explicit = album.album.explicit,
+                                    thumbnailUrl = album.album.thumbnailUrl,
+                                    seed = album.id,
+                                    width = albumW,
+                                    isActive = mediaMetadata?.album?.id == album.id,
+                                    isPlaying = isPlaying,
+                                    onClick = { ActionLog.tap(ActionId.ART_ALBUM); navController.navigateOnce("album/${album.id}") },
+                                    onLongClick = {
+                                        ActionLog.tap(ActionId.ART_ALBUM_MENU)
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        menuState.show {
+                                            AlbumMenu(
+                                                originalAlbum = album,
+                                                navController = navController,
+                                                onDismiss = menuState::dismiss,
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .tvFocusable(
+                                            isTvOrCar,
+                                            AuraShapes.Highlight,
+                                            scaleFocused = 1f,
+                                        ),
+                                )
+                            }
+                            if (newHomeScale != null) {
+                                AuraShelf(modifier = Modifier.animateItem()) {
+                                    items(
+                                        count = filteredLibraryAlbums.size,
+                                        key = { position -> "aura_artist_local_album_$position" },
+                                    ) { position -> albumCard(position) }
+                                }
+                            } else {
+                                AuraDoubleRowShelf(
+                                    rowHeight = auraShelfCardStackHeight(albumW),
+                                    itemCount = filteredLibraryAlbums.size,
+                                    cardWidth = albumW,
+                                    modifier = Modifier.animateItem(),
+                                ) {
+                                    items(
+                                        count = filteredLibraryAlbums.size,
+                                        key = { position -> "aura_artist_local_album_$position" },
+                                    ) { position -> albumCard(position) }
                                 }
                             }
                         }
@@ -943,7 +958,7 @@ fun AuraArtistScreen(
                                 } else {
                                     sectionItems.filterIsInstance<SongItem>()
                                 }
-                            if (isArtistPopularSectionTitle(section.title)) {
+                            if (isArtistPopularSectionTitle(section.title) || newHomeScale != null) {
                                 item(key = "${sectionKey}_pages", contentType = "aura_artist_section__pages") {
                                     AuraSongPages(
                                         itemCount = sectionSongs.size,
@@ -1006,7 +1021,8 @@ fun AuraArtistScreen(
                                             val item = sectionItems[position] as ArtistItem
                                             AuraSimilarArtistCard(
                                                 item = item,
-                                                width = AuraAlbumShelfWidth * 1.2f,
+                                                width = newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Artist, it) }
+                                                    ?: AuraAlbumShelfWidth * 1.2f,
                                                 onClick = {
                                                     ActionLog.tap(ActionId.ART_SECTION_GRID_ITEM)
                                                     onYtItemClick(item)
@@ -1036,7 +1052,7 @@ fun AuraArtistScreen(
                                             val item = sectionItems[position]
                                             AuraTypedYtCoverCard(
                                                 item = item,
-                                                cardScale = 1.2f,
+                                                cardScale = newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: 1.2f,
                                                 artistShelf = coverShelf,
                                                 isActive = when (item) {
                                                     is SongItem -> mediaMetadata?.id == item.id
@@ -1098,6 +1114,61 @@ fun AuraArtistScreen(
                                 // directive 2026-09-13: disc/song covers as tall as the video thumbnails).
                                 val albumCardScale = 1.2f
                                 val cardW = AuraAlbumShelfWidth * albumCardScale
+                                val releaseCard: @Composable (Int) -> Unit = { position ->
+                                    val item = sectionItems[position]
+                                    AuraTypedYtCoverCard(
+                                        item = item,
+                                        cardScale = newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: albumCardScale,
+                                        artistShelf = coverShelf,
+                                        isActive = when (item) {
+                                            is SongItem -> mediaMetadata?.id == item.id
+                                            is AlbumItem -> mediaMetadata?.album?.id == item.id
+                                            else -> false
+                                        },
+                                        isPlaying = isPlaying,
+                                        onClick = {
+                                            ActionLog.tap(ActionId.ART_SECTION_GRID_ITEM)
+                                            if (item is SongItem && sectionItems.all { it is SongItem }) {
+                                                if (item.id == mediaMetadata?.id) {
+                                                    playerConnection.togglePlayPause()
+                                                } else {
+                                                    val sectionSongs = sectionItems.filterIsInstance<SongItem>()
+                                                    playerConnection.playQueue(
+                                                        ListQueue(
+                                                            title = section.title,
+                                                            items = sectionSongs.map { it.toMediaItem() },
+                                                            startIndex = sectionSongs
+                                                                .indexOfFirst { it.id == item.id }
+                                                                .coerceAtLeast(0),
+                                                        ),
+                                                    )
+                                                }
+                                            } else {
+                                                onYtItemClick(item)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            ActionLog.tap(ActionId.ART_SECTION_GRID_ITEM_MENU)
+                                            haptic.performHapticFeedback(
+                                                HapticFeedbackType.LongPress,
+                                            )
+                                            openYtMenu(item)
+                                        },
+                                        modifier = Modifier
+                                            .tvFocusable(
+                                                isTvOrCar,
+                                                AuraShapes.Highlight,
+                                                scaleFocused = 1f,
+                                            ),
+                                    )
+                                }
+                                val releaseKey = { position: Int -> "${sectionKey}_card_$position" }
+                                if (newHomeScale != null) {
+                                    // New design: one row, as the new Inicio's shelves.
+                                    AuraShelf(modifier = Modifier.animateItem()) {
+                                        items(count = sectionItems.size, key = releaseKey) { position -> releaseCard(position) }
+                                    }
+                                } else {
                                 // Albums / EPs / Singles / playlists: two sideways rows (Apple + YTM).
                                 AuraDoubleRowShelf(
                                     rowHeight = auraShelfCardStackHeight(cardW),
@@ -1105,59 +1176,8 @@ fun AuraArtistScreen(
                                     cardWidth = cardW,
                                     modifier = Modifier.animateItem(),
                                 ) {
-                                    items(
-                                        count = sectionItems.size,
-                                        key = { position ->
-                                            "${sectionKey}_card_$position"
-                                        },
-                                    ) { position ->
-                                        val item = sectionItems[position]
-                                        AuraTypedYtCoverCard(
-                                            item = item,
-                                            cardScale = albumCardScale,
-                                            artistShelf = coverShelf,
-                                            isActive = when (item) {
-                                                is SongItem -> mediaMetadata?.id == item.id
-                                                is AlbumItem -> mediaMetadata?.album?.id == item.id
-                                                else -> false
-                                            },
-                                            isPlaying = isPlaying,
-                                            onClick = {
-                                                ActionLog.tap(ActionId.ART_SECTION_GRID_ITEM)
-                                                if (item is SongItem && sectionItems.all { it is SongItem }) {
-                                                    if (item.id == mediaMetadata?.id) {
-                                                        playerConnection.togglePlayPause()
-                                                    } else {
-                                                        val sectionSongs = sectionItems.filterIsInstance<SongItem>()
-                                                        playerConnection.playQueue(
-                                                            ListQueue(
-                                                                title = section.title,
-                                                                items = sectionSongs.map { it.toMediaItem() },
-                                                                startIndex = sectionSongs
-                                                                    .indexOfFirst { it.id == item.id }
-                                                                    .coerceAtLeast(0),
-                                                            ),
-                                                        )
-                                                    }
-                                                } else {
-                                                    onYtItemClick(item)
-                                                }
-                                            },
-                                            onLongClick = {
-                                                ActionLog.tap(ActionId.ART_SECTION_GRID_ITEM_MENU)
-                                                haptic.performHapticFeedback(
-                                                    HapticFeedbackType.LongPress,
-                                                )
-                                                openYtMenu(item)
-                                            },
-                                            modifier = Modifier
-                                                .tvFocusable(
-                                                    isTvOrCar,
-                                                    AuraShapes.Highlight,
-                                                    scaleFocused = 1f,
-                                                ),
-                                        )
-                                    }
+                                    items(count = sectionItems.size, key = releaseKey) { position -> releaseCard(position) }
+                                }
                                 }
                                 }
                             }
