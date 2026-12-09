@@ -77,6 +77,7 @@ import iad1tya.echo.music.ui.newui.auraScreenBackground
 import iad1tya.echo.music.ui.newui.auraStatusBarPadding
 import iad1tya.echo.music.ui.newui.novedadesPlayRelease
 import iad1tya.echo.music.ui.newui.rememberAuraBloomForCover
+import iad1tya.echo.music.ui.newui.rememberAuraNewHomeScale
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
@@ -109,6 +110,9 @@ fun YouTubeBrowseScreen(
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
     // «Tamaño de la cuadrícula» still acts here: the ratio the classic grid shrank by.
     val cardScale = if (gridItemSize == GridItemSize.BIG) 1f else SmallGridThumbnailHeight / GridThumbnailHeight
+    // Owner 2026-12-09 («ese estilo y distribución para cuando entro en un género»): in the new design the new Inicio's card sizes,
+    // one row per shelf and songs in pages of four ([AuraGroupedYtItemShelves.newHomeScale]). Null = the previous design.
+    val newHomeScale = rememberAuraNewHomeScale()
 
     val listState = rememberLazyListState()
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
@@ -286,6 +290,7 @@ fun YouTubeBrowseScreen(
                                 AuraGroupedYtItemShelves(
                                     items = sectionItems,
                                     cardScale = cardScale,
+                                    newHomeScale = newHomeScale,
                                     isPlaying = isPlaying,
                                     activeId = mediaMetadata?.id,
                                     activeAlbumId = mediaMetadata?.album?.id,
@@ -311,6 +316,7 @@ fun YouTubeBrowseScreen(
                                 AuraGroupedYtItemShelves(
                                     items = lists,
                                     cardScale = cardScale,
+                                    newHomeScale = newHomeScale,
                                     isPlaying = isPlaying,
                                     activeId = null,
                                     activeAlbumId = null,
