@@ -109,7 +109,15 @@ class AuraBitChordBarsFoldGuardTest {
         assertTrue(bars.contains("internal val AuraFoldCircle: Dp = 48.dp"))
         assertTrue(bars.contains("internal val AuraFoldSpacing: Dp = 14.dp"))
         val folded = bars.substringAfter("private fun AuraNewDesignFoldedBar(").substringBefore("private fun RowScope.AuraFoldSide(")
-        assertFalse("the middle of the folded row is the mini's", folded.contains("pointerInput"))
+        // With a mini the middle of the folded row is the mini's: the band takes no touches, only the side strips do.
+        assertEquals(1, Regex("""pointerInput""").findAll(folded).count())
+        assertTrue(folded.contains("if (hasMini) {\n                        Modifier\n                    } else {\n                        Modifier.pointerInput(Unit) {"))
+        // Row 825 (a)(2): with nothing playing the whole band routes a stray tap to the nearer circle, never to the page below.
+        val band = folded.substringAfter("Modifier.pointerInput(Unit) {").substringBefore("if (hasMini) {\n                Row(")
+        assertTrue(band.contains("awaitFirstDown(requireUnconsumed = false)"))
+        assertTrue(band.contains("if (down.isConsumed || up.isConsumed) return@awaitEachGesture"))
+        assertTrue(band.contains("viewConfiguration.touchSlop"))
+        assertTrue(band.contains("if (up.position.x < size.width / 2f) latestOnInline() else latestOnSearch()"))
         assertTrue(folded.contains(".height(AuraNavBarHeight)"))
         assertTrue(folded.contains("Spacer(Modifier.height(bottomInset))"))
         val side = bars.substringAfter("private fun RowScope.AuraFoldSide(").substringBefore("private fun AuraFoldTabCircle(")

@@ -534,8 +534,8 @@ internal val AuraFoldSpacing: Dp = 14.dp
  * them; with nothing loaded the two circles are packed in the middle. Centred on the expanded capsule's centre line, inside the
  * same [AuraNavBarHeight] band MainActivity measures. The inline circle unfolds the bar and acts as its tab (a tap on the
  * selected tab scrolls its page to the top, the same call as the expanded bar); Buscar opens Buscar, where the bar is expanded.
- * Only the two side strips take touches (their gutter and gap go to their circle, as row 825's nearest cell): the middle is
- * the mini's.
+ * With a mini only the two side strips take touches (their gutter and gap go to their circle, as row 825's nearest cell): the
+ * middle is the mini's. Without one the whole band routes a stray tap to the nearer circle.
  */
 @Composable
 private fun AuraNewDesignFoldedBar(
@@ -583,11 +583,32 @@ private fun AuraNewDesignFoldedBar(
             )
         }
     }
+    val latestOnInline by rememberUpdatedState(onInline)
+    val latestOnSearch by rememberUpdatedState(onSearch)
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(AuraNavBarHeight),
+                .height(AuraNavBarHeight)
+                // Row 825 (a)(2): with nothing playing the whole band is the bar's, so a near miss never reaches the page
+                // below: it goes to the nearer circle (the inline one left of the centre, Buscar right of it). With a mini,
+                // the middle is the mini's and only the side strips take touches (AuraFoldSide).
+                .then(
+                    if (hasMini) {
+                        Modifier
+                    } else {
+                        Modifier.pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                                if (down.isConsumed || up.isConsumed) return@awaitEachGesture
+                                if ((up.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+                                up.consume()
+                                if (up.position.x < size.width / 2f) latestOnInline() else latestOnSearch()
+                            }
+                        }
+                    },
+                ),
         ) {
             if (hasMini) {
                 Row(modifier = Modifier.fillMaxSize()) {
