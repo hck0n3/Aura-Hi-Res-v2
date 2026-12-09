@@ -1713,7 +1713,9 @@ private fun AuraPlayerShape(
                     if (!inPipMode) {
                         // Keep the cover over the TextureView until the first decoded frame so A/V
                         // swap does not flash black while the muxed stream is still preparing.
-                        var hasFirstVideoFrame by remember(videoUrl) { mutableStateOf(false) }
+                        // Row 1048: per song too — the next video of a list keeps the URL of the one before until its own
+                        // stream is placed, and that frame's «already shown» left the card black instead of the cover.
+                        var hasFirstVideoFrame by remember(videoUrl, mediaMetadata?.id) { mutableStateOf(false) }
                         // Owner 2026-12-08: the quality the card's button names — the decoded frame's, so it never lies.
                         var videoQualityHeight by remember(videoUrl) { mutableStateOf(0) }
                         DisposableEffect(playerConnection.player, videoUrl) {

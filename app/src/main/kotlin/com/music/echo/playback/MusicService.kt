@@ -8372,7 +8372,9 @@ class MusicService :
         // 🔴 Otra canción, otra historia: el "me rendí" del modo vídeo es POR PISTA y no puede
         // sobrevivir a un cambio de pista, o una canción que falló hoy quedaría sin vídeo para toda la
         // sesión. Ver [VideoModeCoordinator.clearVideoGiveUp].
-        if (mediaItem != null && mediaItem.mediaId != videoModeMediaId) {
+        // Fila 1048: solo un cambio de pista DE VERDAD — rehacer la MISMA canción (vuelta a audio entre dos intentos) no
+        // borra el tope duro de intentos, o el bucle vídeo → error → canción → vídeo no terminaría nunca.
+        if (mediaItem != null && trackChanged && mediaItem.mediaId != videoModeMediaId) {
             videoCoordinator.clearVideoGiveUp(mediaItem.mediaId)
         }
         // Sticky video mode. On a track change while video mode is on:
@@ -8384,6 +8386,10 @@ class MusicService :
         //  - FALLBACK: not pre-built in time (slow resolve), or the incoming item isn't a YouTube video song
         //    (podcast/local/non-video) → on-demand swap (applyVideoToCurrent → brief spinner), exactly as
         //    before. No black screen, no regression.
+        // INSTANT VIDEO SWAP: any pre-prepared player was built for the PREVIOUS track — released BEFORE the video branches
+        // below (row 1048): their applyVideoToCurrent may start the NEW track's seamless entry at once (URL cache hit, listen
+        // cache), and releasing after it cancelled that entry with neither publish nor rebuild — black video, audio only.
+        teardownInstantVideoSwap("media item transition")
         if (_videoMode.value && mediaItem != null) {
             // MUSIC FIRST (owner directive 2026-09-14: "la prioridad del reproductor sea sí o sí la música
             // primero antes que el video"): video belongs only to the track the user switched to Video.
@@ -8452,11 +8458,10 @@ class MusicService :
         // MUSIC FIRST (owner directive 2026-09-14): the NEXT track is no longer pre-built as a video source.
         // It always starts as music (video mode ends when the track changes, see above), so resolving its
         // video stream ahead of time would only spend YouTube requests on a rendition that never plays.
-        // INSTANT VIDEO SWAP: any pre-prepared player was built for the PREVIOUS track — release it, then
-        // (if the expanded player is still up, in audio mode) re-attempt for the NEW track after a short
+        // INSTANT VIDEO SWAP: the previous track's pre-player was released above; (if the expanded player is still up, in
+        // audio mode) re-attempt for the NEW track after a short
         // delay so it never competes with this track's own startup buffering. For a cached URL the delayed
         // attempt succeeds directly; for a miss, prefetchCurrentVideoUrl below re-triggers it on resolve.
-        teardownInstantVideoSwap("media item transition")
         if (!_videoMode.value && playerSheetExpanded) {
             scheduleInstantVideoPrepare(INSTANT_VIDEO_PREPARE_DELAY_MS)
         }
@@ -10775,11 +10780,14 @@ class MusicService :
      * no URL resolve: returns a googlevideo-host URI carrying that itag — never fetched, the cache serves
      * every byte — plus whether that itag is a MUXED (audio-embedded) format. Null when not fully cached.
      * [acceptItag] limits the copies that count (row 936: a Full HD TV takes only a 1080 copy); by default, any.
+     * Row 1048: only a known video itag ([VideoModePlanning.VIDEO_ITAG_HEIGHTS]) is a copy of the video — the merged
+     * audio sub-source carries the same `yt-video-<id>` key, so the song's audio (251, 140…) is cached under this prefix too.
      */
     internal fun fullyCachedVideoUri(songId: String, acceptItag: (Int) -> Boolean = { true }): Pair<String, Boolean>? = runCatching {
         val prefix = "yt-stream-yt-video-$songId-"
         val completeKey = playerCache.keys.firstOrNull { key ->
-            key.startsWith(prefix) && key.removePrefix(prefix).toIntOrNull()?.let(acceptItag) == true && run {
+            key.startsWith(prefix) && key.removePrefix(prefix).toIntOrNull()?.let(acceptItag) == true &&
+                key.removePrefix(prefix).toIntOrNull() in VideoModePlanning.VIDEO_ITAG_HEIGHTS && run {
                 val length = androidx.media3.datasource.cache.ContentMetadata
                     .getContentLength(playerCache.getContentMetadata(key))
                 length > 0 && playerCache.isCached(key, 0, length)
