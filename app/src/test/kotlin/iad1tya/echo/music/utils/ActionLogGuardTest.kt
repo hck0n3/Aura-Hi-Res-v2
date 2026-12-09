@@ -187,6 +187,7 @@ class ActionLogGuardTest {
         "ui/component/NavigationTitle.kt" to forwarder,
         "ui/component/NewMenuComponents.kt" to forwarder,
         "ui/newui/AuraDetailChrome.kt" to forwarder,
+        "ui/newui/AuraNewDesignBars.kt" to "the new design's bottom bar: each tab logs through auraNavTap() in AuraShell.kt (NAV_* codes), Ajustes through the caller's onSettingsClick",
         "ui/newui/AuraPrimitives.kt" to forwarder,
         "ui/newui/AuraBitChordArtist.kt" to forwarder,
         "ui/newui/AuraSearchWide.kt" to forwarder,

@@ -158,7 +158,7 @@ internal fun AuraTopPicksShelf(
                     .tvFocusRestorer(),
             ) {
                 if (release != null) {
-                    item(key = "top_pick_release_${release.id}") {
+                    item(key = "top_pick_release_${release.id}", contentType = "top_pick_release") {
                         AuraTopPickReleaseCard(
                             album = release,
                             onClick = { onReleaseClick(release) },
@@ -168,7 +168,7 @@ internal fun AuraTopPicksShelf(
                     }
                 }
                 if (songs.size >= 2) {
-                    item(key = "top_pick_station") {
+                    item(key = "top_pick_station", contentType = "top_pick_station") {
                         AuraTopPickStationCard(
                             title = title,
                             madeForYou = title == stringResource(R.string.home_for_you),
