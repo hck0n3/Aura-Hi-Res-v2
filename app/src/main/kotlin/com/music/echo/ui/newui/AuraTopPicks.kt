@@ -120,6 +120,8 @@ internal fun AuraTopPicksShelf(
     onSongClick: (Song) -> Unit,
     onSongLongClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
+    /** Row 1031: the heading when it is not [title] (BitChord's «Top Picks for You»); [title] still names the station and the queue. */
+    heading: String? = null,
 ) {
     Column(modifier.padding(bottom = 26.dp)) {
         Row(
@@ -129,7 +131,7 @@ internal fun AuraTopPicksShelf(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = title,
+                text = heading ?: title,
                 style = AuraType.RowTitle,
                 color = AuraPalette.OnGround,
                 maxLines = 2,
@@ -209,7 +211,8 @@ private fun AuraTopPickFrame(
         modifier = modifier
             .aspectRatio(TOP_PICK_RATIO)
             .clip(TopPickShape)
-            .border(1.dp, AuraPalette.SurfaceLine, TopPickShape)
+            // Row 1031: BitChord's `thumbnailBorder` (1 dp of the page's ink at 15 %: white on the dark ground).
+            .border(1.dp, AuraPalette.OnGround.copy(alpha = 0.15f), TopPickShape)
             .background(placeholder)
             .combinedClickable(onClick = onClick, onClickLabel = clickLabel, onLongClick = onLongClick),
         content = content,

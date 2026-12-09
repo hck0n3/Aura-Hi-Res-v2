@@ -226,6 +226,17 @@
     <string name="release_radar_refreshing">Actualizando…</string>
     <string name="release_radar_empty">Aún no hay novedades</string>
     <string name="home_new_from_artists">Novedades de tus artistas</string>
+    <!-- Fila 1031: el Inicio del diseño nuevo (las píldoras y los títulos de las baldas de BitChord). -->
+    <string name="home_pill_liked">Me gusta</string>
+    <string name="home_pill_downloads">Descargas</string>
+    <string name="home_pill_top">Top</string>
+    <string name="home_pill_surprise">Sorpréndeme</string>
+    <string name="home_bc_top_picks">Destacados para ti</string>
+    <string name="home_bc_listen_again">Escuchar de nuevo</string>
+    <string name="home_bc_mixed_for_you">Mixes para ti</string>
+    <string name="home_bc_similar_to">Similar a %1$s</string>
+    <string name="home_bc_recommended_videos">Videos musicales recomendados</string>
+    <string name="home_bc_find_your_mood">Encuentra tu estado de ánimo</string>
     <string name="home_genre_mix">Tu mix de %1$s</string>
     <string name="home_recently_played">Reproducido recientemente</string>
     <string name="home_daily_mix">Mix diario %1$d</string>

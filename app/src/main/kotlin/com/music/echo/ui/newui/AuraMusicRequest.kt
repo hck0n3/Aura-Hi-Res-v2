@@ -34,6 +34,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -119,6 +120,8 @@ fun AuraMusicRequestCard(
      * relay below and the pause while it searches are these same ones.
      */
     tv: Boolean = false,
+    /** Row 1031: the new design's Inicio draws the entrance as BitChord's glass bar ([AuraBitChordRequestBar]); same sheet. */
+    bitChordBar: Boolean = false,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val state by viewModel.state.collectAsState()
@@ -187,6 +190,12 @@ fun AuraMusicRequestCard(
             onClick = { sheetOpen = true },
             modifier = modifier,
         )
+    } else if (bitChordBar) {
+        AuraBitChordRequestBar(
+            loading = state is MusicRequestUiState.Working,
+            onClick = { sheetOpen = true },
+            modifier = modifier,
+        )
     } else AuraHomeInviteCard(
         title = stringResource(R.string.music_request_label),
         subtitle = stringResource(R.string.music_request_card_subtitle),
@@ -203,7 +212,8 @@ fun AuraMusicRequestCard(
         )
     }
 
-    if (sheetOpen) {
+    // The sheet keeps its own look: Inicio's BitChord measurements (row 1031) stop at its entrance.
+    if (sheetOpen) CompositionLocalProvider(LocalAuraBitChordHome provides false) {
         AuraMusicRequestSheet(
             state = state,
             last = last,

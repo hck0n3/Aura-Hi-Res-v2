@@ -1,0 +1,50 @@
+package iad1tya.echo.music.ui.newui
+
+import iad1tya.echo.music.ui.screens.HomeSection
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** Registry row 1031: the new design's Inicio follows BitChord's shelf order, every Aura section kept ([auraBitChordHomeOrder]). */
+class AuraBitChordHomeOrderTest {
+    private val all = listOf(
+        HomeSection.KeepListening, HomeSection.NewFromArtists, HomeSection.Mixes, HomeSection.Seasonal, HomeSection.Discover,
+        HomeSection.ForgottenFavorites, HomeSection.MonthTop, HomeSection.Podcasts, HomeSection.AccountPlaylists,
+        HomeSection.FromTheCommunity, HomeSection.HomePageSection(3), HomeSection.HomePageSection(1), HomeSection.MoodAndGenres,
+    )
+
+    @Test
+    fun `BitChord's order with the mood shelf after the lead shelf`() {
+        assertEquals(
+            listOf(
+                HomeSection.KeepListening, HomeSection.MoodAndGenres, HomeSection.Mixes, HomeSection.Seasonal, HomeSection.Discover,
+                HomeSection.ForgottenFavorites, HomeSection.MonthTop, HomeSection.Podcasts, HomeSection.AccountPlaylists,
+                HomeSection.FromTheCommunity, HomeSection.HomePageSection(3), HomeSection.HomePageSection(1), HomeSection.NewFromArtists,
+            ),
+            auraBitChordHomeOrder(all),
+        )
+    }
+
+    @Test
+    fun `nothing is added or lost`() {
+        assertEquals(all.toSet(), auraBitChordHomeOrder(all).toSet())
+        assertEquals(all.size, auraBitChordHomeOrder(all).size)
+        assertEquals(emptyList<HomeSection>(), auraBitChordHomeOrder(emptyList()))
+        assertEquals(listOf(HomeSection.MoodAndGenres), auraBitChordHomeOrder(listOf(HomeSection.MoodAndGenres)))
+        assertEquals(
+            listOf(HomeSection.Mixes, HomeSection.MoodAndGenres, HomeSection.NewFromArtists),
+            auraBitChordHomeOrder(listOf(HomeSection.NewFromArtists, HomeSection.MoodAndGenres, HomeSection.Mixes)),
+        )
+    }
+
+    @Test
+    fun `the videos go before the community's lists, the feed's shelves or the new releases`() {
+        val ordered = auraBitChordHomeOrder(all)
+        assertEquals(HomeSection.FromTheCommunity, auraBitChordVideosAnchor(ordered))
+        assertEquals(
+            HomeSection.NewFromArtists,
+            auraBitChordVideosAnchor(listOf(HomeSection.KeepListening, HomeSection.ForgottenFavorites, HomeSection.NewFromArtists)),
+        )
+        assertNull(auraBitChordVideosAnchor(listOf(HomeSection.KeepListening, HomeSection.MoodAndGenres)))
+    }
+}
