@@ -62,6 +62,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -154,26 +155,40 @@ internal fun AuraNewDesignNavigationBar(
         modifier = modifier.fillMaxWidth(),
         label = "auraNavFold",
     ) { isFolded ->
-        if (isFolded) {
-            AuraNewDesignFoldedBar(
-                inlineTab = inlineTab,
-                searchTab = searchTab,
-                isSelected = isSelected,
-                onItemClick = onItemClick,
-                bottomInset = bottomInset,
-                hasMini = AuraNavFold.hasMini,
-                glassPaused = glassPaused,
-            )
-        } else {
-            AuraNewDesignExpandedBar(
-                items = items,
-                isSelected = isSelected,
-                onItemClick = onItemClick,
-                bottomInset = bottomInset,
-                onSettingsClick = onSettingsClick,
-                settingsSelected = settingsSelected,
-                glassPaused = glassPaused,
-            )
+        // Review 2: the bar fading out takes no touch while the other fades in — a tap that the incoming bar does not
+        // answer (the folded row's middle) is dropped there instead of reaching a tab the user no longer sees.
+        val leaving = isFolded != AuraNavFold.folded
+        Box(modifier = if (leaving) Modifier.auraSwallowTouches() else Modifier) {
+            if (isFolded) {
+                AuraNewDesignFoldedBar(
+                    inlineTab = inlineTab,
+                    searchTab = searchTab,
+                    isSelected = isSelected,
+                    onItemClick = onItemClick,
+                    bottomInset = bottomInset,
+                    hasMini = AuraNavFold.hasMini,
+                    glassPaused = glassPaused,
+                )
+            } else {
+                AuraNewDesignExpandedBar(
+                    items = items,
+                    isSelected = isSelected,
+                    onItemClick = onItemClick,
+                    bottomInset = bottomInset,
+                    onSettingsClick = onSettingsClick,
+                    settingsSelected = settingsSelected,
+                    glassPaused = glassPaused,
+                )
+            }
+        }
+    }
+}
+
+/** Every pointer change under it is consumed on the way down, so no gesture detector inside sees a tap or a drag. */
+private fun Modifier.auraSwallowTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
         }
     }
 }

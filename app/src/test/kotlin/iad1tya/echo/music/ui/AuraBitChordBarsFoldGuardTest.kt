@@ -125,6 +125,12 @@ class AuraBitChordBarsFoldGuardTest {
         assertTrue(side.contains("awaitFirstDown(requireUnconsumed = false)"))
         assertTrue(side.contains("if (down.isConsumed || up.isConsumed) return@awaitEachGesture"))
         assertTrue(side.contains("viewConfiguration.touchSlop"))
+        // Review 2: during the fold / unfold cross-fade the outgoing bar takes no touch (consumed on the Initial pass).
+        val entry = bars.substringAfter("internal fun AuraNewDesignNavigationBar(").substringBefore("private fun AuraNewDesignExpandedBar(")
+        assertTrue(entry.contains("val leaving = isFolded != AuraNavFold.folded"))
+        assertTrue(entry.contains("Box(modifier = if (leaving) Modifier.auraSwallowTouches() else Modifier) {"))
+        val swallow = bars.substringAfter("private fun Modifier.auraSwallowTouches(): Modifier = pointerInput(Unit) {").substringBefore("\n}\n")
+        assertTrue(swallow.contains("awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }"))
         val circle = bars.substringAfter("private fun AuraFoldTabCircle(").substringBefore("\n}\n")
         assertTrue(circle.contains("role = Role.Tab"))
         assertTrue(circle.contains("this.selected = selected"))
