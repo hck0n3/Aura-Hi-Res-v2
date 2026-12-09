@@ -628,6 +628,14 @@ private fun AuraStatsShuffleButton(
     modifier: Modifier = Modifier,
 ) {
     val shellHazeState = LocalShellHazeState.current
+    // Row 1041: not a floating window, so it keeps its row-1023 look (BitChord's frost) while the windows took the player
+    // menu's glass; elsewhere (previous design, player open) the windows' plate and glass, as before.
+    val bitChordFrost = AuraFixedGlass.windowsOn
+    val plate = if (bitChordFrost) {
+        AuraFixedGlass.WindowFill.copy(alpha = AuraFixedGlass.WINDOW_FROST_ALPHA)
+    } else {
+        AuraPalette.FloatingWindowPlate
+    }
     Box(
         modifier = modifier
             .size(56.dp)
@@ -637,11 +645,14 @@ private fun AuraStatsShuffleButton(
                     // AUDIT P3: plate under the glass — descendants of the source are a silent
                     // no-op in haze 1.7.2; the plate guarantees the button always has a surface.
                     Modifier
-                        .background(AuraPalette.FloatingWindowPlate)
-                        .floatingWindowGlass(shellHazeState)
+                        .background(plate)
+                        .then(
+                            if (bitChordFrost) Modifier.auraFixedHaze(shellHazeState, auraFixedWindowFrostStyle())
+                            else Modifier.floatingWindowGlass(shellHazeState),
+                        )
                 } else {
                     Modifier
-                        .background(AuraPalette.FloatingWindowPlate)
+                        .background(plate)
                         .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
                 },
             )

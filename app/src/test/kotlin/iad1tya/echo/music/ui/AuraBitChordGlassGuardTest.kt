@@ -79,8 +79,16 @@ class AuraBitChordGlassGuardTest {
             "Buscar's menus too; only the open player keeps its cover glass",
             fixed.contains("val windowGlassOn: Boolean\n        get() = on && !AuraCoverFocus.playerExpanded\n"),
         )
-        assertFalse("BitChord's solid-looking 0.80 frost is gone", fixed.contains("WINDOW_FROST_ALPHA"))
-        assertFalse(fixed.contains("fun auraFixedWindowFrostStyle("))
+        // BitChord's solid-looking 0.80 frost is no window's any more: only the Stats shuffle button (not a window) keeps it.
+        val frostUsers = File(root, "app/src/main/kotlin/com/music/echo").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.name != "AuraFixedGlass.kt" && it.readText().contains("auraFixedWindowFrostStyle(") }
+            .map { it.name }.toList()
+        assertEquals(listOf("AuraStatsScreen.kt"), frostUsers)
+        val stats = main("ui/newui/AuraStatsScreen.kt").substringAfter("private fun AuraStatsShuffleButton(").substringBefore("\n}\n")
+        assertTrue(stats.contains("val bitChordFrost = AuraFixedGlass.windowsOn"))
+        assertTrue(stats.contains("AuraFixedGlass.WindowFill.copy(alpha = AuraFixedGlass.WINDOW_FROST_ALPHA)"))
+        assertTrue(stats.contains("if (bitChordFrost) Modifier.auraFixedHaze(shellHazeState, auraFixedWindowFrostStyle())"))
+        assertTrue(fixed.contains("const val WINDOW_FROST_ALPHA = 0.80f"))
 
         val palette = main("ui/newui/AuraPalette.kt")
         val plate = palette.substringAfter("val FloatingWindowPlate: Color").substringBefore("\n    /**")
@@ -100,7 +108,43 @@ class AuraBitChordGlassGuardTest {
         val activity = main("MainActivity.kt")
         assertTrue(activity.contains("Modifier.shellHazeSource(shellHazeState)"))
         assertTrue(activity.contains("iad1tya.echo.music.ui.newui.LocalOverlayHazeState provides if (playerBottomSheetState.isExpanded) {"))
-        assertTrue(activity.indexOf("Modifier.shellHazeSource(shellHazeState)") < activity.indexOf("BottomSheetMenu("))
+        // Structure, not text order: the menu host lies AFTER the source's Box block closes (a sibling, never a descendant,
+        // which haze 1.7.2 would silently not blur).
+        val sourceAt = activity.indexOf("Modifier.shellHazeSource(shellHazeState)")
+        val boxAt = activity.lastIndexOf("Box(", sourceAt)
+        val argsEnd = matchingClose(activity, boxAt + "Box".length, '(', ')')
+        assertTrue("the source modifier is on this Box", sourceAt in boxAt..argsEnd)
+        val bodyOpen = activity.indexOf('{', argsEnd)
+        assertTrue("the Box's content lambda follows its arguments", activity.substring(argsEnd + 1, bodyOpen).isBlank())
+        val bodyEnd = matchingClose(activity, bodyOpen, '{', '}')
+        assertTrue("the NavHost is inside the source", activity.indexOf("NavHost(", bodyOpen) in bodyOpen..bodyEnd)
+        val menuAt = activity.indexOf("BottomSheetMenu(")
+        assertTrue("one menu host", menuAt >= 0 && activity.indexOf("BottomSheetMenu(", menuAt + 1) < 0)
+        assertTrue("the menu host is outside the source's block", menuAt > bodyEnd)
+    }
+
+    /** Index of the bracket that closes the one at [open], skipping comments, strings and char literals. */
+    private fun matchingClose(src: String, open: Int, opener: Char, closer: Char): Int {
+        assertEquals(opener, src[open])
+        var depth = 0
+        var i = open
+        while (i < src.length) {
+            val ch = src[i]
+            when {
+                src.startsWith("//", i) -> i = src.indexOf('\n', i).let { if (it < 0) src.length else it }
+                src.startsWith("/*", i) -> i = src.indexOf("*/", i) + 1
+                src.startsWith("\"\"\"", i) -> i = src.indexOf("\"\"\"", i + 3) + 2
+                ch == '"' -> {
+                    i++
+                    while (src[i] != '"') i += if (src[i] == '\\') 2 else 1
+                }
+                ch == '\'' -> i = src.indexOf('\'', i + if (src[i + 1] == '\\') 2 else 1)
+                ch == opener -> depth++
+                ch == closer -> if (--depth == 0) return i
+            }
+            i++
+        }
+        error("no closing $closer")
     }
 
     @Test
