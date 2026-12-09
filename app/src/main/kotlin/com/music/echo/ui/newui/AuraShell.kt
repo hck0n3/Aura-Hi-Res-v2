@@ -72,7 +72,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -208,12 +207,12 @@ private val AURA_MINI_BAR_INSET: Dp = 4.dp
 private val AURA_MINI_FIXED_COVER_CORNER: Dp = 8.dp
 
 /**
- * Row 1027, BitChord's GlassNavBar accessory (the mini with the bar's Liquid Glass on): 8 dp above and below inside
- * [MiniPlayerHeight] is its 48 dp, and its cover is about Apple's 30 pt with a 5.7 dp corner.
+ * Row 1045 (owner 2026-12-09: «esa barra la siento muy delgada», «todo el mini reproductor»): the new design's phone mini, glass
+ * bar or not, is taller than BitChord's 56 dp MiniPlayer (its 48 dp glass accessory too): the whole 64 dp [MiniPlayerHeight]
+ * slot, 8 dp above and below a 48 dp cover with BitChord's 8 dp corner.
  */
-private val AURA_MINI_ACCESSORY_INSET: Dp = 8.dp
-private val AURA_MINI_ACCESSORY_ART: Dp = 30.4.dp
-private val AURA_MINI_ACCESSORY_COVER_CORNER: Dp = 5.7.dp
+private val AURA_MINI_TALL_INSET: Dp = 0.dp
+internal val AURA_MINI_TALL_ART: Dp = 48.dp
 
 // ── Global actions, re-hosted ─────────────────────────────────────────────────────────────────────
 
@@ -1068,9 +1067,9 @@ fun AuraMiniPlayer(
     // the liquid glass accessory, which `liquidGlassInteractive(pressedScale = 1.04f)` already does here).
     val fixedGlass = newDesignOn && !isTvOrCar
     // Row 1027: on a phone with the bar's Liquid Glass on (AuraNavFold.glassBar) the mini is BitChord's GlassNavBar accessory —
-    // 48 dp, 19 dp from the sides like the tab pill, a 30.4 dp cover — and folded on scroll (AuraNavFold.folded, the player
-    // sheet lowers it into the bar's band) it narrows into the gap between the two circles and drops its skip buttons.
-    // Otherwise BitChord's MiniPlayer. Wide windows keep row 1023's mini.
+    // 19 dp from the sides like the tab pill, its type in white — and folded on scroll (AuraNavFold.folded, the player sheet
+    // lowers it into the bar's band) it narrows into the gap between the two circles and drops its skip buttons. Otherwise
+    // BitChord's MiniPlayer. Row 1045: both are the 64 dp mini (AURA_MINI_TALL_ART). Wide windows keep row 1023's mini.
     val glassAccessory = fixedGlass && widePillMode == null && AuraNavFold.glassBar
     val foldedAccessory = glassAccessory && AuraNavFold.folded
     // Row 1045 (owner 2026-12-09: «los botones del mini reproductor no coinciden con los de BitChord y su comportamiento»):
@@ -1140,10 +1139,10 @@ fun AuraMiniPlayer(
             .padding(horizontal = AuraFloatingInset)
             .padding(start = LocalAuraMiniStartInset.current)
             // Row 1023: BitChord's 56 dp bar 16 dp from the sides, centred in the same 64 dp slot (nothing above moves).
-            // Row 1027: the glass accessory is 48 dp tall, 8 dp above and below in the slot.
+            // Row 1045: the new design's phone mini (glass bar or not) fills the whole 64 dp slot.
             .then(
                 if (fixedGlass) {
-                    Modifier.padding(horizontal = miniGutter, vertical = if (glassAccessory) AURA_MINI_ACCESSORY_INSET else AURA_MINI_BAR_INSET)
+                    Modifier.padding(horizontal = miniGutter, vertical = if (bitChordTransport) AURA_MINI_TALL_INSET else AURA_MINI_BAR_INSET)
                 } else {
                     Modifier
                 },
@@ -1296,11 +1295,10 @@ fun AuraMiniPlayer(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            // Row 1027: BitChord's gap after the cover — 10 dp in its MiniPlayer, 9 in the glass accessory, 8 folded.
+            // Row 1027: BitChord's gap after the cover — 10 dp in its MiniPlayer, 8 folded (row 1045: the glass mini as the MiniPlayer).
             horizontalArrangement = Arrangement.spacedBy(
                 when {
                     foldedAccessory -> 8.dp
-                    glassAccessory -> 9.dp
                     fixedGlass -> 10.dp
                     else -> 11.dp
                 },
@@ -1393,14 +1391,15 @@ fun AuraMiniPlayer(
                 // keeping the full 10 would both double-inset the glyph AND steal 8 dp from the title.
                 // Row 1023: BitChord's 12 dp ends and 8 dp top and bottom around the 40 dp cover of its 56 dp bar.
                 // Row 1027: the ends are BitChord's glyph centres with Aura's 48 dp touch boxes — the last glyph 32 dp from the
-                // end (24 folded), the glass accessory 16 dp before its cover and 4 dp above and below.
+                // end (24 folded). Row 1045: the glass mini as the MiniPlayer, 12 dp before its cover and 8 dp above and below
+                // (the 48 dp cover of the 64 dp mini).
                 .then(
                     if (fixedGlass) {
                         Modifier.padding(
-                            start = if (glassAccessory) 16.dp else 12.dp,
+                            start = 12.dp,
                             end = if (foldedAccessory) 0.dp else 8.dp,
-                            top = if (glassAccessory) 4.dp else 8.dp,
-                            bottom = if (glassAccessory) 4.dp else 8.dp,
+                            top = 8.dp,
+                            bottom = 8.dp,
                         )
                     } else Modifier.padding(start = 10.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
                 ),
@@ -1411,17 +1410,16 @@ fun AuraMiniPlayer(
             // scaled by «Radio de esquina» and capped like the row covers so it never turns into a circle.
             val coverScale = AuraPalette.coverCorners.scale
             // Row 1023: BitChord's mini cover carries the 8 dp every thumbnail does.
-            // Row 1027: the glass accessory's smaller cover has BitChord's 5.7 dp corner.
-            val coverShape = remember(coverScale, fixedGlass, glassAccessory) {
-                val corner = if (glassAccessory) AURA_MINI_ACCESSORY_COVER_CORNER else if (fixedGlass) AURA_MINI_FIXED_COVER_CORNER else AuraMiniCoverCorner
+            val coverShape = remember(coverScale, fixedGlass) {
+                val corner = if (fixedGlass) AURA_MINI_FIXED_COVER_CORNER else AuraMiniCoverCorner
                 androidx.compose.foundation.shape.RoundedCornerShape((corner * coverScale).coerceAtMost(16.dp))
             }
             // Same 40 dp height either way: 16:9 is 40 × 16/9 ≈ 71 dp wide; the title column takes what is left and ellipsizes.
             val wideVideoThumb = newDesignOn && !isTvOrCar && videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface
-            // Row 1027: BitChord's glass accessory draws a 30.4 dp cover (16:9 at that height for a video); its MiniPlayer, 40 dp.
+            // Row 1045: the new design's phone mini draws a 48 dp cover (16:9 at that height for a video); wide windows, 40 dp.
             AuraArtwork(
-                size = if (glassAccessory) {
-                    if (wideVideoThumb) AURA_MINI_ACCESSORY_ART * AURA_MINI_VIDEO_THUMB_RATIO else AURA_MINI_ACCESSORY_ART
+                size = if (bitChordTransport) {
+                    if (wideVideoThumb) AURA_MINI_TALL_ART * AURA_MINI_VIDEO_THUMB_RATIO else AURA_MINI_TALL_ART
                 } else if (wideVideoThumb) AURA_MINI_VIDEO_THUMB_WIDTH else 40.dp,
                 shape = coverShape,
                 placeholderSeed = mediaMetadata?.id,
@@ -1456,11 +1454,9 @@ fun AuraMiniPlayer(
                 AuraBadgedTitle(
                     text = mediaMetadata?.title.orEmpty(),
                     badge = if (explicit) ({ AuraExplicitBadge() }) else null,
-                    // Row 1027: the glass accessory's small, openly spaced type in white (BitChord: 13 sp W700 +0.15 over
-                    // 12 sp +0.35 at 70 %).
-                    style = if (glassAccessory) {
-                        AuraType.MiniTitle.copy(fontSize = 13.sp, fontWeight = FontWeight.W700, letterSpacing = 0.15.sp)
-                    } else if (bitChordTransport) {
+                    // Row 1027: the glass accessory's type in white. Row 1045: BitChord's MiniPlayer title on every phone mini of
+                    // the new design, glass bar or not.
+                    style = if (bitChordTransport) {
                         // Row 1045: BitChord's MiniPlayer title, its titleMedium (16 sp, the font's own line height).
                         AuraType.MiniTitle.copy(fontSize = 16.sp, lineHeight = TextUnit.Unspecified)
                     } else {
@@ -1485,9 +1481,7 @@ fun AuraMiniPlayer(
                         if (artists.isNotBlank()) {
                             Text(
                                 text = artists,
-                                style = if (glassAccessory) {
-                                    AuraType.MiniArtist.copy(fontSize = 12.sp, letterSpacing = 0.35.sp)
-                                } else if (bitChordTransport) {
+                                style = if (bitChordTransport) {
                                     // Row 1045: BitChord's MiniPlayer artist line, its bodyMedium (14 sp).
                                     AuraType.MiniArtist.copy(fontSize = 14.sp, lineHeight = TextUnit.Unspecified)
                                 } else AuraType.MiniArtist,
@@ -1571,27 +1565,19 @@ fun AuraMiniPlayer(
                     )
                 }
 
-                // Row 1023: BitChord's 32 dp play glyph (its 40 dp slot is inside the 48 dp touch box). Row 1027: the glass
-                // accessory's 29 dp, 24 dp folded.
+                // Row 1023: BitChord's 32 dp play glyph (its 40 dp slot is inside the 48 dp touch box). Row 1045: the same 32 dp on
+                // the glass bar's mini, folded too (the 64 dp mini).
                 val playGlyphSize = when {
-                    foldedAccessory -> 24.dp
-                    glassAccessory -> 29.dp
                     fixedGlass -> 32.dp
                     else -> 25.dp
                 }
                 if (miniBuffering) {
-                    // Row 1045: BitChord's spinner (22 dp in its MiniPlayer, 20 / 18 dp in the glass accessory, 2 dp stroke).
+                    // Row 1045: BitChord's MiniPlayer spinner (22 dp, 2 dp stroke), on every phone mini of the new design.
                     Box(Modifier.size(AuraSpacing.MinTouchTarget), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(
                             color = AuraPalette.OnGround,
                             strokeWidth = 2.dp,
-                            modifier = Modifier.size(
-                                when {
-                                    foldedAccessory -> 18.dp
-                                    glassAccessory -> 20.dp
-                                    else -> 22.dp
-                                },
-                            ),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 } else AuraIconButton(
@@ -1650,10 +1636,11 @@ fun AuraMiniPlayer(
                         enabled = canSkipNext && !isListenTogetherGuest,
                         interactive = gesturesEnabled,
                         firstTap = true,
-                        size = if (fixedGlass) 25.dp else 22.dp,
+                        // Row 1045: 26 dp on the 64 dp mini; wide windows keep 25 dp.
+                        size = if (bitChordTransport) 26.dp else if (fixedGlass) 25.dp else 22.dp,
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape).then(
                             if (bitChordTransport) {
-                                Modifier.auraSkipConveyor(nextMotion, AuraBitChordBarIcons.SkipNext, AuraPalette.OnGround, 25.dp)
+                                Modifier.auraSkipConveyor(nextMotion, AuraBitChordBarIcons.SkipNext, AuraPalette.OnGround, 26.dp)
                             } else Modifier,
                         ),
                     )

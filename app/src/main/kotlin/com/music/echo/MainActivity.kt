@@ -1282,7 +1282,6 @@ class MainActivity : ComponentActivity() {
                         if (newDesignPhone && !tvShell && navBarShown) {
                             // Row 1027: BitChord's 8 dp between the mini and the bar, or the mini lowered into the folded bar.
                             iad1tya.echo.music.ui.newui.auraNewDesignMiniRest(
-                                glassBar = iad1tya.echo.music.ui.newui.AuraNavFold.glassBar,
                                 folded = iad1tya.echo.music.ui.newui.AuraNavFold.folded,
                             )
                         } else {
@@ -1381,6 +1380,7 @@ class MainActivity : ComponentActivity() {
 
                 val playerAwareWindowInsets = remember(
                     bottomInset,
+                    newDesignPhone,
                     navBarShown,
                     auraWideBottom,
                     playerBottomSheetState.isDismissed,
@@ -1400,6 +1400,11 @@ class MainActivity : ComponentActivity() {
                             bottom += shellNavBarHeight
                         }
                         if (!playerBottomSheetState.isDismissed) bottom += MiniPlayerHeight
+                        // Row 1045: the new design's 64 dp mini rests 7 dp higher above the bar (auraNewDesignMiniRest): the
+                        // pages' last row, FABs and snackbars clear it.
+                        if (newDesignPhone && navBarShown && !playerBottomSheetState.isDismissed) {
+                            bottom += iad1tya.echo.music.ui.newui.AURA_NEW_DESIGN_MINI_GAP
+                        }
                     }
                     windowsInsets
                         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)

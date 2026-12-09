@@ -85,11 +85,11 @@ internal val AURA_NAV_FOLD_THRESHOLD: Dp = 50.dp
 
 /**
  * Review 4: the narrowest window the bar folds in, so the folded mini's 48 dp play box is never squeezed. The folded pill is the
- * width less two sides of 28 + 48 + 14 dp (180); inside it, 16 dp before the cover, the 16:9 video cover at 30.4 dp (54.04),
- * the Cast glyph (18), the play box (48) and three 8 dp gaps: 340.04 dp before the title gets any. The title ellipsizes in
- * what is left. Narrower windows keep the expanded bar (as in beta5).
+ * width less two sides of 28 + 48 + 14 dp (180); inside it, 12 dp before the cover, the 16:9 video cover at 48 dp (row 1045's
+ * 64 dp mini: 85.33), the Cast glyph (18), the play box (48) and three 8 dp gaps: 367.33 dp before the title gets any. The
+ * title ellipsizes in what is left. Narrower windows keep the expanded bar (as in beta5).
  */
-internal val AURA_NAV_FOLD_MIN_WIDTH: Dp = 344.dp
+internal val AURA_NAV_FOLD_MIN_WIDTH: Dp = 368.dp
 
 /**
  * BitChord's `FloatingTabBarScrollConnection` with `OnScrollDown`: the scroll is accumulated in one direction (reset when it
@@ -118,15 +118,17 @@ class AuraNavFoldScrollConnection(private val thresholdPx: Float) : NestedScroll
 
 /**
  * How far above the bottom bar's band the player sheet rests in the new design on a phone (MainActivity adds it over the bar's
- * height): BitChord's 8 dp between the mini and the bar. BitChord's MiniPlayer (56 dp, 4 dp inset in the 64 dp slot) leaves 3 dp
- * between the slot and the band, whose capsule starts 1 dp in; the glass accessory (48 dp, 8 dp inset) overlaps the band by
- * 1 dp; folded, the slot IS the band and the pill sits between the two circles.
+ * height): BitChord's 8 dp between the mini and the bar. Row 1045: the mini fills its whole 64 dp slot (glass bar or not), so the
+ * slot ends [AURA_NEW_DESIGN_MINI_GAP] above the band, whose capsule starts 1 dp in; folded, the slot IS the band and the pill
+ * sits between the two circles.
  */
-internal fun auraNewDesignMiniRest(glassBar: Boolean, folded: Boolean): Dp = when {
+internal fun auraNewDesignMiniRest(folded: Boolean): Dp = when {
     folded -> 0.dp
-    glassBar -> MiniPlayerHeight - 1.dp
-    else -> MiniPlayerHeight + 3.dp
+    else -> MiniPlayerHeight + AURA_NEW_DESIGN_MINI_GAP
 }
+
+/** Row 1045: the 7 dp between the 64 dp mini's slot and the bar's band; MainActivity adds it to the pages' bottom inset too. */
+internal val AURA_NEW_DESIGN_MINI_GAP: Dp = 7.dp
 
 /** The connection MainActivity puts on the pages' container, so every page's scroll reaches it. */
 @Composable
