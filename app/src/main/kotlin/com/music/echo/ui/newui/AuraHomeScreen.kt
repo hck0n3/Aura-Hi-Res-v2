@@ -1101,7 +1101,8 @@ fun AuraHomeScreen(
                             }
                             Text(
                                 text = stringResource(R.string.home_cold_empty_title),
-                                style = AuraType.ContentSection,
+                                // Row 1055: BitChord's empty-feed message (Common.kt `MessageState`, bodyLarge).
+                                style = if (newHome) androidx.compose.material3.MaterialTheme.typography.bodyLarge else AuraType.ContentSection,
                                 color = AuraPalette.OnGround,
                             )
                             Text(

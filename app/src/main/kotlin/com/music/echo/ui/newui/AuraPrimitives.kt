@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -307,7 +308,8 @@ fun AuraSectionLabel(
 ) {
     Text(
         text = text,
-        style = AuraType.SectionLabel,
+        // Row 1055: on the new design's Inicio, BitChord's grey strapline (HomeScreen.kt `SectionHeader` subtitle, bodyMedium).
+        style = if (LocalAuraBitChordHome.current) AuraType.RowSubtitle else AuraType.SectionLabel,
         color = color,
         maxLines = 1,
         overflow = AuraDefaultOverflow,
@@ -678,7 +680,8 @@ fun AuraChip(
     ) {
         Text(
             text = text,
-            style = AuraType.Chip,
+            // Row 1055: on the new design's Inicio, BitChord's chip label (PillSegmentedControl / StatChip: labelMedium).
+            style = if (LocalAuraBitChordHome.current) MaterialTheme.typography.labelMedium else AuraType.Chip,
             color = tvMenuRowInk(tvMenuFocus, inkColor),
             maxLines = 1,
             overflow = AuraDefaultOverflow,

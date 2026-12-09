@@ -365,7 +365,7 @@ private fun AuraBitChordPill(
         Spacer(Modifier.width(8.dp))
         Text(
             text = label,
-            style = AuraType.MiniTitle,
+            style = AuraType.RowTitle,
             color = AuraPalette.OnGround,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
@@ -375,7 +375,7 @@ private fun AuraBitChordPill(
             Spacer(Modifier.width(6.dp))
             Text(
                 text = detail,
-                style = AuraType.MiniArtist,
+                style = AuraType.RowSubtitle,
                 color = AuraPalette.OnGroundMuted,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,

@@ -75,7 +75,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -552,7 +551,8 @@ private fun AuraHomeHeroDetails(
         }
         Text(
             text = overline,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp),
+            // Row 1055: BitChord's strapline over a title (TopPicksShelf.kt `CardCaption` eyebrow, bodyMedium).
+            style = AuraType.RowSubtitle,
             color = AuraPalette.OnGroundMuted,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
