@@ -83,7 +83,8 @@ internal fun rememberAboutTranslation(text: String?, sourceLanguage: String?): A
         result = TextTranslator.translate(context.applicationContext, text, target, sourceLanguage)
     }
     val showOriginal = rememberSaveable(text) { mutableStateOf(false) }
-    val translated = (result as? TextTranslator.Result.Translated)?.takeIf { wanted }
+    // Owner 2026-12-09 («el Acerca de… sale vacío»): a blank translation never replaces the text.
+    val translated = (result as? TextTranslator.Result.Translated)?.takeIf { wanted && it.text.isNotBlank() }
     val sourceName = translated?.sourceLanguage?.let { languageName(it, appLanguage) }
     return AboutTranslation(text, translated?.text, sourceName, showOriginal)
 }

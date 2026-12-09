@@ -38,6 +38,8 @@ internal data class ArtistCompletedData(
     val language: String? = null,
     /** Apple's music videos found on YouTube, by [iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos]' title key. */
     val videoAnswers: Map<String, SongItem> = emptyMap(),
+    /** The web bio's search [bio] was read with (0: before [BIO_CHAIN]); a «none» of an older one is asked again at once. */
+    val bioChain: Int = 0,
 ) {
     /** Apple's bio of the artist page ([bio] null: Apple has none) and the artist's name there (what the TV panel and the player match). */
     @Serializable
@@ -68,6 +70,9 @@ internal data class ArtistCompletedData(
 
     companion object {
         const val VERSION = 1
+
+        /** Owner 2026-12-09 («el Acerca de… sale vacío»): the bio search with Wikipedia's music titles and Apple's English bio. */
+        const val BIO_CHAIN = 1
 
         /** An artist page already completed is checked against its sources at most once a day. */
         const val CHECK_EVERY_MS = 24 * 60 * 60_000L

@@ -1,5 +1,9 @@
 package iad1tya.echo.music.utils
 
+import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.SongItem
+import com.music.innertube.pages.ArtistPage
 import iad1tya.echo.music.spotifyimport.SpotifyExactImportPolicy
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -65,6 +69,66 @@ object ArtistBioFallback {
     /** True when [text] (a Wikipedia short description or intro) is about a singer, band or other music act. */
     fun isMusicText(text: String?): Boolean = !text.isNullOrBlank() && MUSIC_WORDS.containsMatchIn(fold(text))
 
+    /** A short description that names a music genre, not an act (measured 2026-12-09: en «Funky» redirects to «Funk», «Music genre»). */
+    private val GENRE_WORDS = Regex(
+        "\\b(genero musical|genero de musica|music genre|genre of music|genre musical|estilo musical|subgenero|musikgenre|genere musicale)\\b",
+    )
+
+    /** What a disambiguation page says of itself, in its intro (measured: «puede referirse a:») or its short description. */
+    private val REFERS_TO = Regex("\\b(may|can|might) (also )?refer to\\b|\\bpuede(n)? (referirse|hacer referencia) a\\b")
+    private val DISAMBIGUATION_DESCRIPTION = Regex("desambiguacion|disambiguation")
+
+    /** Owner 2026-12-09 («el Acerca de de algunos artistas sale vacío»): a page that lists other pages is never a bio, whatever its type. */
+    fun isDisambiguation(summary: WikiSummary): Boolean =
+        summary.type == "disambiguation" ||
+            REFERS_TO.containsMatchIn(fold(summary.extract.orEmpty())) ||
+            DISAMBIGUATION_DESCRIPTION.containsMatchIn(fold(summary.description.orEmpty()))
+
+    /** YouTube Music sent the artist a bio with something to read (an empty or blank one is none: the web one is looked for). */
+    fun hasOwnBio(page: ArtistPage): Boolean =
+        page.descriptionRuns?.any { it.text.isNotBlank() } == true || !page.description.isNullOrBlank()
+
+    /**
+     * What the artist page itself names besides the artist: its songs' and records' titles and the other artists on it (guests, «Fans
+     * también escuchan»). A Wikipedia page found under a music title («Lead (banda)») is taken only when it names one of them — measured
+     * 2026-12-09: es.wikipedia's «Lead (banda)» is a Japanese hip-hop group, YouTube Music's «Lead» the worship group with Marcos Brunet.
+     */
+    fun evidenceOf(page: ArtistPage): List<String> {
+        val own = fold(page.artist.title.trim())
+        val out = LinkedHashSet<String>()
+        for (item in page.sections.flatMap { it.items }) {
+            when (item) {
+                is SongItem -> {
+                    out += item.title
+                    item.artists.forEach { out += it.name }
+                }
+                is AlbumItem -> {
+                    out += item.title
+                    item.artists.orEmpty().forEach { out += it.name }
+                }
+                is ArtistItem -> out += item.title
+                else -> Unit
+            }
+        }
+        return out.map { fold(it.trim()) }.filter { it.length >= EVIDENCE_MIN_CHARS && it != own }.distinct()
+    }
+
+    /** Shorter names and titles («Yo», «Él») are too common in any text to tell one artist from another. */
+    private const val EVIDENCE_MIN_CHARS = 4
+
+    /** True when [text] names one of [evidence] ([evidenceOf]) as whole words. */
+    fun namesAny(text: String?, evidence: List<String>): Boolean {
+        val folded = fold(text ?: return false)
+        return evidence.any { Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(it) + "(?![\\p{L}\\p{N}])").containsMatchIn(folded) }
+    }
+
+    /** A text worth showing as [artistName]'s bio: it has letters and is more than the name itself. */
+    fun isReadableBio(text: String?, artistName: String): Boolean {
+        val trimmed = text?.trim().orEmpty()
+        if (trimmed.none(Char::isLetter)) return false
+        return SpotifyExactImportPolicy.matchKey(trimmed) != SpotifyExactImportPolicy.matchKey(artistName)
+    }
+
     /** The Wikipedia language edition for an app language tag («es-419» → «es»); the old ISO codes Java still returns are mapped. */
     fun wikiLanguage(languageTag: String?): String {
         val language = runCatching { Locale.forLanguageTag(languageTag.orEmpty()).language }.getOrNull().orEmpty().lowercase(Locale.ROOT)
@@ -97,13 +161,41 @@ object ArtistBioFallback {
      * The intro of [summary] when it is an article (never a disambiguation page) about a music act; null otherwise. The music check is
      * what keeps a same-named politician, place or film out of the artist page.
      */
-    fun acceptSummary(summary: WikiSummary?): String? {
-        if (summary == null || summary.type == "disambiguation") return null
+    fun acceptSummary(summary: WikiSummary?, artistName: String = ""): String? {
+        if (summary == null || isDisambiguation(summary)) return null
         val extract = summary.extract?.trim().orEmpty()
-        if (extract.isEmpty()) return null
+        if (extract.isEmpty() || !isReadableBio(extract, artistName)) return null
+        if (GENRE_WORDS.containsMatchIn(fold(summary.description.orEmpty()))) return null
         if (!isMusicText(summary.description) && !isMusicText(extract)) return null
         return extract
     }
+
+    /**
+     * The pages of an action-API `query` answer (`formatversion=2`, `prop=extracts|description|pageprops`) for [titles], in that order:
+     * each title followed through Wikipedia's normalisation and redirects; a missing page is left out. Empty when it does not parse.
+     */
+    fun parseQueryPages(body: String, titles: List<String>): List<WikiSummary> = runCatching {
+        val query = (json.parseToJsonElement(body) as? JsonObject)?.get("query") as? JsonObject ?: return@runCatching emptyList()
+        fun moves(key: String): Map<String, String> = (query[key] as? JsonArray).orEmpty().mapNotNull { element ->
+            val o = element as? JsonObject ?: return@mapNotNull null
+            val from = o.str("from") ?: return@mapNotNull null
+            val to = o.str("to") ?: return@mapNotNull null
+            from to to
+        }.toMap()
+        val normalized = moves("normalized")
+        val redirects = moves("redirects")
+        val pages = (query["pages"] as? JsonArray).orEmpty().mapNotNull { element ->
+            val o = element as? JsonObject ?: return@mapNotNull null
+            if (o["missing"] != null || o["invalid"] != null) return@mapNotNull null
+            val title = o.str("title") ?: return@mapNotNull null
+            val disambiguation = (o["pageprops"] as? JsonObject)?.containsKey("disambiguation") == true
+            title to WikiSummary(if (disambiguation) "disambiguation" else "standard", title, o.str("description"), o.str("extract"))
+        }.toMap()
+        titles.mapNotNull { requested ->
+            val title = normalized[requested] ?: requested
+            pages[redirects[title] ?: title]
+        }
+    }.getOrDefault(emptyList())
 
     /** The first search hit whose title (without a «(cantante)»-style qualifier) is the artist's name and whose description is music. */
     fun pickSearchHit(hits: List<WikiHit>, artistName: String): String? {
@@ -163,42 +255,79 @@ object ArtistBioFallback {
         if (key.isNotEmpty()) knownAppleBios[key] = bio
     }
 
-    /** A request that got no answer; [fetch] stops at the first one. */
+    /** A request that got no answer; [fetch] asks Wikipedia nothing more after the first one. */
     private class Unanswered : Exception()
 
     /**
      * The bio for [artistName]: Wikipedia in [languageTag]'s language, then Apple Music's bio in it ([appleBio], only when Apple's page
-     * has it in that language), then English Wikipedia ([InfoSourceOrder.artist]). Stops at the first Wikipedia request that is not
-     * answered ([Outcome.failed]); an unanswered Apple page only skips its step. Cancellation is passed on; nothing else is thrown.
+     * has it in that language), then English Wikipedia ([InfoSourceOrder.artist]). An unanswered Wikipedia request ends Wikipedia's steps
+     * ([Outcome.failed]); an unanswered Apple page only skips its step. Cancellation is passed on; nothing else is thrown.
      */
-    suspend fun fetch(artistName: String, languageTag: String?, appleBio: (suspend () -> Bio?)? = null): Outcome {
+    suspend fun fetch(
+        artistName: String,
+        languageTag: String?,
+        appleBio: (suspend () -> Bio?)? = null,
+        evidence: List<String> = emptyList(),
+    ): Outcome {
         val name = artistName.trim()
         if (name.isEmpty()) return Outcome(null, failed = false)
         val language = wikiLanguage(languageTag)
         // Review fix: without its own Apple source (the TV panel, the player's card), the Apple bio an artist page read this session.
         val apple = appleBio ?: { knownAppleBios[SpotifyExactImportPolicy.matchKey(name)] }
-        try {
-            for (step in InfoSourceOrder.artist(language)) {
-                when (step) {
-                    is InfoSourceOrder.Step.Wikipedia ->
-                        fromWikipedia(name, step.edition)?.let { return Outcome(Bio(it, Source.WIKIPEDIA, step.edition), failed = false) }
-                    is InfoSourceOrder.Step.Apple ->
-                        apple()?.takeIf { InfoLanguage.same(it.language, step.language) }?.let { return Outcome(it, failed = false) }
+        // Owner 2026-12-09 («el Acerca de de algunos artistas sale vacío»): an unanswered Wikipedia request skips Wikipedia's other
+        // steps only — the next sources are still asked. A bio found after one is shown but [Outcome.failed] (asked again next visit).
+        var unanswered = false
+        for (step in InfoSourceOrder.artist(language)) {
+            when (step) {
+                is InfoSourceOrder.Step.Wikipedia -> {
+                    if (unanswered) continue
+                    try {
+                        fromWikipedia(name, step.edition, evidence)?.let { return Outcome(Bio(it, Source.WIKIPEDIA, step.edition), failed = false) }
+                    } catch (e: Unanswered) {
+                        unanswered = true
+                    }
                 }
+                is InfoSourceOrder.Step.Apple ->
+                    apple()?.takeIf { InfoLanguage.same(it.language, step.language) && isReadableBio(it.text, name) }
+                        ?.let { return Outcome(it, failed = unanswered) }
             }
-        } catch (e: Unanswered) {
-            return Outcome(null, failed = true)
         }
-        return Outcome(null, failed = false)
+        return Outcome(null, failed = unanswered)
     }
 
-    private suspend fun fromWikipedia(name: String, edition: String): String? {
+    /**
+     * The plain title, then (owner 2026-12-09) the edition's music titles in one request — «Funky» is a jazz style on es.wikipedia and
+     * redirects to «Funk» on en.wikipedia; «Funky (rapero)» / «Funky (rapper)» is the artist (measured 2026-12-09) — then the search.
+     * A music title is tried only with the page's [evidence], and its page is taken only when it names some of it ([namesAny]).
+     */
+    private suspend fun fromWikipedia(name: String, edition: String, evidence: List<String>): String? {
         val base = "https://$edition.wikipedia.org"
-        acceptSummary(summary(base, name))?.let { return it }
+        acceptSummary(summary(base, name), name)?.let { return it }
+        val titles = if (evidence.isEmpty()) emptyList() else InfoSourceOrder.wikipediaArtistTitles(name, edition)
+        if (titles.isNotEmpty()) {
+            val body = get(
+                "$base/w/api.php",
+                mapOf(
+                    "action" to "query",
+                    "format" to "json",
+                    "formatversion" to "2",
+                    "redirects" to "1",
+                    "prop" to "extracts|description|pageprops",
+                    "ppprop" to "disambiguation",
+                    "exintro" to "1",
+                    "explaintext" to "1",
+                    "exlimit" to "max",
+                    "titles" to titles.joinToString("|"),
+                ),
+            )
+            body?.let { parseQueryPages(it, titles) }.orEmpty()
+                .firstNotNullOfOrNull { page -> acceptSummary(page, name)?.takeIf { namesAny("${page.description.orEmpty()} $it", evidence) } }
+                ?.let { return it }
+        }
         val hits = get("$base/w/rest.php/v1/search/page", mapOf("q" to name, "limit" to "5"))?.let(::parseSearch).orEmpty()
         val key = pickSearchHit(hits, name) ?: return null
         if (key == name.replace(' ', '_')) return null
-        return acceptSummary(summary(base, key))
+        return acceptSummary(summary(base, key), name)
     }
 
     private suspend fun summary(base: String, title: String): WikiSummary? =

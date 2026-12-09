@@ -298,7 +298,7 @@ internal fun rememberTvArtistPage(artistId: String?): ArtistPage? {
 @Composable
 internal fun rememberTvArtistWebBio(artistId: String?, page: ArtistPage?, enabled: Boolean, languageTag: String): ArtistBioFallback.Bio? {
     var bio by remember(artistId) { mutableStateOf(artistId?.let { TvArtistInfoCache.bios[it] }?.bio) }
-    val needsWeb = page != null && page.description.isNullOrBlank() && page.descriptionRuns.isNullOrEmpty()
+    val needsWeb = page != null && !ArtistBioFallback.hasOwnBio(page)
     LaunchedEffect(artistId, needsWeb, enabled) {
         val id = artistId ?: return@LaunchedEffect
         if (!needsWeb || !enabled || TvArtistInfoCache.bios.containsKey(id)) return@LaunchedEffect

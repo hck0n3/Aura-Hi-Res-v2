@@ -57,6 +57,7 @@ import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.artistAbout
+import iad1tya.echo.music.ui.newui.artistGeneratedAbout
 import iad1tya.echo.music.ui.newui.artistBioSourceRes
 import iad1tya.echo.music.ui.newui.artistSectionKeys
 import iad1tya.echo.music.ui.newui.artistOwnLibrarySongsRoute
@@ -111,6 +112,7 @@ internal fun TvArtistScreen(
     val hasFailed by viewModel.hasFailed.collectAsState()
     val latestReleaseDates by viewModel.latestReleaseDates.collectAsState()
     val fallbackBio by viewModel.fallbackBio.collectAsState()
+    val fallbackBioSettled by viewModel.fallbackBioSettled.collectAsState()
     // The page's background matching runs only while it is on screen (covered by another page or in the background: paused).
     androidx.lifecycle.compose.LifecycleStartEffect(viewModel) {
         viewModel.setOnScreen(true)
@@ -184,11 +186,15 @@ internal fun TvArtistScreen(
             drawn[index].takeIf { it.isNotEmpty() }?.let { TvArtistShelf(index, section, it, ArtistDiscography.dedupe(section.items)) }
         }
     }
-    val about = if (artistPage != null && showArtistDescription) artistAbout(artistPage, fallbackBio) else null
+    val about = if (artistPage != null && showArtistDescription) {
+        artistAbout(artistPage, fallbackBio) ?: artistGeneratedAbout(artistPage, fallbackBioSettled)
+    } else {
+        null
+    }
     val aboutTitle = stringResource(R.string.about_artist)
     val aboutSource = about?.webBio?.let { stringResource(artistBioSourceRes(it.source)) }
     // Owner 2026-12-03: the bio offered in the app's language, as on the phone.
-    val aboutTranslation = iad1tya.echo.music.ui.newui.rememberAboutTranslation(about?.plainText, about?.webBio?.language)
+    val aboutTranslation = iad1tya.echo.music.ui.newui.rememberAboutTranslation(about?.translatableText, about?.webBio?.language)
     // A list tile («This Is», Apple's or Spotify's lists, an Apple release) opens its list through the Aura page's own call, without
     // playing; it has no YouTube menu.
     val openItem: (YTItem) -> Unit = { yt ->
