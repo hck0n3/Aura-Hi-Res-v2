@@ -59,8 +59,13 @@ class AuraTopPicksExtrasGuardTest {
         val home = main("ui/newui/AuraHomeScreen.kt")
         assertTrue(home.contains("val topPicksDataSaver by rememberPreference(DataSaverEnabledKey, false)"))
         assertTrue(home.contains(
-            "val topPicksExtrasOn = newHome && !perfOn && !offlineMode && !topPicksDataSaver && !heroCarouselSongs.isNullOrEmpty()",
+            "val topPicksExtrasOn = phoneBitChord && !perfOn && !offlineMode && !topPicksDataSaver && !heroCarouselSongs.isNullOrEmpty()",
         ))
+        // Review item 3: the owner's scope is the phone — never a tablet, an unfolded foldable or landscape.
+        assertTrue(home.contains(
+            "val phoneBitChord = newHome && homeWindow.widthClass == AuraWidthClass.Compact && !homeWindow.isCompactHeight",
+        ))
+        assertTrue(home.indexOf("val phoneBitChord = ") in 0 until home.indexOf("val topPicksExtrasOn = "))
         assertTrue(home.contains("val topPicksExtras = topPicksRow.takeIf { topPicksExtrasOn }"))
         assertTrue("after Inicio's own shelves", home.contains(
             "LaunchedEffect(topPicksExtrasOn, homeReady) {\n        if (topPicksExtrasOn && homeReady) AuraTopPicksSource.loadOnce(database, feed.mixesYt.orEmpty())\n    }",

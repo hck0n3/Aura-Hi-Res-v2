@@ -445,9 +445,10 @@ fun AuraHomeScreen(
     }
     // Row 1054 (owner 2026-12-09): BitChord's other Top Picks cards (mood, «& Similar Artists», featured artist, New Release Mix,
     // discovery). Built once per app session, off the main thread, only once Inicio's own shelves are there, and only in the new
-    // design with its top row drawn; never with Ahorro de datos, in Performance mode nor offline — then the row stays as it was.
+    // design on a phone (`phoneBitChord`, the owner's scope: not a tablet, an unfolded foldable nor landscape) with its top row
+    // drawn; never with Ahorro de datos, in Performance mode nor offline — then the row stays as it was.
     val topPicksDataSaver by rememberPreference(DataSaverEnabledKey, false)
-    val topPicksExtrasOn = newHome && !perfOn && !offlineMode && !topPicksDataSaver && !heroCarouselSongs.isNullOrEmpty()
+    val topPicksExtrasOn = phoneBitChord && !perfOn && !offlineMode && !topPicksDataSaver && !heroCarouselSongs.isNullOrEmpty()
     val topPicksRow by AuraTopPicksSource.row.collectAsState()
     val topPicksExtras = topPicksRow.takeIf { topPicksExtrasOn }
     LaunchedEffect(topPicksExtrasOn, homeReady) {
