@@ -255,10 +255,7 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
     actions: AuraDiscoveryActions,
     /** [DiscoveryViewModel.working]: the card being matched. */
     working: String?,
-    /**
-     * The new Inicio (owner 2026-12-08): the country's top songs as pages of four rows, as every other song list there; row 1055:
-     * every card at the new Inicio's one cover size (BitChord's 150 dp, artists too).
-     */
+    /** The new Inicio (owner 2026-12-08): the country's top songs as pages of four rows, as every other song list there. */
     songPages: Boolean = false,
 ) {
     for (shelf in AuraDiscoveryShelf.entries) {
@@ -275,7 +272,7 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                                     subtitle = listOfNotNull(entry.artist.takeIf { it.isNotBlank() }, entry.genre).joinToString(" · "),
                                     thumbnailUrl = entry.artworkUrl,
                                     seed = entry.appleId,
-                                    width = if (songPages) AuraAlbumShelfWidth * cardScale else 150.dp * cardScale,
+                                    width = if (auraBitChordHomePhone()) AuraAlbumShelfWidth * cardScale else 150.dp * cardScale,
                                     onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_RELEASE); actions.openRelease(entry) },
                                     badge = if (working == AuraDiscoveryTapKeys.release(entry)) ({ AuraDiscoveryWorkingBadge() }) else null,
                                 )
@@ -299,7 +296,7 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                                     subtitle = pick.category.title,
                                     thumbnailUrl = pick.playlist.imageUrl,
                                     seed = pick.playlist.id,
-                                    width = if (songPages) AuraAlbumShelfWidth * cardScale else 150.dp * cardScale,
+                                    width = if (auraBitChordHomePhone()) AuraAlbumShelfWidth * cardScale else 150.dp * cardScale,
                                     onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_EDITORIAL); actions.openPlaylist(pick.playlist) },
                                 )
                             }
@@ -325,7 +322,7 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                                     subtitle = pick.song.title,
                                     thumbnailUrl = pick.imageUrl ?: pick.song.thumbnail,
                                     seed = pick.name,
-                                    width = if (songPages) AuraAlbumShelfWidth * cardScale else 132.dp * cardScale,
+                                    width = if (auraBitChordHomePhone()) AuraAlbumShelfWidth * cardScale else 132.dp * cardScale,
                                     shape = CircleShape,
                                     onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_SIMILAR); actions.playSimilar(pick) },
                                     onLongClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_SIMILAR_MENU); actions.similarMenu(pick) },

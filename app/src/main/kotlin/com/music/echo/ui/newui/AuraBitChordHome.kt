@@ -75,10 +75,21 @@ import iad1tya.echo.music.utils.rememberPreference
  */
 internal val LocalAuraBitChordHome = staticCompositionLocalOf { false }
 
-/** [content] with BitChord's Inicio measurements when [enabled] (the new design, phone and tablet). */
+/** Row 1055: true when [LocalAuraBitChordHome]'s Inicio is on a phone (compact width, not landscape), as the hero. */
+internal val LocalAuraBitChordHomePhone = staticCompositionLocalOf { false }
+
+/** Row 1055: BitChord's type for Inicio's texts — the new design's Inicio on a phone only; tablets and wide windows keep theirs. */
 @Composable
-internal fun AuraBitChordHomeScope(enabled: Boolean, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalAuraBitChordHome provides enabled, content = content)
+internal fun auraBitChordHomePhone(): Boolean = LocalAuraBitChordHome.current && LocalAuraBitChordHomePhone.current
+
+/** [content] with BitChord's Inicio measurements when [enabled] (the new design, phone and tablet); [phone] as [LocalAuraBitChordHomePhone]. */
+@Composable
+internal fun AuraBitChordHomeScope(enabled: Boolean, phone: Boolean = false, content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalAuraBitChordHome provides enabled,
+        LocalAuraBitChordHomePhone provides (enabled && phone),
+        content = content,
+    )
 }
 
 /** Under each shelf (ShelfRow.kt `Shelf`: `padding(bottom = 26.dp)`), so the next heading sits clear of it. */
@@ -336,6 +347,7 @@ private fun AuraBitChordPill(
     pinCover: AuraGeneratedCover? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
+    val phone = auraBitChordHomePhone()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -365,7 +377,7 @@ private fun AuraBitChordPill(
         Spacer(Modifier.width(8.dp))
         Text(
             text = label,
-            style = AuraType.RowTitle,
+            style = if (phone) AuraType.RowTitle else AuraType.MiniTitle,
             color = AuraPalette.OnGround,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
@@ -375,7 +387,7 @@ private fun AuraBitChordPill(
             Spacer(Modifier.width(6.dp))
             Text(
                 text = detail,
-                style = AuraType.RowSubtitle,
+                style = if (phone) AuraType.RowSubtitle else AuraType.MiniArtist,
                 color = AuraPalette.OnGroundMuted,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,

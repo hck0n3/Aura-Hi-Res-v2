@@ -27,7 +27,7 @@ class AuraBitChordHomeGuardTest {
         val home = main("ui/newui/AuraHomeScreen.kt")
         // One gate: the new design on a phone or tablet (newHome), the same one the rest of the new Inicio uses.
         assertTrue(home.contains("val newHomeScale: Float? = if (newDesignOn && !rememberIsTvOrCar()) {"))
-        assertTrue(home.contains(") { AuraBitChordHomeScope(enabled = newHome) {"))
+        assertTrue(home.contains(") { AuraBitChordHomeScope(enabled = newHome, phone = phoneBitChord) {"))
         assertEquals("one scope", 1, Regex("""AuraBitChordHomeScope\(""").findAll(home).count())
         val local = main("ui/newui/AuraBitChordHome.kt")
         assertTrue(local.contains("internal val LocalAuraBitChordHome = staticCompositionLocalOf { false }"))
@@ -228,12 +228,22 @@ class AuraBitChordHomeGuardTest {
     }
 
     @Test
-    fun `row 1055 - BitChord's order, lead shelf, cards and type, on the new Inicio only`() {
+    fun `row 1055 - BitChord's order, lead shelf, cards and type, on the new Inicio on a phone only`() {
         val home = main("ui/newui/AuraHomeScreen.kt")
+        // Review of row 1055: all of it on the phone only (compact width, not landscape), the hero's gate; a tablet, an unfolded
+        // foldable or a landscape phone keeps the new Inicio it had.
+        assertTrue(home.contains("val phoneBitChord = newHome && homeWindow.widthClass == AuraWidthClass.Compact && !homeWindow.isCompactHeight"))
+        assertTrue(main("ui/newui/AuraHomeHero.kt").contains("if (!enabled || window.widthClass != AuraWidthClass.Compact || window.isCompactHeight) return null"))
+        val local = main("ui/newui/AuraBitChordHome.kt")
+        assertTrue(local.contains("internal val LocalAuraBitChordHomePhone = staticCompositionLocalOf { false }"))
+        assertTrue(local.contains("internal fun auraBitChordHomePhone(): Boolean = LocalAuraBitChordHome.current && LocalAuraBitChordHomePhone.current"))
+        assertTrue(local.contains("LocalAuraBitChordHomePhone provides (enabled && phone),"))
         // The week's releases and the country's top where BitChord appends its new releases and charts (new design only).
-        assertTrue(home.contains("if (newHome) auraBitChordDiscoveryAnchors(homeSections) else auraDiscoveryAnchors(homeSections)"))
+        assertTrue(home.contains("if (phoneBitChord) auraBitChordDiscoveryAnchors(homeSections) else auraDiscoveryAnchors(homeSections)"))
         // «Escuchar de nuevo» as BitChord's Recents: rows four to a column from both sources; the previous design keeps its cards.
         val kl = home.substringAfter("HomeSection.KeepListening -> {").substringBefore("HomeSection.NewFromArtists -> {")
+        assertEquals("both sources, phone only", 2, Regex("""if \(phoneBitChord\) \{\n\s*AuraSongPages\(itemCount = """).findAll(kl).count())
+        assertFalse(kl.contains("if (newHome) {\n"))
         assertEquals(2, Regex(Regex.escape("AuraSongPages(itemCount = ")).findAll(kl).count())
         assertEquals(2, Regex(Regex.escape("artworkSize = auraBitChordLeadArtSize(visual),")).findAll(kl).count())
         assertTrue(kl.contains("} else AuraGroupedYtItemShelves(") && kl.contains("} else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {"))
@@ -241,25 +251,26 @@ class AuraBitChordHomeGuardTest {
             kl.contains("onMenuClick = { ytItemMenu(item) },"))
         assertTrue(kl.contains("is Album -> navController.navigateOnce(\"album/\${item.id}\")") && kl.contains("is Song -> playSong(item)"))
         assertTrue("type labels stay", kl.contains("typeChip = visual.label.takeIf { visual.badgeShowsLabel },"))
-        val local = main("ui/newui/AuraBitChordHome.kt")
         assertTrue(local.contains("if (visual.shape == AuraShapes.Artwork && visual.ratio == 1f) 50.dp else AURA_BITCHORD_ROW_ART * visual.ratio"))
         // Find Your Mood tiles: BitChord's MoodTile name.
         val genre = main("ui/newui/AuraGenreArt.kt").substringAfter("internal fun AuraGenreCoverCard(").substringBefore("\n}\n")
-        assertTrue(genre.contains("val bitChord = LocalAuraBitChordHome.current"))
+        assertTrue(genre.contains("val bitChord = auraBitChordHomePhone()"))
         assertTrue(genre.contains("style = if (bitChord) AuraType.RowTitle else AuraType.CoverTitle,") && genre.contains("maxLines = if (bitChord) 1 else 2,"))
         // Discovery cards at the one 150 dp cover size.
         val shelves = main("ui/newui/AuraDiscoveryShelves.kt")
-        assertEquals(3, Regex(Regex.escape("width = if (songPages) AuraAlbumShelfWidth * cardScale else ")).findAll(shelves).count())
+        assertEquals(3, Regex(Regex.escape("width = if (auraBitChordHomePhone()) AuraAlbumShelfWidth * cardScale else ")).findAll(shelves).count())
+        assertFalse(shelves.contains("width = if (songPages)"))
         // Type (owner J8): BitChord's scale for every text of Inicio, through the local only.
         val prim = main("ui/newui/AuraPrimitives.kt")
-        assertTrue(prim.contains("style = if (LocalAuraBitChordHome.current) AuraType.RowSubtitle else AuraType.SectionLabel,"))
-        assertTrue(prim.contains("style = if (LocalAuraBitChordHome.current) MaterialTheme.typography.labelMedium else AuraType.Chip,"))
+        assertTrue(prim.contains("style = if (auraBitChordHomePhone()) AuraType.RowSubtitle else AuraType.SectionLabel,"))
+        assertTrue(prim.contains("style = if (auraBitChordHomePhone()) MaterialTheme.typography.labelMedium else AuraType.Chip,"))
         val pill = local.substringAfter("private fun AuraBitChordPill(").substringBefore("\n}\n")
-        assertTrue(pill.contains("style = AuraType.RowTitle,") && pill.contains("style = AuraType.RowSubtitle,"))
-        assertFalse(pill.contains("AuraType.MiniTitle") || pill.contains("AuraType.MiniArtist"))
+        assertTrue(pill.contains("val phone = auraBitChordHomePhone()"))
+        assertTrue(pill.contains("style = if (phone) AuraType.RowTitle else AuraType.MiniTitle,") &&
+            pill.contains("style = if (phone) AuraType.RowSubtitle else AuraType.MiniArtist,"))
         val hero = main("ui/newui/AuraHomeHero.kt").substringAfter("private fun AuraHomeHeroDetails(").substringBefore("\n}\n")
         assertFalse("no tracked bold overline", hero.contains("letterSpacing = 1.6.sp"))
         assertTrue(hero.contains("text = overline,") && hero.contains("style = AuraType.RowSubtitle,"))
-        assertTrue(home.contains("style = if (newHome) androidx.compose.material3.MaterialTheme.typography.bodyLarge else AuraType.ContentSection,"))
+        assertTrue(home.contains("style = if (phoneBitChord) androidx.compose.material3.MaterialTheme.typography.bodyLarge else AuraType.ContentSection,"))
     }
 }
