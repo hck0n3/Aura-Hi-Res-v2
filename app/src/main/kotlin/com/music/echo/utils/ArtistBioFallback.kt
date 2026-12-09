@@ -47,7 +47,14 @@ object ArtistBioFallback {
         }
     }
 
-    data class WikiSummary(val type: String?, val title: String?, val description: String?, val extract: String?)
+    /** [wikidata]: the page's Wikidata item («Q506405»), the same for the artist's page in every edition; null when not read. */
+    data class WikiSummary(
+        val type: String?,
+        val title: String?,
+        val description: String?,
+        val extract: String?,
+        val wikidata: String? = null,
+    )
 
     data class WikiHit(val key: String, val title: String, val description: String?)
 
@@ -150,6 +157,65 @@ object ArtistBioFallback {
         return SpotifyExactImportPolicy.matchKey(title) == SpotifyExactImportPolicy.matchKey(artistName)
     }
 
+    /**
+     * Review fix (row 1043, rounds 2-3): a page under another name is still the artist's when its intro gives [artistName] as the
+     * subject's other name — «also known by his stage names 2Pac», «más conocido por su nombre artístico Funky» — the name right after
+     * the alias phrase, or in its short list of other names («stage names Makaveli and 2Pac»), quotes allowed, no other clause between:
+     * «también conocido como MSM, es un grupo de los hermanos Josh Morales» does not give «Josh Morales» as the subject's name.
+     */
+    fun namesAsAlias(extract: String?, artistName: String): Boolean {
+        val name = fold(artistName.trim()).takeIf { it.isNotEmpty() } ?: return false
+        val text = fold(extract ?: return false)
+        return Regex(
+            "\\b$ALIAS_PHRASE$ALIAS_QUOTES$ALIAS_OTHER_NAMES(?<![\\p{L}\\p{N}])" + Regex.escape(name) + "(?![\\p{L}\\p{N}])",
+        ).containsMatchIn(text)
+    }
+
+    /** The phrases that introduce the subject's other names (on [fold]ed text). */
+    private const val ALIAS_PHRASE =
+        "(?:known (?:professionally |mononymously |simply )?(?:as|by)(?: (?:his|her|their) (?:stage |professional )?names?)?|" +
+            "better known (?:as|by)(?: (?:his|her|their) (?:stage )?names?)?|stage names?|also called|nicknamed|pseudonyms?|" +
+            "(?:mas |mejor )?conocid[oa]s? (?:artisticamente |profesionalmente )?(?:como|por)(?: (?:su|el) (?:nombre artistico|seudonimo|apodo))?|" +
+            "nombre artistico(?: de)?|apodad[oa]|seudonimo(?: de)?)"
+
+    /** Spaces, a colon and quotes (or italics marks) before a name. */
+    private const val ALIAS_QUOTES = "[\\s:\"'“”«»‘’*_]*"
+
+    /** At most three other names of up to three words before the artist's, each followed by «,», «and», «y», «or» or «o». */
+    private const val ALIAS_OTHER_NAMES =
+        "(?:[^\\s,.;:()]+(?: [^\\s,.;:()]+){0,2}[\"'“”«»‘’*_]*(?:, and |, y |, | and | y | or | o )[\\s\"'“”«»‘’*_]*){0,3}"
+
+    /** An intro that says its subject is a group («es un grupo guatemalteco», «is a band», «was a duo»), on [fold]ed text. */
+    private val GROUP_INTRO = Regex(
+        "\\b(?:es|era|fue|son|eran|is|was|are|were) (?:un|una|a|an) (?:[^\\s.;]+ ){0,3}?" +
+            "(?:grupo|banda|duo|dueto|trio|cuarteto|ministerio|coro|orquesta|colectivo|band|group|quartet|ministry|choir|orchestra|" +
+            "collective|ensemble)\\b",
+    )
+
+    /** Words that make a name a group's, not a person's. */
+    private val GROUP_NAME_WORDS = setOf("los", "las", "the", "band", "banda", "grupo", "ministerio", "coro", "worship", "church", "iglesia", "y", "and")
+
+    /** «Josh Morales»: two or three capitalised words, none of a group's ([GROUP_NAME_WORDS]). */
+    fun looksLikePerson(artistName: String): Boolean {
+        val words = artistName.trim().split(Regex("\\s+"))
+        return words.size in 2..3 &&
+            words.all { word -> word.first().isUpperCase() && word.all { it.isLetter() || it == '.' || it == '\'' || it == '-' } } &&
+            words.none { fold(it) in GROUP_NAME_WORDS }
+    }
+
+    /**
+     * Review fix (row 1043, round 3): the page Wikipedia answered is [artistName]'s — its own title (a qualifier aside), or another
+     * that gives the artist as its subject's other name ([namesAsAlias]: «2Pac» → «Tupac Shakur»), never a group's page for a
+     * person's name ([GROUP_INTRO]). The page's evidence does not make another name's page the artist's: «Josh Morales» redirects to
+     * «Miel San Marcos», his band, whose intro names him («los tres hermanos Josh, Luis y Sammy Morales») — not his bio.
+     */
+    fun isAbout(summary: WikiSummary, artistName: String): Boolean {
+        if (isTitleOf(summary, artistName)) return true
+        val extract = summary.extract ?: return false
+        if (!namesAsAlias(extract, artistName)) return false
+        return !(looksLikePerson(artistName) && GROUP_INTRO.containsMatchIn(fold(extract)))
+    }
+
     /** A text worth showing as [artistName]'s bio: it has letters and is more than the name itself. */
     fun isReadableBio(text: String?, artistName: String): Boolean {
         val trimmed = text?.trim().orEmpty()
@@ -172,7 +238,7 @@ object ArtistBioFallback {
     /** A REST `page/summary` answer; null when it does not parse. */
     fun parseSummary(body: String): WikiSummary? = runCatching {
         val o = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching null
-        WikiSummary(o.str("type"), o.str("title"), o.str("description"), o.str("extract"))
+        WikiSummary(o.str("type"), o.str("title"), o.str("description"), o.str("extract"), o.str("wikibase_item"))
     }.getOrNull()
 
     /** The pages of a REST `search/page` answer; empty when it does not parse. */
@@ -216,8 +282,11 @@ object ArtistBioFallback {
             val o = element as? JsonObject ?: return@mapNotNull null
             if (o["missing"] != null || o["invalid"] != null) return@mapNotNull null
             val title = o.str("title") ?: return@mapNotNull null
-            val disambiguation = (o["pageprops"] as? JsonObject)?.containsKey("disambiguation") == true
-            title to WikiSummary(if (disambiguation) "disambiguation" else "standard", title, o.str("description"), o.str("extract"))
+            val props = o["pageprops"] as? JsonObject
+            val disambiguation = props?.containsKey("disambiguation") == true
+            title to WikiSummary(
+                if (disambiguation) "disambiguation" else "standard", title, o.str("description"), o.str("extract"), props?.str("wikibase_item"),
+            )
         }.toMap()
         titles.mapNotNull { requested ->
             val title = normalized[requested] ?: requested
@@ -315,12 +384,18 @@ object ArtistBioFallback {
         // Owner 2026-12-09 («el Acerca de de algunos artistas sale vacío»): an unanswered Wikipedia request skips Wikipedia's other
         // steps only — the next sources are still asked. A bio found after one is shown but [Outcome.failed] (asked again next visit).
         var unanswered = false
+        // Review fix (row 1043, round 2): the app language's page of the artist that names none of the page's evidence (es «Funky
+        // (rapero)»), by Wikidata item — shown when a later edition's page of the same item names it (en «Funky (rapper)»).
+        val held = HashMap<String, Pair<String, String>>()
         for (step in InfoSourceOrder.artist(language)) {
             when (step) {
                 is InfoSourceOrder.Step.Wikipedia -> {
                     if (unanswered) continue
                     try {
-                        fromWikipedia(name, step.edition, evidence)?.let { return Outcome(Bio(it, Source.WIKIPEDIA, step.edition), failed = false) }
+                        fromWikipedia(name, step.edition, evidence, held)?.let { found ->
+                            val (text, edition) = found.wikidata?.let { held[it] } ?: (found.text to step.edition)
+                            return Outcome(Bio(text, Source.WIKIPEDIA, edition), failed = false)
+                        }
                     } catch (e: Unanswered) {
                         unanswered = true
                     }
@@ -355,13 +430,24 @@ object ArtistBioFallback {
         cleanSpotifyBio(read?.info?.biography)?.takeIf { isReadableBio(it, name) }
             ?.let { return Outcome(Bio(it, Source.SPOTIFY), failed = outcome.failed) }
         if (read == null || read.failed) outcome = outcome.copy(failed = true)
-        val known = apple() ?: return outcome.copy(incomplete = true)
-        known.bio?.takeIf { isReadableBio(it.text, name) }?.let { return Outcome(it, failed = outcome.failed) }
-        val url = known.pageUrl ?: return outcome.copy(incomplete = true)
-        if (url.isEmpty() || InfoLanguage.same(languageTag, "en")) return outcome
-        val english = AppleMusicArtistPage.bioIn(url, "en-US") ?: return outcome.copy(failed = true)
-        val text = english.first?.takeIf { isReadableBio(it, name) } ?: return outcome
-        return Outcome(Bio(text, Source.APPLE_MUSIC, english.second), failed = outcome.failed)
+        return appleStep(name, languageTag, apple(), outcome)
+    }
+
+    /**
+     * The last step of [resolve], on what is [known] of the artist's Apple page (null: not answered yet — [Outcome.incomplete]):
+     * its bio in whatever language, else its English page. Review fix (row 1043, round 2): the artist page takes it again when
+     * Apple answers late, over the [before] outcome of the other sources.
+     */
+    suspend fun appleStep(artistName: String, languageTag: String?, known: AppleKnown?, before: Outcome): Outcome {
+        val name = artistName.trim()
+        before.bio?.let { return before }
+        if (known == null) return before.copy(incomplete = true)
+        known.bio?.takeIf { isReadableBio(it.text, name) }?.let { return Outcome(it, failed = before.failed) }
+        val url = known.pageUrl ?: return before.copy(incomplete = true)
+        if (url.isEmpty() || InfoLanguage.same(languageTag, "en")) return before.copy(incomplete = false)
+        val english = AppleMusicArtistPage.bioIn(url, "en-US") ?: return before.copy(failed = true, incomplete = false)
+        val text = english.first?.takeIf { isReadableBio(it, name) } ?: return before.copy(incomplete = false)
+        return Outcome(Bio(text, Source.APPLE_MUSIC, english.second), failed = before.failed)
     }
 
     /**
@@ -370,9 +456,23 @@ object ArtistBioFallback {
      * Review fix (row 1043): the plain title only when Wikipedia does not redirect it to another name ([isTitleOf]); a page under another
      * title (a music title or the search's) only with the page's [evidence], when it names it ([corroborates]).
      */
-    private suspend fun fromWikipedia(name: String, edition: String, evidence: List<String>): String? {
+    private suspend fun fromWikipedia(
+        name: String,
+        edition: String,
+        evidence: List<String>,
+        held: MutableMap<String, Pair<String, String>>,
+    ): WikiFind? {
         val base = "https://$edition.wikipedia.org"
-        summary(base, name)?.takeIf { isTitleOf(it, name) }?.let { plain -> acceptSummary(plain, name)?.let { return it } }
+        summary(base, name)?.takeIf { isAbout(it, name) }?.let { plain ->
+            acceptSummary(plain, name)?.let { return WikiFind(it, plain.wikidata) }
+        }
+        // A page of the artist's name without the evidence is held for a later edition's page of the same item.
+        fun take(page: WikiSummary): WikiFind? {
+            qualifiedBio(page, name, evidence)?.let { return WikiFind(it, page.wikidata) }
+            val wikidata = page.wikidata ?: return null
+            if (wikidata !in held) heldBio(page, name)?.let { held[wikidata] = it to edition }
+            return null
+        }
         if (evidence.isEmpty()) return null
         val titles = InfoSourceOrder.wikipediaArtistTitles(name, edition)
         if (titles.isNotEmpty()) {
@@ -384,7 +484,7 @@ object ArtistBioFallback {
                     "formatversion" to "2",
                     "redirects" to "1",
                     "prop" to "extracts|description|pageprops",
-                    "ppprop" to "disambiguation",
+                    "ppprop" to "disambiguation|wikibase_item",
                     "exintro" to "1",
                     "explaintext" to "1",
                     "exlimit" to "max",
@@ -392,18 +492,30 @@ object ArtistBioFallback {
                 ),
             )
             body?.let { parseQueryPages(it, titles) }.orEmpty()
-                .firstNotNullOfOrNull { page -> qualifiedBio(page, name, evidence) }
+                .firstNotNullOfOrNull { page -> take(page) }
                 ?.let { return it }
         }
         val hits = get("$base/w/rest.php/v1/search/page", mapOf("q" to name, "limit" to "5"))?.let(::parseSearch).orEmpty()
         val key = pickSearchHit(hits, name) ?: return null
         if (key == name.replace(' ', '_')) return null
-        return summary(base, key)?.let { qualifiedBio(it, name, evidence) }
+        return summary(base, key)?.let { take(it) }
     }
+
+    private class WikiFind(val text: String, val wikidata: String?)
+
+    /**
+     * Review fix (row 1043, round 2): a page under a music title that is the artist's by its name alone (its title, or its intro's
+     * «más conocido por su nombre artístico Funky»): held, never shown on its own — only when another edition's page of the same
+     * Wikidata item names the artist page's evidence.
+     */
+    internal fun heldBio(page: WikiSummary, name: String): String? =
+        acceptSummary(page, name)?.takeIf { isAbout(page, name) }
 
     /** A page found under another title than the artist's name: its bio only when it is the artist's and names the page's [evidence]. */
     internal fun qualifiedBio(page: WikiSummary, name: String, evidence: List<String>): String? =
-        acceptSummary(page, name)?.takeIf { isTitleOf(page, name) && corroborates("${page.description.orEmpty()} $it", evidence) }
+        acceptSummary(page, name)?.takeIf {
+            isAbout(page, name) && corroborates("${page.description.orEmpty()} $it", evidence)
+        }
 
     private suspend fun summary(base: String, title: String): WikiSummary? =
         get("$base/api/rest_v1/page/summary/${title.replace(' ', '_').encodeURLQueryComponent()}")?.let(::parseSummary)

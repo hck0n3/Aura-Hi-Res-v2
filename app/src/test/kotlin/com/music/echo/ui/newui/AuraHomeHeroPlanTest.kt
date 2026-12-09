@@ -96,11 +96,12 @@ class AuraHomeHeroPlanTest {
     }
 
     @Test
-    fun `the same artist on a new day keeps the saved photo and faces, another starts afresh`() {
+    fun `the same artist on a new day keeps the saved faces with today's photo, another starts afresh`() {
         val yesterday = AuraHomeHeroDay(day = 5L, id = "A", name = "Name A", photo = "saved", faces = listOf(AuraHomeHeroFace("A", "saved"), AuraHomeHeroFace("C", "c")))
         val same = auraHomeHeroCarry(AuraHomeHeroDay(day = 6L, id = "A", name = "Name A", photo = "fresh"), yesterday)
         assertEquals(6L, same.day)
-        assertEquals("saved", same.photo)
+        // A changed or dead photo URL is refreshed every day, even for a user with a single artist.
+        assertEquals("fresh", same.photo)
         assertEquals(yesterday.faces, same.faces)
         // So the next cold start draws them before any song is known.
         assertEquals(yesterday.faces, auraHomeHeroPlan(same, emptyList(), emptyList())!!.faces)

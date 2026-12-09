@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,7 +65,14 @@ class AuraHomeHeroGuardTest {
         assertTrue(remember.contains("var day by remember { mutableLongStateOf(LocalDate.now().toEpochDay()) }"))
         assertTrue(remember.contains("LaunchedEffect(day) {") && remember.contains("now.toLocalDate().plusDays(1).atStartOfDay()"))
         assertTrue(remember.contains("LifecycleResumeEffect(Unit) {\n        day = LocalDate.now().toEpochDay()"))
-        assertFalse("no loop", remember.contains("while (") || remember.contains("isActive"))
+        // Fourth review: a wait that ends on the same date (clock or time zone moved back) waits again until the next midnight;
+        // every turn of the loop is one wait until midnight, never a short poll.
+        val turn = remember.substringAfter("LaunchedEffect(day) {").substringBefore("\n    }\n")
+        assertTrue(turn.contains("while (today == day) {"))
+        assertTrue(turn.contains("delay(Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay()).toMillis().coerceAtLeast(1L))"))
+        assertEquals("one delay only", 1, Regex("""\bdelay\(""").findAll(turn).count())
+        assertTrue(turn.contains("day = today"))
+        assertFalse("no poll", remember.contains("isActive"))
         val plan = hero.substringAfter("internal fun auraHomeHeroPlan(").substringBefore("\n}\n")
         assertTrue("that artist's songs first", plan.contains("val queue = lead + mix.filter { it.id !in leadIds }"))
         assertTrue("else their most played", plan.contains("mix.filter(byArtist).ifEmpty { artistSongs.filter(byArtist)"))

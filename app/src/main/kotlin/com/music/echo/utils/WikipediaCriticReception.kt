@@ -283,7 +283,9 @@ object WikipediaCriticReception {
         val since = MARKER.findAll(paragraph.substring(0, first.range.first)).lastOrNull()?.range?.last?.plus(1) ?: 0
         val served = quotes.filter { it.range.first >= since && it.range.last < first.range.first }
         if (served.size != stack.size) return null
-        return stack[served.indexOf(quotes[k])].groupValues[1].toIntOrNull()
+        // A reference inside quote k leaves it out of the quotes served (row 1040 re-review: this crashed the page).
+        val at = served.indexOf(quotes[k]).takeIf { it >= 0 } ?: return null
+        return stack[at].groupValues[1].toIntOrNull()
     }
 
     private const val MIN_QUOTE_CHARS = 20

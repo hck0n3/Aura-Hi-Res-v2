@@ -21,6 +21,8 @@ data class AlbumPage(
     val descriptionRuns: List<com.music.innertube.models.Run>? = null,
     /** The header subtitle's first run: the release type as YouTube words it in the request's `hl` («Single», «EP», «Album»…). */
     val typeText: String? = null,
+    /** Aura row 1039: the songs the header says the album has («23 songs • 1 hour»), its unplayable ones included; null when not said. */
+    val declaredSongCount: Int? = null,
 ) {
     companion object {
         fun getPlaylistId(response: BrowseResponse): String? {
@@ -45,6 +47,19 @@ data class AlbumPage(
 
         fun getTypeText(header: MusicResponsiveHeaderRenderer?): String? =
             header?.subtitle?.runs?.firstOrNull()?.text
+
+        /**
+         * Aura row 1039: the leading number of the header's second subtitle when it is «count • length» («23 songs», «23 canciones»,
+         * «23曲»): the album's own song count. Null for any other shape.
+         */
+        fun getDeclaredSongCount(header: MusicResponsiveHeaderRenderer?): Int? {
+            val runs = header?.secondSubtitle?.runs ?: return null
+            if (runs.size < 3) return null
+            val text = runs.first().text.trim()
+            val digits = text.takeWhile { it.isDigit() || it == ',' || it == '.' }.filter { it.isDigit() }
+            if (digits.isEmpty() || digits.length > 4 || digits.length == text.length) return null
+            return digits.toIntOrNull()?.takeIf { it > 0 }
+        }
 
         fun getThumbnail(response: BrowseResponse): String? {
             return response.background?.musicThumbnailRenderer?.getThumbnailUrl() ?: response.header?.musicDetailHeaderRenderer?.thumbnail

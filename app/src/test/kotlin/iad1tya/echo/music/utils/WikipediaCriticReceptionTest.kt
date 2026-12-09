@@ -215,6 +215,18 @@ class WikipediaCriticReceptionTest {
     }
 
     @Test
+    fun `a reference inside a quote before stacked references never crashes the page`() {
+        // Third review: quote 1 holds a reference and quotes 2 and 3 share two stacked ones — quote 1 is not among the quotes those
+        // references serve, and indexOf gave -1 (IndexOutOfBoundsException, the album page crashed on every open).
+        val smith = "<ref>{{cite web|last=Smith|first=Jo|work=Mag}}</ref>"
+        val roe = "<ref>{{cite web|last=Roe|first=Jane|work=Other}}</ref>"
+        val text = "==Critical reception==\nSmith wrote \"a great album$smith indeed full of hooks\", \"second quote words here today\", and " +
+            "\"third quote words here today\"$smith$roe\n"
+        assertNull(WikipediaCriticReception.parse(text))
+        assertNull(WikipediaCriticReception.parsePage(text, "Album", "Artist"))
+    }
+
+    @Test
     fun `an inch mark or an unpaired straight quote never turns narration into the quote`() {
         val rs = "<ref name=RS>{{cite magazine|last=Sheffield|first=Rob|magazine=[[Rolling Stone]]}}</ref>"
         // Re-review fix 2 (the reviewer's T4): before, the quote was «, writing that the whole album is».

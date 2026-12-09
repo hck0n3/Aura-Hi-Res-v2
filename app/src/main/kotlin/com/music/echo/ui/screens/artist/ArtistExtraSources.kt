@@ -1062,10 +1062,11 @@ object ArtistExtraSources {
             if (artist.isEmpty()) return false
             return GUEST_PART.findAll(release.name).any { " ${ArtistDiscography.fold(it.groupValues[1])} ".contains(" $artist ") }
         }
-        // Row 1039: nor its instrumental / backing-track editions («UNO (Pistas Originales)»), as the «Ver todos» completion leaves out.
+        // Row 1039: nor its instrumental / backing-track editions («UNO (Pistas Originales)»), as the «Ver todos» completion leaves out;
+        // a release instrumental by itself («Instrumental Worship, Vol. 3») is added, as there.
         val added = spotify.filter { release ->
             albumKey(release.name).isNotEmpty() && !guestOn(release) && !known(release) &&
-                !iad1tya.echo.music.viewmodels.isInstrumentalTitle(release.name)
+                !iad1tya.echo.music.viewmodels.isInstrumentalEdition(release.name)
         }
             .distinctBy { key(it.name) + "|" + markers(it.name) + "|" + it.year }
             .map { release ->

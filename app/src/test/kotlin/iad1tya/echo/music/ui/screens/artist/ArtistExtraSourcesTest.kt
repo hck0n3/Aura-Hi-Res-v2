@@ -1714,5 +1714,11 @@ class ArtistExtraSourcesTest {
         assertEquals("«pista» alone is a word of titles", listOf("La Pista"), merged.singles.map { it.title })
         // Deezer's go through the same rule.
         assertEquals(listOf("UNO"), ArtistExtraSources.withDeezerReleases(sections, listOf(release("UNO (Pistas Originales)", 2022, "ALBUM")), "Funky").studioAlbums.map { it.title })
+        // Review: a release instrumental by itself (an instrumental pianist's) is his, not an edition of another one: added.
+        val pianist = AppleMusicArtistPage.Sections(liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(), studioAlbums = listOf(apple("Hymns", "2019")))
+        assertEquals(
+            listOf("Hymns", "Instrumental Worship, Vol. 3"),
+            ArtistExtraSources.withSpotifyReleases(pianist, listOf(release("Instrumental Worship, Vol. 3", 2021, "ALBUM")), "Some Pianist").studioAlbums.map { it.title },
+        )
     }
 }

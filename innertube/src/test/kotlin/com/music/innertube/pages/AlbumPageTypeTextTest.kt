@@ -43,4 +43,26 @@ class AlbumPageTypeTextTest {
         assertNull(AlbumPage.getTypeText(header("null")))
         assertNull(AlbumPage.getTypeText(null))
     }
+
+    private fun counted(secondSubtitleRuns: String): MusicResponsiveHeaderRenderer = json.decodeFromString(
+        """
+        {
+          "buttons": [],
+          "title": {"runs": [{"text": "Some Release"}]},
+          "subtitle": {"runs": [{"text": "Album"}, {"text": " • "}, {"text": "2023"}]},
+          "secondSubtitle": {"runs": $secondSubtitleRuns},
+          "straplineTextOne": {"runs": [{"text": "Some Artist"}]}
+        }
+        """.trimIndent(),
+    )
+
+    @Test
+    fun `Aura row 1039 - the header's song count is the album's own`() {
+        assertEquals(4, AlbumPage.getDeclaredSongCount(header("""[{"text": "Album"}, {"text": " • "}, {"text": "2021"}]""")))
+        assertEquals(23, AlbumPage.getDeclaredSongCount(counted("""[{"text": "23 canciones"}, {"text": " • "}, {"text": "1 hora y 22 minutos"}]""")))
+        assertEquals(23, AlbumPage.getDeclaredSongCount(counted("""[{"text": "23曲"}, {"text": " • "}, {"text": "82分"}]""")))
+        assertNull("a length alone is no count", AlbumPage.getDeclaredSongCount(counted("""[{"text": "1 hour, 22 minutes"}]""")))
+        assertNull(AlbumPage.getDeclaredSongCount(counted("""[{"text": "songs"}, {"text": " • "}, {"text": "13 minutes"}]""")))
+        assertNull(AlbumPage.getDeclaredSongCount(null))
+    }
 }

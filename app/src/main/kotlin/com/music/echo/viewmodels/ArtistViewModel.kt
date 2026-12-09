@@ -114,13 +114,13 @@ class ArtistViewModel @Inject constructor(
     private val _fallbackBioSettled = MutableStateFlow(false)
     val fallbackBioSettled: StateFlow<Boolean> = _fallbackBioSettled
 
-    init {
-        // Review fix (row 1043): «Acerca de» never waits longer than this; a bio found later still replaces Aura's sentence.
-        viewModelScope.launch {
-            kotlinx.coroutines.delay(ABOUT_WAIT_CAP_MS)
-            _fallbackBioSettled.value = true
-        }
-    }
+    /**
+     * Review fix (row 1043, round 2): the web bio's search ended without Apple's answer (not in time, or its page not known); what
+     * the other sources answered, for the Apple step taken when Apple's page answers later ([recordAppleBio]).
+     */
+    private val appleStepOwed = java.util.concurrent.atomic.AtomicReference<AppleStepOwed?>(null)
+
+    private class AppleStepOwed(val name: String, val languageTag: String, val before: iad1tya.echo.music.utils.ArtistBioFallback.Outcome)
 
     /** Apple Music's bio of this artist (its page's, in the app's language or the store's); null when there is none or no answer. */
     private val appleBio = kotlinx.coroutines.CompletableDeferred<iad1tya.echo.music.utils.ArtistBioFallback.Bio?>()
@@ -144,7 +144,35 @@ class ArtistViewModel @Inject constructor(
         val pageUrl = sections.pageUrl?.takeUnless { sections.lookupOnly }.orEmpty()
         appleBioAnswers[artistId] = ArtistCompletedData.AppleBio(sections.artistName, bio, pageUrl)
         noteAnswer(PART_APPLE_BIO)
+        takeOwedAppleStep()
         return bio
+    }
+
+    /** What is known of the Apple page now: this session's answer first (a late retry's included), null while it is not known. */
+    private fun appleKnown(): iad1tya.echo.music.utils.ArtistBioFallback.AppleKnown? =
+        appleBioAnswers[artistId]?.let { iad1tya.echo.music.utils.ArtistBioFallback.AppleKnown(it.bio, it.pageUrl) }
+
+    /** Review fix (row 1043, round 2): Apple answered after the search ended — its step now; its bio replaces Aura's sentence. */
+    private fun takeOwedAppleStep() {
+        val known = appleKnown() ?: return
+        val owed = appleStepOwed.getAndSet(null) ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            settleFallbackBio(iad1tya.echo.music.utils.ArtistBioFallback.appleStep(owed.name, owed.languageTag, known, owed.before))
+        }
+    }
+
+    /** The web bio's answer: shown, and remembered (session and phone) when final; owed to Apple when only its step is missing. */
+    private fun settleFallbackBio(outcome: iad1tya.echo.music.utils.ArtistBioFallback.Outcome) {
+        // A miss is remembered for the session too: an artist no source knows is not asked for again on every visit (battery,
+        // AGENTS rule 7). A request that went unanswered, or a step that could not be taken, is not a miss: the next visit asks again.
+        val final = !outcome.failed && !outcome.incomplete
+        if (final) {
+            fallbackBioCache[artistId] = outcome
+            noteAnswer(PART_BIO)
+        }
+        // Owner 2026-12-04: a request that went unanswered never takes away the bio shown from the copy kept on the phone.
+        if (final || outcome.bio != null) _fallbackBio.value = outcome.bio
+        _fallbackBioSettled.value = true
     }
 
     // Owner 2026-12-04 (approved plan): what this page completed from Apple Music and Spotify is kept on the phone
@@ -186,7 +214,8 @@ class ArtistViewModel @Inject constructor(
         appleMatchMemo.restore(kept.memo)
         // Review fix: the bios were read in the app's language of then; in another one they are due at once (and not shown).
         val sameLanguage = kept.language == language
-        val appleBioPart = kept.appleBio?.takeIf { sameLanguage && it.fresh(now) }
+        // Review fix (row 1043, round 2): a copy kept before Apple's page address was is not fresh — the page is read once more.
+        val appleBioPart = kept.appleBio?.takeIf { sameLanguage && it.fresh(now) && it.value.pageUrl != null }
         appleBioPart?.let { part ->
             if (partTimes.putIfAbsent("$id|$PART_APPLE_BIO", part.at) == null) bioLanguages["$id|$PART_APPLE_BIO"] = language
             appleBioAnswers.putIfAbsent(id, part.value)
@@ -336,6 +365,13 @@ class ArtistViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             // Nothing is asked for while the owner keeps the description hidden; it starts if he shows it again.
             context.dataStore.data.first { it[iad1tya.echo.music.constants.ShowArtistDescriptionKey] ?: true }
+            // Review fix (row 1043, round 2): «Acerca de» shows its loading lines 12 s at most from the start of this search (not from
+            // the page's creation); a bio found later still replaces Aura's sentence.
+            val cap = viewModelScope.launch {
+                kotlinx.coroutines.delay(ABOUT_WAIT_CAP_MS)
+                _fallbackBioSettled.value = true
+            }
+            val languageTag = iad1tya.echo.music.utils.resolveAppLanguageTag(context)
             // Owner 2026-12-03 (information in the app's language): Apple Music's bio, from the artist page the shelves read anyway
             // ([loadArtistExtras], asked in the app's language), is the step after Wikipedia in that language.
             // Owner 2026-12-09 («el Acerca de de algunos artistas sale vacío»): the whole chain, shared with the TV panel and the player's
@@ -343,15 +379,14 @@ class ArtistViewModel @Inject constructor(
             // anyway), then Apple's bio in another language or its English page.
             val outcome = iad1tya.echo.music.utils.ArtistBioFallback.resolve(
                 name,
-                iad1tya.echo.music.utils.resolveAppLanguageTag(context),
+                languageTag,
                 evidence = iad1tya.echo.music.utils.ArtistBioFallback.evidenceOf(page),
                 apple = {
-                    withTimeoutOrNull(APPLE_BIO_WAIT_MS) { appleBio.await() }
-                    // Review fix (row 1043): an Apple page not answered in time is «not known», never «no bio».
-                    if (appleBio.isCompleted) {
-                        iad1tya.echo.music.utils.ArtistBioFallback.AppleKnown(appleBio.await(), appleBioAnswers[artistId]?.pageUrl)
-                    } else {
-                        null
+                    // Review fix (row 1043, round 2): this session's answer of Apple's page first (a retry's too); else the first read,
+                    // waited for a short while. An Apple page not answered is «not known», never «no bio».
+                    appleKnown() ?: run {
+                        withTimeoutOrNull(APPLE_BIO_WAIT_MS) { appleBio.await() }
+                        appleKnown()
                     }
                 },
                 spotify = {
@@ -359,16 +394,13 @@ class ArtistViewModel @Inject constructor(
                     spotifyInfoCache[artistId]
                 },
             )
-            // A miss is remembered for the session too: an artist no source knows is not asked for again on every visit (battery,
-            // AGENTS rule 7). A request that went unanswered, or a step that could not be taken, is not a miss: the next visit asks again.
-            val final = !outcome.failed && !outcome.incomplete
-            if (final) {
-                fallbackBioCache[artistId] = outcome
-                noteAnswer(PART_BIO)
+            cap.cancel()
+            settleFallbackBio(outcome)
+            // Only Apple's step is missing: it is taken when Apple's page answers (a retry of [loadArtistExtras]), if it did meanwhile now.
+            if (outcome.bio == null && outcome.incomplete) {
+                appleStepOwed.set(AppleStepOwed(name, languageTag, outcome))
+                takeOwedAppleStep()
             }
-            // Owner 2026-12-04: a request that went unanswered never takes away the bio shown from the copy kept on the phone.
-            if (final || outcome.bio != null) _fallbackBio.value = outcome.bio
-            _fallbackBioSettled.value = true
         }
     }
 
@@ -387,42 +419,89 @@ class ArtistViewModel @Inject constructor(
     private val _editionQuality = MutableStateFlow<Map<String, AlbumQuality>>(emptyMap())
     val editionQuality: StateFlow<Map<String, AlbumQuality>> = _editionQuality
     private val editionsAsked = HashSet<String>()
+    private var editionsFetched = 0
+    private val betterEditionsAsked = java.util.concurrent.atomic.AtomicInteger(0)
 
+    // Row 1039 (review): the better editions found for the albums that failed the check — by this page or a «Ver todos» list — the
+    // page's tiles open instead ([AlbumEditions]).
+    val betterEditions: StateFlow<Map<String, com.music.innertube.models.AlbumItem>> = AlbumEditions.all
+
+    /**
+     * Row 1039: probes the page's own albums that share title and year with another one, then (review: a page may list only Lauren
+     * Daigle's bundle) the other albums of its album shelves, in the page's order — at most [MAX_EDITION_PROBES] requests a page, an
+     * album the session already judged for free. An album that fails gets its better edition looked for ([ArtistItemsViewModel.betterEdition],
+     * at most [MAX_BETTER_EDITION_SEARCHES] a page).
+     */
     fun probeEditions(sections: List<ArtistSection>) {
-        val wanted = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
-            .flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().distinctBy { it.browseId }
-            .groupBy { iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(it.title) + "|" + (it.year ?: 0) }
+        val own = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
+        val albums = own.flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().distinctBy { it.browseId }
+        val repeated = albums.groupBy { iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(it.title) + "|" + (it.year ?: 0) }
             .values.filter { it.size > 1 }.flatten()
-            .filter { it.browseId !in editionsAsked }
-            .take((MAX_EDITION_PROBES - editionsAsked.size).coerceAtLeast(0))
-        if (wanted.isEmpty()) return
+        val shelved = own.filterNot { SINGLES_SHELF.containsMatchIn(it.title) }
+            .flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().filterNot { isEpOrSingle(it.title) }
+        val open = (repeated + shelved).distinctBy { it.browseId }.filter { it.browseId !in editionsAsked }
+        val known = open.mapNotNull { album -> ArtistItemsViewModel.knownAlbumQuality(album.browseId)?.let { album to it } }
+        val knownIds = known.mapTo(HashSet()) { it.first.browseId }
+        val budget = (MAX_EDITION_PROBES - editionsFetched).coerceAtLeast(0)
+        val wanted = open.filter { it.browseId !in knownIds }.take(budget)
+        if (known.isEmpty() && wanted.isEmpty()) return
+        known.forEach { editionsAsked += it.first.browseId }
         wanted.forEach { editionsAsked += it.browseId }
+        editionsFetched += wanted.size
+        val name = artistPage?.artist?.title?.trim().orEmpty()
         viewModelScope.launch(Dispatchers.IO) {
-            val found = wanted.mapNotNull { album -> ArtistItemsViewModel.fetchAlbumQuality(album.browseId)?.let { album.browseId to it } }
-            if (found.isNotEmpty()) _editionQuality.update { it + found }
+            val found = known + wanted.mapNotNull { album -> ArtistItemsViewModel.fetchAlbumQuality(album.browseId)?.let { album to it } }
+            if (found.isNotEmpty()) _editionQuality.update { it + found.map { (album, quality) -> album.browseId to quality } }
+            if (name.isEmpty()) return@launch
+            for ((album, quality) in found) {
+                if (quality.basicOk || quality.songCount < 2 || album.browseId in AlbumEditions.all.value) continue
+                if (betterEditionsAsked.incrementAndGet() > MAX_BETTER_EDITION_SEARCHES) break
+                runCatching { ArtistItemsViewModel.betterEdition(album, name, artistId) }.getOrNull()
+                    ?.let { AlbumEditions.record(album.browseId, it) }
+            }
         }
     }
 
     // Row 1039: the albums of this channel that are a namesake's ([ArtistHomonyms], shared with its «Ver todos»), and whether the page
-    // still holds back the possible ones while that answer is missing (at most [ArtistHomonyms.HOLD_MS]).
-    val namesakeAnswers: StateFlow<Map<String, Set<String>>> = ArtistHomonyms.all
+    // still holds back the possible ones while they are not decided (at most [ArtistHomonyms.HOLD_MS] from its first albums).
+    val namesakeAnswers: StateFlow<Map<String, NamesakeVerdict>> = ArtistHomonyms.all
     private val _namesakeHolding = MutableStateFlow(true)
     val namesakeHolding: StateFlow<Boolean> = _namesakeHolding
-    private var namesakesAsked = false
+    private var namesakeTimer: kotlinx.coroutines.Job? = null
+    private val namesakesAsked = HashSet<String>()
+    private val namesakeChecks = java.util.concurrent.atomic.AtomicInteger(0)
 
-    /** Row 1039: checks the page's own albums against the artist's iTunes catalogue once, when one of them may be a namesake's. */
+    /**
+     * Row 1039: checks the albums the page shows ([sections]: its shelves as drawn, the stores' releases included) against the artist's
+     * iTunes catalogue when one of them may be a namesake's and is not decided yet. Review: the hold ends — the page shows them — when
+     * there is nothing to check, when the checks end with or without an answer, or [ArtistHomonyms.HOLD_MS] after the first albums.
+     */
     fun checkNamesakes(sections: List<ArtistSection>, artistName: String?) {
-        if (namesakesAsked || ArtistHomonyms.answer(artistId) != null) return
-        val name = artistName?.trim()?.takeIf { it.isNotEmpty() } ?: return
         val own = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
             .flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().distinctBy { it.id }
-        if (own.none(ArtistHomonyms::isCandidate)) return
-        namesakesAsked = true
-        viewModelScope.launch {
-            kotlinx.coroutines.delay(ArtistHomonyms.HOLD_MS)
-            _namesakeHolding.value = false
+        if (own.isEmpty()) return
+        if (namesakeTimer == null) {
+            namesakeTimer = viewModelScope.launch {
+                kotlinx.coroutines.delay(ArtistHomonyms.HOLD_MS)
+                _namesakeHolding.value = false
+            }
         }
-        viewModelScope.launch(Dispatchers.IO) { runCatching { ArtistHomonyms.check(artistId, name, own) } }
+        val name = artistName?.trim()?.takeIf { it.isNotEmpty() }
+        val verdict = ArtistHomonyms.answer(artistId)
+        val open = own.filter { ArtistHomonyms.isCandidate(it) && (verdict == null || it.id !in verdict.decided) && it.id !in namesakesAsked }
+        if (name == null || open.isEmpty()) {
+            if (namesakeChecks.get() == 0) _namesakeHolding.value = false
+            return
+        }
+        open.forEach { namesakesAsked += it.id }
+        namesakeChecks.incrementAndGet()
+        viewModelScope.launch(Dispatchers.IO + iad1tya.echo.music.utils.AppleMusicArtistPage.ItunesCaller(urgent = true, visible = onScreen)) {
+            try {
+                runCatching { ArtistHomonyms.check(artistId, name, own) }
+            } finally {
+                if (namesakeChecks.decrementAndGet() == 0) _namesakeHolding.value = false
+            }
+        }
     }
 
     // The page's background matching runs one stage after the other, all under [ArtistListResolver.backgroundSearches]: Apple's shelves
@@ -1192,7 +1271,8 @@ class ArtistViewModel @Inject constructor(
             val stores = listOf("us", iad1tya.echo.music.utils.systemRegionCode()).distinct()
             val hits = coroutineScope {
                 stores.map { store ->
-                    async { iad1tya.echo.music.utils.iTunesDiscography.fetchAlbumMeta(name, store) }
+                    // Row 1039 (review): the session's shared answers — the namesake check reads these two stores too.
+                    async { ArtistHomonyms.catalogue(name, store, paced = false).orEmpty() }
                 }.awaitAll().flatten()
             }
             // Nothing came back (offline, iTunes down, unknown artist): leave the card on shelf order and
@@ -1395,6 +1475,9 @@ class ArtistViewModel @Inject constructor(
 
         // Row 1039: albums of the same title and year probed per artist page to show the better edition.
         private const val MAX_EDITION_PROBES = 4
+        // Row 1039 (review): the better-edition searches one page makes at most, and the shelves whose albums are singles and EPs.
+        private const val MAX_BETTER_EDITION_SEARCHES = 2
+        private val SINGLES_SHELF = Regex("(?i)single|sencillo|\\bep\\b")
 
         // Session cache of Spotify's latest release matched on YouTube Music, keyed by the navigated artistId (a null latest = not found).
         private val spotifyLatestCache = java.util.concurrent.ConcurrentHashMap<String, ArtistExtraSources.LatestResolved>()

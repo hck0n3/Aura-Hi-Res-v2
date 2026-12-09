@@ -152,7 +152,7 @@ internal fun TvArtistScreen(
     // Row 1039: a namesake's albums are not shown, as on the phone's page and in «Ver todos».
     val namesakeAnswers by viewModel.namesakeAnswers.collectAsState()
     val namesakeHolding by viewModel.namesakeHolding.collectAsState()
-    LaunchedEffect(artistPage?.sections) { viewModel.checkNamesakes(artistPage?.sections.orEmpty(), artistPage?.artist?.title) }
+    val betterEditions by viewModel.betterEditions.collectAsState()
     val allOnlineSections = remember(
         artistPage?.sections, artistExtras, spotifyLatest, thisIsTile, latestReleaseDates, fromYourLibraryTitle, yourLibraryTitle,
         latestReleaseTitle, liveAlbumsTitle, appearsOnTitle, fansAlsoLikeTitle, playlistsTitle, includedInTiles,
@@ -182,9 +182,18 @@ internal fun TvArtistScreen(
             spotifySimilar = spotifySimilar,
         )
     }
-    val onlineSections = remember(allOnlineSections, namesakeAnswers, namesakeHolding) {
-        iad1tya.echo.music.viewmodels.ArtistHomonyms.withoutHidden(allOnlineSections, namesakeAnswers[viewModel.artistId], namesakeHolding)
+    // Row 1039 (review): checked on the shelves as drawn, the stores' releases included; an album that failed the quality check opens
+    // its better edition when one was found ([iad1tya.echo.music.viewmodels.AlbumEditions]).
+    LaunchedEffect(allOnlineSections) { viewModel.checkNamesakes(allOnlineSections, artistPage?.artist?.title) }
+    val onlineSections = remember(allOnlineSections, namesakeAnswers, namesakeHolding, betterEditions) {
+        iad1tya.echo.music.viewmodels.AlbumEditions.withBetterSections(
+            iad1tya.echo.music.viewmodels.ArtistHomonyms.withoutHidden(allOnlineSections, namesakeAnswers[viewModel.artistId], namesakeHolding),
+            betterEditions,
+        )
     }
+    // Row 1039 (review): the albums that fail the quality check are looked at as on the phone, so a lone 8-clip bundle opens its real
+    // album; the shelves below still keep the first of two editions (no rank: row 932's repeated ids stay out the same way).
+    LaunchedEffect(onlineSections) { viewModel.probeEditions(onlineSections) }
     // Keyed by title, as on the Aura page: a shelf that arrives late does not take over the others' keys.
     val sectionKeys = remember(onlineSections) { artistSectionKeys(onlineSections.map { it.title }) }
     val sections = remember(onlineSections) {

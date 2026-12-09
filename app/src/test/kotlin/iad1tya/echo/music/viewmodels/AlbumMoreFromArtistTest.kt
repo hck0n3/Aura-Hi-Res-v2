@@ -52,6 +52,15 @@ class AlbumMoreFromArtistTest {
     }
 
     @Test
+    fun `row 1039 - an album with a better edition shows that edition, and the open one is still left out`() {
+        val real = album("real", "Lauren Daigle", 2023)
+        val sections = listOf(section("Álbumes", album("clips", "Lauren Daigle", 2023), album("old", "Look Up Child", 2018)))
+        val better = mapOf("clips" to real)
+        assertEquals(listOf("real", "old"), AlbumMoreFromArtist.releases(sections, artistId, "zz", null, guest, better = better).map { it.id })
+        assertEquals(listOf("old"), AlbumMoreFromArtist.releases(sections, artistId, "real", real, guest, better = better).map { it.id })
+    }
+
+    @Test
     fun `each release once and at most the limit`() {
         val many = (1..20).map { album("x$it", "Disco $it", 2000 + it) }
         val sections = listOf(section("Álbumes", *many.toTypedArray()), section("Sencillos", album("x20", "Disco 20", 2020)))

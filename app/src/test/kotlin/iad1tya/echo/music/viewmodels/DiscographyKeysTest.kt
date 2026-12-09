@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -484,63 +485,181 @@ class DiscographyKeysTest {
         assertFalse(isInstrumentalTitle("UNO"))
     }
 
-    private fun yt(id: String, title: String) = com.music.innertube.models.AlbumItem(
-        browseId = id, playlistId = "OLAK_$id", title = title, artists = null, thumbnail = "",
+    private fun yt(id: String, title: String, year: Int? = null) = com.music.innertube.models.AlbumItem(
+        browseId = id, playlistId = "OLAK_$id", title = title, artists = null, year = year, thumbnail = "",
     )
 
-    /** Funky's «Álbumes» «Ver todos» (owner's screenshot, 2026-12-09) and his iTunes catalogue (artist id 80960663). */
+    /**
+     * Funky's «Álbumes» «Ver todos» (owner's screenshot, 2026-12-09) and his iTunes catalogue (artist id 80960663). The namesakes'
+     * years are illustrative (their YouTube years were not read); his own albums' are Apple's.
+     */
     private val funkyList = listOf(
-        yt("locura", "La Locura"), yt("parentesis", "PARÉNTESIS"), yt("rewind", "Rewind"), yt("rojo", "Rojo"),
-        yt("uno", "UNO (Pistas Originales)"), yt("agua", "Agua"), yt("indestructible", "Indestructible"), yt("reset", "Reset"),
-        yt("corriendo", "Corriendo Para Ganar"), yt("especie", "Especie en Peligro"), yt("mas", "Más"),
-        yt("tarp", "Tarp krentančių žvaigždžių"), yt("desimties", "Dešimties Metų Istorija"),
-        yt("leto", "Разноцветное лето"), yt("tebe", "Только тебе"), yt("funkytown", "Funkytown"),
+        yt("locura", "La Locura", 2026), yt("parentesis", "PARÉNTESIS", 2024), yt("rewind", "Rewind", 2023), yt("rojo", "Rojo", 2022),
+        yt("uno", "UNO (Pistas Originales)", 2022), yt("agua", "Agua", 2019), yt("indestructible", "Indestructible", 2015),
+        yt("reset", "Reset", 2011), yt("corriendo", "Corriendo Para Ganar", 2006), yt("especie", "Especie en Peligro", 2004),
+        yt("mas", "Más", 2013), yt("tarp", "Tarp krentančių žvaigždžių", 2012), yt("desimties", "Dešimties Metų Istorija", 2014),
+        yt("leto", "Разноцветное лето", 2016), yt("tebe", "Только тебе", 2018), yt("funkytown", "Funkytown", 2002),
     )
     private val funkyItunes = listOf(
         "Reset", "Indestructible", "UNO", "Acceso Total Tour Edition", "Especie en Peligro", "Rojo", "Más",
         "La Fiesta - Single", "En Vivo, Vol. 1 - Single", "La Locura, Vol. 1", "PARÉNTESIS",
     )
 
-    @Test fun row1039_aNamesakesAlbumsAreHiddenOnlyWhenBothSignalsAgree() {
-        assertEquals(setOf("tarp", "desimties", "leto", "tebe"), homonymAlbumIds(funkyList, funkyItunes))
+    /** His releases by his iTunes id, measured 2026-12-09: the us store (its albums and two singles), and the ru / lt stores in part. */
+    private val funkyReleases = mapOf(
+        "us" to listOf(
+            "Reset" to 2011, "Indestructible" to 2015, "UNO" to 2021, "Acceso Total Tour Edition" to 2009, "Especie en Peligro" to 2004,
+            "Rojo" to 2022, "Más" to 2013, "Agua" to 2019, "PARÉNTESIS" to 2024, "Corriendo Para Ganar" to 2006, "Funkytown" to 2002,
+            "Rewind" to 2023, "La Locura, Vol. 1" to 2026, "En Vivo Desde Costa Rica" to 2005, "UNO (Pistas Originales)" to 2022,
+            "Nada Sin Ti - Single" to 2016, "Por Qué Yo - Single" to 2018,
+        ),
+        "ru" to listOf("Indestructible" to 2015, "UNO" to 2021, "La Locura, Vol. 1" to 2026, "La Fiesta - Single" to 2024),
+        "lt" to listOf("Más" to 2013, "UNO (Live)" to 2025, "Nada Sin Ti - Single" to 2016, "Más Allá - Single" to 2012),
+    ).mapValues { (_, releases) -> releases.map { (title, year) -> CatalogueRelease(title, year) } }
+
+    @Test fun row1039_aNamesakesAlbumsAreHiddenOnlyWhenEverySignalAgrees() {
+        val asked = ArrayList<String>()
+        val verdict = homonymAlbumIds(funkyList, funkyItunes) { store -> asked += store; funkyReleases[store] }
+        assertEquals(setOf("tarp", "desimties", "leto", "tebe"), verdict?.hidden)
+        assertEquals(setOf("tarp", "desimties", "leto", "tebe"), verdict?.decided)
+        // Only the stores the suspects' letters are native to are asked, after the artist's own catalogue.
+        assertEquals(setOf("us", "lt", "ru"), asked.toSet())
         assertTrue(foreignLetters("Только тебе", funkyItunes))
         assertTrue(foreignLetters("Dešimties Metų Istorija", funkyItunes))
         assertFalse("plain letters prove nothing: Funkytown stays", foreignLetters("Funkytown", funkyItunes))
         assertFalse("Spanish accents are the catalogue's", foreignLetters("Corazón Valiente", funkyItunes))
+        // Ordinal signs are no alphabet's (review): «1º Aniversario» is no candidate.
+        assertFalse(ArtistHomonyms.isCandidate(yt("x", "1º Aniversario")))
+        assertFalse(ArtistHomonyms.isCandidate(yt("x", "2ª Parte")))
     }
 
-    @Test fun row1039_thePageShelvesAndVerTodosHideTheSameAndHoldOnlyUntilTheAnswer() {
+    @Test fun row1039_anAlbumIsKeptWheneverTheEvidenceIsMissing() {
+        // A store that did not answer: kept and left undecided (asked again later), never hidden.
+        val noRu = homonymAlbumIds(funkyList, funkyItunes) { store -> funkyReleases[store].takeIf { store != "ru" } }
+        assertEquals(setOf("tarp", "desimties"), noRu?.hidden)
+        assertFalse("leto" in noRu!!.decided)
+        val noReference = homonymAlbumIds(funkyList, funkyItunes) { null }
+        assertEquals(emptySet<String>(), noReference?.hidden)
+        assertEquals(emptySet<String>(), noReference?.decided)
+        // An album of his catalogue no album of the list is, of the same year, may be its romanized title: kept.
+        val sameYear = homonymAlbumIds(funkyList.map { if (it.id == "tebe") yt("tebe", "Только тебе", 2005) else it }, funkyItunes) {
+            funkyReleases[it]
+        }
+        assertEquals(setOf("tarp", "desimties", "leto"), sameYear?.hidden)
+        // No year to compare: kept.
+        val noYear = homonymAlbumIds(funkyList.map { if (it.id == "leto") yt("leto", "Разноцветное лето") else it }, funkyItunes) {
+            funkyReleases[it]
+        }
+        assertFalse("leto" in noYear!!.hidden)
+    }
+
+    @Test fun row1039_aJapaneseBandsOwnAlbumsAreNeverHidden() {
+        // ONE OK ROCK (iTunes 252239625, measured 2026-12-09): the us store lists his Japanese albums romanized («Kanjou Effect»), and
+        // the jp store too; the us search by name finds only his English-era releases.
+        val list = listOf(
+            yt("ambitions", "Ambitions", 2017), yt("eye", "Eye of the Storm", 2019), yt("luxury", "Luxury Disease", 2022),
+            yt("detox", "DETOX", 2025), yt("kanjou", "感情エフェクト", 2008), yt("zankyo", "残響リファレンス", 2011), yt("jinsei", "人生×僕=", 2013),
+        )
+        val search = listOf(
+            "Ambitions", "Apple Music Home Session: ONE OK ROCK", "Eye of the Storm", "Save Yourself (Japanese Version) - Single",
+            "Broken Heart of Gold - Single", "Vandalize - Single", "Make It Out Alive - Single",
+        )
+        val us = listOf(
+            "Ambitions" to 2017, "Eye of the Storm" to 2019, "Luxury Disease" to 2022, "DETOX" to 2025, "Zeitakubyou" to 2007,
+            "Jinsei × Boku =" to 2013, "BEAM OF LIGHT" to 2008, "Kanjou Effect" to 2008, "Zankyo Reference" to 2011, "Niche Syndrome" to 2010,
+        ).map { (title, year) -> CatalogueRelease(title, year) }
+        val asked = ArrayList<String>()
+        val verdict = homonymAlbumIds(list, search) { store -> asked += store; us.takeIf { store == REFERENCE_STORE } }
+        assertEquals(emptySet<String>(), verdict?.hidden)
+        assertEquals(setOf("kanjou", "zankyo", "jinsei"), verdict?.decided)
+        assertEquals("his own catalogue settles it: no native store asked", setOf("us"), asked.toSet())
+        // Only in the jp store, written in Japanese: his too.
+        val jpOnly = homonymAlbumIds(list, search) { store ->
+            when (store) {
+                REFERENCE_STORE -> emptyList()
+                "jp" -> listOf(CatalogueRelease("感情エフェクト", 2008), CatalogueRelease("残響リファレンス", 2011), CatalogueRelease("人生×僕=", 2013))
+                "tw" -> emptyList()
+                else -> null
+            }
+        }
+        assertEquals(emptySet<String>(), jpOnly?.hidden)
+        assertEquals(listOf("jp", "tw"), nativeStores(setOf("HAN", "KATAKANA")))
+        assertEquals(listOf("lt"), nativeStores(setOf("č", "ų", "ž")))
+        assertNull("letters of no known store", nativeStores(setOf("ʃ")))
+    }
+
+    @Test fun row1039_thePageShelvesAndVerTodosHideTheSameAndHoldOnlyUntilDecided() {
         val tarp = funkyList.first { it.id == "tarp" }
         assertTrue(ArtistHomonyms.isCandidate(tarp))
         for (title in listOf("PARÉNTESIS", "Funkytown", "Más")) assertFalse(title, ArtistHomonyms.isCandidate(yt("x", title)))
-        // While unchecked the possible ones are held back from the first frame; the answer replaces the hold; after the wait, nothing.
-        assertEquals(setOf("tarp", "desimties", "leto", "tebe"), ArtistHomonyms.hiddenIds(funkyList, answer = null, holding = true))
-        assertEquals(setOf("leto"), ArtistHomonyms.hiddenIds(funkyList, answer = setOf("leto"), holding = true))
-        assertEquals(emptySet<String>(), ArtistHomonyms.hiddenIds(funkyList, answer = null, holding = false))
+        val all = setOf("tarp", "desimties", "leto", "tebe")
+        // While undecided the possible ones are held back from the first frame; a decision replaces the hold; after the wait, nothing.
+        assertEquals(all, ArtistHomonyms.hiddenIds(funkyList, verdict = null, holding = true))
+        assertEquals(setOf("leto"), ArtistHomonyms.hiddenIds(funkyList, NamesakeVerdict(all, setOf("leto")), holding = true))
+        assertEquals(all, ArtistHomonyms.hiddenIds(funkyList, NamesakeVerdict(setOf("leto"), setOf("leto")), holding = true))
+        assertEquals(emptySet<String>(), ArtistHomonyms.hiddenIds(funkyList, verdict = null, holding = false))
+        assertTrue(ArtistHomonyms.settles(funkyList, NamesakeVerdict(all, emptySet())))
+        assertFalse(ArtistHomonyms.settles(funkyList, NamesakeVerdict(setOf("leto"), emptySet())))
         // The artist page: the «Álbumes» shelf loses them; a guest shelf is not looked at; a shelf left empty goes.
         val sections = listOf(
             com.music.innertube.pages.ArtistSection("Álbumes", funkyList, null),
             com.music.innertube.pages.ArtistSection("Otros", listOf(funkyList.first { it.id == "tebe" }), null),
             com.music.innertube.pages.ArtistSection("Aparece en", listOf(yt("guest", "Žalgiris")), null),
         )
-        val shown = ArtistHomonyms.withoutHidden(sections, answer = setOf("tarp", "desimties", "leto", "tebe"), holding = false)
+        val shown = ArtistHomonyms.withoutHidden(sections, NamesakeVerdict(all, all), holding = false)
         assertEquals(listOf("Álbumes", "Aparece en"), shown.map { it.title })
-        assertEquals(funkyList.map { it.id } - setOf("tarp", "desimties", "leto", "tebe"), shown.first().items.map { it.id })
+        assertEquals(funkyList.map { it.id } - all, shown.first().items.map { it.id })
         assertEquals(listOf("guest"), shown.last().items.map { it.id })
-        assertEquals(sections, ArtistHomonyms.withoutHidden(sections, answer = emptySet(), holding = true))
+        assertEquals(sections, ArtistHomonyms.withoutHidden(sections, NamesakeVerdict(all, emptySet()), holding = true))
         // What was held and is not hidden comes back where the list had it.
         val base = listOf(yt("a", "A"), yt("b", "Ž"), yt("c", "C"), yt("d", "Ď"))
         assertEquals(listOf("a", "b", "c", "x", "d"), ArtistHomonyms.restore(listOf(yt("a", "A"), yt("c", "C"), yt("x", "X")), base, listOf(base[1], base[3])).map { it.id })
     }
 
+    @Test fun row1039_aShorterListNeverUndoesTheAnswerOfALongerOne() {
+        // Review: the Singles «Ver todos» judges only its own albums; merged, the Albums list's answer stays — and an album any check
+        // found to be the artist's stays shown.
+        val albums = NamesakeVerdict(setOf("leto", "tebe", "tarp"), setOf("leto", "tebe", "tarp"))
+        val singles = NamesakeVerdict(setOf("s1"), emptySet())
+        assertEquals(NamesakeVerdict(setOf("leto", "tebe", "tarp", "s1"), setOf("leto", "tebe", "tarp")), ArtistHomonyms.merge(albums, singles))
+        val keptLater = NamesakeVerdict(setOf("tarp"), emptySet())
+        assertEquals(setOf("leto", "tebe"), ArtistHomonyms.merge(albums, keptLater).hidden)
+        assertEquals(setOf("leto", "tebe"), ArtistHomonyms.merge(keptLater, albums).hidden)
+    }
+
     @Test fun row1039_whenUnsureNothingIsHidden() {
-        assertNull("too small a catalogue", homonymAlbumIds(funkyList, funkyItunes.take(4)))
-        assertNull("a catalogue sharing nothing is not his", homonymAlbumIds(funkyList, listOf("A", "B", "C", "D", "E")))
+        assertNull("too small a catalogue", homonymAlbumIds(funkyList, funkyItunes.take(4)) { funkyReleases[it] })
+        assertNull("a catalogue sharing nothing is not his", homonymAlbumIds(funkyList, listOf("A", "B", "C", "D", "E")) { funkyReleases[it] })
         // An artist whose own list is mostly in another script than the store's titles: never most of the list.
-        val korean = listOf(yt("a", "꽃갈피"), yt("b", "꽃갈피 둘"), yt("c", "스물셋"), yt("d", "Palette"), yt("e", "LILAC"))
-        assertNull(homonymAlbumIds(korean, listOf("Palette", "LILAC", "Modern Times", "Last Fantasy", "Real")))
+        val korean = listOf(yt("a", "꽃갈피", 2014), yt("b", "꽃갈피 둘", 2017), yt("c", "스물셋", 2015), yt("d", "Palette", 2017), yt("e", "LILAC", 2021))
+        assertEquals(emptySet<String>(), homonymAlbumIds(korean, listOf("Palette", "LILAC", "Modern Times", "Last Fantasy", "Real")) { emptyList() }?.hidden)
         // A script the catalogue itself uses is the artist's.
-        assertEquals(emptySet<String>(), homonymAlbumIds(listOf(yt("x", "Только тебе"), yt("r", "Reset"), yt("i", "Indestructible")), funkyItunes + "Другое"))
+        val own = homonymAlbumIds(listOf(yt("x", "Только тебе", 2018), yt("r", "Reset", 2011), yt("i", "Indestructible", 2015)), funkyItunes + "Другое") {
+            emptyList()
+        }
+        assertEquals(emptySet<String>(), own?.hidden)
+    }
+
+    @Test fun row1039_aLoneFailingAlbumOpensItsBetterEdition() {
+        // Review: Lauren Daigle's page may list only her 8-clip «Lauren Daigle»; the edition found for it takes its place, and is
+        // left out where it is already listed.
+        val bundle = yt("bundle", "Lauren Daigle", 2023)
+        val real = yt("real", "Lauren Daigle", 2023)
+        val other = yt("luc", "Look Up Child", 2018)
+        val better = mapOf("bundle" to real)
+        assertEquals(listOf("real", "luc"), AlbumEditions.withBetter(listOf(bundle, other), better).map { it.id })
+        assertEquals(listOf("luc", "real"), AlbumEditions.withBetter(listOf(bundle, other, real), better).map { it.id })
+        val list = listOf(bundle, other)
+        assertSame(list, AlbumEditions.withBetter(list, emptyMap()))
+        val sections = listOf(com.music.innertube.pages.ArtistSection("Álbumes", list, null))
+        assertEquals(listOf("real", "luc"), AlbumEditions.withBetterSections(sections, better).single().items.map { it.id })
+    }
+
+    @Test fun row1039_aStoreOnlyInstrumentalReleaseIsKeptAndItsEditionsAreNot() {
+        assertTrue(isInstrumentalEdition("UNO (Pistas Originales)"))
+        assertTrue(isInstrumentalEdition("Lenguaje de Amor (Instrumental)"))
+        assertFalse("an instrumental pianist's own release", isInstrumentalEdition("Instrumental Worship, Vol. 3"))
+        assertFalse(isInstrumentalEdition("UNO"))
     }
 
     // ── ronda 9: buildReleaseDates — ordering the discography like iTunes/Apple Music itself ──

@@ -60,13 +60,23 @@ class ArtistAboutNeverEmptyGuardTest {
         // Review fix: Apple's page address is kept with the copy, so the English bio is asked from it too; an Apple page not
         // answered in time, or a step that could not be taken, never makes a final «none».
         assertTrue(vm.contains("appleBioAnswers[artistId] = ArtistCompletedData.AppleBio(sections.artistName, bio, pageUrl)"))
-        assertTrue(vm.contains("AppleKnown(appleBio.await(), appleBioAnswers[artistId]?.pageUrl)"))
+        // Round 2: this session's Apple answer (a late retry's too) is read first; an Apple step still missing is taken when Apple
+        // answers, and an old copy without the page's address is not fresh (the page is read once).
+        assertTrue(vm.contains("appleKnown() ?: run {"))
+        assertTrue(vm.contains("appleStepOwed.set(AppleStepOwed(name, languageTag, outcome))"))
+        assertTrue(vm.contains("        noteAnswer(PART_APPLE_BIO)\n        takeOwedAppleStep()\n"))
+        assertTrue(vm.contains("ArtistBioFallback.appleStep(owed.name, owed.languageTag, known, owed.before)"))
+        assertTrue(vm.contains("it.fresh(now) && it.value.pageUrl != null"))
         assertTrue(vm.contains("val final = !outcome.failed && !outcome.incomplete"))
         assertFalse(vm.contains("applePageUrl"))
         assertTrue(main("viewmodels/ArtistCompletedData.kt").contains("data class AppleBio(val artistName: String?, val bio: ArtistBioFallback.Bio?, val pageUrl: String? = null)"))
         assertTrue(main("viewmodels/ArtistCompletedData.kt").contains("const val BIO_CHAIN = 2"))
         // Review fix: «Acerca de» waits 12 s at most for its sources.
         assertTrue(vm.contains("kotlinx.coroutines.delay(ABOUT_WAIT_CAP_MS)"))
+        // Round 2: from the start of the bio search, not from the page's creation.
+        assertTrue(vm.contains("            val cap = viewModelScope.launch {\n                kotlinx.coroutines.delay(ABOUT_WAIT_CAP_MS)"))
+        assertTrue(vm.contains("cap.cancel()"))
+        assertFalse(vm.contains("    init {\n        // Review fix (row 1043): «Acerca de» never waits longer"))
         assertTrue(vm.contains("private const val ABOUT_WAIT_CAP_MS = 12_000L"))
         // A «no bio» kept on the phone by an older search does not freeze the artist empty.
         assertTrue(vm.contains("val finalAnswer = part.value != null || kept.bioChain == ArtistCompletedData.BIO_CHAIN"))
@@ -79,10 +89,20 @@ class ArtistAboutNeverEmptyGuardTest {
         assertTrue(bio.contains("if (evidence.isEmpty()) return null"))
         assertTrue(bio.contains("corroborates(\"\${page.description.orEmpty()} \$it\", evidence)"))
         // Review fix: the plain title without the evidence, but never a redirect to another name; the search's page as a music title's.
-        assertTrue(bio.contains("summary(base, name)?.takeIf { isTitleOf(it, name) }?.let { plain -> acceptSummary(plain, name)?.let { return it } }"))
-        assertTrue(bio.contains("return summary(base, key)?.let { qualifiedBio(it, name, evidence) }"))
-        assertTrue(bio.contains("val english = AppleMusicArtistPage.bioIn(url, \"en-US\") ?: return outcome.copy(failed = true)"))
-        assertTrue(bio.contains("val url = known.pageUrl ?: return outcome.copy(incomplete = true)"))
+        // Round 2: a redirect is kept when the page names the artist as its other name or names the evidence (2Pac → Tupac Shakur).
+        assertTrue(bio.contains("summary(base, name)?.takeIf { isAbout(it, name) }?.let { plain ->"))
+        // Round 3: another name's page only as its subject's alias, never by the evidence, never a group for a person.
+        assertTrue(bio.contains("return !(looksLikePerson(artistName) && GROUP_INTRO.containsMatchIn(fold(extract)))"))
+        assertTrue(bio.contains("acceptSummary(page, name)?.takeIf { isAbout(page, name) }"))
+        assertTrue(bio.contains("isAbout(page, name) && corroborates("))
+        assertFalse(bio.contains("evidence.filter { it != own }"))
+        assertTrue(bio.contains("return summary(base, key)?.let { take(it) }"))
+        assertTrue(bio.contains("qualifiedBio(page, name, evidence)?.let { return WikiFind(it, page.wikidata) }"))
+        // Round 2: the app language's page of the same Wikidata item is shown once another edition's names the evidence.
+        assertTrue(bio.contains("val (text, edition) = found.wikidata?.let { held[it] } ?: (found.text to step.edition)"))
+        assertTrue(bio.contains("\"ppprop\" to \"disambiguation|wikibase_item\","))
+        assertTrue(bio.contains("val english = AppleMusicArtistPage.bioIn(url, \"en-US\") ?: return before.copy(failed = true, incomplete = false)"))
+        assertTrue(bio.contains("val url = known.pageUrl ?: return before.copy(incomplete = true)"))
     }
 
     /** Review fix (row 1043): the player's «Acerca del artista» card and the TV panel show the artist page's bio. */
@@ -92,7 +112,11 @@ class ArtistAboutNeverEmptyGuardTest {
         assertTrue(info.contains("ArtistBioFallback.resolve("))
         assertTrue(info.contains("evidence = ArtistBioFallback.evidenceOf(artistPage),"))
         assertTrue(info.contains("ArtistViewModel.fallbackBioCache[artistId] ?: TvArtistInfoCache.bios[artistId]"))
-        assertTrue(info.contains("AuraPlayerInfoRequests.shared.once(\"spotify:\$id\", failed = { it.failed })"))
+        // Round 2: the bio reads the Spotify answer the card's listeners got, never a second request.
+        assertTrue(info.contains("spotify = { playerSpotifyOutcome(appContext, id, name) },"))
+        val card = main("ui/newui/AuraPlayerInfo.kt")
+        assertTrue(card.contains("val outcome = playerSpotifyOutcome(context.applicationContext, artistId, name)"))
+        assertTrue(card.contains(".also { if (!it.failed) playerSpotifyAnswers[artistId] = it }"))
         assertTrue(main("ui/newui/AuraPlayerInfo.kt").contains("val webBio = rememberTvArtistWebBio(artistId, page,"))
     }
 
