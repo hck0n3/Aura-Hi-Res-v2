@@ -231,11 +231,12 @@
     <string name="home_pill_downloads">Descargas</string>
     <string name="home_pill_top">Top</string>
     <string name="home_pill_surprise">Sorpréndeme</string>
+    <!-- Row 1031: BitChord has no Spanish for «Top Picks for You»; this one is Aura's translation. -->
     <string name="home_bc_top_picks">Destacados para ti</string>
     <string name="home_bc_listen_again">Escuchar de nuevo</string>
     <string name="home_bc_mixed_for_you">Mixes para ti</string>
     <string name="home_bc_similar_to">Similar a %1$s</string>
-    <string name="home_bc_recommended_videos">Videos musicales recomendados</string>
+    <string name="home_bc_recommended_videos">Vídeos musicales recomendados</string>
     <string name="home_bc_find_your_mood">Encuentra tu estado de ánimo</string>
     <string name="home_genre_mix">Tu mix de %1$s</string>
     <string name="home_recently_played">Reproducido recientemente</string>

@@ -514,7 +514,9 @@ fun AuraNovedadesScreen(
                 if (weekList != null && radarListSongs.isNotEmpty() && !filtered) {
                     item(key = "aura_novedades_radar_list", contentType = "aura_novedades_radar_list") {
                         val listTitle = stringResource(R.string.radar_playlist_title)
-                        AuraSectionHeader(
+                        // Row 1031 (review): BitChord's shelf heading in the new design (the one Inicio draws, with its cover,
+                        // «Ver todo» and «Reproducir todo»); the previous design keeps Aura's.
+                        CompositionLocalProvider(LocalAuraBitChordHome provides bitChord) { AuraSectionHeader(
                             title = listTitle,
                             label = stringResource(R.string.radar_playlist_subtitle),
                             onClick = {
@@ -534,7 +536,7 @@ fun AuraNovedadesScreen(
                                 )
                             },
                             modifier = Modifier.animateItem(),
-                        )
+                        ) }
                     }
                 }
 
@@ -678,6 +680,7 @@ fun AuraNovedadesScreen(
                         playSong = playGenreSong,
                         allShownAbove = NovedadesShelves.allShownAbove(genreReleases, genreShown),
                         failed = genreFailed,
+                        bitChord = bitChord, // Row 1031 (review): BitChord's heading and 16 dp gutter in the new design.
                     )
                 }
             }

@@ -710,7 +710,8 @@ fun AuraHomeScreen(
                             navController = navController,
                             modifier = Modifier
                                 .animateItem()
-                                .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
+                                // Row 1031 (review): the new design's 16 dp gutter, as every shelf of Inicio.
+                                .padding(horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter, vertical = 4.dp),
                         )
                     }
                 }
@@ -725,7 +726,7 @@ fun AuraHomeScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter, vertical = 8.dp),
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(14.dp),
@@ -874,7 +875,7 @@ fun AuraHomeScreen(
                                 modifier = Modifier
                                     .animateItem()
                                     .padding(
-                                        horizontal = AuraSpacing.Gutter,
+                                        horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter,
                                         vertical = 16.dp,
                                     ),
                             )
@@ -1052,7 +1053,7 @@ fun AuraHomeScreen(
                             modifier = Modifier
                                 .animateItem()
                                 .fillMaxWidth()
-                                .padding(horizontal = AuraSpacing.Gutter, vertical = 56.dp),
+                                .padding(horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter, vertical = 56.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -1130,8 +1131,8 @@ fun AuraHomeScreen(
                                                         AuraSectionLabel(
                                                             text = auraTypeLabel(kind).uppercase(),
                                                             modifier = Modifier.padding(
-                                                                start = AuraSpacing.Gutter,
-                                                                end = AuraSpacing.Gutter,
+                                                                start = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter,
+                                                                end = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter,
                                                                 top = 10.dp,
                                                             ),
                                                         )
@@ -1470,6 +1471,8 @@ fun AuraHomeScreen(
                                                 null
                                             },
                                             onPlayAll = { playAllSongs(title, favorites) },
+                                            // Row 1031 (review): open, the new design's heading says «Ver menos», not «Ver todo».
+                                            actionLabel = if (forgottenExpanded) stringResource(R.string.novedades_see_less) else null,
                                         )
                                         val songRows = visibleFavorites
                                         val songRow: @Composable (Int) -> Unit = { index ->
@@ -1843,11 +1846,9 @@ fun AuraHomeScreen(
                 topFadeAlpha = homeChrome.topFadeAlpha,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
-            AuraFrostedTopBar(
-                title = if (AuraHeaderActions.expanded) null else stringResource(R.string.home),
+            AuraBitChordHomeTopBar(
                 scrolled = homeChrome.scrolled,
                 modifier = Modifier.align(Alignment.TopCenter),
-                actions = { AuraBitChordHomeBarActions() },
             )
         }
     }
@@ -2838,6 +2839,8 @@ private fun auraLocalThumbnail(item: LocalItem): String? = when (item) {
 @Composable
 internal fun AuraHomeShelfSkeleton(cardScale: Float) {
     val cover = 156.dp * cardScale
+    // Row 1031 (review): inside the new design's Inicio, its 16 dp gutter; elsewhere (Novedades, the previous design) Aura's.
+    val gutter = if (LocalAuraBitChordHome.current) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2845,7 +2848,7 @@ internal fun AuraHomeShelfSkeleton(cardScale: Float) {
     ) {
         Spacer(
             Modifier
-                .padding(horizontal = AuraSpacing.Gutter)
+                .padding(horizontal = gutter)
                 .width(160.dp)
                 .height(22.dp)
                 .clip(AuraShapes.Pill)
@@ -2854,7 +2857,7 @@ internal fun AuraHomeShelfSkeleton(cardScale: Float) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(AuraSpacing.ShelfItemGap),
             modifier = Modifier
-                .padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
+                .padding(horizontal = gutter, vertical = AuraSpacing.SectionGap),
         ) {
             repeat(3) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

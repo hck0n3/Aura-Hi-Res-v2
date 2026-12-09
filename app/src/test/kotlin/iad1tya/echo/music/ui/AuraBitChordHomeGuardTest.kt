@@ -75,6 +75,13 @@ class AuraBitChordHomeGuardTest {
         assertTrue(heading.contains(".padding(vertical = 10.dp)"))
         assertTrue("«Ver todo» when the heading opens something", heading.contains("if (onClick != null) {") && heading.contains("R.string.novedades_see_all"))
         assertTrue("«Reproducir todo» stays", heading.contains("R.string.play_all"))
+        // Review of row 1031: BitChord's «Show all» style, and «Ver menos» (not «Ver todo») on the open «Favoritos olvidados».
+        assertTrue(heading.contains("text = actionLabel ?: stringResource(R.string.novedades_see_all),"))
+        assertTrue(heading.contains("style = MaterialTheme.typography.titleSmall,"))
+        assertTrue(main("ui/newui/AuraContent.kt").substringAfter("fun AuraSectionHeader(").substringBefore("\n}\n").contains("actionLabel = actionLabel,"))
+        val forgotten = main("ui/newui/AuraHomeScreen.kt").substringAfter("item(key = \"aura_forgotten_favorites\"").substringBefore("item(key =")
+        assertTrue(forgotten.contains("actionLabel = if (forgottenExpanded) stringResource(R.string.novedades_see_less) else null,"))
+        assertTrue(forgotten.contains("{ forgottenExpanded = !forgottenExpanded }"))
         // Top Picks: BitChord's thumbnailBorder.
         assertTrue(main("ui/newui/AuraTopPicks.kt").contains(".border(1.dp, AuraPalette.OnGround.copy(alpha = 0.15f), TopPickShape)"))
     }
@@ -88,16 +95,75 @@ class AuraBitChordHomeGuardTest {
         assertTrue(home.contains("auraBitChordHomeContentPadding(LocalPlayerAwareWindowInsets.current.asPaddingValues())"))
         val chrome = home.substringAfter("if (newHome) {\n            AuraTopFadeBlur(").substringBefore("\n        }\n")
         assertTrue(chrome.contains("pageColor = AuraPalette.Ground,"))
-        assertTrue(chrome.contains("AuraFrostedTopBar("))
-        assertTrue(chrome.contains("actions = { AuraBitChordHomeBarActions() },"))
-        // The header's actions: the account always, the other four behind the same toggle, with the same log.
-        val actions = main("ui/newui/AuraBitChordHome.kt").substringAfter("internal fun RowScope.AuraBitChordHomeBarActions()").substringBefore("\n}\n")
-        assertTrue(actions.contains("AuraTopActionsPart.WithoutAccount") && actions.contains("AuraTopActionsPart.AccountOnly"))
-        assertTrue(actions.contains("ActionLog.tap(ActionId.HDR_HEADER_TOGGLE)"))
+        assertTrue(chrome.contains("AuraBitChordHomeTopBar("))
+        // Review of row 1031 (rule 7): nothing under the blur moves every frame while music plays. The «sonando» bars (Top Picks'
+        // and the rows') hold still under the strip through row 1032's watch, which finds Inicio's list as the blur's source.
+        val topPicks = main("ui/newui/AuraTopPicks.kt")
+        assertTrue(topPicks.contains("AuraPlayingBars(modifier = Modifier.align(Alignment.TopStart).padding(10.dp))"))
+        assertFalse("bars that skip the watch", topPicks.contains("PlayingIndicator("))
+        val bars = main("ui/newui/AuraContent.kt").substringAfter("fun AuraPlayingBars(").substringBefore("\n}\n")
+        assertTrue(bars.contains("modifier = modifier.auraTopFadeCoverWatch(onUnderTopFade).height(17.dp),"))
+        assertTrue(bars.contains("&& !underTopFade"))
+        assertTrue(main("ui/newui/AuraFrostedTopBar.kt").contains("this.then(AuraTopFadeSourceElement)"))
+        for (path in listOf("ui/newui/AuraHomeScreen.kt", "ui/newui/AuraBitChordHome.kt", "ui/newui/AuraTopPicks.kt", "ui/newui/AuraDiscoveryShelves.kt")) {
+            val text = main(path)
+            for (loop in listOf("rememberInfiniteTransition", "infiniteRepeatable", "basicMarquee", "withFrameNanos", "animateScrollToPage")) {
+                assertFalse("$path: $loop", text.contains(loop))
+            }
+        }
+        // Review of row 1031: the header's actions are the shared pill of every tab (row 1032) — the account always, the other
+        // four behind the same toggle and log, its gate and its sideways scroll on a narrow bar — never a copy of Inicio's own.
+        val bar = main("ui/newui/AuraBitChordHome.kt").substringAfter("internal fun AuraBitChordHomeTopBar(").substringBefore("\n}\n")
+        assertTrue(bar.contains("AuraFrostedTopBar("))
+        assertTrue(bar.contains("actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = barWidth) }) else null,"))
+        assertTrue(bar.contains("BoxWithConstraints(") && bar.contains("val barWidth = maxWidth"))
+        val shared = main("ui/newui/AuraBitChordLibrary.kt").substringAfter("internal fun AuraBitChordTopActions(").substringBefore("\n}\n")
+        assertTrue(shared.contains("AuraTopActionsPart.WithoutAccount") && shared.contains("AuraTopActionsPart.AccountOnly"))
+        assertTrue(shared.contains("ActionLog.tap(ActionId.HDR_HEADER_TOGGLE)"))
+        assertFalse("no copy of the shared pill in Inicio", main("ui/newui/AuraBitChordHome.kt").contains("HDR_HEADER_TOGGLE"))
+        assertFalse("no copy of the shared pill in Inicio", home.contains("HDR_HEADER_TOGGLE"))
+        // Review of row 1031: the toggle's state is read inside the bar (its own scope), never at the screen's, so unfolding the
+        // actions does not recompose the whole feed.
+        assertTrue(bar.contains("title = auraBitChordBarTitle(stringResource(R.string.home)),"))
+        assertFalse("Inicio reads the toggle at screen scope", home.contains("AuraHeaderActions.expanded"))
         // The previous design keeps its header with the wordmark, the greeting and the folding actions.
         val header = home.substringAfter("item(key = \"aura_home_header\"").substringBefore("item(key = \"aura_home_wrapped\"")
         assertTrue(header.indexOf("AuraBitChordHomeTitle(") in 0 until header.indexOf("AuraScreenHeader("))
         assertTrue(header.contains("collapseTrailing = true,") && header.contains("label = auraGreetingFor(accountName),"))
+    }
+
+    @Test
+    fun `the new Inicio has one 16 dp gutter, the previous design keeps Aura's`() {
+        // Review of row 1031: no 21 dp gutter left beside the 16 dp shelves of the new design.
+        val home = main("ui/newui/AuraHomeScreen.kt")
+        val gutter = "if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter"
+        val wrapped = home.substringAfter("item(key = \"aura_home_wrapped\"").substringBefore("item(key =")
+        assertTrue("Wrapped", wrapped.contains(".padding(horizontal = $gutter, vertical = 4.dp),"))
+        assertTrue("sync row", home.contains("modifier = Modifier.padding(horizontal = $gutter, vertical = 8.dp),\n                        ) {\n                            CircularProgressIndicator("))
+        val coldEmpty = home.substringAfter("item(key = \"aura_home_cold_empty\"").substringBefore("item(key =")
+        assertTrue("cold empty", coldEmpty.contains(".padding(horizontal = $gutter, vertical = 56.dp),"))
+        val chipError = home.substringAfter("item(key = \"aura_home_chip_error\"").substringBefore("item(key =")
+        assertTrue("chip error", chipError.contains("horizontal = $gutter,"))
+        val keepListening = home.substringAfter("val showKlLabels = klGroups.size > 1").substringBefore("AuraShelf")
+        assertTrue("local Escuchar de nuevo labels", keepListening.contains("start = $gutter,") && keepListening.contains("end = $gutter,"))
+        val skeleton = home.substringAfter("internal fun AuraHomeShelfSkeleton(").substringBefore("\n}\n")
+        assertTrue(skeleton.contains("val gutter = if (LocalAuraBitChordHome.current) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter"))
+        assertFalse("skeleton", skeleton.contains("AuraSpacing.Gutter)") || skeleton.contains("AuraSpacing.Gutter,"))
+        // The discovery shelves: Inicio's albums label; «Lanzamientos por género» and «Radar de novedades» (Novedades) take
+        // BitChord's heading and gutter in the new design only.
+        val shelves = main("ui/newui/AuraDiscoveryShelves.kt")
+        assertTrue(shelves.contains("val labelGutter = if (LocalAuraBitChordHome.current) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter"))
+        val genre = shelves.substringAfter("internal fun LazyListScope.auraGenreReleasesItems(")
+        assertTrue(genre.contains("bitChord: Boolean = false,"))
+        assertTrue(genre.contains("val gutter = if (bitChord) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter"))
+        assertTrue(genre.contains("AuraBitChordShelfHeader(title = stringResource(R.string.discovery_genre_releases), subtitle = countryName.ifBlank { null })"))
+        assertTrue(genre.contains("} else {\n                AuraSectionHeader(title = stringResource(R.string.discovery_genre_releases), label = countryName.ifBlank { null })"))
+        assertFalse("genre releases", genre.contains("AuraSpacing.Gutter)") || genre.contains("= AuraSpacing.Gutter,"))
+        assertEquals(2, Regex(Regex.escape("CompositionLocalProvider(LocalAuraShelfMetrics provides shelfMetrics)")).findAll(genre).count())
+        val novedades = main("ui/newui/AuraNovedadesScreen.kt")
+        assertTrue(novedades.contains("bitChord = bitChord, // Row 1031 (review)"))
+        val radar = novedades.substringAfter("item(key = \"aura_novedades_radar_list\"").substringBefore("item(key =")
+        assertTrue(radar.contains("CompositionLocalProvider(LocalAuraBitChordHome provides bitChord) { AuraSectionHeader("))
     }
 
     @Test
@@ -145,12 +211,18 @@ class AuraBitChordHomeGuardTest {
             "AccountPlaylists", "FromTheCommunity", "is HomeSection.HomePageSection", "NewFromArtists", "MoodAndGenres")) {
             assertTrue(section, order.contains(section))
         }
+        // Review of row 1031: the inventory tells the order the code gives (Escuchar de nuevo leads, the mood shelf next).
+        val inventory = File(root, "docs/UI_INVENTORY.md").readText()
+        assertTrue(inventory.contains("| Orden de las baldas | El de BitChord: **Escuchar de nuevo** abre"))
+        assertFalse(inventory.contains("El de BitChord: la primera balda, **«Encuentra tu estado de ánimo»**"))
         val en = File(root, "app/src/main/res/values/echo_strings.xml").readText()
         val es = File(root, "app/src/main/res/values-es/echo_strings.xml").readText()
         assertTrue(es.contains("<string name=\"home_bc_listen_again\">Escuchar de nuevo</string>"))
         assertTrue(es.contains("<string name=\"home_bc_mixed_for_you\">Mixes para ti</string>"))
         assertTrue(es.contains("<string name=\"home_bc_similar_to\">Similar a %1\$s</string>"))
         assertTrue(es.contains("<string name=\"home_pill_surprise\">Sorpréndeme</string>"))
+        // Review of row 1031: BitChord's own Spanish (shelf_recommended_music_videos), with its accent.
+        assertTrue(es.contains("<string name=\"home_bc_recommended_videos\">Vídeos musicales recomendados</string>"))
         assertTrue(en.contains("<string name=\"home_bc_listen_again\">Listen again</string>"))
     }
 }

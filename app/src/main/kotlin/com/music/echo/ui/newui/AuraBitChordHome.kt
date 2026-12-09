@@ -13,10 +13,10 @@ package iad1tya.echo.music.ui.newui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -43,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -52,7 +52,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.music.innertube.models.YTItem
@@ -381,6 +380,7 @@ private fun AuraBitChordPill(
  * A shelf's heading (HomeScreen.kt `SectionHeader`): the title in titleMedium (2 lines at most), its subtitle in bodyMedium,
  * 16 dp from the sides and 10 dp above and below the text. Aura's own affordances stay: «Ver todo» at the end when the
  * heading opens something (BitChord's «Show all», titleSmall), «Reproducir todo», and the [leading] cover.
+ * Row 1031 (review): [actionLabel] replaces «Ver todo» when the tap does something else — «Ver menos» on an open shelf.
  */
 @Composable
 internal fun AuraBitChordShelfHeader(
@@ -390,6 +390,7 @@ internal fun AuraBitChordShelfHeader(
     onClick: (() -> Unit)?,
     onPlayAll: (() -> Unit)?,
     leading: (@Composable () -> Unit)?,
+    actionLabel: String? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -434,8 +435,9 @@ internal fun AuraBitChordShelfHeader(
         }
         if (onClick != null) {
             Text(
-                text = stringResource(R.string.novedades_see_all),
-                style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.Medium),
+                text = actionLabel ?: stringResource(R.string.novedades_see_all),
+                // BitChord's titleSmall in its primary colour, as the other tabs' headings (AuraBitChordLibrary.kt).
+                style = MaterialTheme.typography.titleSmall,
                 color = AuraPalette.Teal,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
@@ -455,31 +457,35 @@ internal fun AuraBitChordShelfHeader(
 }
 
 /**
- * Inicio's actions in the frosted bar's pill (BitChord's tab bar: its actions in one glass pill). The account and the
- * show / hide toggle always; the other four (recognition, Escuchar juntos, Historial, sin conexión) while unfolded — the
- * same toggle, choice and log as the header of the previous design ([AuraHeaderActions]).
+ * Inicio's frosted bar (BitChord's tab bar). Row 1031 (review): its actions are the shared pill of every tab
+ * ([AuraBitChordTopActions], row 1032) — the same chevron, animation, [auraHasTopActions] gate and sideways scroll when the open
+ * pill does not fit — never a copy of its own. [barWidth] comes from the bar's own constraints so the open pill stays inside it.
+ * The toggle's state ([AuraHeaderActions.expanded], behind [auraBitChordBarTitle]) is read here, inside the bar, so unfolding the
+ * actions recomposes the bar alone and never the whole feed of Inicio.
  */
 @Composable
-internal fun RowScope.AuraBitChordHomeBarActions() {
-    val expanded = AuraHeaderActions.expanded
-    if (expanded) {
-        CompositionLocalProvider(LocalAuraTopActionsPart provides AuraTopActionsPart.WithoutAccount) { AuraTopActions() }
+internal fun AuraBitChordHomeTopBar(
+    scrolled: () -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val barWidth = maxWidth
+        AuraFrostedTopBar(
+            title = auraBitChordBarTitle(stringResource(R.string.home)),
+            scrolled = scrolled,
+            actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = barWidth) }) else null,
+        )
     }
-    CompositionLocalProvider(LocalAuraTopActionsPart provides AuraTopActionsPart.AccountOnly) { AuraTopActions() }
-    AuraIconButton(
-        icon = AuraIcons.ChevronDown,
-        contentDescription = stringResource(if (expanded) R.string.header_actions_hide else R.string.header_actions_show),
-        onClick = { ActionLog.tap(ActionId.HDR_HEADER_TOGGLE); AuraHeaderActions.expanded = !AuraHeaderActions.expanded },
-        modifier = Modifier.graphicsLayer { rotationZ = if (expanded) 180f else 0f },
-    )
 }
 
 /**
  * The new design's order of Inicio's sections (owner 2026-12-09: «el orden y los nombres de BitChord»): BitChord's Home after
- * its Top Picks — the lead shelf, Find Your Mood, Listen again, Mixed for you, Similar to…, Forgotten favorites, the
- * community's lists and the feed's other shelves, then New releases — with Aura's own sections where they fit (the season's
- * lists after the mixes, the month's top and the podcasts after the forgotten favorites). Stable: the feed's shelves keep
- * their own order. Not used when «Orden aleatorio de Inicio» is on. Pure.
+ * its Top Picks (HomeScreen.kt `itemsIndexedShelves`) — the lead shelf, then Find Your Mood, then the rest. BitChord's lead is
+ * «Recents» (the history, YtMusicRepository.kt `recentlyPlayed`); Aura's is «Escuchar de nuevo» ([HomeSection.KeepListening],
+ * its own listening history), and when it is missing the first of the others leads. Then Mixed for you, Similar to…, Forgotten
+ * favorites, the community's lists and the feed's other shelves, and New releases — with Aura's own sections where they fit
+ * (the season's lists after the mixes, the month's top and the podcasts after the forgotten favorites). Stable: the feed's
+ * shelves keep their own order. Not used when «Orden aleatorio de Inicio» is on. Pure.
  */
 internal fun auraBitChordHomeOrder(sections: List<HomeSection>): List<HomeSection> {
     val ranked = sections.filter { it != HomeSection.MoodAndGenres }.sortedBy { auraBitChordRank(it) }
@@ -506,7 +512,8 @@ private fun auraBitChordRank(section: HomeSection): Int = when (section) {
 
 /**
  * Where the new design's «Vídeos musicales recomendados» go: before the first of the community's lists, the feed's other
- * shelves and the new releases (BitChord: after Forgotten favorites); null = after every section. Pure.
+ * shelves and the new releases; null = after every section. Aura's choice: BitChord draws YouTube's feed in the order it comes,
+ * where this shelf has no fixed place. Pure.
  */
 internal fun auraBitChordVideosAnchor(sections: List<HomeSection>): HomeSection? = sections.firstOrNull {
     it == HomeSection.FromTheCommunity || it is HomeSection.HomePageSection || it == HomeSection.NewFromArtists

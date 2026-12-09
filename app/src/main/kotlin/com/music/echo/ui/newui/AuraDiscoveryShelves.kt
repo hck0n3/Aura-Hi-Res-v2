@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -369,9 +370,11 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                             }
                         }
                         home.chartAlbums?.let { albums ->
+                            // Row 1031 (review): inside the new design's Inicio, its 16 dp gutter.
+                            val labelGutter = if (LocalAuraBitChordHome.current) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter
                             AuraSectionLabel(
                                 text = stringResource(R.string.albums).uppercase(),
-                                modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 10.dp),
+                                modifier = Modifier.padding(start = labelGutter, end = labelGutter, top = 10.dp),
                             )
                             AuraShelf {
                                 items(albums, key = { "cha_" + DiscoveryRules.songKey(it.title, it.artist) }) { album ->
@@ -411,13 +414,20 @@ internal fun LazyListScope.auraGenreReleasesItems(
     playSong: (DiscoveryRepository.GenreItem) -> Unit,
     allShownAbove: Boolean = false,
     failed: Boolean = false,
+    /** Row 1031 (review): the new design — BitChord's shelf heading, its 16 dp gutter and its shelf rows. */
+    bitChord: Boolean = false,
 ) {
     if (genres.isNullOrEmpty()) return
     item(key = "aura_genre_releases", contentType = "aura_genre_releases") {
+        val gutter = if (bitChord) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter
         Column(Modifier.animateItem()) {
-            AuraSectionHeader(title = stringResource(R.string.discovery_genre_releases), label = countryName.ifBlank { null })
+            if (bitChord) {
+                AuraBitChordShelfHeader(title = stringResource(R.string.discovery_genre_releases), subtitle = countryName.ifBlank { null })
+            } else {
+                AuraSectionHeader(title = stringResource(R.string.discovery_genre_releases), label = countryName.ifBlank { null })
+            }
             LazyRow(
-                contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
+                contentPadding = PaddingValues(horizontal = gutter),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(top = 6.dp).tvFocusRestorer(),
             ) {
@@ -438,7 +448,7 @@ internal fun LazyListScope.auraGenreReleasesItems(
                         style = AuraType.RowSubtitle,
                         color = AuraPalette.OnGroundMuted,
                         modifier = Modifier
-                            .padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 4.dp)
+                            .padding(start = gutter, end = gutter, top = 4.dp)
                             .clip(AuraShapes.Pill)
                             .auraClickableInternal(onClick = { ActionLog.tap(ActionId.NOV_GENRE); onGenre(selected) })
                             .padding(vertical = 8.dp),
@@ -446,7 +456,7 @@ internal fun LazyListScope.auraGenreReleasesItems(
                 } else {
                     Box(
                         contentAlignment = Alignment.CenterStart,
-                        modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 12.dp),
+                        modifier = Modifier.padding(start = gutter, end = gutter, top = 12.dp),
                     ) {
                         AuraDiscoverySpinner()
                     }
@@ -462,11 +472,13 @@ internal fun LazyListScope.auraGenreReleasesItems(
                     ),
                     style = AuraType.RowSubtitle,
                     color = AuraPalette.OnGroundMuted,
-                    modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 12.dp),
+                    modifier = Modifier.padding(start = gutter, end = gutter, top = 12.dp),
                 )
             }
+            // Row 1031 (review): BitChord's shelf row in the new design (16 dp gutter, 14 dp between cards), as Novedades' others.
+            val shelfMetrics = if (bitChord) AuraBitChordShelfMetrics else null
             releases?.albums?.takeIf { it.isNotEmpty() }?.let { albums ->
-                AuraShelf {
+                CompositionLocalProvider(LocalAuraShelfMetrics provides shelfMetrics) { AuraShelf {
                     items(albums, key = { "gal_" + it.appleId }) { album ->
                         AuraCoverCard(
                             title = album.title,
@@ -478,14 +490,14 @@ internal fun LazyListScope.auraGenreReleasesItems(
                             badge = if (working == AuraDiscoveryTapKeys.genreAlbum(album)) ({ AuraDiscoveryWorkingBadge() }) else null,
                         )
                     }
-                }
+                } }
             }
             releases?.songs?.takeIf { it.isNotEmpty() }?.let { songs ->
                 AuraSectionLabel(
                     text = stringResource(R.string.songs).uppercase(),
-                    modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 10.dp),
+                    modifier = Modifier.padding(start = gutter, end = gutter, top = 10.dp),
                 )
-                AuraShelf {
+                CompositionLocalProvider(LocalAuraShelfMetrics provides shelfMetrics) { AuraShelf {
                     items(songs, key = { "gso_" + it.appleId }) { song ->
                         AuraCoverCard(
                             title = song.title,
@@ -497,7 +509,7 @@ internal fun LazyListScope.auraGenreReleasesItems(
                             badge = if (working == AuraDiscoveryTapKeys.genreSong(song)) ({ AuraDiscoveryWorkingBadge() }) else null,
                         )
                     }
-                }
+                } }
             }
         }
     }
