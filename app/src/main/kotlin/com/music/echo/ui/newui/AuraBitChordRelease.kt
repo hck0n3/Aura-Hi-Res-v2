@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -489,12 +488,12 @@ internal fun AuraReleaseAboutTitle(text: String) {
 
 /**
  * The top of a release page (MainActivity.kt over a detail page): BitChord's top blur at full strength (a release page has
- * no hero to protect), then the floating bar — the back circle, the title once the list has scrolled 320 dp, the actions
- * in their glass pill. Selection mode keeps Aura's own: «N seleccionadas» as the title and the selection's controls.
+ * no hero to protect), then the floating bar — the back circle and the actions in their glass pill. Row 1037 (owner
+ * 2026-12-09): no title comes in on scroll; the page's big heading is its title. Selection mode keeps Aura's own:
+ * «N seleccionadas» as the title and the selection's controls.
  */
 @Composable
 internal fun AuraReleaseTopChrome(
-    listState: LazyListState,
     title: String,
     onBack: () -> Unit,
     topFadeHaze: HazeState?,
@@ -506,7 +505,6 @@ internal fun AuraReleaseTopChrome(
     /** True while the page has no header to carry the name (a list loading, or its error): the bar shows it from the start. */
     showTitle: Boolean = false,
 ) {
-    val chrome = rememberAuraTopChromeScroll(listState, scrolledAfter = AuraDetailTitleDrop)
     val currentShowTitle by rememberUpdatedState(showTitle)
     Box(modifier.fillMaxWidth()) {
         AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f })
@@ -516,7 +514,7 @@ internal fun AuraReleaseTopChrome(
         } else null
         AuraFrostedTopBar(
             title = if (inSelectMode) pluralStringResource(R.plurals.n_selected, selectionCount, selectionCount) else title,
-            scrolled = { inSelectMode || currentShowTitle || chrome.scrolled() },
+            scrolled = { inSelectMode || currentShowTitle },
             onBack = { ActionLog.tap(ActionId.ALBUM_BACK); onBack() },
             actions = barActions,
         )
