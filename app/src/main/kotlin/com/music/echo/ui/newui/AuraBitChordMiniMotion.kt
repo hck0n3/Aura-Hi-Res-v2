@@ -95,14 +95,21 @@ internal fun rememberAuraPlayPauseMotion(isPlaying: Boolean, active: Boolean): A
     val playingState = rememberUpdatedState(isPlaying)
     val visibleState = rememberUpdatedState(shown)
     val motion = remember { AuraPlayPauseMotion(playingState, visibleState) }
+    // Bumped on each ON_RESUME: across a lock / unlock `shown` may never be seen false (no frame between the events), so
+    // without it nothing would set `wasVisible` back and the first tap after unlock would snap. Lifecycle events only.
+    var resumes by remember { mutableIntStateOf(0) }
     DisposableEffect(lifecycle, motion) {
-        val observer = LifecycleEventObserver { owner, _ ->
-            if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) motion.wasVisible = false
+        val observer = LifecycleEventObserver { owner, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                resumes++
+            } else if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                motion.wasVisible = false
+            }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(isPlaying, shown) {
+    LaunchedEffect(isPlaying, shown, resumes) {
         val changed = isPlaying != motion.previousPlaying
         val animate = changed && motion.wasVisible && shown
         motion.previousPlaying = isPlaying

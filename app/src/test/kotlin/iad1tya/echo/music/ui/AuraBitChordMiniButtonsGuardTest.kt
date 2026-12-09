@@ -75,8 +75,11 @@ class AuraBitChordMiniButtonsGuardTest {
         assertTrue(!motion.contains("withFrameNanos") && !motion.contains("rememberInfiniteTransition"))
         // Review: BitChord's rememberIsForeground — a change made in the background snaps instead of replaying on return.
         assertTrue(motion.contains("val shown = active && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)"))
-        assertTrue(motion.contains("if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) motion.wasVisible = false"))
-        assertTrue(motion.contains("LaunchedEffect(isPlaying, shown) {"))
+        assertTrue(motion.contains("} else if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {\n                motion.wasVisible = false"))
+        // Review 2: each ON_RESUME re-runs the effect (lock / unlock may never show `shown` false), so the first tap morphs.
+        assertTrue(motion.contains("var resumes by remember { mutableIntStateOf(0) }"))
+        assertTrue(motion.contains("if (event == Lifecycle.Event.ON_RESUME) {\n                resumes++"))
+        assertTrue(motion.contains("LaunchedEffect(isPlaying, shown, resumes) {"))
     }
 
     @Test
