@@ -33,7 +33,9 @@ class AuraNewDesignPagesGuardTest {
         assertTrue(shell.contains("internal val AURA_MINI_VIDEO_THUMB_WIDTH: Dp = 40.dp * AURA_MINI_VIDEO_THUMB_RATIO"))
         val mini = shell.substringAfter("fun AuraMiniPlayer(").substringBefore("internal fun Modifier.unstealableClick(")
         assertTrue(mini.contains("iad1tya.echo.music.constants.AuraNewDesignKey,"))
-        assertTrue(mini.contains("val wideVideoThumb = newDesignOn && !isTvOrCar && videoMode"))
+        // Only while a video is really drawn there (the video surface's own condition); resolving, it is the square cover.
+        assertTrue(mini.contains("val wideVideoThumb = newDesignOn && !isTvOrCar && videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface"))
+        assertTrue(mini.contains("if (videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface) {"))
         assertTrue("music keeps its 40 dp square", mini.contains("size = if (wideVideoThumb) AURA_MINI_VIDEO_THUMB_WIDTH else 40.dp,"))
         assertTrue(mini.contains("ratio = if (wideVideoThumb) AURA_MINI_VIDEO_THUMB_RATIO else 1f,"))
         assertTrue("the video fills the wide frame", mini.contains("fillCrop = wideVideoThumb,"))
@@ -51,6 +53,14 @@ class AuraNewDesignPagesGuardTest {
         assertTrue(
             carousel.contains(".then(if (cardHeight != null) Modifier.height(cardHeight) else Modifier.height(wideSize?.height ?: 260.dp))"),
         )
+        // At that height (down to ~97 dp) the text is one line of title and one of artist in the mini pill's sizes, so with font
+        // scale 1.3 it stays under the ⋯ and the playing bars; the previous design keeps its two lines of each.
+        assertTrue(carousel.contains("compact = cardHeight != null,"))
+        val card = home.substringAfter("private fun AuraHeroCarouselCard(").substringBefore("private fun AuraCarouselDots(")
+        assertTrue(card.contains(".then(if (compact) Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp) else Modifier.padding(12.dp)),"))
+        assertTrue(card.contains("style = if (compact) AuraType.MiniTitle else AuraType.RowTitle,"))
+        assertTrue(card.contains("style = if (compact) AuraType.MiniArtist else AuraType.RowSubtitle,"))
+        assertEquals(2, Regex(Regex.escape("maxLines = if (compact) 1 else 2,")).findAll(card).count())
     }
 
     @Test

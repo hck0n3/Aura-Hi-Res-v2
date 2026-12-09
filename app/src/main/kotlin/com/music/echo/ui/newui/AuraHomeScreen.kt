@@ -2300,6 +2300,7 @@ private fun AuraQuickPicksCarousel(
                             .maskBorder(BorderStroke(1.dp, AuraPalette.SurfaceLine), AuraShapes.Card),
                         onClick = onClick,
                         onLongClick = onLongClick,
+                        compact = cardHeight != null,
                     )
                 }
             }
@@ -2354,6 +2355,11 @@ private fun AuraHeroCarouselCard(
     onClick: (Song) -> Unit,
     onLongClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * The new design's card, as tall as Inicio's album covers (down to ~97 dp with «Inicio enriquecido» off and «Pequeño»):
+     * one line of title and one of artist in the mini pill's sizes, so with font scale 1.3 they stay under the ⋯ and the bars.
+     */
+    compact: Boolean = false,
 ) {
     val database = LocalDatabase.current
     val song by database.song(originalSong.id).collectAsState(initial = originalSong)
@@ -2429,20 +2435,20 @@ private fun AuraHeroCarouselCard(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(12.dp),
+                .then(if (compact) Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp) else Modifier.padding(12.dp)),
         ) {
             Text(
                 text = current.song.title,
-                style = AuraType.RowTitle,
+                style = if (compact) AuraType.MiniTitle else AuraType.RowTitle,
                 color = AuraPalette.OnGround,
-                maxLines = 2,
+                maxLines = if (compact) 1 else 2,
                 overflow = AuraDefaultOverflow,
             )
             Text(
                 text = current.artists.joinToString { it.name },
-                style = AuraType.RowSubtitle,
+                style = if (compact) AuraType.MiniArtist else AuraType.RowSubtitle,
                 color = AuraPalette.OnGroundMuted,
-                maxLines = 2,
+                maxLines = if (compact) 1 else 2,
                 overflow = AuraDefaultOverflow,
             )
         }
