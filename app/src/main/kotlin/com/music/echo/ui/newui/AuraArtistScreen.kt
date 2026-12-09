@@ -1091,13 +1091,21 @@ fun AuraArtistScreen(
                     }
                     if (topReleaseIndex >= 0) {
                         val release = onlineShelfItems[topReleaseIndex].first()
+                        val releaseKind = artistReleaseCardKind(
+                            release = release,
+                            titles = onlineArtistSections.map { it.title },
+                            // The sections' own items: the drawn shelves (onlineShelfItems) drop what the card already shows.
+                            shelves = onlineArtistSections.map { it.items },
+                            skip = topReleaseIndex,
+                        )
                         item(key = "aura_artist_top_release", contentType = "aura_artist_top_release") {
                             AuraBitChordTopReleaseCard(
                                 title = release.title,
-                                // Row 1029: BitChord's lines — the year above the title, «Sencillo / EP / Álbum reciente» under it.
+                                // Row 1029: BitChord's lines — the year above the title, «Sencillo / EP / Álbum reciente» under it,
+                                // only when the shelf it sits on says so; otherwise the neutral «Último lanzamiento» (row 319).
                                 topLine = (release as? AlbumItem)?.year?.toString(),
                                 bottomLine = stringResource(
-                                    when (auraContentKind(release)) {
+                                    when (releaseKind) {
                                         AuraContentKind.Single -> R.string.artist_recent_single
                                         AuraContentKind.Ep -> R.string.artist_recent_ep
                                         AuraContentKind.Album -> R.string.artist_recent_album
@@ -2192,6 +2200,36 @@ internal fun pinLatestArtistRelease(
     return (listOf(
         ArtistSection(title = latestTitle, items = listOf(latest), moreEndpoint = null),
     ) + sections).sortedBy { appleArtistSectionRank(it.title) }
+}
+
+/**
+ * Row 1029 review: what the latest-release card may call [release] («Álbum / Sencillo / EP reciente»), or null for the neutral
+ * «Último lanzamiento». A YouTube artist page's `AlbumItem` carries no type (no description, its «Single • 2024» subtitle is not
+ * kept), so its title alone would call every single an album — the lie of row 319. The type comes from the artist's OWN shelf the
+ * release also sits on ([shelves] / [titles], [skip] = the latest-release section itself): the Albums shelf → album; a «Singles»
+ * shelf → single; a mixed «Singles & EP» shelf → EP or single only when the title says it. Anything else (a guest, live or
+ * compilation shelf, an Apple / Spotify release built from its songs, not on any shelf) → null.
+ */
+internal fun artistReleaseCardKind(
+    release: YTItem,
+    titles: List<String>,
+    shelves: List<List<YTItem>>,
+    skip: Int,
+): AuraContentKind? {
+    val shelf = titles.indices.firstOrNull { index ->
+        index != skip && shelves.getOrNull(index).orEmpty().any { it.id == release.id }
+    } ?: return null
+    val title = titles[shelf]
+    val album = release as? AlbumItem ?: return null
+    return when {
+        ArtistExtraSources.isAlbumsShelf(title) -> AuraContentKind.Album
+        !ArtistExtraSources.isSinglesShelf(title) -> null
+        auraLooksLikeEp(album) -> AuraContentKind.Ep
+        auraLooksLikeSingle(album) -> AuraContentKind.Single
+        // The shelf names no EP («Singles», «Sencillos»): all it holds are singles.
+        !Regex("""(?i)(^|[^\p{L}])eps?([^\p{L}]|$)""").containsMatchIn(title) -> AuraContentKind.Single
+        else -> null
+    }
 }
 
 /**

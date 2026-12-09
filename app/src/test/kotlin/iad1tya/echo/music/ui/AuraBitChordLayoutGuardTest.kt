@@ -141,6 +141,10 @@ class AuraBitChordLayoutGuardTest {
         assertTrue(artist.contains("} else AuraDetailTopBar(") && artist.contains("actions = { shareAction() },"))
         // The release card says what it is, as BitChord.
         assertTrue(artist.contains("AuraContentKind.Single -> R.string.artist_recent_single"))
+        // …and only from the artist's own shelf it sits on (row 319: never guessed from a YouTube title); unsure = neutral.
+        assertTrue(artist.contains("when (releaseKind) {") && artist.contains("else -> R.string.latest_release"))
+        assertTrue(artist.contains("shelves = onlineArtistSections.map { it.items },"))
+        assertFalse("the card's type is never guessed from the release's text", artist.contains("when (auraContentKind(release))"))
         for (tv in File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()) {
             assertFalse(tv.name, tv.readText().contains("AuraBitChordArtistHeader("))
         }
