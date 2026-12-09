@@ -452,7 +452,7 @@ fun AuraHomeScreen(
     val topPicksRow by AuraTopPicksSource.row.collectAsState()
     val topPicksExtras = topPicksRow.takeIf { topPicksExtrasOn }
     LaunchedEffect(topPicksExtrasOn, homeReady) {
-        if (topPicksExtrasOn && homeReady) AuraTopPicksSource.loadOnce(database, feed.mixesYt.orEmpty())
+        if (topPicksExtrasOn && homeReady) AuraTopPicksSource.loadOnce(context, database, feed.mixesYt.orEmpty())
     }
     // The seasonal shelf, like the discovery shelves: once a day, after Inicio's own shelves, never in Performance mode nor offline.
     // Asked again on every return to Inicio: a failed load is retried and a new day brings its season.

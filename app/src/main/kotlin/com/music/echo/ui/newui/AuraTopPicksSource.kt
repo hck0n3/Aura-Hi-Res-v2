@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
+import android.content.Context
 import com.music.innertube.YouTube
 import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
@@ -12,6 +13,8 @@ import com.music.innertube.pages.BrowseResult
 import iad1tya.echo.music.canvas.AppleMusicArtistBackgroundProvider
 import iad1tya.echo.music.canvas.CanvasArtwork
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.utils.ArtistPageCache
+import iad1tya.echo.music.viewmodels.ArtistCompletedData
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.Queue
@@ -115,10 +118,10 @@ internal object AuraTopPicksSource {
      * Builds the row once per app session; later calls return at once. Cancelled before it finished (Inicio left), it may run
      * again. [mixes] are Inicio's feed mixes as they are now.
      */
-    suspend fun loadOnce(database: MusicDatabase, mixes: List<YTItem>) {
+    suspend fun loadOnce(context: Context, database: MusicDatabase, mixes: List<YTItem>) {
         if (!started.compareAndSet(false, true)) return
         try {
-            _row.value = withContext(Dispatchers.IO) { build(database, mixes, java.time.LocalDateTime.now().hour) }
+            _row.value = withContext(Dispatchers.IO) { build(context, database, mixes, java.time.LocalDateTime.now().hour) }
         } catch (e: CancellationException) {
             started.set(false)
             throw e
@@ -142,13 +145,13 @@ internal object AuraTopPicksSource {
     private const val RELATED_CANDIDATES = 4
     private const val TOP_ARTISTS_WINDOW_MS = 28L * 24 * 60 * 60 * 1000
 
-    private suspend fun build(database: MusicDatabase, mixes: List<YTItem>, hour: Int): List<AuraTopPickExtra> = coroutineScope {
+    private suspend fun build(context: Context, database: MusicDatabase, mixes: List<YTItem>, hour: Int): List<AuraTopPickExtra> = coroutineScope {
         val since = System.currentTimeMillis() - TOP_ARTISTS_WINDOW_MS
         val chart = runCatching { database.mostPlayedArtists(since, limit = ARTIST_POOL).first() }.getOrNull().orEmpty()
             .map { it.artist }
             .filter { it.id.startsWith("UC") && it.name.isNotBlank() && !it.name.equals("Various Artists", ignoreCase = true) }
         val ranked = weightedSample(chart, ARTISTS)
-        val pages = ranked.map { artist -> async { runCatching { YouTube.artist(artist.id).getOrNull() }.getOrNull() } }.awaitAll()
+        val pages = ranked.map { artist -> async { keptPage(context, artist.id) ?: runCatching { YouTube.artist(artist.id).getOrNull() }.getOrNull() } }.awaitAll()
         val artists = ranked.zip(pages).mapNotNull { (entity, page) -> page?.let { entity to it } }
             .distinctBy { (entity, _) -> auraTopPickNameKey(entity.name) }
         val found = findMixes(mixes)
@@ -161,6 +164,17 @@ internal object AuraTopPicksSource {
             artists.getOrNull(2)?.let { (entity, page) -> andSimilar(entity.id, entity.name, entity.thumbnailUrl, page) }?.let(::add)
             discovery(found, artists.firstOrNull()?.let { (entity, page) -> entity.name to page })?.let(::add)
         }.shuffled()
+    }
+
+    /**
+     * Row 1054 (review): the artist page Aura already keeps on disk ([ArtistPageCache], saved by the artist page and Inicio's
+     * other readers), when it is younger than the artist page's own refresh age ([ArtistCompletedData.CHECK_EVERY_MS], a day);
+     * null = ask YouTube.
+     */
+    private suspend fun keptPage(context: Context, artistId: String): ArtistPage? {
+        val savedAt = runCatching { ArtistPageCache.savedAt(context, artistId) }.getOrNull() ?: return null
+        if (System.currentTimeMillis() - savedAt !in 0 until ArtistCompletedData.CHECK_EVERY_MS) return null
+        return runCatching { ArtistPageCache.load(context, artistId) }.getOrNull()
     }
 
     /** [count] of [ranked] at random, the higher one sits the likelier (BitChord's `weightedSample`). Pure but for the dice. */

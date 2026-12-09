@@ -41,6 +41,11 @@ class AuraTopPicksExtrasGuardTest {
         assertEquals(listOf("YouTube.artist("), Regex("""YouTube\.[a-zA-Z]+\(""").findAll(build).map { it.value }.toList())
         assertTrue(build.contains("database.mostPlayedArtists(since, limit = ARTIST_POOL).first()"))
         assertTrue(source.contains("private const val ARTISTS = 3"))
+        // Review item 4: the page Aura already keeps on disk first, when younger than a day; YouTube only on a miss.
+        assertTrue(build.contains("async { keptPage(context, artist.id) ?: runCatching { YouTube.artist(artist.id).getOrNull() }.getOrNull() }"))
+        val kept = source.substringAfter("private suspend fun keptPage(").substringBefore("\n    }\n")
+        assertTrue(kept.contains("ArtistPageCache.savedAt(context, artistId)") && kept.contains("ArtistPageCache.load(context, artistId)"))
+        assertTrue(kept.contains("!in 0 until ArtistCompletedData.CHECK_EVERY_MS) return null"))
         // Every other request waits for a tap.
         val beforeQueue = source.substringBefore("suspend fun queue(")
         assertEquals(1, Regex("""YouTube\.[a-zA-Z]+\(""").findAll(beforeQueue).count())
@@ -68,7 +73,7 @@ class AuraTopPicksExtrasGuardTest {
         assertTrue(home.indexOf("val phoneBitChord = ") in 0 until home.indexOf("val topPicksExtrasOn = "))
         assertTrue(home.contains("val topPicksExtras = topPicksRow.takeIf { topPicksExtrasOn }"))
         assertTrue("after Inicio's own shelves", home.contains(
-            "LaunchedEffect(topPicksExtrasOn, homeReady) {\n        if (topPicksExtrasOn && homeReady) AuraTopPicksSource.loadOnce(database, feed.mixesYt.orEmpty())\n    }",
+            "LaunchedEffect(topPicksExtrasOn, homeReady) {\n        if (topPicksExtrasOn && homeReady) AuraTopPicksSource.loadOnce(context, database, feed.mixesYt.orEmpty())\n    }",
         ))
         assertEquals("one place asks", 1, Regex(Regex.escape("AuraTopPicksSource.loadOnce(")).findAll(home).count())
         val callers = File(root, "app/src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }
