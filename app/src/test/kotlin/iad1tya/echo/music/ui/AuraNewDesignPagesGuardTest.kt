@@ -38,13 +38,14 @@ class AuraNewDesignPagesGuardTest {
         assertTrue(mini.contains("val wideVideoThumb = newDesignOn && !isTvOrCar && videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface"))
         assertTrue(mini.contains("if (videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface) {"))
         // Row 1027 (owner 2026-12-09, «el mini reproductor … exactamente igual al de BitChord»): BitChord's MiniPlayer keeps the
-        // 40 dp square; its glass-bar accessory draws a 30.4 dp cover, still 16:9 at that height while a video plays.
-        assertTrue("music keeps its 40 dp square", mini.contains("} else if (wideVideoThumb) AURA_MINI_VIDEO_THUMB_WIDTH else 40.dp,"))
+        // 40 dp square. Row 1045 («todo el mini reproductor», too thin): the new design's phone mini, glass bar or not, draws a
+        // 48 dp cover, still 16:9 at that height while a video plays; wide windows keep 40 dp.
+        assertTrue("wide windows keep their 40 dp square", mini.contains("} else if (wideVideoThumb) AURA_MINI_VIDEO_THUMB_WIDTH else 40.dp,"))
         assertTrue(
-            "the glass accessory's cover is 16:9 at its own height for a video",
-            mini.contains("if (wideVideoThumb) AURA_MINI_ACCESSORY_ART * AURA_MINI_VIDEO_THUMB_RATIO else AURA_MINI_ACCESSORY_ART"),
+            "the phone mini's cover is 16:9 at its own height for a video",
+            mini.contains("if (wideVideoThumb) AURA_MINI_TALL_ART * AURA_MINI_VIDEO_THUMB_RATIO else AURA_MINI_TALL_ART"),
         )
-        assertTrue(shell.contains("private val AURA_MINI_ACCESSORY_ART: Dp = 30.4.dp"))
+        assertTrue(shell.contains("internal val AURA_MINI_TALL_ART: Dp = 48.dp"))
         assertTrue(mini.contains("ratio = if (wideVideoThumb) AURA_MINI_VIDEO_THUMB_RATIO else 1f,"))
         assertTrue("the video fills the wide frame", mini.contains("fillCrop = wideVideoThumb,"))
         // The title column still takes the rest of the pill and cuts to one line.

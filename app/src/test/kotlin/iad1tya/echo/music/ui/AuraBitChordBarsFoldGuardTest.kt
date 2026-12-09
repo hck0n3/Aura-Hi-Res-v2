@@ -73,14 +73,15 @@ class AuraBitChordBarsFoldGuardTest {
         val main = main("MainActivity.kt")
         assertTrue(main.contains("val navFoldAllowed = newDesignPhone && !auraWideBottom && !tvShell && navBarShown && !inAuraSearchRoute &&\n                    maxWidth >= iad1tya.echo.music.ui.newui.AURA_NAV_FOLD_MIN_WIDTH"))
         // Review 4: the folded mini's play box is never squeezed — the narrowest window the bar folds in holds both folded sides,
-        // the pill's start padding, the 16:9 video cover at 30.4 dp, the Cast glyph, the 48 dp play box and three 8 dp gaps.
-        val needed = 2 * (28f + 48f + 14f) + 16f + 30.4f * 16f / 9f + 18f + 48f + 3 * 8f
+        // the pill's start padding, the 16:9 video cover at 48 dp (row 1045's 64 dp mini), the Cast glyph, the 48 dp play box and
+        // three 8 dp gaps.
+        val needed = 2 * (28f + 48f + 14f) + 12f + 48f * 16f / 9f + 18f + 48f + 3 * 8f
         val minWidth = Regex("""internal val AURA_NAV_FOLD_MIN_WIDTH: Dp = (\d+)\.dp""").find(main("ui/newui/AuraNavFold.kt"))!!.groupValues[1].toFloat()
         assertTrue("$minWidth < $needed", minWidth >= needed)
         val shell = main("ui/newui/AuraShell.kt")
-        assertTrue(shell.contains("private val AURA_MINI_ACCESSORY_ART: Dp = 30.4.dp"))
+        assertTrue(shell.contains("internal val AURA_MINI_TALL_ART: Dp = 48.dp"))
         assertTrue(shell.contains("foldedAccessory -> 8.dp"))
-        assertTrue(shell.contains("start = if (glassAccessory) 16.dp else 12.dp,"))
+        assertTrue(shell.contains("start = 12.dp,\n                            end = if (foldedAccessory) 0.dp else 8.dp,"))
         assertTrue(shell.contains("end = if (foldedAccessory) 0.dp else 8.dp,"))
         assertTrue(shell.contains("size = 18.dp,\n                    tint = AuraPalette.Teal,"))
         assertTrue(main.contains("iad1tya.echo.music.ui.newui.AuraNavFold.allowed = navFoldAllowed"))
@@ -118,8 +119,10 @@ class AuraBitChordBarsFoldGuardTest {
         assertTrue(main.contains("holdRestWhileFollowing = newDesignPhone && !auraWideBottom && !tvShell,"))
         val fold = main("ui/newui/AuraNavFold.kt")
         assertTrue(fold.contains("folded -> 0.dp"))
-        assertTrue(fold.contains("glassBar -> MiniPlayerHeight - 1.dp"))
-        assertTrue(fold.contains("else -> MiniPlayerHeight + 3.dp"))
+        // Row 1045: the 64 dp mini fills its slot, glass bar or not; the slot rests 7 dp above the band (8 dp to the capsule).
+        assertTrue(fold.contains("internal fun auraNewDesignMiniRest(folded: Boolean): Dp = when {"))
+        assertTrue(fold.contains("else -> MiniPlayerHeight + AURA_NEW_DESIGN_MINI_GAP"))
+        assertTrue(fold.contains("internal val AURA_NEW_DESIGN_MINI_GAP: Dp = 7.dp"))
         val sheet = main("ui/component/BottomSheet.kt")
         assertTrue("off by default: every other sheet as before", sheet.contains("holdRestWhileFollowing: Boolean = false,"))
         assertTrue(sheet.contains("if (holdRestWhileFollowing && followingCollapsedBound) {"))

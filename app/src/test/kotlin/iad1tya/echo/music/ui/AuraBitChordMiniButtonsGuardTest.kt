@@ -12,6 +12,9 @@ import org.junit.Test
  * GlassNavBar.kt (the accessory: the same two buttons, spinner 20 / 18 dp); PlayerPlayPauseMotion.kt and PlayerSkipMotion.kt
  * (the morph and the conveyor); MainActivity.kt (its tab bar under every page). The previous design, TV, car and wide windows
  * keep Aura's mini.
+ * Same row, «esa barra la siento muy delgada» = «todo el mini reproductor»: BitChord's MiniPlayer is 56 dp (40 dp cover + 8 + 8,
+ * MiniPlayer.kt:119 / :440) and its glass accessory 48 dp (GlassNavBar.kt); the owner finds even that thin, so every phone mini
+ * of the new design (glass bar and folded too) is the whole 64 dp slot: 48 dp cover, play 32 dp, next 26 dp, spinner 22 dp.
  */
 class AuraBitChordMiniButtonsGuardTest {
     private val root: File by lazy {
@@ -47,7 +50,7 @@ class AuraBitChordMiniButtonsGuardTest {
         assertTrue(mini.contains("active = bitChordTransport && gesturesEnabled && !miniBuffering && !isListenTogetherGuest,"))
         assertTrue(mini.contains("if (bitChordTransport && !isListenTogetherGuest) {\n                            Modifier.auraPlayPauseMorph(playPauseMotion, Icons.Rounded.PlayArrow, Icons.Rounded.Pause, AuraPalette.OnGround, playGlyphSize)"))
         assertTrue(mini.contains("if (bitChordTransport) nextMotion.onTap()"))
-        assertTrue(mini.contains("Modifier.auraSkipConveyor(nextMotion, AuraBitChordBarIcons.SkipNext, AuraPalette.OnGround, 25.dp)"))
+        assertTrue(mini.contains("Modifier.auraSkipConveyor(nextMotion, AuraBitChordBarIcons.SkipNext, AuraPalette.OnGround, 26.dp)"))
 
         val motion = main("ui/newui/AuraBitChordMiniMotion.kt")
         assertTrue(motion.contains("internal const val AURA_PLAY_PAUSE_MORPH_DAMPING = Spring.DampingRatioLowBouncy"))
@@ -68,14 +71,25 @@ class AuraBitChordMiniButtonsGuardTest {
     fun `spinner while buffering and BitChord's type, only on the new design's phone mini`() {
         assertTrue(mini.contains("val miniBuffering = bitChordTransport && gesturesEnabled && !isCasting && !isListenTogetherGuest &&\n                playbackState == Player.STATE_BUFFERING"))
         assertTrue(mini.contains("strokeWidth = 2.dp,"))
-        assertTrue(mini.contains("foldedAccessory -> 18.dp\n                                    glassAccessory -> 20.dp\n                                    else -> 22.dp"))
+        assertTrue(mini.contains("modifier = Modifier.size(22.dp),"))
+        assertTrue(!mini.contains("foldedAccessory -> 18.dp") && !mini.contains("glassAccessory -> 20.dp"))
         assertTrue(mini.contains("AuraType.MiniTitle.copy(fontSize = 16.sp, lineHeight = TextUnit.Unspecified)"))
         assertTrue(mini.contains("AuraType.MiniArtist.copy(fontSize = 14.sp, lineHeight = TextUnit.Unspecified)"))
-        // Row 1023 / 1027 sizes stay: 56 dp bar, 48 dp accessory, 32 / 29 / 24 dp play, 25 dp next.
-        assertTrue(mini.contains("fixedGlass -> 32.dp"))
-        assertTrue(mini.contains("glassAccessory -> 29.dp"))
-        assertTrue(mini.contains("foldedAccessory -> 24.dp"))
-        assertTrue(mini.contains("size = if (fixedGlass) 25.dp else 22.dp,"))
+        // «Todo el mini reproductor» taller than BitChord's: the 64 dp slot, 48 dp cover, play 32 dp everywhere, next 26 dp.
+        assertTrue(mini.contains("val playGlyphSize = when {\n                    fixedGlass -> 32.dp\n                    else -> 25.dp\n                }"))
+        assertTrue(mini.contains("size = if (bitChordTransport) 26.dp else if (fixedGlass) 25.dp else 22.dp,"))
+        val shell = main("ui/newui/AuraShell.kt")
+        assertTrue(shell.contains("private val AURA_MINI_TALL_INSET: Dp = 0.dp"))
+        assertTrue(shell.contains("internal val AURA_MINI_TALL_ART: Dp = 48.dp"))
+        assertTrue(mini.contains("vertical = if (bitChordTransport) AURA_MINI_TALL_INSET else AURA_MINI_BAR_INSET"))
+        assertTrue(mini.contains("if (wideVideoThumb) AURA_MINI_TALL_ART * AURA_MINI_VIDEO_THUMB_RATIO else AURA_MINI_TALL_ART"))
+        assertTrue(mini.contains("start = 12.dp,\n                            end = if (foldedAccessory) 0.dp else 8.dp,\n                            top = 8.dp,\n                            bottom = 8.dp,"))
+        // Nothing overlaps it: the sheet rests 7 dp higher and every page's bottom inset grows by the same 7 dp.
+        val fold = main("ui/newui/AuraNavFold.kt")
+        assertTrue(fold.contains("else -> MiniPlayerHeight + AURA_NEW_DESIGN_MINI_GAP"))
+        assertTrue(fold.contains("internal val AURA_NEW_DESIGN_MINI_GAP: Dp = 7.dp"))
+        assertTrue(main("MainActivity.kt").contains("if (!playerBottomSheetState.isDismissed) bottom += MiniPlayerHeight\n                        // Row 1045"))
+        assertTrue(main("MainActivity.kt").contains("if (newDesignPhone && navBarShown && !playerBottomSheetState.isDismissed) {\n                            bottom += iad1tya.echo.music.ui.newui.AURA_NEW_DESIGN_MINI_GAP\n                        }"))
     }
 
     @Test
