@@ -3002,8 +3002,8 @@ private fun AuraPlayerShape(
                         tint = AuraPalette.OnGround.copy(alpha = 0.6f),
                     )
                 }
-                // The app's audio-output picker (it lived on the queue bar, which this design does not draw).
-                val bluetooth by rememberAuraBluetoothHeadphone()
+                // The app's audio-output picker (it lived on the queue bar, which this design does not draw). Owner 2026-12-09:
+                // always the speaker, «indicando que allí solo hay cosas de sonido»; its sheet marks the output in use.
                 val outputLabel = stringResource(R.string.cd_audio_output)
                 val openOutput: () -> Unit = {
                     ActionLog.tap(ActionId.QBAR_OUTPUT)
@@ -3021,7 +3021,7 @@ private fun AuraPlayerShape(
                         .auraButtonName(outputLabel),
                 ) {
                     androidx.compose.material3.Icon(
-                        painter = painterResource(if (bluetooth) R.drawable.headset_applemusic else R.drawable.speaker_apple),
+                        painter = painterResource(R.drawable.speaker_apple),
                         contentDescription = null,
                         tint = AuraPalette.OnGround,
                         // 24 dp: the speaker's glyph is then 14 x 19 dp, TIDAL's 37 x 51 px.
