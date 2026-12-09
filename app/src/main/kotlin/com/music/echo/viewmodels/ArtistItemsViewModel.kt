@@ -537,6 +537,25 @@ object AlbumEditions {
         better.update { (if (it.size >= 300) emptyMap() else it) + (failing.browseId to replacement) }
     }
 
+    // Review 3: the albums the user opened as themselves («Otras versiones» of an album page) — never swapped for another edition —
+    // and those the album page already looked for a better edition of (once a session each).
+    private val chosen = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val looked = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    /** The user picked [browseId] itself (another version of an album): its album page shows it as it is. */
+    fun openAsIs(browseId: String) {
+        if (chosen.size >= 300) chosen.clear()
+        chosen += browseId
+    }
+
+    fun isChosen(browseId: String): Boolean = browseId in chosen
+
+    /** True the first time the album page looks for [browseId]'s better edition this session; false after. */
+    fun firstLook(browseId: String): Boolean {
+        if (looked.size >= 300) looked.clear()
+        return looked.add(browseId)
+    }
+
     /**
      * [items] with each album [better] has another edition for opening that edition: the same tile, retargeted to its ids. Review 2:
      * never removed — left as it is when that edition is already listed (an id is never listed twice).
@@ -1012,14 +1031,21 @@ constructor(
          * Durations are in SECONDS (innertube parseTime), so a real track is ≥ 90 s median.
          */
         private fun qualityFromSongs(songs: List<SongItem>): AlbumQuality =
+            qualityOf(songs.map { (it.duration ?: 0) to it.title })
+
+        /**
+         * Row 1039 (review 3): the same verdict from each song's (duration in seconds, title) — 0 when unknown — so the album page
+         * can judge the songs it keeps on the phone too.
+         */
+        internal fun qualityOf(songs: List<Pair<Int, String>>): AlbumQuality =
             if (songs.size < 2) {
                 AlbumQuality(songCount = songs.size, basicOk = false)
             } else {
-                val timed = songs.filter { (it.duration ?: 0) > 0 }
-                val durations = timed.map { it.duration!! }
+                val timed = songs.filter { it.first > 0 }
+                val durations = timed.map { it.first }
                 val median = if (durations.isEmpty()) 0 else durations.sorted()[durations.size / 2]
                 // Ver hasTruncatedTrack (arriba en el archivo) para la explicación completa del umbral.
-                val truncatedTrack = hasTruncatedTrack(durations, median, timed.map { it.title })
+                val truncatedTrack = hasTruncatedTrack(durations, median, timed.map { it.second })
                 if (truncatedTrack) {
                     Timber.tag(TAG).i(
                         "album quality: %d/%d tracks look truncated (< min(60s, median/2), median=%ds) — rejecting",

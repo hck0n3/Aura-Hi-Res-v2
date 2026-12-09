@@ -95,6 +95,7 @@ import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.albumReleaseType
 import iad1tya.echo.music.ui.newui.appleAudioLabel
+import iad1tya.echo.music.ui.newui.replaceAlbum
 import iad1tya.echo.music.ui.newui.appleReleaseDateText
 import iad1tya.echo.music.ui.newui.albumStaticDescription
 import iad1tya.echo.music.ui.newui.auraAutoPlaylistTitle
@@ -399,7 +400,13 @@ internal fun TvAlbumScreen(
     val hideVideoSongsPref by rememberPreference(HideVideoSongsKey, false)
     val hideVideoSongs = dataSaver || hideVideoSongsPref
 
-    val album = albumWithSongs
+    // Row 1039 (review 3): an album that fails the quality check opens its better edition in its place; the page stays loading meanwhile.
+    val betterEdition by viewModel.betterEdition.collectAsState()
+    val lookingForBetterEdition by viewModel.lookingForBetterEdition.collectAsState()
+    LaunchedEffect(betterEdition) {
+        betterEdition?.let { navController.replaceAlbum(viewModel.albumId, it.browseId) }
+    }
+    val album = albumWithSongs.takeUnless { lookingForBetterEdition || betterEdition != null }
     memory.RestoreFocus(ready = album != null || hasFailed || notFound)
     if (album == null || album.songs.isEmpty()) {
         Box(Modifier.fillMaxSize().tvGround(), contentAlignment = Alignment.Center) {

@@ -218,6 +218,10 @@ fun AuraAlbumScreen(
     val notFound by viewModel.notFound.collectAsState()
     val radarType by viewModel.radarType.collectAsState()
     val youTubeType by viewModel.youTubeType.collectAsState()
+    // Row 1039 (review 3): an album that fails the quality check opens its better edition in its place; the page stays loading meanwhile.
+    val betterEdition by viewModel.betterEdition.collectAsState()
+    val lookingForBetterEdition by viewModel.lookingForBetterEdition.collectAsState()
+    LaunchedEffect(betterEdition) { betterEdition?.let { navController.replaceAlbum(viewModel.albumId, it.browseId) } }
 
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     // Ahorro de datos, exactly as the classic screen reads it: video songs hidden and the album canvas
@@ -322,7 +326,7 @@ fun AuraAlbumScreen(
         .asPaddingValues()
         .calculateBottomPadding()
 
-    val album = albumWithSongs
+    val album = albumWithSongs.takeUnless { lookingForBetterEdition || betterEdition != null }
     // Row 1040: «Lo que dijo la crítica» is read once the album is on screen (the TV has its own page and never asks).
     val criticAlbum = album?.takeIf { it.songs.isNotEmpty() }
     LaunchedEffect(criticAlbum?.album?.id) {
@@ -578,7 +582,12 @@ fun AuraAlbumScreen(
                                     cardScale = if (bitChordRelease) auraReleaseShelfCardScale(item) else 1f,
                                     isActive = mediaMetadata?.album?.id == item.id,
                                     isPlaying = isPlaying,
-                                    onClick = { ActionLog.tap(ActionId.ALBUM_OTHER_VERSION); navController.navigateOnce("album/${item.id}") },
+                                    onClick = {
+                                        ActionLog.tap(ActionId.ALBUM_OTHER_VERSION)
+                                        // Row 1039 (review 3): another version picked by hand opens as itself.
+                                        iad1tya.echo.music.viewmodels.AlbumEditions.openAsIs(item.id)
+                                        navController.navigateOnce("album/${item.id}")
+                                    },
                                     onLongClick = {
                                         ActionLog.tap(ActionId.ALBUM_OTHER_VERSION_MENU)
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)

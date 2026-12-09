@@ -126,6 +126,49 @@ constructor(
 
     private var loadJob: Job? = null
 
+    /**
+     * Row 1039 (review 3, owner: «Lauren Daigle» must open the real album on the first tap): the album to show instead of this one —
+     * the better edition ([AlbumEditions]) of an album that fails the quality check (Lauren Daigle's 8-clip bundle); the screen opens it
+     * in this page's place. Null otherwise, and for an album opened as itself from «Otras versiones» ([AlbumEditions.isChosen]).
+     */
+    val betterEdition = MutableStateFlow<AlbumItem?>(null)
+
+    /** While that edition is looked for (once per failing album and session, at most [BETTER_EDITION_WAIT_MS]) the page stays loading. */
+    val lookingForBetterEdition = MutableStateFlow(false)
+
+    /**
+     * Row 1039 (review 3): when [current] (its songs: [songs], (seconds, title)) fails the quality check, looks for its better edition —
+     * [ArtistItemsViewModel.betterEdition]'s rules: the same release, complete, at least as many songs — and records it. A healthy
+     * album costs nothing; a failing one, one search and at most [BETTER_EDITION_READS] album reads, once a session.
+     */
+    private fun lookForBetterEdition(current: AlbumItem, songs: List<Pair<Int, String>>) {
+        if (AlbumEditions.isChosen(albumId) || songs.size < 2) return
+        val quality = ArtistItemsViewModel.qualityOf(songs)
+        if (quality.basicOk) return
+        val artist = current.artists?.firstOrNull()
+        val artistId = artist?.id ?: return
+        if (!AlbumEditions.firstLook(albumId)) return
+        lookingForBetterEdition.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val found = kotlinx.coroutines.withTimeoutOrNull(BETTER_EDITION_WAIT_MS) {
+                    runCatching {
+                        ArtistItemsViewModel.betterEdition(
+                            current, quality, artist.name, artistId,
+                            java.util.concurrent.atomic.AtomicInteger(0), BETTER_EDITION_READS,
+                        )
+                    }.getOrNull()
+                }
+                if (found != null) {
+                    AlbumEditions.record(current, found)
+                    betterEdition.value = found
+                }
+            } finally {
+                lookingForBetterEdition.value = false
+            }
+        }
+    }
+
     // Ronda 6 (dueño): "cuesta que muestre el contenido" al entrar a un álbum. Álbum era la única de
     // las tres pantallas (Artista y Playlist ya lo hacían) sin ningún caché de sesión — sus secciones
     // relacionadas (otherVersions/releasesForYou/moreFromArtist/appearsOn/youMightAlsoLike) arrancaban
@@ -154,6 +197,12 @@ constructor(
         /** The album artist's page read LIVE from YouTube by an album visit this session, by artist id: another album of theirs asks for nothing. */
         private val artistPageCache = java.util.concurrent.ConcurrentHashMap<String, com.music.innertube.pages.ArtistPage>()
 
+        /** Row 1039 (review 3): how long the page stays loading while a failing album's better edition is looked for. */
+        private const val BETTER_EDITION_WAIT_MS = 6_000L
+
+        /** Row 1039 (review 3): the album reads that look may make (the search's first three hits). */
+        private const val BETTER_EDITION_READS = 3
+
         /** Memory pressure (`App.onTrimMemory`): the three only speed up the next visit; an open album keeps what it already shows. */
         fun trimMemory() {
             albumPageCache.clear()
@@ -180,6 +229,11 @@ constructor(
         // Supersede any in-flight load, so a second Retry tap can't race the first one's terminal write.
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            // Row 1039 (review 3): a better edition this session already found opens at once, nothing of this one is read.
+            AlbumEditions.all.value[albumId]?.takeUnless { AlbumEditions.isChosen(albumId) }?.let {
+                betterEdition.value = it
+                return@launch
+            }
             val album = database.album(albumId).first()
             val cachedSongCount = database.albumWithSongs(albumId).first()?.songs?.size ?: 0
             // A COUNT comparison against the album's own recorded songCount, not a bare "do we have
@@ -196,6 +250,20 @@ constructor(
             val hasSongs = album != null &&
                 album.album.songCount > 0 &&
                 cachedSongCount >= album.album.songCount
+            // Row 1039 (review 3): the songs kept on the phone are judged at once, before YouTube answers.
+            val storedArtist = album?.artists?.firstOrNull()
+            if (album != null && hasSongs && storedArtist != null) {
+                val stored = AlbumItem(
+                    browseId = albumId,
+                    playlistId = album.album.playlistId.orEmpty(),
+                    title = album.album.title,
+                    artists = listOf(com.music.innertube.models.Artist(storedArtist.name, storedArtist.id)),
+                    year = album.album.year,
+                    thumbnail = album.album.thumbnailUrl.orEmpty(),
+                )
+                val songs = database.albumWithSongs(albumId).first()?.songs.orEmpty()
+                lookForBetterEdition(stored, songs.map { song -> song.song.duration to song.song.title })
+            }
 
             // Paint instantly from this session's cache while the network refresh below still runs.
             albumPageCache[albumId]?.let { cached ->
@@ -253,6 +321,13 @@ constructor(
                         descriptionLanguage.value = null
                     }
                     descriptionRuns.value = it.descriptionRuns
+                    // Row 1039 (review 3): judged before it is shown (the page waits while its better edition is looked for).
+                    lookForBetterEdition(
+                        it.album,
+                        it.songs.map { song -> (song.duration ?: 0) to song.title }.ifEmpty {
+                            database.albumWithSongs(albumId).first()?.songs?.map { song -> song.song.duration to song.song.title }.orEmpty()
+                        },
+                    )
                     database.transaction {
                         if (album == null) {
                             insert(it)

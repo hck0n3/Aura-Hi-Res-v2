@@ -112,4 +112,28 @@ class ArtistItemsRegistryGuardTest {
         assertTrue(page.contains("ArtistItemsViewModel.betterEdition(album, quality, name, artistId, editionReads, MAX_EDITION_READS)"))
         assertTrue(page.contains("?.let { AlbumEditions.record(album, it) }"))
     }
+
+    @Test
+    fun `row 1039 - the album page opens a failing album's better edition on the first tap`() {
+        val vm = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/AlbumViewModel.kt").readText()
+        // Judged by the same check as the discography (the interludes' tolerance included); a healthy album costs nothing, a failing
+        // one is looked at once a session, the page loading at most BETTER_EDITION_WAIT_MS.
+        assertTrue(vm.contains("val quality = ArtistItemsViewModel.qualityOf(songs)\n        if (quality.basicOk) return"))
+        assertTrue(vm.contains("if (!AlbumEditions.firstLook(albumId)) return"))
+        assertTrue(vm.contains("val found = kotlinx.coroutines.withTimeoutOrNull(BETTER_EDITION_WAIT_MS) {"))
+        assertTrue(vm.contains("AlbumEditions.record(current, found)"))
+        assertTrue(vm.contains("AlbumEditions.all.value[albumId]?.takeUnless { AlbumEditions.isChosen(albumId) }?.let {"))
+        // Judged before YouTube's answer is stored and shown.
+        val success = vm.substringAfter(".onSuccess {")
+        assertTrue(success.indexOf("lookForBetterEdition(") in 0 until success.indexOf("database.transaction {"))
+        for (screen in listOf("ui/newui/AuraAlbumScreen.kt", "ui/tv/TvCollectionScreens.kt")) {
+            val text = File(root, "app/src/main/kotlin/com/music/echo/$screen").readText()
+            assertTrue(screen, text.contains("navController.replaceAlbum(viewModel.albumId, it.browseId)"))
+            assertTrue(screen, text.contains("albumWithSongs.takeUnless { lookingForBetterEdition || betterEdition != null }"))
+        }
+        // Another version picked by hand opens as itself.
+        assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraAlbumScreen.kt").readText().contains("AlbumEditions.openAsIs(item.id)"))
+        val nav = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/NavigateOnce.kt").readText()
+        assertTrue(nav.contains("navigate(\"album/\$albumId\") { popUpTo(here.destination.id) { inclusive = true } }"))
+    }
 }
