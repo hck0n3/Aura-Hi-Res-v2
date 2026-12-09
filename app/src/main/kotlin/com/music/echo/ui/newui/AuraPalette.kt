@@ -733,9 +733,8 @@ object AuraPalette {
      * [FLOATING_WINDOW_PLATE_ALPHA] the screen behind stays visible there too.
      */
     val FloatingWindowPlate: Color
-        // Row 1041: the new design's windows take the player menu's plate, in BitChord's fixed charcoal.
-        get() = (if (AuraFixedGlass.windowGlassOn) AuraFixedGlass.WindowFill else WindowGlassTint)
-            .copy(alpha = if (roleOverrides.surface != null) 0.92f else FLOATING_WINDOW_PLATE_ALPHA)
+        // Row 1046: every window takes the player menu's plate, its tint included.
+        get() = WindowGlassTint.copy(alpha = if (roleOverrides.surface != null) 0.92f else FLOATING_WINDOW_PLATE_ALPHA)
 
     /** [WindowGlassTint] while a cover is resolved; null otherwise (kept for callers that asked "is there a cover tint?"). */
     val CoverWindowTint: Color?
