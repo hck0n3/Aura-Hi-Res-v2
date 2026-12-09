@@ -59,11 +59,18 @@ object AuraFixedGlass {
     var inSearch by mutableStateOf(false)
 
     /**
-     * The floating windows (sheets, menus, dialogs) too — except while the full-screen player is open or Buscar is shown:
-     * what opens there keeps today's look (the player's TIDAL design; Buscar, row 1024).
+     * The floating fills ([AuraPalette.FloatingFill], [AuraPalette.FloatingWindowFill]) too — except while the full-screen
+     * player is open or Buscar is shown: there they keep today's look (the player's TIDAL design; Buscar, row 1024).
      */
     val windowsOn: Boolean
         get() = on && !AuraCoverFocus.playerExpanded && !inSearch
+
+    /**
+     * Row 1041 (owner 2026-12-09): the windows' plate and glass — the player menu's transparency and blur in BitChord's fixed
+     * charcoal — everywhere but inside the full-screen player, Buscar's menus included (Buscar's screen itself draws neither).
+     */
+    val windowGlassOn: Boolean
+        get() = on && !AuraCoverFocus.playerExpanded
 
     /** BitChord's liquid glass tint, drawn at the user's «Opacidad» (0.4 by default, as BitChord's). The new UI is dark. */
     val FixedTint = Color(0xFF121212)
@@ -73,10 +80,9 @@ object AuraFixedGlass {
     val FixedContainer = Color(0xFF0D0D0F)
     val Container: Color get() = surfaceOverride ?: FixedContainer
 
-    /** BitChord's menu / drawer charcoal (`MenuFrostDark`) and its slab alpha (`MENU_FROST_ALPHA`). */
+    /** BitChord's menu / drawer charcoal (`MenuFrostDark`): the windows' tint, at the player menu's alphas (row 1041). */
     val FixedWindowFill = Color(0xFF1C1C1E)
     val WindowFill: Color get() = surfaceOverride ?: FixedWindowFill
-    const val WINDOW_FROST_ALPHA = 0.80f
 
     /** The hairline along a glass edge (BitChord's `GLASS_EDGE_WIDTH` / `GLASS_EDGE_COLOR`). */
     val EdgeWidth: Dp = 0.5.dp
@@ -109,18 +115,6 @@ fun auraFixedHazeStyle(thin: Boolean = false): HazeStyle {
         tints = listOf(HazeTint(container.copy(alpha = if (thin) AuraFixedGlass.THIN_ALPHA else AuraFixedGlass.REGULAR_ALPHA))),
         blurRadius = AuraFixedGlass.MaterialBlur,
         fallbackTint = HazeTint(container),
-    )
-}
-
-/** BitChord's `menuFrost`: the windows' frost. */
-fun auraFixedWindowFrostStyle(): HazeStyle {
-    val fill = AuraFixedGlass.WindowFill
-    return HazeStyle(
-        backgroundColor = fill,
-        tints = listOf(HazeTint(fill.copy(alpha = AuraFixedGlass.WINDOW_FROST_ALPHA))),
-        blurRadius = AuraFixedGlass.MaterialBlur,
-        noiseFactor = 0f,
-        fallbackTint = HazeTint(fill),
     )
 }
 
