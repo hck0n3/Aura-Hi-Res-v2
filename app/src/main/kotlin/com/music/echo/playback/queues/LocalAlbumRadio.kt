@@ -22,6 +22,8 @@ class LocalAlbumRadio(
     // Aura's own radio, i.e. changed what plays once the album ends.
     override val contextId: String? = null,
     override val seedPlayedIds: Set<String> = emptySet(),
+    // Row 1039 (review 8): the «Reproduciendo desde» page when the album was opened as itself (AlbumEditions.asIsSourceRoute).
+    val sourceRoute: String? = null,
 ) : Queue {
     override val preloadItem: MediaMetadata? = null
 

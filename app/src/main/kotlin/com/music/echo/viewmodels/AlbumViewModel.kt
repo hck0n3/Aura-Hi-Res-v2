@@ -223,8 +223,6 @@ constructor(
     }
 
     init {
-        // Row 1039 (review 7): remembered for the player's doors of a queue started here ([AlbumEditions.playerPath]).
-        if (asIs) AlbumEditions.noteOpenedAsIs(albumId)
         load()
     }
 

@@ -434,6 +434,7 @@ internal fun TvAlbumScreen(
             .distinctBy { it.id }
     }
     val contextId = ShuffleContexts.album(album.album.id)
+    val albumSourceRoute = iad1tya.echo.music.ui.newui.rememberAlbumQueueSourceRoute(album.album.id)
     val isCurrentAlbum = mediaMetadata?.album?.id == album.album.id
     val onShuffle = rememberAuraAlbumShuffle(album, playlistId)
     val saved = album.album.bookmarkedAt != null
@@ -480,7 +481,7 @@ internal fun TvAlbumScreen(
                         playerConnection.play()
                     } else {
                         playerConnection.service.getAutomix(playlistId)
-                        playerConnection.playQueue(LocalAlbumRadio(album, contextId = contextId))
+                        playerConnection.playQueue(LocalAlbumRadio(album, contextId = contextId, sourceRoute = albumSourceRoute))
                     }
                 },
             )
@@ -506,7 +507,7 @@ internal fun TvAlbumScreen(
                 onClick = {
                     ActionLog.tap(ActionId.TV_COL_MENU)
                     menuState.show {
-                        AlbumMenu(originalAlbum = Album(album.album, album.artists), navController = navController, onDismiss = menuState::dismiss)
+                        AlbumMenu(originalAlbum = Album(album.album, album.artists), navController = navController, onDismiss = menuState::dismiss, sourceRoute = albumSourceRoute)
                     }
                 },
             )
@@ -534,6 +535,7 @@ internal fun TvAlbumScreen(
                                     album,
                                     startIndex = album.songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
                                     contextId = contextId,
+                                    sourceRoute = albumSourceRoute,
                                 ),
                             )
                         }

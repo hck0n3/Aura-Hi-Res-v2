@@ -263,6 +263,7 @@ fun AuraAlbumScreen(
     }
     val albumShuffleContextId = albumWithSongs?.let { ShuffleContexts.album(it.album.id) }
     val albumPlayedSet = rememberPlayedShuffleSet(albumShuffleContextId)
+    val albumSourceRoute = rememberAlbumQueueSourceRoute(viewModel.albumId)
 
     // Wide pane only: the genre column. The genre is the ARTIST's (on-device GenreCache), never guessed.
     val trackGenres = rememberAuraTrackGenres(
@@ -527,6 +528,7 @@ fun AuraAlbumScreen(
                                                         .indexOfFirst { it.id == song.id }
                                                         .coerceAtLeast(0),
                                                     contextId = albumShuffleContextId,
+                                                    sourceRoute = albumSourceRoute,
                                                 ),
                                             )
                                         }
@@ -825,6 +827,7 @@ fun AuraAlbumScreen(
                                     originalAlbum = Album(album.album, album.artists),
                                     navController = navController,
                                     onDismiss = menuState::dismiss,
+                                    sourceRoute = albumSourceRoute,
                                 )
                             }
                         },
@@ -1220,6 +1223,7 @@ internal fun rememberAuraAlbumShuffle(
     val playerConnection = LocalPlayerConnection.current
     val albumShuffleContextId = ShuffleContexts.album(album.album.id)
     val albumPlayedForStart = rememberPlayedShuffleSet(albumShuffleContextId)
+    val albumSourceRoute = rememberAlbumQueueSourceRoute(album.album.id)
     return rememberShuffleMemoryPrompt(
         contextId = albumShuffleContextId,
         playedCount = album.songs.count {
@@ -1254,6 +1258,7 @@ internal fun rememberAuraAlbumShuffle(
                 contextId = albumShuffleContextId,
                 startShuffled = true,
                 seedPlayedIds = seed,
+                sourceRoute = albumSourceRoute,
             ),
         )
     }
@@ -1325,6 +1330,7 @@ private fun AuraAlbumHeader(
     val albumShuffleContextId = ShuffleContexts.album(album.album.id)
     val albumPlayedForStart = rememberPlayedShuffleSet(albumShuffleContextId)
     val onShuffleClick = rememberAuraAlbumShuffle(album, playlistId)
+    val rememberedSourceRoute = rememberAlbumQueueSourceRoute(album.album.id)
 
     if (LocalAuraBitChordRelease.current) {
         AuraAlbumReleaseHeader(
@@ -1524,7 +1530,7 @@ private fun AuraAlbumHeader(
                         // RAW album in disc order. MusicService.playQueue re-applies hide-explicit /
                         // hide-video, so the Play button matches the numbered list.
                         playerConnection.playQueue(
-                            LocalAlbumRadio(album, contextId = albumShuffleContextId),
+                            LocalAlbumRadio(album, contextId = albumShuffleContextId, sourceRoute = rememberedSourceRoute),
                         )
                     }
                 },
@@ -1652,6 +1658,7 @@ private fun AuraAlbumReleaseHeader(
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val albumShuffleContextId = ShuffleContexts.album(album.album.id)
+    val rememberedSourceRoute = rememberAlbumQueueSourceRoute(album.album.id)
     val releaseType = albumReleaseType(album, radarType, youTubeType)
     val totalSeconds = remember(album) { album.songs.sumOf { it.song.duration } }
     val meta = listOfNotNull(
@@ -1763,7 +1770,7 @@ private fun AuraAlbumReleaseHeader(
                             playerConnection.play()
                         } else {
                             playerConnection.service.getAutomix(playlistId)
-                            playerConnection.playQueue(LocalAlbumRadio(album, contextId = albumShuffleContextId))
+                            playerConnection.playQueue(LocalAlbumRadio(album, contextId = albumShuffleContextId, sourceRoute = rememberedSourceRoute))
                         }
                     },
                     modifier = Modifier.weight(1f),
@@ -2552,4 +2559,19 @@ internal fun rememberAlbumSwap(navController: NavController, albumId: String, be
         if (better != null && onTop && resumed && !swapped) swapped = navController.replaceAlbum(albumId, better.browseId)
     }
     return better != null && (swapped || (onTop && (resumed || !wasResumed)))
+}
+
+/**
+ * Row 1039 (review 8): the «Reproduciendo desde» page a queue started on this album page carries — [AlbumEditions.asIsSourceRoute]
+ * when the page (its own back-stack entry, phone and TV) was opened as itself, so the player, the queue and the source line open
+ * the album that is playing, also after a restart; null otherwise.
+ */
+@Composable
+internal fun rememberAlbumQueueSourceRoute(albumId: String): String? {
+    val args = (androidx.lifecycle.compose.LocalLifecycleOwner.current as? androidx.navigation.NavBackStackEntry)?.arguments
+    return if (args?.getString("asIs") == "true" && args.getString("albumId") == albumId) {
+        iad1tya.echo.music.viewmodels.AlbumEditions.asIsSourceRoute(albumId)
+    } else {
+        null
+    }
 }

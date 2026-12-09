@@ -357,7 +357,7 @@ fun AuraLyricsScreen(
                                     resolvedAlbum?.let { album ->
                                         // Row 1039 (review 7): like the player's other doors to the album.
                                         navController.navigateOnce(
-                                            "album/" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId),
+                                            "album/" + iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceRoute),
                                         )
                                         onClose()
                                     }

@@ -16,6 +16,8 @@ class YouTubeAlbumRadio(
     // MusicService hand off to Aura's own context/genre engine — YouTube's native album-radio
     // continuation just keeps paging forever, protected only by the single-song genre lane.
     override val contextId: String? = null,
+    // Row 1039 (review 8): the «Reproduciendo desde» page when the album was opened as itself (AlbumEditions.asIsSourceRoute).
+    val sourceRoute: String? = null,
 ) : Queue {
     override val preloadItem: MediaMetadata? = null
 

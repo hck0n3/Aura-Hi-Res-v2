@@ -1941,7 +1941,7 @@ private fun AuraPlayerShape(
                                         resolveOnlineAlbumBrowseId(query)?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
                                     }
                                 } else {
-                                    iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId)
+                                    iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceRoute)
                                 }
                                 if (!browseId.isNullOrBlank()) {
                                     navigateFromPlayer("album/$browseId")
@@ -2050,7 +2050,7 @@ private fun AuraPlayerShape(
                                                     resolveOnlineAlbumBrowseId(query)?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
                                                 }
                                             } else {
-                                                iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceContextId)
+                                                iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceRoute)
                                             }
                                             if (!browseId.isNullOrBlank()) {
                                                 navController.navigateOnce("album/$browseId")

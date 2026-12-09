@@ -5863,6 +5863,8 @@ class MusicService :
         radioAnchorMetadata = tappedAnchor
         radioOriginContextId = queue.contextId
         queueSourceRoute = (queue as? ListQueue)?.sourceRoute
+            // Row 1039 (review 8): an album opened as itself carries its page too (saved with the queue).
+            ?: (queue as? LocalAlbumRadio)?.sourceRoute ?: (queue as? YouTubeAlbumRadio)?.sourceRoute
         // Claimed BEFORE the preload block below: media3 dispatches the preload item's PLAYLIST_CHANGED
         // transition synchronously inside setMediaItem(), and that transition is exactly what fires the
         // B3 pre-seed (and scheduleCrossfade's seed) for a one-item timeline.
