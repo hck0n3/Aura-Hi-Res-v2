@@ -8372,7 +8372,9 @@ class MusicService :
         // 🔴 Otra canción, otra historia: el "me rendí" del modo vídeo es POR PISTA y no puede
         // sobrevivir a un cambio de pista, o una canción que falló hoy quedaría sin vídeo para toda la
         // sesión. Ver [VideoModeCoordinator.clearVideoGiveUp].
-        if (mediaItem != null && mediaItem.mediaId != videoModeMediaId) {
+        // Fila 1048: solo un cambio de pista DE VERDAD — rehacer la MISMA canción (vuelta a audio entre dos intentos) no
+        // borra el tope duro de intentos, o el bucle vídeo → error → canción → vídeo no terminaría nunca.
+        if (mediaItem != null && trackChanged && mediaItem.mediaId != videoModeMediaId) {
             videoCoordinator.clearVideoGiveUp(mediaItem.mediaId)
         }
         // Sticky video mode. On a track change while video mode is on:
@@ -10775,11 +10777,14 @@ class MusicService :
      * no URL resolve: returns a googlevideo-host URI carrying that itag — never fetched, the cache serves
      * every byte — plus whether that itag is a MUXED (audio-embedded) format. Null when not fully cached.
      * [acceptItag] limits the copies that count (row 936: a Full HD TV takes only a 1080 copy); by default, any.
+     * Row 1048: only a known video itag ([VideoModePlanning.VIDEO_ITAG_HEIGHTS]) is a copy of the video — the merged
+     * audio sub-source carries the same `yt-video-<id>` key, so the song's audio (251, 140…) is cached under this prefix too.
      */
     internal fun fullyCachedVideoUri(songId: String, acceptItag: (Int) -> Boolean = { true }): Pair<String, Boolean>? = runCatching {
         val prefix = "yt-stream-yt-video-$songId-"
         val completeKey = playerCache.keys.firstOrNull { key ->
-            key.startsWith(prefix) && key.removePrefix(prefix).toIntOrNull()?.let(acceptItag) == true && run {
+            key.startsWith(prefix) && key.removePrefix(prefix).toIntOrNull()?.let(acceptItag) == true &&
+                key.removePrefix(prefix).toIntOrNull() in VideoModePlanning.VIDEO_ITAG_HEIGHTS && run {
                 val length = androidx.media3.datasource.cache.ContentMetadata
                     .getContentLength(playerCache.getContentMetadata(key))
                 length > 0 && playerCache.isCached(key, 0, length)
