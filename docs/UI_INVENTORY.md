@@ -6447,9 +6447,9 @@ Interruptor: Ajustes ▸ Apariencia ▸ Reproductor ▸ **«Diseño nuevo (estil
 
 | Elemento (diseño anterior) | Dónde está en el diseño nuevo | Archivo |
 |---|---|---|
-| — (nuevo) **Foto redonda del artista** | Cabecera, a la izquierda; al tocarla abre el artista (varios artistas: el elegidor de siempre) | `AuraPlayer.kt:2605` `newDesignHeader` |
-| **Salida de audio** (altavoz / auriculares, abría «Dispositivos de audio») | Cabecera, a la derecha, junto a Cast (antes en la barra de la cola) | `AuraPlayer.kt:2605` · `AuraQueue.kt:1235` `rememberAuraBluetoothHeadphone` |
-| **Cast** | Sin cambios (arriba a la derecha) | `AuraPlayer.kt` |
+| — (nuevo) **Foto redonda del artista** | Cabecera, a la izquierda; al tocarla abre el artista (desde la fila 1019, con varios artistas: fotos apiladas que se despliegan, ver abajo) | `AuraPlayer.kt:2605` `newDesignHeader` |
+| **Salida de audio** (altavoz / auriculares, abría «Dispositivos de audio») | Cabecera, en la esquina derecha, en su círculo (antes en la barra de la cola); desde la fila 1019 su hoja lleva también «Ecualizador», «Sonido» y «Mis dispositivos» | `AuraPlayer.kt:2605` · `AuraQueue.kt:1235` `rememberAuraBluetoothHeadphone` |
+| **Cast** | Arriba a la derecha, en su círculo, justo a la izquierda de la salida de audio (fila 1019; diseño anterior sin cambios) | `AuraPlayer.kt` (`NEW_DESIGN_CAST_END`) |
 | Flecha de minimizar | Menú ⋯ ▸ «Minimizar» (y el gesto de bajar, sin cambios) | `AuraPlayer.kt:2666` `newDesignMenuExtras` |
 | Pantalla dividida / completa (solo en ventanas anchas) | Menú ⋯ (en el panel dividido sigue el diseño anterior, con su botón) | ídem |
 | Línea «De: …» / lista de origen / Escucha compartida | Fila de abajo: «Reproduciendo desde» + la lista (al tocar abre la lista, las mismas reglas); Escucha compartida en violeta | `AuraPlayer.kt:2819` `newDesignBar` |
@@ -6470,10 +6470,21 @@ Interruptor: Ajustes ▸ Apariencia ▸ Reproductor ▸ **«Diseño nuevo (estil
 | Vídeo en lugar de la portada (con su chip de calidad y pantalla completa) · barra de progreso · transporte | Sin cambios | `AuraPlayer.kt` |
 | Control de volumen | Menú ⋯, arriba del todo, como siempre (no se dibuja en ninguno de los dos diseños; «Ocultar control de volumen» lo sigue quitando) | `AuraPlayerMenu.kt` (`VolumeSlider`) |
 | Velocidad y tono («Avanzado») | Menú ⋯ ▸ «Reproducción» (sección desplegable), como antes | `AuraPlayerMenu.kt` (`TempoPitchDialog`) |
-| Ecualizador (acceso) | Menú ⋯ ▸ «Fijas» ▸ «Ecualizador», como antes; el estado EQ / V.SEGURO, en la etiqueta central | `AuraPlayerMenu.kt` |
+| Ecualizador (acceso) | Desde la fila 1019: hoja de la salida de audio (botón del altavoz) ▸ «Ecualizador» y «Sonido» (ya no en el ⋯ del diseño nuevo; el ⋯ del diseño anterior los conserva); el estado EQ / V.SEGURO, en la etiqueta central | `AuraPlayerMenu.kt` (`AuraPlayerOutputExtras`) |
 | Línea de la letra bajo el título · «Best Part» | No existen en el reproductor (ni en el diseño anterior): la letra completa está en Menú ⋯ ▸ «Letra» | — |
 | Título y artista | A la izquierda, título en negrita ~22 sp y artista atenuado ~17 sp (estilos propios del diseño nuevo; el anterior no cambia) | `AuraType.kt` `NewDesignPlayerTitle` / `NewDesignPlayerArtist` |
 | Fondo | Liso, del color de la portada (solo con el estilo de fondo por defecto; los demás estilos se respetan), también en la cola abierta desde el reproductor. Desde la fila 1022 (2026-12-09) ese color es el de estilo TIDAL (`AuraFlatGround`) y es el mismo en toda la app: ver «Colores de toda la app» abajo | `AuraPlayer.kt:3801` `auraNewDesignGroundRecipe` · `AuraQueue.kt:232` `newDesignGround` · `AuraPalette.kt` `AuraPaletteSync` |
+
+**2026-12-09 (fila 1019, orden del dueño: «idéntico a TIDAL hasta esos mínimos detalles»), solo con el diseño nuevo — no se quitó ni se ocultó nada; «Ecualizador» y «Sonido» cambian de sitio**
+
+| Elemento | Dónde | Archivo | Notas |
+|---|---|---|---|
+| **«Canción \| Vídeo»** | Cabecera, arriba en el centro | `AuraNewDesignPlayerParts.kt` `AuraSongVideoSwitch` ← `AuraPlayer.kt` `newDesignHeader` | solo cuando la canción ofrece su vídeo (la misma regla que la fila «Vídeo / Música» del ⋯, que se queda); la mitad marcada es lo que suena; llama al mismo cambio de modo |
+| **Varios artistas** | Cabecera, a la izquierda | `AuraNewDesignPlayerParts.kt` `AuraArtistBubbles` | dos fotos solapadas y un círculo «+N» con los demás; al tocar se despliegan a la derecha, una foto y su nombre por artista, y cada una abre su artista (sin id, la búsqueda); tocar fuera o Atrás las recoge. Sin foto: sus iniciales. Un solo artista: como antes |
+| **Hoja de la salida de audio** | Botón del altavoz | `AudioDeviceBottomSheet.kt` (`extras`) · `AuraPlayerMenu.kt` `AuraPlayerOutputExtras` | las salidas de siempre, y debajo del volumen «Ecualizador», «Sonido» y, si este aparato está emparejado, los controles de «Mis dispositivos» (que también sigue en el ⋯) |
+| **Círculos translúcidos** | Cola, compartir, ⋯, altavoz y Cast | `TidalPlayerMetrics` | 48 dp, blanco al 8 %, sin sombra; las fotos de artista llevan sombra suave |
+| **Fila de abajo** | Solo el botón de la cola abre la cola (y el gesto de arrastrar); un toque junto a ⋯, compartir o el texto ya no la abre | `BottomSheet.kt` (`expandOnCollapsedTap`) · `AuraQueue.kt` | el diseño anterior sigue abriendo la cola al tocar su barra |
+| **Menú ⋯: lo de más uso primero** | Menú ⋯, primer bloque | `AuraPlayerMenu.kt` | Añadir a playlist, Descargar, Ir al artista / Suscribirme / Ver álbum, Letra, Vídeo / Música y Temporizador; luego sus tiempos de un toque, el resto de reproducción y el resto de la canción. «Compartir» sigue en la fila de abajo (el menú no lo repite) |
 
 **Inicio (teléfono y tableta)**
 
