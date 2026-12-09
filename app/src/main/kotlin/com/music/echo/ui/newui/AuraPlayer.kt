@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -52,6 +53,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -118,6 +120,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -1840,8 +1843,9 @@ private fun AuraPlayerShape(
                     val goToArtist: () -> Unit = { goToArtistOf(meta) }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        // Tidal: one fixed height, so a song without artists does not move the timeline under it.
-                        modifier = Modifier.fillMaxWidth().then(if (tidal != null) Modifier.height(TIDAL_TITLE_ROW_HEIGHT) else Modifier),
+                        // Tidal: a song without artists does not move the timeline under it (the minimum), and a larger font
+                        // grows the row instead of clipping the artist line (registry 870; the layout counts it too).
+                        modifier = Modifier.fillMaxWidth().then(if (tidal != null) Modifier.heightIn(min = TIDAL_TITLE_ROW_HEIGHT) else Modifier),
                     ) {
                     Column(modifier = Modifier.weight(1f)) {
                     // Owner 2026-12-09 (registry 1020): Tidal's solid «E» right after an explicit title (new design only).
@@ -2269,20 +2273,26 @@ private fun AuraPlayerShape(
                     val timeStyle = if (newDesignPlayer) AuraType.NewDesignTimecode else AuraType.Timecode
                     val timeColor = if (newDesignPlayer) TidalPlayerMetrics.MutedInk else AuraPalette.OnGroundFaint
                     val timeText: (Long) -> String = if (newDesignPlayer) ::auraTidalTime else ::makeTimeString
+                    // Review 2026-12-09: in the portrait layout the row is the whole band from the slider's touch box down to
+                    // the transport (its gap included), so the centre label's touch target can fill it without reaching
+                    // into the slider's or play's; only the text moves to Tidal's place (`timesShift`, draw-only).
+                    val timesTextShift = if (tidal != null) Modifier.offset(y = tidal.timesShift) else Modifier
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(
-                                if (tidal != null) Modifier.offset(y = tidal.timesShift).padding(horizontal = TIDAL_SLIDER_BLEED)
-                                else Modifier,
+                                if (tidal != null) {
+                                    Modifier.height(tidal.timesHeight + tidal.timesToTransport).padding(horizontal = TIDAL_SLIDER_BLEED)
+                                } else Modifier,
                             ),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = if (newDesignPlayer) Alignment.CenterVertically else Alignment.Top,
+                        verticalAlignment = if (tidal != null) Alignment.Top else if (newDesignPlayer) Alignment.CenterVertically else Alignment.Top,
                     ) {
                         AuraTechnicalText(
                             text = timeText(sliderPosition ?: effectivePosition),
                             style = timeStyle,
                             color = timeColor,
+                            modifier = timesTextShift,
                         )
                         // TIDAL-STYLE CENTRE LABEL: the engine status that used to take a whole row under
                         // the player now sits between the times, so the cover gets that height back.
@@ -2301,25 +2311,33 @@ private fun AuraPlayerShape(
                                     text = stringResource(R.string.crossfading),
                                     color = AuraPalette.Blue,
                                     style = timeStyle,
-                                    modifier = centreModifier,
+                                    modifier = centreModifier.then(timesTextShift),
                                 )
                             } else if (centreLabel != null) {
                                 val toggleCentreDetail: () -> Unit = {
                                     ActionLog.tap(ActionId.PLR_QUALITY_BADGE)
                                     showQualityDetail = !showQualityDetail
                                 }
-                                AuraTechnicalText(
-                                    text = centreLabel,
-                                    color = timeColor,
-                                    style = timeStyle,
+                                // The touch target: the band's full height (portrait) and at least 48 dp wide, the text unchanged.
+                                Box(
+                                    contentAlignment = Alignment.TopCenter,
                                     modifier = centreModifier
+                                        .then(if (tidal != null) Modifier.fillMaxHeight() else Modifier)
+                                        .widthIn(min = 48.dp)
                                         .unstealableClick(toggleCentreDetail)
                                         .clickable(role = Role.Button, onClick = toggleCentreDetail),
-                                )
+                                ) {
+                                    AuraTechnicalText(
+                                        text = centreLabel,
+                                        color = timeColor,
+                                        style = timeStyle,
+                                        modifier = timesTextShift,
+                                    )
+                                }
                             } else if (!dense) {
                                 val eqOn = rememberEqEnabledReadOnly()
                                 val safeVolumeOn by rememberPreference(SafeVolumeEnabledKey, true)
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = timesTextShift) {
                                     AuraEngineStat(label = "EQ", value = if (eqOn) "ON" else "OFF", on = eqOn)
                                     AuraEngineStat(label = "V.SEGURO", value = if (safeVolumeOn) "ON" else "OFF", on = safeVolumeOn)
                                 }
@@ -2336,6 +2354,7 @@ private fun AuraPlayerShape(
                             text = if (duration != C.TIME_UNSET) timeText(duration) else "",
                             style = timeStyle,
                             color = timeColor,
+                            modifier = timesTextShift,
                         )
                     }
                     if (newDesignPlayer) {
@@ -2353,7 +2372,8 @@ private fun AuraPlayerShape(
                 }
 
                 // ── Transporte ────────────────────────────────────────────────────────────────────
-                Spacer(Modifier.height(tidal?.timesToTransport ?: if (dense) 6.dp else 12.dp))
+                // Tidal: the times' band above already ends at the transport (it holds this gap).
+                Spacer(Modifier.height(if (tidal != null) 0.dp else if (dense) 6.dp else 12.dp))
                 // Owner 2026-12-09 (registry 1020): the new design's transport is TIDAL's, measured on his screenshots —
                 // five equal slots whose centres are 70.6 dp apart (29 dp side padding on a 411 dp phone, [TIDAL_TRANSPORT_SIDE]
                 // of the width), Tidal's glyphs (play a bare 34 dp triangle, skips 21 dp solid, shuffle / repeat thin and muted).
@@ -3457,6 +3477,9 @@ private fun AuraPlayerShape(
                     val denseControls = auraUsesDensePortraitControls(maxHeight - statusBar)
                     // Owner 2026-12-09 (registry 1020): the new design places the cover and every control where TIDAL does, as
                     // fractions of the window (this box starts at the window's top; the docked bar below it is `collapsedBound`).
+                    // Review 2026-12-09: the text blocks at the user's font scale (sp → dp), so a larger font moves the
+                    // timeline down instead of clipping the artist line; at 1.0 they are Tidal's 51 / 15 dp.
+                    val tidalDensity = LocalDensity.current
                     val tidalLayout = if (newDesignPlayer) {
                         auraTidalPlayerLayout(
                             windowWidth = maxWidth,
@@ -3464,6 +3487,11 @@ private fun AuraPlayerShape(
                             bodyHeight = maxHeight,
                             coverRoom = TIDAL_COVER_SHADOW_ROOM,
                             transportHeight = if (denseControls) 56.dp else 64.dp,
+                            titleRowHeight = with(tidalDensity) {
+                                AuraType.NewDesignPlayerTitle.lineHeight.toDp() + TIDAL_TITLE_TO_ARTIST +
+                                    AuraType.NewDesignPlayerArtist.lineHeight.toDp()
+                            },
+                            timesLineHeight = with(tidalDensity) { AuraType.NewDesignTimecode.lineHeight.toDp() },
                         )
                     } else null
                     if (tidalLayout != null) {
@@ -3472,7 +3500,10 @@ private fun AuraPlayerShape(
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             Spacer(Modifier.height(tidalLayout.slotTop))
-                            artworkContent(Modifier.height(tidalLayout.slotHeight).fillMaxWidth())
+                            // The one part that gives way (review 2026-12-09): the cover slot takes at most Tidal's height and
+                            // only what the controls leave, so the read-out the centre label opens or a large font shrinks the
+                            // cover instead of pushing the transport under the docked bar.
+                            artworkContent(Modifier.weight(1f, fill = false).heightIn(max = tidalLayout.slotHeight).fillMaxWidth())
                             Spacer(Modifier.height(tidalLayout.coverToTitle))
                             CompositionLocalProvider(LocalAuraTidalLayout provides tidalLayout) {
                                 controlsContent(denseControls)
@@ -4710,19 +4741,19 @@ internal val NEW_DESIGN_VIDEO_COVER_RADIUS = 6.dp
 // Heights of OUR blocks, from AuraType's new-design styles (Google Sans Flex: ascent 0.966 em, descent 0.286, cap 0.716):
 private val TIDAL_TITLE_CAP_INSET = 4.8.dp      // 19 sp title, 24 sp line: ascent − cap height
 private val TIDAL_TITLE_TO_ARTIST = 7.dp        // title cap top y 1739 → artist glyph top y 1817 (78 px = 29.7 dp)
-private val TIDAL_TITLE_ROW_HEIGHT = 51.dp      // title line 24 + 7 gap + artist line 20 (the 48 dp buttons centre on it)
+internal val TIDAL_TITLE_ROW_HEIGHT = 51.dp     // title line 24 + 7 gap + artist line 20 at font scale 1.0 (the 48 dp buttons centre on it)
 private val TIDAL_SLIDER_BLEED = 2.dp           // the bar and the times reach 2 dp past / sit 2 dp inside the 24 dp column
 private val TIDAL_SLIDER_HEIGHT = 48.dp         // Material's slider: its 48 dp touch height, the track centred
-private val TIDAL_TIMES_HEIGHT = 15.dp          // 12 sp labels, 15 sp line
+internal val TIDAL_TIMES_HEIGHT = 15.dp         // 11.5 sp labels, 15 sp line, at font scale 1.0
 private val TIDAL_TIMES_DIGIT_CENTRE = 7.1.dp   // ascent − half the digit height
 private val TIDAL_AFTER_TRANSPORT = 6.dp        // controlsContent's spacer after the transport
 private val TIDAL_MIN_GAP = 4.dp
 private val TIDAL_MIN_COVER_GAP = 16.dp
 private val TIDAL_TIMES_MAX_SHIFT = 12.dp
 
-/** Where the new design's blocks go (see [auraTidalPlayerLayout]). */
+/** Where the new design's blocks go (see [auraTidalPlayerLayout]). A data class: the CompositionLocal compares it by value. */
 @Immutable
-internal class AuraTidalPlayerLayout(
+internal data class AuraTidalPlayerLayout(
     /** From the window's top to the cover slot (the cover minus its shadow room). */
     val slotTop: Dp,
     /** The cover plus its shadow room above and below. */
@@ -4731,6 +4762,8 @@ internal class AuraTidalPlayerLayout(
     val titleToSlider: Dp,
     /** How far the time labels move from right under the slider's touch box to Tidal's place (negative = up). */
     val timesShift: Dp,
+    /** The time labels' line (15 dp at font scale 1.0, more with a larger font). */
+    val timesHeight: Dp,
     val timesToTransport: Dp,
     val transportSidePadding: Dp,
 )
@@ -4748,20 +4781,26 @@ internal fun auraTidalPlayerLayout(
     bodyHeight: Dp,
     coverRoom: Dp,
     transportHeight: Dp,
+    /** The title + artist block as the user's font scale draws it ([TIDAL_TITLE_ROW_HEIGHT] at 1.0; never less). */
+    titleRowHeight: Dp = TIDAL_TITLE_ROW_HEIGHT,
+    /** The time labels' line as the user's font scale draws it ([TIDAL_TIMES_HEIGHT] at 1.0; never less). */
+    timesLineHeight: Dp = TIDAL_TIMES_HEIGHT,
 ): AuraTidalPlayerLayout {
+    val titleRow = maxOf(TIDAL_TITLE_ROW_HEIGHT, titleRowHeight)
+    val timesHeight = maxOf(TIDAL_TIMES_HEIGHT, timesLineHeight)
     val coverTop = windowHeight * TIDAL_COVER_TOP
     val titleTopIdeal = windowHeight * TIDAL_TITLE_CAP_TOP - TIDAL_TITLE_CAP_INSET
     val sliderTop = windowHeight * TIDAL_TRACK_CENTRE - TIDAL_SLIDER_HEIGHT / 2
     val timesTop = windowHeight * TIDAL_TIMES_CENTRE - TIDAL_TIMES_DIGIT_CENTRE
     val transportTop = windowHeight * TIDAL_TRANSPORT_CENTRE - transportHeight / 2
-    val titleToSlider = maxOf(TIDAL_MIN_GAP, sliderTop - (titleTopIdeal + TIDAL_TITLE_ROW_HEIGHT))
-    val sliderBottom = titleTopIdeal + TIDAL_TITLE_ROW_HEIGHT + titleToSlider + TIDAL_SLIDER_HEIGHT
+    val titleToSlider = maxOf(TIDAL_MIN_GAP, sliderTop - (titleTopIdeal + titleRow))
+    val sliderBottom = titleTopIdeal + titleRow + titleToSlider + TIDAL_SLIDER_HEIGHT
     val timesShift = (timesTop - sliderBottom).coerceIn(-TIDAL_TIMES_MAX_SHIFT, TIDAL_TIMES_MAX_SHIFT)
     val timesToTransport = maxOf(
         TIDAL_MIN_GAP + timesShift.coerceAtLeast(0.dp),
-        transportTop - (sliderBottom + TIDAL_TIMES_HEIGHT),
+        transportTop - (sliderBottom + timesHeight),
     )
-    val stackBottom = sliderBottom + TIDAL_TIMES_HEIGHT + timesToTransport + transportHeight + TIDAL_AFTER_TRANSPORT
+    val stackBottom = sliderBottom + timesHeight + timesToTransport + transportHeight + TIDAL_AFTER_TRANSPORT
     val titleTop = titleTopIdeal - (stackBottom - bodyHeight).coerceAtLeast(0.dp)
     // The slot's shadow room below the cover must end above the title too, so the narrower gap is never under it.
     val coverGap = maxOf(TIDAL_MIN_COVER_GAP, coverRoom)
@@ -4774,6 +4813,7 @@ internal fun auraTidalPlayerLayout(
         coverToTitle = (titleTop - (slotTop + slotHeight)).coerceAtLeast(0.dp),
         titleToSlider = titleToSlider,
         timesShift = timesShift,
+        timesHeight = timesHeight,
         timesToTransport = timesToTransport,
         transportSidePadding = windowWidth * TIDAL_TRANSPORT_SIDE,
     )

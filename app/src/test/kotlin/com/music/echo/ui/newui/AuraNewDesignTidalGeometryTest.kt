@@ -42,6 +42,25 @@ class AuraNewDesignTidalGeometryTest {
     }
 
     @Test
+    fun `a larger font grows the text blocks and the stack still ends above the docked bar`() {
+        // Review 2026-12-09 (registry 870, «nada cortado»): font scale 1.3 → title 31.2 + 7 + artist 26 dp, times 19.5 dp.
+        val body = 880.dp
+        val l = auraTidalPlayerLayout(
+            411.43.dp, 960.dp, body, coverRoom = 20.dp, transportHeight = 64.dp,
+            titleRowHeight = 64.2.dp, timesLineHeight = 19.5.dp,
+        )
+        near(19.5f, l.timesHeight, 0.01f)
+        val stackBottom = l.slotTop + l.slotHeight + l.coverToTitle + 64.2.dp + l.titleToSlider + 48.dp +
+            l.timesHeight + l.timesToTransport + 64.dp + 6.dp
+        assertTrue("the stack ends at $stackBottom, past the body", stackBottom.value <= body.value + 0.5f)
+        // Never smaller than Tidal's blocks, and equal inputs give an equal layout (the CompositionLocal compares by value).
+        assertEquals(
+            auraTidalPlayerLayout(411.43.dp, 960.dp, body, coverRoom = 20.dp, transportHeight = 64.dp),
+            auraTidalPlayerLayout(411.43.dp, 960.dp, body, coverRoom = 20.dp, transportHeight = 64.dp, titleRowHeight = 40.dp, timesLineHeight = 10.dp),
+        )
+    }
+
+    @Test
     fun `the times read like Tidal's`() {
         assertEquals("00:08", auraTidalTime(8_000))
         assertEquals("05:06", auraTidalTime(306_000))
