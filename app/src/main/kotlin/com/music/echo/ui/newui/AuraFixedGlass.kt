@@ -84,6 +84,9 @@ object AuraFixedGlass {
     val FixedWindowFill = Color(0xFF1C1C1E)
     val WindowFill: Color get() = surfaceOverride ?: FixedWindowFill
 
+    /** BitChord's slab alpha (`MENU_FROST_ALPHA`): only the Stats shuffle button keeps it (row 1041). */
+    const val WINDOW_FROST_ALPHA = 0.80f
+
     /** The hairline along a glass edge (BitChord's `GLASS_EDGE_WIDTH` / `GLASS_EDGE_COLOR`). */
     val EdgeWidth: Dp = 0.5.dp
     val EdgeColor = Color.White.copy(alpha = 0.10f)
@@ -115,6 +118,18 @@ fun auraFixedHazeStyle(thin: Boolean = false): HazeStyle {
         tints = listOf(HazeTint(container.copy(alpha = if (thin) AuraFixedGlass.THIN_ALPHA else AuraFixedGlass.REGULAR_ALPHA))),
         blurRadius = AuraFixedGlass.MaterialBlur,
         fallbackTint = HazeTint(container),
+    )
+}
+
+/** BitChord's `menuFrost`: only the Stats shuffle button keeps it (row 1041); the windows wear the player menu's glass. */
+fun auraFixedWindowFrostStyle(): HazeStyle {
+    val fill = AuraFixedGlass.WindowFill
+    return HazeStyle(
+        backgroundColor = fill,
+        tints = listOf(HazeTint(fill.copy(alpha = AuraFixedGlass.WINDOW_FROST_ALPHA))),
+        blurRadius = AuraFixedGlass.MaterialBlur,
+        noiseFactor = 0f,
+        fallbackTint = HazeTint(fill),
     )
 }
 
