@@ -509,7 +509,7 @@ internal fun AuraReleaseTopChrome(
     val chrome = rememberAuraTopChromeScroll(listState, scrolledAfter = AuraDetailTitleDrop)
     val currentShowTitle by rememberUpdatedState(showTitle)
     Box(modifier.fillMaxWidth()) {
-        AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = AuraPalette.Ground, topFadeAlpha = { 1f })
+        AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f })
         val shownActions = if (inSelectMode) selectionActions else actions
         val barActions: (@Composable RowScope.() -> Unit)? = if (shownActions != null) {
             { shownActions() }
@@ -626,7 +626,7 @@ internal fun AuraBitChordTrackRow(
                             .align(Alignment.BottomStart)
                             .padding(3.dp)
                             .clip(AuraShapes.Pill)
-                            .background(AuraPalette.Ground.copy(alpha = 0.78f))
+                            .background(AuraPalette.PageGround.copy(alpha = 0.78f))
                             .padding(horizontal = 5.dp, vertical = 2.dp),
                     ) {
                         Text(

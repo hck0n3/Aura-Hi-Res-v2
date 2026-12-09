@@ -114,6 +114,11 @@ class AuraFlatGroundGuardTest {
         assertTrue(main("ui/newui/AuraArtistScreen.kt").contains("        pageColor = AuraPalette.PageGround,"))
         assertTrue(main("ui/newui/AuraBitChordArtist.kt").contains("val pageColor = AuraPalette.PageGround"))
         assertTrue(main("ui/newui/AuraAlbumScreen.kt").contains("else AuraPalette.PageGround.copy(alpha = 0.88f)"))
+        // Release pages (row 1030) are drawn by their own top chrome: its strip and the type chip keep the page's tone too.
+        val release = main("ui/newui/AuraBitChordRelease.kt")
+        assertTrue(release.contains("pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f })"))
+        assertTrue(release.contains(".background(AuraPalette.PageGround.copy(alpha = 0.78f))"))
+        assertFalse(release.contains("pageColor = AuraPalette.Ground,"))
         assertTrue(sync.contains("flatTone != null -> AuraAccent.fromFlatTone(flatTone, ground)"))
         assertTrue(sync.contains("val inkSeed = flatTone ?: artworkSeed"))
         assertTrue(sync.contains("if (flatTone != null) return@remember null"))
