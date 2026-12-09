@@ -368,6 +368,8 @@
     <string name="home_bc_similar_to">Similar to %1$s</string>
     <string name="home_bc_recommended_videos">Recommended music videos</string>
     <string name="home_bc_find_your_mood">Find Your Mood</string>
+    <string name="home_hero_title">Your sound today</string>
+    <string name="home_hero_lead">Starts with %1$s</string>
     <string name="home_genre_mix">Your %1$s mix</string>
     <string name="home_recently_played">Recently played</string>
     <string name="home_daily_mix">Daily mix %1$d</string>

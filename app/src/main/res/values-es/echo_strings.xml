@@ -238,6 +238,8 @@
     <string name="home_bc_similar_to">Similar a %1$s</string>
     <string name="home_bc_recommended_videos">Vídeos musicales recomendados</string>
     <string name="home_bc_find_your_mood">Encuentra tu estado de ánimo</string>
+    <string name="home_hero_title">Tu sonido de hoy</string>
+    <string name="home_hero_lead">Empieza con %1$s</string>
     <string name="home_genre_mix">Tu mix de %1$s</string>
     <string name="home_recently_played">Reproducido recientemente</string>
     <string name="home_daily_mix">Mix diario %1$d</string>
