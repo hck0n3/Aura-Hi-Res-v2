@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import iad1tya.echo.music.applecanvas.AppleMusicCanvasProvider
+import iad1tya.echo.music.canvas.AppleMusicArtistBackgroundProvider
 import iad1tya.echo.music.canvas.CanvasArtwork
 import iad1tya.echo.music.canvas.TidalCanvasProvider
 import iad1tya.echo.music.constants.EnableSpotifyCanvasKey
@@ -34,8 +35,13 @@ fun rememberAlbumCanvas(
     albumTitle: String?,
     artistName: String?,
     firstSongTitle: String? = null,
-    /** Row 1038: also remember «this album has none» ([AlbumCanvasNone]), so Inicio's carousel does not search again each visit. */
+    /**
+     * Row 1038: also remember «this album has none» ([AlbumCanvasNone]) and honour the player's 24 h one on disk (row 993), so
+     * Inicio's carousel does not search again each visit.
+     */
     rememberNone: Boolean = false,
+    /** Row 1038: with no album cover, the artist's motion background (the player's fallback); never cached as the album's. */
+    artistFallback: Boolean = false,
 ): CanvasArtwork? {
     val cacheKey = remember(albumTitle, artistName) {
         if (albumTitle != null && artistName != null) "album|$albumTitle|$artistName" else null
@@ -57,18 +63,23 @@ fun rememberAlbumCanvas(
             canvasArtwork = null
             return@LaunchedEffect
         }
-        if (rememberNone && AlbumCanvasNone.known(cacheKey)) return@LaunchedEffect
 
         // Row 562 — ONE answer per album, shared with the player: what the player (or an earlier visit) already found is used without a single
         // request, and what this page finds below is written there, so every song of the album shows the same animated cover.
         val albumMemoKey = CanvasAlbumMemo.key(artist = artistName, album = albumTitle, song = null)
-        if (albumMemoKey != null) {
+        val memo = if (albumMemoKey != null) {
             // Row 993: on IO (the memo's first read loads its files).
-            (withContext(Dispatchers.IO) { CanvasAlbumMemo.lookup(memoContext, albumMemoKey) } as? CanvasAlbumMemo.Answer.Hit)?.let { hit ->
-                canvasArtwork = hit.artwork
-                CanvasArtworkPlaybackCache.put(cacheKey, hit.artwork)
-                return@LaunchedEffect
-            }
+            withContext(Dispatchers.IO) { CanvasAlbumMemo.lookup(memoContext, albumMemoKey) }
+        } else null
+        (memo as? CanvasAlbumMemo.Answer.Hit)?.let { hit ->
+            canvasArtwork = hit.artwork
+            CanvasArtworkPlaybackCache.put(cacheKey, hit.artwork)
+            return@LaunchedEffect
+        }
+        // Row 1038: a «none» already known — this carousel's, or the player's lasting one on disk (row 993) — searches nothing.
+        if (rememberNone && (AlbumCanvasNone.known(cacheKey) || (memo is CanvasAlbumMemo.Answer.None && memo.lasting))) {
+            if (artistFallback) canvasArtwork = artistMotionCanvas(artistName, storefront)
+            return@LaunchedEffect
         }
 
         var timedOut = false
@@ -81,12 +92,24 @@ fun rememberAlbumCanvas(
                 CanvasAlbumMemo.remember(memoContext, albumMemoKey, validated)
                 iad1tya.echo.music.edge.EdgeClient.canvasShare(memoContext, albumMemoKey, validated)
             }
-        } else if (rememberNone && isActive) {
-            AlbumCanvasNone.remember(cacheKey, timedOut)
+        } else if (isActive) {
+            if (rememberNone) AlbumCanvasNone.remember(cacheKey, timedOut)
+            if (artistFallback) canvasArtwork = artistMotionCanvas(artistName, storefront)
         }
     }
 
     return canvasArtwork
+}
+
+/**
+ * Row 1038: the artist's motion background as the player's fallback builds it (`canvasLookupOverNetwork`, Thumbnail.kt), from
+ * [AppleMusicArtistBackgroundProvider] and its own 24 h cache; null when there is none.
+ */
+private suspend fun artistMotionCanvas(artistName: String, storefront: String): CanvasArtwork? {
+    val url = runCatching {
+        withContext(Dispatchers.IO) { AppleMusicArtistBackgroundProvider.getByArtistName(artistName, storefront) }
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+    return if (url.isNullOrBlank()) null else CanvasArtwork(artist = artistName, animated = url, videoUrl = url)
 }
 
 /**
