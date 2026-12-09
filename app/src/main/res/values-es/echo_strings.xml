@@ -301,6 +301,8 @@
     <string name="artist_about_song_quote">«%1$s»</string>
     <string name="novedades_new_label">Nuevo</string>
     <string name="novedades_more_releases">Más estrenos</string>
+    <string name="novedades_row_eps">EP</string>
+    <string name="novedades_row_singles">Sencillos</string>
     <string name="novedades_empty_hint">Aquí aparecerán los estrenos de tus artistas.</string>
     <string name="novedades_caught_up">Estás al día</string>
     <string name="library_recently_added">Recién añadido</string>

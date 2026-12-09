@@ -115,6 +115,18 @@ object NovedadesShelves {
         else -> null
     }
 
+    /**
+     * Fila 1052 (dueño 2026-12-09, «Novedades» de Apple Music en el diseño nuevo): los estrenos en una fila por tipo — Álbumes,
+     * EP y Sencillos (el radar no trae vídeos) —, cada fila en el orden en que llegaron. Un tipo fuera de esa lista va al final en
+     * su propia fila: ningún estreno se queda sin dibujar.
+     */
+    fun <T> byKind(items: List<T>, kindOf: (T) -> AuraContentKind): List<Pair<AuraContentKind, List<T>>> =
+        items.groupBy(kindOf).entries
+            .sortedBy { KIND_ROW_ORDER.indexOf(it.key).let { i -> if (i < 0) KIND_ROW_ORDER.size else i } }
+            .map { it.key to it.value }
+
+    private val KIND_ROW_ORDER = listOf(AuraContentKind.Album, AuraContentKind.Ep, AuraContentKind.Single)
+
     /** Filas necesarias para [count] tarjetas en [columns] columnas. */
     fun rowCount(count: Int, columns: Int): Int =
         if (count <= 0 || columns <= 0) 0 else (count + columns - 1) / columns

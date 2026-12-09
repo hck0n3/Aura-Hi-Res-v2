@@ -176,4 +176,22 @@ class NovedadesShelvesTest {
         // Calor/batería: el fondo del héroe es la portada diminuta estirada, sin RenderEffect.
         assertFalse(src.contains(".blur("))
     }
+
+    /** Fila 1052 (dueño 2026-12-09, «Novedades» de Apple Music): Álbumes, EP y Sencillos, en ese orden, sin perder ningún estreno. */
+    @Test
+    fun `fila 1052 las filas por tipo van en el orden de Apple Music y no pierden nada`() {
+        val items = listOf(
+            "s1" to AuraContentKind.Single, "a1" to AuraContentKind.Album, "e1" to AuraContentKind.Ep,
+            "s2" to AuraContentKind.Single, "v1" to AuraContentKind.Video, "a2" to AuraContentKind.Album,
+        )
+        val rows = NovedadesShelves.byKind(items) { it.second }
+        assertEquals(
+            listOf(AuraContentKind.Album, AuraContentKind.Ep, AuraContentKind.Single, AuraContentKind.Video),
+            rows.map { it.first },
+        )
+        assertEquals("cada fila en el orden del radar", listOf("a1", "a2"), rows[0].second.map { it.first })
+        assertEquals(listOf("s1", "s2"), rows[2].second.map { it.first })
+        assertEquals("ningún estreno se pierde", items.size, rows.sumOf { it.second.size })
+        assertTrue(NovedadesShelves.byKind(emptyList<Pair<String, AuraContentKind>>()) { it.second }.isEmpty())
+    }
 }
