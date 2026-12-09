@@ -35,6 +35,9 @@ class AuraFlatGroundPaletteTest {
         assertFalse(AuraPalette.FlatGround)
         assertEquals(1f, AuraPalette.ScreenBloom, 0f)
         assertEquals(coverGlassTintOf(AuraPalette.Teal, AuraPalette.GroundRaised, mutedInk = AuraPalette.OnGroundMuted), AuraPalette.CoverGlassTint)
+        assertEquals("row 341's literals", 0.58f, AuraPalette.OnGroundMuted.alpha, 0.002f)
+        assertEquals(0.55f, AuraPalette.OnGroundFaint.alpha, 0.002f)
+        assertEquals(0.54f, AuraPalette.OnGroundGhost.alpha, 0.002f)
     }
 
     @Test
@@ -66,6 +69,12 @@ class AuraFlatGroundPaletteTest {
         assertTrue("rows 341/417 ceiling", glass.luminance() <= COVER_GLASS_MAX_LUMINANCE)
         assertTrue("nav labels ≥ 4.5:1", contrastRatio(AuraPalette.NavInactive.compositeOver(glass), glass) >= 4.5f)
         assertTrue("main text on the raised step ≥ 4.5:1", contrastRatio(AuraPalette.OnGround, AuraPalette.GroundRaised) >= 4.5f)
+        // Row 341 outside the player: the secondary steps stay ≥ 4.5:1 on the flat ground and on its raised step.
+        listOf(AuraPalette.OnGroundMuted, AuraPalette.OnGroundFaint, AuraPalette.OnGroundGhost).forEach { text ->
+            listOf(AuraPalette.Ground, AuraPalette.GroundRaised).forEach { under ->
+                assertTrue("$text on $under", contrastRatio(text.compositeOver(under), under) >= 4.5f)
+            }
+        }
 
         // Nothing playing any more: the bloom comes back with the same ease.
         AuraPalette.apply(AuraAccent.Brand, false, AuraCoverCorners.Render, animate = true)
@@ -75,6 +84,25 @@ class AuraFlatGroundPaletteTest {
         AuraPalette.stepGroundTransition(t0 * 2 + GROUND_TRANSITION_MS)
         assertEquals(1f, AuraPalette.ScreenBloom, 0f)
     }
+
+    @Test
+    fun `on every flat ground the secondary steps are lifted to row 341's floor, never lowered`() {
+        for (hue in 0 until 360 step 10) {
+            for (lightness in listOf(0.2f, 0.5f, 0.8f)) {
+                val probe = Color.hsl(hue.toFloat(), 0.8f, lightness)
+                val ground = Color(AuraFlatGround.groundArgb(intArrayOf(probe.toArgbInt())))
+                val alphas = flatTextAlphasOn(Color.White, ground)
+                val d = AuraTextAlphas.Default
+                assertTrue(alphas.muted >= d.muted && alphas.faint >= d.faint && alphas.ghost >= d.ghost)
+                listOf(alphas.muted, alphas.faint, alphas.ghost).forEach { a ->
+                    assertTrue("$hue/$lightness at $a", contrastRatio(Color.White.copy(alpha = a).compositeOver(ground), ground) >= 4.5f)
+                }
+            }
+        }
+    }
+
+    private fun Color.toArgbInt(): Int =
+        (255 shl 24) or ((red * 255f + 0.5f).toInt() shl 16) or ((green * 255f + 0.5f).toInt() shl 8) or (blue * 255f + 0.5f).toInt()
 
     @Test
     fun `switching between the cover glass and the flat glass eases with the ground`() {
