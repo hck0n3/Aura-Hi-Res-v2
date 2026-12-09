@@ -318,7 +318,7 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(cover.contains("if (newDesignPlayer && coverMeta != null) {"))
         assertTrue(cover.contains("AuraCoverCornerButtons("))
         assertTrue(cover.contains("ActionLog.tap(ActionId.PLR_COVER_LYRICS)\n                                showInlineLyrics = true"))
-        assertTrue(cover.contains("coverArtists.size > 1 -> followDoor.chooseArtistToFollow(coverMeta.id)"))
+        assertTrue(cover.contains("coverArtists.size > 1 -> {\n                                        followDoor.chooseArtistToFollow(coverMeta.id)\n                                        chooserFromStar = true\n                                    }"))
         assertTrue(cover.contains("firstFollowed -> pendingUnfollow = coverMeta.id to firstArtist"))
         assertTrue(cover.contains("else -> followArtistFromPlayer(firstArtist, false)"))
         val unfollow = player.substringAfter("pendingUnfollow?.takeIf { it.first == mediaMetadata?.id }").substringBefore("pendingFollow?.takeIf")
@@ -326,7 +326,7 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(unfollow.contains("ActionLog.tap(ActionId.PLR_UNSUBSCRIBE_CONFIRM)\n                        pendingUnfollow = null\n                        followArtistFromPlayer(artist, true)"))
         val corners = parts.substringAfter("internal fun AuraCoverCornerButtons(").substringBefore("private fun CoverCornerButton(")
         assertTrue(corners.contains("firstTap = false,"))
-        assertTrue("no buttons on a cover too small for them", corners.contains("if (side < centre * 4) return@BoxWithConstraints"))
+        assertTrue("no buttons on a cover too small for them", corners.contains("val tooSmall = if (clover) side - centre * 2 < AuraSpacing.MinTouchTarget * 2 else side < centre * 4\n        if (tooSmall) return@BoxWithConstraints"))
         for (dir in listOf("values", "values-es", "values-es-rUS")) {
             assertTrue(dir, res("$dir/strings.xml").contains("name=\"player_unsubscribe_confirm\""))
         }
@@ -336,10 +336,49 @@ class AuraNewDesignPlayerGuardTest {
         // title line has the column's whole width. Without an artist line they stay at the row's end. Old design untouched.
         assertTrue(player.contains("val artistLineButtons = newDesignPlayer && meta.artists.any { it.name.isNotBlank() }"))
         assertTrue(player.contains("if (artistLineButtons) {\n"))
-        assertTrue(player.contains("modifier = Modifier.height(0.dp).wrapContentHeight(Alignment.CenterVertically, unbounded = true),\n                            ) { newDesignLikeAndAdd() }"))
-        assertTrue(player.contains("if (newDesignPlayer) {\n                        // No artist line to sit on: the pair stays at the row's end, centred on the title as before.\n                        if (!artistLineButtons) newDesignLikeAndAdd()\n                    } else AuraIconButton("))
+        assertTrue(player.contains("modifier = Modifier.height(0.dp).wrapContentHeight(Alignment.CenterVertically, unbounded = true),\n                            ) { newDesignLikeAndAdd(Modifier.height(artistBandTouch)) }"))
+        assertTrue(player.contains("if (newDesignPlayer) {\n                        // No artist line to sit on: the pair stays at the row's end, centred on the title as before.\n                        if (!artistLineButtons) newDesignLikeAndAdd(Modifier)\n                    } else AuraIconButton("))
         val titleBlock = player.substringAfter("val titleRowLiked = currentSong?.song?.liked == true").substringBefore("// The artist actions open BELOW the title row")
         assertEquals("the pair is drawn once", 1, Regex(Regex.escape("ActionLog.tap(ActionId.PLR_ADD_PLAYLIST); showChoosePlaylistDialog = true")).findAll(titleBlock).count())
+    }
+
+    @Test
+    fun `row 1035 review - the star's chooser asks before unfollowing, the star reads every artist, the touch boxes keep to their band, the circles stay on the clover`() {
+        val player = main("ui/newui/AuraPlayer.kt")
+        val parts = main("ui/newui/AuraNewDesignPlayerParts.kt")
+
+        // #2: opened from the star, a «Suscrito» chip asks «¿Dejar de seguir a …?»; following stays one tap. Every other door to the
+        // chooser (the chip, the ⋮ menu) and its closing clear the flag, so they keep their direct tap.
+        assertTrue(player.contains("var chooserFromStar by rememberSaveable { mutableStateOf(false) }"))
+        val chip = player.substringAfter("if (showSelectArtistDialog && chooserIsCurrent && selectArtistToFollow) {").substringBefore("} else if (showSelectArtistDialog && chooserIsCurrent) {")
+        assertTrue(chip.contains("if (followed && chooserFromStar && songId != null) pendingUnfollow = songId to artist\n                            else followArtistFromPlayer(artist, followed)"))
+        assertTrue(chip.contains("onDismiss = { showSelectArtistDialog = false; selectArtistToFollow = false; chooserFromStar = false }"))
+        assertTrue(chip.contains("firstTap = false,"))
+        assertTrue(player.contains("chooseArtistToFollow = { songId ->\n                chooserFromStar = false\n"))
+        assertTrue(player.contains("ActionLog.tap(ActionId.PLR_SUBSCRIBE_PICK)\n                                            chooserFromStar = false\n"))
+        assertTrue(player.contains("selectArtistToFollow = false\n            chooserFromStar = false\n            showSongPlaylistChooser = false"))
+        assertEquals("only the star raises it", 1, Regex(Regex.escape("chooserFromStar = true")).findAll(player).count())
+
+        // #6: the star is the chip's «Suscrito» / «Suscrito a N de M» / «Suscribirme» over ALL the song's artists: filled, half, outline.
+        val cover = player.substringAfter("val coverMeta = mediaMetadata\n").substringBefore("modifier = Modifier.matchParentSize(),")
+        assertTrue(cover.contains("val coverStar = PlayerArtistFollow.several(coverFollowedEach)"))
+        assertTrue(cover.contains("star = if (firstArtist == null) null else coverStar,"))
+        assertTrue(cover.contains("R.string.player_artists_some_subscribed,"))
+        assertTrue(parts.contains("PlayerArtistFollow.Several.ALL -> Icons.Rounded.Star\n                    PlayerArtistFollow.Several.SOME -> Icons.AutoMirrored.Rounded.StarHalf\n                    PlayerArtistFollow.Several.NONE -> Icons.Rounded.StarBorder"))
+
+        // #3/#4: the heart / plus boxes on the artist line reach only into the gap to the title line and the gap to the timeline.
+        assertTrue(player.contains("val artistBandReach = minOf(TIDAL_TITLE_TO_ARTIST, tidal?.titleToSlider ?: 3.dp)"))
+        assertTrue(player.contains("val artistBandTouch = (with(LocalDensity.current) { AuraType.NewDesignPlayerArtist.lineHeight.toDp() } + artistBandReach * 2)"))
+        assertEquals("both buttons take the band", 2, Regex(Regex.escape(".then(touchBox)\n")).findAll(player).count())
+        assertTrue("the title row's gap stays the one the band is cut to", player.contains("if (tidal != null) Spacer(Modifier.height(TIDAL_TITLE_TO_ARTIST))"))
+        assertTrue("the timeline's gap stays the one the band is cut to", player.contains("Spacer(Modifier.height(tidal?.titleToSlider ?: if (dense) 6.dp else 14.dp))"))
+
+        // #7: with «Portada giratoria» the circles sit inside the clover's innermost circle (Thumbnail's own key, no per-frame work).
+        assertTrue(cover.contains("iad1tya.echo.music.constants.RotatingThumbnailKey,"))
+        assertTrue(cover.contains("clover = rotatingCover,"))
+        assertTrue(parts.contains("internal const val CLOVER_INNER_RADIUS = 0.45f"))
+        assertTrue(parts.contains("val centre = if (clover) coverButtonCentreInClover(side) else coverButtonCentre(coverRadius)"))
+        assertTrue(main("ui/player/Thumbnail.kt").contains("MaterialShapes.Clover8Leaf.toShape()"))
     }
 
 }

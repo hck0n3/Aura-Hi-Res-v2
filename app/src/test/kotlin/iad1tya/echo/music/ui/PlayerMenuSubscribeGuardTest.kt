@@ -35,10 +35,14 @@ class PlayerMenuSubscribeGuardTest {
         // The door's tap IS the chip's `followArtistFromPlayer` (resolve, name confirmation, toggleFollowIfStillShown).
         assertTrue(player.contains("val latestFollowArtist by rememberUpdatedState(followArtistFromPlayer)"))
         assertTrue(player.contains("follow = { artist, shownFollowed -> latestFollowArtist(artist, shownFollowed) },"))
-        assertEquals("the chip and each chooser row still call it", 2, Regex("""onClick = \{ followArtistFromPlayer\(artist, followed\) \},""").findAll(player).count())
+        // Review of row 1035: the chooser row still calls it, except a «Suscrito» row in the chooser the cover's star opened,
+        // which asks «¿Dejar de seguir a …?» first (and then calls it from the dialog).
+        assertEquals("the chip still calls it", 1, Regex("""onClick = \{ followArtistFromPlayer\(artist, followed\) \},""").findAll(player).count())
+        assertTrue("each chooser row still calls it", player.contains("if (followed && chooserFromStar && songId != null) pendingUnfollow = songId to artist\n                            else followArtistFromPlayer(artist, followed)"))
+        assertTrue("and the question's «Dejar de seguir» too", player.contains("pendingUnfollow = null\n                        followArtistFromPlayer(artist, true)"))
         // Same state source: the door reads the channel exactly as the chips do.
         assertTrue(player.contains("channelIdOf = { artist -> $chipChannel },"))
-        assertEquals("the single chip, the several chip, the chooser row and the door read it the same way", 4, player.split(chipChannel).size - 1)
+        assertEquals("the single chip, the several chip, the chooser row, the door and the cover's star read it the same way", 5, player.split(chipChannel).size - 1)
         // Same chooser: several artists open the chip's follow-mode chooser.
         val door = player.substringAfter("val followDoor = remember(mediaMetadata?.id, followChannelIds) {").substringBefore("var showDownloadOrExportDialog")
         assertTrue(door.contains("chooserSongId = songId"))

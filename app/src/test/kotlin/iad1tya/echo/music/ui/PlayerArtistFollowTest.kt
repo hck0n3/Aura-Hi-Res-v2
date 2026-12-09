@@ -126,9 +126,14 @@ class PlayerArtistFollowTest {
         // Row 836 (owner order 2026-11-24, «haz K1, K2 y K3»): the subscribe chips no longer use `firstTap` (it fires on any lift
         // inside the chip, so a swipe that ended there subscribed the account); a plain tap is the only way to subscribe.
         assertEquals(
-            "the single-artist chip and each chooser row",
-            2,
+            "the single-artist chip",
+            1,
             Regex("""onClick = \{ followArtistFromPlayer\(artist, followed\) \},\s*(//[^\n]*\n\s*)*firstTap = false,""").findAll(player).count(),
+        )
+        // Review of row 1035: each chooser row too (a «Suscrito» row opened from the cover's star asks first).
+        assertTrue(
+            "each chooser row",
+            Regex("""else followArtistFromPlayer\(artist, followed\)\s*\},\s*(//[^\n]*\n\s*)*firstTap = false,""").containsMatchIn(player),
         )
         assertFalse(Regex("""onClick = \{ followArtistFromPlayer\(artist, followed\) \},\s*firstTap = true,""").containsMatchIn(player))
         assertTrue(player.contains("text = stringResource(if (followed) R.string.subscribed else R.string.subscribe),"))
