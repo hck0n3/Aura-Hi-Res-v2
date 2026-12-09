@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -2122,11 +2123,14 @@ internal fun AuraDetailDescription(
                 overflow = AuraDefaultOverflow,
                 modifier = Modifier
                     .padding(top = if (release) 0.dp else 4.dp)
+                    // Row 1030 review: BitChord's small toggle keeps its look with a 48 dp touch area.
+                    .then(if (release) Modifier.auraReleaseTouchHeight() else Modifier)
                     .clip(AuraShapes.Pill)
                     .auraClickableInternal(
                         onClick = { ActionLog.tap(ActionId.ALBUM_DESCRIPTION); expanded = !expanded },
                         contentDescription = null,
                     )
+                    .then(if (release) Modifier.wrapContentHeight() else Modifier)
                     .padding(vertical = if (release) 4.dp else 8.dp, horizontal = if (release) 0.dp else 4.dp),
             )
         }

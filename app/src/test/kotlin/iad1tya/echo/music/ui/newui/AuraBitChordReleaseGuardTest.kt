@@ -145,6 +145,23 @@ class AuraBitChordReleaseGuardTest {
     }
 
     @Test
+    fun `BitChord's small controls keep a 48 dp touch area and stay on screen`() {
+        val release = main("ui/newui/AuraBitChordRelease.kt")
+        assertTrue(release.contains("private val ReleaseTouchTarget = 48.dp"))
+        val field = release.substringAfter("internal fun AuraBitChordSearchField(").substringBefore("\n}\n")
+        assertTrue("close / clear", field.contains(".auraReleaseTouchSquare(30.dp)"))
+        assertFalse(field.contains(".size(30.dp)"))
+        val header = release.substringAfter("internal fun AuraBitChordReleaseHeader(").substringBefore("\n}\n")
+        assertTrue("the artist line", header.contains(".auraReleaseTouchHeight()"))
+        for (page in listOf("ui/newui/AuraAlbumScreen.kt", "ui/newui/AuraCollectionScreens.kt")) {
+            assertTrue("$page: «Mostrar más»", main(page).contains(".then(if (release) Modifier.auraReleaseTouchHeight() else Modifier)"))
+        }
+        val row = release.substringAfter("internal fun AuraBitChordTrackRow(").substringBefore("\n}\n")
+        assertTrue("⋮ hangs the gutter, not past the screen", row.contains("modifier = Modifier.offset(x = AuraReleaseRowGutter),"))
+        assertFalse(row.contains("offset(x = 20.dp)"))
+    }
+
+    @Test
     fun `the local list keeps the smart-mix rule - taps ignored while it builds, never disabled`() {
         val src = main("ui/newui/AuraBitChordReleaseLocalList.kt")
         assertEquals(3, count(src, "if (!smartMixBuilding)"))

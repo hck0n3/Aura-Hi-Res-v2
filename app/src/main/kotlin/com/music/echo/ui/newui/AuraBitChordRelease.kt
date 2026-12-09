@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +50,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -115,6 +118,31 @@ internal val AuraReleaseAboutGutter = 22.dp
 
 /** The shelves' cards: 150 dp covers, 248 dp videos (`SHELF_CARD_WIDTH`, `VIDEO_CARD_WIDTH`), the new Inicio's sizes. */
 internal fun auraReleaseShelfCardScale(item: YTItem): Float = auraNewHomeCardScale(item, 1f)
+
+/** Material's minimum touch target, kept under BitChord's smaller controls (row 1030 review). */
+private val ReleaseTouchTarget = 48.dp
+
+/**
+ * Row 1030 review: a [ReleaseTouchTarget]-tall touch area that keeps BitChord's look and spacing. What follows is measured
+ * at least 48 dp tall but the layout reports its natural height, so the extra hangs evenly over the neighbours (Compose
+ * still hit-tests a child past its parent's bounds while nothing clips it). Put `wrapContentHeight()` after the clickable
+ * so the content stays centred in the taller area.
+ */
+internal fun Modifier.auraReleaseTouchHeight(): Modifier = layout { measurable, constraints ->
+    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
+    val natural = measurable.minIntrinsicHeight(width).coerceIn(constraints.minHeight, constraints.maxHeight)
+    val target = maxOf(natural, ReleaseTouchTarget.roundToPx()).coerceAtMost(constraints.maxHeight)
+    val placeable = measurable.measure(constraints.copy(minHeight = target, maxHeight = target))
+    layout(placeable.width, natural) { placeable.place(0, (natural - placeable.height) / 2) }
+}
+
+/** Row 1030 review: a [visual]-sized control (laid out and drawn at that size) with a 48 × 48 dp touch area around it. */
+private fun Modifier.auraReleaseTouchSquare(visual: Dp): Modifier = layout { measurable, _ ->
+    val target = ReleaseTouchTarget.roundToPx()
+    val side = visual.roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(target, target))
+    layout(side, side) { placeable.place((side - target) / 2, (side - target) / 2) }
+}
 
 /** The header's top: BitChord's `topBarContentPadding` (status bar + 52 + 12) less what the list already pads at its top. */
 @Composable
@@ -190,8 +218,10 @@ internal fun AuraBitChordReleaseHeader(
                         .then(
                             if (onCredit == null) Modifier else {
                                 Modifier
+                                    .auraReleaseTouchHeight()
                                     .clip(RoundedCornerShape(6.dp))
                                     .auraClickableInternal(onClick = onCredit, contentDescription = credit.text)
+                                    .wrapContentHeight()
                             },
                         ),
                 )
@@ -417,8 +447,9 @@ internal fun AuraBitChordSearchField(
         val closeLabel = stringResource(if (value.isEmpty()) R.string.close else R.string.search_clear_query)
         Box(
             contentAlignment = Alignment.Center,
+            // BitChord's 30 dp close circle, with a 48 dp touch area around it (row 1030 review).
             modifier = Modifier
-                .size(30.dp)
+                .auraReleaseTouchSquare(30.dp)
                 .clip(CircleShape)
                 .auraClickableInternal(
                     onClick = {
@@ -653,15 +684,15 @@ internal fun AuraBitChordTrackRow(
                 ),
             )
         } else if (onMenuClick != null) {
-            // BitChord's 36 dp ⋮ hangs 14 dp into the gutter; Aura keeps the 48 dp touch box, so it is offset by 20 dp to put
-            // the 20 dp glyph where BitChord draws it.
+            // BitChord's 36 dp ⋮ hangs 14 dp into the gutter; Aura keeps the 48 dp touch box and hangs it the whole 16 dp
+            // gutter, no further (row 1030 review: 20 dp pushed the box 4 dp off the screen's edge).
             AuraIconButton(
                 icon = Icons.Rounded.MoreVert,
                 contentDescription = menuContentDescription,
                 onClick = onMenuClick,
                 size = 20.dp,
                 tint = AuraPalette.OnGroundMuted,
-                modifier = Modifier.offset(x = 20.dp),
+                modifier = Modifier.offset(x = AuraReleaseRowGutter),
             )
         }
     }
