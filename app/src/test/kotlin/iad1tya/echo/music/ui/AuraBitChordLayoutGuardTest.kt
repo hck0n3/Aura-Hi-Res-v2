@@ -141,6 +141,13 @@ class AuraBitChordLayoutGuardTest {
         assertTrue(artist.contains("hazeState = hazeState?.takeUnless { playingHere() },"))
         assertTrue(artist.contains("m.id in pageItemIds || m.album?.id in pageItemIds ||"))
         assertTrue(artist.contains("AuraArtistTopFade(") && artist.contains("playingHere = playingHere,"))
+        // Review 4: the page's tone is read by the leaves (the header's scrim while drawing, the top fade's own scope), never at
+        // the page's root, whose every colour-ease step would recompose the whole page.
+        assertFalse(artist.contains("val bitChordPageColor"))
+        assertTrue(artist.contains("        pageColor = AuraPalette.Ground,"))
+        val header = parts.substringAfter("internal fun AuraBitChordArtistHeader(").substringBefore("\n}\n")
+        assertTrue(header.contains(".drawWithCache {\n                            val pageColor = AuraPalette.Ground"))
+        assertFalse(header.contains("pageColor: Color"))
         assertTrue(artist.contains("fadeStart = if (headerWidth == null) AURA_ARTIST_TOP_FADE_START else 0f,"))
         assertTrue(artist.contains("fadeRamp = if (headerWidth == null) AURA_ARTIST_TOP_FADE_RAMP else 1f,"))
         assertTrue(artist.contains("AuraTopFadeBlur(") && artist.contains("AuraFrostedTopBar("))

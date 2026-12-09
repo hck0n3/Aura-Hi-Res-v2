@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -385,7 +386,7 @@ internal val AuraBitChordShelfMetrics = AuraShelfMetrics(gutter = AURA_BITCHORD_
 /**
  * Row 1029: BitChord's artist header (`ArtistHeader` over `PageBackground`): the photo the width of the page, a little taller
  * than wide ([AURA_BITCHORD_PHOTO_RATIO], at most [maxPhotoHeight]), running up under the status bar and the floating bar; its
- * foot handed over to [pageColor] through a blurred copy of itself and an eased scrim, the whole of it dissolving into the page
+ * foot handed over to the page's tone ([AuraPalette.Ground], read while drawing) through a blurred copy of itself and an eased scrim, the whole of it dissolving into the page
  * behind ([AURA_BITCHORD_HEADER_DISSOLVE], row 355); the name centred on it. The item ends
  * 20 dp above the photo's foot, so the action row under it sits on that foot, as in BitChord.
  *
@@ -402,7 +403,6 @@ internal fun AuraBitChordArtistHeader(
     seed: String?,
     name: String,
     maxPhotoHeight: Dp,
-    pageColor: Color,
     modifier: Modifier = Modifier,
     canvas: (@Composable BoxScope.() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
@@ -435,19 +435,22 @@ internal fun AuraBitChordArtistHeader(
                 )
                 canvas?.invoke(this)
                 if (canvas == null && !lean && thumbnailUrl != null) AuraBitChordSoftFoot(thumbnailUrl)
-                val scrim = remember(pageColor) {
-                    Brush.verticalGradient(
-                        0.45f to Color.Transparent,
-                        0.65f to pageColor.copy(alpha = 0.30f),
-                        0.82f to pageColor.copy(alpha = 0.72f),
-                        0.94f to pageColor.copy(alpha = 0.95f),
-                        1.00f to pageColor,
-                    )
-                }
+                // The page's tone is read in the draw phase (review 4): its ease on a cover change redraws this box, it recomposes
+                // nothing.
                 Box(
                     Modifier
                         .matchParentSize()
-                        .background(scrim),
+                        .drawWithCache {
+                            val pageColor = AuraPalette.Ground
+                            val scrim = Brush.verticalGradient(
+                                0.45f to Color.Transparent,
+                                0.65f to pageColor.copy(alpha = 0.30f),
+                                0.82f to pageColor.copy(alpha = 0.72f),
+                                0.94f to pageColor.copy(alpha = 0.95f),
+                                1.00f to pageColor,
+                            )
+                            onDrawBehind { drawRect(scrim) }
+                        },
                 )
             }
             Row(
