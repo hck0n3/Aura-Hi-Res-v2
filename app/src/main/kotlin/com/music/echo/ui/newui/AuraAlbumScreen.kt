@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -213,6 +214,7 @@ fun AuraAlbumScreen(
     val description by viewModel.description.collectAsState()
     val descriptionRuns by viewModel.descriptionRuns.collectAsState()
     val descriptionFromApple by viewModel.descriptionFromApple.collectAsState()
+    val descriptionWikipediaUrl by viewModel.descriptionWikipediaUrl.collectAsState()
     val descriptionLanguage by viewModel.descriptionLanguage.collectAsState()
     val appleInfo by viewModel.appleInfo.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
@@ -369,6 +371,7 @@ fun AuraAlbumScreen(
                         description = description,
                         descriptionRuns = descriptionRuns,
                         descriptionFromApple = descriptionFromApple,
+                        descriptionWikipediaUrl = descriptionWikipediaUrl,
                         descriptionLanguage = descriptionLanguage,
                         appleInfo = appleInfo,
                         isTvOrCar = isTvOrCar,
@@ -1090,6 +1093,8 @@ private fun AuraAlbumHeader(
     description: String?,
     descriptionRuns: List<com.music.innertube.models.Run>?,
     descriptionFromApple: Boolean,
+    /** Row 1040: the Wikipedia article «Acerca de» was taken from (its credit line opens it); null when it is not Wikipedia's. */
+    descriptionWikipediaUrl: String?,
     descriptionLanguage: String?,
     appleInfo: iad1tya.echo.music.utils.AppleMusicAlbumPage.Info?,
     isTvOrCar: Boolean,
@@ -1124,6 +1129,7 @@ private fun AuraAlbumHeader(
             description = description,
             descriptionRuns = descriptionRuns,
             descriptionFromApple = descriptionFromApple,
+            descriptionWikipediaUrl = descriptionWikipediaUrl,
             descriptionLanguage = descriptionLanguage,
             appleInfo = appleInfo,
             onOpenArtist = onOpenArtist,
@@ -1352,6 +1358,7 @@ private fun AuraAlbumHeader(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+            descriptionWikipediaUrl?.let { AlbumWikipediaSourceLine(it) }
             AboutTranslationLine(translation)
         }
 
@@ -1411,6 +1418,8 @@ private fun AuraAlbumReleaseHeader(
     description: String?,
     descriptionRuns: List<com.music.innertube.models.Run>?,
     descriptionFromApple: Boolean,
+    /** Row 1040: the Wikipedia article «Acerca de» was taken from (its credit line opens it); null when it is not Wikipedia's. */
+    descriptionWikipediaUrl: String?,
     descriptionLanguage: String?,
     appleInfo: iad1tya.echo.music.utils.AppleMusicAlbumPage.Info?,
     onOpenArtist: (String) -> Unit,
@@ -1576,10 +1585,25 @@ private fun AuraAlbumReleaseHeader(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+            descriptionWikipediaUrl?.let { AlbumWikipediaSourceLine(it) }
             AboutTranslationLine(translation)
         }
         Spacer(Modifier.height(12.dp))
     }
+}
+
+/** Row 1040: «Fuente: Wikipedia (CC BY-SA)» under a description taken from Wikipedia (the artist page's line); a tap opens the article. */
+@Composable
+private fun AlbumWikipediaSourceLine(url: String) {
+    val uriHandler = LocalUriHandler.current
+    Text(
+        text = stringResource(R.string.artist_bio_source_wikipedia),
+        style = AuraType.NavLabel,
+        color = AuraPalette.OnGroundMuted,
+        modifier = Modifier
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) { runCatching { uriHandler.openUri(url) } }
+            .padding(top = 2.dp),
+    )
 }
 
 /** Owner 2026-12-03: Apple Music's exact release date of the album in the app's locale, short («21 oct 2022»); null without one. */

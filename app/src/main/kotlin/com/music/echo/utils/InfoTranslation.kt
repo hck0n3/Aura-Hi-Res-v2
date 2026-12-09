@@ -87,6 +87,10 @@ object InfoSourceOrder {
     }
 }
 
+/** Row 1040: the page of a Wikipedia [article] in its [edition] («https://en.wikipedia.org/wiki/Lauren_Daigle_%28album%29»). */
+fun wikipediaArticleUrl(edition: String, article: String): String =
+    "https://$edition.wikipedia.org/wiki/" + java.net.URLEncoder.encode(article.replace(' ', '_'), "UTF-8").replace("+", "%20")
+
 /**
  * What the album page remembers of the «Acerca de» text it saved in the database (no new column: a small side record per album id):
  * the [language] it is written in (null: unknown), the app language it was looked up for ([checkedFor]) and whether it is Apple
@@ -98,8 +102,17 @@ data class AlbumDescriptionMemo(
     val fromApple: Boolean,
     /** Review fix: the day (epoch days) of the lookup; 0 for a record written before it was kept. */
     val checkedDay: Long = 0,
+    /**
+     * Row 1040: the Wikipedia article (in the [language] edition) the text was taken from, for «Fuente: Wikipedia (CC BY-SA)»;
+     * empty when it is not Wikipedia's, null for a record written before it was kept.
+     */
+    val wikiArticle: String? = null,
 ) {
-    fun encode(): String = "${language.orEmpty()}|$checkedFor|${if (fromApple) "a" else ""}|$checkedDay"
+    fun encode(): String =
+        "${language.orEmpty()}|$checkedFor|${if (fromApple) "a" else ""}|$checkedDay" + (wikiArticle?.let { "|$it" } ?: "")
+
+    /** A Wikipedia text saved before its article was kept (only Wikipedia gives a language without being Apple's). */
+    val wikiArticleUnknown: Boolean get() = wikiArticle == null && language != null && !fromApple
 
     companion object {
         /**
@@ -110,8 +123,10 @@ data class AlbumDescriptionMemo(
 
         fun decode(raw: String?): AlbumDescriptionMemo? {
             val parts = raw?.split('|') ?: return null
-            if (parts.size !in 3..4 || parts[1].isEmpty()) return null
-            return AlbumDescriptionMemo(parts[0].ifEmpty { null }, parts[1], parts[2] == "a", parts.getOrNull(3)?.toLongOrNull() ?: 0L)
+            if (parts.size !in 3..5 || parts[1].isEmpty()) return null
+            return AlbumDescriptionMemo(
+                parts[0].ifEmpty { null }, parts[1], parts[2] == "a", parts.getOrNull(3)?.toLongOrNull() ?: 0L, parts.getOrNull(4),
+            )
         }
 
         /**

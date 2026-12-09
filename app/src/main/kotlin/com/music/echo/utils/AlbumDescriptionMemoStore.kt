@@ -4,7 +4,8 @@ import android.content.Context
 
 /**
  * The [AlbumDescriptionMemo] of each album whose «Acerca de» text the album page saved, in a small preferences file (album id → a few
- * characters; no text, no title). Cleared whole past [MAX_ENTRIES]: a lost record only means one more lookup of that album.
+ * characters and, row 1040, the Wikipedia article's title; no text). Cleared whole past [MAX_ENTRIES]: a lost record only means one
+ * more lookup of that album.
  */
 object AlbumDescriptionMemoStore {
     private const val FILE = "album_description_memo"
