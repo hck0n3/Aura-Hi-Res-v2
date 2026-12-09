@@ -1658,7 +1658,6 @@ internal fun AuraDetailTopBar(
     // Row 1030: an album / playlist page of the new design wears BitChord's floating bar over its top blur.
     if (LocalAuraBitChordRelease.current) {
         AuraReleaseTopChrome(
-            listState = listState,
             title = title,
             onBack = onBack,
             topFadeHaze = topFadeHaze,

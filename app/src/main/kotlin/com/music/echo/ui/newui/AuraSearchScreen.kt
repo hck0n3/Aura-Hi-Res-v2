@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -289,12 +290,16 @@ fun AuraSearchScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(topInsetOnly),
         ) {
+            if (rememberAuraNewHomeScale() != null && auraHasTopActions()) {
+                AuraBitChordSearchHeader(stringResource(R.string.search))
+            } else {
             AuraScreenHeader(
                 title = stringResource(R.string.search),
                 trailing = { AuraTopActions() },
                 collapseTrailing = true,
                 glassActions = true,
             )
+            }
 
             AuraSearchInputBar(
                 value = query,
@@ -485,6 +490,39 @@ fun AuraSearchScreen(
             focusManager.clearFocus()
         }
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+}
+
+/**
+ * Row 1037 (owner 2026-12-09: «el menú desplegable de donde aparece mi avatar también lo quiero en la búsqueda»): Buscar's header
+ * in the new design — its title as before, and on its row the actions pill of Inicio, Novedades and Biblioteca
+ * ([AuraBitChordTopActions] in [AuraTopBarActionsPill]). Open, the pill takes the row and the title gives way
+ * ([auraBitChordBarTitle]), as on those tabs' bar.
+ */
+@Composable
+private fun AuraBitChordSearchHeader(title: String) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 8.dp),
+    ) {
+        val rowWidth = maxWidth
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                val shown = auraBitChordBarTitle(title)
+                if (shown != null) {
+                    Text(
+                        text = shown,
+                        style = AuraType.ScreenTitle,
+                        color = AuraPalette.OnGround,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                        autoSize = if (auraInterInForce()) AuraScreenTitleAutoSize else null,
+                    )
+                }
+            }
+            AuraTopBarActionsPill { AuraBitChordTopActions(barWidth = rowWidth) }
+        }
     }
 }
 

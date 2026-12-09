@@ -303,7 +303,7 @@ fun AuraFrostedTopBar(
  * action, growing (not jumping) as an action appears. The actions keep their 48 dp touch targets over it.
  */
 @Composable
-private fun AuraTopBarActionsPill(actions: @Composable RowScope.() -> Unit) {
+internal fun AuraTopBarActionsPill(actions: @Composable RowScope.() -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.animateContentSize(

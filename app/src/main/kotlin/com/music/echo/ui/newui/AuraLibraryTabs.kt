@@ -529,7 +529,7 @@ fun AuraLibraryHub(
     AuraScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
     ScrollStateBusReporter { listState.isScrollInProgress }
-    // Row 1032: BitChord's top chrome — the bar's title after 24 px of scroll, the blur over what passes under it.
+    // Row 1032: BitChord's top chrome — the blur over what passes under it.
     val bitChordChrome = if (bitChordTitle != null) rememberAuraTopChromeScroll(listState) else null
     val topFadeHaze = if (bitChordTitle != null) rememberAuraTopFadeHazeState() else null
     val editKeys = remember { mutableStateListOf<String>() }
@@ -896,7 +896,7 @@ fun AuraLibraryHub(
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
                 AuraFrostedTopBar(
-                    title = auraBitChordBarTitle(bitChordTitle),
+                    title = null,
                     scrolled = bitChordChrome.scrolled,
                     actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = paneWidth) }) else null,
                     modifier = Modifier.align(Alignment.TopCenter),

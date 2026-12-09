@@ -62,11 +62,13 @@ class AuraBitChordReleaseGuardTest {
         val chrome = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraReleaseTopChrome(").substringBefore("\n}\n")
         assertTrue(chrome.contains("AuraTopFadeBlur("))
         assertTrue(chrome.contains("AuraFrostedTopBar("))
-        assertTrue(chrome.contains("scrolledAfter = AuraDetailTitleDrop"))
+        // Row 1037 (owner 2026-12-09: «mientras me desplazo hacia abajo … me queda el título visible … eso no me gusta»): the
+        // bar no longer brings the title in on scroll — no scroll read at all.
+        assertFalse(chrome.contains("rememberAuraTopChromeScroll("))
         assertTrue("back still logs", chrome.contains("ActionLog.tap(ActionId.ALBUM_BACK)"))
         // Review of 0fa5fd5f: with no header yet (Spotify / Apple list loading, or its error) the bar shows the name.
         assertTrue(bar.contains("showTitle = forceOpaque,"))
-        assertTrue(chrome.contains("scrolled = { inSelectMode || currentShowTitle || chrome.scrolled() },"))
+        assertTrue(chrome.contains("scrolled = { inSelectMode || currentShowTitle },"))
         assertTrue(main("ui/newui/AuraExternalListScreen.kt").contains("forceOpaque = page == null,"))
     }
 

@@ -686,7 +686,7 @@ fun AuraNovedadesScreen(
             }
         }
         // Row 1032: BitChord's top chrome — the blur over the list's top edge (always on, as on its Explore page) and the
-        // frosted bar whose small title fades in once the big heading has scrolled away.
+        // frosted bar with the actions pill (row 1037: no title comes in on scroll).
         if (bitChordChrome != null) {
             AuraTopFadeBlur(
                 hazeState = topFadeHaze,
@@ -695,7 +695,7 @@ fun AuraNovedadesScreen(
                 modifier = Modifier.align(Alignment.TopCenter),
             )
             AuraFrostedTopBar(
-                title = auraBitChordBarTitle(stringResource(R.string.tab_novedades)),
+                title = null,
                 scrolled = bitChordChrome.scrolled,
                 actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = paneWidth) }) else null,
                 modifier = Modifier.align(Alignment.TopCenter),

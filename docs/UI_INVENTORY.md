@@ -6597,7 +6597,7 @@ Solo con el diseño nuevo en un teléfono o tableta (`rememberAuraNewHomeScale()
 
 | Elemento (diseño anterior) | Dónde está con el diseño de BitChord | Archivo |
 |---|---|---|
-| Título «Biblioteca» de la cabecera | Título grande que se desplaza con la lista; al bajar, el título pequeño aparece en el centro de la barra esmerilada | `AuraLibraryTabs.kt` `AuraLibraryHub` · `AuraBitChordLibrary.kt` `AuraBitChordPageTitle` |
+| Título «Biblioteca» de la cabecera | Título grande que se desplaza con la lista; la barra esmerilada no muestra título al bajar (fila 1037) | `AuraLibraryTabs.kt` `AuraLibraryHub` · `AuraBitChordLibrary.kt` `AuraBitChordPageTitle` |
 | Botones de arriba (Reconocer, Escuchar juntos, Historial, Sin conexión, cuenta) y su conmutador | Píldora de la barra, a la derecha: la cuenta y el conmutador siempre; los demás al abrirlo (el mismo estado compartido que la cabecera plegada) | `AuraBitChordLibrary.kt` `AuraBitChordTopActions` |
 | Chips Listas / Canciones / Álbumes / Artistas | En el hub, bajo el título grande (se desplazan con él); en cada pestaña, bajo la barra | `AuraLibraryScreen.kt` (`chipRow`) |
 | Accesos (Me gusta, Exportadas, Vídeos exportados, Más escuchadas, Descargadas, En caché, Álbumes favoritos, Podcasts, Local) | Filas de carpeta de BitChord (icono, nombre en hasta dos líneas, chevrón), los mismos y con la misma acción; se apartan al reordenar los fijados, como antes | `AuraBitChordLibrary.kt` `AuraBitChordLinkList` |
@@ -6617,6 +6617,12 @@ Solo con el diseño nuevo en un teléfono o tableta (`rememberAuraNewHomeScale()
 | «Lanzamientos recientes» en dos filas | Una fila, como todo estante de BitChord («Ver todo» sigue abriendo todas) | ídem |
 | Tamaño de las tarjetas (Más estrenos, Lanzamientos recientes, Próximamente, Lanzamientos por género) | El del Inicio nuevo: 150 dp, 248 dp los vídeos, con los mismos ajustes de tamaño del usuario | ídem |
 | Rejilla de «Ver todo» y de un filtro | Rejilla de BitChord: de 2 a 5 columnas, 12 dp entre tarjetas, 20 dp entre filas | ídem |
+
+**Buscar** (fila 1037; dueño 2026-12-09: «el menú desplegable de donde aparece mi avatar también lo quiero en la búsqueda» — el resto de Buscar no cambia)
+
+| Elemento (diseño anterior) | Dónde está con el diseño nuevo | Archivo |
+|---|---|---|
+| Avatar, chevrón y la fila de botones que aparecía debajo (Reconocer, Escuchar juntos, Historial, Sin conexión) | La misma píldora de cristal de Inicio, Novedades y Biblioteca, en la fila del título «Buscar»: la cuenta y el conmutador siempre; los demás dentro de la píldora al abrirla (mismo estado compartido); abierta, ocupa la fila y el título se aparta hasta cerrarla | `AuraSearchScreen.kt` `AuraBitChordSearchHeader` · `AuraBitChordLibrary.kt` `AuraBitChordTopActions` |
 **Barra de abajo y minirreproductor clonados de BitChord, con plegado al desplazar (fila 1027; dueño 2026-12-09: «el mini reproductor y la barra de abajo exactamente igual al de BitChord, clonarlo hasta con sus mismos iconos y comportamiento») — no se quitó ni se ocultó nada**
 
 Completa la tabla de la fila 1023 de arriba. Las cinco pestañas, sus textos, sus códigos de registro y la celda Ajustes siguen donde estaban.
@@ -6633,7 +6639,7 @@ Completa la tabla de la fila 1023 de arriba. Las cinco pestañas, sus textos, su
 | Elemento | Diseño nuevo | Archivo | ¿Sigue al alcance? |
 |---|---|---|---|
 | Cabecera de Inicio (logo «Aura Hi-Res», saludo con el nombre de la cuenta) | Título grande **«Inicio»** de Explorar (34 sp, 16 dp a los lados, 8 encima, 14 debajo) con el logo encima (como el `HomeTitle` de BitChord) y el saludo debajo | `AuraBitChordHome.kt:124` `AuraBitChordHomeTitle` · `AuraHomeScreen.kt:682` | sí: logo y saludo se quedan |
-| Barra superior | Barra esmerilada de BitChord (fila 1026) con el desenfoque de arriba al desplazar; «Inicio» pequeño aparece en el centro al bajar | `AuraHomeScreen.kt:1846` | — |
+| Barra superior | Barra esmerilada de BitChord (fila 1026) con el desenfoque de arriba al desplazar; sin título al bajar (fila 1037: «Inicio» es el título grande del contenido) | `AuraHomeScreen.kt:1846` | — |
 | Acciones de la cabecera (reconocer música, Escuchar juntos, Historial, sin conexión, cuenta) y el botón de mostrar / ocultar | En la píldora de cristal de la barra: la cuenta y el botón de mostrar / ocultar siempre; las otras cuatro al desplegar (la misma píldora y la misma elección que en las demás pestañas; si no caben, se deslizan de lado dentro de la barra). Mientras están desplegadas la barra no muestra el título, para que quepan | `AuraBitChordHome.kt:462` `AuraBitChordHomeTopBar` → `AuraBitChordLibrary.kt` `AuraBitChordTopActions` (fila 1032) | sí, las cinco |
 | **Pedir música** | Barra de cristal de 48 dp: chispa, «Pedir música», «Describe un momento y empieza a sonar» y el indicador mientras busca. Abre la misma hoja | `AuraMusicRequest.kt:193` · `AuraBitChordHome.kt:163` | sí, la misma hoja, el mismo micrófono y las mismas sugerencias |
 | **Acceso rápido** (Canciones que me gustan · Descargado · Mi top · Aleatorio) y las listas fijadas en Inicio | Fila de píldoras de cristal que se desliza: **Me gusta** (nº) · **Descargas** (nº, el mismo de la lista) · **Top** (50 o el tamaño elegido) · **Sorpréndeme** (con «Mezcla de tu gusto» / cuántas canciones / «algo al azar»; indicador mientras elige y tocarla otra vez cancela) · cada lista fijada con su portada y un pin | `AuraBitChordHome.kt:220` `AuraBitChordQuickPills` · `AuraHomeScreen.kt:774` | sí: mismos destinos, mismos contadores, mismo menú de pulsación larga en las fijadas; TalkBack nombra cada una como antes («Canciones que me gustan», «Descargado», «Mi top», «Aleatorio») |
@@ -6649,7 +6655,7 @@ Completa la tabla de la fila 1023 de arriba. Las cinco pestañas, sus textos, su
 | Interruptor apagado · TV y coche | Exactamente el Inicio de antes | — | — |
 **Páginas de álbum, EP, single y lista como las de BitChord (fila 1030; dueño 2026-12-09, beta6 «Aura = BitChord») — no se quitó ni se ocultó ninguna función: se reordenan en la distribución de BitChord**
 
-Con el diseño nuevo en teléfono, tableta y plegable (siempre que el diseño nuevo esté activo, fuera del reproductor y de Buscar). Arriba de todas: la barra flotante de la fila 1026 (atrás en su círculo, las acciones juntas en una píldora, el título pequeño que aparece al desplazarse) sobre el desenfoque de arriba. Debajo: portada grande centrada, título, autor (pulsable), una línea «tipo · año · N canciones · duración», la fila de botones, «Acerca de», las canciones con las filas de BitChord y las baldas.
+Con el diseño nuevo en teléfono, tableta y plegable (siempre que el diseño nuevo esté activo, fuera del reproductor y de Buscar). Arriba de todas: la barra flotante de la fila 1026 (atrás en su círculo, las acciones juntas en una píldora; sin título al desplazarse, fila 1037, salvo «N seleccionadas» en selección y el nombre mientras una lista carga) sobre el desenfoque de arriba. Debajo: portada grande centrada, título, autor (pulsable), una línea «tipo · año · N canciones · duración», la fila de botones, «Acerca de», las canciones con las filas de BitChord y las baldas.
 
 | Elemento | Diseño nuevo (teléfono, tableta y plegable) | Archivo | Notas |
 |---|---|---|---|
