@@ -263,6 +263,13 @@ class BottomSheetState(
      */
     internal var followingCollapsedBound by mutableStateOf(false)
 
+    /**
+     * Row 1027: true for the new design's player sheet on a phone, whose rest moves each time the glass bar folds or unfolds
+     * on scroll. There a sheet only sliding to its new rest stays at rest for [progress] too (0): the mini does not fade and
+     * the bar does not slide for those 0.6 s. False everywhere else: exactly as before.
+     */
+    internal var holdRestWhileFollowing = false
+
     val isCollapsed by derivedStateOf {
         value <= collapsedBound + 1.dp || followingCollapsedBound
     }
@@ -272,7 +279,11 @@ class BottomSheetState(
     }
 
     val progress by derivedStateOf {
-        1f - (animatable.upperBound!! - animatable.value) / (animatable.upperBound!! - collapsedBound)
+        if (holdRestWhileFollowing && followingCollapsedBound) {
+            0f
+        } else {
+            1f - (animatable.upperBound!! - animatable.value) / (animatable.upperBound!! - collapsedBound)
+        }
     }
 
     fun collapse(animationSpec: AnimationSpec<Dp>) {
@@ -455,6 +466,8 @@ fun rememberBottomSheetState(
     expandedBound: Dp,
     collapsedBound: Dp = dismissedBound,
     initialAnchor: Int = dismissedAnchor,
+    /** See [BottomSheetState.holdRestWhileFollowing]. */
+    holdRestWhileFollowing: Boolean = false,
 ): BottomSheetState {
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
@@ -465,8 +478,10 @@ fun rememberBottomSheetState(
     val animatable = remember {
         Animatable(0.dp, Dp.VectorConverter)
     }
+    // Row 1027: the state whose slide to a new collapsed rest is running, if any (a fold flipping back mid-slide).
+    val followingRun = remember { arrayOfNulls<BottomSheetState>(1) }
 
-    return remember(dismissedBound, expandedBound, collapsedBound, coroutineScope) {
+    return remember(dismissedBound, expandedBound, collapsedBound, coroutineScope, holdRestWhileFollowing) {
         val initialValue = when (previousAnchor) {
             expandedAnchor -> expandedBound
             collapsedAnchor -> collapsedBound
@@ -488,14 +503,20 @@ fun rememberBottomSheetState(
             animatable = animatable,
             collapsedBound = collapsedBound
         ).also { state ->
+            state.holdRestWhileFollowing = holdRestWhileFollowing
             // Only a sheet that SITS collapsed: one still animating there (a collapse after «Ver álbum») keeps its content.
-            state.followingCollapsedBound = previousAnchor == collapsedAnchor && !animatable.isRunning
+            // Row 1027 (new design only): one still sliding to its previous collapsed rest sits collapsed too — the bar
+            // folded and unfolded again within the slide.
+            state.followingCollapsedBound = previousAnchor == collapsedAnchor && !animatable.isRunning ||
+                holdRestWhileFollowing && previousAnchor == collapsedAnchor && followingRun[0] != null
             coroutineScope.launch {
+                if (state.followingCollapsedBound) followingRun[0] = state
                 try {
                     animatable.animateTo(initialValue, NavigationBarAnimationSpec)
                 } finally {
                     // Also when a drag or an expand takes the animatable over.
                     state.followingCollapsedBound = false
+                    if (followingRun[0] === state) followingRun[0] = null
                 }
             }
         }
