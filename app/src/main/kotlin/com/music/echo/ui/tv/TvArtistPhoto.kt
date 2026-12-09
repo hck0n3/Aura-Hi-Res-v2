@@ -71,4 +71,10 @@ internal object TvArtistPageCache {
                     ?.also { pages[id] = it }
             }
         }.await()
+
+    /** Row 1036: drops a request that FAILED (no page), so a later [page] asks again; an answered page is kept. */
+    fun forgetFailure(artistId: String) {
+        val request = requests[artistId] ?: return
+        if (request.isCompleted && pages[artistId] == null) requests.remove(artistId, request)
+    }
 }
