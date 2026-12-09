@@ -25,7 +25,10 @@ class AuraBitChordLayoutGuardTest {
     @Test
     fun `the artist page takes BitChord's layout only in the new design, under Aura's own hero`() {
         val artist = main("ui/newui/AuraArtistScreen.kt")
-        assertTrue(artist.contains("val bitChord = newHomeScale != null"))
+        // Row 1044 (owner 2026-12-09, «estos estilos me gustan más… mismo diseño, botones de cristal»): BitChord's artist layout is
+        // off; the new design keeps the page's own header with glass buttons and the new Inicio's shelf sizes (row 1021).
+        assertTrue(artist.contains("val bitChord = false"))
+        assertTrue(artist.contains("val newHomeScale = rememberAuraNewHomeScale()"))
         // Aura's header and cover stay: the full-bleed hero, the wide top and the two-column header are not touched.
         assertTrue(artist.contains("AuraArtistHero(") && artist.contains("AuraWideTop(") && artist.contains("artistHeader(false)"))
         // The previous design keeps its button row, its counts and «Acerca de» in the header.

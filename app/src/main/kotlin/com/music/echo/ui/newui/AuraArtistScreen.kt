@@ -192,7 +192,10 @@ fun AuraArtistScreen(
     // distribución) menos los diseños de las portadas»: the new design lays the page out as BitChord's artist page under Aura's own
     // header and cover — Shuffle · Play · Subscribe, the latest release as a card, the songs four to a column, the shelves, and
     // «Acerca de» with the counts last. Same switch and TV / car rule as [newHomeScale].
-    val bitChord = newHomeScale != null
+    // Row 1044 (owner 2026-12-09, «estos estilos me gustan más… adapta esos diseños al nuevo estilo con el cristal líquido»):
+    // the new design draws the page as before rows 1025 / 1029 — name, counts, «Acerca de», Suscrito · Radio · Aleatorio —
+    // with BitChord's glass on its buttons and chips, and keeps the new Inicio's shelf sizes ([newHomeScale], row 1021).
+    val bitChord = false
 
     val listenTogetherManager = LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
@@ -2402,9 +2405,17 @@ private fun AuraArtistStatChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
-            .clip(AuraShapes.Pill)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+            .then(
+                // Row 1044: BitChord's glass (its StatChip's) in the new design.
+                if (auraBitChordChrome()) {
+                    Modifier.auraTopControlGlass(AuraShapes.Pill)
+                } else {
+                    Modifier
+                        .clip(AuraShapes.Pill)
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+                },
+            )
             .padding(horizontal = 12.dp, vertical = 7.dp),
     ) {
         AuraIconGlyph(

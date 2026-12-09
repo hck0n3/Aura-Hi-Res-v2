@@ -148,13 +148,8 @@ fun AuraOnlinePlaylistScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: OnlinePlaylistViewModel = hiltViewModel(),
 ) {
-    // Row 1030: the new design (phone, tablet, foldable) draws this page as BitChord's release page (LocalAuraBitChordRelease).
-    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
-            AuraOnlinePlaylistScreen(navController, scrollBehavior, viewModel)
-        }
-        return
-    }
+    // Row 1044 (owner 2026-12-09, «estos estilos me gustan más»): the new design no longer draws this page as BitChord's release
+    // page (row 1030); it keeps the page's own layout with BitChord's glass on its buttons.
     val bitChordRelease = LocalAuraBitChordRelease.current
     val context = LocalContext.current
     val menuState = LocalMenuState.current
@@ -324,7 +319,8 @@ fun AuraOnlinePlaylistScreen(
             headerWidth = headerWidth,
             listState = lazyListState,
             headerListState = headerListState,
-            contentPadding = if (isSearching || bitChordRelease) {
+            // Row 1044: in the new design the hero runs under the status bar, as on the Spotify / Apple list page.
+            contentPadding = if (isSearching || bitChordRelease || auraBitChordChrome() && currentPlaylist != null) {
                 LocalPlayerAwareWindowInsets.current
                     .union(WindowInsets.ime)
                     .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
@@ -402,6 +398,7 @@ fun AuraOnlinePlaylistScreen(
                             shuffleContextId = onlineShuffleContextId,
                             shufflePlayedSet = shufflePlayedSet,
                             heardIds = heardIds,
+                            listState = if (headerWidth != null) headerListState else lazyListState,
                             modifier = Modifier.animateItem(),
                         )
                     }
@@ -952,6 +949,8 @@ private fun AuraOnlinePlaylistHeader(
     shuffleContextId: String? = null,
     shufflePlayedSet: Set<String> = emptySet(),
     heardIds: Set<String> = emptySet(),
+    /** Row 1044: what the new design's hero follows for its parallax (the Spotify list page's [AuraAlbumHero]). */
+    listState: androidx.compose.foundation.lazy.LazyListState? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1075,6 +1074,8 @@ private fun AuraOnlinePlaylistHeader(
         // Wide pane (an unfolded foldable, a tablet): the cover on the left and this information on its right,
         // start-aligned; narrow: the full-bleed hero with everything centred under it (as it always was).
         val wide = maxWidth >= AURA_WIDE_HERO_MIN_WIDTH
+        // Row 1044: the new design's phone header is the Spotify / Apple list page's (AuraExternalListScreen).
+        val newDesignHero = auraBitChordChrome() && listState != null
         val textPad = if (wide) 0.dp else 32.dp
         val rowPad = if (wide) 0.dp else AuraSpacing.Gutter
         val rowArrangement = Arrangement.spacedBy(12.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally)
@@ -1115,7 +1116,9 @@ private fun AuraOnlinePlaylistHeader(
                         append(" • ")
                         val hours = totalDuration / 3600
                         val minutes = (totalDuration % 3600) / 60
-                        if (hours > 0) append("${hours}h ${minutes}m") else append("${minutes}m")
+                        // Row 1044: «48 canciones • 2:51:48», as the Spotify list page, in the new design.
+                        if (newDesignHero) append(makeTimeString(totalDuration * 1000L))
+                        else if (hours > 0) append("${hours}h ${minutes}m") else append("${minutes}m")
                     }
                     if (hasExplicitContent) {
                         append(" • ")
@@ -1136,6 +1139,7 @@ private fun AuraOnlinePlaylistHeader(
                     playedCount = playedCount,
                     total = songs.size,
                     modifier = Modifier.padding(top = 10.dp),
+                    glass = auraBitChordChrome(),
                 )
             }
 
@@ -1284,7 +1288,22 @@ private fun AuraOnlinePlaylistHeader(
             // Row 1002 (owner 2026-12-06: «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño con
             // marcos»): a list that wears the frame shows it whole, name and mark, as a centred card; any other keeps the hero.
             val generated = auraGeneratedCoverFor(playlist)
-            if (generated != null) {
+            if (newDesignHero && listState != null) {
+                // Row 1044 (owner 2026-12-09: «así como muestra los marcos de Spotify en pantalla completa de sus playlists, así
+                // mismo las quiero para las de YouTube Music»): the Spotify list page's hero — the cover, its frame too, the
+                // width of the page, whole, dissolving into it.
+                AuraAlbumHero(
+                    thumbnailUrl = playlist.thumbnail,
+                    albumId = null,
+                    canvasPrimaryUrl = null,
+                    canvasFallbackUrl = null,
+                    canvasEnabled = false,
+                    isPlaying = false,
+                    listState = listState,
+                    seed = playlist.id,
+                    generated = generated,
+                )
+            } else if (generated != null) {
                 // The list's padding already holds the status bar (LocalPlayerAwareWindowInsets, top included).
                 AuraFramedHeaderCard(statusBarInset = false) { side ->
                     AuraCover(
@@ -1379,7 +1398,8 @@ private fun AuraOnlinePlaylistHeader(
             }
             }
 
-                Spacer(Modifier.height(18.dp))
+                // Row 1044: the Spotify list page's title sits right on the hero's dissolving foot.
+                if (!newDesignHero) Spacer(Modifier.height(18.dp))
 
                 info()
             }

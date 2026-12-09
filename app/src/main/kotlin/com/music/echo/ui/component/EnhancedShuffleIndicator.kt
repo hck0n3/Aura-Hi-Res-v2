@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.EnhancedShuffleKey
+import iad1tya.echo.music.ui.newui.auraTopControlGlass
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -88,27 +89,37 @@ fun EnhancedShuffleChip(
     playedCount: Int,
     total: Int,
     modifier: Modifier = Modifier,
+    /** Row 1044: BitChord's glass, with the page's own ink (the new design's album and list headers). */
+    glass: Boolean = false,
 ) {
     val enhancedOn by rememberPreference(EnhancedShuffleKey, defaultValue = true)
     if (!enhancedOn || total == 0) return
+    val ink = if (glass) iad1tya.echo.music.ui.newui.AuraPalette.OnGround else MaterialTheme.colorScheme.onSecondaryContainer
     Row(
         modifier = modifier
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .then(
+                if (glass) {
+                    Modifier.auraTopControlGlass(CircleShape)
+                } else {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                },
+            )
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             painter = painterResource(R.drawable.shuffle),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            tint = ink,
             modifier = Modifier.size(16.dp),
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = "Aleatorio mejorado · $playedCount/$total reproducidas",
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = ink,
         )
     }
 }

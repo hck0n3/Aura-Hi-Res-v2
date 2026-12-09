@@ -204,13 +204,8 @@ fun AuraLocalPlaylistScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: LocalPlaylistViewModel = hiltViewModel(),
 ) {
-    // Row 1030: the new design (phone, tablet, foldable) draws this page as BitChord's release page (LocalAuraBitChordRelease).
-    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
-            AuraLocalPlaylistScreen(navController, scrollBehavior, viewModel)
-        }
-        return
-    }
+    // Row 1044 (owner 2026-12-09, «estos estilos me gustan más»): the new design no longer draws this page as BitChord's release
+    // page (row 1030); it keeps the page's own layout with BitChord's glass on its buttons.
     val bitChordRelease = LocalAuraBitChordRelease.current
     val context = LocalContext.current
     val menuState = LocalMenuState.current
@@ -1591,6 +1586,7 @@ private fun AuraLocalPlaylistHeader(
                 playedCount = playedCount,
                 total = songs.size,
                 modifier = Modifier.padding(top = 10.dp),
+                glass = auraBitChordChrome(),
             )
         }
 
@@ -1829,7 +1825,11 @@ private fun AuraLocalPlaylistHeader(
             ) {
                 // Row 1002 (owner 2026-12-06: «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño
                 // con marcos»): a list that wears the frame shows it whole, name, mark and ✎, as a centred card.
-                if (generated != null) {
+                // Row 1044 (owner 2026-12-09: «así como muestra los marcos de Spotify en pantalla completa de sus playlists, así mismo
+                // las quiero»): in the new design the frame is the Spotify list page's hero too — the width of the page, whole,
+                // dissolving into it, with its ✎.
+                val framedHero = generated != null && auraBitChordChrome()
+                if (generated != null && !framedHero) {
                     // The list's top padding is 0 exactly when it has songs (see its contentPadding): then the card holds the bar.
                     AuraFramedHeaderCard(
                         statusBarInset = playlist.songCount > 0 || playlist.playlist.remoteSongCount != 0,
@@ -1837,9 +1837,10 @@ private fun AuraLocalPlaylistHeader(
                     )
                 } else AuraAlbumHero(
                     thumbnailUrl = when {
-                        playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail
+                        framedHero || playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail
                         else -> null
                     },
+                    generated = generated?.copy(buttonBottomEnd = editable),
                     albumId = null,
                     canvasPrimaryUrl = null,
                     canvasFallbackUrl = null,

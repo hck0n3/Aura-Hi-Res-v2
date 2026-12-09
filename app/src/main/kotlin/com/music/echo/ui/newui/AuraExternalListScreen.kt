@@ -96,13 +96,8 @@ internal fun AuraExternalListScreen(
     navController: NavController,
     viewModel: ArtistItemsViewModel,
 ) {
-    // Row 1030: the new design (phone, tablet, foldable) draws this page as BitChord's release page (LocalAuraBitChordRelease).
-    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
-            AuraExternalListScreen(navController, viewModel)
-        }
-        return
-    }
+    // Row 1044 (owner 2026-12-09, «estos estilos me gustan más»): the new design no longer draws this page as BitChord's release
+    // page (row 1030); it keeps the page's own layout with BitChord's glass on its buttons.
     val bitChordRelease = LocalAuraBitChordRelease.current
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current

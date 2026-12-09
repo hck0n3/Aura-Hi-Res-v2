@@ -184,13 +184,8 @@ fun AuraAlbumScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: AlbumViewModel = hiltViewModel(),
 ) {
-    // Row 1030: the new design (phone, tablet, foldable) draws this page as BitChord's release page (LocalAuraBitChordRelease).
-    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
-            AuraAlbumScreen(navController, scrollBehavior, viewModel)
-        }
-        return
-    }
+    // Row 1044 (owner 2026-12-09, «estos estilos me gustan más»): the new design no longer draws this page as BitChord's release
+    // page (row 1030); it keeps the page's own layout with BitChord's glass on its buttons.
     val bitChordRelease = LocalAuraBitChordRelease.current
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -1275,6 +1270,7 @@ private fun AuraAlbumHeader(
             },
             total = album.songs.size,
             modifier = Modifier.padding(top = 10.dp),
+            glass = auraBitChordChrome(),
         )
 
         Spacer(Modifier.height(18.dp))
@@ -1844,8 +1840,10 @@ internal fun AuraDetailTopBar(
                 .padding(horizontal = 4.dp)
                 // The title belongs to the hero until the hero is gone; fading it in the draw phase
                 // keeps the whole bar out of the scroll's recomposition path.
+                // Row 1044 (row 1037's rule): in the new design no title comes in on scroll — only «N seleccionadas» and a
+                // list's name while it has no header.
                 .graphicsLayer {
-                    alpha = if (showChrome) 1f else 0f
+                    alpha = if (showChrome && (!bitChord || inSelectMode || forceOpaque)) 1f else 0f
                 },
         )
         if (inSelectMode) {
@@ -2101,7 +2099,10 @@ internal fun AuraDetailActionButton(
             .height(48.dp)
             .clip(AuraShapes.Pill)
             .then(
-                if (accent) {
+                if (accent && auraBitChordChrome()) {
+                    // Row 1044: the main button as accent glass in the new design.
+                    Modifier.auraAccentGlassButton(AuraShapes.Pill)
+                } else if (accent) {
                     Modifier.background(AuraPalette.PlayButtonGradient)
                 } else if (auraBitChordChrome()) {
                     // Row 1024: BitChord's light veil + glass rim in the new design.
