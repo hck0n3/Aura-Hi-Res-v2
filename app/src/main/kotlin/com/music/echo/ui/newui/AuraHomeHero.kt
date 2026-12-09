@@ -149,12 +149,12 @@ internal fun auraHomeHeroPick(topArtists: List<ArtistEntity>, epochDay: Long): A
 }
 
 /**
- * The new day's [pick] when the saved one ([saved], an earlier day) is the same artist: it keeps the saved photo and faces, so
- * the next start draws them at once instead of the faces popping in. Another artist (or none) starts afresh. Pure.
+ * The new day's [pick] when the saved one ([saved], an earlier day) is the same artist: it keeps the saved faces, so the next
+ * start draws them at once instead of them popping in; the photo is always today's (a changed or dead URL is refreshed).
+ * Another artist (or none) starts afresh. Pure.
  */
 internal fun auraHomeHeroCarry(pick: AuraHomeHeroDay, saved: AuraHomeHeroDay?): AuraHomeHeroDay =
-    if (saved == null || pick.id.isEmpty() || saved.id != pick.id) pick
-    else pick.copy(photo = saved.photo.ifBlank { pick.photo }, faces = saved.faces)
+    if (saved == null || pick.id.isEmpty() || saved.id != pick.id) pick else pick.copy(faces = saved.faces)
 
 /**
  * The hero from the day's artist [pick], Inicio's quick picks [songs] and the artist's own most played songs [artistSongs]. The
@@ -266,9 +266,14 @@ internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): Aur
     val database = LocalDatabase.current
     var day by remember { mutableLongStateOf(LocalDate.now().toEpochDay()) }
     LaunchedEffect(day) {
-        val now = LocalDateTime.now()
-        delay(Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay()).toMillis().coerceAtLeast(1L))
-        day = LocalDate.now().toEpochDay()
+        // One wait until the next midnight; if it ends on the same date (the clock or time zone moved back) it waits again.
+        var today = LocalDate.now().toEpochDay()
+        while (today == day) {
+            val now = LocalDateTime.now()
+            delay(Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay()).toMillis().coerceAtLeast(1L))
+            today = LocalDate.now().toEpochDay()
+        }
+        day = today
     }
     LifecycleResumeEffect(Unit) {
         day = LocalDate.now().toEpochDay()
