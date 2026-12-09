@@ -6589,3 +6589,31 @@ Desde esta fila, la primera línea de la tabla de la fila 1025 («Portada / hér
 | Canciones (Populares, «Tu biblioteca», locales) | Fila compacta de BitChord: carátula de 48 dp con esquinas de 7 dp; «Populares» sigue a la tarjeta sin hueco extra | `AuraArtistScreen.kt` `AuraArtistLibrarySongRow` · `AuraArtistYtSongRow` | sí: tocar, ⋯, pulsación larga, me gusta e indicador de «sonando», igual |
 | Baldas y «Ver todo» | Igual que la fila 1025; «Ver todo» con la letra de BitChord (14 sp medio) | `AuraBitChordArtist.kt` `AuraBitChordSectionHeading` | sí, en todas las baldas |
 | «Acerca de», suscriptores y oyentes (YouTube y Spotify) | Al final; texto de 16 sp en 2 líneas con «Mostrar más»; los contadores en píldoras de cristal de BitChord (persona / ondas) | `AuraArtistScreen.kt:414` `bitChordAbout` · `AuraBitChordArtist.kt:505` | sí |
+### Anexo 2026-12-09 — Biblioteca y Novedades con el diseño de BitChord (fila 1032; orden del dueño: «adapta el diseño de Aura a este de BitChord: todo el inicio y sus otras pantallas», «los mismos tamaños que tiene BitChord … también los estilos») — no se quitó ni se ocultó nada; solo cambian de sitio y de estilo
+
+Solo con el diseño nuevo en un teléfono o tableta (`rememberAuraNewHomeScale()`). **Apagado, TV y coche = exactamente como antes.**
+
+**Biblioteca**
+
+| Elemento (diseño anterior) | Dónde está con el diseño de BitChord | Archivo |
+|---|---|---|
+| Título «Biblioteca» de la cabecera | Título grande que se desplaza con la lista; al bajar, el título pequeño aparece en el centro de la barra esmerilada | `AuraLibraryTabs.kt` `AuraLibraryHub` · `AuraBitChordLibrary.kt` `AuraBitChordPageTitle` |
+| Botones de arriba (Reconocer, Escuchar juntos, Historial, Sin conexión, cuenta) y su conmutador | Píldora de la barra, a la derecha: la cuenta y el conmutador siempre; los demás al abrirlo (el mismo estado compartido que la cabecera plegada) | `AuraBitChordLibrary.kt` `AuraBitChordTopActions` |
+| Chips Listas / Canciones / Álbumes / Artistas | En el hub, bajo el título grande (se desplazan con él); en cada pestaña, bajo la barra | `AuraLibraryScreen.kt` (`chipRow`) |
+| Accesos (Me gusta, Exportadas, Vídeos exportados, Más escuchadas, Descargadas, En caché, Álbumes favoritos, Podcasts, Local) | Filas de carpeta de BitChord (icono, nombre en hasta dos líneas, chevrón), los mismos y con la misma acción; se apartan al reordenar los fijados, como antes | `AuraBitChordLibrary.kt` `AuraBitChordLinkList` |
+| «Fijados», su número y «Editar» / «Listo» | Encabezado de estante de BitChord: título, número debajo y «Editar» / «Listo» como texto de acción a la derecha | `AuraLibraryTabs.kt` |
+| Rejilla de fijados, menú de cada uno, reproducir, arrastrar para reordenar, «Ver todo» / saltos a las listas, tarjeta vacía | Igual; la rejilla con las medidas de BitChord (tarjetas de 140 dp como mínimo, 12 dp entre ellas, 20 dp entre filas, márgenes de 16 dp) | `AuraLibraryTabs.kt` |
+| Actualizar tirando | Igual, el indicador bajo la barra | `AuraLibraryTabs.kt` |
+| Pestaña abierta (Listas, Canciones, Álbumes, Artistas, Local) | Página «Ver todo» de BitChord: barra con «Atrás» (vuelve al hub, igual que el atrás del sistema o volver a tocar el chip) y el nombre de la pestaña; orden, búsqueda, subfiltros, vista lista / rejilla, deslizar, menús y FAB sin cambios; orden, filtros y portadas a 16 dp del borde (la vista de lista, como antes) | `AuraLibraryScreen.kt` · `AuraLibraryTabs.kt` (`auraLibraryGutter`) |
+
+**Novedades**
+
+| Elemento (diseño anterior) | Dónde está con el diseño de BitChord | Archivo |
+|---|---|---|
+| Título «Novedades» y botones de arriba | Título grande con el espaciado de Explorar; barra esmerilada con desenfoque encima y la píldora de acciones (como en Biblioteca); también sin conexión | `AuraNovedadesScreen.kt` |
+| Filtros (Todo, Álbumes, Sencillos y EP, Canciones, Próximamente) | Igual, a 16 dp del borde | ídem |
+| «Radar de novedades», portada destacada, carrusel ancho, «No recomendar» con su aviso, menú de cada tarjeta, vacío y esqueleto | Igual | ídem |
+| Encabezado de cada estante con «Ver todo» / «Ver menos» | Encabezado de BitChord: título a la izquierda, «Ver todo» / «Ver menos» como texto de acento a la derecha; 26 dp bajo cada estante | `AuraNovedadesScreen.kt` `novedadesShelf` |
+| «Lanzamientos recientes» en dos filas | Una fila, como todo estante de BitChord («Ver todo» sigue abriendo todas) | ídem |
+| Tamaño de las tarjetas (Más estrenos, Lanzamientos recientes, Próximamente, Lanzamientos por género) | El del Inicio nuevo: 150 dp, 248 dp los vídeos, con los mismos ajustes de tamaño del usuario | ídem |
+| Rejilla de «Ver todo» y de un filtro | Rejilla de BitChord: de 2 a 5 columnas, 12 dp entre tarjetas, 20 dp entre filas | ídem |

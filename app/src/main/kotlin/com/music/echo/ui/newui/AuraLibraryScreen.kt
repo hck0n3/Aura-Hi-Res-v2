@@ -130,6 +130,10 @@ fun AuraLibraryScreen(navController: NavController) {
     val bloom = rememberAuraBloom(mediaMetadata?.id)
 
     val isPlaylists = filterType == LibraryFilter.LIBRARY || filterType == LibraryFilter.PLAYLISTS
+    // Row 1032 (owner 2026-12-09, beta6 «Aura = BitChord»): BitChord's Library with the new design on a phone (never TV / car).
+    // The hub scrolls its big title and the chips under BitChord's frosted bar; a chip's full list is a pushed page of BitChord's
+    // («Ver todo»): the bar with «Atrás» and its title, the chips under it. Off: exactly as before.
+    val bitChord = rememberAuraNewHomeScale() != null
 
     // Same trick as the classic screen: on the tabs that show the floating buttons, extend the bottom
     // inset so the list can scroll clear of them.
@@ -199,8 +203,10 @@ fun AuraLibraryScreen(navController: NavController) {
                         else -> Modifier
                     },
                 )
-                .windowInsetsPadding(topInsetOnly),
+                // Row 1032: BitChord's bar keeps clear of the status bar itself.
+                .then(if (bitChord) Modifier else Modifier.windowInsetsPadding(topInsetOnly)),
         ) {
+            if (!bitChord) {
             // Same header as Inicio, Buscar and Novedades (owner 2026-10-29: «en biblioteca los botones que tienen que
             // estar ocultos se ven visibles en la parte de arriba»): the title and ONE chevron on a row, the five buttons
             // behind it. The title keeps the whole row, so «Biblioteca» is never crushed by them.
@@ -210,6 +216,18 @@ fun AuraLibraryScreen(navController: NavController) {
                 collapseTrailing = true,
                 glassActions = true,
             )
+            } else if (filterType != LibraryFilter.LIBRARY) {
+                // Row 1032: a full list is BitChord's «Ver todo» page — «Atrás» returns to the hub, as system back does.
+                val tabTitle = stringResource(
+                    auraLibraryChips().firstOrNull { it.first == filterType }?.second ?: R.string.filter_local,
+                )
+                AuraFrostedTopBar(
+                    title = auraBitChordBarTitle(tabTitle),
+                    scrolled = { true },
+                    onBack = { filterType = LibraryFilter.LIBRARY },
+                    actions = if (auraHasTopActions()) ({ AuraBitChordTopActions() }) else null,
+                )
+            }
             // The chip row owns the FULL width. It used to share a Row with a search glyph pinned at
             // the right, and that glyph is the owner's "lupa que se ve superpuesta a los chips": the
             // LazyRow clips at its own right edge, which sat flush against the glyph, so a chip
@@ -217,8 +235,10 @@ fun AuraLibraryScreen(navController: NavController) {
             // between tabs, because only three of the five offer search. The glyph now travels with
             // the tab that owns it — see the sort row in AuraLibraryTabs.kt — and nothing is pinned
             // over the chips.
+            val chipRow: @Composable () -> Unit = {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
+                // Row 1032: BitChord's 16 dp page gutter in the new design.
+                contentPadding = PaddingValues(horizontal = if (bitChord) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -238,9 +258,14 @@ fun AuraLibraryScreen(navController: NavController) {
                     )
                 }
             }
+            }
+            // Row 1032: on BitChord's hub the chips scroll with the page, under its big title (AuraLibraryHub).
+            if (!bitChord || filterType != LibraryFilter.LIBRARY) chipRow()
 
             CompositionLocalProvider(
                 LocalPlayerAwareWindowInsets provides tabInsets,
+                // Row 1032: the sort and filter rows of the lists sit at BitChord's 16 dp gutter ([auraLibraryGutter]).
+                LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else null,
             ) {
                 Box(Modifier.fillMaxSize()) {
                     when (filterType) {
@@ -249,6 +274,8 @@ fun AuraLibraryScreen(navController: NavController) {
                             onOpenLocal = { filterType = LibraryFilter.LOCAL },
                             // «Ver todo» and the empty «Fijados» card jump to the full lists through the same chips.
                             onOpenFilter = { filterType = it },
+                            bitChordTitle = if (bitChord) stringResource(R.string.filter_library) else null,
+                            bitChordChips = if (bitChord) chipRow else null,
                         )
                         LibraryFilter.PLAYLISTS ->
                             AuraLibraryPlaylistsTab(

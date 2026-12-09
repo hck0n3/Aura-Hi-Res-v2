@@ -37,6 +37,7 @@ import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -178,6 +179,10 @@ fun AuraNovedadesScreen(
     val markShown: (String) -> Unit = viewModel::markReleaseShown
     val (homeRichLayout) = rememberPreference(HomeRichLayoutKey, true)
     val cardScale = if (homeRichLayout) 1f else 1f / 1.25f
+    // Row 1032 (owner 2026-12-09, beta6 «Aura = BitChord»: Novedades as BitChord's Explore — big title, frosted bar, top blur, its
+    // shelf headings, sizes and grids). Null = the previous design, TV or car: exactly as before.
+    val newHomeScale = rememberAuraNewHomeScale()
+    val bitChord = newHomeScale != null
 
     val radarAlbums = remember(radar) {
         radar.mapNotNull { r ->
@@ -287,17 +292,29 @@ fun AuraNovedadesScreen(
                 .fillMaxSize()
                 .auraScreenBackground(bloom, intensity = 1f),
         ) {
+            val offlineInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()),
+                    // Row 1032: BitChord's bar keeps clear of the status bar itself.
+                    .padding(if (bitChord) auraBitChordContentPadding(offlineInsets, 0.dp) else offlineInsets),
             ) {
+                if (bitChord) {
+                    AuraFrostedTopBar(
+                        title = null,
+                        scrolled = { false },
+                        actions = if (auraHasTopActions()) ({ AuraBitChordTopActions() }) else null,
+                    )
+                    Spacer(Modifier.height(AuraTopBarContentGap))
+                    AuraBitChordPageTitle(stringResource(R.string.tab_novedades), bottom = 14.dp)
+                } else {
                 AuraScreenHeader(
                     title = stringResource(R.string.tab_novedades),
                     trailing = { AuraTopActions() },
                     collapseTrailing = true,
                     glassActions = true,
                 )
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -376,11 +393,16 @@ fun AuraNovedadesScreen(
         val shelfScale = if (wide) cardScale * 1.15f else cardScale
         val layout = NovedadesShelfLayout(
             paneWidth = paneWidth,
-            columns = auraSeeAllColumns(paneWidth),
+            // Row 1032: «Ver todo» opens BitChord's library grid (140 dp cards, 2 to 5 across).
+            columns = if (bitChord) auraBitChordLibraryGrid(paneWidth - AURA_BITCHORD_GUTTER * 2).first else auraSeeAllColumns(paneWidth),
             filtered = filtered,
             expandedKey = expandedKey,
             onToggle = { k -> expandedKey = if (expandedKey == k) null else k },
+            bitChord = bitChord,
         )
+        // Row 1032: BitChord's top chrome over the list.
+        val bitChordChrome = if (bitChord) rememberAuraTopChromeScroll(listState) else null
+        val topFadeHaze = if (bitChord) rememberAuraTopFadeHazeState() else null
         val activeId = mediaMetadata?.id
         val activeAlbumId = mediaMetadata?.album?.id
         val seeAll = stringResource(R.string.novedades_see_all)
@@ -395,22 +417,33 @@ fun AuraNovedadesScreen(
             isRefreshing = isRefreshing,
             onRefresh = viewModel::refreshByUser,
             indicator = {
-                AuraPullRefreshIndicator(state = pullRefreshState, isRefreshing = isRefreshing)
+                AuraPullRefreshIndicator(
+                    state = pullRefreshState,
+                    isRefreshing = isRefreshing,
+                    // Row 1032: under BitChord's bar (the insets already hold the status bar).
+                    modifier = if (bitChord) Modifier.padding(top = AuraTopBarContentHeight) else Modifier,
+                )
             },
         ) {
+            val insetPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
             LazyColumn(
                 state = listState,
-                contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+                contentPadding = if (bitChord) auraBitChordContentPadding(insetPadding, auraTopBarContentPadding()) else insetPadding,
                 // Row 897: the remote comes back to the shelf it left.
-                modifier = Modifier.fillMaxSize().tvFocusRestorer(),
+                modifier = Modifier.fillMaxSize().auraTopFadeSource(topFadeHaze).tvFocusRestorer(),
             ) {
                 item(key = "aura_novedades_header", contentType = "aura_novedades_header") {
+                    if (bitChord) {
+                        // Row 1032: BitChord's Explore heading — 8 dp above, 14 dp under.
+                        AuraBitChordPageTitle(stringResource(R.string.tab_novedades), bottom = 14.dp)
+                    } else {
                     AuraScreenHeader(
                         title = stringResource(R.string.tab_novedades),
                         trailing = { AuraTopActions() },
                         collapseTrailing = true,
                         glassActions = true,
                     )
+                    }
                 }
 
                 // Ronda 5 (premium UX, dueño): la pantalla no tenía NINGÚN estado de carga — mientras
@@ -456,7 +489,7 @@ fun AuraNovedadesScreen(
                 if (visibleFilters.size > 1) {
                     item(key = "aura_novedades_filters", contentType = "aura_novedades_filters") {
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
+                            contentPadding = PaddingValues(horizontal = if (bitChord) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(top = 6.dp).tvFocusRestorer(),
                         ) {
@@ -570,6 +603,7 @@ fun AuraNovedadesScreen(
                             item = heroRest[index],
                             width = width,
                             cardScale = shelfScale,
+                            newHomeScale = newHomeScale,
                             age = ages[heroRest[index].id],
                             isActive = heroRest[index].id == activeAlbumId,
                             isPlaying = isPlaying,
@@ -587,13 +621,15 @@ fun AuraNovedadesScreen(
                     itemKey = { shown.radarAlbums[it].id },
                     seeAllLabel = seeAll,
                     seeLessLabel = seeLess,
-                    twoRowsHeight = auraShelfCardStackHeight(auraTypeVisual(AuraContentKind.Album).shelfWidth * shelfScale),
+                    // Row 1032: one row, as every BitChord shelf.
+                    twoRowsHeight = if (bitChord) null else auraShelfCardStackHeight(auraTypeVisual(AuraContentKind.Album).shelfWidth * shelfScale),
                 ) { index, width ->
                     SeenWhenVisible(shown.radarAlbums[index].id, markShown) {
                         NovedadesYtCard(
                             item = shown.radarAlbums[index],
                             width = width,
                             cardScale = shelfScale,
+                            newHomeScale = newHomeScale,
                             age = ages[shown.radarAlbums[index].id],
                             isActive = shown.radarAlbums[index].id == activeAlbumId,
                             isPlaying = isPlaying,
@@ -620,7 +656,9 @@ fun AuraNovedadesScreen(
                     val item = shown.upcoming[index]
                     UpcomingCard(
                         item = item,
-                        width = width ?: (auraTypeVisual(AuraContentKind.Album).shelfWidth * shelfScale),
+                        // Row 1032: BitChord's 150 dp card in the new design.
+                        width = width ?: newHomeScale?.let { AURA_NEW_HOME_COVER_WIDTH * it }
+                            ?: (auraTypeVisual(AuraContentKind.Album).shelfWidth * shelfScale),
                         onPresave = { viewModel.togglePresave(item) },
                         onArtist = upcomingArtistRoute(item)?.let { route -> { navController.navigate(route) } },
                     )
@@ -633,7 +671,7 @@ fun AuraNovedadesScreen(
                         selected = genre,
                         releases = genreShown,
                         countryName = genreCountry,
-                        cardScale = shelfScale,
+                        cardScale = newHomeScale ?: shelfScale, // Row 1032: 150 dp cards in the new design.
                         working = discoveryWorking,
                         onGenre = discoveryViewModel::selectGenre,
                         openAlbum = openGenreAlbum,
@@ -643,6 +681,22 @@ fun AuraNovedadesScreen(
                     )
                 }
             }
+        }
+        // Row 1032: BitChord's top chrome — the blur over the list's top edge (always on, as on its Explore page) and the
+        // frosted bar whose small title fades in once the big heading has scrolled away.
+        if (bitChordChrome != null) {
+            AuraTopFadeBlur(
+                hazeState = topFadeHaze,
+                pageColor = AuraPalette.Ground,
+                topFadeAlpha = { 1f },
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+            AuraFrostedTopBar(
+                title = auraBitChordBarTitle(stringResource(R.string.tab_novedades)),
+                scrolled = bitChordChrome.scrolled,
+                actions = if (auraHasTopActions()) ({ AuraBitChordTopActions() }) else null,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
         }
     }
 }
@@ -691,6 +745,8 @@ private class NovedadesShelfLayout(
     val filtered: Boolean,
     val expandedKey: String?,
     val onToggle: (String) -> Unit,
+    /** Row 1032: the new design's BitChord shelves (SectionHeader, 26 dp foot, 16 dp gutter, 12/20 dp grid). */
+    val bitChord: Boolean = false,
 )
 
 /**
@@ -731,17 +787,36 @@ private fun LazyListScope.novedadesShelf(
         !asGrid -> seeAllLabel to { layout.onToggle(key) }
         else -> null
     }
+    // Row 1032: BitChord's SectionHeader («Ver todo» in titleSmall, primary) and its 26 dp shelf foot.
+    val header: @Composable () -> Unit = {
+        if (layout.bitChord) {
+            AuraBitChordShelfHeader(
+                title = title,
+                action = action?.first,
+                actionDescription = action?.let { "${it.first} · $title" },
+                onAction = action?.second,
+            )
+        } else {
+            NovedadesShelfHeader(title = title, action = action)
+        }
+    }
     if (!asGrid) {
         item(key = headerKey, contentType = "aura_novedades") {
-            Column {
-                NovedadesShelfHeader(title = title, action = action)
+            Column(if (layout.bitChord) Modifier.padding(bottom = AURA_BC_SHELF_FOOT) else Modifier) {
+                header()
                 when {
                     carouselOverride != null -> carouselOverride()
                     twoRowsHeight != null -> AuraDoubleRowShelf(rowHeight = twoRowsHeight, itemCount = count) {
                         items(count, key = itemKey) { card(it, null) }
                     }
-                    else -> AuraShelf {
-                        items(count, key = itemKey) { card(it, null) }
+                    // Row 1032: BitChord's row (16 dp gutter, 14 dp between cards, right under its heading) on these shelves
+                    // only — «Lanzamientos por género» keeps its own Aura heading and chips, so not the whole list.
+                    else -> CompositionLocalProvider(
+                        LocalAuraShelfMetrics provides if (layout.bitChord) AuraBitChordShelfMetrics else null,
+                    ) {
+                        AuraShelf {
+                            items(count, key = itemKey) { card(it, null) }
+                        }
                     }
                 }
             }
@@ -749,11 +824,14 @@ private fun LazyListScope.novedadesShelf(
         return
     }
     item(key = headerKey, contentType = "aura_novedades_grid_header") {
-        NovedadesShelfHeader(title = title, action = action)
+        header()
     }
-    val gap = AuraSpacing.ShelfItemGap
+    // Row 1032: BitChord's libraryGrid — 16 dp gutter, 12 dp between cards, 20 dp between rows.
+    val gap = if (layout.bitChord) AURA_BC_GRID_SPACING else AuraSpacing.ShelfItemGap
+    val rowGap = if (layout.bitChord) AURA_BC_GRID_ROW_GAP else gap
+    val gutter = if (layout.bitChord) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter
     val columns = layout.columns
-    val cell = (layout.paneWidth - AuraSpacing.Gutter * 2 - gap * (columns - 1)) / columns
+    val cell = (layout.paneWidth - gutter * 2 - gap * (columns - 1)) / columns
     // Row 970 (screen audit #13): every card, no longer the first 60 — with a filter on, the rest could not be reached (nor
     // marked seen). The rows are lazy items: only those on screen are composed.
     items(
@@ -766,9 +844,10 @@ private fun LazyListScope.novedadesShelf(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = AuraSpacing.Gutter,
-                    end = AuraSpacing.Gutter,
-                    top = if (row == 0) AuraSpacing.SectionGap else gap,
+                    start = gutter,
+                    end = gutter,
+                    top = if (row == 0) (if (layout.bitChord) 4.dp else AuraSpacing.SectionGap) else rowGap,
+                    bottom = if (layout.bitChord && (row + 1) * columns >= count) AURA_BC_SHELF_FOOT else 0.dp,
                 ),
         ) {
             for (col in 0 until columns) {
@@ -862,10 +941,12 @@ private fun NovedadesYtCard(
     isPlaying: Boolean,
     onOpen: (YTItem) -> Unit,
     onMenu: (YTItem) -> Unit,
+    newHomeScale: Float? = null,
 ) {
     val visual = auraTypeVisual(item)
     // In a grid the card takes the cell's width exactly; in a carousel its own shelf width.
-    val scale = if (width != null) width / visual.shelfWidth else cardScale
+    // Row 1032: in the new design the carousel card is the new Inicio's (BitChord's 150 dp cover / 248 dp video).
+    val scale = if (width != null) width / visual.shelfWidth else newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: cardScale
     AuraTypedYtCoverCard(
         item = item,
         cardScale = scale,
