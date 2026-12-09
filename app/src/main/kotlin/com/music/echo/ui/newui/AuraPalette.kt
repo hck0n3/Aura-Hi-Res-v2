@@ -1075,9 +1075,9 @@ fun AuraPaletteSync() {
     val pageCover = if (flatNewDesign && !AuraCoverFocus.playerCoversPage) AuraCoverFocus.screen?.takeIf { it.page } else null
     val flatKey = pageCover?.key ?: playingId
     val flatUrl = pageCover?.url ?: playingUrl
-    val flatEntry = rememberAuraFlatEntry(flatKey, flatUrl, flatNewDesign)
+    val flatEntry = rememberAuraFlatEntry(AURA_FLAT_PAGE, flatKey, flatUrl, flatNewDesign)
     // The song playing's own, for the player's ground (the same entry as [flatEntry] whenever no page wears its own).
-    val songFlatEntry = rememberAuraFlatEntry(playingId, playingUrl, flatNewDesign)
+    val songFlatEntry = rememberAuraFlatEntry(AURA_FLAT_SONG, playingId, playingUrl, flatNewDesign)
     // Row 1028: the new design never goes back to the previous colours — with no flat colour to show it is BitChord's black.
     // Only what the user chose over it (AMOLED, a custom Fondo) still wins, with the previous rules.
     val flatInForce = flatNewDesign && !pureBlack && customRoles.background == null
@@ -1221,29 +1221,76 @@ fun AuraPaletteSync() {
 }
 
 /**
- * Row 1028: the flat-ground entry of the cover [key] / [url] (the page's or the song's), extracted once and cached
+ * Row 1028: the flat-ground entry of the cover [key] / [url] for [role] (the page's or the song's), extracted once and cached
  * ([AuraBloomCache.ensureFlat]); while a new cover resolves the previous one holds, and after [AURA_COVER_HOLD_MS] without it,
- * null. Null outside the new design ([enabled]).
+ * null. Null outside the new design ([enabled]). Review of row 1028: the hold and the give-up live in [AuraFlatHold], ONE per
+ * role for every [AuraPaletteSync] copy (shell, bar, mini, player, queue…), so a copy composed later never paints a different
+ * colour than the others while a cover resolves.
  */
 @Composable
-private fun rememberAuraFlatEntry(key: String?, url: String?, enabled: Boolean): AuraBloomEntry? {
+private fun rememberAuraFlatEntry(role: String, key: String?, url: String?, enabled: Boolean): AuraBloomEntry? {
     val context = LocalContext.current
     val flatSource = AuraBloomCache.entry(key)
-    var flatGaveUp by remember(key, url) { mutableStateOf(false) }
+    val cover = if (key.isNullOrEmpty() || url.isNullOrEmpty()) null else "$key\n$url"
     LaunchedEffect(key, url, enabled, flatSource != null && flatSource.flatGround == null) {
         if (!enabled || key.isNullOrEmpty() || url.isNullOrEmpty()) return@LaunchedEffect
+        AuraFlatHold.retry(role, cover)
         AuraBloomCache.ensureFlat(context, key, url)
         if (AuraBloomCache.entry(key)?.flatGround == null) {
             delay(AURA_COVER_HOLD_MS)
-            if (AuraBloomCache.entry(key)?.flatGround == null) flatGaveUp = true
+            if (AuraBloomCache.entry(key)?.flatGround == null) AuraFlatHold.giveUp(role, cover)
         }
     }
-    // While the next cover resolves, the previous one's flat colour holds (no lobes flashing back in between).
-    val heldFlatEntry = remember { arrayOfNulls<AuraBloomEntry>(1) }
-    if (flatSource?.flatGround != null) heldFlatEntry[0] = flatSource
-    if (key.isNullOrEmpty() || url.isNullOrEmpty() || flatGaveUp) heldFlatEntry[0] = null
-    return if (enabled) flatSource?.takeIf { it.flatGround != null } ?: heldFlatEntry[0] else null
+    return if (enabled) AuraFlatHold.resolve(role, cover, flatSource) else null
 }
+
+/**
+ * Review of row 1028: the held flat entry and the give-up of each role ([AURA_FLAT_PAGE], [AURA_FLAT_SONG]), shared by every
+ * [AuraPaletteSync] copy instead of one `remember` per copy. The held entry is a plain field written during composition (as
+ * before, never read as state: the cache's own snapshot map is what recomposes); the give-up is snapshot state, written by an
+ * effect 4 s after a cover failed, so every copy recomposes onto the same null.
+ */
+internal object AuraFlatHold {
+    private val held = HashMap<String, AuraBloomEntry>()
+    private val gaveUp = androidx.compose.runtime.mutableStateMapOf<String, String>()
+
+    /** [cover] (key + url) of [role] did not resolve in time. */
+    fun giveUp(role: String, cover: String?) {
+        if (cover != null && gaveUp[role] != cover) gaveUp[role] = cover
+    }
+
+    /** The cover is asked for again (back to the same page / song): it gets its 4 s again, like the per-copy flag it replaces. */
+    fun retry(role: String, cover: String?) {
+        if (cover != null && gaveUp[role] == cover) gaveUp.remove(role)
+    }
+
+    /** [source] when its flat colour is ready, else the role's previous one while [cover] resolves; null with no cover / given up. */
+    @Synchronized
+    fun resolve(role: String, cover: String?, source: AuraBloomEntry?): AuraBloomEntry? {
+        if (cover == null || gaveUp[role] == cover) {
+            held.remove(role)
+            return null
+        }
+        if (source?.flatGround != null) {
+            held[role] = source
+            return source
+        }
+        return held[role]
+    }
+
+    /** Test hook. */
+    @Synchronized
+    internal fun reset() {
+        held.clear()
+        gaveUp.clear()
+    }
+}
+
+/** Role of the page's flat entry in [AuraFlatHold] (the page's own cover, else the song's — what the screens wear). */
+internal const val AURA_FLAT_PAGE = "page"
+
+/** Role of the song playing's flat entry in [AuraFlatHold] (what the player wears). */
+internal const val AURA_FLAT_SONG = "song"
 
 /** Duration of the ground/ink ease on a track change — the feel of the lobes' ~1 s dissolve. */
 internal const val GROUND_TRANSITION_MS = 1_000L

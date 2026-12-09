@@ -20,6 +20,7 @@ class AuraFlatGroundPaletteTest {
     @After
     fun restorePalette() {
         AuraPalette.reset()
+        AuraFlatHold.reset()
     }
 
     private val flat = Color(0xFF597284)
@@ -174,5 +175,25 @@ class AuraFlatGroundPaletteTest {
         assertEquals(song, AuraPalette.PlayerGround)
         AuraPalette.stepGroundTransition(t0 + GROUND_TRANSITION_MS)
         assertEquals(onSong.primary, AuraPalette.Teal)
+    }
+
+    @Test
+    fun `row 1028 review - every palette copy shares one held flat entry and one give-up per role`() {
+        val a = AuraBloomEntry(AuraBloomColors.Brand, flat, flatGround = flat)
+        val pending = AuraBloomEntry(AuraBloomColors.Brand, flat)
+        // A copy resolves A; a copy composed LATER, while B is still decoding, sees the same held A (not null).
+        assertEquals(a, AuraFlatHold.resolve(AURA_FLAT_PAGE, "a\nu", a))
+        assertEquals(a, AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", null))
+        assertEquals(a, AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", pending))
+        // The song's role is its own.
+        assertNull(AuraFlatHold.resolve(AURA_FLAT_SONG, "b\nu", null))
+        // B gave up: every copy drops to null together, and B asked for again gets its 4 s again.
+        AuraFlatHold.giveUp(AURA_FLAT_PAGE, "b\nu")
+        assertNull(AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", null))
+        assertNull(AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", null))
+        AuraFlatHold.retry(AURA_FLAT_PAGE, "b\nu")
+        assertNull("nothing held after a give-up", AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", null))
+        assertEquals(a, AuraFlatHold.resolve(AURA_FLAT_PAGE, "a\nu", a))
+        assertNull("no cover, nothing held", AuraFlatHold.resolve(AURA_FLAT_PAGE, null, null))
     }
 }

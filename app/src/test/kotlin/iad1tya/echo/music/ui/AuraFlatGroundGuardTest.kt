@@ -57,10 +57,15 @@ class AuraFlatGroundGuardTest {
         assertTrue(sync.contains("val pageCover = if (flatNewDesign && !AuraCoverFocus.playerCoversPage) AuraCoverFocus.screen?.takeIf { it.page } else null"))
         assertTrue(sync.contains("val flatKey = pageCover?.key ?: playingId"))
         assertTrue(sync.contains("val flatUrl = pageCover?.url ?: playingUrl"))
-        assertTrue(sync.contains("val flatEntry = rememberAuraFlatEntry(flatKey, flatUrl, flatNewDesign)"))
-        assertTrue(sync.contains("val songFlatEntry = rememberAuraFlatEntry(playingId, playingUrl, flatNewDesign)"))
+        assertTrue(sync.contains("val flatEntry = rememberAuraFlatEntry(AURA_FLAT_PAGE, flatKey, flatUrl, flatNewDesign)"))
+        assertTrue(sync.contains("val songFlatEntry = rememberAuraFlatEntry(AURA_FLAT_SONG, playingId, playingUrl, flatNewDesign)"))
         assertTrue(sync.contains("AuraBloomCache.ensureFlat(context, key, url)"))
-        assertTrue(sync.contains("return if (enabled) flatSource?.takeIf { it.flatGround != null } ?: heldFlatEntry[0] else null"))
+        // Row 1028 review (2nd): the hold and the 4 s give-up are ONE per role for every AuraPaletteSync copy (they replace the
+        // per-copy `heldFlatEntry` / `flatGaveUp` remembers this guard pinned before), so no copy paints another colour.
+        assertTrue(sync.contains("return if (enabled) AuraFlatHold.resolve(role, cover, flatSource) else null"))
+        assertTrue(sync.contains("if (AuraBloomCache.entry(key)?.flatGround == null) AuraFlatHold.giveUp(role, cover)"))
+        assertTrue(palette.contains("internal object AuraFlatHold {"))
+        assertFalse("no per-copy hold any more", sync.contains("heldFlatEntry") || sync.contains("flatGaveUp"))
         assertTrue("AMOLED and a custom Fondo still win", sync.contains("val flatInForce = flatNewDesign && !pureBlack && customRoles.background == null"))
         assertTrue("nothing to show: BitChord's black", sync.contains("if (flatInForce && entry == null) BitChordPageBlack"))
         assertTrue(palette.contains("internal val BitChordPageBlack = Color(0xFF000000)"))
