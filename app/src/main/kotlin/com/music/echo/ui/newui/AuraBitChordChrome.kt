@@ -103,6 +103,17 @@ internal fun Modifier.auraRimButton(shape: Shape): Modifier =
         .border(1.dp, RimEdgeColor, shape)
 
 /**
+ * Row 1044 (owner 2026-12-09, «mismo diseño, botones de cristal»): the page's main button (Reproducir, Radio) as [auraRimButton]
+ * with the accent gradient where the 7 % veil goes — the same glass rim and edge, still the one full-colour button, its dark
+ * label on the accent as before.
+ */
+@Composable
+internal fun Modifier.auraAccentGlassButton(shape: Shape): Modifier =
+    background(AuraPalette.PlayButtonGradient, shape)
+        .auraGlassRim(shape)
+        .border(1.dp, RimEdgeColor, shape)
+
+/**
  * Just the rim of liquid glass — the light catching the edge (LiquidGlass.kt `liquidGlassRim`). It needs RenderEffect
  * (Android 12+), as BitChord's does, and it is left out in Modo ligero: there the control keeps its fill and its hairline.
  */

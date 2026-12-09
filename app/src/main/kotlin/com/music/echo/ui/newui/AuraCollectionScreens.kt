@@ -1101,7 +1101,10 @@ internal fun AuraHeaderButton(
             .height(48.dp)
             .clip(AuraShapes.Pill)
             .then(
-                if (accent) {
+                if (accent && auraBitChordChrome()) {
+                    // Row 1044: the main button as accent glass in the new design.
+                    Modifier.auraAccentGlassButton(AuraShapes.Pill)
+                } else if (accent) {
                     Modifier.background(AuraPalette.PlayButtonGradient)
                 } else if (auraBitChordChrome()) {
                     // Row 1024: BitChord's light veil + glass rim in the new design.
@@ -1179,7 +1182,10 @@ internal fun AuraHeaderCircleButton(
             .size(48.dp)
             .clip(shape)
             .then(
-                if (accent) {
+                if (accent && auraBitChordChrome()) {
+                    // Row 1044: the main button as accent glass in the new design.
+                    Modifier.auraAccentGlassButton(shape)
+                } else if (accent) {
                     Modifier.background(AuraPalette.PlayButtonGradient)
                 } else if (auraBitChordChrome()) {
                     // Row 1024: BitChord's light veil + glass rim in the new design.
