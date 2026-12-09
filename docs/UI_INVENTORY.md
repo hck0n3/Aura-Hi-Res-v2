@@ -6573,3 +6573,19 @@ Corrige la fila «Fondo de todas las pantallas…» y la de «Hojas, menús y di
 | Interruptor apagado · TV y coche · AMOLED · «Fondo» propio | Como antes | `AuraPalette.kt` | — |
 
 **Reproductor a pantalla completa, fondo (fila 1033; dueño 2026-12-09: «solo deja el nuevo sombreado de TIDAL»).** Con el diseño nuevo el fondo del reproductor y de su cola es siempre el liso de TIDAL, elija el usuario el «Fondo del reproductor» que elija; la portada lleva solo la sombra de TIDAL. El ajuste «Fondo del reproductor» sigue en Ajustes ▸ Apariencia y manda en el diseño anterior (no se pierde).
+**Página del artista = la de BitChord, también la cabecera (fila 1029; dueño 2026-12-09, beta6: «la interfaz exacta de BitChord» en los artistas, la cabecera incluida, conservando el Canvas / portadas animadas / vídeo de fondo de Aura) — no se quitó ni se ocultó nada; solo diseño nuevo en panel estrecho (teléfono, plegable cerrado, columna izquierda en dos columnas); la cabecera ancha de la fila 497, la TV, el coche y el interruptor apagado, igual que antes**
+
+Desde esta fila, la primera línea de la tabla de la fila 1025 («Portada / héroe del artista… igual que antes») vale solo para el diseño anterior y la cabecera ancha.
+
+| Elemento | Diseño nuevo | Archivo | ¿Sigue al alcance? |
+|---|---|---|---|
+| Foto del artista | La de BitChord: a todo el ancho, proporción 0,95 (máx. 60 % de la pantalla), bajo la barra de estado, el pie suavizado hacia el fondo de la página | `AuraBitChordArtist.kt:393` `AuraBitChordArtistHeader` · `AuraArtistScreen.kt:845` | sí |
+| Nombre del artista | Centrado sobre el pie de la foto (34 sp, 2 líneas) | `AuraBitChordArtist.kt` `AuraBitChordArtistHeader` | sí (antes, debajo de la foto) |
+| Vídeo de fondo del artista | Suena sobre la foto, como antes (mismo ajuste) | `AuraArtistScreen.kt` `canvas = …` | sí, sin cambios de comportamiento |
+| Vídeo pequeño del artista (tocar = reproducirlo) | Junto al nombre, sobre la foto; las mismas condiciones (nunca a la vez que el de fondo) | `AuraArtistScreen.kt` `smallArtistVideo` | sí |
+| Atrás · Compartir | Barra flotante de BitChord: círculo de atrás y píldora con Compartir; sin título centrado (como las páginas con portada de BitChord); el borde de arriba se desenfoca al pasar el 55 % de la cabecera (con vídeo de fondo, el degradado de BitChord) | `AuraArtistScreen.kt:1497` `AuraFrostedTopBar` · `AuraTopFadeBlur` | sí |
+| Aleatorio · Reproducir (radio) · Suscribirme | Los tres círculos de la fila 1025 con el icono de aleatorio de BitChord, el triángulo al 56 % y una **estrella** (llena = suscrito) | `AuraBitChordArtist.kt` `AuraBitChordArtistActions` | sí, mismas acciones |
+| Último lanzamiento | Tarjeta de BitChord: el año arriba, el título (20 sp) y «Álbum / Sencillo / EP reciente» abajo (antes: año · artistas y el título de la balda) | `AuraArtistScreen.kt:1095` | sí: tocar y pulsación larga como antes |
+| Canciones (Populares, «Tu biblioteca», locales) | Fila compacta de BitChord: carátula de 48 dp con esquinas de 7 dp; «Populares» sigue a la tarjeta sin hueco extra | `AuraArtistScreen.kt` `AuraArtistLibrarySongRow` · `AuraArtistYtSongRow` | sí: tocar, ⋯, pulsación larga, me gusta e indicador de «sonando», igual |
+| Baldas y «Ver todo» | Igual que la fila 1025; «Ver todo» con la letra de BitChord (14 sp medio) | `AuraBitChordArtist.kt` `AuraBitChordSectionHeading` | sí, en todas las baldas |
+| «Acerca de», suscriptores y oyentes (YouTube y Spotify) | Al final; texto de 16 sp en 2 líneas con «Mostrar más»; los contadores en píldoras de cristal de BitChord (persona / ondas) | `AuraArtistScreen.kt:414` `bitChordAbout` · `AuraBitChordArtist.kt:505` | sí |

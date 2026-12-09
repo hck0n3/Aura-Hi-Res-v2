@@ -1771,6 +1771,8 @@ internal fun AuraDetailDescription(
     modifier: Modifier = Modifier,
     runs: List<LinkSegment>? = null,
     collapsedMaxLines: Int = 3,
+    /** Row 1029: the artist page of the new design passes BitChord's About text (16 sp, medium). */
+    textStyle: androidx.compose.ui.text.TextStyle = AuraType.RowSubtitle,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var hasOverflow by rememberSaveable { mutableStateOf(false) }
@@ -1799,7 +1801,7 @@ internal fun AuraDetailDescription(
     Column(modifier) {
         Text(
             text = annotated,
-            style = AuraType.RowSubtitle,
+            style = textStyle,
             color = AuraPalette.OnGroundMuted,
             maxLines = if (expanded) Int.MAX_VALUE else collapsedMaxLines,
             overflow = AuraDefaultOverflow,

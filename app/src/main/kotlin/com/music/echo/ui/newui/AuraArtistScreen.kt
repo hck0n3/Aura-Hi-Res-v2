@@ -441,6 +441,8 @@ fun AuraArtistScreen(
                             )
                         },
                         collapsedMaxLines = 2,
+                        // Row 1029: BitChord's About text (bodyLarge, medium).
+                        textStyle = AuraType.MenuLabel.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
                     )
                     // Attribution of the web bio: Wikipedia's text is CC BY-SA.
                     if (webBio != null) {
@@ -455,16 +457,17 @@ fun AuraArtistScreen(
                 }
                 if (subscribers != null || monthly != null || spotifyMonthly != null) {
                     Spacer(Modifier.height(if (about != null) 12.dp else 4.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // Row 1029: BitChord's stat chips, stacked, 12 dp above the page's end.
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 12.dp)) {
                         subscribers?.let {
-                            AuraArtistStatChip(icon = AuraIcons.People, text = "$it ${stringResource(R.string.subscribers)}")
+                            AuraBitChordStatChip(icon = AuraBitChordSubscribersIcon, text = "$it ${stringResource(R.string.subscribers)}")
                         }
                         monthly?.let {
-                            AuraArtistStatChip(icon = AuraIcons.Equalizer, text = stringResource(R.string.artist_monthly_listeners, it))
+                            AuraBitChordStatChip(icon = AuraBitChordListenersIcon, text = stringResource(R.string.artist_monthly_listeners, it))
                         }
                         spotifyMonthly?.let { count ->
-                            AuraArtistStatChip(
-                                icon = AuraIcons.Equalizer,
+                            AuraBitChordStatChip(
+                                icon = AuraBitChordListenersIcon,
                                 text = stringResource(
                                     R.string.artist_spotify_monthly_listeners,
                                     SpotifyArtistInfo.formatListeners(count, LocalConfiguration.current.locales[0]),
@@ -494,6 +497,13 @@ fun AuraArtistScreen(
         // emitted by the header part, which then is the whole page).
         val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { isKnownArtist || showLocal }
         val heroListState = if (headerWidth != null) headerListState else listState
+        // Row 1029: BitChord's photo is never taller than 60 % of the screen; its foot and the top blur settle into the page's colour.
+        val photoMaxHeight = maxHeight * AURA_BITCHORD_PHOTO_MAX_SCREEN
+        val bitChordPageColor = AuraPalette.Ground
+        // Battery (rule 7): over the background video the blur would re-sample every video frame, so there BitChord's own
+        // stand-in (the eased page-colour fade, AuraTopFadeBlur with no haze state) takes its place.
+        val topFadeHaze = if (bitChord) rememberAuraTopFadeHazeState() else null
+        val topFadeBlurState = topFadeHaze?.takeUnless { showArtistBackgroundVideo && backgroundVideoUrl != null }
         // Row 1025: the new design's shelves take BitChord's spacing (16 dp margins, 14 dp gaps); null = as before.
         CompositionLocalProvider(LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else null) {
         AuraDetailColumns(
@@ -502,7 +512,8 @@ fun AuraArtistScreen(
             headerListState = headerListState,
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal)),
+                .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal))
+                .auraTopFadeSource(topFadeBlurState),
             contentPadding = PaddingValues(bottom = bottomClearance + 56.dp),
             header = {
             if (!isKnownArtist && !showLocal && hasFailed) {
@@ -523,39 +534,43 @@ fun AuraArtistScreen(
                     }
                 }
             } else {
+                // The small artist video, only when the big background video is NOT the
+                // one on screen — the classic condition, so the two never play at once.
+                val smallArtistVideo: @Composable () -> Unit = {
+                    if (showArtistVideo &&
+                        !(showArtistBackgroundVideo && backgroundVideoUrl != null)
+                    ) {
+                        val url = artistVideoUrl
+                        val radioEndpoint = artistPage?.artist?.radioEndpoint
+                        if (url != null && radioEndpoint != null) {
+                            ArtistVideo(
+                                videoUrl = url,
+                                modifier = Modifier
+                                    .size(45.dp)
+                                    .clip(AuraShapes.Artwork),
+                                onClick = {
+                                    ActionLog.tap(ActionId.ART_VIDEO)
+                                    val watchEndpoint = artistVideoSong?.endpoint
+                                        ?: radioEndpoint
+                                    playerConnection.playQueue(YouTubeQueue(watchEndpoint))
+                                },
+                            )
+                        }
+                    }
+                }
                 // One header, two placements: under the full-bleed hero (narrow) or beside the cover (wide).
                 val artistHeader: @Composable (Boolean) -> Unit = { startAligned ->
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = if (startAligned) 0.dp else if (bitChord) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter),
+                            .padding(horizontal = if (startAligned) 0.dp else if (bitChord) AURA_BITCHORD_HEADER_GUTTER else AuraSpacing.Gutter),
                     ) {
-                        Row(
+                        // Row 1029: in the new design's narrow page the name (and the small video) sit on BitChord's photo instead.
+                        if (!bitChord || startAligned) Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            // The small artist video, only when the big background video is NOT the
-                            // one on screen — the classic condition, so the two never play at once.
-                            if (showArtistVideo &&
-                                !(showArtistBackgroundVideo && backgroundVideoUrl != null)
-                            ) {
-                                val url = artistVideoUrl
-                                val radioEndpoint = artistPage?.artist?.radioEndpoint
-                                if (url != null && radioEndpoint != null) {
-                                    ArtistVideo(
-                                        videoUrl = url,
-                                        modifier = Modifier
-                                            .size(45.dp)
-                                            .clip(AuraShapes.Artwork),
-                                        onClick = {
-                                            ActionLog.tap(ActionId.ART_VIDEO)
-                                            val watchEndpoint = artistVideoSong?.endpoint
-                                                ?: radioEndpoint
-                                            playerConnection.playQueue(YouTubeQueue(watchEndpoint))
-                                        },
-                                    )
-                                }
-                            }
+                            smallArtistVideo()
                             Text(
                                 text = artistName ?: stringResource(R.string.unknown_artist),
                                 style = AuraType.ScreenTitle,
@@ -639,7 +654,7 @@ fun AuraArtistScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(18.dp))
+                        if (!bitChord || startAligned) Spacer(Modifier.height(18.dp))
 
                         // Enhanced Shuffle over the artist's FULL local catalogue (the local page, never a guest). "AR:" + the
                         // local row id, NOT "PL:": the startup orphan prune wipes every "PL:%"
@@ -822,6 +837,33 @@ fun AuraArtistScreen(
                             } else null,
                         ) { artistHeader(true) }
                     }
+                } else if (bitChord) {
+                    // Row 1029 (owner, beta6: the artist's header is BitChord's too): its photo and name, then its action row.
+                    // Aura's background video plays over the photo; the small artist video sits beside the name.
+                    item(key = "aura_artist_hero", contentType = "aura_artist_bitchord_hero") {
+                        val clip = backgroundVideoUrl
+                        AuraBitChordArtistHeader(
+                            thumbnailUrl = artistPage?.artist?.thumbnail ?: libraryArtist?.artist?.thumbnailUrl,
+                            seed = artistName,
+                            name = artistName ?: stringResource(R.string.unknown_artist),
+                            maxPhotoHeight = photoMaxHeight,
+                            pageColor = bitChordPageColor,
+                            canvas = if (showArtistBackgroundVideo && clip != null) {
+                                {
+                                    ArtistVideo(
+                                        videoUrl = clip,
+                                        modifier = Modifier.fillMaxSize(),
+                                        onClick = { },
+                                    )
+                                }
+                            } else null,
+                            leading = smallArtistVideo,
+                        )
+                    }
+
+                    item(key = "aura_artist_header", contentType = "aura_artist_header") {
+                        artistHeader(false)
+                    }
                 } else {
                     item(key = "aura_artist_hero", contentType = "aura_artist_hero") {
                         AuraArtistHero(
@@ -906,6 +948,7 @@ fun AuraArtistScreen(
                                     playerConnection = playerConnection,
                                     menuState = menuState,
                                     haptic = haptic,
+                                    bitChord = bitChord,
                                 )
                             }
                         }
@@ -1051,13 +1094,16 @@ fun AuraArtistScreen(
                         item(key = "aura_artist_top_release", contentType = "aura_artist_top_release") {
                             AuraBitChordTopReleaseCard(
                                 title = release.title,
-                                topLine = (release as? AlbumItem)?.let { album ->
-                                    listOfNotNull(
-                                        album.year?.toString(),
-                                        album.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() },
-                                    ).joinToString(" • ")
-                                },
-                                bottomLine = onlineArtistSections[topReleaseIndex].title,
+                                // Row 1029: BitChord's lines — the year above the title, «Sencillo / EP / Álbum reciente» under it.
+                                topLine = (release as? AlbumItem)?.year?.toString(),
+                                bottomLine = stringResource(
+                                    when (auraContentKind(release)) {
+                                        AuraContentKind.Single -> R.string.artist_recent_single
+                                        AuraContentKind.Ep -> R.string.artist_recent_ep
+                                        AuraContentKind.Album -> R.string.artist_recent_album
+                                        else -> R.string.latest_release
+                                    },
+                                ),
                                 thumbnailUrl = release.thumbnail,
                                 seed = release.id,
                                 onClick = {
@@ -1122,11 +1168,14 @@ fun AuraArtistScreen(
                                 )
                             }
                             if (bitChord) {
-                                // Row 1025: BitChord's heading, 22 dp above each shelf.
+                                // Row 1025: BitChord's heading, 22 dp above each shelf. Row 1029: its top songs follow the
+                                // action row and the release card straight on (their own 22 dp foot), with no shelf gap.
                                 AuraBitChordSectionHeading(
                                     title = section.title,
                                     onShowAll = openSectionAll,
-                                    modifier = Modifier.animateItem().padding(top = AURA_BITCHORD_SHELF_TOP),
+                                    modifier = Modifier.animateItem().padding(
+                                        top = if (isArtistPopularSectionTitle(section.title)) 0.dp else AURA_BITCHORD_SHELF_TOP,
+                                    ),
                                 )
                             } else AuraSectionHeader(
                                 title = section.title,
@@ -1169,6 +1218,7 @@ fun AuraArtistScreen(
                                             playerConnection = playerConnection,
                                             onMenu = { openYtMenu(song) },
                                             haptic = haptic,
+                                            bitChord = bitChord,
                                         )
                                     }
                                 }
@@ -1407,31 +1457,55 @@ fun AuraArtistScreen(
         }
         }
 
-        AuraDetailTopBar(
+        val shareAction: @Composable () -> Unit = {
+            AuraIconButton(
+                icon = AuraIcons.Share,
+                contentDescription = stringResource(R.string.share),
+                onClick = {
+                    ActionLog.tap(ActionId.ART_SHARE)
+                    val artistId = viewModel.artistPage?.artist?.id
+                        ?: viewModel.artistId
+                    val link = iad1tya.echo.music.utils.ShareLinks.artistShareText(
+                        artistId,
+                        viewModel.artistPage?.artist?.title,
+                    )
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, link)
+                    }
+                    context.startActivity(Intent.createChooser(intent, null))
+                },
+                size = 20.dp,
+            )
+        }
+        if (bitChord) {
+            // Row 1029: BitChord's top chrome over the artist (MainActivity.kt): the scroll edge blurs in once 55 % of the header
+            // has gone and is whole 30 % later; the floating back circle and the actions pill, and no centred title, as BitChord's
+            // artwork pages. Two columns: their header stays in view, so the edge follows the songs from their first pixel.
+            val chrome = rememberAuraTopChromeScroll(
+                listState = listState,
+                scrolledAfter = AuraDetailTitleDrop,
+                fadeStart = if (headerWidth == null) AURA_ARTIST_TOP_FADE_START else 0f,
+                fadeRamp = if (headerWidth == null) AURA_ARTIST_TOP_FADE_RAMP else 1f,
+            )
+            AuraTopFadeBlur(
+                hazeState = topFadeBlurState,
+                pageColor = bitChordPageColor,
+                topFadeAlpha = chrome.topFadeAlpha,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+            AuraFrostedTopBar(
+                title = null,
+                scrolled = chrome.scrolled,
+                onBack = { ActionLog.tap(ActionId.ALBUM_BACK); navController.navigateUp() },
+                modifier = Modifier.align(Alignment.TopCenter),
+                actions = { shareAction() },
+            )
+        } else AuraDetailTopBar(
             listState = listState,
             title = artistName.orEmpty(),
             onBack = navController::navigateUp,
-            actions = {
-                AuraIconButton(
-                    icon = AuraIcons.Share,
-                    contentDescription = stringResource(R.string.share),
-                    onClick = {
-                        ActionLog.tap(ActionId.ART_SHARE)
-                        val artistId = viewModel.artistPage?.artist?.id
-                            ?: viewModel.artistId
-                        val link = iad1tya.echo.music.utils.ShareLinks.artistShareText(
-                            artistId,
-                            viewModel.artistPage?.artist?.title,
-                        )
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, link)
-                        }
-                        context.startActivity(Intent.createChooser(intent, null))
-                    },
-                    size = 20.dp,
-                )
-            },
+            actions = shareAction,
         )
     }
 }
@@ -1632,6 +1706,7 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
                 playerConnection = playerConnection,
                 menuState = menuState,
                 haptic = haptic,
+                bitChord = bitChord,
             )
         }
     }
@@ -1673,12 +1748,16 @@ private fun AuraArtistLibrarySongRow(
     playerConnection: PlayerConnection,
     menuState: MenuState,
     haptic: HapticFeedback,
+    /** Row 1029: BitChord's compact row (48 dp cover, 7 dp corners) in the new design's song columns. */
+    bitChord: Boolean = false,
 ) {
     AuraSongRow(
         title = song.song.title,
         subtitle = song.artists.joinToString { it.name },
         thumbnailUrl = song.song.thumbnailUrl,
         seed = song.id,
+        artworkSize = if (bitChord) AURA_BITCHORD_ROW_ART else 50.dp,
+        artworkShape = if (bitChord) AuraBitChordRowArtShape else AuraShapes.Artwork,
         isActive = song.id == mediaMetadataId,
         isPlaying = isPlaying,
         liked = song.song.liked,
@@ -1736,6 +1815,8 @@ private fun AuraArtistYtSongRow(
     playerConnection: PlayerConnection,
     onMenu: () -> Unit,
     haptic: HapticFeedback,
+    /** Row 1029: BitChord's compact row (48 dp cover, 7 dp corners) in the new design's song columns. */
+    bitChord: Boolean = false,
 ) {
     val database = LocalDatabase.current
     val dbSong by database.song(song.id).collectAsState(initial = null)
@@ -1744,6 +1825,8 @@ private fun AuraArtistYtSongRow(
         subtitle = song.artists.joinToString { it.name },
         thumbnailUrl = song.thumbnail,
         seed = song.id,
+        artworkSize = if (bitChord) AURA_BITCHORD_ROW_ART else 50.dp,
+        artworkShape = if (bitChord) AuraBitChordRowArtShape else AuraShapes.Artwork,
         isActive = song.id == mediaMetadataId,
         isPlaying = isPlaying,
         liked = dbSong?.song?.liked == true,
