@@ -1047,6 +1047,7 @@ fun AuraArtistScreen(
                                 title = stringResource(titleRes),
                                 onClick = openSongs,
                                 modifier = Modifier.animateItem(),
+                                detailPage = true,
                             )
                         }
                         item(key = "aura_artist_local_songs_pages$keySuffix", contentType = "aura_artist_local_songs_pages") {
@@ -1096,6 +1097,7 @@ fun AuraArtistScreen(
                                 title = stringResource(R.string.albums),
                                 onClick = openAlbums,
                                 modifier = Modifier.animateItem(),
+                                detailPage = true,
                             )
                         }
                         item(key = "aura_artist_local_albums_row", contentType = "aura_artist_local_albums_row") {
@@ -1310,6 +1312,7 @@ fun AuraArtistScreen(
                                 title = section.title,
                                 onClick = openSectionAll,
                                 modifier = Modifier.animateItem(),
+                                detailPage = true,
                             )
                         }
 
@@ -1844,6 +1847,7 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
             title = headerTitle,
             onClick = { navController.navigate(artistOwnLibrarySongsRoute(artistId, matchName)) },
             modifier = Modifier.animateItem(),
+            detailPage = true,
         )
     }
     item(key = "aura_artist_library_preview_pages", contentType = "aura_artist_library_preview_pages") {

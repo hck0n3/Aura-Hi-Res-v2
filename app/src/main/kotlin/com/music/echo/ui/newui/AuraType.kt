@@ -361,7 +361,8 @@ private object AuraInterType {
     val MiniTitle = AuraTodayType.MiniTitle.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W600, letterSpacing = 0.05.sp)
     val MiniArtist = AuraTodayType.MiniArtist.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W400, letterSpacing = 0.3.sp)
     val ContentSection = AuraTodayType.ContentSection.copy(fontFamily = AuraInterDisplay, fontWeight = FontWeight.W700, letterSpacing = (-0.25).sp)
-    val CoverTitle = AuraTodayType.CoverTitle.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W600, letterSpacing = 0.05.sp)
+    /** Row 1056: BitChord's card title (HomeScreen.kt `ShelfCard`, titleMedium), [RowTitle]'s size and line height, as on Inicio. */
+    val CoverTitle = AuraTodayType.CoverTitle.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W600, fontSize = 16.sp, lineHeight = 20.sp, letterSpacing = 0.05.sp)
     val NavLabel = AuraTodayType.NavLabel.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W600, letterSpacing = 0.3.sp)
     val Chip = AuraTodayType.Chip.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W600, letterSpacing = 0.25.sp)
     val CalloutTitle = AuraTodayType.CalloutTitle.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W600, letterSpacing = 0.05.sp)

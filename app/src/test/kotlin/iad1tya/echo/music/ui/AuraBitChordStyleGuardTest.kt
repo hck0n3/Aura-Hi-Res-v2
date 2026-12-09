@@ -80,10 +80,15 @@ class AuraBitChordStyleGuardTest {
     fun `the Inter styles keep today's line heights, which size the rows, tiles and cards`() {
         val inter = main("ui/newui/AuraType.kt").substringAfter("private object AuraInterType {").substringBefore("\n}\n")
         // Rows 870 / 877 measure slots from these: the Inter copies must not change a line height.
-        for (style in listOf("RowTitle", "RowSubtitle", "MiniTitle", "MiniArtist", "CoverTitle", "MenuLabel", "Chip", "NavLabel")) {
+        for (style in listOf("RowTitle", "RowSubtitle", "MiniTitle", "MiniArtist", "MenuLabel", "Chip", "NavLabel")) {
             val line = inter.lines().first { it.contains("val $style = AuraTodayType.$style.copy(") }
             assertFalse("$style keeps its size and line height", line.contains("lineHeight") || line.contains("fontSize"))
         }
+        // Row 1056 (owner 2026-12-09, «los tamaños de letras … igual en todo lado … para que coincida»): the card title is
+        // BitChord's titleMedium, exactly RowTitle's 16 sp on its 20 sp line; its line height sizes only its own card's text.
+        assertTrue(inter.contains("val CoverTitle = AuraTodayType.CoverTitle.copy(fontFamily = AuraInterText, fontWeight = FontWeight.W600, fontSize = 16.sp, lineHeight = 20.sp, letterSpacing = 0.05.sp)"))
+        val today = main("ui/newui/AuraType.kt").substringAfter("internal object AuraTodayType {")
+        assertTrue(today.substringAfter("val RowTitle = TextStyle(").substringBefore(")").contains("fontSize = 16.sp,\n        lineHeight = 20.sp,"))
         // The screen title is BitChord's displayLarge.
         assertTrue(inter.contains("fontWeight = FontWeight.W800, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.5).sp)"))
     }
