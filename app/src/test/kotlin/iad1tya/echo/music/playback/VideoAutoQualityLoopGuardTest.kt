@@ -31,20 +31,23 @@ class VideoAutoQualityLoopGuardTest {
     }
 
     @Test
-    fun `only a known video itag is a listen-cache copy of the video, never the song's own audio`() {
+    fun `a listen-cache copy of the video is never the song's own audio, and any real video copy still counts`() {
         val service = main("playback/MusicService.kt")
         val copy = service.substringAfter("internal fun fullyCachedVideoUri(").substringBefore("}.getOrNull()")
         assertTrue(
-            "la copia del disco solo cuenta con un itag de vídeo conocido",
-            copy.contains("key.removePrefix(prefix).toIntOrNull() in VideoModePlanning.VIDEO_ITAG_HEIGHTS"),
+            "una copia con itag de audio nunca cuenta como el vídeo",
+            copy.contains("key.removePrefix(prefix).toIntOrNull() !in VideoModePlanning.AUDIO_ONLY_ITAGS"),
         )
+        // Review: an allowlist of the ladder's itags refused the InnerTube fallback's copies (HFR, VP9/AV1 HDR…), so
+        // «Solo sin conexión» lost the offline replay of a video that is on the disk.
+        assertFalse(copy.contains("in VideoModePlanning.VIDEO_ITAG_HEIGHTS"))
         // The audio itags the app's own pickers use (YTPlayerUtils.pickNewPipeAudio / AUDIO_ITAG_PREFERENCE, CapturedStream).
         for (audio in listOf(139, 140, 141, 171, 172, 249, 250, 251, 256, 258, 774)) {
-            assertFalse("$audio es audio", audio in VideoModePlanning.VIDEO_ITAG_HEIGHTS)
+            assertTrue("$audio es audio", audio in VideoModePlanning.AUDIO_ONLY_ITAGS)
         }
-        // Video copies still count: avc, VP9, AV1 and the progressive 22 / 18 (picture and sound).
-        for (video in listOf(137, 136, 135, 134, 248, 247, 399, 398, 22, 18)) {
-            assertTrue("$video es vídeo", video in VideoModePlanning.VIDEO_ITAG_HEIGHTS)
+        // Video copies still count: every itag of the ladder (avc, VP9, AV1, muxed 22 / 18) and those outside it.
+        for (video in VideoModePlanning.VIDEO_ITAG_HEIGHTS.keys + listOf(298, 299, 302, 303, 308, 315, 264, 266, 571)) {
+            assertFalse("$video es vídeo", video in VideoModePlanning.AUDIO_ONLY_ITAGS)
         }
     }
 

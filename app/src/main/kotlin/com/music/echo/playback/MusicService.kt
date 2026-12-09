@@ -10780,14 +10780,14 @@ class MusicService :
      * no URL resolve: returns a googlevideo-host URI carrying that itag — never fetched, the cache serves
      * every byte — plus whether that itag is a MUXED (audio-embedded) format. Null when not fully cached.
      * [acceptItag] limits the copies that count (row 936: a Full HD TV takes only a 1080 copy); by default, any.
-     * Row 1048: only a known video itag ([VideoModePlanning.VIDEO_ITAG_HEIGHTS]) is a copy of the video — the merged
-     * audio sub-source carries the same `yt-video-<id>` key, so the song's audio (251, 140…) is cached under this prefix too.
+     * Row 1048: an audio itag ([VideoModePlanning.AUDIO_ONLY_ITAGS]) is never a copy of the video — the merged audio
+     * sub-source carries the same `yt-video-<id>` key, so the song's audio (251, 140…) is cached under this prefix too.
      */
     internal fun fullyCachedVideoUri(songId: String, acceptItag: (Int) -> Boolean = { true }): Pair<String, Boolean>? = runCatching {
         val prefix = "yt-stream-yt-video-$songId-"
         val completeKey = playerCache.keys.firstOrNull { key ->
             key.startsWith(prefix) && key.removePrefix(prefix).toIntOrNull()?.let(acceptItag) == true &&
-                key.removePrefix(prefix).toIntOrNull() in VideoModePlanning.VIDEO_ITAG_HEIGHTS && run {
+                key.removePrefix(prefix).toIntOrNull() !in VideoModePlanning.AUDIO_ONLY_ITAGS && run {
                 val length = androidx.media3.datasource.cache.ContentMetadata
                     .getContentLength(playerCache.getContentMetadata(key))
                 length > 0 && playerCache.isCached(key, 0, length)
