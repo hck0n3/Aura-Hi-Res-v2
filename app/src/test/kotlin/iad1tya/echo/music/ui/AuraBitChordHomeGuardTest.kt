@@ -111,6 +111,40 @@ class AuraBitChordHomeGuardTest {
     }
 
     @Test
+    fun `the new Inicio has one 16 dp gutter, the previous design keeps Aura's`() {
+        // Review of row 1031: no 21 dp gutter left beside the 16 dp shelves of the new design.
+        val home = main("ui/newui/AuraHomeScreen.kt")
+        val gutter = "if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter"
+        val wrapped = home.substringAfter("item(key = \"aura_home_wrapped\"").substringBefore("item(key =")
+        assertTrue("Wrapped", wrapped.contains(".padding(horizontal = $gutter, vertical = 4.dp),"))
+        assertTrue("sync row", home.contains("modifier = Modifier.padding(horizontal = $gutter, vertical = 8.dp),\n                        ) {\n                            CircularProgressIndicator("))
+        val coldEmpty = home.substringAfter("item(key = \"aura_home_cold_empty\"").substringBefore("item(key =")
+        assertTrue("cold empty", coldEmpty.contains(".padding(horizontal = $gutter, vertical = 56.dp),"))
+        val chipError = home.substringAfter("item(key = \"aura_home_chip_error\"").substringBefore("item(key =")
+        assertTrue("chip error", chipError.contains("horizontal = $gutter,"))
+        val keepListening = home.substringAfter("val showKlLabels = klGroups.size > 1").substringBefore("AuraShelf")
+        assertTrue("local Escuchar de nuevo labels", keepListening.contains("start = $gutter,") && keepListening.contains("end = $gutter,"))
+        val skeleton = home.substringAfter("internal fun AuraHomeShelfSkeleton(").substringBefore("\n}\n")
+        assertTrue(skeleton.contains("val gutter = if (LocalAuraBitChordHome.current) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter"))
+        assertFalse("skeleton", skeleton.contains("AuraSpacing.Gutter)") || skeleton.contains("AuraSpacing.Gutter,"))
+        // The discovery shelves: Inicio's albums label; «Lanzamientos por género» and «Radar de novedades» (Novedades) take
+        // BitChord's heading and gutter in the new design only.
+        val shelves = main("ui/newui/AuraDiscoveryShelves.kt")
+        assertTrue(shelves.contains("val labelGutter = if (LocalAuraBitChordHome.current) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter"))
+        val genre = shelves.substringAfter("internal fun LazyListScope.auraGenreReleasesItems(")
+        assertTrue(genre.contains("bitChord: Boolean = false,"))
+        assertTrue(genre.contains("val gutter = if (bitChord) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter"))
+        assertTrue(genre.contains("AuraBitChordShelfHeader(title = stringResource(R.string.discovery_genre_releases), subtitle = countryName.ifBlank { null })"))
+        assertTrue(genre.contains("} else {\n                AuraSectionHeader(title = stringResource(R.string.discovery_genre_releases), label = countryName.ifBlank { null })"))
+        assertFalse("genre releases", genre.contains("AuraSpacing.Gutter)") || genre.contains("= AuraSpacing.Gutter,"))
+        assertEquals(2, Regex(Regex.escape("CompositionLocalProvider(LocalAuraShelfMetrics provides shelfMetrics)")).findAll(genre).count())
+        val novedades = main("ui/newui/AuraNovedadesScreen.kt")
+        assertTrue(novedades.contains("bitChord = bitChord, // Row 1031 (review)"))
+        val radar = novedades.substringAfter("item(key = \"aura_novedades_radar_list\"").substringBefore("item(key =")
+        assertTrue(radar.contains("CompositionLocalProvider(LocalAuraBitChordHome provides bitChord) { AuraSectionHeader("))
+    }
+
+    @Test
     fun `Pedir musica and the quick buttons keep every action`() {
         val home = main("ui/newui/AuraHomeScreen.kt")
         assertTrue(home.contains("bitChordBar = newHome,"))
