@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.newui.AuraType
+import iad1tya.echo.music.ui.newui.auraInterInForce
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.ui.tv.rememberTvMenuRowFocus
 import iad1tya.echo.music.ui.tv.tvMenuRowInk
@@ -244,7 +245,8 @@ fun MenuHeader(
             Text(
                 text = title,
                 color = ink,
-                style = AuraType.RowTitle.copy(fontSize = 18.sp, lineHeight = 22.sp),
+                // Row 1056: with Inter, the held item's title in BitChord's menu (its row's titleMedium, [AuraType.RowTitle]).
+                style = if (auraInterInForce()) AuraType.RowTitle else AuraType.RowTitle.copy(fontSize = 18.sp, lineHeight = 22.sp),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

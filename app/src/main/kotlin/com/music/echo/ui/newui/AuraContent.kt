@@ -333,6 +333,11 @@ fun AuraSectionHeader(
     leading: (@Composable () -> Unit)? = null,
     /** Row 1031 (review): the new design's text action when [onClick] is not «Ver todo» (e.g. «Ver menos» on an open shelf). */
     actionLabel: String? = null,
+    /**
+     * Row 1056: a heading of an artist's page. With Inter it keeps BitChord's page heading there (DetailScreen.kt
+     * `SectionHeading`, headlineMedium = [AuraType.ContentSection]); every other screen takes its shelf heading's titleMedium.
+     */
+    detailPage: Boolean = false,
 ) {
     // Row 1031: the new design's Inicio draws BitChord's shelf heading (AuraBitChordHome.kt); everywhere else, this one.
     if (LocalAuraBitChordHome.current) {
@@ -373,7 +378,9 @@ fun AuraSectionHeader(
             // Apple Music / YTM: large readable section title (not mono uppercase tracking).
             Text(
                 text = title,
-                style = AuraType.ContentSection,
+                // Row 1056 (owner 2026-12-09, «igual en todo el Inicio … y en todo lado a la hora de explorar»): with Inter, the
+                // size Inicio's headings have (BitChord's SectionHeader, titleMedium); today's face keeps its own.
+                style = if (auraInterInForce() && !detailPage) AuraType.RowTitle else AuraType.ContentSection,
                 color = accent,
                 maxLines = 2,
                 overflow = AuraDefaultOverflow,
