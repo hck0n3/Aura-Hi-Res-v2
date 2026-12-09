@@ -1504,7 +1504,9 @@ class MainActivity : ComponentActivity() {
                         connection.service.playerStateRestoreDone.first { it }
                     }
                     if (player.currentMediaItem == null) {
-                        if (!sheetForConnection.isDismissed) {
+                        if (!sheetForConnection.isDismissed ||
+                            !tvShell && sheetForConnection.anchor != iad1tya.echo.music.ui.component.dismissedAnchor
+                        ) {
                             sheetForConnection.dismiss()
                         }
                     } else {

@@ -50,6 +50,15 @@ class PlayerSheetReturnGuardTest {
                     "                            sheetForConnection.collapseSoft()",
             ),
         )
+        // With no song, a sheet restored open (still at 0, reading dismissed) is dismissed too, or the full player stays empty.
+        assertTrue(
+            effect.contains(
+                "if (!sheetForConnection.isDismissed ||\n" +
+                    "                            !tvShell && sheetForConnection.anchor != iad1tya.echo.music.ui.component.dismissedAnchor\n" +
+                    "                        ) {\n" +
+                    "                            sheetForConnection.dismiss()",
+            ),
+        )
         val sheet = main("ui/component/BottomSheet.kt")
         assertTrue(sheet.contains("    val anchor: Int\n        get() = readAnchor()"))
         assertTrue(sheet.contains("readAnchor = { previousAnchor },"))
