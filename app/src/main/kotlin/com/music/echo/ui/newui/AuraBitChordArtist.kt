@@ -121,8 +121,7 @@ internal const val AURA_BITCHORD_PHOTO_MAX_SCREEN = 0.6f
 /** The header item ends this far above the photo's foot (`HEADER_DROP` 44 − `ARTIST_HEADER_LIFT` 64): the name sits on it. */
 private val HEADER_OVERLAP = 20.dp
 
-/** An artist song row's cover: 48 dp, 7 dp corners (`CompactSongRow`). */
-internal val AURA_BITCHORD_ROW_ART = 48.dp
+// An artist song row's cover: 48 dp, 7 dp corners (`CompactSongRow`) — the same [AURA_BITCHORD_ROW_ART] as Inicio's rows.
 internal val AuraBitChordRowArtShape = RoundedCornerShape(7.dp)
 /** The white veil of the side buttons and the release card, and their hairline (`LIGHT_FILL_ALPHA`, `TOP_RELEASE_EDGE_ALPHA`). */
 private const val LIGHT_FILL_ALPHA = 0.07f
