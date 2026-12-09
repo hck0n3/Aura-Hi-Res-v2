@@ -1493,15 +1493,23 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // Row 1053: a NEW service (Android stopped it, or the process, while the app was away) brings its saved queue back
+                // after it connects; the open player waits for it instead of being dismissed and coming back as the mini. Not TV.
+                val sheetForConnection by androidx.compose.runtime.rememberUpdatedState(playerBottomSheetState)
                 LaunchedEffect(playerConnection) {
-                    val player = playerConnection?.player ?: return@LaunchedEffect
+                    val connection = playerConnection ?: return@LaunchedEffect
+                    val player = connection.player
+                    if (player.currentMediaItem == null && !tvShell) {
+                        connection.service.playerStateRestoreDone.first { it }
+                    }
                     if (player.currentMediaItem == null) {
-                        if (!playerBottomSheetState.isDismissed) {
-                            playerBottomSheetState.dismiss()
+                        if (!sheetForConnection.isDismissed) {
+                            sheetForConnection.dismiss()
                         }
                     } else {
-                        if (playerBottomSheetState.isDismissed) {
-                            playerBottomSheetState.collapseSoft()
+                        // A sheet restored open or collapsed with the screen may still be sliding up from 0 here.
+                        if (sheetForConnection.isDismissed && (tvShell || sheetForConnection.anchor == iad1tya.echo.music.ui.component.dismissedAnchor)) {
+                            sheetForConnection.collapseSoft()
                         }
                     }
                 }
