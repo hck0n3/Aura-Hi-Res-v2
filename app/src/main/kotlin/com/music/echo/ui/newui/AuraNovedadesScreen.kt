@@ -694,7 +694,7 @@ fun AuraNovedadesScreen(
             AuraFrostedTopBar(
                 title = auraBitChordBarTitle(stringResource(R.string.tab_novedades)),
                 scrolled = bitChordChrome.scrolled,
-                actions = if (auraHasTopActions()) ({ AuraBitChordTopActions() }) else null,
+                actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = paneWidth) }) else null,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }

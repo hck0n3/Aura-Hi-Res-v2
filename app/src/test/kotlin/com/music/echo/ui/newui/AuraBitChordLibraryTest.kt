@@ -36,6 +36,17 @@ class AuraBitChordLibraryTest {
         }
     }
 
+    @Test
+    fun `the open actions pill never reaches the back circle`() {
+        // 360 dp with «Atrás»: 360 - (14 + 48 + 8) - 14 - 2 × (48 + 6) = 168 dp of sideways-scrolling buttons.
+        assertEquals(168f, auraBitChordTopActionsScrollWidth(360.dp, withBack = true).value, 0.01f)
+        assertEquals(224f, auraBitChordTopActionsScrollWidth(360.dp, withBack = false).value, 0.01f)
+        // Never below one button on a tiny bar.
+        assertEquals(48f, auraBitChordTopActionsScrollWidth(150.dp, withBack = true).value, 0.01f)
+        val screen = main("ui/newui/AuraLibraryScreen.kt")
+        assertTrue(screen.contains("AuraBitChordTopActions(barWidth = barWidth, withBack = true)"))
+    }
+
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
         .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
 

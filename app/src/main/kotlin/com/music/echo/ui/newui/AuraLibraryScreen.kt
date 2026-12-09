@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -221,12 +222,16 @@ fun AuraLibraryScreen(navController: NavController) {
                 val tabTitle = stringResource(
                     auraLibraryChips().firstOrNull { it.first == filterType }?.second ?: R.string.filter_local,
                 )
-                AuraFrostedTopBar(
-                    title = auraBitChordBarTitle(tabTitle),
-                    scrolled = { true },
-                    onBack = { filterType = LibraryFilter.LIBRARY },
-                    actions = if (auraHasTopActions()) ({ AuraBitChordTopActions() }) else null,
-                )
+                // Review: the open pill scrolls inside the bar's width, never over «Atrás».
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val barWidth = maxWidth
+                    AuraFrostedTopBar(
+                        title = auraBitChordBarTitle(tabTitle),
+                        scrolled = { true },
+                        onBack = { filterType = LibraryFilter.LIBRARY },
+                        actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = barWidth, withBack = true) }) else null,
+                    )
+                }
             }
             // The chip row owns the FULL width. It used to share a Row with a search glyph pinned at
             // the right, and that glyph is the owner's "lupa que se ve superpuesta a los chips": the

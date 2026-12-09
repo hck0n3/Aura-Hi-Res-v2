@@ -898,7 +898,7 @@ fun AuraLibraryHub(
                 AuraFrostedTopBar(
                     title = auraBitChordBarTitle(bitChordTitle),
                     scrolled = bitChordChrome.scrolled,
-                    actions = if (auraHasTopActions()) ({ AuraBitChordTopActions() }) else null,
+                    actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = paneWidth) }) else null,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }

@@ -13,6 +13,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.R
 import iad1tya.echo.music.utils.ActionId
@@ -221,9 +226,12 @@ internal fun auraHasTopActions(): Boolean = LocalAuraTopActions.current != null
  * 2026-10-17: «el avatar siempre se mire y los demás botones de arriba quedan ocultos»): the account and one toggle at rest, the
  * other buttons (Reconocer, Escuchar juntos, Historial, Sin conexión) appear in the same pill, before the account, when it is
  * open. The same shared choice as [AuraScreenHeader] ([AuraHeaderActions]).
+ *
+ * Row 1032 (review): [barWidth] is the bar's width. Open, the extra buttons scroll sideways inside what is left of it — clear of
+ * «Atrás» when [withBack] — so the pill never runs over the back circle or past the screen's edge; account and toggle stay put.
  */
 @Composable
-internal fun AuraBitChordTopActions() {
+internal fun AuraBitChordTopActions(barWidth: Dp? = null, withBack: Boolean = false) {
     val expanded = AuraHeaderActions.expanded
     val lean = rememberLeanMode()
     val turn by animateFloatAsState(
@@ -232,7 +240,20 @@ internal fun AuraBitChordTopActions() {
         label = "aura_bc_top_actions_chevron",
     )
     if (expanded) {
-        CompositionLocalProvider(LocalAuraTopActionsPart provides AuraTopActionsPart.WithoutAccount) { AuraTopActions() }
+        val extras: @Composable () -> Unit = {
+            CompositionLocalProvider(LocalAuraTopActionsPart provides AuraTopActionsPart.WithoutAccount) { AuraTopActions() }
+        }
+        if (barWidth == null) {
+            extras()
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(AURA_BC_PILL_SPACING),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .widthIn(max = auraBitChordTopActionsScrollWidth(barWidth, withBack))
+                    .horizontalScroll(rememberScrollState()),
+            ) { extras() }
+        }
     }
     CompositionLocalProvider(LocalAuraTopActionsPart provides AuraTopActionsPart.AccountOnly) { AuraTopActions() }
     AuraIconButton(
@@ -241,6 +262,22 @@ internal fun AuraBitChordTopActions() {
         onClick = { ActionLog.tap(ActionId.HDR_HEADER_TOGGLE); AuraHeaderActions.expanded = !AuraHeaderActions.expanded },
         modifier = Modifier.graphicsLayer { rotationZ = turn },
     )
+}
+
+/** The bar's geometry (AuraFrostedTopBar.kt): controls' outer edge 14 dp in, 48 dp touch boxes 6 dp apart, 8 dp after «Atrás». */
+private val AURA_BC_PILL_EDGE = 14.dp
+private val AURA_BC_PILL_SPACING = 6.dp
+private val AURA_BC_BACK_BOX = 48.dp
+private val AURA_BC_BACK_GAP = 8.dp
+
+/**
+ * How wide the open pill's sideways-scrolling buttons may get on a [barWidth] bar: the bar less its two edges, «Atrás» and its gap
+ * when [withBack], and the account and toggle (two 48 dp boxes and their gaps). Never below one button. Pure.
+ */
+internal fun auraBitChordTopActionsScrollWidth(barWidth: Dp, withBack: Boolean): Dp {
+    val start = if (withBack) AURA_BC_PILL_EDGE + AURA_BC_BACK_BOX + AURA_BC_BACK_GAP else AURA_BC_PILL_EDGE
+    val fixed = (AuraSpacing.MinTouchTarget + AURA_BC_PILL_SPACING) * 2
+    return (barWidth - start - AURA_BC_PILL_EDGE - fixed).coerceAtLeast(AuraSpacing.MinTouchTarget)
 }
 
 /**
