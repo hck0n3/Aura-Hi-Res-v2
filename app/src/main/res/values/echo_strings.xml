@@ -1355,6 +1355,7 @@
     <string name="cd_open_queue">Open queue</string>
     <string name="cd_audio_output">Audio output</string>
     <string name="video">Video</string>
+    <string name="player_mode_song">Song</string>
     <string name="cd_selection_actions">Selection actions</string>
     <string name="cd_shuffle_already_played">Already played</string>
     <string name="cd_collection_more_options">More collection options</string>

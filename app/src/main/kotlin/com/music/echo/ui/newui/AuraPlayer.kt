@@ -1184,7 +1184,18 @@ private fun AuraPlayerShape(
     // the sheet opens from here then — still from ONE button on screen.
     var showNewDesignAudioOutput by remember { mutableStateOf(false) }
     if (showNewDesignAudioOutput) {
-        iad1tya.echo.music.echomusic.AudioDeviceBottomSheet(onDismiss = { showNewDesignAudioOutput = false })
+        // Owner 2026-12-09: with the outputs, «Ecualizador» and «Sonido» (no longer in this design's ⋯) and, while this device is
+        // paired, «Mis dispositivos»' controls. Only the new design's speaker opens this sheet.
+        iad1tya.echo.music.echomusic.AudioDeviceBottomSheet(
+            onDismiss = { showNewDesignAudioOutput = false },
+            extras = {
+                AuraPlayerOutputExtras(
+                    navController = navController,
+                    playerBottomSheetState = state,
+                    onDismiss = { showNewDesignAudioOutput = false },
+                )
+            },
+        )
     }
     // Likewise the bar's «Comentarios»: in the new design a row of the ⋯ menu opens the same sheet.
     var showNewDesignComments by rememberSaveable { mutableStateOf(false) }
@@ -1334,31 +1345,34 @@ private fun AuraPlayerShape(
             navController.navigateOnce(route)
             state.collapseAfterNavigate()
         }
-        // The player's one way to an artist: the artist line (controls) and the new design's header photo (owner 2026-12-08).
+        // The player's one way to an artist: the artist line (controls) and the new design's header photo (owner 2026-12-08),
+        // and each photo of its fanned-out artists (owner 2026-12-09).
+        val openArtistPage: (MediaMetadata.Artist) -> Unit = { artist ->
+            coroutineScope.launch {
+                val browseId = if (needsOnlineBrowseResolution(artist.id)) {
+                    withContext(Dispatchers.IO) {
+                        resolveOnlineArtistBrowseId(artist.name)
+                    }
+                } else {
+                    artist.id
+                }
+                if (!browseId.isNullOrBlank()) {
+                    navigateFromPlayer("artist/$browseId")
+                } else {
+                    navController.navigate(
+                        "search/${URLEncoder.encode(artist.name, "UTF-8")}"
+                    )
+                    state.collapseAfterNavigate()
+                }
+            }
+        }
         val goToArtistOf: (MediaMetadata) -> Unit = { meta ->
             val named = meta.artists.filter { it.name.isNotBlank() }
             if (named.size > 1) {
                 chooserSongId = meta.id
                 showSelectArtistDialog = true
             } else if (named.isNotEmpty()) {
-                val artist = named.first()
-                coroutineScope.launch {
-                    val browseId = if (needsOnlineBrowseResolution(artist.id)) {
-                        withContext(Dispatchers.IO) {
-                            resolveOnlineArtistBrowseId(artist.name)
-                        }
-                    } else {
-                        artist.id
-                    }
-                    if (!browseId.isNullOrBlank()) {
-                        navigateFromPlayer("artist/$browseId")
-                    } else {
-                        navController.navigate(
-                            "search/${URLEncoder.encode(artist.name, "UTF-8")}"
-                        )
-                        state.collapseAfterNavigate()
-                    }
-                }
+                openArtistPage(named.first())
             }
         }
         // «Ir a la lista» with several of your lists: the chooser, tied to its song (the chip and the new design's menu).
@@ -2740,10 +2754,20 @@ private fun AuraPlayerShape(
         // ── EL DISEÑO NUEVO (owner 2026-12-08): cabecera, menú ⋯ y fila de abajo ────────────────────
         // Composed only while [newDesignPlayer] holds, so the previous design pays nothing for them (no receiver, no photo).
 
-        // Cabecera: the artist's round photo on the left (it opens the artist, as the artist line does), the output picker on
-        // the right, next to the pinned Cast button.
+        // The «Vídeo / Música» rule of the ⋯ row, shared with the header's «Canción | Vídeo» pill (owner 2026-12-09).
+        val newDesignOffersVideo: @Composable (MediaMetadata) -> Boolean = { meta ->
+            val songBlockedIds by SongModeAvailability.blocked.collectAsState()
+            (meta.hasCompatibleVideo &&
+                SongModePlanning.offerSongOption(videoMode, meta.isVideoSong, meta.id in songBlockedIds)) ||
+                !meta.podcastVideoUrl.isNullOrEmpty()
+        }
+
+        // Cabecera, TIDAL's (owner 2026-12-09, measured: [TidalPlayerMetrics]): the artists' round photos on the left (they open
+        // the artist, as the artist line does), «Canción | Vídeo» in the middle when the song has its video, and the output
+        // picker in its circle at the right edge, with the pinned Cast button in its own circle just left of it.
         val newDesignHeader: @Composable (Modifier) -> Unit = { headerModifier ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = headerModifier) {
+            Box(modifier = headerModifier) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(TidalPlayerMetrics.Circle)) {
                 val meta = mediaMetadata
                 val named = meta?.artists.orEmpty().filter { it.name.isNotBlank() }
                 if (showInlineLyrics) {
@@ -2757,31 +2781,19 @@ private fun AuraPlayerShape(
                         tint = AuraPalette.OnGround.copy(alpha = 0.6f),
                     )
                 } else if (meta != null && named.isNotEmpty()) {
-                    val firstArtist = named.first()
+                    // One photo opens the artist; several stack (two and «+N») and fan out, and each photo opens its artist.
                     // The library's photo, else one artist-page read per artist per run (cached) — never per frame.
-                    val photo = iad1tya.echo.music.ui.tv.rememberTvArtistPhoto(firstArtist.id)
-                    val artistLabel = stringResource(R.string.go_to_artist)
-                    val openArtist: () -> Unit = {
-                        ActionLog.tap(ActionId.PLR_ARTISTS)
-                        goToArtistOf(meta)
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(AuraSpacing.MinTouchTarget)
-                            .clip(CircleShape)
-                            .unstealableClick(openArtist)
-                            .clickable(role = Role.Button, onClickLabel = artistLabel, onClick = openArtist)
-                            .auraButtonName(artistLabel),
-                    ) {
-                        AuraCover(
-                            thumbnailUrl = photo,
-                            size = 34.dp,
-                            seed = firstArtist.id ?: firstArtist.name,
-                            shape = CircleShape,
-                            decodeTo = 96,
-                        )
-                    }
+                    AuraArtistBubbles(
+                        artists = named,
+                        onOpenSingle = {
+                            ActionLog.tap(ActionId.PLR_ARTISTS)
+                            goToArtistOf(meta)
+                        },
+                        onOpen = { artist ->
+                            ActionLog.tap(ActionId.PLR_ARTISTS)
+                            openArtistPage(artist)
+                        },
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 if (showInlineLyrics) {
@@ -2803,6 +2815,8 @@ private fun AuraPlayerShape(
                         tint = AuraPalette.OnGround.copy(alpha = 0.6f),
                     )
                 }
+                // The pinned Cast button (below) takes this slot, in its own circle; it hides with the lyrics open.
+                if (!showInlineLyrics) Spacer(Modifier.width(TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap))
                 // The app's audio-output picker (it lived on the queue bar, which this design does not draw).
                 val bluetooth by rememberAuraBluetoothHeadphone()
                 val outputLabel = stringResource(R.string.cd_audio_output)
@@ -2813,8 +2827,9 @@ private fun AuraPlayerShape(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(AuraSpacing.MinTouchTarget)
+                        .size(TidalPlayerMetrics.Circle)
                         .clip(CircleShape)
+                        .background(tidalCircleFill, CircleShape)
                         .unstealableClick(openOutput)
                         .clickable(role = Role.Button, onClickLabel = outputLabel, onClick = openOutput)
                         .auraButtonName(outputLabel),
@@ -2822,24 +2837,36 @@ private fun AuraPlayerShape(
                     androidx.compose.material3.Icon(
                         painter = painterResource(if (bluetooth) R.drawable.headset_applemusic else R.drawable.speaker_apple),
                         contentDescription = null,
-                        tint = AuraPalette.OnGround.copy(alpha = 0.85f),
-                        modifier = Modifier.size(22.dp),
+                        tint = AuraPalette.OnGround,
+                        // 24 dp: the speaker's glyph is then 14 x 19 dp, TIDAL's 37 x 51 px.
+                        modifier = Modifier.size(24.dp),
                     )
                 }
-                // The pinned Cast button (below, unchanged) takes the last slot of this row; it hides with the lyrics open.
-                if (!showInlineLyrics) Spacer(Modifier.width(CAST_TOUCH_TARGET - 8.dp))
+            }
+            // «Canción | Vídeo» (owner 2026-12-09, YouTube Music's pill): top centre, only while the song offers its video (the
+            // ⋯ row's rule); the same switch as that row, which stays.
+            val meta = mediaMetadata
+            if (meta != null && !showInlineLyrics && newDesignOffersVideo(meta)) {
+                AuraSongVideoSwitch(
+                    videoMode = videoMode,
+                    onPick = { video ->
+                        if (video != videoMode) {
+                            ActionLog.tap(ActionId.PLR_VIDEO)
+                            playerConnection.toggleVideoMode()
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
             }
         }
 
         // Menú ⋯: everything this design leaves off its screen, playback first, then the song's own actions.
         val newDesignMenuExtras: @Composable () -> AuraPlayerMenuExtras = extras@{
             val meta = mediaMetadata ?: return@extras AuraPlayerMenuExtras(emptyList(), emptyList(), playsHere = !isCasting)
-            val songBlockedIds by SongModeAvailability.blocked.collectAsState()
-            val offersVideo = (meta.hasCompatibleVideo &&
-                SongModePlanning.offerSongOption(videoMode, meta.isVideoSong, meta.id in songBlockedIds)) ||
-                !meta.podcastVideoUrl.isNullOrEmpty()
+            val offersVideo = newDesignOffersVideo(meta)
             val playback = mutableListOf<AuraPlayerMenuRow>()
-            playback += AuraPlayerMenuRow(AuraIcons.Lyrics, stringResource(R.string.queue_tab_lyrics), active = showInlineLyrics) {
+            playback += AuraPlayerMenuRow(AuraIcons.Lyrics, stringResource(R.string.queue_tab_lyrics), active = showInlineLyrics, atHand = true) {
                 ActionLog.tap(ActionId.QBAR_LYRICS)
                 showInlineLyrics = !showInlineLyrics
             }
@@ -2848,6 +2875,7 @@ private fun AuraPlayerShape(
                     icon = if (videoMode) AuraIcons.Music else AuraIcons.Video,
                     label = stringResource(if (videoMode) R.string.music else R.string.video),
                     active = videoMode,
+                    atHand = true,
                 ) {
                     ActionLog.tap(ActionId.PLR_VIDEO)
                     playerConnection.toggleVideoMode()
@@ -2902,7 +2930,7 @@ private fun AuraPlayerShape(
                 ActionLog.tap(ActionId.PLR_DISLIKE)
                 playerConnection.toggleDislikeCurrentSong()
             }
-            song += AuraPlayerMenuRow(AuraIcons.PlaylistAdd, stringResource(R.string.add_to_playlist)) {
+            song += AuraPlayerMenuRow(AuraIcons.PlaylistAdd, stringResource(R.string.add_to_playlist), atHand = true) {
                 ActionLog.tap(ActionId.PLR_ADD_PLAYLIST)
                 showChoosePlaylistDialog = true
             }
@@ -2957,6 +2985,7 @@ private fun AuraPlayerShape(
                         },
                     ),
                     active = doneChrome,
+                    atHand = true,
                     tint = if (queuedOnly) AuraPalette.Teal.copy(alpha = 0.85f) else null,
                     trailing = if (!transferring) null else {
                         {
@@ -3041,23 +3070,26 @@ private fun AuraPlayerShape(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 18.dp)
+                    // TIDAL's row (owner 2026-12-09, [TidalPlayerMetrics]): 48 dp circles 24 dp from the edges, centred 35 dp over the
+                    // navigation inset.
+                    .padding(start = TidalPlayerMetrics.SideMargin, end = TidalPlayerMetrics.SideMargin, bottom = TidalPlayerMetrics.BottomLift)
                     .wrapContentHeight(Alignment.CenterVertically),
             ) {
                 AuraIconButton(
                     icon = AuraIcons.Queue,
                     contentDescription = stringResource(R.string.cd_open_queue),
                     onClick = { ActionLog.tap(ActionId.QBAR_QUEUE); openQueue() },
-                    size = 21.dp,
+                    // 26 dp: the glyph's three lines are then 14 dp tall, TIDAL's 36 px.
+                    size = 26.dp,
                     interactive = interactive,
                     firstTap = true,
-                    modifier = Modifier.background(AuraPalette.OnGround.copy(alpha = 0.12f), CircleShape),
+                    modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),
                 )
                 Column(
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 12.dp),
+                        .padding(start = TidalPlayerMetrics.BottomTextStart, end = TidalPlayerMetrics.BottomTextStart),
                 ) {
                     val remote = remoteTarget
                     if (remote != null) {
@@ -3098,15 +3130,21 @@ private fun AuraPlayerShape(
                                 if (!inRoom) {
                                     Text(
                                         text = stringResource(R.string.tv_playing_from),
-                                        style = AuraType.RowSubtitle,
-                                        color = AuraPalette.OnGroundMuted,
+                                        style = AuraType.RowSubtitle.copy(
+                                            fontSize = TidalPlayerMetrics.BottomTextSize,
+                                            lineHeight = TidalPlayerMetrics.BottomLineHeight,
+                                        ),
+                                        color = TidalPlayerMetrics.MutedInk,
                                         maxLines = 1,
                                         overflow = AuraDefaultOverflow,
                                     )
                                 }
                                 Text(
                                     text = fromLine,
-                                    style = AuraType.RowTitle,
+                                    style = AuraType.RowSubtitle.copy(
+                                        fontSize = TidalPlayerMetrics.BottomTextSize,
+                                        lineHeight = TidalPlayerMetrics.BottomLineHeight,
+                                    ),
                                     color = if (inRoom) AuraPalette.Violet else AuraPalette.OnGround,
                                     maxLines = 1,
                                     overflow = AuraDefaultOverflow,
@@ -3140,20 +3178,25 @@ private fun AuraPlayerShape(
                                 )
                             }
                         },
-                        size = 21.dp,
-                        tint = AuraPalette.OnGround.copy(alpha = 0.85f),
+                        // 23 dp: the glyph is then 18 dp, TIDAL's 47 px.
+                        size = 23.dp,
+                        tint = AuraPalette.OnGround,
                         interactive = interactive,
                         firstTap = true,
+                        modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),
                     )
+                    Spacer(Modifier.width(TidalPlayerMetrics.CircleGap))
                 }
                 AuraIconButton(
                     icon = AuraIcons.More,
                     contentDescription = stringResource(R.string.more_options),
                     onClick = { ActionLog.tap(ActionId.QBAR_MORE); openPlayerMenuFromPlayer() },
-                    size = 21.dp,
-                    tint = AuraPalette.OnGround.copy(alpha = 0.85f),
+                    // 20 dp: the three dots then span 14 dp, TIDAL's 36 px.
+                    size = 20.dp,
+                    tint = AuraPalette.OnGround,
                     interactive = interactive,
                     firstTap = true,
+                    modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),
                 )
             }
         }
@@ -3434,7 +3477,7 @@ private fun AuraPlayerShape(
                                 Modifier
                                     .fillMaxWidth()
                                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-                                    .padding(horizontal = 8.dp),
+                                    .padding(start = TidalPlayerMetrics.SideMargin, end = TidalPlayerMetrics.SideMargin, top = TidalPlayerMetrics.HeaderTop),
                             )
                         } else headerContent(
                             Modifier
@@ -3502,8 +3545,10 @@ private fun AuraPlayerShape(
                     // Registry 424: 64 dp now (was 48 — fifth report). It grows 8 dp UP (into the status-bar inset,
                     // which nothing else answers in) and 8 dp down, so the icon stays exactly where it was and the
                     // 48 dp header does not spill further onto the artwork's swipe-to-skip.
-                    .offset(y = (-8).dp)
-                    .padding(start = 0.dp, end = 0.dp, top = 0.dp, bottom = 0.dp)
+                    // The new design (owner 2026-12-09, TIDAL): the speaker takes the corner and Cast sits in its own circle
+                    // just left of it, centred on the header's circles (the header leaves it that slot).
+                    .offset(y = if (newDesignPlayer) NEW_DESIGN_CAST_TOP else (-8).dp)
+                    .padding(start = 0.dp, end = if (newDesignPlayer) NEW_DESIGN_CAST_END else 0.dp, top = 0.dp, bottom = 0.dp)
                     .size(CAST_TOUCH_TARGET)
                     // Owner 2026-10-15 (third report): the button sits INSIDE the sheet's vertical drag
                     // detector, which claims any touch whose finger rolls past the touch slop and cancels
@@ -3512,6 +3557,7 @@ private fun AuraPlayerShape(
                     // fires even if the thumb drifts, and the sheet does not start dragging from here.
                     .shieldTapsFromAncestorDrags(),
                 tintColor = AuraPalette.OnGround,
+                circleFill = if (newDesignPlayer) tidalCircleFill else null,
             )
         }
 

@@ -176,6 +176,8 @@ object AuraPalette {
     private var fromInk by mutableStateOf(BrandOnGround)
     private var fromScreenBloom by mutableFloatStateOf(1f)
     private var fromCoverGlass by mutableStateOf<Color?>(null)
+    private var textAlphaTarget by mutableStateOf(AuraTextAlphas.Default)
+    private var fromTextAlphas by mutableStateOf(AuraTextAlphas.Default)
     private var transition by mutableFloatStateOf(1f)
     private var transitionStartMs = TRANSITION_NOT_STARTED
 
@@ -236,8 +238,10 @@ object AuraPalette {
                     fromGroundBottom = bottom
                     fromGroundRaised = raised
                     fromInk = ink
+                    val alphas = textAlphas
                     fromScreenBloom = bloom
                     fromCoverGlass = glass
+                    fromTextAlphas = alphas
                 }
                 transitionStartMs = TRANSITION_NOT_STARTED
                 transition = 0f
@@ -247,6 +251,14 @@ object AuraPalette {
             this.artworkGroundBottom = artworkGroundBottom
             flatCoverGround = flatGround
             if (!animate) fromCoverGlass = null
+            // Row 1022: once per change, off the previous design entirely (Default there, the literals of row 341).
+            val alphas = if (flatGround && artworkGround != null) {
+                flatTextAlphasOn(roles.onBackground ?: artworkInk ?: BrandOnGround, artworkGround)
+            } else {
+                AuraTextAlphas.Default
+            }
+            if (textAlphaTarget != alphas) textAlphaTarget = alphas
+            if (!animate && fromTextAlphas != alphas) fromTextAlphas = alphas
         }
         // A direct (non-animated) apply — tests, [reset] — always lands on the target, even mid-transition.
         if (!animate && transition < 1f) transition = 1f
@@ -387,12 +399,12 @@ object AuraPalette {
     // ── Derived, non-negotiable alpha steps ────────────────────────────────────────────────────────
     /** Secondary text (artist names): `.a { opacity:.55 }`, or a full override when set. */
     val OnGroundMuted: Color
-        get() = roleOverrides.onSurfaceVariant ?: OnGround.copy(alpha = 0.58f)
+        get() = roleOverrides.onSurfaceVariant ?: OnGround.copy(alpha = textAlphas.muted)
 
     /** Technical data / section labels: `opacity:.5` and `.42`. */
     // Text steps raised 2026-10-07 (row 341) with the lighter, more colourful cover ground: measured over
     // every cover hue with the cover-tinted ink, ghost ≥ 4.6:1, faint ≥ 4.7:1, muted ≥ 5.1:1, nav ≥ 6.6:1.
-    val OnGroundFaint: Color get() = OnGround.copy(alpha = 0.55f)
+    val OnGroundFaint: Color get() = OnGround.copy(alpha = textAlphas.faint)
 
     /**
      * The faintest step that is still allowed to carry TEXT.
@@ -402,7 +414,29 @@ object AuraPalette {
      * text at 11–12 sp, which needs 4.5:1. `.48` composites to ~4.55:1 on the same ground, so the step
      * stays visibly below [OnGroundFaint] while clearing AA. Do not take it back down.
      */
-    val OnGroundGhost: Color get() = OnGround.copy(alpha = 0.54f)
+    val OnGroundGhost: Color get() = OnGround.copy(alpha = textAlphas.ghost)
+
+    /**
+     * Row 1022: the three secondary-text steps. [AuraTextAlphas.Default] (the row 341 literals above) except on the new
+     * design's flat ground, which is lighter: there each step is lifted just enough to keep row 341's ≥ 4.5:1
+     * ([flatTextAlphasOn], once per track), eased with the ground's own transition. The player sets TIDAL's levels locally.
+     */
+    private val textAlphas: AuraTextAlphas
+        get() {
+            val to = textAlphaTarget
+            val from = fromTextAlphas
+            if (from == to) return to
+            val p = transition
+            return when {
+                p >= 1f -> to
+                p <= 0f -> from
+                else -> AuraTextAlphas(
+                    muted = from.muted + (to.muted - from.muted) * p,
+                    faint = from.faint + (to.faint - from.faint) * p,
+                    ghost = from.ghost + (to.ghost - from.ghost) * p,
+                )
+            }
+        }
 
     /**
      * An UNSELECTED bottom-nav cell — glyph and label together.
@@ -1182,6 +1216,34 @@ internal const val FLOATING_WINDOW_VEIL = 0.15f
  * player's merged menu). Darker, not lighter: the ink is walked to ≥ 4.5:1 on the ground, so it keeps it on a darker step.
  */
 internal const val FLAT_RAISED_SHADE = 0.08f
+
+/** The alpha of the three secondary-text steps over [AuraPalette.OnGround] (row 341: muted 0.58, faint 0.55, ghost 0.54). */
+@Immutable
+internal data class AuraTextAlphas(val muted: Float, val faint: Float, val ghost: Float) {
+    companion object {
+        val Default = AuraTextAlphas(muted = 0.58f, faint = 0.55f, ghost = 0.54f)
+    }
+}
+
+/** Row 341's floor for text on the ground (WCAG AA), kept by the secondary steps on the flat ground too. */
+internal const val FLAT_TEXT_MIN_CONTRAST = 4.5f
+
+/**
+ * Row 1022: the secondary-text alphas for [ink] on the new design's flat [ground] — each of [AuraTextAlphas.Default] raised in
+ * 0.01 steps, never lowered, until it reads ≥ [FLAT_TEXT_MIN_CONTRAST] on [ground] (at most 1: the ink itself, ≥ 4.5:1 by
+ * construction). [AuraPalette.GroundRaised] and the floating windows are darker than the ground there, so they read better still.
+ */
+internal fun flatTextAlphasOn(ink: Color, ground: Color): AuraTextAlphas {
+    fun lift(base: Float): Float {
+        var alpha = base
+        while (alpha < 1f && contrastRatio(ink.copy(alpha = alpha).compositeOver(ground), ground) < FLAT_TEXT_MIN_CONTRAST) {
+            alpha = minOf(1f, alpha + 0.01f)
+        }
+        return alpha
+    }
+    val d = AuraTextAlphas.Default
+    return AuraTextAlphas(muted = lift(d.muted), faint = lift(d.faint), ghost = lift(d.ghost))
+}
 
 /**
  * Row 1022: the chrome's glass on the new design's flat ground — [base] (the flat colour's window tint) darkened in plain sRGB

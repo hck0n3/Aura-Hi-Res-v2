@@ -20,6 +20,8 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -153,7 +155,12 @@ enum class AudioDeviceType {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AudioDeviceBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun AudioDeviceBottomSheet(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Rows under the volume (owner 2026-12-09: the new player's speaker adds «Ecualizador», «Sonido» and «Mis dispositivos»). */
+    extras: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = null,
+) {
     val context = LocalContext.current
     var audioDevices by remember { mutableStateOf<List<AudioDevice>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -331,6 +338,10 @@ fun AudioDeviceBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp)
                 .animateContentSize()
+                // With [extras] the card can outgrow a short screen.
+                .then(
+                    if (extras != null) Modifier.verticalScroll(rememberScrollState()) else Modifier,
+                )
         ) {
             if (remoteActive) {
                 Text(
@@ -407,6 +418,7 @@ fun AudioDeviceBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier)
                     onDragStart = { isUserDragging = true },
                     onDragEnd = { isUserDragging = false },
                     onDone = onDismiss,
+                    extras = extras,
                 )
 
                 else -> {
@@ -599,6 +611,8 @@ fun AudioDeviceBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier)
                         onDragEnd = { isUserDragging = false }
                     )
 
+                    extras?.invoke(this)
+
                     Spacer(modifier = Modifier.height(24.dp))
 
                     Row(
@@ -723,6 +737,7 @@ private fun GlassAudioDeviceBody(
     onDragStart: () -> Unit,
     onDragEnd: () -> Unit,
     onDone: () -> Unit,
+    extras: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = null,
 ) {
     val activeDevice = devices.firstOrNull { it.isActive }
     val hasBluetooth = devices.any { it.type == AudioDeviceType.BLUETOOTH }
@@ -866,6 +881,8 @@ private fun GlassAudioDeviceBody(
             onDragStart = onDragStart,
             onDragEnd = onDragEnd,
         )
+
+        extras?.invoke(this)
 
         Row(
             modifier = Modifier

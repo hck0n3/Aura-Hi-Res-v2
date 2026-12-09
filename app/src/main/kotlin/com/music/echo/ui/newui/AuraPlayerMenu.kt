@@ -111,6 +111,8 @@ class AuraPlayerMenuRow(
     val tint: Color? = null,
     /** Drawn at the row's end (e.g. a download's ring and percentage). */
     val trailing: (@Composable () -> Unit)? = null,
+    /** Owner 2026-12-09: one of the rows the menu puts first (see [AuraPlayerMenu]'s first slab). */
+    val atHand: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -337,6 +339,121 @@ fun AuraPlayerMenu(
     // Sheet already paints FrostFill ([BottomSheetMenu] + LocalAuraFloatingChrome).
     val floatingChrome = LocalAuraFloatingChrome.current
 
+    // «Ver artista», «Suscribirme» and «Ver álbum»: in the pinned slab, or (the new design, owner 2026-12-09) in its first slab.
+    val artistAndAlbumRows: @Composable SlabRows.() -> Unit = {
+        if (artists.isNotEmpty() && !artistChipsOnPlayer) {
+            row(
+                icon = AuraIcons.Artist,
+                label = stringResource(R.string.go_to_artist),
+                onClick = {
+                    ActionLog.tap(ActionId.PMENU_VIEW_ARTIST)
+                    if (artists.size == 1) {
+                        val only = artists[0]
+                        coroutineScope.launch {
+                            val browseId = if (needsOnlineBrowseResolution(only.id)) {
+                                withContext(Dispatchers.IO) {
+                                    resolveOnlineArtistBrowseId(only.name)
+                                }
+                            } else {
+                                only.id
+                            }
+                            if (!browseId.isNullOrBlank()) {
+                                navController.navigateOnce("artist/$browseId")
+                            } else {
+                                navController.navigate(
+                                    "search/${URLEncoder.encode(only.name, "UTF-8")}"
+                                )
+                            }
+                            playerBottomSheetState.collapseAfterNavigate()
+                            onDismiss()
+                        }
+                    } else {
+                        showSelectArtistDialog = true
+                    }
+                },
+            )
+        }
+        // Row 860 (owner test #5): «Suscribirme / Suscrito» right after «Ver artista», through the artist-actions
+        // chip's own door: same tap, same state, same chooser. Only for the song still playing, as the chip.
+        val followable = mediaMetadata.artists.filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
+        if (followDoor != null && followable.isNotEmpty() &&
+            followDoor.songId == mediaMetadata.id && playingMetadata?.id == mediaMetadata.id &&
+            !artistChipsOnPlayer
+        ) {
+            val followedEach = followable.map { artist ->
+                androidx.compose.runtime.key(PlayerArtistFollow.key(artist)) {
+                    rememberPlayerArtistFollowed(database, followDoor.channelIdOf(artist)).value
+                }
+            }
+            val several = PlayerArtistFollow.several(followedEach)
+            row(
+                icon = if (several == PlayerArtistFollow.Several.ALL) AuraIcons.Check else AuraIcons.Plus,
+                label = when (several) {
+                    PlayerArtistFollow.Several.ALL -> stringResource(R.string.subscribed)
+                    PlayerArtistFollow.Several.SOME -> stringResource(
+                        R.string.player_artists_some_subscribed,
+                        followedEach.count { it },
+                        followedEach.size,
+                    )
+                    PlayerArtistFollow.Several.NONE -> stringResource(R.string.subscribe)
+                },
+                iconTint = if (several == PlayerArtistFollow.Several.ALL) AuraPalette.Teal
+                else AuraPalette.OnGround.copy(alpha = 0.75f),
+                onClick = {
+                    ActionLog.tap(ActionId.PMENU_SUBSCRIBE)
+                    if (followable.size == 1) {
+                        // One artist: toggles here and the row flips to «Suscrito», as the chip does.
+                        followDoor.follow(followable.single(), followedEach.single())
+                    } else {
+                        // Several: the chip's chooser, one «Suscribirme / Suscrito» per artist.
+                        onDismiss()
+                        followDoor.chooseArtistToFollow(mediaMetadata.id)
+                    }
+                },
+            )
+        }
+        if (!(artistChipsOnPlayer && mediaMetadata.album != null)) resolvedAlbum?.let { album ->
+            row(
+                icon = AuraIcons.Album,
+                label = stringResource(R.string.view_album),
+                onClick = {
+                    ActionLog.tap(ActionId.PMENU_VIEW_ALBUM)
+                    coroutineScope.launch {
+                        val browseId = if (needsOnlineBrowseResolution(album.id)) {
+                            val query = listOfNotNull(
+                                album.title.takeIf { it.isNotBlank() },
+                                artists.joinToString(" ") { it.name }.takeIf { it.isNotBlank() },
+                            ).joinToString(" ")
+                            withContext(Dispatchers.IO) {
+                                resolveOnlineAlbumBrowseId(query)
+                            }
+                        } else {
+                            album.id
+                        }
+                        if (!browseId.isNullOrBlank()) {
+                            navController.navigateOnce("album/$browseId")
+                        } else if (album.title.isNotBlank()) {
+                            navController.navigate(
+                                "search/${URLEncoder.encode(album.title, "UTF-8")}"
+                            )
+                        }
+                        playerBottomSheetState.collapseAfterNavigate()
+                        onDismiss()
+                    }
+                },
+            )
+        }
+    }
+    // «Temporizador» (the full dialog): in «Reproducción», or in the new design's first slab.
+    val sleepTimerLabel = stringResource(R.string.sleep_timer)
+    val sleepTimerRow: SlabRows.() -> Unit = {
+        row(
+            icon = AuraIcons.Timer,
+            label = sleepTimerLabel,
+            onClick = { ActionLog.tap(ActionId.PMENU_SLEEP_TIMER); showSleepTimerDialog = true },
+        )
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
@@ -444,6 +561,19 @@ fun AuraPlayerMenu(
                 }
             }
             item { Spacer(Modifier.height(6.dp)) }
+            // Owner 2026-12-09: what one needs most, first — «Añadir a una lista», «Descargar», the artist and the album,
+            // «Letra», «Vídeo / Música» and «Temporizador» (its one-tap times right under it); the rest follows.
+            item {
+                AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
+                    SlabRowsColumn {
+                        extras.song.forEach { extra -> if (extra.atHand) extraRow(extra, onDismiss) }
+                        artistAndAlbumRows()
+                        extras.playback.forEach { extra -> if (extra.atHand) extraRow(extra, onDismiss) }
+                        sleepTimerRow()
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(12.dp)) }
         }
 
         // Row 734 (UX audit P22C): the sleep timer in one tap. The «Reproducción» row below still opens the full dialog.
@@ -459,7 +589,7 @@ fun AuraPlayerMenu(
                 val bottomSheetPageState = iad1tya.echo.music.ui.component.LocalBottomSheetPageState.current
                 AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
                     SlabRowsColumn {
-                        extras.playback.forEach { extra -> extraRow(extra, onDismiss) }
+                        extras.playback.forEach { extra -> if (!extra.atHand) extraRow(extra, onDismiss) }
                         // Mis dispositivos (rows 528 / 535): only while this device is paired, as on the old bar.
                         if (pairedBy != iad1tya.echo.music.devicesync.DeviceSyncHub.PairedBy.None) row(
                             icon = AuraIcons.Device,
@@ -476,10 +606,10 @@ fun AuraPlayerMenu(
                 }
             }
             item { Spacer(Modifier.height(12.dp)) }
-            if (extras.song.isNotEmpty()) {
+            if (extras.song.any { !it.atHand }) {
                 item {
                     AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
-                        SlabRowsColumn { extras.song.forEach { extra -> extraRow(extra, onDismiss) } }
+                        SlabRowsColumn { extras.song.forEach { extra -> if (!extra.atHand) extraRow(extra, onDismiss) } }
                     }
                 }
                 item { Spacer(Modifier.height(12.dp)) }
@@ -490,128 +620,9 @@ fun AuraPlayerMenu(
         item {
             AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
                 SlabRowsColumn {
-                    if (artists.isNotEmpty() && !artistChipsOnPlayer) {
-                        row(
-                            icon = AuraIcons.Artist,
-                            label = stringResource(R.string.go_to_artist),
-                            onClick = {
-                                ActionLog.tap(ActionId.PMENU_VIEW_ARTIST)
-                                if (artists.size == 1) {
-                                    val only = artists[0]
-                                    coroutineScope.launch {
-                                        val browseId = if (needsOnlineBrowseResolution(only.id)) {
-                                            withContext(Dispatchers.IO) {
-                                                resolveOnlineArtistBrowseId(only.name)
-                                            }
-                                        } else {
-                                            only.id
-                                        }
-                                        if (!browseId.isNullOrBlank()) {
-                                            navController.navigateOnce("artist/$browseId")
-                                        } else {
-                                            navController.navigate(
-                                                "search/${URLEncoder.encode(only.name, "UTF-8")}"
-                                            )
-                                        }
-                                        playerBottomSheetState.collapseAfterNavigate()
-                                        onDismiss()
-                                    }
-                                } else {
-                                    showSelectArtistDialog = true
-                                }
-                            },
-                        )
-                    }
-                    // Row 860 (owner test #5): «Suscribirme / Suscrito» right after «Ver artista», through the artist-actions
-                    // chip's own door: same tap, same state, same chooser. Only for the song still playing, as the chip.
-                    val followable = mediaMetadata.artists.filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
-                    if (followDoor != null && followable.isNotEmpty() &&
-                        followDoor.songId == mediaMetadata.id && playingMetadata?.id == mediaMetadata.id &&
-                        !artistChipsOnPlayer
-                    ) {
-                        val followedEach = followable.map { artist ->
-                            androidx.compose.runtime.key(PlayerArtistFollow.key(artist)) {
-                                rememberPlayerArtistFollowed(database, followDoor.channelIdOf(artist)).value
-                            }
-                        }
-                        val several = PlayerArtistFollow.several(followedEach)
-                        row(
-                            icon = if (several == PlayerArtistFollow.Several.ALL) AuraIcons.Check else AuraIcons.Plus,
-                            label = when (several) {
-                                PlayerArtistFollow.Several.ALL -> stringResource(R.string.subscribed)
-                                PlayerArtistFollow.Several.SOME -> stringResource(
-                                    R.string.player_artists_some_subscribed,
-                                    followedEach.count { it },
-                                    followedEach.size,
-                                )
-                                PlayerArtistFollow.Several.NONE -> stringResource(R.string.subscribe)
-                            },
-                            iconTint = if (several == PlayerArtistFollow.Several.ALL) AuraPalette.Teal
-                            else AuraPalette.OnGround.copy(alpha = 0.75f),
-                            onClick = {
-                                ActionLog.tap(ActionId.PMENU_SUBSCRIBE)
-                                if (followable.size == 1) {
-                                    // One artist: toggles here and the row flips to «Suscrito», as the chip does.
-                                    followDoor.follow(followable.single(), followedEach.single())
-                                } else {
-                                    // Several: the chip's chooser, one «Suscribirme / Suscrito» per artist.
-                                    onDismiss()
-                                    followDoor.chooseArtistToFollow(mediaMetadata.id)
-                                }
-                            },
-                        )
-                    }
-                    if (!(artistChipsOnPlayer && mediaMetadata.album != null)) resolvedAlbum?.let { album ->
-                        row(
-                            icon = AuraIcons.Album,
-                            label = stringResource(R.string.view_album),
-                            onClick = {
-                                ActionLog.tap(ActionId.PMENU_VIEW_ALBUM)
-                                coroutineScope.launch {
-                                    val browseId = if (needsOnlineBrowseResolution(album.id)) {
-                                        val query = listOfNotNull(
-                                            album.title.takeIf { it.isNotBlank() },
-                                            artists.joinToString(" ") { it.name }.takeIf { it.isNotBlank() },
-                                        ).joinToString(" ")
-                                        withContext(Dispatchers.IO) {
-                                            resolveOnlineAlbumBrowseId(query)
-                                        }
-                                    } else {
-                                        album.id
-                                    }
-                                    if (!browseId.isNullOrBlank()) {
-                                        navController.navigateOnce("album/$browseId")
-                                    } else if (album.title.isNotBlank()) {
-                                        navController.navigate(
-                                            "search/${URLEncoder.encode(album.title, "UTF-8")}"
-                                        )
-                                    }
-                                    playerBottomSheetState.collapseAfterNavigate()
-                                    onDismiss()
-                                }
-                            },
-                        )
-                    }
-                    row(
-                        icon = AuraIcons.Equalizer,
-                        label = stringResource(R.string.equalizer),
-                        onClick = {
-                            ActionLog.tap(ActionId.PMENU_EQUALIZER)
-                            playerBottomSheetState.collapseAfterNavigate()
-                            navController.navigate("settings/equalizer") { launchSingleTop = true }
-                            onDismiss()
-                        },
-                    )
-                    row(
-                        icon = AuraIcons.Volume,
-                        label = "Sonido",
-                        onClick = {
-                            ActionLog.tap(ActionId.PMENU_SOUND)
-                            playerBottomSheetState.collapseAfterNavigate()
-                            navController.navigate("settings/sound")
-                            onDismiss()
-                        },
-                    )
+                    if (extras == null) artistAndAlbumRows()
+                    // The new design moves these two to its speaker's output sheet ([AuraPlayerOutputExtras]).
+                    if (extras == null) soundRows(navController, playerBottomSheetState, onDismiss)
                     row(
                         icon = AuraIcons.Search,
                         label = stringResource(R.string.details),
@@ -711,11 +722,7 @@ fun AuraPlayerMenu(
                     label = stringResource(R.string.advanced),
                     onClick = { ActionLog.tap(ActionId.PMENU_ADVANCED); showPitchTempoDialog = true },
                 )
-                row(
-                    icon = AuraIcons.Timer,
-                    label = stringResource(R.string.sleep_timer),
-                    onClick = { ActionLog.tap(ActionId.PMENU_SLEEP_TIMER); showSleepTimerDialog = true },
-                )
+                if (extras == null) sleepTimerRow()
                 row(
                     icon = AuraIcons.Radio,
                     label = stringResource(R.string.refetch),
@@ -906,6 +913,51 @@ fun AuraPlayerMenu(
         }
     }
 
+}
+
+/** «Ecualizador» and «Sonido»: the previous design's pinned slab, and the new design's output sheet. */
+@Composable
+private fun SlabRows.soundRows(navController: NavController, playerBottomSheetState: BottomSheetState, onDismiss: () -> Unit) {
+    row(
+        icon = AuraIcons.Equalizer,
+        label = stringResource(R.string.equalizer),
+        onClick = {
+            ActionLog.tap(ActionId.PMENU_EQUALIZER)
+            playerBottomSheetState.collapseAfterNavigate()
+            navController.navigate("settings/equalizer") { launchSingleTop = true }
+            onDismiss()
+        },
+    )
+    row(
+        icon = AuraIcons.Volume,
+        label = "Sonido",
+        onClick = {
+            ActionLog.tap(ActionId.PMENU_SOUND)
+            playerBottomSheetState.collapseAfterNavigate()
+            navController.navigate("settings/sound")
+            onDismiss()
+        },
+    )
+}
+
+/**
+ * Owner 2026-12-09: the new player design's speaker opens the output sheet with «Ecualizador» and «Sonido» (moved there from
+ * its ⋯ menu) and, while this device is paired with others, «Mis dispositivos»' own controls (take the music here, send it
+ * there, the other device's play / next / volume) — the same sheet body as the ⋯ row's.
+ */
+@Composable
+fun androidx.compose.foundation.layout.ColumnScope.AuraPlayerOutputExtras(
+    navController: NavController,
+    playerBottomSheetState: BottomSheetState,
+    onDismiss: () -> Unit,
+) {
+    AuraGlassSlab {
+        SlabRowsColumn { soundRows(navController, playerBottomSheetState, onDismiss) }
+    }
+    val pairedBy by iad1tya.echo.music.devicesync.DeviceSyncHub.pairedBy.collectAsState()
+    if (pairedBy != iad1tya.echo.music.devicesync.DeviceSyncHub.PairedBy.None) {
+        AuraDevicesSheetContent(navController = navController, onDismiss = onDismiss)
+    }
 }
 
 /**
