@@ -285,6 +285,79 @@ fun homonymAlbumIds(baseAlbums: List<AlbumItem>, itunes: List<String>): Set<Stri
 }
 
 /**
+ * Row 1039: the answer of [homonymAlbumIds] per artist channel, shared by the artist page's shelves and its «Ver todos» lists (phone
+ * and TV) so both hide the same albums. An album that may be a namesake's ([isCandidate]) is held back from the first frame until the
+ * artist's answer is in or [HOLD_MS] passed — never longer (fail open).
+ */
+object ArtistHomonyms {
+    const val HOLD_MS = 8_000L
+
+    private val answers = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    val all: kotlinx.coroutines.flow.StateFlow<Map<String, Set<String>>> = answers
+
+    /** The ids to hide for [artistId] (empty: checked, none); null while unchecked. */
+    fun answer(artistId: String): Set<String>? = answers.value[artistId]
+
+    fun record(artistId: String, ids: Set<String>) {
+        answers.update { (if (it.size >= 500) emptyMap() else it) + (artistId to ids) }
+    }
+
+    /** An album whose title has letters beyond ASCII and [COMMON_ACCENTED]: the only kind [homonymAlbumIds] can hide. */
+    fun isCandidate(item: YTItem): Boolean = item is AlbumItem && rareMarks(item.title).isNotEmpty()
+
+    /** What [items] must not show: the artist's [answer]; without one, every [isCandidate] while [holding]; else nothing. */
+    fun hiddenIds(items: List<YTItem>, answer: Set<String>?, holding: Boolean): Set<String> =
+        answer ?: if (holding) items.filter(::isCandidate).mapTo(HashSet()) { it.id } else emptySet()
+
+    /** The artist page's [sections] without [hiddenIds] of its own albums; a shelf left with nothing goes. */
+    fun withoutHidden(
+        sections: List<com.music.innertube.pages.ArtistSection>,
+        answer: Set<String>?,
+        holding: Boolean,
+    ): List<com.music.innertube.pages.ArtistSection> {
+        val own = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
+        val hidden = hiddenIds(own, answer, holding)
+        if (hidden.isEmpty()) return sections
+        return sections.mapNotNull { section ->
+            val kept = section.items.filterNot { it.id in hidden }
+            when {
+                kept.size == section.items.size -> section
+                kept.isEmpty() -> null
+                else -> section.copy(items = kept)
+            }
+        }
+    }
+
+    /** [current] with [back] put again where [base] had them (before the next of [base] [current] shows), the rest at the end. */
+    fun restore(current: List<YTItem>, base: List<YTItem>, back: List<YTItem>): List<YTItem> {
+        val out = current.toMutableList()
+        val shown = out.mapTo(HashSet()) { it.id }
+        for (item in back) {
+            if (!shown.add(item.id)) continue
+            val at = base.indexOfFirst { it.id == item.id }
+            val next = if (at < 0) null else base.drop(at + 1).firstOrNull { b -> out.any { it.id == b.id } }
+            val index = next?.let { n -> out.indexOfFirst { it.id == n.id } } ?: -1
+            if (index >= 0) out.add(index, item) else out.add(item)
+        }
+        return out
+    }
+
+    /**
+     * Checks [artistName]'s own [albums] against his iTunes catalogue (the stores «Ver todos» asks) and records the answer: one
+     * request per store, only for an artist with a [isCandidate] album and no answer yet. Nothing proved: recorded as none.
+     */
+    suspend fun check(artistId: String, artistName: String, albums: List<AlbumItem>) {
+        val itunes = coroutineScope {
+            listOf("us", systemRegionCode(), "mx", "es", "co", "ar", "cl").distinct()
+                .map { store -> async { iTunesDiscography.fetchAlbumMeta(artistName, store) } }
+                .awaitAll().flatten().map { it.title }.distinct()
+        }
+        val ids = homonymAlbumIds(albums, itunes)
+        if (ids != null || answer(artistId) == null) record(artistId, ids ?: emptySet())
+    }
+}
+
+/**
  * Is this verdict strictly better evidence about an album than [other]? A conclusive "looks like a real
  * album" beats "looks truncated", and between two same-shaped verdicts the one that saw MORE tracks wins.
  *
@@ -435,6 +508,38 @@ constructor(
             emptySet()
         }
 
+    // Row 1039: the albums held back while the artist's namesake check had no answer ([ArtistHomonyms]), to put back once it has one
+    // (those it does not hide) or its wait is over.
+    @Volatile private var holdingNamesakes = false
+    private val heldNamesakes = java.util.Collections.synchronizedMap(LinkedHashMap<String, YTItem>())
+
+    private fun withoutNamesakes(items: List<YTItem>): List<YTItem> {
+        val id = artistId ?: return items
+        val hidden = ArtistHomonyms.hiddenIds(items, ArtistHomonyms.answer(id), holdingNamesakes)
+        if (hidden.isEmpty()) return items
+        if (ArtistHomonyms.answer(id) == null) items.filter { it.id in hidden }.forEach { heldNamesakes[it.id] = it }
+        return items.filterNot { it.id in hidden }
+    }
+
+    /** Row 1039: starts holding [baseItems]' possible namesake albums until the artist's answer or [ArtistHomonyms.HOLD_MS]. */
+    private fun holdNamesakes(baseItems: List<YTItem>) {
+        val id = artistId ?: return
+        if (ArtistHomonyms.answer(id) != null || baseItems.none(ArtistHomonyms::isCandidate)) return
+        holdingNamesakes = true
+        viewModelScope.launch {
+            withTimeoutOrNull(ArtistHomonyms.HOLD_MS) { ArtistHomonyms.all.first { it.containsKey(id) } }
+            holdingNamesakes = false
+            val answer = ArtistHomonyms.answer(id).orEmpty()
+            val back = synchronized(heldNamesakes) { heldNamesakes.values.toList().also { heldNamesakes.clear() } }
+                .filterNot { it.id in answer }
+            if (back.isEmpty()) return@launch
+            val returning = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(back, liveAlbumsShown)
+            itemsPage.update { current ->
+                current?.copy(items = ArtistHomonyms.restore(current.items, baseItems, returning))
+            }
+        }
+    }
+
     // Every publish of the list goes through here: without the live albums (and round 2: the compilations), with Apple's additions,
     // and its videos the shelf showed with the shelf's view count (row 971).
     private fun withoutLive(items: List<YTItem>): List<YTItem> =
@@ -442,7 +547,7 @@ constructor(
             ArtistSectionBuffer.withViewCounts(
                 iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(
                     iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(
-                        artistId?.let { homonymAlbums[it] }?.let { hidden -> items.filterNot { it.id in hidden } } ?: items,
+                        withoutNamesakes(items),
                         liveAlbumsShown,
                     ),
                     appleAdditions,
@@ -489,9 +594,6 @@ constructor(
         // browseId the user ever scrolls past). Same pattern as MusicService's shuffleScoreCache: these are
         // pure accelerators, so dropping them wholesale costs at most a re-fetch, never correctness.
         private const val CACHE_MAX_ENTRIES = 2_000
-
-        // Row 1039: per artist channel, the ids of its namesakes' albums ([homonymAlbumIds]).
-        private val homonymAlbums = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
 
         /** Store [value] under [key], clearing the cache first if it has reached [CACHE_MAX_ENTRIES]. */
         private fun <K : Any, V : Any> putCapped(
@@ -722,6 +824,7 @@ constructor(
                     // of extra albums popping in seconds later. Other lists publish as-is.
                     // Show the YouTube list IMMEDIATELY (fast), then complete it against iTunes/Apple Music
                     // in the background and publish the full discography in ONE update (not in batches).
+                    if (baseItems.any { it is AlbumItem }) holdNamesakes(baseItems)
                     itemsPage.value = ItemsPage(items = withoutLive(baseItems), continuation = continuation)
                     // Row 613: the artist's SONGS list (YouTube's own page of it) leaves songs out; add what a search for the artist finds.
                     // Not for the artist's VIDEOS list (those are songs flagged as video): a song search must not add audio tracks to it.
@@ -888,9 +991,8 @@ constructor(
         val releaseDateByKey: Map<String, String> = buildReleaseDates(itunesMeta.map { it.title to it.releaseDate })
         // Row 1039: a namesake's albums YouTube Music filed under this channel are left out of every publish ([withoutLive]).
         if (artistId != null) {
-            homonymAlbumIds(baseAlbums, itunes)?.let { ids ->
-                if (ids.isEmpty()) homonymAlbums.remove(artistId) else putCapped(homonymAlbums, artistId, ids)
-            }
+            val ids = homonymAlbumIds(baseAlbums, itunes)
+            if (ids != null || ArtistHomonyms.answer(artistId) == null) ArtistHomonyms.record(artistId, ids ?: emptySet())
         }
 
         // 6 concurrent network calls (album fetches + searches): more can itself trip YouTube throttling,

@@ -379,6 +379,28 @@ class ArtistViewModel @Inject constructor(
         }
     }
 
+    // Row 1039: the albums of this channel that are a namesake's ([ArtistHomonyms], shared with its «Ver todos»), and whether the page
+    // still holds back the possible ones while that answer is missing (at most [ArtistHomonyms.HOLD_MS]).
+    val namesakeAnswers: StateFlow<Map<String, Set<String>>> = ArtistHomonyms.all
+    private val _namesakeHolding = MutableStateFlow(true)
+    val namesakeHolding: StateFlow<Boolean> = _namesakeHolding
+    private var namesakesAsked = false
+
+    /** Row 1039: checks the page's own albums against the artist's iTunes catalogue once, when one of them may be a namesake's. */
+    fun checkNamesakes(sections: List<ArtistSection>, artistName: String?) {
+        if (namesakesAsked || ArtistHomonyms.answer(artistId) != null) return
+        val name = artistName?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val own = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
+            .flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().distinctBy { it.id }
+        if (own.none(ArtistHomonyms::isCandidate)) return
+        namesakesAsked = true
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(ArtistHomonyms.HOLD_MS)
+            _namesakeHolding.value = false
+        }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { ArtistHomonyms.check(artistId, name, own) } }
+    }
+
     // The page's background matching runs one stage after the other, all under [ArtistListResolver.backgroundSearches]: Apple's shelves
     // first, then the popular songs' order, the «This Is» preload last. Each stage completes its job when it ends or has nothing to do.
     private val appleShelvesDone = Job()

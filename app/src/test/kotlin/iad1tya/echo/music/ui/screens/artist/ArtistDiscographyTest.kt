@@ -37,6 +37,9 @@ class ArtistDiscographyTest {
         assertEquals(listOf("BUNDLE", "LUC"), ArtistDiscography.dedupe(listOf(bundle, other, real)) { 1 }.map { it.id })
         // On the shelves too.
         assertEquals(listOf(listOf("REAL", "LUC")), ArtistDiscography.shelves(listOf(listOf(bundle, other, real))) { rank[it.browseId] ?: 1_000 }.map { s -> s.map { it.id } })
+        // And in «Ver todos», whose list goes through dedupeReleases.
+        assertEquals(listOf("REAL", "LUC"), ArtistDiscography.dedupeReleases(listOf(bundle, other, real)) { rank[it.browseId] ?: 1_000 }.map { it.id })
+        assertEquals(listOf("BUNDLE", "LUC"), ArtistDiscography.dedupeReleases(listOf(bundle, other, real)).map { it.id })
     }
 
     @Test

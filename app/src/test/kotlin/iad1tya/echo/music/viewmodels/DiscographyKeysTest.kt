@@ -509,6 +509,30 @@ class DiscographyKeysTest {
         assertFalse("Spanish accents are the catalogue's", foreignLetters("Corazón Valiente", funkyItunes))
     }
 
+    @Test fun row1039_thePageShelvesAndVerTodosHideTheSameAndHoldOnlyUntilTheAnswer() {
+        val tarp = funkyList.first { it.id == "tarp" }
+        assertTrue(ArtistHomonyms.isCandidate(tarp))
+        for (title in listOf("PARÉNTESIS", "Funkytown", "Más")) assertFalse(title, ArtistHomonyms.isCandidate(yt("x", title)))
+        // While unchecked the possible ones are held back from the first frame; the answer replaces the hold; after the wait, nothing.
+        assertEquals(setOf("tarp", "desimties", "leto", "tebe"), ArtistHomonyms.hiddenIds(funkyList, answer = null, holding = true))
+        assertEquals(setOf("leto"), ArtistHomonyms.hiddenIds(funkyList, answer = setOf("leto"), holding = true))
+        assertEquals(emptySet<String>(), ArtistHomonyms.hiddenIds(funkyList, answer = null, holding = false))
+        // The artist page: the «Álbumes» shelf loses them; a guest shelf is not looked at; a shelf left empty goes.
+        val sections = listOf(
+            com.music.innertube.pages.ArtistSection("Álbumes", funkyList, null),
+            com.music.innertube.pages.ArtistSection("Otros", listOf(funkyList.first { it.id == "tebe" }), null),
+            com.music.innertube.pages.ArtistSection("Aparece en", listOf(yt("guest", "Žalgiris")), null),
+        )
+        val shown = ArtistHomonyms.withoutHidden(sections, answer = setOf("tarp", "desimties", "leto", "tebe"), holding = false)
+        assertEquals(listOf("Álbumes", "Aparece en"), shown.map { it.title })
+        assertEquals(funkyList.map { it.id } - setOf("tarp", "desimties", "leto", "tebe"), shown.first().items.map { it.id })
+        assertEquals(listOf("guest"), shown.last().items.map { it.id })
+        assertEquals(sections, ArtistHomonyms.withoutHidden(sections, answer = emptySet(), holding = true))
+        // What was held and is not hidden comes back where the list had it.
+        val base = listOf(yt("a", "A"), yt("b", "Ž"), yt("c", "C"), yt("d", "Ď"))
+        assertEquals(listOf("a", "b", "c", "x", "d"), ArtistHomonyms.restore(listOf(yt("a", "A"), yt("c", "C"), yt("x", "X")), base, listOf(base[1], base[3])).map { it.id })
+    }
+
     @Test fun row1039_whenUnsureNothingIsHidden() {
         assertNull("too small a catalogue", homonymAlbumIds(funkyList, funkyItunes.take(4)))
         assertNull("a catalogue sharing nothing is not his", homonymAlbumIds(funkyList, listOf("A", "B", "C", "D", "E")))

@@ -303,7 +303,11 @@ fun AuraArtistScreen(
     LaunchedEffect(artistName) {
         artistName?.let { viewModel.loadLatestReleaseDates(it) }
     }
-    val onlineArtistSections = remember(
+    // Row 1039: a namesake's albums YouTube Music filed under this channel are not shown (the same answer as «Ver todos»).
+    val namesakeAnswers by viewModel.namesakeAnswers.collectAsState()
+    val namesakeHolding by viewModel.namesakeHolding.collectAsState()
+    LaunchedEffect(artistPage?.sections) { viewModel.checkNamesakes(artistPage?.sections.orEmpty(), artistPage?.artist?.title) }
+    val allOnlineArtistSections = remember(
         artistPage?.sections,
         fromYourLibraryTitle,
         yourLibraryTitle,
@@ -348,6 +352,9 @@ fun AuraArtistScreen(
             spotifyLatest = spotifyLatest,
             spotifySimilar = spotifySimilar,
         )
+    }
+    val onlineArtistSections = remember(allOnlineArtistSections, namesakeAnswers, namesakeHolding) {
+        iad1tya.echo.music.viewmodels.ArtistHomonyms.withoutHidden(allOnlineArtistSections, namesakeAnswers[viewModel.artistId], namesakeHolding)
     }
     val onlineSectionKeys = remember(onlineArtistSections) { artistSectionKeys(onlineArtistSections.map { it.title }) }
     // Row 1039: of two albums with the same title and year, the shelf shows the better edition (probed once, only those).
