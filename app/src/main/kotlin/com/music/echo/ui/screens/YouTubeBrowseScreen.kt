@@ -135,7 +135,8 @@ fun YouTubeBrowseScreen(
         }
     }
     // Row 360: the page wears its own image's colours (not the song playing) while it is shown.
-    AuraCoverFocusEffect(heroUrl)
+    // Row 1028: a genre page is not an artist / album / playlist page — the new design's flat tone stays the song playing's.
+    AuraCoverFocusEffect(heroUrl, detailPage = false)
     val bloom = rememberAuraBloomForCover(heroUrl, mediaMetadata?.id)
 
     val insets = LocalPlayerAwareWindowInsets.current

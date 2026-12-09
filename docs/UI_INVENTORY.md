@@ -6557,3 +6557,17 @@ Desde esta fila, la fila «Barra de navegación, cápsula del minirreproductor y
 | Cápsula de navegación de ventana ancha | Las mismas pestañas en la cápsula de cristal de BitChord, marcador blanco | `AuraNewDesignBars.kt` (`AuraNewDesignWideCapsule`) | Mismo sitio y tamaño que antes |
 | Minirreproductor | Barra de 56 dp a 16 dp de los lados, frost fino de BitChord (o su Liquid Glass, que se hincha al pulsarlo como antes; el frost no), sin cristal el mismo gris fijo que la barra; portada con esquina 8, play más grande (32 dp), anterior / siguiente 25 dp | `AuraShell.kt` (`AuraMiniPlayer`) | Todo lo demás igual: miniatura 16:9 con vídeo (fila 1021), deslizar para cambiar, anterior / play / siguiente, me gusta y salida de audio en ventana ancha, Cast, error, «SIN CONEXIÓN», barra de progreso. **Ojo:** «Mini reproductor ▸ Estilo de fondo» sigue en Ajustes y manda en el diseño anterior, pero en el diseño nuevo el cristal fijo (o, sin cristal, el gris fijo) lo tapa: ya no se ve. Pendiente de que el dueño confirme que lo quiere así |
 | Interruptor apagado · TV y coche · reproductor a pantalla completa · Buscar | Sin cambios | — | — |
+
+**Colores de toda la app: tono de la página, de la canción o negro (fila 1028; dueño 2026-12-09: «ya no quiero nada de los anteriores colores; solo los nuevos colores estilo TIDAL… para todo Aura» y «que el fondo de Aura sea negro como el de BitChord solo cuando no está reproduciendo nada, o cuando no está dentro de algún artista/playlist/EP/single») — no se quitó ni se ocultó ningún control: solo cambia el color**
+
+Corrige la fila «Fondo de todas las pantallas…» y la de «Hojas, menús y diálogos de Aura; acentos y tinta» de «Colores de toda la app (fila 1022)» de arriba.
+
+| Elemento | Diseño nuevo (teléfono y tableta) | Archivo | Notas |
+|---|---|---|---|
+| Fondo dentro de un artista, álbum, EP, single o lista (propia, de YouTube Music, de Spotify / Apple Music, Me gusta, Descargado, caché, Top) | El tono liso de estilo TIDAL de la portada (o foto del artista) de **esa página**, suene lo que suene | `AuraPalette.kt` `AuraPaletteSync` (`pageCover`) · `AuraCoverFocus.kt` (`AuraCoverFocusEffect`, `AuraPageGround`) | transición de 1 s al entrar y salir; con el reproductor abierto, el de la canción |
+| Fondo en el resto (Inicio, Novedades, Biblioteca, géneros, Buscar, Ajustes, páginas clásicas) | El tono liso de la canción que suena; **negro puro** (el de BitChord) si no suena nada | `AuraPalette.kt` (`BitChordPageBlack`) | también negro si la portada no se pudo leer |
+| Acentos (botón de reproducir, marcas activas, «Ver todo», casillas…), tinta y línea de tiempo del minirreproductor | Del mismo tono liso (el acento es ese tono aclarado hasta leerse ≥ 4,5:1; sin degradados de varios colores) | `AuraPalette.kt` (`AuraAccent.fromFlatTone`) | sin nada sonando y fuera de una página: los del tema elegido, como antes |
+| Lavado del héroe de Novedades | Tono liso de su portada | `AuraNovedadesScreen.kt` `NovedadesHero` | — |
+| Reproductor a pantalla completa (y lo que se abre con él) | Sin cambios: tono, acentos y tinta de la canción que suena | `AuraPalette.kt` | — |
+| Cristal de barras, minirreproductor y ventanas | Sin cambios (tinte fijo de BitChord, fila 1023) | `AuraFixedGlass.kt` | — |
+| Interruptor apagado · TV y coche · AMOLED · «Fondo» propio | Como antes | `AuraPalette.kt` | — |
