@@ -357,6 +357,28 @@ class ArtistViewModel @Inject constructor(
     val artistExtras: StateFlow<iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.Extras?> = _artistExtras
     private var artistExtrasRequested = false
 
+    // Row 1039: the quality of the own albums that share title and year with another one on the page (Lauren Daigle's 8-clip bundle and
+    // her album), so the shelves show the better edition ([ArtistDiscography.dedupe]). Only those albums, at most [MAX_EDITION_PROBES]
+    // per page, each once; the «Ver todos» list's session verdicts are reused.
+    private val _editionQuality = MutableStateFlow<Map<String, AlbumQuality>>(emptyMap())
+    val editionQuality: StateFlow<Map<String, AlbumQuality>> = _editionQuality
+    private val editionsAsked = HashSet<String>()
+
+    fun probeEditions(sections: List<ArtistSection>) {
+        val wanted = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
+            .flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().distinctBy { it.browseId }
+            .groupBy { iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(it.title) + "|" + (it.year ?: 0) }
+            .values.filter { it.size > 1 }.flatten()
+            .filter { it.browseId !in editionsAsked }
+            .take((MAX_EDITION_PROBES - editionsAsked.size).coerceAtLeast(0))
+        if (wanted.isEmpty()) return
+        wanted.forEach { editionsAsked += it.browseId }
+        viewModelScope.launch(Dispatchers.IO) {
+            val found = wanted.mapNotNull { album -> ArtistItemsViewModel.fetchAlbumQuality(album.browseId)?.let { album.browseId to it } }
+            if (found.isNotEmpty()) _editionQuality.update { it + found }
+        }
+    }
+
     // The page's background matching runs one stage after the other, all under [ArtistListResolver.backgroundSearches]: Apple's shelves
     // first, then the popular songs' order, the «This Is» preload last. Each stage completes its job when it ends or has nothing to do.
     private val appleShelvesDone = Job()
@@ -1303,6 +1325,9 @@ class ArtistViewModel @Inject constructor(
 
         // Round 4: pages of each own album / single shelf's «Ver todos» read to match Apple's releases without a search.
         private const val OWN_CATALOG_PAGES = 4
+
+        // Row 1039: albums of the same title and year probed per artist page to show the better edition.
+        private const val MAX_EDITION_PROBES = 4
 
         // Session cache of Spotify's latest release matched on YouTube Music, keyed by the navigated artistId (a null latest = not found).
         private val spotifyLatestCache = java.util.concurrent.ConcurrentHashMap<String, ArtistExtraSources.LatestResolved>()

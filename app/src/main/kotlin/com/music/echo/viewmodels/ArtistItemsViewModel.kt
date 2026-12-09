@@ -267,9 +267,27 @@ private fun AlbumQuality.betterThan(other: AlbumQuality): Boolean =
  * canciones genuinamente cortas (mediana baja) queda a salvo porque ahí "la mitad de la mediana"
  * también es baja. Pública/testeable — ver [ItunesHomonymFilterTest]-style pruebas puras en
  * DiscographyKeysTest.
+ *
+ * Row 1039: a short track TITLED as an interlude, intro, outro or skit ([titles], aligned with [durations]) is the record's own short
+ * piece, not a cut: Lauren Daigle's 2023 album has three «Interlude #n» of 53–57 s among 23 songs and failed here, so its 8-clip bundle
+ * of the same name kept its place.
  */
-internal fun hasTruncatedTrack(durations: List<Int>, median: Int): Boolean =
-    durations.any { it < 60 && it < median / 2 }
+internal fun hasTruncatedTrack(durations: List<Int>, median: Int, titles: List<String> = emptyList()): Boolean =
+    durations.indices.any { i ->
+        durations[i] < 60 && durations[i] < median / 2 && titles.getOrNull(i)?.let { SHORT_PIECE.containsMatchIn(it) } != true
+    }
+
+private val SHORT_PIECE = Regex("(?i)\\b(interlude|interludio|intro|outro|skit)\\b")
+
+/**
+ * Row 1039: the score [iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupe] keeps the better of two editions of one release
+ * by: one known to pass the quality check, then one not probed, then one known to fail; more songs between two of the same kind.
+ */
+fun editionRank(quality: AlbumQuality?): Int = when {
+    quality == null -> 1_000
+    quality.basicOk -> 2_000 + quality.songCount
+    else -> quality.songCount.coerceAtMost(999)
+}
 
 /**
  * One album materialized from a community playlist's tracks: the fetched [AlbumItem] plus the structural
@@ -393,7 +411,10 @@ constructor(
     // release once, and the Albums list leaves out what the page's Singles & EP shelf already shows.
     private fun distinctReleases(items: List<YTItem>): List<YTItem> {
         if (items.none { it is AlbumItem }) return items
-        return iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupeReleases(items.filter { it.id !in singlesShelfIds })
+        // Row 1039: of two editions of one release, the one this session probed as a real album (Lauren Daigle's, not her 8-clip bundle).
+        return iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupeReleases(items.filter { it.id !in singlesShelfIds }) {
+            editionRank(albumQualityCache[it.browseId])
+        }
     }
 
     val title = MutableStateFlow("")
@@ -486,6 +507,87 @@ constructor(
         // empty track list IS stored as unusable, so a dead album is not re-requested by every release.
         private val fullAlbumCache =
             java.util.concurrent.ConcurrentHashMap<String, MaterializedAlbum>()
+
+        /**
+         * Structural quality of a proper YouTube-Music album, cached per browseId for the session. Fetches the
+         * album once (bounded by the caller's semaphore/timeout). Song durations are in SECONDS (innertube
+         * parseTime maps "m:ss" → seconds), so a real track is ≥ 90 s at the median; a source full of ~1:03
+         * clips (the truncated Lauren Daigle "official") has a low median and fails. `basicOk` excludes the
+         * iTunes track-count check so the result is independent of which title it matched.
+         *
+         * Returns null when the probe itself could not complete (YouTube throttled/failed the fetch) OR when it
+         * came back EMPTY. Both are INCONCLUSIVE, not verdicts, so neither is written to the cache — caching one
+         * would turn a single throttled request into a session-long "this album is truncated" lie for every later
+         * phase and every other artist screen. The empty case is not hypothetical: YouTube.albumSongs ends in
+         * `?: emptyList()`, so a parse miss surfaces as a SUCCESSFUL fetch carrying zero songs, which would
+         * otherwise be stored as the maximally damaging verdict AlbumQuality(0, basicOk = false).
+         */
+        internal suspend fun fetchAlbumQuality(browseId: String): AlbumQuality? {
+            albumQualityCache[browseId]?.let { return it }
+            val songs = YouTube.album(browseId).getOrNull()?.songs ?: return null
+            return cacheAlbumQuality(browseId, songs)
+        }
+
+        /** Row 1039: the session's verdict on one album, when it was already probed (no network); null when unknown. */
+        internal fun knownAlbumQuality(browseId: String): AlbumQuality? = albumQualityCache[browseId]
+
+        /**
+         * Row 1039: the edition to take among search [matches] (already filtered to the release): one known to pass first, else the
+         * first one not known to fail; null when every match is known to fail. No network: the session's verdicts only.
+         */
+        private fun pickEdition(matches: List<AlbumItem>, floor: Int?): AlbumItem? =
+            matches.firstOrNull { isComplete(albumQualityCache[it.browseId], floor) }
+                ?: matches.firstOrNull { albumQualityCache[it.browseId] == null }
+
+        /**
+         * The ONLY writer of [albumQualityCache]. Turns an already-fetched track list into a verdict and stores it
+         * under two rules, both of which exist because the cache is process-wide and unbounded in lifetime:
+         *
+         *  • CONCLUSIVE ONLY — an empty [songs] list is a failed parse, not a zero-track album, so nothing is
+         *    stored and null is returned. Absence reads as "unknown", which countsAsHave treats as "assume
+         *    present"; a stored AlbumQuality(0, false) would instead make every other artist screen report that
+         *    album as missing for the rest of the session.
+         *  • NEVER DOWNGRADE — if a verdict is already stored, a new one replaces it only when it is better
+         *    evidence (see betterThan). Two callers probe the same album (the base/found quality probes and the
+         *    community-playlist materialization); the poorer parse must not overwrite the richer one.
+         *
+         * Returns the verdict now in force for [browseId] (which may be the previously cached, better one).
+         */
+        private fun cacheAlbumQuality(browseId: String, songs: List<SongItem>): AlbumQuality? {
+            if (songs.isEmpty()) return null
+            val fresh = qualityFromSongs(songs)
+            val prev = albumQualityCache[browseId]
+            if (prev != null && !fresh.betterThan(prev)) return prev
+            putCapped(albumQualityCache, browseId, fresh)
+            return fresh
+        }
+
+        /**
+         * The structural [AlbumQuality] verdict for an already-fetched track list (song count + whether the
+         * median track is long enough to be a real track). Pure: it turns songs into a verdict and nothing else —
+         * every write to the shared cache goes through [cacheAlbumQuality], which alone decides whether the
+         * verdict is conclusive enough to store. Both probe paths ([fetchAlbumQuality] and
+         * [materializeAlbumFromPlaylistSongs]) reach the cache that way, so the album fetched to materialize a
+         * community-playlist discovery is never re-probed by Phase C/D.
+         * Durations are in SECONDS (innertube parseTime), so a real track is ≥ 90 s median.
+         */
+        private fun qualityFromSongs(songs: List<SongItem>): AlbumQuality =
+            if (songs.size < 2) {
+                AlbumQuality(songCount = songs.size, basicOk = false)
+            } else {
+                val timed = songs.filter { (it.duration ?: 0) > 0 }
+                val durations = timed.map { it.duration!! }
+                val median = if (durations.isEmpty()) 0 else durations.sorted()[durations.size / 2]
+                // Ver hasTruncatedTrack (arriba en el archivo) para la explicación completa del umbral.
+                val truncatedTrack = hasTruncatedTrack(durations, median, timed.map { it.title })
+                if (truncatedTrack) {
+                    Timber.tag(TAG).i(
+                        "album quality: %d/%d tracks look truncated (< min(60s, median/2), median=%ds) — rejecting",
+                        durations.count { it < 60 && it < median / 2 }, songs.size, median,
+                    )
+                }
+                AlbumQuality(songCount = songs.size, basicOk = median >= 90 && !truncatedTrack)
+            }
     }
 
     init {
@@ -845,9 +947,9 @@ constructor(
                     // can never be filed under (and claimed by) the studio release of the same name.
                     val key = reconKey(mt)
                     val allowInstrumental = target in itunesInstrumental
-                    val album = YouTube.search("$artistName $mt", YouTube.SearchFilter.FILTER_ALBUM)
+                    val matches = YouTube.search("$artistName $mt", YouTube.SearchFilter.FILTER_ALBUM)
                         .getOrNull()?.items?.filterIsInstance<AlbumItem>()
-                        ?.firstOrNull {
+                        ?.filter {
                             credited(it) && titleMatch(it.title, target) &&
                                 // Same "liveness" as the release we searched for. `target` is the
                                 // marker-FREE normalized title, so without this a search for
@@ -864,7 +966,12 @@ constructor(
                                 // consume this slot and leave the title with NOTHING — no album AND no
                                 // community playlist, because the fallback below never got to run.
                                 (allowInstrumental || !INSTRUMENTAL.containsMatchIn(it.title))
-                        }
+                        }.orEmpty()
+                    // Row 1039: not just the first hit — an edition this session already probed as failing (Lauren Daigle's 8-clip
+                    // bundle, filed under the album's own title) is skipped for one that passed or is not known yet; when every hit is
+                    // known to fail, the community-playlist fallback below still runs, and the first hit stays the last resort.
+                    val album = pickEdition(matches, floorTracks[target])
+                    val lastResort = matches.firstOrNull()?.let { key to (it as YTItem) }
                     if (album != null) {
                         // Quality is gated later during reconciliation (Phase C/D), so a truncated album
                         // hit here can still lose to a full community upload for the same title.
@@ -956,7 +1063,7 @@ constructor(
                             }
                             if (picked != null) break
                         }
-                        picked
+                        picked ?: lastResort
                     }
                   }
                 }
@@ -1251,75 +1358,6 @@ constructor(
             )
         }
     }
-
-    /**
-     * Structural quality of a proper YouTube-Music album, cached per browseId for the session. Fetches the
-     * album once (bounded by the caller's semaphore/timeout). Song durations are in SECONDS (innertube
-     * parseTime maps "m:ss" → seconds), so a real track is ≥ 90 s at the median; a source full of ~1:03
-     * clips (the truncated Lauren Daigle "official") has a low median and fails. `basicOk` excludes the
-     * iTunes track-count check so the result is independent of which title it matched.
-     *
-     * Returns null when the probe itself could not complete (YouTube throttled/failed the fetch) OR when it
-     * came back EMPTY. Both are INCONCLUSIVE, not verdicts, so neither is written to the cache — caching one
-     * would turn a single throttled request into a session-long "this album is truncated" lie for every later
-     * phase and every other artist screen. The empty case is not hypothetical: YouTube.albumSongs ends in
-     * `?: emptyList()`, so a parse miss surfaces as a SUCCESSFUL fetch carrying zero songs, which would
-     * otherwise be stored as the maximally damaging verdict AlbumQuality(0, basicOk = false).
-     */
-    private suspend fun fetchAlbumQuality(browseId: String): AlbumQuality? {
-        albumQualityCache[browseId]?.let { return it }
-        val songs = YouTube.album(browseId).getOrNull()?.songs ?: return null
-        return cacheAlbumQuality(browseId, songs)
-    }
-
-    /**
-     * The ONLY writer of [albumQualityCache]. Turns an already-fetched track list into a verdict and stores it
-     * under two rules, both of which exist because the cache is process-wide and unbounded in lifetime:
-     *
-     *  • CONCLUSIVE ONLY — an empty [songs] list is a failed parse, not a zero-track album, so nothing is
-     *    stored and null is returned. Absence reads as "unknown", which countsAsHave treats as "assume
-     *    present"; a stored AlbumQuality(0, false) would instead make every other artist screen report that
-     *    album as missing for the rest of the session.
-     *  • NEVER DOWNGRADE — if a verdict is already stored, a new one replaces it only when it is better
-     *    evidence (see betterThan). Two callers probe the same album (the base/found quality probes and the
-     *    community-playlist materialization); the poorer parse must not overwrite the richer one.
-     *
-     * Returns the verdict now in force for [browseId] (which may be the previously cached, better one).
-     */
-    private fun cacheAlbumQuality(browseId: String, songs: List<SongItem>): AlbumQuality? {
-        if (songs.isEmpty()) return null
-        val fresh = qualityFromSongs(songs)
-        val prev = albumQualityCache[browseId]
-        if (prev != null && !fresh.betterThan(prev)) return prev
-        putCapped(albumQualityCache, browseId, fresh)
-        return fresh
-    }
-
-    /**
-     * The structural [AlbumQuality] verdict for an already-fetched track list (song count + whether the
-     * median track is long enough to be a real track). Pure: it turns songs into a verdict and nothing else —
-     * every write to the shared cache goes through [cacheAlbumQuality], which alone decides whether the
-     * verdict is conclusive enough to store. Both probe paths ([fetchAlbumQuality] and
-     * [materializeAlbumFromPlaylistSongs]) reach the cache that way, so the album fetched to materialize a
-     * community-playlist discovery is never re-probed by Phase C/D.
-     * Durations are in SECONDS (innertube parseTime), so a real track is ≥ 90 s median.
-     */
-    private fun qualityFromSongs(songs: List<SongItem>): AlbumQuality =
-        if (songs.size < 2) {
-            AlbumQuality(songCount = songs.size, basicOk = false)
-        } else {
-            val durations = songs.mapNotNull { it.duration }.filter { it > 0 }
-            val median = if (durations.isEmpty()) 0 else durations.sorted()[durations.size / 2]
-            // Ver hasTruncatedTrack (arriba en el archivo) para la explicación completa del umbral.
-            val truncatedTrack = hasTruncatedTrack(durations, median)
-            if (truncatedTrack) {
-                Timber.tag(TAG).i(
-                    "album quality: %d/%d tracks look truncated (< min(60s, median/2), median=%ds) — rejecting",
-                    durations.count { it < 60 && it < median / 2 }, songs.size, median,
-                )
-            }
-            AlbumQuality(songCount = songs.size, basicOk = median >= 90 && !truncatedTrack)
-        }
 
     /**
      * A community playlist matched a missing release, but the playlist is only a DISCOVERY vehicle: its own
