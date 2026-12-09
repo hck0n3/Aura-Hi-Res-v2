@@ -56,6 +56,13 @@ class AuraHomeHeroGuardTest {
         assertTrue("saved, read at once", remember.contains("var saved by rememberPreference(AuraHomeHeroDayKey, \"\")"))
         assertTrue("one read a day", remember.contains("if (pick?.day == day) return@LaunchedEffect"))
         assertTrue("the faces saved for the next start", remember.contains("saved = auraHomeHeroEncode(current.copy(faces = plan.faces))"))
+        // Re-review: saved whenever they differ from the saved pick's (also when today's artist is yesterday's again).
+        assertTrue(remember.contains("LaunchedEffect(plan?.faces, pick, day) {"))
+        // Re-review: the day turns at midnight on an open Inicio (one wait, no polling loop) and on every resume.
+        assertTrue(remember.contains("var day by remember { mutableLongStateOf(LocalDate.now().toEpochDay()) }"))
+        assertTrue(remember.contains("LaunchedEffect(day) {") && remember.contains("now.toLocalDate().plusDays(1).atStartOfDay()"))
+        assertTrue(remember.contains("LifecycleResumeEffect(Unit) {\n        day = LocalDate.now().toEpochDay()"))
+        assertFalse("no loop", remember.contains("while (") || remember.contains("isActive"))
         val plan = hero.substringAfter("internal fun auraHomeHeroPlan(").substringBefore("\n}\n")
         assertTrue("that artist's songs first", plan.contains("val queue = lead + mix.filter { it.id !in leadIds }"))
         assertTrue("else their most played", plan.contains("mix.filter(byArtist).ifEmpty { artistSongs.filter(byArtist)"))
@@ -66,6 +73,10 @@ class AuraHomeHeroGuardTest {
         assertTrue(home.contains("onPlay = { playAllSongs(heroTitle, heroPlan.queue) },"))
         val button = hero.substringAfter("private fun AuraHomeHeroPlayButton(").substringBefore("\n}\n")
         assertTrue(button.contains("ActionLog.tap(ActionId.HOME_HERO_PLAY)\n                onClick()"))
+        // Re-review: never a dead button — with nothing to play yet it is dimmed and neither plays nor logs.
+        assertTrue(button.contains(".clickable(enabled = ready, role = Role.Button, onClickLabel = label) {"))
+        assertTrue(button.contains(".alpha(if (ready) 1f else AURA_HERO_PLAY_WAITING_ALPHA)"))
+        assertTrue(hero.contains("ready = plan.queue.isNotEmpty(),"))
         // No network: no YouTube call, no artwork lookup of its own; nothing about the artist in the shared log.
         for (gone in listOf("YouTube.", "Repository", "okhttp", "HttpClient", "AppLogger")) assertFalse(gone, hero.contains(gone))
         assertFalse("android Log", Regex("""\bLog\.""").containsMatchIn(hero))
@@ -112,7 +123,13 @@ class AuraHomeHeroGuardTest {
         assertTrue("from the screen's top edge", hero.contains("val pullUp = auraTopBarContentPadding()") && hero.contains("placeable.place(0, -up)"))
         assertTrue("≈ half the screen", hero.contains("private const val AURA_HERO_SCREEN_SHARE = 0.48f"))
         // Review of row 1042: the player cover's own rule, so Data Saver and Lean mode ask for the smaller files.
-        assertTrue("the player cover's sizes", hero.contains("playerCoverUrl(source, dataSaver, lean, px.toFloat())") && hero.contains(".coerceAtLeast(COVER_PLAYER_BUCKET)"))
+        // Re-review: otherwise the hero's own pixel size (capped), not the player's 2048 px whenever the hero passes 1200.
+        assertTrue(
+            "the player cover's sizes",
+            hero.contains("if (dataSaver || lean) playerCoverUrl(source, dataSaver, lean, px.toFloat()) else source.resizePlayerCover(px)"),
+        )
+        assertTrue(hero.contains("maxOf(window.widthDp.dp, heroHeight).roundToPx() }.coerceAtMost(AURA_HERO_PHOTO_MAX_PX)"))
+        assertFalse(hero.contains("coerceAtLeast(COVER_PLAYER_BUCKET)"))
         assertTrue(hero.contains("val dataSaver by rememberPreference(DataSaverEnabledKey, false)"))
         assertTrue("crossfade on load", hero.contains(".crossfade(true)"))
         assertTrue("into the page's ground", hero.contains("0f to ground.copy(alpha = 0.5f),") && hero.contains("1f to ground,"))
