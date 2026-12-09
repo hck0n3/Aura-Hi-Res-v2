@@ -6473,7 +6473,7 @@ Interruptor: Ajustes ▸ Apariencia ▸ Reproductor ▸ **«Nuevo diseño del re
 | Ecualizador (acceso) | Menú ⋯ ▸ «Fijas» ▸ «Ecualizador», como antes; el estado EQ / V.SEGURO, en la etiqueta central | `AuraPlayerMenu.kt` |
 | Línea de la letra bajo el título · «Best Part» | No existen en el reproductor (ni en el diseño anterior): la letra completa está en Menú ⋯ ▸ «Letra» | — |
 | Título y artista | A la izquierda, título en negrita ~22 sp y artista atenuado ~17 sp (estilos propios del diseño nuevo; el anterior no cambia) | `AuraType.kt` `NewDesignPlayerTitle` / `NewDesignPlayerArtist` |
-| Fondo | Liso, del color de la portada (solo con el estilo de fondo por defecto; los demás estilos se respetan), también en la cola abierta desde el reproductor | `AuraPlayer.kt:3801` `auraNewDesignGroundRecipe` · `AuraQueue.kt:232` `newDesignGround` |
+| Fondo | Liso, del color de la portada (solo con el estilo de fondo por defecto; los demás estilos se respetan), también en la cola abierta desde el reproductor. Desde la fila 1022 (2026-12-09) ese color es el de estilo TIDAL (`AuraFlatGround`) y es el mismo en toda la app: ver «Colores de toda la app» abajo | `AuraPlayer.kt:3801` `auraNewDesignGroundRecipe` · `AuraQueue.kt:232` `newDesignGround` · `AuraPalette.kt` `AuraPaletteSync` |
 
 **Inicio (teléfono y tableta)**
 
@@ -6483,3 +6483,12 @@ Interruptor: Ajustes ▸ Apariencia ▸ Reproductor ▸ **«Nuevo diseño del re
 | Bloques de canciones (secciones de solo canciones de YouTube Music, «Favoritos olvidados», mix diario, mix por género, top del mes y los estantes de canciones agrupados) | Páginas de **4 canciones** que se deslizan a la derecha, como «Top canciones» del artista | `AuraHomeScreen.kt:874`, `:1195`, `:1416`, `:1607`, `:2033` y `AuraHomeLocalSongPages` (`:2455`, mix por género `:1253` y top del mes `:1450`) | antes, renglones en columnas; las mismas canciones, nada se quitó |
 | «Top canciones del país» (descubrimiento) | Páginas de **4 canciones** que se deslizan, como los demás bloques | `AuraDiscoveryShelves.kt:345` (`songPages`) | antes, una fila de carátulas; mismas canciones y misma acción al tocar |
 | Carátulas de vídeos, canciones / álbumes y artistas | 248 dp los vídeos, 150 dp el resto | `AuraHomeScreen.kt:2153` `auraNewHomeCardWidth` | estantes de una sola fila en el diseño nuevo; en tableta, el mismo tamaño (sin el aumento de `shelfBoost`, `:2033`) |
+
+**Colores de toda la app (fila 1022; dueño 2026-12-09: «los mismos colores que maneja el reproductor en pantalla completa ahora sean esos mismos colores para todo Aura», al estilo de TIDAL) — no se quitó ni se ocultó ningún control**
+
+| Elemento | Diseño nuevo (teléfono y tableta) | Archivo | Notas |
+|---|---|---|---|
+| Fondo de todas las pantallas (Inicio, Biblioteca, Buscar, artista, géneros, álbum, listas, Ajustes y las páginas clásicas del shell) y del reproductor | Un solo color liso, el de estilo TIDAL sacado de la portada de la canción que **suena** (no de la portada de la pantalla abierta), igual que el del reproductor; cambia con cada canción con la transición de 1 s | `AuraFlatGround.kt` · `AuraPalette.kt` `AuraPaletteSync` (`flatNewDesign`) · `AuraBloom.kt` `auraScreenBackground` | Mientras rige, las pantallas no dibujan los lóbulos de color animados (decoración, no un control). Sin nada sonando, con AMOLED o con un «Fondo» propio: el suelo y los lóbulos de siempre |
+| Hojas, menús y diálogos de Aura; acentos y tinta | Derivan de ese mismo color (como antes derivaban del suelo de dos tonos) | `AuraPalette.kt` (`GroundRaised`, `WindowGlassTint`, `FloatingFill`) · `AuraCoverTheme.kt` | La tinta principal cae en blanco cuando el suelo es claro (≥ 4,5:1) |
+| Barra de navegación y cápsula del minirreproductor | Sin cambios (su cristal sigue con su tinte de portada) | `AuraPalette.kt` `CoverGlassTint` | — |
+| Interruptor apagado · TV y coche | Exactamente los colores de antes (incluida la fila 360: cada álbum / lista / artista con su propia portada) | `AuraPalette.kt` | — |
