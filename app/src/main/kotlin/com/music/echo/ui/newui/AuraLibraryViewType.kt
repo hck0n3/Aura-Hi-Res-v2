@@ -154,8 +154,7 @@ internal fun AuraLibraryCell(
             fullTitle = fullTitle,
             onClick = onClick,
             onLongClick = onLongClick,
-            // Row 1032: back over the grid's own gutter, BitChord's 16 dp where the new Biblioteca provides it.
-            modifier = if (bleed) modifier.auraBleedHorizontal(LocalAuraShelfMetrics.current?.gutter ?: AuraSpacing.Gutter) else modifier,
+            modifier = if (bleed) modifier.auraBleedHorizontal(AuraSpacing.Gutter) else modifier,
             generated = generated,
         )
     } else {

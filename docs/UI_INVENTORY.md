@@ -6573,7 +6573,7 @@ Solo con el diseño nuevo en un teléfono o tableta (`rememberAuraNewHomeScale()
 | «Fijados», su número y «Editar» / «Listo» | Encabezado de estante de BitChord: título, número debajo y «Editar» / «Listo» como texto de acción a la derecha | `AuraLibraryTabs.kt` |
 | Rejilla de fijados, menú de cada uno, reproducir, arrastrar para reordenar, «Ver todo» / saltos a las listas, tarjeta vacía | Igual; la rejilla con las medidas de BitChord (tarjetas de 140 dp como mínimo, 12 dp entre ellas, 20 dp entre filas, márgenes de 16 dp) | `AuraLibraryTabs.kt` |
 | Actualizar tirando | Igual, el indicador bajo la barra | `AuraLibraryTabs.kt` |
-| Pestaña abierta (Listas, Canciones, Álbumes, Artistas, Local) | Página «Ver todo» de BitChord: barra con «Atrás» (vuelve al hub, igual que el atrás del sistema o volver a tocar el chip) y el nombre de la pestaña; orden, búsqueda, subfiltros, vista lista / rejilla, deslizar, menús y FAB sin cambios, a 16 dp del borde | `AuraLibraryScreen.kt` · `AuraLibraryTabs.kt` (`auraLibraryGutter`) |
+| Pestaña abierta (Listas, Canciones, Álbumes, Artistas, Local) | Página «Ver todo» de BitChord: barra con «Atrás» (vuelve al hub, igual que el atrás del sistema o volver a tocar el chip) y el nombre de la pestaña; orden, búsqueda, subfiltros, vista lista / rejilla, deslizar, menús y FAB sin cambios; orden, filtros y portadas a 16 dp del borde (la vista de lista, como antes) | `AuraLibraryScreen.kt` · `AuraLibraryTabs.kt` (`auraLibraryGutter`) |
 
 **Novedades**
 

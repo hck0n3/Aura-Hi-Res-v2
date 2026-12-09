@@ -288,6 +288,14 @@ private fun <T : Enum<T>> AuraSortControl(
 @Composable
 private fun auraLibraryGutter(): androidx.compose.ui.unit.Dp = LocalAuraShelfMetrics.current?.gutter ?: AuraSpacing.Gutter
 
+/**
+ * Row 1032: a tab's grid padding. The covers take [auraLibraryGutter]; the list keeps Aura's, because its rows bleed back over
+ * exactly [AuraSpacing.Gutter] (`AuraLibraryCell`) to run edge to edge.
+ */
+@Composable
+private fun auraLibraryGridGutter(viewType: LibraryViewType): androidx.compose.ui.unit.Dp =
+    if (viewType == LibraryViewType.LIST) AuraSpacing.Gutter else auraLibraryGutter()
+
 /** A count line: "%d canciones", "%d álbumes"… kept as the same plural resource. */
 @Composable
 private fun AuraCount(text: String, modifier: Modifier = Modifier) {
@@ -1398,7 +1406,7 @@ fun AuraLibraryAlbumsTab(
         horizontalArrangement = Arrangement.spacedBy(11.dp),
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = auraLibraryGutter())
+            .padding(horizontal = auraLibraryGridGutter(viewType))
             .tvFocusRestorer(),
     ) {
         item(key = "aura_albums_subfilters", contentType = "aura_albums_subfilters", span = { GridItemSpan(maxLineSpan) }) {
@@ -1553,7 +1561,7 @@ fun AuraLibraryArtistsTab(
         modifier = Modifier
             .weight(1f)
             .fillMaxSize()
-            .padding(horizontal = auraLibraryGutter())
+            .padding(horizontal = auraLibraryGridGutter(viewType))
             .tvFocusRestorer(),
     ) {
         item(key = "aura_artists_sort", contentType = "aura_artists_sort", span = { GridItemSpan(maxLineSpan) }) {
@@ -1731,7 +1739,7 @@ fun AuraLibraryPlaylistsTab(
         modifier = Modifier
             .weight(1f)
             .fillMaxSize()
-            .padding(horizontal = auraLibraryGutter())
+            .padding(horizontal = auraLibraryGridGutter(viewType))
             .tvFocusRestorer(),
     ) {
         item(key = "aura_playlists_sort", contentType = "aura_playlists_sort", span = { GridItemSpan(maxLineSpan) }) {
