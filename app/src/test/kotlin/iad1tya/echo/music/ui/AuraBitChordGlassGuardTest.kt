@@ -67,6 +67,42 @@ class AuraBitChordGlassGuardTest {
         assertTrue(main("ui/component/GlassEffect.kt").contains("(if (AuraFixedGlass.on) AuraFixedGlass.Tint else AuraPalette.CoverGlassTint) ?: Color.Black"))
     }
 
+    /**
+     * Row 1041 — owner 2026-12-09, with the full-screen player's ⋯ menu as the model: «así como este menú flotante es
+     * transparente, así quiero los demás en todo Aura», «con el mismo grado de transparencia y desenfoque, pero con el gris
+     * oscuro fijo de BitChord, que no cambie con la canción».
+     */
+    @Test
+    fun `every window outside the player wears the player menu's glass in the fixed charcoal`() {
+        val fixed = main("ui/newui/AuraFixedGlass.kt")
+        assertTrue(
+            "Buscar's menus too; only the open player keeps its cover glass",
+            fixed.contains("val windowGlassOn: Boolean\n        get() = on && !AuraCoverFocus.playerExpanded\n"),
+        )
+        assertFalse("BitChord's solid-looking 0.80 frost is gone", fixed.contains("WINDOW_FROST_ALPHA"))
+        assertFalse(fixed.contains("fun auraFixedWindowFrostStyle("))
+
+        val palette = main("ui/newui/AuraPalette.kt")
+        val plate = palette.substringAfter("val FloatingWindowPlate: Color").substringBefore("\n    /**")
+        assertTrue(plate.contains("get() = (if (AuraFixedGlass.windowGlassOn) AuraFixedGlass.WindowFill else WindowGlassTint)"))
+        assertTrue("the player menu's plate alpha for both", plate.contains(".copy(alpha = if (roleOverrides.surface != null) 0.92f else FLOATING_WINDOW_PLATE_ALPHA)"))
+
+        val glass = main("ui/newui/AuraGlass.kt")
+        val style = glass.substringAfter("fun floatingWindowGlassStyle(): HazeStyle {").substringBefore("\n}\n")
+        assertTrue("only the tint differs", style.contains("val tint = if (AuraFixedGlass.windowGlassOn) AuraFixedGlass.WindowFill else AuraPalette.WindowGlassTint"))
+        assertFalse("no early return to another recipe", style.contains("return auraFixed"))
+        assertTrue(style.contains("val alpha = if (lean) maxOf(AuraPalette.WindowGlassAlpha, FLOATING_WINDOW_LEAN_ALPHA) else AuraPalette.WindowGlassAlpha"))
+        assertTrue(style.contains("blurRadius = if (lean) 8.dp else FLOATING_WINDOW_BLUR_DP.dp,"))
+        assertTrue(style.contains("noiseFactor = 0.12f,"))
+        // Battery: still sampled at a third of the resolution.
+        assertTrue(glass.contains("if (AuraFixedGlass.windowGlassOn) return auraFixedHaze(state, floatingWindowGlassStyle())"))
+        // The menus overlay the shell's haze source (a sibling of it), so the glass blurs the screen behind them.
+        val activity = main("MainActivity.kt")
+        assertTrue(activity.contains("Modifier.shellHazeSource(shellHazeState)"))
+        assertTrue(activity.contains("iad1tya.echo.music.ui.newui.LocalOverlayHazeState provides if (playerBottomSheetState.isExpanded) {"))
+        assertTrue(activity.indexOf("Modifier.shellHazeSource(shellHazeState)") < activity.indexOf("BottomSheetMenu("))
+    }
+
     @Test
     fun `the new bars route only in the new design and the previous bars are still there`() {
         val shell = main("ui/newui/AuraShell.kt")
