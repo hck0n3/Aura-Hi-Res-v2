@@ -276,6 +276,7 @@ constructor(
                                     currentId = albumId,
                                     current = thisAlbum,
                                     isGuestSection = ::isArtistGuestSectionTitle,
+                                    better = AlbumEditions.all.value,
                                 )
                                 val discography = AlbumMoreFromArtist.discographySection(artistPage.sections, ::isArtistGuestSectionTitle)
                                 moreFromArtistLink.value = MoreFromArtistLink(

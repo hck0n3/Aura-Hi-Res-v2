@@ -141,17 +141,27 @@ object iTunesDiscography {
     // refuses to let a public function expose an internal type. Its only caller (ArtistItemsViewModel) is
     // in this same Gradle module, so internal is not a narrowing here.
     internal suspend fun fetchAlbumMeta(artistName: String, country: String = "us"): List<ItunesAlbumHit> =
+        fetchAlbumMetaOrNull(artistName, country).orEmpty()
+
+    /**
+     * Row 1039 (review): [fetchAlbumMeta]'s request, telling an answer apart from none: null when iTunes did not answer it (a failure,
+     * a non-2xx status — its 403 to a burst —, an answer without `results`), so a caller never keeps «no albums» from a throttle.
+     */
+    internal suspend fun fetchAlbumMetaOrNull(artistName: String, country: String = "us"): List<ItunesAlbumHit>? =
         runCatching {
-            val text = client.get("https://itunes.apple.com/search") {
+            val response = client.get("https://itunes.apple.com/search") {
                 parameter("term", artistName)
                 parameter("entity", "album")
                 parameter("attribute", "artistTerm")
                 parameter("limit", "200")
                 parameter("country", country)
-            }.bodyAsText()
+            }
+            if (!response.status.isSuccess()) return@runCatching null
+            val results = json.parseToJsonElement(response.bodyAsText()).jsonObject["results"]?.jsonArray
+                ?: return@runCatching null
 
-            val hits = json.parseToJsonElement(text).jsonObject["results"]?.jsonArray
-                ?.mapNotNull { el ->
+            val hits = results
+                .mapNotNull { el ->
                     val o = el.jsonObject
                     val resultArtist = o["artistName"]?.jsonPrimitive?.contentOrNull ?: ""
                     val title = o["collectionName"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
@@ -164,11 +174,35 @@ object iTunesDiscography {
                         artistName = resultArtist,
                     )
                 }
-                .orEmpty()
             filterHomonyms(hits)
         }.onFailure {
             Timber.w("iTunes discography meta fetch failed (%s): %s", country, it.javaClass.simpleName)
-        }.getOrDefault(emptyList())
+        }.getOrNull()
+
+    /**
+     * Row 1039 (review): the releases (title, year) of the iTunes artist [itunesArtistId] in [country]'s store — his whole catalogue
+     * there, by id, not by name. Null when iTunes did not answer (see [fetchAlbumMetaOrNull]).
+     */
+    internal suspend fun lookupReleases(itunesArtistId: String, country: String): List<Pair<String, Int?>>? =
+        runCatching {
+            val response = client.get("https://itunes.apple.com/lookup") {
+                parameter("id", itunesArtistId)
+                parameter("entity", "album")
+                parameter("limit", "200")
+                parameter("country", country)
+            }
+            if (!response.status.isSuccess()) return@runCatching null
+            val results = json.parseToJsonElement(response.bodyAsText()).jsonObject["results"]?.jsonArray
+                ?: return@runCatching null
+            results.mapNotNull { el ->
+                val o = el.jsonObject
+                if (o["wrapperType"]?.jsonPrimitive?.contentOrNull != "collection") return@mapNotNull null
+                val title = o["collectionName"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                title to o["releaseDate"]?.jsonPrimitive?.contentOrNull?.take(4)?.toIntOrNull()
+            }
+        }.onFailure {
+            Timber.w("iTunes artist lookup failed (%s): %s", country, it.javaClass.simpleName)
+        }.getOrNull()
 
     /**
      * Primary genre for [artistName] per iTunes (e.g. "Christian & Gospel", "Latin", "Rock", "Hip-Hop/Rap"),
