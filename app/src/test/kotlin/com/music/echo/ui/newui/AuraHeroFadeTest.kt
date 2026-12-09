@@ -37,4 +37,19 @@ class AuraHeroFadeTest {
             )
         }
     }
+
+    /** Row 1029 review 2: the new design's BitChord artist header ends on an opaque scrim stop, so it must dissolve too. */
+    @Test
+    fun `the BitChord artist header dissolves into the page from where its scrim starts`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .first { File(it, "settings.gradle.kts").isFile }
+        val text = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraBitChordArtist.kt").readText()
+        val header = text.substringAfter("internal fun AuraBitChordArtistHeader(").substringBefore("\n}\n")
+        assertTrue(header.contains(".auraHeroDissolve(fadeFraction = AURA_BITCHORD_HEADER_DISSOLVE)"))
+        // The dissolve sits on the photo's own box, so the scrim and the video under it dissolve with it.
+        assertTrue(header.indexOf(".auraHeroDissolve(") < header.indexOf("AuraCover("))
+        // It covers the whole scrim ramp (the scrim starts 45 % down): fraction ≥ 0.55.
+        val fraction = Regex("""AURA_BITCHORD_HEADER_DISSOLVE = ([0-9.]+)f""").find(text)!!.groupValues[1].toFloat()
+        assertTrue(fraction >= 0.55f && fraction <= 1f)
+    }
 }

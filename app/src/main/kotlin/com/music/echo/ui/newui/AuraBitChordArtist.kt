@@ -107,6 +107,12 @@ private const val PLAY_ICON_SCALE = 0.56f
 /** The inset the header's name and its action row share (`HEADER_GUTTER` = `PAGE_GUTTER` + 8). */
 internal val AURA_BITCHORD_HEADER_GUTTER = 24.dp
 
+/**
+ * Review 2 (row 355): the share of the photo, from its foot, that dissolves into the page (`auraHeroDissolve`) — from where
+ * BitChord's scrim starts (0.45 down), so its opaque last stop never meets the page as an edge.
+ */
+internal const val AURA_BITCHORD_HEADER_DISSOLVE = 0.55f
+
 /** The artist photo, very slightly taller than it is wide (`ARTIST_PHOTO_RATIO`), never more than 60 % of the screen. */
 internal const val AURA_BITCHORD_PHOTO_RATIO = 0.95f
 internal const val AURA_BITCHORD_PHOTO_MAX_SCREEN = 0.6f
@@ -379,7 +385,8 @@ internal val AuraBitChordShelfMetrics = AuraShelfMetrics(gutter = AURA_BITCHORD_
 /**
  * Row 1029: BitChord's artist header (`ArtistHeader` over `PageBackground`): the photo the width of the page, a little taller
  * than wide ([AURA_BITCHORD_PHOTO_RATIO], at most [maxPhotoHeight]), running up under the status bar and the floating bar; its
- * foot handed over to [pageColor] through a blurred copy of itself and an eased scrim; the name centred on it. The item ends
+ * foot handed over to [pageColor] through a blurred copy of itself and an eased scrim, the whole of it dissolving into the page
+ * behind ([AURA_BITCHORD_HEADER_DISSOLVE], row 355); the name centred on it. The item ends
  * 20 dp above the photo's foot, so the action row under it sits on that foot, as in BitChord.
  *
  * Kept from Aura (owner, beta6): [canvas] — the artist's background video — plays over the photo, under the scrim, and then
@@ -413,7 +420,10 @@ internal fun AuraBitChordArtistHeader(
                 Modifier
                     .fillMaxWidth()
                     .wrapContentHeight(align = Alignment.Top, unbounded = true)
-                    .height(photoHeight),
+                    .height(photoHeight)
+                    // Review 2: the foot dissolves into whatever the page draws behind it (the two-tone ground, the bloom's
+                    // lobes with AMOLED or a custom «Fondo»), from where BitChord's scrim starts — never a flat edge (row 355).
+                    .auraHeroDissolve(fadeFraction = AURA_BITCHORD_HEADER_DISSOLVE),
             ) {
                 AuraCover(
                     thumbnailUrl = thumbnailUrl,
