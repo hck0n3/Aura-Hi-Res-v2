@@ -38,6 +38,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -187,6 +188,11 @@ fun AuraArtistScreen(
     // Owner 2026-12-09: in the new design the artist's shelves take the new Inicio's sizes and distribution (one row of
     // 150 / 248 dp cards, songs in pages of four). Null = the previous design, unchanged.
     val newHomeScale = rememberAuraNewHomeScale()
+    // Row 1025 (owner 2026-12-09): «cuando me meta a un artista el diseño de cómo muestra el contenido sea tal cual este (diseño y
+    // distribución) menos los diseños de las portadas»: the new design lays the page out as BitChord's artist page under Aura's own
+    // header and cover — Shuffle · Play · Subscribe, the latest release as a card, the songs four to a column, the shelves, and
+    // «Acerca de» with the counts last. Same switch and TV / car rule as [newHomeScale].
+    val bitChord = newHomeScale != null
 
     val listenTogetherManager = LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
@@ -403,6 +409,74 @@ fun AuraArtistScreen(
         }
     }
 
+    // Row 1025: BitChord closes the artist page with «Acerca de» and, under it, the counts (each behind its own setting, as
+    // in the header of the previous design), 28 dp under the last shelf. Nothing to show = nothing drawn.
+    val bitChordAbout: @Composable () -> Unit = {
+        val about = artistPage?.takeIf { !showLocal && showArtistDescription }?.let { artistAbout(it, fallbackBio) }
+        val subscribers = artistPage?.subscriberCountText?.takeIf { showArtistSubscriberCount && it.isNotBlank() }
+        val monthly = if (showMonthlyListeners) iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(artistPage) else null
+        val spotifyMonthly = if (showMonthlyListeners) spotifyInfo?.monthlyListeners else null
+        if (about != null || subscribers != null || monthly != null || spotifyMonthly != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = AURA_BITCHORD_ABOUT_TOP, start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER),
+            ) {
+                Text(
+                    text = stringResource(R.string.about_artist),
+                    style = AuraType.RowTitle,
+                    color = AuraPalette.OnGround,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+                )
+                if (about != null) {
+                    val webBio = about.webBio
+                    // Owner 2026-12-03: offered in the app's language («Traducido del inglés · Ver original»).
+                    val translation = rememberAboutTranslation(about.plainText, webBio?.language)
+                    AuraDetailDescription(
+                        text = if (translation.showsTranslation) translation.text.orEmpty() else about.text,
+                        runs = about.runs?.takeUnless { translation.showsTranslation }?.map {
+                            LinkSegment(
+                                text = it.text,
+                                url = it.navigationEndpoint?.urlEndpoint?.url,
+                            )
+                        },
+                        collapsedMaxLines = 2,
+                    )
+                    // Attribution of the web bio: Wikipedia's text is CC BY-SA.
+                    if (webBio != null) {
+                        Text(
+                            text = stringResource(artistBioSourceRes(webBio.source)),
+                            style = AuraType.NavLabel,
+                            color = AuraPalette.OnGroundMuted,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    AboutTranslationLine(translation)
+                }
+                if (subscribers != null || monthly != null || spotifyMonthly != null) {
+                    Spacer(Modifier.height(if (about != null) 12.dp else 4.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        subscribers?.let {
+                            AuraArtistStatChip(icon = AuraIcons.People, text = "$it ${stringResource(R.string.subscribers)}")
+                        }
+                        monthly?.let {
+                            AuraArtistStatChip(icon = AuraIcons.Equalizer, text = stringResource(R.string.artist_monthly_listeners, it))
+                        }
+                        spotifyMonthly?.let { count ->
+                            AuraArtistStatChip(
+                                icon = AuraIcons.Equalizer,
+                                text = stringResource(
+                                    R.string.artist_spotify_monthly_listeners,
+                                    SpotifyArtistInfo.formatListeners(count, LocalConfiguration.current.locales[0]),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -420,6 +494,8 @@ fun AuraArtistScreen(
         // emitted by the header part, which then is the whole page).
         val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { isKnownArtist || showLocal }
         val heroListState = if (headerWidth != null) headerListState else listState
+        // Row 1025: the new design's shelves take BitChord's spacing (16 dp margins, 14 dp gaps); null = as before.
+        CompositionLocalProvider(LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else null) {
         AuraDetailColumns(
             headerWidth = headerWidth,
             listState = listState,
@@ -452,7 +528,7 @@ fun AuraArtistScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = if (startAligned) 0.dp else AuraSpacing.Gutter),
+                            .padding(horizontal = if (startAligned) 0.dp else if (bitChord) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -490,7 +566,8 @@ fun AuraArtistScreen(
                             )
                         }
 
-                        FlowRow(
+                        // Row 1025: in the new design the counts close the page, under «Acerca de» ([bitChordAbout]).
+                        if (!bitChord) FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
@@ -529,7 +606,7 @@ fun AuraArtistScreen(
                             }
                         }
 
-                        if (!showLocal && showArtistDescription && artistPage != null) {
+                        if (!bitChord && !showLocal && showArtistDescription && artistPage != null) {
                             val about = artistAbout(artistPage, fallbackBio)
                             if (about != null) {
                                 val webBio = about.webBio
@@ -564,7 +641,93 @@ fun AuraArtistScreen(
 
                         Spacer(Modifier.height(18.dp))
 
-                        Row(
+                        // Enhanced Shuffle over the artist's FULL local catalogue (the local page, never a guest). "AR:" + the
+                        // local row id, NOT "PL:": the startup orphan prune wipes every "PL:%"
+                        // context with no playlist row, so a PL:-namespaced artist would forget
+                        // its no-repeat memory on every launch. Nothing prunes "AR:%".
+                        // Row 1025: built here, once, so the new design's Shuffle circle starts the very same shuffle.
+                        val onArtistShuffleClick: (() -> Unit)? = if (showLocal && allLibrarySongs.isNotEmpty() && !isGuest) {
+                            val artistShuffleContextId = libraryArtist?.id?.let { "AR:$it" }
+                            val playedForStart = rememberPlayedShuffleSet(artistShuffleContextId)
+                            rememberShuffleMemoryPrompt(
+                                contextId = artistShuffleContextId,
+                                playedCount = allLibrarySongs.count { it.id in playedForStart },
+                                totalCount = allLibrarySongs.size,
+                            ) { resetMemory ->
+                                // Row 894: one copy per song, the best one.
+                                val playable = allLibrarySongs.filter { it.id !in bestTwinOf }
+                                val shuffledSongs = if (resetMemory) {
+                                    playable.shuffled()
+                                } else {
+                                    val (unheard, heard) =
+                                        playable.partition { it.id !in playedForStart }
+                                    unheard.shuffled() + heard.shuffled()
+                                }
+                                if (shuffledSongs.isNotEmpty()) {
+                                    playerConnection.playQueue(
+                                        ListQueue(
+                                            title = libraryArtist?.artist?.name
+                                                ?: context.getString(R.string.unknown_artist),
+                                            items = shuffledSongs.map { it.toMediaItem() },
+                                            contextId = artistShuffleContextId,
+                                            // Shuffle MODE on: pre-scrambling alone left the icon
+                                            // off and the order frozen.
+                                            startShuffled = true,
+                                        ),
+                                    )
+                                }
+                            }
+                        } else null
+
+                        if (bitChord) {
+                            // Row 1025: BitChord's Shuffle · Play · Subscribe. Shuffle = the page's shuffle (YouTube's, or the
+                            // local Aleatorio mejorado above); Play = Aura's artist radio (his popular songs first, as before),
+                            // or on the local page the artist's songs in order; Subscribe = the same toggle. A guest of «Escuchar
+                            // juntos» sees Shuffle and Play dimmed and untappable (the previous design hides them).
+                            val subscribed by viewModel.isSubscribed.collectAsState()
+                            val shuffleEndpoint = artistPage?.artist?.shuffleEndpoint?.takeIf { !showLocal && !isGuest }
+                            val radioEndpoint = artistPage?.artist?.radioEndpoint?.takeIf { !showLocal && !isGuest }
+                            val bitChordShuffle: (() -> Unit)? = shuffleEndpoint?.let { endpoint ->
+                                fun() {
+                                    ActionLog.tap(ActionId.ART_SHUFFLE)
+                                    playerConnection.playQueue(YouTubeQueue(endpoint))
+                                }
+                            } ?: onArtistShuffleClick
+                            val localPlay: (() -> Unit)? = if (showLocal && allLibrarySongs.isNotEmpty() && !isGuest) {
+                                fun() {
+                                    ActionLog.tap(ActionId.ART_PLAY)
+                                    // Row 894: one copy per song, the best one — the same list the shuffle plays.
+                                    val playable = allLibrarySongs.filter { it.id !in bestTwinOf }
+                                    playerConnection.playQueue(
+                                        ListQueue(
+                                            title = libraryArtist?.artist?.name ?: context.getString(R.string.unknown_artist),
+                                            items = playable.map { it.toMediaItem() },
+                                        ),
+                                    )
+                                }
+                            } else null
+                            val bitChordPlay: (() -> Unit)? = radioEndpoint?.let { endpoint ->
+                                fun() {
+                                    ActionLog.tap(ActionId.ART_RADIO)
+                                    artistPage?.artist?.let { artist ->
+                                        playerConnection.playQueue(
+                                            auraArtistRadioQueue(context, endpoint, artist, onlineArtistSections, orderedPopularSongs),
+                                        )
+                                    }
+                                }
+                            } ?: localPlay
+                            AuraBitChordArtistActions(
+                                onShuffle = bitChordShuffle,
+                                onPlay = bitChordPlay,
+                                playLabel = stringResource(if (radioEndpoint != null) R.string.radio else R.string.play),
+                                subscribed = subscribed,
+                                onSubscribe = {
+                                    ActionLog.tap(ActionId.ART_SUBSCRIBE)
+                                    viewModel.toggleSubscription()
+                                },
+                                centered = !startAligned,
+                            )
+                        } else Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .then(if (startAligned) Modifier.widthIn(max = 560.dp) else Modifier),
@@ -623,41 +786,7 @@ fun AuraArtistScreen(
                                             .tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f),
                                     )
                                 }
-                            } else if (allLibrarySongs.isNotEmpty() && !isGuest) {
-                                // Enhanced Shuffle over the artist's FULL local catalogue. "AR:" + the
-                                // local row id, NOT "PL:": the startup orphan prune wipes every "PL:%"
-                                // context with no playlist row, so a PL:-namespaced artist would forget
-                                // its no-repeat memory on every launch. Nothing prunes "AR:%".
-                                val artistShuffleContextId = libraryArtist?.id?.let { "AR:$it" }
-                                val playedForStart = rememberPlayedShuffleSet(artistShuffleContextId)
-                                val onArtistShuffleClick = rememberShuffleMemoryPrompt(
-                                    contextId = artistShuffleContextId,
-                                    playedCount = allLibrarySongs.count { it.id in playedForStart },
-                                    totalCount = allLibrarySongs.size,
-                                ) { resetMemory ->
-                                    // Row 894: one copy per song, the best one.
-                                    val playable = allLibrarySongs.filter { it.id !in bestTwinOf }
-                                    val shuffledSongs = if (resetMemory) {
-                                        playable.shuffled()
-                                    } else {
-                                        val (unheard, heard) =
-                                            playable.partition { it.id !in playedForStart }
-                                        unheard.shuffled() + heard.shuffled()
-                                    }
-                                    if (shuffledSongs.isNotEmpty()) {
-                                        playerConnection.playQueue(
-                                            ListQueue(
-                                                title = libraryArtist?.artist?.name
-                                                    ?: context.getString(R.string.unknown_artist),
-                                                items = shuffledSongs.map { it.toMediaItem() },
-                                                contextId = artistShuffleContextId,
-                                                // Shuffle MODE on: pre-scrambling alone left the icon
-                                                // off and the order frozen.
-                                                startShuffled = true,
-                                            ),
-                                        )
-                                    }
-                                }
+                            } else if (onArtistShuffleClick != null) {
                                 AuraDetailActionButton(
                                     icon = AuraIcons.Shuffle,
                                     label = stringResource(R.string.shuffle),
@@ -741,17 +870,25 @@ fun AuraArtistScreen(
                     val playQueue = filteredLibrarySongs.filter { bestTwinOf[it.id]?.let(filteredIds::contains) != true }
                     if (filteredLibrarySongs.isNotEmpty()) songSections.forEach { (keySuffix, titleRes, sectionSongs) ->
                         item(key = "aura_artist_local_songs_label$keySuffix", contentType = "aura_artist_local_songs_label") {
-                            AuraSectionHeader(
+                            val openSongs = {
+                                ActionLog.tap(ActionId.ART_SONGS)
+                                navController.navigate("artist/${viewModel.artistId}/songs")
+                            }
+                            if (bitChord) {
+                                AuraBitChordSectionHeading(
+                                    title = stringResource(titleRes),
+                                    onShowAll = openSongs,
+                                    modifier = Modifier.animateItem().padding(top = AURA_BITCHORD_SHELF_TOP),
+                                )
+                            } else AuraSectionHeader(
                                 title = stringResource(titleRes),
-                                onClick = {
-                                    ActionLog.tap(ActionId.ART_SONGS)
-                                    navController.navigate("artist/${viewModel.artistId}/songs")
-                                },
+                                onClick = openSongs,
                                 modifier = Modifier.animateItem(),
                             )
                         }
                         item(key = "aura_artist_local_songs_pages$keySuffix", contentType = "aura_artist_local_songs_pages") {
-                            AuraSongPages(
+                            AuraArtistSongBlock(
+                                bitChord = bitChord,
                                 itemCount = sectionSongs.size,
                                 modifier = Modifier.animateItem(),
                             ) { index ->
@@ -781,12 +918,19 @@ fun AuraArtistScreen(
                     }
                     if (filteredLibraryAlbums.isNotEmpty()) {
                         item(key = "aura_artist_local_albums_label", contentType = "aura_artist_local_albums_label") {
-                            AuraSectionHeader(
+                            val openAlbums = {
+                                ActionLog.tap(ActionId.ART_ALBUMS)
+                                navController.navigate("artist/${viewModel.artistId}/albums")
+                            }
+                            if (bitChord) {
+                                AuraBitChordSectionHeading(
+                                    title = stringResource(R.string.albums),
+                                    onShowAll = openAlbums,
+                                    modifier = Modifier.animateItem().padding(top = AURA_BITCHORD_SHELF_TOP),
+                                )
+                            } else AuraSectionHeader(
                                 title = stringResource(R.string.albums),
-                                onClick = {
-                                    ActionLog.tap(ActionId.ART_ALBUMS)
-                                    navController.navigate("artist/${viewModel.artistId}/albums")
-                                },
+                                onClick = openAlbums,
                                 modifier = Modifier.animateItem(),
                             )
                         }
@@ -879,6 +1023,7 @@ fun AuraArtistScreen(
                             playerConnection = playerConnection,
                             menuState = menuState,
                             haptic = haptic,
+                            bitChord = bitChord,
                         )
                         libraryPreviewAdded = true
                     }
@@ -888,6 +1033,44 @@ fun AuraArtistScreen(
                             Column(Modifier.padding(top = 16.dp)) {
                                 ShimmerHost { repeat(3) { AuraDetailSkeletonRow() } }
                             }
+                        }
+                    }
+
+                    // Row 1025: BitChord pulls the newest release out of the shelves as a card, right under the actions.
+                    // Here: Aura's own «Último lanzamiento» (one release, [pinLatestArtistRelease]) — drawn as that card,
+                    // and not again as a shelf.
+                    val topReleaseIndex = if (bitChord) {
+                        onlineArtistSections.indices.firstOrNull { index ->
+                            isArtistLatestSectionTitle(onlineArtistSections[index].title) && onlineShelfItems[index].size == 1
+                        } ?: -1
+                    } else {
+                        -1
+                    }
+                    if (topReleaseIndex >= 0) {
+                        val release = onlineShelfItems[topReleaseIndex].first()
+                        item(key = "aura_artist_top_release", contentType = "aura_artist_top_release") {
+                            AuraBitChordTopReleaseCard(
+                                title = release.title,
+                                topLine = (release as? AlbumItem)?.let { album ->
+                                    listOfNotNull(
+                                        album.year?.toString(),
+                                        album.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() },
+                                    ).joinToString(" • ")
+                                },
+                                bottomLine = onlineArtistSections[topReleaseIndex].title,
+                                thumbnailUrl = release.thumbnail,
+                                seed = release.id,
+                                onClick = {
+                                    ActionLog.tap(ActionId.ART_SECTION_ITEM)
+                                    onYtItemClick(release)
+                                },
+                                onLongClick = {
+                                    ActionLog.tap(ActionId.ART_SECTION_ITEM_MENU)
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    openYtMenu(release)
+                                },
+                                modifier = Modifier.animateItem(),
+                            )
                         }
                     }
 
@@ -908,36 +1091,46 @@ fun AuraArtistScreen(
                                 playerConnection = playerConnection,
                                 menuState = menuState,
                                 haptic = haptic,
+                                bitChord = bitChord,
                             )
                             libraryPreviewAdded = true
                         }
                         val sectionAll = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupe(section.items)
                         val sectionItems = onlineShelfItems[sectionIndex]
                         if (sectionItems.isEmpty()) return@forEachIndexed
+                        if (sectionIndex == topReleaseIndex) return@forEachIndexed
                         val sectionKey = "aura_artist_section_${onlineSectionKeys[sectionIndex]}"
                         val coverShelf = auraArtistShelfKind(section)
 
                         item(key = "${sectionKey}_label", contentType = "aura_artist_section__label") {
-                            AuraSectionHeader(
+                            // The "ver todos" affordance is ALWAYS offered: YouTube's own "more"
+                            // endpoint when there is one, otherwise the already-loaded items in a
+                            // grid through ArtistSectionBuffer — the classic rule.
+                            val openSectionAll = {
+                                ActionLog.tap(ActionId.ART_SECTION_MORE)
+                                auraArtistOpenSectionAll(
+                                    navController = navController,
+                                    artistId = viewModel.artistId,
+                                    section = section,
+                                    sectionIndex = sectionIndex,
+                                    sectionItems = sectionAll,
+                                    artistExtras = artistExtras,
+                                    liveAlbumsTitle = liveAlbumsTitle,
+                                    onYtItemClick = onYtItemClick,
+                                    compilationsTitle = compilationsTitle,
+                                    pageSections = onlineArtistSections,
+                                )
+                            }
+                            if (bitChord) {
+                                // Row 1025: BitChord's heading, 22 dp above each shelf.
+                                AuraBitChordSectionHeading(
+                                    title = section.title,
+                                    onShowAll = openSectionAll,
+                                    modifier = Modifier.animateItem().padding(top = AURA_BITCHORD_SHELF_TOP),
+                                )
+                            } else AuraSectionHeader(
                                 title = section.title,
-                                // The "ver todos" affordance is ALWAYS offered: YouTube's own "more"
-                                // endpoint when there is one, otherwise the already-loaded items in a
-                                // grid through ArtistSectionBuffer — the classic rule.
-                                onClick = {
-                                    ActionLog.tap(ActionId.ART_SECTION_MORE)
-                                    auraArtistOpenSectionAll(
-                                        navController = navController,
-                                        artistId = viewModel.artistId,
-                                        section = section,
-                                        sectionIndex = sectionIndex,
-                                        sectionItems = sectionAll,
-                                        artistExtras = artistExtras,
-                                        liveAlbumsTitle = liveAlbumsTitle,
-                                        onYtItemClick = onYtItemClick,
-                                        compilationsTitle = compilationsTitle,
-                                        pageSections = onlineArtistSections,
-                                    )
-                                },
+                                onClick = openSectionAll,
                                 modifier = Modifier.animateItem(),
                             )
                         }
@@ -960,7 +1153,8 @@ fun AuraArtistScreen(
                                 }
                             if (isArtistPopularSectionTitle(section.title) || newHomeScale != null) {
                                 item(key = "${sectionKey}_pages", contentType = "aura_artist_section__pages") {
-                                    AuraSongPages(
+                                    AuraArtistSongBlock(
+                                        bitChord = bitChord,
                                         itemCount = sectionSongs.size,
                                         modifier = Modifier.animateItem(),
                                     ) { index ->
@@ -1199,11 +1393,18 @@ fun AuraArtistScreen(
                             playerConnection = playerConnection,
                             menuState = menuState,
                             haptic = haptic,
+                            bitChord = bitChord,
                         )
                         libraryPreviewAdded = true
                     }
                 }
+                if (bitChord) {
+                    item(key = "aura_artist_about", contentType = "aura_artist_about") {
+                        bitChordAbout()
+                    }
+                }
             }
+        }
         }
 
         AuraDetailTopBar(
@@ -1395,18 +1596,28 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
     playerConnection: PlayerConnection,
     menuState: MenuState,
     haptic: HapticFeedback,
+    /** Row 1025: the new design's BitChord heading and song columns. */
+    bitChord: Boolean = false,
 ) {
     if (songs.isEmpty()) return
     item(key = "aura_artist_library_preview_label", contentType = "aura_artist_library_preview_label") {
-        AuraSectionHeader(
+        // Row 965: the full list behind this section is the same liked-only list, matched with the same name.
+        val openAll = { navController.navigate(artistOwnLibrarySongsRoute(artistId, matchName)) }
+        if (bitChord) {
+            AuraBitChordSectionHeading(
+                title = headerTitle,
+                onShowAll = openAll,
+                modifier = Modifier.animateItem().padding(top = AURA_BITCHORD_SHELF_TOP),
+            )
+        } else AuraSectionHeader(
             title = headerTitle,
-            // Row 965: the full list behind this section is the same liked-only list, matched with the same name.
-            onClick = { navController.navigate(artistOwnLibrarySongsRoute(artistId, matchName)) },
+            onClick = openAll,
             modifier = Modifier.animateItem(),
         )
     }
     item(key = "aura_artist_library_preview_pages", contentType = "aura_artist_library_preview_pages") {
-        AuraSongPages(
+        AuraArtistSongBlock(
+            bitChord = bitChord,
             itemCount = songs.size,
             modifier = Modifier.animateItem(),
         ) { index ->
@@ -1423,6 +1634,28 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
                 haptic = haptic,
             )
         }
+    }
+}
+
+/**
+ * Row 1025: an artist's song block — BitChord's columns of four (at most [AURA_BITCHORD_MAX_TOP_SONGS] drawn; «Ver todo» has
+ * them all, and a tap plays the whole section) in the new design, [AuraSongPages] otherwise.
+ */
+@Composable
+private fun AuraArtistSongBlock(
+    bitChord: Boolean,
+    itemCount: Int,
+    modifier: Modifier = Modifier,
+    itemContent: @Composable (index: Int) -> Unit,
+) {
+    if (bitChord) {
+        AuraBitChordSongColumns(
+            itemCount = minOf(itemCount, AURA_BITCHORD_MAX_TOP_SONGS),
+            modifier = modifier,
+            itemContent = itemContent,
+        )
+    } else {
+        AuraSongPages(itemCount = itemCount, modifier = modifier, itemContent = itemContent)
     }
 }
 

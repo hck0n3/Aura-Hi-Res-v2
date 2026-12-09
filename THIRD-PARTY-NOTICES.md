@@ -286,3 +286,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## BitChord — GPL-3.0
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraBitChordArtist.kt` | Kotlin/Compose adaptation of BitChord's artist page layout (`app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt`: `ActionRow`, `PlayCircle`, `CircleIconButton`, `SectionHeading`, `TopReleaseCard`, the four-per-column top songs row) — sizes, spacing and the punched-out Play circle |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraTopPicks.kt` | Kotlin/Compose adaptation of BitChord's «Top Picks» home carousel (`sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/TopPicksShelf.kt`: `TopPicksShelf`, `TopPickCard`, `CardCaption`, `ReleaseArt`, `ArtistCollageArt`) — card size and ratio, caption, scrims and collage layout |
+
+Source: <https://github.com/kushagrasinghx/bitchord> at commit `06b6585` (GPL-3.0, the same licence as Aura). Adapted,
+not copied verbatim: rewritten against Aura's own data, components and palette; BitChord's font (SF Pro, proprietary)
+and its animated canvases are not used.

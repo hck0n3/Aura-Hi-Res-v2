@@ -2103,6 +2103,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.ART.VIDEO` | Tocar el vídeo del artista (reproduce) |
 | `UI.ART.RADIO` | «Radio» del artista |
 | `UI.ART.SHUFFLE` | «Aleatorio» del artista |
+| `UI.ART.PLAY` | Diseño nuevo: «Reproducir» (círculo central) de un artista local: sus canciones en orden |
 | `UI.ART.SONGS` | Cabecera «Canciones» (ver todas) |
 | `UI.ART.ALBUMS` | Cabecera «Álbumes» (ver todos) |
 | `UI.ART.ALBUM` | Abrir un álbum del artista |

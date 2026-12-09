@@ -1,0 +1,116 @@
+package iad1tya.echo.music.ui
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Registry row 1025 (owner 2026-12-09, BitChord port, new design only — Ajustes ▸ Apariencia, never on a TV or car screen):
+ *  · «cuando me meta a un artista el diseño de cómo muestra el contenido sea tal cual este (diseño y distribución) menos los
+ *    diseños de las portadas de los artistas de allí» — BitChord's artist page under Aura's own header;
+ *  · «reemplaza mi carrusel grande del inicio por el de BitChord, clónalo» — BitChord's «Top Picks» row on Inicio.
+ * Pinned as source text: the gate, the measurements, and that nothing the pages offered before became unreachable.
+ */
+class AuraBitChordLayoutGuardTest {
+    private val root: File by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    }
+
+    private fun main(path: String): String =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    @Test
+    fun `the artist page takes BitChord's layout only in the new design, under Aura's own hero`() {
+        val artist = main("ui/newui/AuraArtistScreen.kt")
+        assertTrue(artist.contains("val bitChord = newHomeScale != null"))
+        // Aura's header and cover stay: the full-bleed hero, the wide top and the two-column header are not touched.
+        assertTrue(artist.contains("AuraArtistHero(") && artist.contains("AuraWideTop(") && artist.contains("artistHeader(false)"))
+        // The previous design keeps its button row, its counts and «Acerca de» in the header.
+        assertTrue(artist.contains("} else Row(") && artist.contains("if (!bitChord) FlowRow("))
+        assertTrue(artist.contains("if (!bitChord && !showLocal && showArtistDescription && artistPage != null) {"))
+        // Shelves: BitChord's spacing through AuraShelf, only when bitChord; Inicio keeps its own.
+        assertTrue(artist.contains("CompositionLocalProvider(LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else null) {"))
+        val shelf = main("ui/newui/AuraHomeScreen.kt").substringAfter("internal fun AuraShelf(").substringBefore("\n}\n")
+        assertTrue(shelf.contains("contentPadding = PaddingValues(horizontal = metrics?.gutter ?: AuraSpacing.Gutter),"))
+        assertTrue(shelf.contains(".padding(top = metrics?.top ?: AuraSpacing.SectionGap)"))
+        assertFalse("Inicio provides no metrics", main("ui/newui/AuraHomeScreen.kt").contains("LocalAuraShelfMetrics provides"))
+        // «Acerca de» and the counts close the page.
+        assertTrue(artist.contains("item(key = \"aura_artist_about\", contentType = \"aura_artist_about\") {"))
+    }
+
+    @Test
+    fun `every action of the artist page is still reachable in the new design`() {
+        val artist = main("ui/newui/AuraArtistScreen.kt")
+        val row = artist.substringAfter("if (bitChord) {\n                            // Row 1025: BitChord's Shuffle").substringBefore("} else Row(")
+        assertTrue("radio", row.contains("ActionLog.tap(ActionId.ART_RADIO)") && row.contains("auraArtistRadioQueue("))
+        assertTrue("YouTube shuffle", row.contains("ActionLog.tap(ActionId.ART_SHUFFLE)"))
+        assertTrue("local Aleatorio mejorado, the same handler", row.contains("} ?: onArtistShuffleClick"))
+        assertTrue("subscribe", row.contains("viewModel.toggleSubscription()"))
+        assertTrue("a guest gets no radio nor shuffle", row.contains("radioEndpoint?.takeIf { !showLocal && !isGuest }"))
+        // The local shuffle is built once and still carries its memory and its shuffle mode.
+        assertTrue(artist.contains("val onArtistShuffleClick: (() -> Unit)? = if (showLocal && allLibrarySongs.isNotEmpty() && !isGuest) {"))
+        assertTrue(artist.contains("val artistShuffleContextId = libraryArtist?.id?.let { \"AR:\$it\" }") && artist.contains("startShuffled = true,"))
+        // «Ver todo» on every heading, the latest release opens and has its menu.
+        assertEquals(4, Regex("""AuraBitChordSectionHeading\(""").findAll(artist).count())
+        assertEquals(4, Regex("""onShowAll = open""").findAll(artist).count())
+        val card = artist.substringAfter("AuraBitChordTopReleaseCard(").substringBefore("modifier = Modifier.animateItem(),")
+        assertTrue(card.contains("onYtItemClick(release)") && card.contains("openYtMenu(release)"))
+        assertTrue(artist.contains("if (sectionIndex == topReleaseIndex) return@forEachIndexed"))
+        // Songs: twenty drawn in columns of four; the queue is still the whole section.
+        val block = artist.substringAfter("private fun AuraArtistSongBlock(").substringBefore("\n}\n")
+        assertTrue(block.contains("itemCount = minOf(itemCount, AURA_BITCHORD_MAX_TOP_SONGS),"))
+        assertTrue(block.contains("AuraSongPages(itemCount = itemCount, modifier = modifier, itemContent = itemContent)"))
+    }
+
+    @Test
+    fun `the artist pieces keep BitChord's measurements`() {
+        val parts = main("ui/newui/AuraBitChordArtist.kt")
+        assertTrue(parts.contains("internal val AURA_BITCHORD_GUTTER = 16.dp"))
+        assertTrue(parts.contains("private val SIDE_BUTTON = 52.dp") && parts.contains("private val PLAY_BUTTON = 70.dp"))
+        assertTrue(parts.contains("private val ACTION_GAP = 24.dp"))
+        assertTrue(parts.contains("internal fun auraBitChordSongColumnWidth(rowWidth: Dp): Dp = minOf(rowWidth * 0.88f, 400.dp)"))
+        assertTrue(parts.contains("internal const val AURA_BITCHORD_MAX_TOP_SONGS = 20") && parts.contains("internal const val AURA_BITCHORD_SONGS_PER_COLUMN = 4"))
+        assertTrue(parts.contains("drawPath(triangle, Color.Black, blendMode = BlendMode.Clear)"))
+        assertTrue(parts.contains("val shape = RoundedCornerShape(24.dp)") && parts.contains("size = 96.dp,"))
+        assertTrue(parts.contains("AuraShelfMetrics(gutter = AURA_BITCHORD_GUTTER, gap = 14.dp, top = 0.dp)"))
+    }
+
+    @Test
+    fun `Inicio opens on BitChord's Top Picks in the new design, fed by what it already loads`() {
+        val home = main("ui/newui/AuraHomeScreen.kt")
+        val hero = home.substringAfter("item(key = \"aura_quick_picks\"").substringBefore("item(key = \"aura_home_music_videos\"")
+        assertTrue(hero.contains("if (newHome) {"))
+        assertTrue(hero.indexOf("AuraTopPicksShelf(") in 0 until hero.indexOf("AuraQuickPicksCarousel("))
+        // The hero's own actions: tap = its radio, ⋯ / long press = the song menu, the list as one queue.
+        assertTrue(hero.contains("onSongClick = playSong,") && hero.contains("onSongLongClick = songMenu,"))
+        assertTrue(hero.contains("onPlayList = { playAllSongs(forYouTitle, heroCarouselSongs) },"))
+        assertTrue(hero.contains("onReleaseClick = openYtItem,") && hero.contains("onReleaseLongClick = ytItemMenu,"))
+        // The release card comes from «Novedades de tus artistas» and leaves it (nothing repeated, row 928).
+        assertTrue(home.contains("val topPickRelease = if (newHome && !heroCarouselSongs.isNullOrEmpty()) feed.newFromArtists?.firstOrNull() else null"))
+        assertTrue(home.contains("feed.newFromArtists?.filter { it.id != topPickRelease.id }?.takeIf { it.isNotEmpty() }"))
+
+        val picks = main("ui/newui/AuraTopPicks.kt")
+        assertTrue(picks.contains("internal fun auraTopPickWidth(rowWidth: Dp): Dp = minOf(rowWidth * 0.60f, 280.dp)"))
+        assertTrue(picks.contains("private const val TOP_PICK_RATIO = 0.75f"))
+        assertTrue(picks.contains("horizontalArrangement = Arrangement.spacedBy(14.dp),"))
+        assertTrue(picks.contains("Column(modifier.padding(bottom = 26.dp)) {"))
+        // No new request, nothing per frame: no network call, no animation, no live blur.
+        for (gone in listOf("YouTube.", "withFrameNanos", "rememberInfiniteTransition", "hazeEffect", "Modifier.blur", "LaunchedEffect")) {
+            assertFalse("AuraTopPicks.kt: $gone", picks.contains(gone))
+        }
+        assertTrue(picks.contains(".size(16, 16)") && picks.contains(".memoryCacheKey(\"aura_top_pick_foot:\$url\")"))
+    }
+
+    @Test
+    fun `the TV never draws the new pieces`() {
+        for (tv in File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()) {
+            val text = tv.readText()
+            for (piece in listOf("AuraTopPicksShelf(", "AuraBitChordArtistActions(", "AuraBitChordSongColumns(", "LocalAuraShelfMetrics")) {
+                assertFalse("${tv.name}: $piece", text.contains(piece))
+            }
+        }
+    }
+}

@@ -1635,6 +1635,7 @@ enum class ActionId(val code: String) {
     ART_VIDEO("UI.ART.VIDEO"),
     ART_RADIO("UI.ART.RADIO"),
     ART_SHUFFLE("UI.ART.SHUFFLE"),
+    ART_PLAY("UI.ART.PLAY"),
     ART_SONGS("UI.ART.SONGS"),
     ART_ALBUMS("UI.ART.ALBUMS"),
     ART_ALBUM("UI.ART.ALBUM"),
