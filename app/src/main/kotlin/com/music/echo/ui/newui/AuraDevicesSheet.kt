@@ -30,6 +30,11 @@ import iad1tya.echo.music.utils.ActionLog
 fun ColumnScope.AuraDevicesSheetContent(
     navController: NavController,
     onDismiss: () -> Unit,
+    /**
+     * The device whose volume a slider above this content already drives (the new player's speaker sheet, row 608): its
+     * second slider is left out. Null (every other caller): shown as before.
+     */
+    volumeAboveFor: String? = null,
 ) {
     val devices by DeviceSyncHub.devices.collectAsState()
     val remote by DeviceSyncHub.remoteNow.collectAsState()
@@ -85,7 +90,7 @@ fun ColumnScope.AuraDevicesSheetContent(
                 lastSentAt[0] = System.currentTimeMillis()
                 controller?.control(playingElsewhere.deviceId, "volume", levelPermille = (remoteVolume * 1000).toInt())
             }
-            VolumeSlider(
+            if (playingElsewhere.deviceId != volumeAboveFor) VolumeSlider(
                 value = remoteVolume,
                 onValueChange = { v ->
                     remoteVolume = v.coerceIn(0f, 1f)

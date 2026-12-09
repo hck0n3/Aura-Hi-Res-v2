@@ -183,12 +183,21 @@ class AuraNewDesignPlayerGuardTest {
         // 2. «Canción | Vídeo» at the header's top centre, only when the ⋯ row's «Vídeo / Música» is offered (one rule for both).
         val header = player.substringAfter("val newDesignHeader: @Composable (Modifier) -> Unit = { headerModifier ->")
             .substringBefore("val newDesignMenuExtras")
-        assertTrue(header.contains("if (meta != null && !showInlineLyrics && newDesignOffersVideo(meta)) {"))
+        assertTrue(header.contains("val pillShown = headerMeta != null && !showInlineLyrics && newDesignOffersVideo(headerMeta)"))
+        assertTrue(header.contains("if (pillShown) {\n                AuraHeaderPill("))
         assertTrue(header.contains("playerConnection.toggleVideoMode()"))
-        assertTrue(header.contains("modifier = Modifier.align(Alignment.Center),"))
         assertTrue(player.contains("val offersVideo = newDesignOffersVideo(meta)"))
-        assertTrue(parts.contains("ModeSegment(stringResource(R.string.player_mode_song), selected = !videoMode) { onPick(false) }"))
-        assertTrue(parts.contains("ModeSegment(stringResource(R.string.video), selected = videoMode) { onPick(true) }"))
+        assertTrue(parts.contains("ModeSegment(stringResource(R.string.player_mode_song), AuraIcons.Music, form, selected = !videoMode) { onPick(false) }"))
+        assertTrue(parts.contains("ModeSegment(stringResource(R.string.video), AuraIcons.Video, form, selected = videoMode) { onPick(true) }"))
+        // Review 2026-12-09: on 320–411 dp and at large font sizes the pill keeps clear of the artists and of Cast's 64 dp box:
+        // the widest form that fits (text, smaller text, icons), else none; the stack folds to one photo to leave the icons room.
+        assertTrue(parts.contains("val HeaderRightReserved = Circle + CircleGap + Circle / 2 + CAST_TOUCH_TARGET / 2"))
+        assertTrue(parts.contains("for (form in SongVideoPillForm.entries) {"))
+        assertTrue(parts.contains("if (placeable.width <= room) {"))
+        assertTrue(parts.contains("return if (room - artistStackWidth(artists, 2) >= TidalPlayerMetrics.PillIconOnlyWidth) 2 else 1"))
+        assertTrue(header.contains("val stackPhotos = artistStackPhotos(maxWidth, headerArtists, pillShown)"))
+        assertTrue(header.contains("leftReserved = if (headerArtists > 0) artistStackWidth(headerArtists, stackPhotos) else 0.dp,"))
+        assertTrue(header.contains("maxPhotos = stackPhotos,"))
         for (dir in listOf("values", "values-es")) {
             assertTrue(dir, res("$dir/echo_strings.xml").contains("name=\"player_mode_song\""))
         }
@@ -198,11 +207,17 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(player.contains("AuraPlayerOutputExtras(\n                    navController = navController,"))
         val outputExtras = menu.substringAfter("fun androidx.compose.foundation.layout.ColumnScope.AuraPlayerOutputExtras(")
         assertTrue(outputExtras.contains("SlabRowsColumn { soundRows(navController, playerBottomSheetState, onDismiss) }"))
-        assertTrue(outputExtras.contains("if (pairedBy != iad1tya.echo.music.devicesync.DeviceSyncHub.PairedBy.None) {\n        AuraDevicesSheetContent("))
+        assertTrue(outputExtras.contains("if (pairedBy != iad1tya.echo.music.devicesync.DeviceSyncHub.PairedBy.None) {\n"))
+        assertTrue(outputExtras.contains("        AuraDevicesSheetContent(navController = navController, onDismiss = onDismiss, volumeAboveFor = "))
         assertTrue(menu.contains("if (extras == null) soundRows(navController, playerBottomSheetState, onDismiss)"))
         assertEquals("one «Ecualizador» row body", 1, Regex(Regex.escape("ActionLog.tap(ActionId.PMENU_EQUALIZER)")).findAll(menu).count())
         val audioSheet = main("echomusic/AudioDeviceBottomSheet.kt")
         assertEquals("the extras under both bodies' volume", 2, Regex(Regex.escape("extras?.invoke(this)")).findAll(audioSheet).count())
+        // Review 2026-12-09: one volume slider per device — the sheet's own drives the controlled device (row 608).
+        assertTrue(outputExtras.contains("volumeAboveFor = remoteTarget?.deviceId)"))
+        val devicesSheet = main("ui/newui/AuraDevicesSheet.kt")
+        assertTrue(devicesSheet.contains("    volumeAboveFor: String? = null,\n"))
+        assertTrue(devicesSheet.contains("if (playingElsewhere.deviceId != volumeAboveFor) VolumeSlider("))
 
         // 4. The translucent circles: queue, share, ⋯, speaker and (gms) Cast; the previous design's Cast keeps its shadow.
         assertEquals(3, Regex(Regex.escape("modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),")).findAll(bar).count())
@@ -227,7 +242,12 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(header.contains("goToArtistOf(meta)"))
         assertTrue(header.contains("openArtistPage(artist)"))
         assertTrue(player.contains("openArtistPage(named.first())"))
-        assertTrue(parts.contains("val shownPhotos = minOf(artists.size, 2)"))
+        assertTrue(parts.contains("val shownPhotos = minOf(artists.size, folded)"))
+        // Its taps are logged (ActionLogGuardTest), and a picked artist opens only once the popup's window is gone.
+        assertTrue(parts.contains("ActionLog.tap(ActionId.PLR_ARTISTS)\n            expanded = true"))
+        assertTrue(parts.contains("ActionLog.tap(ActionId.PLR_ARTIST_PICK)\n                                            expanded = false\n                                            picked = artist"))
+        assertTrue(parts.contains("if ((fanned || expanded) && picked == null) {"))
+        assertTrue(parts.contains("LaunchedEffect(picked) {"))
         assertTrue(parts.contains("text = \"+\$count\","))
         assertTrue(parts.contains("text = artistInitials(artist.name),"))
         assertTrue(parts.contains("onDismissRequest = { expanded = false },"))

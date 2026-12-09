@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -40,12 +42,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +58,8 @@ import androidx.compose.ui.window.PopupProperties
 import iad1tya.echo.music.R
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.ui.component.CAST_TOUCH_TARGET
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import kotlin.math.roundToInt
 
 /**
@@ -114,6 +120,37 @@ internal object TidalPlayerMetrics {
     /** Expanded artists: each photo with its name under it, this wide, this far apart. */
     val ArtistItemWidth = 64.dp
     val ArtistOpenStep = 68.dp
+
+    /**
+     * What the header keeps at its right for the speaker and the pinned Cast: speaker, gap, and Cast's [CAST_TOUCH_TARGET]
+     * box centred on its circle (it reaches 8 dp past the circle). The pill never enters it.
+     */
+    val HeaderRightReserved = Circle + CircleGap + Circle / 2 + CAST_TOUCH_TARGET / 2
+
+    /** The least room between the pill's touch box and its neighbours'. */
+    val PillClearance = 2.dp
+
+    /** The pill's narrowest form: two icon halves of this width (plus its 3 dp rims). */
+    val PillIconSegment = 32.dp
+    val PillIconOnlyWidth = PillIconSegment * 2 + 6.dp
+}
+
+/** The folded stack's width: [photos] circles (at most [maxPhotos]) and «+N» when some are left out; at least the 48 dp target. */
+internal fun artistStackWidth(artists: Int, maxPhotos: Int): Dp {
+    if (artists <= 0) return 0.dp
+    val photos = minOf(artists, maxPhotos)
+    val circles = photos + (if (artists > photos) 1 else 0)
+    return maxOf(AuraSpacing.MinTouchTarget, TidalPlayerMetrics.ArtistPhoto + TidalPlayerMetrics.ArtistStep * (circles - 1))
+}
+
+/**
+ * How many photos the folded stack shows next to the pill (owner review 2026-12-09: no touch box may overlap another, 320–411 dp
+ * wide): two, or one (and «+N») when two would leave the pill less than its icon-only width. Without the pill, two.
+ */
+internal fun artistStackPhotos(headerWidth: Dp, artists: Int, pillShown: Boolean): Int {
+    if (!pillShown) return 2
+    val room = headerWidth - TidalPlayerMetrics.HeaderRightReserved - TidalPlayerMetrics.PillClearance * 2
+    return if (room - artistStackWidth(artists, 2) >= TidalPlayerMetrics.PillIconOnlyWidth) 2 else 1
 }
 
 /**
@@ -145,15 +182,33 @@ internal fun AuraArtistBubbles(
     onOpenSingle: () -> Unit,
     onOpen: (MediaMetadata.Artist) -> Unit,
     modifier: Modifier = Modifier,
+    /** Photos the fold shows before «+N» (2; 1 on a narrow header, [artistStackPhotos]). */
+    maxPhotos: Int = 2,
 ) {
     if (artists.isEmpty()) return
     var expanded by remember(artists) { mutableStateOf(false) }
+    // A photo of the fan was picked: the popup (its own window) goes at once, and the artist opens on the next frame, so it
+    // never stays over the player while that collapses.
+    var picked by remember(artists) { mutableStateOf<MediaMetadata.Artist?>(null) }
     val progress = animateFloatAsState(if (expanded) 1f else 0f, AuraMotion.float, label = "aura-artist-bubbles")
     val fanned by remember { derivedStateOf { progress.value > 0f } }
+    LaunchedEffect(picked) {
+        val artist = picked ?: return@LaunchedEffect
+        onOpen(artist)
+    }
+    LaunchedEffect(fanned) { if (!fanned) picked = null }
     val several = artists.size > 1
     val label = stringResource(if (several) R.string.artists else R.string.go_to_artist)
-    val tap: () -> Unit = { if (several) expanded = true else onOpenSingle() }
-    val shownPhotos = minOf(artists.size, 2)
+    val tap: () -> Unit = {
+        if (several) {
+            ActionLog.tap(ActionId.PLR_ARTISTS)
+            expanded = true
+        } else {
+            onOpenSingle()
+        }
+    }
+    val folded = maxPhotos.coerceIn(1, 2)
+    val shownPhotos = minOf(artists.size, folded)
     val density = LocalDensity.current
     val stepPx = with(density) { TidalPlayerMetrics.ArtistStep.toPx() }
 
@@ -162,7 +217,7 @@ internal fun AuraArtistBubbles(
         modifier = modifier
             .sizeIn(minWidth = AuraSpacing.MinTouchTarget, minHeight = AuraSpacing.MinTouchTarget)
             // Hidden (not removed) while fanned out: the popup below is anchored here and draws the same circles in motion.
-            .graphicsLayer { alpha = if (fanned) 0f else 1f }
+            .graphicsLayer { alpha = if (fanned && picked == null) 0f else 1f }
             .unstealableClick(tap)
             .clickable(role = Role.Button, onClickLabel = label, onClick = tap)
             .auraButtonName(label),
@@ -170,7 +225,7 @@ internal fun AuraArtistBubbles(
         Box(
             Modifier
                 .height(TidalPlayerMetrics.ArtistPhoto)
-                .width(TidalPlayerMetrics.ArtistPhoto + TidalPlayerMetrics.ArtistStep * (if (artists.size > 2) 2 else shownPhotos - 1)),
+                .width(TidalPlayerMetrics.ArtistPhoto + TidalPlayerMetrics.ArtistStep * (if (artists.size > shownPhotos) shownPhotos else shownPhotos - 1)),
         ) {
             for (i in 0 until shownPhotos) {
                 val artist = artists[i]
@@ -183,12 +238,12 @@ internal fun AuraArtistBubbles(
                     )
                 }
             }
-            if (artists.size > 2) {
-                PlusCircle(artists.size - 2, Modifier.offset { IntOffset((stepPx * 2).roundToInt(), 0) })
+            if (artists.size > shownPhotos) {
+                PlusCircle(artists.size - shownPhotos, Modifier.offset { IntOffset((stepPx * shownPhotos).roundToInt(), 0) })
             }
         }
 
-        if (fanned || expanded) {
+        if ((fanned || expanded) && picked == null) {
             val itemWidth = TidalPlayerMetrics.ArtistItemWidth
             val padPx = with(density) { ((itemWidth - TidalPlayerMetrics.ArtistPhoto) / 2).roundToPx() }
             val topPx = with(density) { ((AuraSpacing.MinTouchTarget - TidalPlayerMetrics.ArtistPhoto) / 2).roundToPx().coerceAtLeast(0) }
@@ -197,7 +252,7 @@ internal fun AuraArtistBubbles(
             val room = screenWidth - TidalPlayerMetrics.SideMargin * 2 - itemWidth
             val openStep = if (artists.size > 1) minOf(TidalPlayerMetrics.ArtistOpenStep, room / (artists.size - 1)) else TidalPlayerMetrics.ArtistOpenStep
             val openStepPx = with(density) { openStep.toPx() }
-            val xOf: (Int, Float) -> Float = { i, p -> (stepPx * minOf(i, 2)) * (1f - p) + (openStepPx * i) * p }
+            val xOf: (Int, Float) -> Float = { i, p -> (stepPx * minOf(i, shownPhotos)) * (1f - p) + (openStepPx * i) * p }
             Popup(
                 alignment = Alignment.TopStart,
                 offset = IntOffset(-padPx, topPx),
@@ -214,10 +269,11 @@ internal fun AuraArtistBubbles(
                                     modifier = Modifier
                                         .width(itemWidth)
                                         // The ones the fold hid under «+N» fade in as they come out.
-                                        .graphicsLayer { if (i >= 2) alpha = progress.value }
+                                        .graphicsLayer { if (i >= shownPhotos) alpha = progress.value }
                                         .clickable(role = Role.Button, onClickLabel = stringResource(R.string.go_to_artist)) {
+                                            ActionLog.tap(ActionId.PLR_ARTIST_PICK)
                                             expanded = false
-                                            onOpen(artist)
+                                            picked = artist
                                         }
                                         .auraButtonName(artist.name),
                                 ) {
@@ -239,8 +295,8 @@ internal fun AuraArtistBubbles(
                                 }
                             }
                         }
-                        if (artists.size > 2) {
-                            PlusCircle(artists.size - 2, Modifier.graphicsLayer { alpha = 1f - progress.value })
+                        if (artists.size > shownPhotos) {
+                            PlusCircle(artists.size - shownPhotos, Modifier.graphicsLayer { alpha = 1f - progress.value })
                         }
                     },
                 ) { measurables, _ ->
@@ -252,7 +308,7 @@ internal fun AuraArtistBubbles(
                     val height = placeables.maxOf { it.height }
                     layout(width, height) {
                         for (i in 0 until items) placeables[i].place(xOf(i, p).roundToInt(), 0)
-                        if (placeables.size > items) placeables[items].place((stepPx * 2).roundToInt() + padPx, 0)
+                        if (placeables.size > items) placeables[items].place((stepPx * shownPhotos).roundToInt() + padPx, 0)
                     }
                 }
             }
@@ -334,6 +390,46 @@ private fun Modifier.cutUnderNextCircle(nextCentrePx: () -> Float): Modifier = t
         )
     }
 
+/** The pill's forms, widest first: the header draws the first one that fits ([AuraHeaderPill]). */
+internal enum class SongVideoPillForm { Text, CompactText, Icons }
+
+/**
+ * The «Canción | Vídeo» pill placed in the header (owner review 2026-12-09): centred on the screen when it fits there, else
+ * centred between the artists ([leftReserved]) and the speaker / Cast ([TidalPlayerMetrics.HeaderRightReserved]); in the widest
+ * of its forms that fits at the user's font size, and not drawn at all if even its icons do not (the ⋯ row stays). Its touch
+ * box never overlaps theirs.
+ */
+@Composable
+internal fun AuraHeaderPill(
+    leftReserved: Dp,
+    videoMode: Boolean,
+    onPick: (video: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SubcomposeLayout(modifier) { constraints ->
+        val width = constraints.maxWidth
+        val start = (leftReserved + TidalPlayerMetrics.PillClearance).roundToPx()
+        val end = width - (TidalPlayerMetrics.HeaderRightReserved + TidalPlayerMetrics.PillClearance).roundToPx()
+        val room = end - start
+        var chosen: androidx.compose.ui.layout.Placeable? = null
+        for (form in SongVideoPillForm.entries) {
+            val placeable = subcompose(form) { AuraSongVideoSwitch(videoMode, onPick, form = form) }
+                .first().measure(Constraints())
+            if (placeable.width <= room) {
+                chosen = placeable
+                break
+            }
+        }
+        val height = chosen?.height ?: 0
+        layout(width, maxOf(height, constraints.minHeight)) {
+            val pill = chosen ?: return@layout
+            val centred = (width - pill.width) / 2
+            val x = if (centred >= start && centred + pill.width <= end) centred else start + (room - pill.width) / 2
+            pill.place(x, (maxOf(height, constraints.minHeight) - height) / 2)
+        }
+    }
+}
+
 /**
  * YouTube Music's «Canción | Vídeo» pill (owner 2026-12-09), for a song that offers its video. The selected half is the mode
  * that plays; a tap on the other half is [onPick]. The finger's target is 48 dp tall; the pill draws 32 dp in its middle.
@@ -343,6 +439,7 @@ internal fun AuraSongVideoSwitch(
     videoMode: Boolean,
     onPick: (video: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    form: SongVideoPillForm = SongVideoPillForm.Text,
 ) {
     val fill = tidalCircleFill
     Row(
@@ -355,13 +452,19 @@ internal fun AuraSongVideoSwitch(
             }
             .padding(horizontal = 3.dp),
     ) {
-        ModeSegment(stringResource(R.string.player_mode_song), selected = !videoMode) { onPick(false) }
-        ModeSegment(stringResource(R.string.video), selected = videoMode) { onPick(true) }
+        ModeSegment(stringResource(R.string.player_mode_song), AuraIcons.Music, form, selected = !videoMode) { onPick(false) }
+        ModeSegment(stringResource(R.string.video), AuraIcons.Video, form, selected = videoMode) { onPick(true) }
     }
 }
 
 @Composable
-private fun RowScope.ModeSegment(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun RowScope.ModeSegment(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    form: SongVideoPillForm,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
     val thumb = TidalPlayerMetrics.PillThumb
     Box(
         contentAlignment = Alignment.Center,
@@ -375,14 +478,28 @@ private fun RowScope.ModeSegment(label: String, selected: Boolean, onClick: () -
             }
             .unstealableClick(onClick)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 10.dp),
+            .then(
+                when (form) {
+                    SongVideoPillForm.Text -> Modifier.padding(horizontal = 10.dp)
+                    SongVideoPillForm.CompactText -> Modifier.padding(horizontal = 6.dp)
+                    SongVideoPillForm.Icons -> Modifier.width(TidalPlayerMetrics.PillIconSegment)
+                },
+            ),
     ) {
-        Text(
-            text = label,
-            style = AuraType.RowSubtitle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-            color = if (selected) AuraPalette.OnGround else TidalPlayerMetrics.MutedInk,
-            maxLines = 1,
-            overflow = AuraDefaultOverflow,
-        )
+        val ink = if (selected) AuraPalette.OnGround else TidalPlayerMetrics.MutedInk
+        if (form == SongVideoPillForm.Icons) {
+            Icon(imageVector = icon, contentDescription = label, tint = ink, modifier = Modifier.size(18.dp))
+        } else {
+            Text(
+                text = label,
+                style = AuraType.RowSubtitle.copy(
+                    fontSize = if (form == SongVideoPillForm.Text) 12.sp else 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = ink,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+        }
     }
 }

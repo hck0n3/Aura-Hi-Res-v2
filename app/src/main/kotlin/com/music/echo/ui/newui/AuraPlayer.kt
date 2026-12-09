@@ -2771,7 +2771,13 @@ private fun AuraPlayerShape(
         // the artist, as the artist line does), «Canción | Vídeo» in the middle when the song has its video, and the output
         // picker in its circle at the right edge, with the pinned Cast button in its own circle just left of it.
         val newDesignHeader: @Composable (Modifier) -> Unit = { headerModifier ->
-            Box(modifier = headerModifier) {
+            androidx.compose.foundation.layout.BoxWithConstraints(modifier = headerModifier) {
+            val headerMeta = mediaMetadata
+            val headerArtists = headerMeta?.artists.orEmpty().count { it.name.isNotBlank() }
+            // The pill only while the song offers its video (the ⋯ row's rule). On a narrow header the stack folds to one photo
+            // and «+N» so that at least the pill's icons fit between it and Cast (owner review 2026-12-09: nothing overlaps).
+            val pillShown = headerMeta != null && !showInlineLyrics && newDesignOffersVideo(headerMeta)
+            val stackPhotos = artistStackPhotos(maxWidth, headerArtists, pillShown)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(TidalPlayerMetrics.Circle)) {
                 val meta = mediaMetadata
                 val named = meta?.artists.orEmpty().filter { it.name.isNotBlank() }
@@ -2794,10 +2800,9 @@ private fun AuraPlayerShape(
                             ActionLog.tap(ActionId.PLR_ARTISTS)
                             goToArtistOf(meta)
                         },
-                        onOpen = { artist ->
-                            ActionLog.tap(ActionId.PLR_ARTISTS)
-                            openArtistPage(artist)
-                        },
+                        // The fan logs its own taps (PLR_ARTISTS to open it, PLR_ARTIST_PICK for a photo).
+                        onOpen = { artist -> openArtistPage(artist) },
+                        maxPhotos = stackPhotos,
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -2849,10 +2854,11 @@ private fun AuraPlayerShape(
                 }
             }
             // «Canción | Vídeo» (owner 2026-12-09, YouTube Music's pill): top centre, only while the song offers its video (the
-            // ⋯ row's rule); the same switch as that row, which stays.
-            val meta = mediaMetadata
-            if (meta != null && !showInlineLyrics && newDesignOffersVideo(meta)) {
-                AuraSongVideoSwitch(
+            // ⋯ row's rule); the same switch as that row, which stays. It keeps clear of the artists and of Cast's touch box,
+            // in a narrower form (or none) when the screen or the font size leaves no room for it.
+            if (pillShown) {
+                AuraHeaderPill(
+                    leftReserved = if (headerArtists > 0) artistStackWidth(headerArtists, stackPhotos) else 0.dp,
                     videoMode = videoMode,
                     onPick = { video ->
                         if (video != videoMode) {
@@ -2860,7 +2866,7 @@ private fun AuraPlayerShape(
                             playerConnection.toggleVideoMode()
                         }
                     },
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier.fillMaxWidth().height(TidalPlayerMetrics.Circle),
                 )
             }
             }
