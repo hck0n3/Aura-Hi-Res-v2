@@ -111,6 +111,12 @@ private val ActionsInset = 56.dp
 /** Row 1032 (review): between a centred title and an actions pill wider than [ActionsInset]. */
 private val TitleActionsGap = 8.dp
 
+/**
+ * Row 1030 (review): below this mirrored room (3-4 actions on a phone) the title uses the space between back and the pill.
+ * Above it — every bar of rows 1026 / 1032, the Library pill with account and toggle included — it stays centred as before.
+ */
+private val MinCentredTitle = 64.dp
+
 /** Between a filling accessory and the actions pill (FrostedTopBar.kt `ACCESSORY_GAP`). */
 private val AccessoryGap = 8.dp
 
@@ -176,9 +182,18 @@ fun AuraFrostedTopBar(
     } else {
         with(LocalDensity.current) { actionsWidthPx.toDp() } + TitleActionsGap
     }
+    // Row 1030 review: a pill of 3-4 actions (album, online list, Spotify / Apple list) reserved its width on BOTH sides and
+    // left the centred title 0-4 dp. While the mirrored room is narrower than [MinCentredTitle], the title takes the room
+    // between the back button and the pill instead (asymmetric); everywhere else it stays on the bar's centre, as before.
+    var barWidthPx by remember { mutableIntStateOf(0) }
+    val leftInset = if (onBack != null) BackInset else WordmarkInset
+    val mirroredInset = max(max(leftInset, ActionsInset), actionsReserve)
+    val titleFitsCentred = barWidthPx == 0 ||
+        with(LocalDensity.current) { barWidthPx.toDp() } - mirroredInset * 2 >= MinCentredTitle
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .onSizeChanged { barWidthPx = it.width }
             .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
             .height(AuraTopBarContentHeight),
     ) {
@@ -192,8 +207,15 @@ fun AuraFrostedTopBar(
                 label = "auraTopBarTitle",
                 modifier = Modifier
                     .align(Alignment.Center)
-                    // The same room on both sides, so the title stays on the bar's centre (FrostedTopBar.kt).
-                    .padding(horizontal = max(max(if (onBack != null) BackInset else WordmarkInset, ActionsInset), actionsReserve))
+                    // The same room on both sides, so the title stays on the bar's centre (FrostedTopBar.kt) — unless that
+                    // leaves it too narrow: then the room between back and the pill (row 1030 review).
+                    .then(
+                        if (titleFitsCentred) {
+                            Modifier.padding(horizontal = max(max(if (onBack != null) BackInset else WordmarkInset, ActionsInset), actionsReserve))
+                        } else {
+                            Modifier.padding(start = leftInset, end = max(ActionsInset, actionsReserve))
+                        },
+                    )
                     .fillMaxWidth()
                     // Faded in the draw phase; hidden from TalkBack while the page's own heading owns the title.
                     .graphicsLayer { alpha = titleAlpha.value }
