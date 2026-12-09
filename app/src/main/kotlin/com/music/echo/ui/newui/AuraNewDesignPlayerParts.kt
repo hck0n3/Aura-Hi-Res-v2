@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -194,7 +193,7 @@ internal fun AuraArtistBubbles(
             val padPx = with(density) { ((itemWidth - TidalPlayerMetrics.ArtistPhoto) / 2).roundToPx() }
             val topPx = with(density) { ((AuraSpacing.MinTouchTarget - TidalPlayerMetrics.ArtistPhoto) / 2).roundToPx().coerceAtLeast(0) }
             // Up to five fit a 411 dp screen at the open step; more close up so the last one still ends inside the screen.
-            val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+            val screenWidth = auraWindowInfo().widthDp.dp
             val room = screenWidth - TidalPlayerMetrics.SideMargin * 2 - itemWidth
             val openStep = if (artists.size > 1) minOf(TidalPlayerMetrics.ArtistOpenStep, room / (artists.size - 1)) else TidalPlayerMetrics.ArtistOpenStep
             val openStepPx = with(density) { openStep.toPx() }
