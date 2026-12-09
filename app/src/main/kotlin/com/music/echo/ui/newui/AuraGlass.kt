@@ -197,8 +197,8 @@ fun shellGlassStyle(): HazeStyle {
  */
 @Composable
 fun floatingWindowGlassStyle(): HazeStyle {
-    // Row 1041: in the new design (not inside the full-screen player) the player menu's glass, in BitChord's fixed charcoal.
-    val tint = if (AuraFixedGlass.windowGlassOn) AuraFixedGlass.WindowFill else AuraPalette.WindowGlassTint
+    // Row 1046: every window wears the player menu's glass, its tint included (the ground of the screen behind), never a fixed one.
+    val tint = AuraPalette.WindowGlassTint
     val lean = iad1tya.echo.music.utils.rememberLeanMode()
     val alpha = if (lean) maxOf(AuraPalette.WindowGlassAlpha, FLOATING_WINDOW_LEAN_ALPHA) else AuraPalette.WindowGlassAlpha
     return HazeStyle(

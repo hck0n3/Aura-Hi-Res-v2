@@ -509,24 +509,38 @@ class AuraAppearanceTest {
     }
 
     /**
-     * Row 1041 (owner 2026-12-09): outside the full-screen player the new design's windows wear the player menu's glass in
-     * BitChord's fixed charcoal. The ink keeps the bar the cover-tinted glass above is held to, and the plate is the player
-     * menu's (0.72), not BitChord's former 0.80 slab.
+     * Row 1046 (owner 2026-12-09, replaces row 1041's fixed charcoal): «no los quiero en un tono, lo quiero con el mismo estilo y
+     * transparencia que tiene el del reproductor». In the new design every window's plate is the player menu's, inside the player
+     * and out: the ground of the screen behind, a veil darker, at 0.72 — never BitChord's charcoal. On each flat ground (the page's
+     * tone outside the player) the secondary ink reads on the glass over that ground, and the primary ink over a bright cover.
      */
     @Test
-    fun `the fixed charcoal window glass keeps the ink legible and the player menu's plate`() {
-        val tint = AuraFixedGlass.FixedWindowFill
-        val seen = tint.copy(alpha = FLOATING_WINDOW_GLASS_ALPHA).compositeOver(FLOATING_WINDOW_BEHIND)
-        val muted = contrastRatio(AuraPalette.OnGroundMuted.compositeOver(seen), seen)
-        assertTrue("secondary ink on the fixed window glass over a mid bloom at $muted", muted >= 4.4f)
-        val bright = tint.copy(alpha = FLOATING_WINDOW_GLASS_ALPHA).compositeOver(FLOATING_WINDOW_LIGHT_BEHIND)
-        val primary = contrastRatio(AuraPalette.OnGround, bright)
-        assertTrue("primary ink on the fixed window glass over a bright cover at $primary", primary >= 4.5f)
+    fun `every window wears the player menu's plate on the new design's grounds and keeps the ink legible`() {
         AuraFixedGlass.on = true
         try {
-            assertEquals(tint.copy(alpha = FLOATING_WINDOW_PLATE_ALPHA), AuraPalette.FloatingWindowPlate)
-            AuraCoverFocus.playerExpanded = true
-            assertEquals("inside the player: the cover-tinted plate", AuraPalette.WindowGlassTint.copy(alpha = FLOATING_WINDOW_PLATE_ALPHA), AuraPalette.FloatingWindowPlate)
+            for (flat in listOf(Color(0xFF597284), Color(AuraFlatGround.FALLBACK_ARGB), BitChordPageBlack)) {
+                AuraPalette.apply(
+                    AuraAccent.Brand, false, AuraCoverCorners.Render,
+                    artworkInk = Color.White, artworkGround = flat, artworkGroundBottom = flat, flatGround = true,
+                )
+                val tint = AuraPalette.WindowGlassTint
+                val ground = AuraPalette.GroundRaised
+                assertEquals("$flat red", ground.red * (1f - FLOATING_WINDOW_VEIL), tint.red, 0.005f)
+                assertEquals("$flat green", ground.green * (1f - FLOATING_WINDOW_VEIL), tint.green, 0.005f)
+                assertEquals("$flat blue", ground.blue * (1f - FLOATING_WINDOW_VEIL), tint.blue, 0.005f)
+                for (expanded in listOf(false, true)) {
+                    AuraCoverFocus.playerExpanded = expanded
+                    assertEquals("$flat, player open $expanded", tint.copy(alpha = FLOATING_WINDOW_PLATE_ALPHA), AuraPalette.FloatingWindowPlate)
+                }
+                AuraCoverFocus.playerExpanded = false
+                assertNotEquals("$flat: not the fixed charcoal", AuraFixedGlass.FixedWindowFill.copy(alpha = FLOATING_WINDOW_PLATE_ALPHA), AuraPalette.FloatingWindowPlate)
+                val seen = tint.copy(alpha = FLOATING_WINDOW_GLASS_ALPHA).compositeOver(AuraPalette.Ground)
+                val muted = contrastRatio(AuraPalette.OnGroundMuted.compositeOver(seen), seen)
+                assertTrue("$flat: secondary ink on the window glass over its ground at $muted", muted >= 4.5f)
+                val bright = tint.copy(alpha = FLOATING_WINDOW_GLASS_ALPHA).compositeOver(FLOATING_WINDOW_LIGHT_BEHIND)
+                val primary = contrastRatio(AuraPalette.OnGround, bright)
+                assertTrue("$flat: primary ink on the window glass over a bright cover at $primary", primary >= 4.5f)
+            }
         } finally {
             AuraCoverFocus.playerExpanded = false
             AuraFixedGlass.on = false

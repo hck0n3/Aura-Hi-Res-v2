@@ -66,8 +66,8 @@ object AuraFixedGlass {
         get() = on && !AuraCoverFocus.playerExpanded && !inSearch
 
     /**
-     * Row 1041 (owner 2026-12-09): the windows' plate and glass — the player menu's transparency and blur in BitChord's fixed
-     * charcoal — everywhere but inside the full-screen player, Buscar's menus included (Buscar's screen itself draws neither).
+     * Row 1046 (owner 2026-12-09): the windows wear the player menu's glass everywhere, its tint included; outside the full-screen
+     * player this only samples that glass at [HAZE_INPUT_SCALE] (battery).
      */
     val windowGlassOn: Boolean
         get() = on && !AuraCoverFocus.playerExpanded
@@ -80,7 +80,7 @@ object AuraFixedGlass {
     val FixedContainer = Color(0xFF0D0D0F)
     val Container: Color get() = surfaceOverride ?: FixedContainer
 
-    /** BitChord's menu / drawer charcoal (`MenuFrostDark`): the windows' tint, at the player menu's alphas (row 1041). */
+    /** BitChord's menu / drawer charcoal (`MenuFrostDark`): the floating fills' tint; no window's since row 1046. */
     val FixedWindowFill = Color(0xFF1C1C1E)
     val WindowFill: Color get() = surfaceOverride ?: FixedWindowFill
 

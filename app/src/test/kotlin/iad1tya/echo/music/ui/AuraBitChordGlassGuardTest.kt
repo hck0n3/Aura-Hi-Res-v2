@@ -68,15 +68,16 @@ class AuraBitChordGlassGuardTest {
     }
 
     /**
-     * Row 1041 — owner 2026-12-09, with the full-screen player's ⋯ menu as the model: «así como este menú flotante es
-     * transparente, así quiero los demás en todo Aura», «con el mismo grado de transparencia y desenfoque, pero con el gris
-     * oscuro fijo de BitChord, que no cambie con la canción».
+     * Row 1046 (replaces row 1041's fixed charcoal) — owner 2026-12-09, with the avatar menu and the full-screen player's ⋯
+     * menu: «no los quiero en un tono, lo quiero con el mismo estilo y transparencia que tiene el del reproductor, para que sin
+     * importar en qué tono esté se vea igual de bien». Every window wears the player menu's glass, its tint included: no
+     * fixed tone anywhere in a window's plate or glass.
      */
     @Test
-    fun `every window outside the player wears the player menu's glass in the fixed charcoal`() {
+    fun `every window wears the player menu's glass, its tint included`() {
         val fixed = main("ui/newui/AuraFixedGlass.kt")
         assertTrue(
-            "Buscar's menus too; only the open player keeps its cover glass",
+            "outside the open player only the haze sampling scale differs (battery)",
             fixed.contains("val windowGlassOn: Boolean\n        get() = on && !AuraCoverFocus.playerExpanded\n"),
         )
         // BitChord's solid-looking 0.80 frost is no window's any more: only the Stats shuffle button (not a window) keeps it.
@@ -92,13 +93,41 @@ class AuraBitChordGlassGuardTest {
 
         val palette = main("ui/newui/AuraPalette.kt")
         val plate = palette.substringAfter("val FloatingWindowPlate: Color").substringBefore("\n    /**")
-        assertTrue(plate.contains("get() = (if (AuraFixedGlass.windowGlassOn) AuraFixedGlass.WindowFill else WindowGlassTint)"))
-        assertTrue("the player menu's plate alpha for both", plate.contains(".copy(alpha = if (roleOverrides.surface != null) 0.92f else FLOATING_WINDOW_PLATE_ALPHA)"))
+        assertTrue(
+            "the player menu's plate, tint and alpha, for every window",
+            plate.contains("get() = WindowGlassTint.copy(alpha = if (roleOverrides.surface != null) 0.92f else FLOATING_WINDOW_PLATE_ALPHA)"),
+        )
+        assertFalse("no fixed tone in the plate", plate.contains("AuraFixedGlass"))
+        // The tint is the ground of the screen behind (the page's flat tone outside the player, the song's inside), not a literal.
+        val tint = palette.substringAfter("val WindowGlassTint: Color").substringBefore("\n    /**")
+        assertTrue(tint.contains("get() = GroundRaised.let { ground ->"))
+        assertFalse(tint.contains("AuraFixedGlass"))
+        assertFalse(tint.contains("Color(0x"))
 
         val glass = main("ui/newui/AuraGlass.kt")
         val style = glass.substringAfter("fun floatingWindowGlassStyle(): HazeStyle {").substringBefore("\n}\n")
-        assertTrue("only the tint differs", style.contains("val tint = if (AuraFixedGlass.windowGlassOn) AuraFixedGlass.WindowFill else AuraPalette.WindowGlassTint"))
+        assertTrue("the player menu's tint for every window", style.contains("val tint = AuraPalette.WindowGlassTint\n"))
+        assertFalse("no fixed tone in the glass", style.contains("AuraFixedGlass"))
+        assertTrue(style.contains("fallbackTint = HazeTint(AuraPalette.FloatingWindowPlate),"))
         assertFalse("no early return to another recipe", style.contains("return auraFixed"))
+        // No window paints a tone of its own: the fixed charcoal is only the floating fills' and the Stats button's.
+        val charcoalUsers = File(root, "app/src/main/kotlin/com/music/echo").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.name != "AuraFixedGlass.kt" && it.readText().contains("AuraFixedGlass.WindowFill") }
+            .map { it.name }.sorted().toList()
+        assertEquals(listOf("AuraPalette.kt", "AuraStatsScreen.kt"), charcoalUsers)
+        assertEquals(
+            listOf(
+                "get() = (if (AuraFixedGlass.windowsOn) AuraFixedGlass.WindowFill else CoverGlassTint)",
+                "get() = if (AuraFixedGlass.windowsOn) AuraFixedGlass.WindowFill else WindowGlassTint",
+            ),
+            palette.lines().filter { it.contains("AuraFixedGlass.WindowFill") }.map { it.trim() },
+        )
+        // Every window host paints that plate with that glass on top.
+        for (host in listOf("ui/component/BottomSheetMenu.kt", "ui/component/BottomSheetPage.kt", "ui/newui/AuraInWindowDialog.kt", "ui/newui/AuraGlassMenu.kt")) {
+            val src = main(host)
+            assertTrue("$host paints the window plate", src.contains("FloatingWindowPlate)\n"))
+            assertTrue("$host draws the window glass", src.contains(".floatingWindowGlass("))
+        }
         assertTrue(style.contains("val alpha = if (lean) maxOf(AuraPalette.WindowGlassAlpha, FLOATING_WINDOW_LEAN_ALPHA) else AuraPalette.WindowGlassAlpha"))
         assertTrue(style.contains("blurRadius = if (lean) 8.dp else FLOATING_WINDOW_BLUR_DP.dp,"))
         assertTrue(style.contains("noiseFactor = 0.12f,"))
@@ -121,6 +150,32 @@ class AuraBitChordGlassGuardTest {
         val menuAt = activity.indexOf("BottomSheetMenu(")
         assertTrue("one menu host", menuAt >= 0 && activity.indexOf("BottomSheetMenu(", menuAt + 1) < 0)
         assertTrue("the menu host is outside the source's block", menuAt > bodyEnd)
+    }
+
+    /**
+     * Row 1046 — owner 2026-12-09, Inicio's «Pedir música» bar: «no me gusta como sale el acrílico, quiero que salga como el
+     * que sale en el reproductor». The bar is the player menu's card: the window plate under the slab's wash and hairline,
+     * not the top controls' fixed tint and rim. It sits inside the shell's haze source, so it never samples it (row 196).
+     */
+    @Test
+    fun `the Pedir musica bar wears the player menu card's glass`() {
+        val bar = main("ui/newui/AuraBitChordHome.kt")
+            .substringAfter("internal fun AuraBitChordRequestBar(").substringBefore("private val AURA_BITCHORD_REQUEST_HEIGHT")
+        assertTrue(
+            bar.contains(
+                ".clip(AuraShapes.Pill)\n            .background(AuraPalette.FloatingWindowPlate)\n" +
+                    "            .background(AuraPalette.SurfaceFill)\n            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)\n",
+            ),
+        )
+        assertFalse("not the top controls' fixed tint and rim", bar.contains("auraTopControlGlass"))
+        assertFalse("no fixed tone", bar.contains("AuraFixedGlass"))
+        assertFalse("no sampling from inside the haze source", bar.contains("haze") || bar.contains("Haze") || bar.contains("floatingWindowGlass"))
+        // The player menu's card is that same wash and hairline.
+        val slab = main("ui/newui/AuraGlassSlab.kt").substringAfter("internal fun AuraGlassSlab(").substringBefore("\n}\n")
+        assertTrue(slab.contains(".background(AuraPalette.SurfaceFill)"))
+        assertTrue(slab.contains("Modifier.border(1.dp, AuraPalette.SurfaceLine, shape)"))
+        // Same entrance, same sheet: only the new design's Inicio draws the bar.
+        assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("bitChordBar = newHome,"))
     }
 
     /** Index of the bracket that closes the one at [open], skipping comments, strings and char literals. */

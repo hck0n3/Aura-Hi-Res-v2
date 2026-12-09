@@ -11,6 +11,8 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -155,8 +157,9 @@ internal fun AuraBitChordHomeTitle(
 }
 
 /**
- * «Pedir música» as one glass bar (the top controls' glass, [auraTopControlGlass]): the sparkle, the name and what it does,
- * and the spinner while it searches. The tap opens the same sheet ([AuraMusicRequestCard]).
+ * «Pedir música» as one glass bar: the sparkle, the name and what it does, and the spinner while it searches. The tap opens
+ * the same sheet ([AuraMusicRequestCard]). Row 1046: its glass is the player menu's card — the window plate
+ * ([AuraPalette.FloatingWindowPlate]) under the slab's light wash and hairline ([AuraGlassSlab]).
  */
 @Composable
 internal fun AuraBitChordRequestBar(
@@ -170,7 +173,10 @@ internal fun AuraBitChordRequestBar(
         modifier = modifier
             .fillMaxWidth()
             .height(AURA_BITCHORD_REQUEST_HEIGHT)
-            .auraTopControlGlass(AuraShapes.Pill)
+            .clip(AuraShapes.Pill)
+            .background(AuraPalette.FloatingWindowPlate)
+            .background(AuraPalette.SurfaceFill)
+            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
             .auraClickableInternal(onClick = onClick, contentDescription = label)
             .padding(horizontal = 16.dp),
     ) {
