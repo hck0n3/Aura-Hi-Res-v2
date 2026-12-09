@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -160,6 +162,10 @@ fun AutoEqScreen(navController: NavController) {
         ?: remember { mutableStateOf(null) }
     val bloom = rememberAuraBloom(mediaMetadata?.id)
     val bloomGround = skin.darkGround
+    val playerAwareBottom = iad1tya.echo.music.LocalPlayerAwareWindowInsets.current
+        .only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom)
+        .asPaddingValues()
+        .calculateBottomPadding()
 
     Column(
         Modifier
@@ -303,9 +309,11 @@ fun AutoEqScreen(navController: NavController) {
                     HorizontalDivider()
                 }
 
+                // Row 1045: the new design's phone shows the bottom bar here too, so the last rows clear the bar and the mini
+                // (the player-aware inset, as in AxionEqScreen); never less than the 96 dp it always had.
                 LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 96.dp),
+                    contentPadding = PaddingValues(bottom = maxOf(96.dp, playerAwareBottom)),
                 ) {
                     // "Favoritos" section only when there are favorites AND no active search (the search
                     // shows the flat filtered list). Keys are prefixed so a model that's both favorited

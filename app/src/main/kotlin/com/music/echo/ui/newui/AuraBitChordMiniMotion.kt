@@ -17,6 +17,7 @@ import androidx.compose.animation.core.isFinished
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -42,6 +43,10 @@ import androidx.compose.ui.graphics.vector.VectorGroup
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -81,14 +86,27 @@ internal class AuraPlayPauseMotion(
 /** BitChord's `rememberPlayerPlayPauseMotion`: the morph runs only for a change seen while the button is on screen. */
 @Composable
 internal fun rememberAuraPlayPauseMotion(isPlaying: Boolean, active: Boolean): AuraPlayPauseMotion {
+    // BitChord's rememberIsForeground: a change made while the app was in the background (the notification, headphones)
+    // snaps instead of replaying on return. The observer clears `wasVisible` on the lifecycle event itself, not on a
+    // recomposition that may not run before the window stops.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    val shown = active && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     val playingState = rememberUpdatedState(isPlaying)
-    val visibleState = rememberUpdatedState(active)
+    val visibleState = rememberUpdatedState(shown)
     val motion = remember { AuraPlayPauseMotion(playingState, visibleState) }
-    LaunchedEffect(isPlaying, active) {
+    DisposableEffect(lifecycle, motion) {
+        val observer = LifecycleEventObserver { owner, _ ->
+            if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) motion.wasVisible = false
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(isPlaying, shown) {
         val changed = isPlaying != motion.previousPlaying
-        val animate = changed && motion.wasVisible && active
+        val animate = changed && motion.wasVisible && shown
         motion.previousPlaying = isPlaying
-        motion.wasVisible = active
+        motion.wasVisible = shown
         val target = if (isPlaying) 1f else 0f
         if (!animate) {
             motion.morph.snapTo(target)

@@ -33,8 +33,9 @@ object AuraNavFold {
         private set
 
     /**
-     * Written by MainActivity: the new design on a phone (not wide, not TV / car) with the bottom bar shown, outside Buscar,
-     * its results and Ajustes. Off, the bar is the expanded one (as in beta5) and a later fold starts from expanded.
+     * Written by MainActivity: the new design on a phone (not wide, not TV / car) with the bottom bar shown (row 1045: every
+     * page but the full-window ones, Ajustes included), outside Buscar and its results. Off, the bar is the expanded one (as
+     * in beta5) and a later fold starts from expanded.
      */
     var allowed: Boolean
         get() = allowedState
