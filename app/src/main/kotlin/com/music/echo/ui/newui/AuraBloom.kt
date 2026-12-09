@@ -522,13 +522,16 @@ fun Modifier.auraShellScreenBackground(enabled: Boolean, intensity: Float = 0.32
     return if (enabled) this.auraScreenBackground(bloom, intensity) else this
 }
 
-/** Ground fill + bloom in one modifier, for a screen root. */
+/**
+ * Ground fill + bloom in one modifier, for a screen root. Row 1022: while the new design's flat cover ground is in force
+ * ([AuraPalette.FlatGround]) the screens are that one flat colour, like the player, so the bloom draws nothing.
+ */
 fun Modifier.auraScreenBackground(
     colors: AuraBloomState,
     intensity: Float = 1f,
 ): Modifier = this
     .auraGroundFill()
-    .auraBloom(colors, intensity)
+    .auraBloom(colors, if (AuraPalette.FlatGround) 0f else intensity)
 
 /**
  * The (two-tone) ground: [AuraPalette.Ground] on top, easing into [AuraPalette.GroundBottom] below — the

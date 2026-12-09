@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.constants.AppThemePresetKey
+import iad1tya.echo.music.constants.AuraNewDesignDefault
+import iad1tya.echo.music.constants.AuraNewDesignKey
 import iad1tya.echo.music.constants.DynamicThemeKey
 import iad1tya.echo.music.constants.PureBlackKey
 import iad1tya.echo.music.constants.LiquidGlassGlobalEnabledKey
@@ -47,6 +49,7 @@ import iad1tya.echo.music.ui.theme.effectiveAuraGround
 import iad1tya.echo.music.ui.theme.ensureLegibleOn
 import iad1tya.echo.music.ui.theme.rememberCustomThemeRoles
 import iad1tya.echo.music.ui.utils.listCoverUrl
+import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.utils.PrefsBridge
 import iad1tya.echo.music.utils.isWindowBlurSupported
 import iad1tya.echo.music.utils.rememberEnumPreference
@@ -157,6 +160,9 @@ object AuraPalette {
     /** The cover's light-carrying colours, each ≥ 3:1 on the ground, for the timeline gradient. */
     private var coverSpectrum by mutableStateOf<List<Color>?>(null)
 
+    /** Row 1022: [artworkGround] is the new design's flat TIDAL-like ground of the song playing. */
+    private var flatCoverGround by mutableStateOf(false)
+
     // ── Track-change transition (owner 2026-10-09) ──────────────────────────────────────────────────
     // The lobes always dissolved over ~1 s on a track change, but the flat ground and the cover-tinted ink
     // JUMPED — a full-screen colour cut under a slow dissolve. Now they ease too: [apply] samples what is
@@ -193,7 +199,9 @@ object AuraPalette {
         spectrum: List<Color>? = null,
         /** True from [AuraPaletteSync]: ease ground + ink to the new cover instead of cutting. */
         animate: Boolean = false,
+        flatGround: Boolean = false,
     ) {
+        if (flatCoverGround != flatGround) flatCoverGround = flatGround
         if (accent != next) accent = next
         if (pureBlackGround != pureBlack) pureBlackGround = pureBlack
         if (corners != coverCorners) corners = coverCorners
@@ -305,6 +313,13 @@ object AuraPalette {
             roleOverrides.background != null -> roleOverrides.background!!
             else -> eased(fromGroundBottom, groundBottomTarget)
         }
+
+    /**
+     * Row 1022: the new design paints the song playing's flat TIDAL-like ground ([AuraFlatGround]) on every screen, the player's
+     * own ground: the screens then draw no bloom ([auraScreenBackground]). False with the previous design, on TV / car, with
+     * nothing playing, AMOLED or a custom Fondo.
+     */
+    val FlatGround: Boolean get() = flatCoverGround
 
     /** The lifted ground of the mini pill and the merged player menu sheet. */
     val GroundRaised: Color
@@ -887,9 +902,14 @@ fun AuraPaletteSync() {
         remember { mutableStateOf<MediaMetadata?>(null) }
     }
     val nowPlaying by nowPlayingState
+    // Row 1022 (owner 2026-12-09): with the new design (not on TV / car) the whole app wears the player's colours — the song
+    // playing's flat TIDAL-like ground, whatever screen is shown. Off: exactly the previous colours (row 360 included).
+    val newDesignOn by rememberPreference(AuraNewDesignKey, AuraNewDesignDefault)
+    val isTvOrCar = rememberIsTvOrCar()
+    val flatNewDesign = newDesignOn && !isTvOrCar
     // Fila 360 — a screen with its own cover (album, playlist, single, artist) drives the colours while it is
     // shown; Inicio and the open player follow the song playing (see AuraCoverFocus).
-    val focus = AuraCoverFocus.active
+    val focus = if (flatNewDesign) null else AuraCoverFocus.active
     val mediaId = focus?.key ?: nowPlaying?.id
     val thumbnailUrl = focus?.url ?: nowPlaying?.thumbnailUrl?.listCoverUrl()
     var gaveUp by remember(mediaId, thumbnailUrl) { mutableStateOf(false) }
@@ -936,13 +956,14 @@ fun AuraPaletteSync() {
     // chose already decides the ground: AMOLED and a custom Fondo keep winning, exactly as before.
     // Owner 2026-10-09: the ground is the cover's own mix ([AuraCoverMix]) — near-black when the cover is
     // mostly black, two-toned with its second colour — instead of only the main colour's hue.
-    val artworkGround = remember(artworkEntry, pureBlack, customRoles.background) {
+    val artworkGround = remember(artworkEntry, pureBlack, customRoles.background, flatNewDesign) {
         val entry = artworkEntry
         if (entry == null || pureBlack || customRoles.background != null) null
+        else if (flatNewDesign) entry.flatGround ?: Color(AuraFlatGround.FALLBACK_ARGB)
         else entry.ground ?: auraArtworkGround(entry.accentSeed)
     }
-    val artworkGroundBottom = remember(artworkEntry, artworkGround) {
-        if (artworkGround == null) null else artworkEntry?.groundBottom ?: artworkGround
+    val artworkGroundBottom = remember(artworkEntry, artworkGround, flatNewDesign) {
+        if (artworkGround == null || flatNewDesign) artworkGround else artworkEntry?.groundBottom ?: artworkGround
     }
     val paintedGround = artworkGround ?: customRoles.effectiveAuraGround(pureBlack, fallback = scheme.surface)
     // Text and accents are measured against the LIGHTER of the two ground tones: light ink on a dark
@@ -1007,6 +1028,7 @@ fun AuraPaletteSync() {
         artworkGroundBottom = artworkGroundBottom,
         spectrum = spectrum,
         animate = true,
+        flatGround = flatNewDesign && artworkGround != null,
     )
 }
 
