@@ -6,7 +6,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Spacer
@@ -77,10 +80,43 @@ fun PlayerProgressSlider(
     /** D3: fraction (0..1) of the timeline already buffered, drawn as a translucent inactive track. */
     bufferedFraction: Float? = null,
     activeTrackPaint: PlayerSliderActivePaint? = null,
+    /**
+     * Owner 2026-12-09 (registry 1020): non-null = the new design, whose DEFAULT style is TIDAL's bar, measured on his
+     * screenshots — a 4 dp rail, the played part these colours' [SliderColors.activeTrackColor], the rest their
+     * [SliderColors.inactiveTrackColor], an 8 × 16 dp pill thumb with a 6 dp clear gap on each side, no buffered extent and no
+     * [activeTrackPaint]. The other styles stay what Ajustes picks, with [colors], so the setting is never dead.
+     */
+    tidalColors: SliderColors? = null,
 ) {
     val activePaint = if (enabled) activeTrackPaint else null
     val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.DEFAULT)
     val squigglySlider by rememberPerfGatedBoolean(SquigglySliderKey, false)
+
+    if (tidalColors != null && sliderStyle == SliderStyle.DEFAULT) {
+        val state = remember(valueRange) { SliderState(value, trackRange = valueRange) }
+        state.value = value
+        Slider(
+            state = state,
+            onValueChange = { if (enabled) onValueChange(it) },
+            onValueChangeFinished = { if (enabled) onValueChangeFinished() },
+            enabled = enabled,
+            colors = tidalColors,
+            // The thumb's own width is what Material insets the rail by, so its centre runs exactly end to end.
+            thumb = {
+                Box(
+                    Modifier
+                        .size(TIDAL_THUMB_WIDTH, TIDAL_THUMB_HEIGHT)
+                        .background(
+                            if (enabled) tidalColors.thumbColor else tidalColors.disabledThumbColor,
+                            RoundedCornerShape(TIDAL_THUMB_WIDTH / 2),
+                        ),
+                )
+            },
+            track = { sliderState -> TidalSliderTrack(sliderState, tidalColors, enabled) },
+            modifier = modifier,
+        )
+        return
+    }
 
     // AUDIT (explorer report) — two corrections to the first D3 pass:
     // 1. NO dedicated scrub haptic: MainActivity's GLOBAL haptics layer (MainActivity.kt:819-843)
@@ -297,6 +333,50 @@ private fun DrawScope.drawTrack(
             center = Offset(lerp(sliderStart, sliderEnd, tick).x, center.y),
             radius = tickSize / 2f
         )
+    }
+}
+
+// TIDAL's bar, measured on the owner's five screenshots (1080 px wide at 2.625 px/dp): rail rows 1964–1974 (11 px), thumb
+// 21 × 42 px, 15–16 px clear on each side of it, the rail's ends where the thumb's centre stops (x 68 and 1011).
+internal val TIDAL_TRACK_HEIGHT = 4.dp
+internal val TIDAL_THUMB_WIDTH = 8.dp
+internal val TIDAL_THUMB_HEIGHT = 16.dp
+internal val TIDAL_THUMB_GAP = 6.dp
+
+/**
+ * The two segments of TIDAL's rail, each round-capped, with [gapHalf] cleared around the thumb's centre at [fraction] of
+ * [width]. Returns (playedStart, playedEnd, restStart, restEnd) in px from the rail's start; an end ≤ its start means the
+ * segment is not drawn. Pure, for test.
+ */
+internal fun tidalSliderSegments(width: Float, fraction: Float, gapHalf: Float): FloatArray {
+    val centre = width * fraction.coerceIn(0f, 1f)
+    return floatArrayOf(0f, centre - gapHalf, centre + gapHalf, width)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TidalSliderTrack(sliderState: SliderState, colors: SliderColors, enabled: Boolean) {
+    val played = if (enabled) colors.activeTrackColor else colors.disabledActiveTrackColor
+    val rest = if (enabled) colors.inactiveTrackColor else colors.disabledInactiveTrackColor
+    val valueRange = sliderState.trackRange
+    Canvas(Modifier.fillMaxWidth().height(TIDAL_TRACK_HEIGHT)) {
+        val fraction = calcFraction(
+            valueRange.start,
+            valueRange.endInclusive,
+            sliderState.value.coerceIn(valueRange.start, valueRange.endInclusive),
+        )
+        val stroke = size.height
+        val cap = stroke / 2f
+        val segments = tidalSliderSegments(size.width, fraction, (TIDAL_THUMB_WIDTH / 2 + TIDAL_THUMB_GAP).toPx())
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        fun x(px: Float) = if (rtl) size.width - px else px
+        fun segment(color: Color, start: Float, end: Float) {
+            // A round cap adds half the stroke at each end: inset by it so the segment ENDS where Tidal's does.
+            if (end - start < stroke) return
+            drawLine(color, Offset(x(start + cap), center.y), Offset(x(end - cap), center.y), stroke, StrokeCap.Round)
+        }
+        segment(played, segments[0], segments[1])
+        segment(rest, segments[2], segments[3])
     }
 }
 

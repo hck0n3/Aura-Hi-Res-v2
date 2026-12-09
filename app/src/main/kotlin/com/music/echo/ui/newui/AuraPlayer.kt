@@ -68,6 +68,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -201,6 +202,8 @@ import iad1tya.echo.music.ui.player.InlineLyricsView
 import iad1tya.echo.music.ui.player.PlayerVideoSurface
 import iad1tya.echo.music.ui.player.Thumbnail
 import iad1tya.echo.music.ui.player.ThumbnailHost
+import iad1tya.echo.music.ui.player.TIDAL_COVER_SHADOW_ROOM
+import iad1tya.echo.music.ui.player.tidalCoverLift
 import iad1tya.echo.music.ui.player.HideStatusBarOnFullscreenEffect
 import iad1tya.echo.music.ui.player.KeepScreenOnWhilePlayerExpandedEffect
 import iad1tya.echo.music.ui.player.rememberPlayerButtonColors
@@ -720,7 +723,7 @@ private fun AuraPlayerShape(
     val showCodecOnPlayer by rememberPreference(ShowCodecOnPlayerKey, false)
     val techInfo = remember(currentAudioFormat, currentFormatEntity, showCodecOnPlayer) {
         if (!showCodecOnPlayer) AuraTechInfo(emptyList(), isHiRes = false)
-        else auraTechnicalInfo(currentAudioFormat, currentFormatEntity?.codecs, currentFormatEntity?.sampleRate)
+        else auraTechnicalInfo(currentAudioFormat, currentFormatEntity?.codecs, currentFormatEntity?.sampleRate, currentFormatEntity?.bitrate)
     }
     // Owner 2026-12-02: the quality badge's tap opens/closes the detail (format + EQ / V.SEGURO) under it.
     var showQualityDetail by rememberSaveable { mutableStateOf(false) }
@@ -890,6 +893,11 @@ private fun AuraPlayerShape(
     val newDesignPortrait = newDesignOn && !isTvOrCar && !isWideLayout && !useWideShape && !inSplitPane && !immersiveVideo &&
         immersiveCanvasArtwork == null
     val newDesignPlayer = newDesignPortrait && !isFullScreen
+    // Owner 2026-12-09 (registry 1020): a WIDE portrait window (open foldable) playing a video keeps the previous layout, but with
+    // the switch on its video card takes his reference's size and place (see [NEW_DESIGN_WIDE_VIDEO_WIDTH]). It is the vertical
+    // branch (the wide shape steps aside while a video shows, [auraUsesWideShape]); lyrics and PiP keep their own slot.
+    val newDesignWideVideo = newDesignOn && !isTvOrCar && isWideLayout && !useWideShape && !inSplitPane && !immersiveVideo &&
+        showVideoSurface && !showInlineLyrics && !inPipMode
 
     // Published by the fullscreen video so the pinned Cast button follows its tap-to-hide controls,
     // exactly as the classic player's `immersiveControlsVisible` does. Lives in the BODY, not in the
@@ -1650,16 +1658,31 @@ private fun AuraPlayerShape(
                             onDispose { p.removeListener(listener) }
                         }
                         Box(
-                            modifier = Modifier.fillMaxSize(),
+                            // Registry 1020: on a wide window the card sits right under the header, so the slot wraps it.
+                            modifier = if (newDesignWideVideo) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
                             // Owner 2026-12-08 (his photo): the video in a rounded 16:9 card, its quality and «Pantalla completa»
                             // in the top corner.
+                            // Owner 2026-12-09 (registry 1020, his phone / open-foldable references): with the new design the card
+                            // is a FRACTION of the width, centred where the cover sits, and wears the cover's own corners.
+                            val newDesignVideoCard = newDesignPortrait || newDesignWideVideo
+                            val videoCardShape = if (newDesignVideoCard) {
+                                RoundedCornerShape(AuraPalette.coverCorners.scale * NEW_DESIGN_VIDEO_COVER_RADIUS)
+                            } else AuraShapes.PlayerArtwork
                             Box(
                                 Modifier
-                                    .fillMaxWidth()
+                                    .fillMaxWidth(
+                                        when {
+                                            newDesignPortrait -> NEW_DESIGN_VIDEO_WIDTH
+                                            newDesignWideVideo -> NEW_DESIGN_WIDE_VIDEO_WIDTH
+                                            else -> 1f
+                                        },
+                                    )
                                     .aspectRatio(16f / 9f)
-                                    .clip(AuraShapes.PlayerArtwork)
+                                    // The cover's own measured Tidal shadow (Thumbnail.kt, registry 1020).
+                                    .then(if (newDesignVideoCard) Modifier.tidalCoverLift(videoCardShape) else Modifier)
+                                    .clip(videoCardShape)
                                     .background(Color.Black),
                             ) {
                                 PlayerVideoSurface(
@@ -1731,6 +1754,8 @@ private fun AuraPlayerShape(
         val controlsContent: @Composable (Boolean) -> Unit = { dense ->
             val effectivePosition = if (isCasting) castPosition else position
             val meta = mediaMetadata
+            // Owner 2026-12-09 (registry 1020): the new design's portrait branch hands in Tidal's measured gaps; null elsewhere.
+            val tidal = LocalAuraTidalLayout.current
             if (meta != null) {
                 // ── Título y artista ──────────────────────────────────────────────────────────────
                 val resolvedAlbum = rememberResolvedAlbum(
@@ -1756,10 +1781,11 @@ private fun AuraPlayerShape(
                             onPrevious = { ActionLog.tap(ActionId.PLR_SWIPE_PREV); if (canSkipPrevious) playerConnection.seekToPrevious() },
                             onNext = { ActionLog.tap(ActionId.PLR_SWIPE_NEXT); if (canSkipNext) playerConnection.seekToNext() },
                         )
-                        .padding(horizontal = AuraSpacing.Gutter, vertical = 0.dp),
+                        // Tidal: title, timeline and times start where the cover does (Thumbnail's 24 dp margins).
+                        .padding(horizontal = if (tidal != null) TIDAL_COVER_SIDE else AuraSpacing.Gutter, vertical = 0.dp),
                 ) {
                     // 14 → 8 dp: the height goes to the TIDAL-sized cover above.
-                    Spacer(Modifier.height(if (dense) 6.dp else 8.dp))
+                    if (tidal == null) Spacer(Modifier.height(if (dense) 6.dp else 8.dp))
                     // TIDAL-STYLE TITLE ROW (owner 2026-09-13): title and artist left-aligned, the like
                     // heart on the right — where TIDAL puts "Agregar a Mi colección".
                     // Owner 2026-10-09 ("el me gusta del corazón lo veo desalineado"): the reveal state and
@@ -1792,7 +1818,11 @@ private fun AuraPlayerShape(
                         }
                     }
                     val goToArtist: () -> Unit = { goToArtistOf(meta) }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        // Tidal: one fixed height, so a song without artists does not move the timeline under it.
+                        modifier = Modifier.fillMaxWidth().then(if (tidal != null) Modifier.height(TIDAL_TITLE_ROW_HEIGHT) else Modifier),
+                    ) {
                     Column(modifier = Modifier.weight(1f)) {
                     // Owner 2026-12-09 (registry 1020): Tidal's solid «E» right after an explicit title (new design only).
                     val titleExplicitBadge = newDesignPlayer && meta.explicit
@@ -1863,11 +1893,13 @@ private fun AuraPlayerShape(
                             size = 18.dp,
                             ink = AuraPalette.OnGround,
                             letter = AuraPalette.Ground,
-                            fillAlpha = 1f,
+                            solid = true,
                         )
                     }
                     }
                     if (meta.artists.any { it.name.isNotBlank() }) {
+                        // Tidal: 7 dp between the title's line and the artist's.
+                        if (tidal != null) Spacer(Modifier.height(TIDAL_TITLE_TO_ARTIST))
                         val artistText = meta.artists.joinToString(", ") { it.name }
                         // 🔴 Petición del dueño (2026-09-17): *"al tocar donde salen los nombres de
                         // los artistas, debe aparecer justo debajo la opción de ir directamente al
@@ -1886,7 +1918,8 @@ private fun AuraPlayerShape(
                         Text(
                             text = artistText,
                             style = if (newDesignPlayer) AuraType.NewDesignPlayerArtist else AuraType.PlayerArtist,
-                            color = AuraPalette.OnGroundMuted,
+                            // Tidal's artist ink, measured (registry 1020) — not the app-wide muted step, which moves.
+                            color = if (newDesignPlayer) tidalInk(TIDAL_SECONDARY_ALPHA) else AuraPalette.OnGroundMuted,
                             maxLines = 1,
                             overflow = AuraDefaultOverflow,
                             modifier = Modifier
@@ -1930,7 +1963,8 @@ private fun AuraPlayerShape(
                             onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
                             firstTap = true,
                             size = heartGlyph,
-                            tint = if (titleRowLiked) transportAccent else AuraPalette.OnGround.copy(alpha = 0.85f),
+                            // Tidal's «+» is full white (246–250 on every screenshot); the heart beside it matches.
+                            tint = if (titleRowLiked) transportAccent else tidalInk(1f),
                             modifier = Modifier
                                 .offset(
                                     x = auraHeartOpticalOffset(heartGlyph).first,
@@ -1944,7 +1978,7 @@ private fun AuraPlayerShape(
                             onClick = { ActionLog.tap(ActionId.PLR_ADD_PLAYLIST); showChoosePlaylistDialog = true },
                             firstTap = true,
                             size = heartGlyph,
-                            tint = AuraPalette.OnGround.copy(alpha = 0.85f),
+                            tint = tidalInk(1f),
                             modifier = Modifier
                                 .offset(x = auraHeartOpticalOffset(heartGlyph).first)
                                 .tvFocusable(isTvOrCar, CircleShape),
@@ -2156,12 +2190,16 @@ private fun AuraPlayerShape(
                     // control here: this is the SAME [PlayerProgressSlider] the classic player calls, and
                     // that composable is the only place SliderStyleKey/SquigglySliderKey are read. There is
                     // no second timeline to keep in sync, so the setting cannot go quiet in one UI.
-                    Spacer(Modifier.height(if (dense) 6.dp else 14.dp))
+                    Spacer(Modifier.height(tidal?.titleToSlider ?: if (dense) 6.dp else 14.dp))
                     PlayerProgressSlider(
                         // D-pad: Material's Slider shows no focus affordance on a remote, so without the
                         // ring a TV user cannot tell the timeline is selected. Same shape the classic
                         // player rings it with (Player.kt:2132). Once focused, D-pad left/right seeks.
-                        modifier = Modifier.tvFocusable(isTvOrCar, RoundedCornerShape(12.dp)),
+                        // Tidal (registry 1020): the thumb's centre runs from 26 dp to 26 dp off the window's sides (x 68 and
+                        // 1011 of 1080), so the 8 dp thumb overhangs the 24 dp column by 2 dp each side.
+                        modifier = Modifier
+                            .then(if (tidal != null) Modifier.auraBleedHorizontal(TIDAL_SLIDER_BLEED) else Modifier)
+                            .tvFocusable(isTvOrCar, RoundedCornerShape(12.dp)),
                         value = (sliderPosition ?: effectivePosition).toFloat(),
                         valueRange = 0f..(if (duration == C.TIME_UNSET) 0f else duration.toFloat()),
                         onValueChange = { sliderPosition = it.toLong() },
@@ -2184,7 +2222,10 @@ private fun AuraPlayerShape(
                         // Owner 2026-10-09: the played part in the cover's colours, flowing on the shared
                         // 15 fps ambient clock while playing ([AuraTimelinePaint]). Disabled timelines
                         // (Listen Together guest) keep the grey disabled colours.
+                        // Owner 2026-12-09 (registry 1020): the new design's DEFAULT style is Tidal's solid white bar instead
+                        // (`tidalColors`), which paints no gradient and reads no clock; its other styles keep the gradient.
                         activeTrackPaint = remember(effectiveIsPlaying) { AuraTimelinePaint(animated = effectiveIsPlaying) },
+                        tidalColors = if (newDesignPlayer) auraTidalSliderColors() else null,
                         // D3: buffered extent of the timeline (0 when unknown). The scrub haptic is
                         // NOT wired here on purpose — MainActivity's global haptics layer already
                         // ticks CLOCK_TICK on every drag (audit finding: no double-buzz).
@@ -2202,39 +2243,58 @@ private fun AuraPlayerShape(
                             0f
                         },
                     )
+                    // Tidal (registry 1020): «00:08» / «05:06» in a small proportional face at 56 % white, the label centred
+                    // between them; the row sits where Tidal's does (offset, a draw-free placement shift) and its text starts
+                    // where the bar's does (x 70 / 1009 of 1080: 2 dp inside the 24 dp column).
+                    val timeStyle = if (newDesignPlayer) AuraType.NewDesignTimecode else AuraType.Timecode
+                    val timeColor = if (newDesignPlayer) tidalInk(TIDAL_SECONDARY_ALPHA) else AuraPalette.OnGroundFaint
+                    val timeText: (Long) -> String = if (newDesignPlayer) ::auraTidalTime else ::makeTimeString
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (tidal != null) Modifier.offset(y = tidal.timesShift).padding(horizontal = TIDAL_SLIDER_BLEED)
+                                else Modifier,
+                            ),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = if (newDesignPlayer) Alignment.CenterVertically else Alignment.Top,
                     ) {
                         AuraTechnicalText(
-                            text = makeTimeString(sliderPosition ?: effectivePosition),
-                            style = AuraType.Timecode,
+                            text = timeText(sliderPosition ?: effectivePosition),
+                            style = timeStyle,
+                            color = timeColor,
                         )
                         // TIDAL-STYLE CENTRE LABEL: the engine status that used to take a whole row under
                         // the player now sits between the times, so the cover gets that height back.
                         // Owner 2026-12-02: with a quality badge it lives behind the badge instead; without one
                         // ("mostrar códec" off) it stays here, so it is never lost.
                         if (newDesignPlayer) {
-                            // Owner 2026-12-08: the new design's centre slot — the crossfade while it runs, else the quality
-                            // badge (the header's, which this design has not got: its tap opens the format read-out under
-                            // the times), else EQ / V.SEGURO as before.
-                            val centreBadge = techInfo.badge
+                            // Owner 2026-12-08: the new design's centre slot — the crossfade while it runs, else the stream's
+                            // quality (its tap opens the read-out and EQ / V.SEGURO under the times), else EQ / V.SEGURO.
+                            // Owner 2026-12-09 (registry 1020): Tidal's label («96 KBPS AAC») — everything Aura knows about the
+                            // stream ([auraStreamQualityLabel]) as small upper-case text at the times' size and colour, one line
+                            // that ellipsizes, no pill.
+                            val centreLabel = techInfo.streamLabel
+                            val centreModifier = Modifier.weight(1f, fill = false).padding(horizontal = 8.dp)
                             if (isCrossfading) {
-                                AuraTechnicalText(text = stringResource(R.string.crossfading), color = AuraPalette.Blue)
-                            } else if (centreBadge != null) {
+                                AuraTechnicalText(
+                                    text = stringResource(R.string.crossfading),
+                                    color = AuraPalette.Blue,
+                                    style = timeStyle,
+                                    modifier = centreModifier,
+                                )
+                            } else if (centreLabel != null) {
                                 val toggleCentreDetail: () -> Unit = {
                                     ActionLog.tap(ActionId.PLR_QUALITY_BADGE)
                                     showQualityDetail = !showQualityDetail
                                 }
                                 AuraTechnicalText(
-                                    text = centreBadge,
-                                    color = if (techInfo.isHiRes) AuraPalette.Teal else AuraPalette.OnGroundMuted,
-                                    modifier = Modifier
+                                    text = centreLabel,
+                                    color = timeColor,
+                                    style = timeStyle,
+                                    modifier = centreModifier
                                         .unstealableClick(toggleCentreDetail)
-                                        .clickable(role = Role.Button, onClick = toggleCentreDetail)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(AuraPalette.OnGround.copy(alpha = 0.08f))
-                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                        .clickable(role = Role.Button, onClick = toggleCentreDetail),
                                 )
                             } else if (!dense) {
                                 val eqOn = rememberEqEnabledReadOnly()
@@ -2253,14 +2313,15 @@ private fun AuraPlayerShape(
                             }
                         }
                         AuraTechnicalText(
-                            text = if (duration != C.TIME_UNSET) makeTimeString(duration) else "",
-                            style = AuraType.Timecode,
+                            text = if (duration != C.TIME_UNSET) timeText(duration) else "",
+                            style = timeStyle,
+                            color = timeColor,
                         )
                     }
                     if (newDesignPlayer) {
-                        // The format read-out (and EQ / V.SEGURO) the centre badge opens, under the times.
+                        // The format read-out (and EQ / V.SEGURO) the centre label opens, under the times.
                         AnimatedVisibility(
-                            visible = showQualityDetail && techInfo.badge != null,
+                            visible = showQualityDetail && techInfo.streamLabel != null,
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut(),
                         ) {
@@ -2272,19 +2333,27 @@ private fun AuraPlayerShape(
                 }
 
                 // ── Transporte ────────────────────────────────────────────────────────────────────
-                Spacer(Modifier.height(if (dense) 6.dp else 12.dp))
+                Spacer(Modifier.height(tidal?.timesToTransport ?: if (dense) 6.dp else 12.dp))
                 // Owner 2026-12-09 (registry 1020): the new design's transport is TIDAL's, measured on his screenshots —
-                // five equal slots whose centres are 70.6 dp apart (29 dp side padding on a 411 dp phone), Tidal's glyphs
-                // (play a bare 34 dp triangle, skips 21 dp solid, shuffle / repeat thin and muted).
+                // five equal slots whose centres are 70.6 dp apart (29 dp side padding on a 411 dp phone, [TIDAL_TRANSPORT_SIDE]
+                // of the width), Tidal's glyphs (play a bare 34 dp triangle, skips 21 dp solid, shuffle / repeat thin and muted).
                 val tidalTransport = newDesignPlayer
                 val tidalSideGlyph = if (dense) 22.dp else 25.dp
+                val skipGlyph = if (tidalTransport) tidalSideGlyph else if (dense) 30.dp else 34.dp
+                val playDiameter = if (tidalTransport) (if (dense) 56.dp else 64.dp) else if (dense) 58.dp else 92.dp
+                val playGlyph = if (tidalTransport) (if (dense) 32.dp else 37.dp) else playDiameter * 0.48f
+                val canPrev = canSkipPrevious && !isListenTogetherGuest
+                val canNext = canSkipNext && !isListenTogetherGuest
+                val prevTint = if (tidalTransport) tidalSkipInk(canPrev) else AuraPalette.OnGround.copy(alpha = 0.9f)
+                val nextTint = if (tidalTransport) tidalSkipInk(canNext) else AuraPalette.OnGround.copy(alpha = 0.9f)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     // TIDAL-STYLE TRANSPORT: shuffle · previous · play · next · repeat spread edge to edge.
                     horizontalArrangement = Arrangement.SpaceBetween,
                     // Registry row 396: a thumb that rolls past the touch slop on play / next used to hand the gesture
                     // to the sheet's drag and cancel the tap («los botones no responden al primer toque»).
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = if (tidalTransport) 29.dp else AuraSpacing.Gutter)
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = tidal?.transportSidePadding ?: if (tidalTransport) 29.dp else AuraSpacing.Gutter)
                         .shieldTapsFromAncestorDrags(),
                 ) {
                     AuraTransportSlot(tidalTransport) {
@@ -2309,8 +2378,11 @@ private fun AuraPlayerShape(
                         firstTap = true,
                         size = if (tidalTransport) tidalSideGlyph else if (dense) 22.dp else 24.dp,
                         tint = when {
+                            isListenTogetherGuest && tidalTransport -> tidalInk(TIDAL_DISABLED_ALPHA)
                             isListenTogetherGuest -> AuraPalette.OnGroundFaint.copy(alpha = AuraPalette.OnGroundFaint.alpha * 0.35f)
                             shuffleModeEnabled -> transportAccent
+                            // Tidal's thin shuffle / repeat ink, measured (registry 1020).
+                            tidalTransport -> tidalInk(TIDAL_SIDE_ALPHA)
                             else -> AuraPalette.OnGroundFaint
                         },
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
@@ -2321,23 +2393,19 @@ private fun AuraPlayerShape(
                         icon = if (tidalTransport) AuraIcons.TidalSkipPrevious else AuraIcons.SkipPrevious,
                         contentDescription = stringResource(R.string.previous),
                         onClick = { ActionLog.tap(ActionId.PLR_PREV); playerConnection.seekToPrevious() },
-                        enabled = canSkipPrevious && !isListenTogetherGuest,
+                        enabled = canPrev,
                         firstTap = true,
-                        size = if (tidalTransport) tidalSideGlyph else if (dense) 30.dp else 34.dp,
-                        tint = if (tidalTransport) AuraPalette.OnGround else AuraPalette.OnGround.copy(alpha = 0.9f),
+                        size = skipGlyph,
+                        tint = prevTint,
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
                     }
                     AuraTransportSlot(tidalTransport) {
                     AuraPlayButton(
-                        diameter = if (tidalTransport) {
-                            if (dense) 56.dp else 64.dp
-                        } else if (dense) 58.dp else 92.dp,
+                        diameter = playDiameter,
                         playIcon = if (tidalTransport) AuraIcons.TidalPlay else AuraIcons.Play,
                         pauseIcon = if (tidalTransport) AuraIcons.TidalPause else AuraIcons.Pause,
-                        glyphSize = if (tidalTransport) {
-                            if (dense) 32.dp else 37.dp
-                        } else (if (dense) 58.dp else 92.dp) * 0.48f,
+                        glyphSize = playGlyph,
                         // TV / coche: this is where the D-pad lands when the player opens. The latch is
                         // set from the button's OWN focus event rather than from a live `hasFocus`, so a
                         // user who D-pads away inside the retry window is not yanked back (the classic
@@ -2392,10 +2460,10 @@ private fun AuraPlayerShape(
                                 icon = if (tidalTransport) AuraIcons.TidalSkipNext else AuraIcons.SkipNext,
                                 contentDescription = stringResource(R.string.next),
                                 onClick = { ActionLog.tap(ActionId.PLR_NEXT); playerConnection.seekToNext() },
-                                enabled = canSkipNext && !isListenTogetherGuest,
+                                enabled = canNext,
                                 firstTap = true,
-                                size = if (tidalTransport) tidalSideGlyph else if (dense) 30.dp else 34.dp,
-                                tint = if (tidalTransport) AuraPalette.OnGround else AuraPalette.OnGround.copy(alpha = 0.9f),
+                                size = skipGlyph,
+                                tint = nextTint,
                                 modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                             )
                         }
@@ -2412,7 +2480,7 @@ private fun AuraPlayerShape(
                             size = if (tidalTransport) tidalSideGlyph else if (dense) 22.dp else 24.dp,
                             // Tidal draws repeat as muted as shuffle (measured ~50 % white on both).
                             tint = if (repeatMode != Player.REPEAT_MODE_OFF) transportAccent
-                            else if (tidalTransport) AuraPalette.OnGroundFaint else AuraPalette.OnGroundDisabled,
+                            else if (tidalTransport) tidalInk(TIDAL_SIDE_ALPHA) else AuraPalette.OnGroundDisabled,
                             modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                         )
                         if (repeatMode == Player.REPEAT_MODE_ONE) {
@@ -3332,6 +3400,30 @@ private fun AuraPlayerShape(
                     // would be judged ~24-48 dp taller than the column the controls actually get.
                     val statusBar = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
                     val denseControls = auraUsesDensePortraitControls(maxHeight - statusBar)
+                    // Owner 2026-12-09 (registry 1020): the new design places the cover and every control where TIDAL does, as
+                    // fractions of the window (this box starts at the window's top; the docked bar below it is `collapsedBound`).
+                    val tidalLayout = if (newDesignPlayer) {
+                        auraTidalPlayerLayout(
+                            windowWidth = maxWidth,
+                            windowHeight = maxHeight + queueSheetState.collapsedBound,
+                            bodyHeight = maxHeight,
+                            coverRoom = TIDAL_COVER_SHADOW_ROOM,
+                            transportHeight = if (denseControls) 56.dp else 64.dp,
+                        )
+                    } else null
+                    if (tidalLayout != null) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Spacer(Modifier.height(tidalLayout.slotTop))
+                            artworkContent(Modifier.height(tidalLayout.slotHeight).fillMaxWidth())
+                            Spacer(Modifier.height(tidalLayout.coverToTitle))
+                            CompositionLocalProvider(LocalAuraTidalLayout provides tidalLayout) {
+                                controlsContent(denseControls)
+                            }
+                        }
+                    }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxSize(),
@@ -3349,9 +3441,17 @@ private fun AuraPlayerShape(
                                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
                                 .padding(horizontal = 8.dp),
                         )
-                        artworkContent(Modifier.weight(1f).fillMaxWidth())
-                        controlsContent(denseControls)
-                        if (newDesignPlayer) Spacer(Modifier.height(if (denseControls) 4.dp else 12.dp))
+                        if (newDesignWideVideo) {
+                            // Owner 2026-12-09 (his open-foldable reference): the video right under the header, a small gap, then
+                            // the title — not centred in a stretched slot.
+                            Spacer(Modifier.height(NEW_DESIGN_WIDE_VIDEO_GAP))
+                            artworkContent(Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(NEW_DESIGN_WIDE_VIDEO_GAP))
+                            controlsContent(denseControls)
+                        } else if (tidalLayout == null) {
+                            artworkContent(Modifier.weight(1f).fillMaxWidth())
+                            controlsContent(denseControls)
+                        }
                         // Engine status now lives between the timeline's times (TIDAL-style centre label).
                     }
                 }
@@ -4448,6 +4548,49 @@ internal fun auraSliderColors(): SliderColors = SliderDefaults.colors(
     disabledThumbColor = AuraPalette.OnGroundDisabled,
 )
 
+/**
+ * The new design's TIDAL bar (registry 1020), sampled on the owner's five screenshots: the played part and the thumb solid
+ * white (255 on every background), the rest white at 15 % (rail 135 over 114, 98 over 70, 128 over 105, 89 over 61). A guest's
+ * disabled timeline keeps the greys above.
+ */
+@Composable
+internal fun auraTidalSliderColors(): SliderColors = SliderDefaults.colors(
+    activeTrackColor = AuraPalette.OnGround,
+    activeTickColor = AuraPalette.OnGround,
+    thumbColor = AuraPalette.OnGround,
+    inactiveTrackColor = AuraPalette.OnGround.copy(alpha = TIDAL_REST_ALPHA),
+    inactiveTickColor = AuraPalette.OnGround.copy(alpha = TIDAL_REST_ALPHA),
+    disabledActiveTrackColor = AuraPalette.OnGroundDisabled,
+    disabledActiveTickColor = AuraPalette.OnGroundDisabled,
+    disabledInactiveTrackColor = AuraPalette.TrackEmpty.copy(alpha = 0.06f),
+    disabledInactiveTickColor = AuraPalette.TrackEmpty.copy(alpha = 0.06f),
+    disabledThumbColor = AuraPalette.OnGroundDisabled,
+)
+
+/** The rest of TIDAL's rail: white at 15 % ((135 − 114) / (255 − 114) and the like on all five screenshots). */
+internal const val TIDAL_REST_ALPHA = 0.15f
+
+// TIDAL's inks, measured on the owner's five screenshots as (peak − ground) / (255 − ground). EXPLICIT on purpose: the app-wide
+// muted steps (OnGroundMuted / Faint / Ghost) are tuned for contrast outside the player and move; the new design must not.
+/** Artist line, times and centre label: 56 % (artist 194 over 115, 173 over 70, 190 over 107; times 194 over 114, 168 over 61). */
+internal const val TIDAL_SECONDARY_ALPHA = 0.56f
+
+/** Thin shuffle / repeat while off: 51 % (187 over 115, 164 over 70, 160 over 61 — the same on all five). */
+internal const val TIDAL_SIDE_ALPHA = 0.51f
+
+/** A skip that cannot skip (his second screenshot's «siguiente»): 25 % (118 over 70, 145 over 107). */
+internal const val TIDAL_DISABLED_ALPHA = 0.25f
+
+/** [AuraIconButton] dims a disabled glyph to 35 % of its tint; Tidal's dimmed skip is [TIDAL_DISABLED_ALPHA] in all. */
+private const val AURA_ICON_DISABLED_DIM = 0.35f
+
+/** The new design's ink: the ground's own foreground (white on the player's dark ground, a custom theme's ink when set). */
+internal fun tidalInk(alpha: Float): Color = AuraPalette.OnGround.copy(alpha = alpha)
+
+/** Tidal's solid skips: full ink, or [TIDAL_DISABLED_ALPHA] once [AuraIconButton]'s own disabled dimming is applied. */
+internal fun tidalSkipInk(enabled: Boolean): Color =
+    tidalInk(if (enabled) 1f else TIDAL_DISABLED_ALPHA / AURA_ICON_DISABLED_DIM)
+
 // ── Title-row heart ───────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -4469,6 +4612,143 @@ internal fun auraHeartOpticalOffset(glyph: Dp, touchTarget: Dp = AuraSpacing.Min
     val sideBearing = glyph * ((AURA_ICON_VIEWPORT - HEART_VISUAL_RIGHT) / AURA_ICON_VIEWPORT)
     val lift = glyph * ((HEART_VISUAL_CENTER_Y - AURA_ICON_VIEWPORT / 2f) / AURA_ICON_VIEWPORT)
     return Pair(boxInset + sideBearing, -lift)
+}
+
+// ── The new design's TIDAL geometry (owner 2026-12-09, registry 1020) ────────────────────────────────────────────────────────
+// «Quiero que en el reproductor en pantalla completa todo sea igual hasta esos mínimos detalles.» Measured on his five TIDAL
+// screenshots (1080 × 2520 px at 420 dpi = 411 × 960 dp, status bar included, same phone as his Aura). Vertical positions are
+// FRACTIONS of the window height, horizontal ones of its width, so another phone scales the same picture.
+
+/** Cover top: y 538 of 2520 (the cover is the window width minus Thumbnail's 24 dp margins: x 64–1017 of 1080 = 363 dp). */
+internal const val TIDAL_COVER_TOP = 538f / 2520f
+
+/** Cap top of the title: y 1739. */
+internal const val TIDAL_TITLE_CAP_TOP = 1739f / 2520f
+
+/** Centre of the progress track: y 1969 (rows 1964–1974). */
+internal const val TIDAL_TRACK_CENTRE = 1969f / 2520f
+
+/** Centre of the time labels' digits: y 2025–2046. */
+internal const val TIDAL_TIMES_CENTRE = 2035.5f / 2520f
+
+/** Centre of the transport row: y 2202. */
+internal const val TIDAL_TRANSPORT_CENTRE = 2202f / 2520f
+
+/** Side padding of the five equal transport slots: centres x 169 … 911 → slots of 185.5 px from x 76.25. */
+internal const val TIDAL_TRANSPORT_SIDE = 76.25f / 1080f
+
+/** Phone video card: x 80–1000 of 1080 on his reference (85.3 % of the width), centred where the cover sits. */
+internal const val NEW_DESIGN_VIDEO_WIDTH = 0.853f
+
+/** Open-foldable video card: x 249–1718 of 1968 (74.7 % of the width). */
+internal const val NEW_DESIGN_WIDE_VIDEO_WIDTH = 0.747f
+
+/** Gap above and below the open-foldable video card (≈ 40 px under the header, ≈ 72 px to the title glyphs at 2.625 px/dp). */
+internal val NEW_DESIGN_WIDE_VIDEO_GAP = 15.dp
+
+/** The cover's corner at the shipped default (ThumbnailCornerRadiusKey 3 → Thumbnail's `cornerRadius * 2`), scaled like it. */
+internal val NEW_DESIGN_VIDEO_COVER_RADIUS = 6.dp
+
+// Heights of OUR blocks, from AuraType's new-design styles (Google Sans Flex: ascent 0.966 em, descent 0.286, cap 0.716):
+private val TIDAL_TITLE_CAP_INSET = 4.8.dp      // 19 sp title, 24 sp line: ascent − cap height
+private val TIDAL_TITLE_TO_ARTIST = 7.dp        // title cap top y 1739 → artist glyph top y 1817 (78 px = 29.7 dp)
+private val TIDAL_TITLE_ROW_HEIGHT = 51.dp      // title line 24 + 7 gap + artist line 20 (the 48 dp buttons centre on it)
+private val TIDAL_SLIDER_BLEED = 2.dp           // the bar and the times reach 2 dp past / sit 2 dp inside the 24 dp column
+private val TIDAL_SLIDER_HEIGHT = 48.dp         // Material's slider: its 48 dp touch height, the track centred
+private val TIDAL_TIMES_HEIGHT = 15.dp          // 12 sp labels, 15 sp line
+private val TIDAL_TIMES_DIGIT_CENTRE = 7.1.dp   // ascent − half the digit height
+private val TIDAL_AFTER_TRANSPORT = 6.dp        // controlsContent's spacer after the transport
+private val TIDAL_MIN_GAP = 4.dp
+private val TIDAL_MIN_COVER_GAP = 16.dp
+private val TIDAL_TIMES_MAX_SHIFT = 12.dp
+private val TIDAL_COVER_SIDE = 24.dp            // Thumbnail.kt's TIDAL_COVER_SIDE_PADDING
+
+/** Where the new design's blocks go (see [auraTidalPlayerLayout]). */
+@Immutable
+internal class AuraTidalPlayerLayout(
+    /** From the window's top to the cover slot (the cover minus its shadow room). */
+    val slotTop: Dp,
+    /** The cover plus its shadow room above and below. */
+    val slotHeight: Dp,
+    val coverToTitle: Dp,
+    val titleToSlider: Dp,
+    /** How far the time labels move from right under the slider's touch box to Tidal's place (negative = up). */
+    val timesShift: Dp,
+    val timesToTransport: Dp,
+    val transportSidePadding: Dp,
+)
+
+/** Handed to `controlsContent` by the portrait branch while the new design shows; null everywhere else. */
+internal val LocalAuraTidalLayout = androidx.compose.runtime.compositionLocalOf<AuraTidalPlayerLayout?> { null }
+
+/**
+ * Pure, for test. Every block at its TIDAL fraction of [windowHeight]; if the window is too short for the stack under the cover
+ * to end above the docked bar ([bodyHeight] is where it starts), the stack moves up and the cover gives way (it keeps its top).
+ */
+internal fun auraTidalPlayerLayout(
+    windowWidth: Dp,
+    windowHeight: Dp,
+    bodyHeight: Dp,
+    coverRoom: Dp,
+    transportHeight: Dp,
+): AuraTidalPlayerLayout {
+    val coverTop = windowHeight * TIDAL_COVER_TOP
+    val titleTopIdeal = windowHeight * TIDAL_TITLE_CAP_TOP - TIDAL_TITLE_CAP_INSET
+    val sliderTop = windowHeight * TIDAL_TRACK_CENTRE - TIDAL_SLIDER_HEIGHT / 2
+    val timesTop = windowHeight * TIDAL_TIMES_CENTRE - TIDAL_TIMES_DIGIT_CENTRE
+    val transportTop = windowHeight * TIDAL_TRANSPORT_CENTRE - transportHeight / 2
+    val titleToSlider = maxOf(TIDAL_MIN_GAP, sliderTop - (titleTopIdeal + TIDAL_TITLE_ROW_HEIGHT))
+    val sliderBottom = titleTopIdeal + TIDAL_TITLE_ROW_HEIGHT + titleToSlider + TIDAL_SLIDER_HEIGHT
+    val timesShift = (timesTop - sliderBottom).coerceIn(-TIDAL_TIMES_MAX_SHIFT, TIDAL_TIMES_MAX_SHIFT)
+    val timesToTransport = maxOf(
+        TIDAL_MIN_GAP + timesShift.coerceAtLeast(0.dp),
+        transportTop - (sliderBottom + TIDAL_TIMES_HEIGHT),
+    )
+    val stackBottom = sliderBottom + TIDAL_TIMES_HEIGHT + timesToTransport + transportHeight + TIDAL_AFTER_TRANSPORT
+    val titleTop = titleTopIdeal - (stackBottom - bodyHeight).coerceAtLeast(0.dp)
+    // The slot's shadow room below the cover must end above the title too, so the narrower gap is never under it.
+    val coverGap = maxOf(TIDAL_MIN_COVER_GAP, coverRoom)
+    val coverSize = minOf(windowWidth - TIDAL_COVER_SIDE * 2, titleTop - coverGap - coverTop).coerceAtLeast(0.dp)
+    val slotTop = (coverTop - coverRoom).coerceAtLeast(0.dp)
+    val slotHeight = coverSize + coverRoom * 2
+    return AuraTidalPlayerLayout(
+        slotTop = slotTop,
+        slotHeight = slotHeight,
+        coverToTitle = (titleTop - (slotTop + slotHeight)).coerceAtLeast(0.dp),
+        titleToSlider = titleToSlider,
+        timesShift = timesShift,
+        timesToTransport = timesToTransport,
+        transportSidePadding = windowWidth * TIDAL_TRANSPORT_SIDE,
+    )
+}
+
+/** TIDAL's time labels: two-digit minutes («00:08», «05:06»), hours only when there are some. */
+internal fun auraTidalTime(ms: Long): String {
+    if (ms < 0) return ""
+    val total = ms / 1000
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) String.format(java.util.Locale.ROOT, "%d:%02d:%02d", h, m, s)
+    else String.format(java.util.Locale.ROOT, "%02d:%02d", m, s)
+}
+
+/**
+ * TIDAL's centre label under the timeline («96 KBPS AAC»), owner 2026-12-09: EVERYTHING Aura already says about the playing
+ * stream, on one line in Tidal's style — the quality tier of the badge (`MAX` / `CD`), the codec under the badge's own name
+ * ([auraQualityBadge]: `AAC`, `MP3`, `OPUS`, `FLAC`…), then the read-out's chips (`24 BIT`, `96 kHz`) and the bitrate «Información
+ * de la canción» shows (`FormatEntity.bitrate / 1000`, «Kbps»). Upper case, joined like the read-out. Only what is known; null
+ * when nothing is. Pure, for test.
+ */
+internal fun auraStreamQualityLabel(codec: String?, bits: Int?, rateText: String?, bitrateBps: Int?, badge: String?): String? {
+    val parts = listOfNotNull(
+        badge?.takeIf { it == "MAX" || it == "CD" },
+        auraQualityBadge(codec, bits = null, rate = null, hiRes = false),
+        bits?.let { "$it BIT" },
+        rateText,
+        bitrateBps?.takeIf { it > 0 }?.let { "${it / 1000} KBPS" },
+    )
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ") { it.uppercase(java.util.Locale.ROOT) }
 }
 
 /**
@@ -4499,7 +4779,13 @@ internal const val HEART_VISUAL_RIGHT = 20.46f
 
 internal class AuraTechChip(val text: String, val highlight: Boolean)
 
-internal class AuraTechInfo(val chips: List<AuraTechChip>, val isHiRes: Boolean, val badge: String? = null)
+internal class AuraTechInfo(
+    val chips: List<AuraTechChip>,
+    val isHiRes: Boolean,
+    val badge: String? = null,
+    /** The new design's centre label under the timeline ([auraStreamQualityLabel]). */
+    val streamLabel: String? = null,
+)
 
 /**
  * Derives `FLAC · 24 BIT · 96 kHz` from what the engine actually reports.
@@ -4512,6 +4798,7 @@ internal fun auraTechnicalInfo(
     format: Format?,
     dbCodecs: String?,
     dbSampleRate: Int?,
+    dbBitrate: Int? = null,
 ): AuraTechInfo {
     val codec = (format?.sampleMimeType?.substringAfter("audio/") ?: dbCodecs)
         ?.substringBefore('.')
@@ -4541,7 +4828,8 @@ internal fun auraTechnicalInfo(
         bits?.let { add(AuraTechChip("$it BIT", highlight = it >= 24)) }
         rateText?.let { add(AuraTechChip(it, highlight = hiResRate)) }
     }
-    return AuraTechInfo(chips, hiRes, auraQualityBadge(codec, bits, rate, hiRes))
+    val badge = auraQualityBadge(codec, bits, rate, hiRes)
+    return AuraTechInfo(chips, hiRes, badge, auraStreamQualityLabel(codec, bits, rateText, dbBitrate, badge))
 }
 
 /** Codecs that carry the source bit for bit; only these can be called "CD". */

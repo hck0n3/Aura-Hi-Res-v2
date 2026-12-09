@@ -59,22 +59,36 @@ object AuraType {
 
     /**
      * Owner 2026-12-08 (the new player design, «tipografía… lo más idéntica posible»): the reference's now-playing title —
-     * bold, ~22 sp, left aligned. The previous design keeps [PlayerTitle].
+     * bold, left aligned. The previous design keeps [PlayerTitle].
+     * Owner 2026-12-09 (registry 1020, «igual hasta esos mínimos detalles»): 22 → 19 sp, the size TIDAL's title measures on his
+     * screenshots (capitals 37 px tall with the round letters' overshoot, y 1739–1775 at 2.625 px/dp; Google Sans Flex's cap is
+     * 0.716 em → 19 sp).
      */
     val NewDesignPlayerTitle = TextStyle(
         fontFamily = AppFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontSize = 19.sp,
+        lineHeight = 24.sp,
         letterSpacing = (-0.2).sp,
     )
 
-    /** The new design's artist line under [NewDesignPlayerTitle]: ~17 sp, regular, drawn muted. */
+    /** The new design's artist line under [NewDesignPlayerTitle]: 16 sp (TIDAL's, measured like the title), drawn muted. */
     val NewDesignPlayerArtist = TextStyle(
         fontFamily = AppFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 17.sp,
-        lineHeight = 22.sp,
+        fontSize = 16.sp,
+        lineHeight = 20.sp,
+    )
+
+    /**
+     * The new design's times and centre label under the timeline (registry 1020): TIDAL's — proportional, not mono, digits
+     * 22 px tall on his 2.625 px/dp screenshots (≈ 8.4 dp; Google Sans Flex's digit is 0.748 em → 11.5 sp).
+     */
+    val NewDesignTimecode = TextStyle(
+        fontFamily = AppFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
     )
 
     /** Title line of any list row. Render `.t` 11.5px / w620. */

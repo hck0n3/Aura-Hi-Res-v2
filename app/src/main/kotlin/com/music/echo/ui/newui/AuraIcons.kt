@@ -152,8 +152,9 @@ object AuraIcons {
     /** Tidal's pause: two solid bars, as tall as [TidalPlay]. */
     val TidalPause: ImageVector by lazy {
         filled("TidalPause") {
-            roundedRect(5.2f, 1.5f, 5f, 21f, 1.2f)
-            roundedRect(13.8f, 1.5f, 5f, 21f, 1.2f)
+            // Measured on the owner's playing screenshot at the 37 dp glyph: bars 8 dp wide, 10 dp apart, 34.7 dp tall.
+            roundedRect(3.6f, 0.8f, 5.2f, 22.4f, 1.2f)
+            roundedRect(15.2f, 0.8f, 5.2f, 22.4f, 1.2f)
         }
     }
 

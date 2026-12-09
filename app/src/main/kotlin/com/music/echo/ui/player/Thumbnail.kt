@@ -253,7 +253,7 @@ private const val TIDAL_COVER_SHADOW_SPOT_ALPHA = 1.0f
 /** The room the new design's slot keeps around its cover, beyond the ~17 dp the shade reaches below it, so the slot never clips it (row 538). */
 internal val TIDAL_COVER_SHADOW_ROOM = 20.dp
 
-private fun Modifier.tidalCoverLift(shape: androidx.compose.ui.graphics.Shape): Modifier =
+internal fun Modifier.tidalCoverLift(shape: androidx.compose.ui.graphics.Shape): Modifier =
     this.shadow(
         TIDAL_COVER_SHADOW_ELEVATION, shape, clip = false,
         ambientColor = Color.Black.copy(alpha = TIDAL_COVER_SHADOW_AMBIENT_ALPHA),
