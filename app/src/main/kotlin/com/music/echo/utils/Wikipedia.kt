@@ -152,7 +152,7 @@ object Wikipedia {
      * Row 1040 (owner 2026-12-09): «Lo que dijo la crítica» — the album's article found as «Acerca de» finds it ([albumInfo]), in
      * the first of [editions] whose critical reception ([WikipediaCriticReception.parsePage]) says something. One request per
      * edition once the article is known: its wikitext. A 429 stops the lookup unanswered (nothing is remembered as «nothing») and
-     * no critics lookup asks again for [THROTTLE_COOLDOWN_MS].
+     * no critics lookup asks again for [THROTTLE_COOLDOWN_MS]. The parser never throws out of here.
      */
     suspend fun albumCriticReview(albumTitle: String, artistName: String?, editions: List<String>): CriticLookup {
         var answered = true
@@ -168,7 +168,11 @@ object Wikipedia {
                 answered = false
                 continue
             }
-            val parsed = page.parse?.wikitext?.let { WikipediaCriticReception.parsePage(it, albumTitle, artistName) } ?: continue
+            // A parser bug on some article is «no card», never a crash of the album page; it is remembered like «nothing» with the
+            // parser's version, so a parser that is fixed (and raises PARSER_VERSION) reads the album again.
+            val parsed = page.parse?.wikitext?.let { wikitext ->
+                runCatching { WikipediaCriticReception.parsePage(wikitext, albumTitle, artistName) }.getOrNull()
+            } ?: continue
             return CriticLookup(
                 AlbumCriticReview(edition, article, parsed.scoreSource, parsed.score, parsed.quote, parsed.critic, parsed.publication),
                 true,
