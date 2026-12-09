@@ -96,6 +96,22 @@ class AuraFlatGroundGuardTest {
         assertTrue(playerSrc.contains("AuraCoverFocus.playerCoversPage = open && !inSplitPane"))
         assertTrue(playerSrc.contains("AuraCoverFocus.playerBesidePage = open && inSplitPane"))
         assertTrue(main("ui/newui/AuraQueue.kt").contains("base = AuraPalette.PlayerGround,"))
+        // Row 1028 review (2nd): the PAGES keep their own ground under and beside the player — the fill every screen paints, and
+        // the detail pages' own plates and scrims — while a screen inside the player (its lyrics) paints the song's.
+        assertTrue(sync.contains("pageGround = pageGround,"))
+        assertTrue(palette.contains("get() = pageGroundTarget?.let { eased(fromPageGround, it) } ?: Ground"))
+        val bloomSrc = main("ui/newui/AuraBloom.kt")
+        assertTrue(bloomSrc.contains("    val topColor = AuraPalette.PageGround\n    val bottomColor = AuraPalette.PageGroundBottom"))
+        assertTrue(bloomSrc.contains(".then(if (onPlayer) Modifier.auraPlayerGroundFill() else Modifier.auraGroundFill())"))
+        assertTrue(bloomSrc.contains("    val topColor = AuraPalette.PlayerGround\n"))
+        assertTrue(main("ui/newui/AuraLyricsScreen.kt").contains(".auraScreenBackground(bloom, intensity = 0.55f, onPlayer = true),"))
+        listOf("AuraArtistScreen.kt", "AuraAlbumScreen.kt", "AuraOnlinePlaylistScreen.kt").forEach { name ->
+            val page = main("ui/newui/$name")
+            assertTrue(name, page.contains("colors = listOf(Color.Transparent, AuraPalette.PageGround.copy(alpha = HERO_SCRIM_ALPHA)),"))
+            assertFalse(name, page.contains("AuraPalette.Ground.copy(alpha = HERO_SCRIM_ALPHA)"))
+        }
+        assertTrue(main("ui/newui/AuraArtistScreen.kt").contains("val bitChordPageColor = AuraPalette.PageGround"))
+        assertTrue(main("ui/newui/AuraAlbumScreen.kt").contains("else AuraPalette.PageGround.copy(alpha = 0.88f)"))
         assertTrue(sync.contains("flatTone != null -> AuraAccent.fromFlatTone(flatTone, ground)"))
         assertTrue(sync.contains("val inkSeed = flatTone ?: artworkSeed"))
         assertTrue(sync.contains("if (flatTone != null) return@remember null"))

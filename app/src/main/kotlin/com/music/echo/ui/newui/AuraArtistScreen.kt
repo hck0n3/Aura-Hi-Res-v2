@@ -499,7 +499,7 @@ fun AuraArtistScreen(
         val heroListState = if (headerWidth != null) headerListState else listState
         // Row 1029: BitChord's photo is never taller than 60 % of the screen; its foot and the top blur settle into the page's colour.
         val photoMaxHeight = maxHeight * AURA_BITCHORD_PHOTO_MAX_SCREEN
-        val bitChordPageColor = AuraPalette.Ground
+        val bitChordPageColor = AuraPalette.PageGround
         // Battery (rule 7): over the background video the blur would re-sample every video frame, so there BitChord's own
         // stand-in (the eased page-colour fade, AuraTopFadeBlur with no haze state) takes its place.
         val topFadeHaze = if (bitChord) rememberAuraTopFadeHazeState() else null
@@ -1644,7 +1644,7 @@ private fun AuraArtistHero(
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, AuraPalette.Ground.copy(alpha = HERO_SCRIM_ALPHA)),
+                            colors = listOf(Color.Transparent, AuraPalette.PageGround.copy(alpha = HERO_SCRIM_ALPHA)),
                         ),
                     ),
             )

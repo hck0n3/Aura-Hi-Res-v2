@@ -171,6 +171,12 @@ object AuraPalette {
     private var paneGround by mutableStateOf<Color?>(null)
 
     /**
+     * Row 1028 (2nd review): the ground the PAGES paint ([PageGround]) — the page's own flat tone, else the song's, else BitChord's
+     * black — which stays put while the player shows over or beside the page; null outside the new design's flat ground.
+     */
+    private var pageGroundTarget by mutableStateOf<Color?>(null)
+
+    /**
      * Row 1028 (2nd review): the player is on screen (its sheet not collapsed, or the split pane beside a page) — the palette is
      * then the song's. Read (unobserved) only by [apply] to cut (not ease) the switch: the copies of [AuraPaletteSync] all pass
      * the same value, so only the first apply after the switch sees the change.
@@ -195,6 +201,7 @@ object AuraPalette {
     private var fromScreenBloom by mutableFloatStateOf(1f)
     private var fromCoverGlass by mutableStateOf<Color?>(null)
     private var fromPlayerGround by mutableStateOf(BrandGround)
+    private var fromPageGround by mutableStateOf(BrandGround)
     private var textAlphaTarget by mutableStateOf(AuraTextAlphas.Default)
     private var fromTextAlphas by mutableStateOf(AuraTextAlphas.Default)
     private var transition by mutableFloatStateOf(1f)
@@ -234,6 +241,8 @@ object AuraPalette {
          * page's accents for a second on the song's ground.
          */
         playerShown: Boolean = false,
+        /** Row 1028 (2nd review): the pages' own ground ([PageGround]); null = they paint [Ground]. */
+        pageGround: Color? = null,
     ) {
         val switched = Snapshot.withoutReadObservation { playerShownNow } != playerShown
         if (switched) playerShownNow = playerShown
@@ -247,7 +256,8 @@ object AuraPalette {
             this.artworkGroundBottom != artworkGroundBottom ||
             flatCoverGround != flatGround ||
             playerGroundTarget != playerGround ||
-            paneGround != besideGround
+            paneGround != besideGround ||
+            pageGroundTarget != pageGround
         // Row 1028: on the flat ground the accents ease with the ground they come from (page tone ↔ song tone ↔ black);
         // anywhere else, and for a change of theme alone, they move at once as before.
         if (ease && groundMoves && flatGround && (accentTarget != next || fromAccent != null)) {
@@ -278,11 +288,13 @@ object AuraPalette {
                         null
                     }
                     val player = PlayerGround
+                    val page = PageGround
                     fromGround = ground
                     fromGroundBottom = bottom
                     fromGroundRaised = raised
                     fromInk = ink
                     fromPlayerGround = player
+                    fromPageGround = page
                     val alphas = textAlphas
                     fromScreenBloom = bloom
                     fromCoverGlass = glass
@@ -297,6 +309,7 @@ object AuraPalette {
             flatCoverGround = flatGround
             playerGroundTarget = playerGround
             paneGround = besideGround
+            pageGroundTarget = pageGround
             if (!ease) fromCoverGlass = null
             // Row 1022: once per change, off the previous design entirely (Default there, the literals of row 341).
             val alphas = if (flatGround && artworkGround != null) {
@@ -338,6 +351,19 @@ object AuraPalette {
      */
     val PlayerGround: Color
         get() = playerGroundTarget?.let { eased(fromPlayerGround, it) } ?: Ground
+
+    /**
+     * Row 1028 (2nd review): the ground of the pages ([auraGroundFill] and the detail pages' own plates and scrims) — the page's
+     * flat tone (else the song's, else BitChord's black), eased like [Ground] on a change of page or song, and left where it is
+     * when the player shows over or beside the page (only the palette switches to the song's then). [Ground] itself outside the
+     * new design's flat ground.
+     */
+    val PageGround: Color
+        get() = pageGroundTarget?.let { eased(fromPageGround, it) } ?: Ground
+
+    /** The bottom tone of the pages' ground: [PageGround] on the (flat) new design, else [GroundBottom]. */
+    val PageGroundBottom: Color
+        get() = if (pageGroundTarget != null) PageGround else GroundBottom
 
     private val groundTarget: Color get() = artworkGround ?: BrandGround
     private val groundBottomTarget: Color get() = artworkGroundBottom ?: groundTarget
@@ -1213,7 +1239,7 @@ fun AuraPaletteSync() {
     }
     // Drives the ground/ink ease of [AuraPalette.apply]. A ~16 Hz timer for one second per track change —
     // not a frame callback — and it ends by itself.
-    LaunchedEffect(artworkGround, artworkGroundBottom, artworkInk, flatInForce, playerGround, besideGround, resolved) {
+    LaunchedEffect(artworkGround, artworkGroundBottom, artworkInk, flatInForce, playerGround, besideGround, pageGround, resolved) {
         while (!AuraPalette.stepGroundTransition(android.os.SystemClock.uptimeMillis())) {
             delay(GROUND_TRANSITION_TICK_MS)
         }
@@ -1239,6 +1265,7 @@ fun AuraPaletteSync() {
         playerGround = playerGround,
         besideGround = besideGround,
         playerShown = playerShown,
+        pageGround = pageGround,
     )
 }
 

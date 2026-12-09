@@ -242,4 +242,41 @@ class AuraFlatGroundPaletteTest {
         )
         assertEquals("eased, not cut", onPage.primary, AuraPalette.Teal)
     }
+
+    @Test
+    fun `row 1028 2nd review - the page keeps its ground while the player shows over or beside it`() {
+        val page = Color(0xFF315D44)
+        val song = flat
+        AuraPalette.apply(
+            AuraAccent.fromFlatTone(page, page), false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = page, artworkGroundBottom = page, flatGround = true, playerGround = song, pageGround = page,
+        )
+        assertEquals(page, AuraPalette.PageGround)
+        assertEquals(page, AuraPalette.PageGroundBottom)
+        // The player shows: palette and Ground are the song's, the page's ground does not move.
+        AuraPalette.apply(
+            AuraAccent.fromFlatTone(song, song), false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = song, artworkGroundBottom = song, animate = true, flatGround = true,
+            playerGround = song, besideGround = page, playerShown = true, pageGround = page,
+        )
+        assertEquals(song, AuraPalette.Ground)
+        assertEquals(song, AuraPalette.PlayerGround)
+        assertEquals(page, AuraPalette.PageGround)
+        // Another page beside the split player: its ground eases, never cuts.
+        val other = Color(0xFF6B4A2E)
+        AuraPalette.apply(
+            AuraAccent.fromFlatTone(song, song), false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = song, artworkGroundBottom = song, animate = true, flatGround = true,
+            playerGround = song, besideGround = other, playerShown = true, pageGround = other,
+        )
+        assertEquals("eased from the page on screen", page, AuraPalette.PageGround)
+        AuraPalette.stepGroundTransition(40_000L)
+        AuraPalette.stepGroundTransition(40_000L + GROUND_TRANSITION_MS)
+        assertEquals(other, AuraPalette.PageGround)
+        assertEquals(song, AuraPalette.Ground)
+        // Outside the flat ground the pages paint Ground and GroundBottom, as before.
+        AuraPalette.reset()
+        assertEquals(AuraPalette.Ground, AuraPalette.PageGround)
+        assertEquals(AuraPalette.GroundBottom, AuraPalette.PageGroundBottom)
+    }
 }

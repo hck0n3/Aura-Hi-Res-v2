@@ -567,8 +567,10 @@ fun Modifier.auraShellScreenBackground(enabled: Boolean, intensity: Float = 0.32
 fun Modifier.auraScreenBackground(
     colors: AuraBloomState,
     intensity: Float = 1f,
+    /** Row 1028 (2nd review): a screen INSIDE the player (its lyrics) paints the song's ground, not the page's under it. */
+    onPlayer: Boolean = false,
 ): Modifier = this
-    .auraGroundFill()
+    .then(if (onPlayer) Modifier.auraPlayerGroundFill() else Modifier.auraGroundFill())
     .auraBloom(colors, intensity, followsFlatGround = true)
 
 /**
@@ -578,9 +580,26 @@ fun Modifier.auraScreenBackground(
  * per frame: the colours are read in the cache block, so only a palette change rebuilds it.
  */
 // No parameters on purpose: the block captures nothing, so recomposing a screen never rebuilds it.
+// Row 1028 (2nd review): the PAGES' ground ([AuraPalette.PageGround]), which keeps the page's own tone while the player shows over
+// or beside it; equal to [AuraPalette.Ground] / [AuraPalette.GroundBottom] outside the new design's flat ground.
 fun Modifier.auraGroundFill(): Modifier = this.drawWithCache {
-    val topColor = AuraPalette.Ground
-    val bottomColor = AuraPalette.GroundBottom
+    val topColor = AuraPalette.PageGround
+    val bottomColor = AuraPalette.PageGroundBottom
+    if (topColor == bottomColor) {
+        onDrawBehind { drawRect(topColor) }
+    } else {
+        val brush = auraGroundBrush(topColor, bottomColor)
+        onDrawBehind { drawRect(brush) }
+    }
+}
+
+/**
+ * Row 1028 (2nd review): the same fill for a screen inside the player — the song playing's ground ([AuraPalette.PlayerGround]);
+ * the previous design's two tones whenever that is [AuraPalette.Ground] (as [AuraGroundLayer]'s `baseBottom`).
+ */
+fun Modifier.auraPlayerGroundFill(): Modifier = this.drawWithCache {
+    val topColor = AuraPalette.PlayerGround
+    val bottomColor = if (topColor == AuraPalette.Ground) AuraPalette.GroundBottom else topColor
     if (topColor == bottomColor) {
         onDrawBehind { drawRect(topColor) }
     } else {
