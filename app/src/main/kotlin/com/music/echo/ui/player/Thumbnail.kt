@@ -1065,11 +1065,13 @@ private fun ThumbnailItem(
                     (item.mediaId == currentMediaId && currentIsVideoSong)
 
                 // Row 1036 (owner 2026-12-09): a video whose only art is a frame of the video shows its album's cover, else its
-                // artist's photo ([rememberVideoSongCover]); none = the frame, as before. Never with Data Saver (rows 989/993).
+                // artist's photo ([rememberVideoSongCover]); none = the frame, as before. Never with Data Saver (rows 989/993); in Lean
+                // mode (registry 395) the library only, no page requests.
                 val frameOnly = isVideoCover && isVideoFrameCover(songArtworkUri) && !dataSaverForCover
                 val videoSongCover = rememberVideoSongCover(
                     albumId = item.metadata?.album?.id?.takeIf { frameOnly },
                     artistId = item.metadata?.artists?.firstOrNull()?.id?.takeIf { frameOnly },
+                    pages = !iad1tya.echo.music.utils.LeanMode.isOn(),
                 )
                 val artworkUriToUse = (videoSongCover as? VideoSongCover.Found)?.url ?: songArtworkUri
 
@@ -1493,11 +1495,15 @@ private fun ThumbnailImage(
         }
 
         var listTried by remember(artworkUri, highQuality) { mutableStateOf(false) }
+        // Row 1036 review: the image on screen stays while the next URL of this cover loads (a video's frame → its album cover, the
+        // small frame → the large one), instead of a blank between them; the cross-fade then runs from it.
+        var shownKey by remember { mutableStateOf<coil3.memory.MemoryCache.Key?>(null) }
 
         if (currentUrl != null) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(currentUrl)
+                    .placeholderMemoryCacheKey(shownKey)
                     .size(coil3.size.Size.ORIGINAL)
                     // Lean mode (registry 395): no cross-fade (it keeps two full-size bitmaps alive while it runs).
                     .crossfade(!iad1tya.echo.music.utils.LeanMode.isOn())
@@ -1515,6 +1521,8 @@ private fun ThumbnailImage(
                     val url = currentUrl
                     if (url != null && url.contains("maxresdefault") && state.result.image.width < 400) {
                         currentUrl = url.replace("maxresdefault", "hqdefault")
+                    } else {
+                        shownKey = state.result.memoryCacheKey
                     }
                 },
                 onError = {
