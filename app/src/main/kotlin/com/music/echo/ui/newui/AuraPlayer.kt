@@ -11,6 +11,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -2823,6 +2824,10 @@ private fun AuraPlayerShape(
             // and «+N» so that at least the pill's icons fit between it and the speaker (owner review 2026-12-09: nothing overlaps).
             val pillShown = headerMeta != null && !showInlineLyrics && newDesignOffersVideo(headerMeta)
             val stackPhotos = artistStackPhotos(maxWidth, headerArtists, pillShown)
+            // Owner 2026-12-09: with the artists fanned out only they are seen; the pill and the speaker fade out under the fan
+            // and back once it folds (one short fade, read in the layer, nothing per frame at rest).
+            var artistsOpen by remember { mutableStateOf(false) }
+            val behindFan = animateFloatAsState(if (artistsOpen) 0f else 1f, AuraMotion.float, label = "aura-header-behind-fan")
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(TidalPlayerMetrics.Circle)) {
                 val meta = mediaMetadata
                 val named = meta?.artists.orEmpty().filter { it.name.isNotBlank() }
@@ -2848,6 +2853,7 @@ private fun AuraPlayerShape(
                         // The fan logs its own taps (PLR_ARTISTS to open it, PLR_ARTIST_PICK for a photo).
                         onOpen = { artist -> openArtistPage(artist) },
                         maxPhotos = stackPhotos,
+                        onExpandedChange = { artistsOpen = it },
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -2880,6 +2886,7 @@ private fun AuraPlayerShape(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .graphicsLayer { alpha = behindFan.value }
                         .size(TidalPlayerMetrics.Circle)
                         .clip(CircleShape)
                         .background(tidalCircleFill, CircleShape)
@@ -2909,7 +2916,7 @@ private fun AuraPlayerShape(
                             playerConnection.toggleVideoMode()
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().height(TidalPlayerMetrics.Circle),
+                    modifier = Modifier.fillMaxWidth().height(TidalPlayerMetrics.Circle).graphicsLayer { alpha = behindFan.value },
                 )
             }
             }

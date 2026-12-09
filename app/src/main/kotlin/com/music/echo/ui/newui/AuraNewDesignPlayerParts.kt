@@ -21,12 +21,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,8 +125,11 @@ internal object TidalPlayerMetrics {
     /** What the header keeps at its right: the speaker (Cast moved to the ⋯ menu, owner 2026-12-09). The pill never enters it. */
     val HeaderRightReserved = Circle
 
-    /** The least room between the pill's touch box and its neighbours'. */
-    val PillClearance = 2.dp
+    /**
+     * The least room between the pill and its neighbours: the circles' own gap, so a long artist stack never crowds it (owner
+     * 2026-12-09: «que esos botones se muevan un poco en caso de ser necesario según la cantidad de artistas»).
+     */
+    val PillClearance = CircleGap
 
     /** The pill: two icon halves of this width (plus its 3 dp rims). */
     val PillIconSegment = 32.dp
@@ -172,9 +177,14 @@ internal fun AuraArtistBubbles(
     modifier: Modifier = Modifier,
     /** Photos the fold shows before «+N» (2; 1 on a narrow header, [artistStackPhotos]). */
     maxPhotos: Int = 2,
+    /** Whether the fan is open (false again when these bubbles leave), so the header can fade what it covers. */
+    onExpandedChange: (Boolean) -> Unit = {},
 ) {
     if (artists.isEmpty()) return
     var expanded by remember(artists) { mutableStateOf(false) }
+    val reportExpanded by rememberUpdatedState(onExpandedChange)
+    LaunchedEffect(expanded) { reportExpanded(expanded) }
+    DisposableEffect(Unit) { onDispose { reportExpanded(false) } }
     // A photo of the fan was picked: the popup (its own window) goes at once, and the artist opens on the next frame, so it
     // never stays over the player while that collapses.
     var picked by remember(artists) { mutableStateOf<MediaMetadata.Artist?>(null) }
