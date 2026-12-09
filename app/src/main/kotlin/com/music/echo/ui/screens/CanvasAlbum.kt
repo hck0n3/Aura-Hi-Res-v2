@@ -105,7 +105,7 @@ fun rememberAlbumCanvas(
  * Row 1038: the artist's motion background as the player's fallback builds it (`canvasLookupOverNetwork`, Thumbnail.kt), from
  * [AppleMusicArtistBackgroundProvider] and its own 24 h cache; null when there is none.
  */
-private suspend fun artistMotionCanvas(artistName: String, storefront: String): CanvasArtwork? {
+internal suspend fun artistMotionCanvas(artistName: String, storefront: String): CanvasArtwork? {
     val url = runCatching {
         withContext(Dispatchers.IO) { AppleMusicArtistBackgroundProvider.getByArtistName(artistName, storefront) }
     }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()

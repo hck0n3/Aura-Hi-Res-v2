@@ -1,0 +1,329 @@
+package iad1tya.echo.music.ui.newui
+
+import com.music.innertube.YouTube
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.PlaylistItem
+import com.music.innertube.models.SongItem
+import com.music.innertube.models.WatchEndpoint
+import com.music.innertube.models.YTItem
+import com.music.innertube.pages.ArtistPage
+import com.music.innertube.pages.BrowseResult
+import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.extensions.toMediaItem
+import iad1tya.echo.music.playback.queues.ListQueue
+import iad1tya.echo.music.playback.queues.Queue
+import iad1tya.echo.music.playback.queues.YouTubeQueue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.random.Random
+
+/*
+ * Registry row 1054 (owner 2026-12-09, approved: «las funciones de ese carrusel deben ser idénticas, y su información, así como lo
+ * hace BitChord»): the cards of BitChord's «Top Picks for You» row that Aura's lacked — a mood, «artist & similar artists» (two),
+ * a featured artist, YouTube's New Release Mix and a discovery station — built from YouTube Music through Aura's own InnerTube
+ * calls, and the queue each one starts when tapped.
+ *
+ * What it costs: the user's top artists are read from the database (no request); three artist pages are asked for, in
+ * parallel, off the main thread, at most once per app session (kept in memory); the mixes are the ones Inicio's feed already
+ * holds. A mood needs nothing until it is tapped. Every queue is fetched only on a tap. Inicio asks for the row only with data
+ * saver, Performance mode and offline all off ([iad1tya.echo.music.ui.newui.AuraHomeScreen]); otherwise the row stays as it was.
+ * A failure leaves the card out, silently. Nothing here is logged.
+ *
+ * Adapted from kushagrasinghx/BitChord (GPL-3.0): shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/TopPicks.kt and
+ * shared/src/commonMain/kotlin/com/music/bitchord/data/model/TopPicks.kt.
+ */
+
+/**
+ * Apple Music's seven «Find Your Mood» moods, the ones BitChord's Mood for You card is drawn from, each with its YouTube Music
+ * mood category ([params], the same id in every interface language) and the words that steer it to a shelf of that category.
+ */
+internal enum class AuraTopPickMood(val params: String, val shelfWords: List<String> = emptyList()) {
+    ENERGY(ENERGIZE),
+    RELAX(CHILL_CATEGORY, listOf("unwind", "peaceful", "relaxing", "laidback")),
+    FEELING_BLUE(SAD, listOf("sad", "melanchol", "lonely")),
+    FEEL_GOOD(FEEL_GOOD_CATEGORY),
+    FOCUS(FOCUS_CATEGORY),
+    HEARTBREAK(SAD, listOf("heartbreak", "breakup", "break-up", "broken", "heartache")),
+    LOVE(ROMANCE),
+}
+
+// YouTube Music's mood categories, by id (BitChord's).
+private const val CHILL_CATEGORY = "ggMPOg1uX1JOQWZFeDByc2Jm"
+private const val ENERGIZE = "ggMPOg1uX2lRZUZiMnNrQnJW"
+private const val FEEL_GOOD_CATEGORY = "ggMPOg1uXzZQbDB5eThLRTQ3"
+private const val FOCUS_CATEGORY = "ggMPOg1uX0NvNGNhWThMYWRh"
+private const val ROMANCE = "ggMPOg1uX0FzQ2FhZWtUY211"
+private const val SAD = "ggMPOg1uX0JLQ0gySWZKZVY1"
+private const val MOOD_CATEGORY_BROWSE_ID = "FEmusic_moods_and_genres_category"
+
+/** An artist of the row: their channel, name, YouTube Music photo, audience line and the page's two queues. */
+internal class AuraTopPickArtist(
+    val id: String,
+    val name: String,
+    val photo: String,
+    val audience: String?,
+    val radio: WatchEndpoint?,
+    val shuffle: WatchEndpoint?,
+)
+
+/** One card BitChord's row has beyond Aura's release, station and song cards. [key] is the card's LazyRow key. */
+internal sealed class AuraTopPickExtra(val key: String) {
+    /** Where Aura's own station card (the hero's list) sits among them: BitChord's personal station. */
+    object Station : AuraTopPickExtra("top_pick_station")
+
+    class Mood(val mood: AuraTopPickMood, val hints: List<String>) : AuraTopPickExtra("top_pick_mood")
+
+    /** The artist in a big circle and up to two of the artists their fans also play; plays the artist's radio. */
+    class Similar(val artist: AuraTopPickArtist, val images: List<String>) : AuraTopPickExtra("top_pick_similar_${artist.id}")
+
+    /** The artist's photo across the card, their motion background over it; plays the artist's shuffle. */
+    class Featured(val artist: AuraTopPickArtist) : AuraTopPickExtra("top_pick_featured_${artist.id}")
+
+    /** YouTube's New Release Mix, as Inicio's feed holds it. */
+    class NewReleaseMix(val mix: PlaylistItem) : AuraTopPickExtra("top_pick_new_release_mix")
+
+    /**
+     * YouTube's Discover Mix ([mix]) or, without one, the top artist's radio with what was already heard and the artist themself
+     * left out at play time ([seedArtist]).
+     */
+    class Discovery(val endpoint: WatchEndpoint, val mix: PlaylistItem?, val seedArtist: String?) : AuraTopPickExtra("top_pick_discovery")
+}
+
+internal object AuraTopPicksSource {
+    private val started = AtomicBoolean(false)
+    private val _row = MutableStateFlow<List<AuraTopPickExtra>?>(null)
+
+    /** The row's cards after Aura's release card, in their order ([AuraTopPickExtra.Station] among them); null = not built. */
+    val row: StateFlow<List<AuraTopPickExtra>?> = _row.asStateFlow()
+
+    /**
+     * Builds the row once per app session; later calls return at once. Cancelled before it finished (Inicio left), it may run
+     * again. [mixes] are Inicio's feed mixes as they are now.
+     */
+    suspend fun loadOnce(database: MusicDatabase, mixes: List<YTItem>) {
+        if (!started.compareAndSet(false, true)) return
+        try {
+            _row.value = withContext(Dispatchers.IO) { build(database, mixes, java.time.LocalDateTime.now().hour) }
+        } catch (e: CancellationException) {
+            started.set(false)
+            throw e
+        } catch (_: Exception) {
+            // Silent: the row stays as it was for the rest of the session.
+        }
+    }
+
+    /** The ids of the feed mixes the row took, so Inicio's mixes shelf does not repeat them (row 928). */
+    fun mixIds(row: List<AuraTopPickExtra>?): Set<String> = row.orEmpty().mapNotNullTo(HashSet()) {
+        when (it) {
+            is AuraTopPickExtra.NewReleaseMix -> it.mix.id
+            is AuraTopPickExtra.Discovery -> it.mix?.id
+            else -> null
+        }
+    }
+
+    /** How many artists get a page fetched, and how far down the user's chart they are drawn from (BitChord's). */
+    private const val ARTISTS = 3
+    private const val ARTIST_POOL = 10
+    private const val RELATED_CANDIDATES = 4
+    private const val TOP_ARTISTS_WINDOW_MS = 28L * 24 * 60 * 60 * 1000
+
+    private suspend fun build(database: MusicDatabase, mixes: List<YTItem>, hour: Int): List<AuraTopPickExtra> = coroutineScope {
+        val since = System.currentTimeMillis() - TOP_ARTISTS_WINDOW_MS
+        val chart = runCatching { database.mostPlayedArtists(since, limit = ARTIST_POOL).first() }.getOrNull().orEmpty()
+            .map { it.artist }
+            .filter { it.id.startsWith("UC") && it.name.isNotBlank() && !it.name.equals("Various Artists", ignoreCase = true) }
+        val ranked = weightedSample(chart, ARTISTS)
+        val pages = ranked.map { artist -> async { runCatching { YouTube.artist(artist.id).getOrNull() }.getOrNull() } }.awaitAll()
+        val artists = ranked.zip(pages).mapNotNull { (entity, page) -> page?.let { entity to it } }
+            .distinctBy { (entity, _) -> auraTopPickNameKey(entity.name) }
+        val found = findMixes(mixes)
+        buildList {
+            add(AuraTopPickExtra.Station)
+            add(AuraTopPickExtra.Mood(moodFor(hour), regionHints()))
+            artists.getOrNull(0)?.let { (entity, page) -> andSimilar(entity.id, entity.name, entity.thumbnailUrl, page) }?.let(::add)
+            artists.getOrNull(1)?.let { (entity, page) -> featured(entity.id, entity.name, entity.thumbnailUrl, page) }?.let(::add)
+            found[Mix.NEW_RELEASE]?.let { add(AuraTopPickExtra.NewReleaseMix(it)) }
+            artists.getOrNull(2)?.let { (entity, page) -> andSimilar(entity.id, entity.name, entity.thumbnailUrl, page) }?.let(::add)
+            discovery(found, artists.firstOrNull()?.let { (entity, page) -> entity.name to page })?.let(::add)
+        }.shuffled()
+    }
+
+    /** [count] of [ranked] at random, the higher one sits the likelier (BitChord's `weightedSample`). Pure but for the dice. */
+    private fun <T> weightedSample(ranked: List<T>, count: Int): List<T> {
+        val pool = ranked.withIndex().toMutableList()
+        val picked = mutableListOf<T>()
+        while (picked.size < count && pool.isNotEmpty()) {
+            val weights = pool.map { (ranked.size - it.index).toDouble() }
+            var roll = Random.nextDouble() * weights.sum()
+            val index = weights.indexOfFirst { roll -= it; roll <= 0 }.coerceAtLeast(0)
+            picked += pool.removeAt(index).value
+        }
+        return picked
+    }
+
+    private fun artistOf(id: String, name: String, dbPhoto: String?, page: ArtistPage): AuraTopPickArtist? {
+        val photo = page.artist.thumbnail?.takeIf { it.isNotBlank() } ?: dbPhoto?.takeIf { it.isNotBlank() } ?: return null
+        return AuraTopPickArtist(
+            id = id,
+            name = page.artist.title.ifBlank { name },
+            photo = photo,
+            audience = page.monthlyListenerText?.takeIf { it.isNotBlank() } ?: page.subscriberCountText?.takeIf { it.isNotBlank() },
+            radio = page.artist.radioEndpoint,
+            shuffle = page.artist.shuffleEndpoint,
+        )
+    }
+
+    /** No photo or no radio, no card: the big circle is the card (BitChord's `andSimilar`). */
+    private fun andSimilar(id: String, name: String, dbPhoto: String?, page: ArtistPage): AuraTopPickExtra? {
+        val artist = artistOf(id, name, dbPhoto, page) ?: return null
+        if (artist.radio == null) return null
+        val own = auraTopPickNameKey(artist.name)
+        // The page's «Fans might also like»: the first shelf made only of artists.
+        val related = page.sections
+            .firstOrNull { section -> section.items.isNotEmpty() && section.items.all { it is ArtistItem } }
+            ?.items.orEmpty()
+            .filterIsInstance<ArtistItem>()
+            .filter { it.id != id && auraTopPickNameKey(it.title).let { key -> key.isNotEmpty() && key != own } }
+            .distinctBy { auraTopPickNameKey(it.title) }
+            .take(RELATED_CANDIDATES)
+            .mapNotNull { it.thumbnail?.takeIf { url -> url.isNotBlank() } }
+            .filter { it != artist.photo }
+            .distinct()
+            .take(2)
+        return AuraTopPickExtra.Similar(artist, listOf(artist.photo) + related)
+    }
+
+    private fun featured(id: String, name: String, dbPhoto: String?, page: ArtistPage): AuraTopPickExtra? {
+        val artist = artistOf(id, name, dbPhoto, page) ?: return null
+        if (artist.shuffle == null && artist.radio == null) return null
+        return AuraTopPickExtra.Featured(artist)
+    }
+
+    private fun discovery(found: Map<Mix, PlaylistItem>, seed: Pair<String, ArtistPage>?): AuraTopPickExtra? {
+        found[Mix.DISCOVER]?.let { mix ->
+            return AuraTopPickExtra.Discovery(mix.playEndpoint ?: WatchEndpoint(playlistId = mix.id), mix, seedArtist = null)
+        }
+        // No Discover Mix: the top artist's radio, with what was heard and the artist left out at play time.
+        val (name, page) = seed ?: return null
+        val radio = page.artist.radioEndpoint ?: return null
+        return AuraTopPickExtra.Discovery(radio, mix = null, seedArtist = name)
+    }
+
+    private enum class Mix { DISCOVER, NEW_RELEASE }
+
+    /** The account's mixes are `RDTMAK…` lists; which is which only their (English) titles say, as in BitChord. */
+    private fun findMixes(items: List<YTItem>): Map<Mix, PlaylistItem> {
+        val found = mutableMapOf<Mix, PlaylistItem>()
+        items.filterIsInstance<PlaylistItem>()
+            .filter { it.id.removePrefix("VL").startsWith("RDTMAK") }
+            .forEach { item ->
+                val title = item.title.lowercase(Locale.ROOT)
+                val kind = when {
+                    "discover" in title -> Mix.DISCOVER
+                    "new release" in title -> Mix.NEW_RELEASE
+                    else -> null
+                }
+                if (kind != null) found.putIfAbsent(kind, item)
+            }
+        return found
+    }
+
+    /** A mood at random, leaning on the hour (BitChord's `moodFor`). */
+    private fun moodFor(hour: Int): AuraTopPickMood {
+        val suited = when (hour) {
+            in 5..8 -> listOf(AuraTopPickMood.ENERGY, AuraTopPickMood.FEEL_GOOD, AuraTopPickMood.FOCUS)
+            in 9..11 -> listOf(AuraTopPickMood.FOCUS, AuraTopPickMood.FEEL_GOOD, AuraTopPickMood.ENERGY)
+            in 12..16 -> listOf(AuraTopPickMood.FEEL_GOOD, AuraTopPickMood.FOCUS, AuraTopPickMood.ENERGY, AuraTopPickMood.RELAX)
+            in 17..19 -> listOf(AuraTopPickMood.ENERGY, AuraTopPickMood.FEEL_GOOD, AuraTopPickMood.RELAX)
+            in 20..22 -> listOf(AuraTopPickMood.LOVE, AuraTopPickMood.RELAX, AuraTopPickMood.HEARTBREAK, AuraTopPickMood.FEEL_GOOD)
+            else -> listOf(AuraTopPickMood.RELAX, AuraTopPickMood.FEELING_BLUE, AuraTopPickMood.HEARTBREAK, AuraTopPickMood.LOVE)
+        }
+        return if (Random.nextFloat() < 0.7f) suited.random() else AuraTopPickMood.entries.random()
+    }
+
+    /** Words that steer a mood toward the listener's own scene (BitChord's `regionHints`). */
+    private fun regionHints(): List<String> = when (Locale.getDefault().country) {
+        "IN" -> listOf("bollywood", "indian", "hindi", "punjabi", "desi")
+        "PK" -> listOf("pakistani", "urdu", "punjabi")
+        "KR" -> listOf("k-pop", "korean")
+        "JP" -> listOf("j-pop", "japanese")
+        "BR" -> listOf("brazil", "sertanejo", "funk")
+        "MX", "ES", "AR", "CO", "CL", "PE" -> listOf("latin", "latino", "reggaeton")
+        else -> emptyList()
+    }
+
+    // ---- The queue a card starts, fetched only on its tap ----------------------------------------------------------------
+
+    private const val MOOD_PLAYLISTS = 3
+    private const val MOOD_QUEUE = 60
+    private const val MIN_FILTERED_QUEUE = 12
+
+    /**
+     * The queue behind [pick] (never [AuraTopPickExtra.Station], which is Aura's own list): a radio, a shuffle or a mix as YouTube
+     * gives it; a discovery station without what was already heard; a mood's own playlists shuffled together. Null when there is
+     * nothing to play (a failure included): the tap then does nothing.
+     */
+    suspend fun queue(pick: AuraTopPickExtra, title: String, database: MusicDatabase): Queue? = withContext(Dispatchers.IO) {
+        try {
+            when (pick) {
+                AuraTopPickExtra.Station -> null
+                is AuraTopPickExtra.Similar -> pick.artist.radio?.let { YouTubeQueue(it, automaticRadio = true) }
+                is AuraTopPickExtra.Featured -> (pick.artist.shuffle ?: pick.artist.radio)?.let { YouTubeQueue(it) }
+                is AuraTopPickExtra.NewReleaseMix -> YouTubeQueue(pick.mix.playEndpoint ?: WatchEndpoint(playlistId = pick.mix.id))
+                is AuraTopPickExtra.Discovery -> discoveryQueue(pick, title, database)
+                is AuraTopPickExtra.Mood -> moodQueue(pick, title)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun discoveryQueue(pick: AuraTopPickExtra.Discovery, title: String, database: MusicDatabase): Queue? {
+        val songs = runCatching { YouTube.next(pick.endpoint).getOrNull()?.items }.getOrNull().orEmpty()
+        if (songs.isEmpty()) return null
+        val heard = runCatching { database.getSongsByIds(songs.map { it.id }) }.getOrNull().orEmpty()
+            .filter { it.song.totalPlayTime > 0 }.mapTo(HashSet()) { it.id }
+        val seed = pick.seedArtist?.lowercase(Locale.ROOT)
+        val kept = songs.filter { song ->
+            song.id !in heard && (seed == null || song.artists.none { it.name.lowercase(Locale.ROOT).contains(seed) })
+        }
+        val station = if (kept.size >= MIN_FILTERED_QUEUE) kept.shuffled() else songs.shuffled()
+        return ListQueue(title = title, items = station.distinctBy { it.id }.map { it.toMediaItem() })
+    }
+
+    private suspend fun moodQueue(pick: AuraTopPickExtra.Mood, title: String): Queue? = coroutineScope {
+        val mood = pick.mood
+        val shelves = runCatching { YouTube.browse(MOOD_CATEGORY_BROWSE_ID, mood.params).getOrNull()?.items }.getOrNull().orEmpty()
+        fun playlists(shelf: BrowseResult.Item) = shelf.items.filterIsInstance<PlaylistItem>()
+        val candidates = shelves.filter { playlists(it).isNotEmpty() }
+        fun score(shelf: BrowseResult.Item): Int {
+            val name = shelf.title.orEmpty().lowercase(Locale.ROOT)
+            return 2 * mood.shelfWords.count { it in name } + pick.hints.count { it.isNotBlank() && it in name }
+        }
+        val best = candidates.maxOfOrNull(::score) ?: return@coroutineScope null
+        // With no scene in common, any shelf of the mood will do.
+        val shelf = candidates.filter { score(it) == best }.random()
+        val chosen = playlists(shelf).take(6).shuffled().take(MOOD_PLAYLISTS)
+        val songs: List<SongItem> = chosen.map { item ->
+            async {
+                runCatching { YouTube.next(WatchEndpoint(playlistId = item.id.removePrefix("VL"))).getOrNull()?.items }.getOrNull().orEmpty()
+            }
+        }.awaitAll().flatten().distinctBy { it.id }.shuffled().take(MOOD_QUEUE)
+        if (songs.isEmpty()) null else ListQueue(title = title, items = songs.map { it.toMediaItem() })
+    }
+}
+
+/** A name as compared when telling one artist from another (case and spacing aside). Pure. */
+internal fun auraTopPickNameKey(name: String): String = name.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
