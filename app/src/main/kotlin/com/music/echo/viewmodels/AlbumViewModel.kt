@@ -144,7 +144,8 @@ constructor(
      * [ArtistItemsViewModel.betterEditionAnswer]'s rules: the same release, complete, at least as many songs — and records it. One
      * search and at most [BETTER_EDITION_READS] album reads. Review 4: the look goes on after the page shows (found then, only the
      * tiles take it); only a definite answer ends the album's looks for the session — leaving the page, a cut or no network leave
-     * it to the next open ([AlbumEditions.startLook] / [AlbumEditions.endLook]).
+     * it to the next open ([AlbumEditions.startLook] / [AlbumEditions.endLook]). Review 6: a [retry] (the second look of one load)
+     * comes after the page showed this album: it never brings the loading state back, and an edition it finds replaces the page.
      */
     private fun lookForBetterEdition(current: AlbumItem, songs: List<Pair<Int, String>>, retry: Boolean = false): Boolean {
         if (asIs || !looksLikeClipBundle(songs.map { it.first })) return false
@@ -152,9 +153,9 @@ constructor(
         val artist = current.artists?.firstOrNull()
         val artistId = artist?.id ?: return false
         if (!AlbumEditions.startLook(albumId, android.os.SystemClock.elapsedRealtime(), retry)) return false
-        lookingForBetterEdition.value = true
+        if (!retry) lookingForBetterEdition.value = true
         viewModelScope.launch(Dispatchers.IO) {
-            val shown = launch {
+            val shown = if (retry) null else launch {
                 kotlinx.coroutines.delay(BETTER_EDITION_WAIT_MS)
                 lookingForBetterEdition.value = false
             }
@@ -167,12 +168,12 @@ constructor(
                 val found = answer.getOrNull()
                 if (found != null) {
                     AlbumEditions.record(current, found)
-                    if (lookingForBetterEdition.value) betterEdition.value = found
+                    if (retry || lookingForBetterEdition.value) betterEdition.value = found
                 }
             } finally {
-                shown.cancel()
+                shown?.cancel()
                 AlbumEditions.endLook(albumId, answered, android.os.SystemClock.elapsedRealtime(), cutOff = !isActive)
-                lookingForBetterEdition.value = false
+                if (!retry) lookingForBetterEdition.value = false
             }
         }
         return true

@@ -123,13 +123,17 @@ class ArtistItemsRegistryGuardTest {
         assertTrue(vm.contains("if (asIs || !looksLikeClipBundle(songs.map { it.first })) return false"))
         assertTrue(vm.contains("if (!AlbumEditions.startLook(albumId, android.os.SystemClock.elapsedRealtime(), retry)) return false"))
         assertTrue(vm.contains("answered = answer.isSuccess"))
-        assertTrue(vm.contains("} finally {\n                shown.cancel()\n                AlbumEditions.endLook(albumId, answered, android.os.SystemClock.elapsedRealtime(), cutOff = !isActive)"))
+        assertTrue(vm.contains("} finally {\n                shown?.cancel()\n                AlbumEditions.endLook(albumId, answered, android.os.SystemClock.elapsedRealtime(), cutOff = !isActive)"))
         // Review 5: YouTube's answer looks once more in the same load when the phone's songs' look got no answer.
         assertTrue(vm.contains("lookedFromPhone = lookForBetterEdition(stored, songs.map { song -> song.song.duration to song.song.title })"))
         assertTrue(vm.contains("                        retry = lookedFromPhone,\n"))
         // The page loads at most BETTER_EDITION_WAIT_MS; an edition found later is only remembered.
         assertTrue(vm.contains("kotlinx.coroutines.delay(BETTER_EDITION_WAIT_MS)\n                lookingForBetterEdition.value = false"))
-        assertTrue(vm.contains("AlbumEditions.record(current, found)\n                    if (lookingForBetterEdition.value) betterEdition.value = found"))
+        assertTrue(vm.contains("AlbumEditions.record(current, found)\n                    if (retry || lookingForBetterEdition.value) betterEdition.value = found"))
+        // Review 6: the second look of one load (after the page showed the album) never brings the loading state back.
+        assertTrue(vm.contains("if (!retry) lookingForBetterEdition.value = true"))
+        assertTrue(vm.contains("val shown = if (retry) null else launch {\n                kotlinx.coroutines.delay(BETTER_EDITION_WAIT_MS)"))
+        assertTrue(vm.contains("if (!retry) lookingForBetterEdition.value = false"))
         assertTrue(vm.contains("AlbumEditions.all.value[albumId]?.takeUnless { asIs }?.let {"))
         // Judged before YouTube's answer is stored and shown.
         val success = vm.substringAfter(".onSuccess {")
