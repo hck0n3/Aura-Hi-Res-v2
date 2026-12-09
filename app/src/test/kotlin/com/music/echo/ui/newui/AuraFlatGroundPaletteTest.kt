@@ -196,4 +196,50 @@ class AuraFlatGroundPaletteTest {
         assertEquals(a, AuraFlatHold.resolve(AURA_FLAT_PAGE, "a\nu", a))
         assertNull("no cover, nothing held", AuraFlatHold.resolve(AURA_FLAT_PAGE, null, null))
     }
+
+    @Test
+    fun `row 1028 2nd review - the player showing cuts the palette to the song's in one write, and back`() {
+        val page = Color(0xFF315D44)
+        val song = flat
+        val onPage = AuraAccent.fromFlatTone(page, page)
+        val onSong = AuraAccent.fromFlatTone(song, song)
+        AuraPalette.apply(
+            onPage, false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = page, artworkGroundBottom = page, animate = true, flatGround = true, playerGround = song,
+        )
+        AuraPalette.stepGroundTransition(30_000L)
+        AuraPalette.stepGroundTransition(30_000L + GROUND_TRANSITION_MS)
+        assertEquals(onPage.primary, AuraPalette.Teal)
+        // The sheet leaves the collapsed bound: from that apply on, the song's accents and ground — no ease.
+        AuraPalette.apply(
+            onSong, false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = song, artworkGroundBottom = song, animate = true, flatGround = true, playerGround = song,
+            playerShown = true,
+        )
+        assertEquals(onSong.primary, AuraPalette.Teal)
+        assertEquals(song, AuraPalette.Ground)
+        assertEquals(song, AuraPalette.PlayerGround)
+        // Another palette copy applying the same thing changes nothing.
+        AuraPalette.apply(
+            onSong, false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = song, artworkGroundBottom = song, animate = true, flatGround = true, playerGround = song,
+            playerShown = true,
+        )
+        assertEquals(onSong.primary, AuraPalette.Teal)
+        // Collapsed again: the page's, cut as well.
+        AuraPalette.apply(
+            onPage, false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = page, artworkGroundBottom = page, animate = true, flatGround = true, playerGround = song,
+        )
+        assertEquals(onPage.primary, AuraPalette.Teal)
+        assertEquals(page, AuraPalette.Ground)
+        assertEquals(song, AuraPalette.PlayerGround)
+        // A song change while nothing switches still eases.
+        val next = Color(0xFF5A3D6B)
+        AuraPalette.apply(
+            AuraAccent.fromFlatTone(next, next), false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = next, artworkGroundBottom = next, animate = true, flatGround = true, playerGround = next,
+        )
+        assertEquals("eased, not cut", onPage.primary, AuraPalette.Teal)
+    }
 }
