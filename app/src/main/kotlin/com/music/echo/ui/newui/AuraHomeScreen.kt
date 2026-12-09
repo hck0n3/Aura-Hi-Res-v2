@@ -1843,11 +1843,10 @@ fun AuraHomeScreen(
                 topFadeAlpha = homeChrome.topFadeAlpha,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
-            AuraFrostedTopBar(
+            AuraBitChordHomeTopBar(
                 title = if (AuraHeaderActions.expanded) null else stringResource(R.string.home),
                 scrolled = homeChrome.scrolled,
                 modifier = Modifier.align(Alignment.TopCenter),
-                actions = { AuraBitChordHomeBarActions() },
             )
         }
     }

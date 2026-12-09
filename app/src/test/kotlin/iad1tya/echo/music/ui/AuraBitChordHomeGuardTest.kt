@@ -88,12 +88,18 @@ class AuraBitChordHomeGuardTest {
         assertTrue(home.contains("auraBitChordHomeContentPadding(LocalPlayerAwareWindowInsets.current.asPaddingValues())"))
         val chrome = home.substringAfter("if (newHome) {\n            AuraTopFadeBlur(").substringBefore("\n        }\n")
         assertTrue(chrome.contains("pageColor = AuraPalette.Ground,"))
-        assertTrue(chrome.contains("AuraFrostedTopBar("))
-        assertTrue(chrome.contains("actions = { AuraBitChordHomeBarActions() },"))
-        // The header's actions: the account always, the other four behind the same toggle, with the same log.
-        val actions = main("ui/newui/AuraBitChordHome.kt").substringAfter("internal fun RowScope.AuraBitChordHomeBarActions()").substringBefore("\n}\n")
-        assertTrue(actions.contains("AuraTopActionsPart.WithoutAccount") && actions.contains("AuraTopActionsPart.AccountOnly"))
-        assertTrue(actions.contains("ActionLog.tap(ActionId.HDR_HEADER_TOGGLE)"))
+        assertTrue(chrome.contains("AuraBitChordHomeTopBar("))
+        // Review of row 1031: the header's actions are the shared pill of every tab (row 1032) — the account always, the other
+        // four behind the same toggle and log, its gate and its sideways scroll on a narrow bar — never a copy of Inicio's own.
+        val bar = main("ui/newui/AuraBitChordHome.kt").substringAfter("internal fun AuraBitChordHomeTopBar(").substringBefore("\n}\n")
+        assertTrue(bar.contains("AuraFrostedTopBar("))
+        assertTrue(bar.contains("actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = barWidth) }) else null,"))
+        assertTrue(bar.contains("BoxWithConstraints(") && bar.contains("val barWidth = maxWidth"))
+        val shared = main("ui/newui/AuraBitChordLibrary.kt").substringAfter("internal fun AuraBitChordTopActions(").substringBefore("\n}\n")
+        assertTrue(shared.contains("AuraTopActionsPart.WithoutAccount") && shared.contains("AuraTopActionsPart.AccountOnly"))
+        assertTrue(shared.contains("ActionLog.tap(ActionId.HDR_HEADER_TOGGLE)"))
+        assertFalse("no copy of the shared pill in Inicio", main("ui/newui/AuraBitChordHome.kt").contains("HDR_HEADER_TOGGLE"))
+        assertFalse("no copy of the shared pill in Inicio", home.contains("HDR_HEADER_TOGGLE"))
         // The previous design keeps its header with the wordmark, the greeting and the folding actions.
         val header = home.substringAfter("item(key = \"aura_home_header\"").substringBefore("item(key = \"aura_home_wrapped\"")
         assertTrue(header.indexOf("AuraBitChordHomeTitle(") in 0 until header.indexOf("AuraScreenHeader("))

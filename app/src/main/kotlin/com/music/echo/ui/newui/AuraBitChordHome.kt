@@ -13,10 +13,10 @@ package iad1tya.echo.music.ui.newui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -43,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -455,23 +454,24 @@ internal fun AuraBitChordShelfHeader(
 }
 
 /**
- * Inicio's actions in the frosted bar's pill (BitChord's tab bar: its actions in one glass pill). The account and the
- * show / hide toggle always; the other four (recognition, Escuchar juntos, Historial, sin conexión) while unfolded — the
- * same toggle, choice and log as the header of the previous design ([AuraHeaderActions]).
+ * Inicio's frosted bar (BitChord's tab bar). Row 1031 (review): its actions are the shared pill of every tab
+ * ([AuraBitChordTopActions], row 1032) — the same chevron, animation, [auraHasTopActions] gate and sideways scroll when the open
+ * pill does not fit — never a copy of its own. [barWidth] comes from the bar's own constraints so the open pill stays inside it.
  */
 @Composable
-internal fun RowScope.AuraBitChordHomeBarActions() {
-    val expanded = AuraHeaderActions.expanded
-    if (expanded) {
-        CompositionLocalProvider(LocalAuraTopActionsPart provides AuraTopActionsPart.WithoutAccount) { AuraTopActions() }
+internal fun AuraBitChordHomeTopBar(
+    title: String?,
+    scrolled: () -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val barWidth = maxWidth
+        AuraFrostedTopBar(
+            title = title,
+            scrolled = scrolled,
+            actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = barWidth) }) else null,
+        )
     }
-    CompositionLocalProvider(LocalAuraTopActionsPart provides AuraTopActionsPart.AccountOnly) { AuraTopActions() }
-    AuraIconButton(
-        icon = AuraIcons.ChevronDown,
-        contentDescription = stringResource(if (expanded) R.string.header_actions_hide else R.string.header_actions_show),
-        onClick = { ActionLog.tap(ActionId.HDR_HEADER_TOGGLE); AuraHeaderActions.expanded = !AuraHeaderActions.expanded },
-        modifier = Modifier.graphicsLayer { rotationZ = if (expanded) 180f else 0f },
-    )
 }
 
 /**
