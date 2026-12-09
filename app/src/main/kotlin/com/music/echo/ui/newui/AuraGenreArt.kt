@@ -132,21 +132,27 @@ internal fun AuraGenreCoverCard(
     color: Color? = null,
 ) {
     val art = remember(imageUrl, label) { GenreArt.pick(emptyList(), auraGenreArtLarge(imageUrl), label) }
+    // Row 1055: on the new design's Inicio, BitChord's mood tile (TopPicksShelf.kt `MoodTile`): 12 dp corners, its name in
+    // titleMedium on one line, as the other cards there.
+    val bitChord = LocalAuraBitChordHome.current
     Column(
         modifier = modifier
             .auraTvRing(AuraShapes.Highlight)
             .width(width)
             .clip(AuraShapes.Highlight)
             .auraClickableInternal(onClick = onClick, contentDescription = label)
-            .padding(vertical = 4.dp),
+            .padding(vertical = if (bitChord) 0.dp else 4.dp),
     ) {
-        AuraGenreArt(art = art, size = width, seed = label, color = color, decodeTo = 512, showInitial = false)
+        AuraGenreArt(
+            art = art, size = width, seed = label, color = color, decodeTo = 512, showInitial = false,
+            shape = if (bitChord) auraBitChordCardShape() else AuraShapes.Artwork,
+        )
         Spacer(Modifier.height(10.dp))
         Text(
             text = label,
-            style = AuraType.CoverTitle,
+            style = if (bitChord) AuraType.RowTitle else AuraType.CoverTitle,
             color = AuraPalette.OnGround,
-            maxLines = 2,
+            maxLines = if (bitChord) 1 else 2,
             overflow = AuraDefaultOverflow,
         )
     }

@@ -1129,7 +1129,32 @@ fun AuraHomeScreen(
                                 item(key = "aura_keep_listening", contentType = "aura_keep_listening") {
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(title = stringResource(if (newHome) R.string.home_bc_listen_again else R.string.keep_listening))
-                                        AuraGroupedYtItemShelves(
+                                        // Row 1055: BitChord's lead shelf (HomeScreen.kt `RecentShelf`): rows, four to a column.
+                                        if (newHome) {
+                                            AuraSongPages(itemCount = listenAgain.size) { index ->
+                                                val item = listenAgain[index]
+                                                val visual = auraTypeVisual(item)
+                                                AuraSongRow(
+                                                    title = item.title,
+                                                    subtitle = if (item is ArtistItem) {
+                                                        iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item)
+                                                    } else auraYtSubtitle(item),
+                                                    thumbnailUrl = item.thumbnail,
+                                                    seed = item.id,
+                                                    artworkShape = visual.shape,
+                                                    artworkRatio = visual.ratio,
+                                                    artworkSize = auraBitChordLeadArtSize(visual),
+                                                    typeChip = visual.label.takeIf { visual.badgeShowsLabel },
+                                                    generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },
+                                                    isActive = item.id == mediaMetadata?.id || item.id == mediaMetadata?.album?.id,
+                                                    isPlaying = isPlaying,
+                                                    explicit = item.explicit,
+                                                    onClick = { openYtItem(item) },
+                                                    onLongClick = { ytItemMenu(item) },
+                                                    onMenuClick = { ytItemMenu(item) },
+                                                )
+                                            }
+                                        } else AuraGroupedYtItemShelves(
                                             items = listenAgain,
                                             cardScale = cardScale,
                                             newHomeScale = newHomeScale,
@@ -1152,7 +1177,39 @@ fun AuraHomeScreen(
                                                 items.groupedByAuraKind { auraContentKind(it) }
                                             }
                                             val showKlLabels = klGroups.size > 1
-                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            // Row 1055: BitChord's lead shelf (HomeScreen.kt `RecentShelf`): rows, four to a column.
+                                            if (newHome) {
+                                                AuraSongPages(itemCount = items.size) { index ->
+                                                    val item = items[index]
+                                                    val visual = auraTypeVisual(item)
+                                                    AuraSongRow(
+                                                        title = auraLocalTitle(item),
+                                                        subtitle = if (item is Artist) {
+                                                            iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item.id, item.artist.name, null)
+                                                        } else {
+                                                            auraLocalSubtitle(item)
+                                                        },
+                                                        thumbnailUrl = auraLocalThumbnail(item),
+                                                        seed = item.id,
+                                                        artworkShape = visual.shape,
+                                                        artworkRatio = visual.ratio,
+                                                        artworkSize = auraBitChordLeadArtSize(visual),
+                                                        typeChip = visual.label.takeIf { visual.kind == AuraContentKind.Video },
+                                                        explicit = (item as? Song)?.song?.explicit == true ||
+                                                            (item as? Album)?.album?.explicit == true,
+                                                        isActive = item.id == mediaMetadata?.id,
+                                                        isPlaying = isPlaying,
+                                                        onClick = {
+                                                            when (item) {
+                                                                is Song -> playSong(item)
+                                                                is Album -> navController.navigateOnce("album/${item.id}")
+                                                                is Artist -> navController.navigateOnce("artist/${item.id}")
+                                                                else -> Unit
+                                                            }
+                                                        },
+                                                    )
+                                                }
+                                            } else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 klGroups.forEach { (kind, group) ->
                                                     if (showKlLabels) {
                                                         AuraSectionLabel(

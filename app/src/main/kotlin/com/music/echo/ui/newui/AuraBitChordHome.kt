@@ -54,6 +54,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.music.innertube.models.YTItem
@@ -92,6 +93,13 @@ internal fun auraBitChordCardShape(): Shape {
 
 /** A song row's artwork (HomeScreen.kt `CompactTrackRow`: 48 dp, `RoundedCornerShape(7.dp)`), times «Radio de esquina». */
 internal val AURA_BITCHORD_ROW_ART = 48.dp
+
+/**
+ * Row 1055: the width of a lead-shelf row's artwork (Common.kt `trackArtSize`: 48 dp tall, a 16:9 video as wide as that asks).
+ * A square cover passes [AuraSongRow]'s default, so the row draws BitChord's 48 dp with 7 dp corners.
+ */
+internal fun auraBitChordLeadArtSize(visual: AuraTypeVisual): Dp =
+    if (visual.shape == AuraShapes.Artwork && visual.ratio == 1f) 50.dp else AURA_BITCHORD_ROW_ART * visual.ratio
 
 @Composable
 internal fun auraBitChordRowArtShape(): Shape {
