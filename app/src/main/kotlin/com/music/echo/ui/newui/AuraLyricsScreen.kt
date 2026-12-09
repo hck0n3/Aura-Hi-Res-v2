@@ -147,6 +147,8 @@ fun AuraLyricsScreen(
     showTransport: Boolean = true,
     /** Owner 2026-12-03 («como Spotify»): the player's cards under the lyrics ([AuraLyricsFooter]); none by default. */
     lyricsFooter: (@Composable () -> Unit)? = null,
+    /** Row 1047: the new design's player draws the lyrics in its own face ([AuraLyricsInk]). */
+    playerFace: Boolean = false,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val context = LocalContext.current
@@ -270,7 +272,7 @@ fun AuraLyricsScreen(
                     )
                 } else {
                     Box(Modifier.fillMaxSize().padding(horizontal = AuraSpacing.Gutter)) {
-                        AuraLyricsInk {
+                        AuraLyricsInk(playerFace = playerFace) {
                             InlineLyricsView(
                                 mediaMetadata = meta,
                                 showLyrics = true,

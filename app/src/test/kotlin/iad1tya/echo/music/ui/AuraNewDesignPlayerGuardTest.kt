@@ -146,7 +146,10 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue("row 893", bar.contains("!meta.id.isCloudMediaId()"))
         val header = player.substringAfter("val newDesignHeader: @Composable (Modifier) -> Unit = { headerModifier ->")
             .substringBefore("val newDesignMenuExtras")
-        assertTrue(header.contains("rememberAuraBluetoothHeadphone()"))
+        // Row 1047 (owner 2026-12-09): the output button is always the speaker, never the headphones' icon.
+        assertTrue(header.contains("painter = painterResource(R.drawable.speaker_apple),"))
+        assertFalse(header.contains("headset_applemusic"))
+        assertFalse(header.contains("rememberAuraBluetoothHeadphone()"))
         assertTrue(header.contains("showNewDesignAudioOutput = true"))
         assertFalse("row 1035: no Cast slot left of the speaker", header.contains("CastButton"))
         // Its cover is TIDAL's (owner 2026-12-08, «idénticas en tamaño y estilo»): square, 24 dp side margins, even with

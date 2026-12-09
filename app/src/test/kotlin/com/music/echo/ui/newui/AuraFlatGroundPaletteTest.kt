@@ -279,4 +279,36 @@ class AuraFlatGroundPaletteTest {
         assertEquals(AuraPalette.Ground, AuraPalette.PageGround)
         assertEquals(AuraPalette.GroundBottom, AuraPalette.PageGroundBottom)
     }
+
+    @Test
+    fun `row 1047 - the player's drawn ground eases on every frame and lands with the composed one`() {
+        val other = Color(0xFF6B4A2E)
+        AuraPalette.apply(
+            AuraAccent.fromFlatTone(flat, flat), false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = flat, artworkGroundBottom = flat, flatGround = true, playerGround = flat,
+        )
+        assertEquals(flat, AuraPalette.PlayerGroundDrawn)
+        AuraPalette.apply(
+            AuraAccent.fromFlatTone(other, other), false, AuraCoverCorners.Render,
+            artworkInk = ink, artworkGround = other, artworkGroundBottom = other, animate = true, flatGround = true, playerGround = other,
+        )
+        assertEquals("no cut at the change", flat, AuraPalette.PlayerGroundDrawn)
+        val t0 = 50_000L
+        AuraPalette.stepGroundTransition(t0)
+        val drawn = HashSet<Color>()
+        val composed = HashSet<Color>()
+        for (ms in 1L until GROUND_TRANSITION_MS step 16L) {
+            AuraPalette.stepGroundTransition(t0 + ms)
+            drawn += AuraPalette.PlayerGroundDrawn
+            composed += AuraPalette.PlayerGround
+        }
+        assertTrue("the composed ground keeps its 16 steps", composed.size <= GROUND_TRANSITION_STEPS + 1)
+        assertTrue("the drawn one moves on more frames than that", drawn.size > composed.size)
+        assertTrue(AuraPalette.stepGroundTransition(t0 + GROUND_TRANSITION_MS))
+        assertEquals(other, AuraPalette.PlayerGroundDrawn)
+        assertEquals(other, AuraPalette.PlayerGround)
+        // Outside the new design's flat ground it is Ground, as before.
+        AuraPalette.reset()
+        assertEquals(AuraPalette.Ground, AuraPalette.PlayerGroundDrawn)
+    }
 }

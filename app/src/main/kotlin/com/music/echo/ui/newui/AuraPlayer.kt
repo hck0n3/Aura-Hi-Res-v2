@@ -1308,6 +1308,7 @@ private fun AuraPlayerShape(
                 // Row 1028: the song playing's own flat tone, also beside a page that wears its own (split pane).
                 base = AuraPalette.PlayerGround,
                 motion = AURA_PLAYER_GROUND_MOTION,
+                drawnBase = if (newDesignOn && !isTvOrCar) { { AuraPalette.PlayerGroundDrawn } } else null,
                 // Row 1022: any width (not TV / car) — the app's flat colour is the wide player's ground too.
                 recipe = auraNewDesignGroundRecipe(newDesignOn && !isTvOrCar, ground.style, ground.recipe),
             )
@@ -1665,7 +1666,7 @@ private fun AuraPlayerShape(
                     // compose a second one (two lyric tickers under one screen = needless heat/battery).
                     if (!isFullScreen) {
                         Box(Modifier.fillMaxSize().padding(horizontal = AuraSpacing.Gutter)) {
-                            AuraLyricsInk {
+                            AuraLyricsInk(playerFace = newDesignPortrait) {
                                 InlineLyricsView(
                                     mediaMetadata = mediaMetadata,
                                     showLyrics = true,
@@ -3004,8 +3005,8 @@ private fun AuraPlayerShape(
                         tint = AuraPalette.OnGround.copy(alpha = 0.6f),
                     )
                 }
-                // The app's audio-output picker (it lived on the queue bar, which this design does not draw).
-                val bluetooth by rememberAuraBluetoothHeadphone()
+                // The app's audio-output picker (it lived on the queue bar, which this design does not draw). Owner 2026-12-09:
+                // always the speaker, «indicando que allí solo hay cosas de sonido»; its sheet marks the output in use.
                 val outputLabel = stringResource(R.string.cd_audio_output)
                 val openOutput: () -> Unit = {
                     ActionLog.tap(ActionId.QBAR_OUTPUT)
@@ -3023,7 +3024,7 @@ private fun AuraPlayerShape(
                         .auraButtonName(outputLabel),
                 ) {
                     androidx.compose.material3.Icon(
-                        painter = painterResource(if (bluetooth) R.drawable.headset_applemusic else R.drawable.speaker_apple),
+                        painter = painterResource(R.drawable.speaker_apple),
                         contentDescription = null,
                         tint = AuraPalette.OnGround,
                         // 24 dp: the speaker's glyph is then 14 x 19 dp, TIDAL's 37 x 51 px.
@@ -3722,6 +3723,7 @@ private fun AuraPlayerShape(
                 modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } },
                 positionProvider = { sliderPosition ?: if (isCasting) castPosition else null },
                 lyricsFooter = lyricsFooter,
+                playerFace = newDesignPortrait,
             )
         }
 
@@ -4431,6 +4433,11 @@ internal fun AuraGroundLayer(
     scrim: Float = 0f,
     /** How much of the ambient movement this surface keeps, 0f..1f (1 = unchanged). See [AURA_PLAYER_GROUND_MOTION]. */
     motion: Float = 1f,
+    /**
+     * Row 1047: the flat fill read while drawing ([AuraPalette.PlayerGroundDrawn], the new design's player), in its own layer:
+     * the song change's colour ease redraws only this rect on every frame, nothing recomposes. Null: [base], as before.
+     */
+    drawnBase: (() -> Color)? = null,
 ) {
     val i = intensity.coerceIn(0f, 1f)
     // One brush per (top, bottom) — not per frame, not per recomposition of the rhythm buckets.
@@ -4438,8 +4445,8 @@ internal fun AuraGroundLayer(
         if (base == baseBottom) null else auraGroundBrush(base, baseBottom)
     }
     Box(
-        modifier.fillMaxSize().drawBehind {
-            if (baseBrush != null) drawRect(baseBrush) else drawRect(base)
+        modifier.fillMaxSize().then(if (drawnBase != null) Modifier.graphicsLayer() else Modifier).drawBehind {
+            if (baseBrush != null) drawRect(baseBrush) else drawRect(drawnBase?.invoke() ?: base)
         },
     ) {
         val cover = ground.coverUrl

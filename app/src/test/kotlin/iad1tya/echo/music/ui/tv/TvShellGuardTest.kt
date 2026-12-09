@@ -464,7 +464,8 @@ class TvShellGuardTest {
             .map { it.name }.toList()
         assertEquals(listOf("TvNowPlaying.kt"), providers)
         for (aura in listOf("ui/newui/AuraPlayer.kt", "ui/newui/AuraLyricsScreen.kt", "ui/newui/AuraQueue.kt")) {
-            assertTrue(aura, main(aura).contains("AuraLyricsInk {"))
+            // Row 1047: the same ink, plus the new design player's face.
+            assertTrue(aura, main(aura).contains("AuraLyricsInk(playerFace = "))
         }
     }
 
