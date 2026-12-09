@@ -96,13 +96,38 @@ class AuraTopPicksExtrasGuardTest {
         assertTrue(picks.contains("moving = songMotion && slots.looked[extra.key] == true,"))
         // The featured artist's video: looked up only once its card was in view at rest, played through the row's one slot.
         val card = picks.substringAfter("private fun AuraTopPickExtraCard(").substringBefore("\n}\n")
-        assertTrue(card.contains("if (moving) {\n                    val motion by produceState<CanvasArtwork?>(null, artist.name) {"))
+        assertTrue(card.contains("if (moving) {\n                    val motion by produceState<CanvasArtwork?>(null, artist.id) {"))
         assertTrue(card.contains("AuraTopPickCanvas(motion, slot)"))
+        assertTrue(card.contains("value = AuraTopPicksSource.featuredMotion(artist, canvasStorefront())"))
+        assertFalse("never matched by name alone (homonyms, row 1039)", picks.contains("artistMotionCanvas(") || picks.contains("getByArtistName("))
+        assertTrue(main("ui/screens/CanvasAlbum.kt").contains("private suspend fun artistMotionCanvas(artistName: String, storefront: String): CanvasArtwork? {"))
         // BitChord's shade on the photo and its eyebrows / texts.
         assertTrue(card.contains("eyebrowColor = DiscoveryEyebrow,") && picks.contains("private val DiscoveryEyebrow = Color(0xFFCDBDFF)"))
         assertTrue(picks.contains("0.72f to Color.Black.copy(alpha = 0.45f),") && picks.contains("1f to Color.Black.copy(alpha = 0.82f),"))
         // A New Release Mix gets the release card's blurred foot (BitChord's), and no moving sleeve.
         assertTrue(card.contains("AuraTopPickReleaseArt(mix.thumbnail)\n"))
-        assertTrue(main("ui/screens/CanvasAlbum.kt").contains("internal suspend fun artistMotionCanvas(artistName: String, storefront: String): CanvasArtwork? {"))
+    }
+
+    /**
+     * Review item 1 (row 1054): the featured artist's video comes only from the Apple artist proven to be them, as BitChord's
+     * `AppleArtistArtRepository.artFor` checks it — same name and a title in common with the YouTube page's own songs / releases.
+     */
+    @Test
+    fun `the featured artist's video is proven by name and catalogue, never by name alone`() {
+        val source = main("ui/newui/AuraTopPicksSource.kt")
+        val motion = source.substringAfter("suspend fun featuredMotion(").substringBefore("\n    }\n")
+        assertTrue(motion.contains("AppleMusicArtistBackgroundProvider.getVerifiedByArtist(artist.id, artist.name, artist.catalogue, storefront)"))
+        assertFalse(source.contains("getByArtistName("))
+        val catalogue = source.substringAfter("private fun catalogueOf(page: ArtistPage): List<String>").substringBefore("\n\n")
+        assertTrue(catalogue.contains("is SongItem -> it.title") && catalogue.contains("is AlbumItem -> it.title"))
+        assertTrue(source.contains("catalogue = catalogueOf(page),"))
+        val provider = File(root, "canvas/src/main/kotlin/com/music/echo/canvas/AppleMusicArtistBackgroundProvider.kt").readText()
+        val verified = provider.substringAfter("suspend fun getVerifiedByArtist(").substringBefore("    /** One Apple artist:")
+        assertTrue("nothing to prove it by, no video", verified.contains("if (channelId.isBlank() || key.isEmpty() || titles.isEmpty()) return null"))
+        assertTrue("kept per YouTube channel, not per name", verified.contains("remembered(cacheKey(\"verified\", channelId, storefront))"))
+        assertTrue("exact name only", verified.contains("if (matchKey(name) != key) continue"))
+        assertTrue("a title in common", verified.contains("if (artist.second.none { it in titles }) continue"))
+        assertFalse("no partial-name score", verified.contains("score"))
+        assertTrue(provider.contains("parameter(\"include\", \"albums\")") && provider.contains("parameter(\"views\", \"top-songs\")"))
     }
 }

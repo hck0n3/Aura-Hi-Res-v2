@@ -81,9 +81,15 @@ class ArtistMotionBackgroundCacheTest {
         val s = java.io.File(root, "canvas/src/main/kotlin/com/music/echo/canvas/AppleMusicArtistBackgroundProvider.kt").readText()
         assertTrue(s.contains("verdict ?: Verdict(null, NO_ANSWER_TTL_MS)"))
         // The token is fetched ONCE, before the 10 s cap: a slow cold extraction must be able to finish.
-        val token = s.indexOf("AppleMusicTokenProvider.getToken()")
-        assertTrue(token > 0 && s.indexOf("AppleMusicTokenProvider.getToken()", token + 1) < 0)
-        assertTrue(token < s.indexOf("withTimeoutOrNull(LOOKUP_TIMEOUT_MS)"))
+        // Row 1054 (review) adds a second lookup, the verified one for Inicio's featured artist: the same rule holds for each —
+        // its token exactly once, before its own cap — and only these two lookups ask for one.
+        assertEquals(2, Regex(Regex.escape("AppleMusicTokenProvider.getToken()")).findAll(s).count())
+        for (lookup in listOf("suspend fun getByArtistName(", "suspend fun getVerifiedByArtist(")) {
+            val body = s.substringAfter(lookup).substringBefore("\n    }\n")
+            val token = body.indexOf("AppleMusicTokenProvider.getToken()")
+            assertTrue(lookup, token > 0 && body.indexOf("AppleMusicTokenProvider.getToken()", token + 1) < 0)
+            assertTrue(lookup, token < body.indexOf("withTimeoutOrNull(LOOKUP_TIMEOUT_MS)"))
+        }
         assertTrue(s.contains("searchAndFetchArtistMotion(artistName, storefront, token).also { finished = true }"))
         assertTrue(s.contains("if (!finished) AppleCanvasDiagnostics.log(\"APPLE_ARTIST timeout\")"))
         assertTrue(s.contains("return@runCatching Verdict(null, SEARCH_REJECTED_TTL_MS)"))

@@ -102,6 +102,99 @@ object AppleMusicArtistBackgroundProvider {
     }
 
     /**
+     * Registry row 1054 (review): the motion background of the Apple artist who IS this YouTube artist, as BitChord's
+     * `AppleArtistArtRepository.artFor` decides it — only a same-named Apple artist (case, accents and punctuation aside) whose
+     * catalogue (its albums and top songs) shares a title with [catalogueTitles] (the YouTube artist page's own songs and
+     * releases). A homonym (row 1039's «Funky») shares none and is skipped; with no title to prove it by, there is no video.
+     * Kept per YouTube channel ([channelId]), not per name. [getByArtistName] and its callers are unchanged.
+     */
+    suspend fun getVerifiedByArtist(
+        channelId: String,
+        artistName: String,
+        catalogueTitles: Collection<String>,
+        storefront: String = "us",
+    ): String? {
+        val key = matchKey(artistName)
+        val titles = catalogueTitles.mapNotNullTo(HashSet(), ::titleKey)
+        if (channelId.isBlank() || key.isEmpty() || titles.isEmpty()) return null
+        return remembered(cacheKey("verified", channelId, storefront)) {
+            val token = AppleMusicTokenProvider.getToken()
+            withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { searchVerified(artistName, key, titles, storefront, token) }
+                ?: Verdict(null, NO_ANSWER_TTL_MS)
+        }
+    }
+
+    /** BitChord's `AppleCatalogue.matchKey`: case, accents and punctuation are not what makes two names different. Pure. */
+    fun matchKey(name: String): String =
+        java.text.Normalizer.normalize(name.lowercase(Locale.ROOT).replace('$', 's'), java.text.Normalizer.Form.NFD)
+            .filter { it.isLetterOrDigit() }
+
+    /** BitChord's `AppleCatalogue.titleKey`: Apple's « - Single» / « - EP» and bracketed extras dropped; under 4 letters proves nothing. Pure. */
+    fun titleKey(title: String): String? =
+        matchKey(title.substringBefore(" (").substringBefore(" [").removeSuffix(" - Single").removeSuffix(" - EP"))
+            .takeIf { it.length >= 4 }
+
+    private suspend fun searchVerified(artistName: String, key: String, titles: Set<String>, storefront: String, token: String): Verdict? =
+        runCatching {
+            val response = client.get("$AMP_BASE_URL/v1/catalog/$storefront/search") {
+                header("Authorization", "Bearer $token")
+                header("Origin", "https://music.apple.com")
+                header("Referer", "https://music.apple.com/")
+                header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                parameter("term", artistName)
+                parameter("types", "artists")
+                parameter("limit", "5")
+            }
+            if (response.status != HttpStatusCode.OK) {
+                if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
+                    AppleMusicTokenProvider.invalidate()
+                }
+                return@runCatching null
+            }
+            val results = response.body<JsonObject>()["results"]?.jsonObject?.get("artists")?.jsonObject?.get("data")?.jsonArray
+                ?: return@runCatching Verdict(null)
+            // Every same-named candidate is checked, not only the first: the one Apple ranks highest is often the wrong one.
+            for (item in results) {
+                val obj = item.jsonObject
+                val name = obj["attributes"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull ?: continue
+                if (matchKey(name) != key) continue
+                val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: continue
+                val artist = fetchArtistWithCatalogue(id, storefront, token) ?: return@runCatching null
+                if (artist.second.none { it in titles }) continue
+                return@runCatching Verdict(artist.first)
+            }
+            Verdict(null)
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+
+    /** One Apple artist: its motion background (or null) and the title keys of its albums and top songs; null = no answer. */
+    private suspend fun fetchArtistWithCatalogue(artistId: String, storefront: String, token: String): Pair<String?, Set<String>>? {
+        val response = client.get("$AMP_BASE_URL/v1/catalog/$storefront/artists/$artistId") {
+            header("Authorization", "Bearer $token")
+            header("Origin", "https://music.apple.com")
+            header("Referer", "https://music.apple.com/")
+            header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            parameter("extend", "editorialVideo,editorialArtwork")
+            parameter("include", "albums")
+            parameter("views", "top-songs")
+        }
+        if (response.status != HttpStatusCode.OK) return null
+        val artist = response.body<JsonObject>()["data"]?.jsonArray?.firstOrNull()?.jsonObject ?: return Pair(null, emptySet())
+        val attributes = artist["attributes"]?.jsonObject
+        val video = listOfNotNull(attributes?.get("editorialVideo")?.jsonObject, attributes?.get("editorialArtwork")?.jsonObject)
+            .firstNotNullOfOrNull { extractEditorialVideoUrl(it)?.takeIf { url -> url.isNotBlank() } }
+        val names = mutableListOf<String>()
+        artist["relationships"]?.jsonObject?.get("albums")?.jsonObject?.get("data")?.jsonArray?.forEach { album ->
+            album.jsonObject["attributes"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull?.let(names::add)
+        }
+        artist["views"]?.jsonObject?.get("top-songs")?.jsonObject?.get("data")?.jsonArray?.forEach { song ->
+            val songAttributes = song.jsonObject["attributes"]?.jsonObject
+            songAttributes?.get("name")?.jsonPrimitive?.contentOrNull?.let(names::add)
+            songAttributes?.get("albumName")?.jsonPrimitive?.contentOrNull?.let(names::add)
+        }
+        return video to names.mapNotNullTo(HashSet(), ::titleKey)
+    }
+
+    /**
      * Apple's answer for one artist, kept [ttlMs]: [videoUrl] null = no motion background. A lookup that got no answer (offline,
      * a rejected token, an error, Apple's requests taking more than [LOOKUP_TIMEOUT_MS]) is kept only [NO_ANSWER_TTL_MS], so the player does not ask again
      * on every song meanwhile.

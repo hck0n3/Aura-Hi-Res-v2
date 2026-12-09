@@ -72,7 +72,6 @@ import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.ui.player.CanvasArtworkPlayer
 import iad1tya.echo.music.ui.player.canvasStorefront
 import iad1tya.echo.music.ui.player.rememberCanvasAnimationEnabled
-import iad1tya.echo.music.ui.screens.artistMotionCanvas
 import iad1tya.echo.music.ui.screens.rememberAlbumCanvas
 import iad1tya.echo.music.ui.screens.rememberSongCanvas
 import iad1tya.echo.music.ui.utils.resize
@@ -775,11 +774,12 @@ private fun AuraTopPickExtraCard(
                     modifier = Modifier.fillMaxSize(),
                 )
                 // BitChord's `CardMotion(pick.artistMotion())`: the artist's motion background across the whole card, looked up only
-                // once the card has been in view at rest, and played only while it holds the row's one slot. Aura's source for it is
-                // the one the album page and the player fall back on (Apple Music's artist background, by name).
+                // once the card has been in view at rest, and played only while it holds the row's one slot. Apple Music's artist
+                // background, only from the Apple artist proven to be this one (same name and a title in common, as BitChord checks):
+                // a homonym's video is never shown, the photo stays ([AuraTopPicksSource.featuredMotion]).
                 if (moving) {
-                    val motion by produceState<CanvasArtwork?>(null, artist.name) {
-                        value = artistMotionCanvas(artist.name, canvasStorefront())
+                    val motion by produceState<CanvasArtwork?>(null, artist.id) {
+                        value = AuraTopPicksSource.featuredMotion(artist, canvasStorefront())
                     }
                     AuraTopPickCanvas(motion, slot)
                 }

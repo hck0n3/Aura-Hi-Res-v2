@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
 import com.music.innertube.YouTube
+import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
@@ -8,6 +9,8 @@ import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.YTItem
 import com.music.innertube.pages.ArtistPage
 import com.music.innertube.pages.BrowseResult
+import iad1tya.echo.music.canvas.AppleMusicArtistBackgroundProvider
+import iad1tya.echo.music.canvas.CanvasArtwork
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.ListQueue
@@ -74,6 +77,8 @@ internal class AuraTopPickArtist(
     val audience: String?,
     val radio: WatchEndpoint?,
     val shuffle: WatchEndpoint?,
+    /** Row 1054 (review): the titles the artist's own page vouches for — its songs and its own releases — to prove an Apple artist by. */
+    val catalogue: List<String> = emptyList(),
 )
 
 /** One card BitChord's row has beyond Aura's release, station and song cards. [key] is the card's LazyRow key. */
@@ -180,7 +185,36 @@ internal object AuraTopPicksSource {
             audience = page.monthlyListenerText?.takeIf { it.isNotBlank() } ?: page.subscriberCountText?.takeIf { it.isNotBlank() },
             radio = page.artist.radioEndpoint,
             shuffle = page.artist.shuffleEndpoint,
+            catalogue = catalogueOf(page),
         )
+    }
+
+    /**
+     * BitChord's `AppleCatalogue.titlesOf`: the page's songs and its own releases (albums, singles, EPs). Playlists and other
+     * artists on its shelves are not its catalogue. Pure.
+     */
+    private fun catalogueOf(page: ArtistPage): List<String> = page.sections.flatMap { it.items }.mapNotNull {
+        when (it) {
+            is SongItem -> it.title
+            is AlbumItem -> it.title
+            else -> null
+        }
+    }.distinct()
+
+    /**
+     * Row 1054 (review): the featured artist's motion background, only from the Apple artist proven to be them — same name and a
+     * title in common with [AuraTopPickArtist.catalogue] (BitChord's `AppleArtistArtRepository.artFor`); a homonym gets none, and
+     * the card keeps its photo. Asked once the card has been in view at rest; failures are silent.
+     */
+    suspend fun featuredMotion(artist: AuraTopPickArtist, storefront: String): CanvasArtwork? = withContext(Dispatchers.IO) {
+        val url = try {
+            AppleMusicArtistBackgroundProvider.getVerifiedByArtist(artist.id, artist.name, artist.catalogue, storefront)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (url.isNullOrBlank()) null else CanvasArtwork(artist = artist.name, animated = url, videoUrl = url)
     }
 
     /** No photo or no radio, no card: the big circle is the card (BitChord's `andSimilar`). */
