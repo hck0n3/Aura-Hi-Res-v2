@@ -6647,9 +6647,9 @@ Completa la tabla de la fila 1023 de arriba. Las cinco pestañas, sus textos, su
 | Interruptor apagado · TV y coche | Exactamente el Inicio de antes | — | — |
 **Páginas de álbum, EP, single y lista como las de BitChord (fila 1030; dueño 2026-12-09, beta6 «Aura = BitChord») — no se quitó ni se ocultó ninguna función: se reordenan en la distribución de BitChord**
 
-Solo con el diseño nuevo en el teléfono (o tableta en columna estrecha). Arriba de todas: la barra flotante de la fila 1026 (atrás en su círculo, las acciones juntas en una píldora, el título pequeño que aparece al desplazarse) sobre el desenfoque de arriba. Debajo: portada grande centrada, título, autor (pulsable), una línea «tipo · año · N canciones · duración», la fila de botones, «Acerca de», las canciones con las filas de BitChord y las baldas.
+Con el diseño nuevo en teléfono, tableta y plegable (siempre que el diseño nuevo esté activo, fuera del reproductor y de Buscar). Arriba de todas: la barra flotante de la fila 1026 (atrás en su círculo, las acciones juntas en una píldora, el título pequeño que aparece al desplazarse) sobre el desenfoque de arriba. Debajo: portada grande centrada, título, autor (pulsable), una línea «tipo · año · N canciones · duración», la fila de botones, «Acerca de», las canciones con las filas de BitChord y las baldas.
 
-| Elemento | Diseño nuevo (teléfono) | Archivo | Notas |
+| Elemento | Diseño nuevo (teléfono, tableta y plegable) | Archivo | Notas |
 |---|---|---|---|
 | Álbum / EP / single: Reproducir / Pausar, Aleatorio, Guardar en la biblioteca | Fila de BitChord: círculo Aleatorio · píldora blanca Reproducir/Pausar · círculo «+»/«✓» | `AuraAlbumScreen.kt` (`AuraAlbumReleaseHeader`) | Mismas acciones y registros (`ALBUM_SHUFFLE`, `ALBUM_PLAY`, `ALBUM_SAVE`) |
 | Álbum: Descargar (con su estado y progreso) | Icono de descarga en la píldora de arriba, antes de Compartir y ⋯; la hoja «todas o elegir» de siempre. El estado «DESCARGADO» / «DESCARGANDO» sigue bajo la línea de datos | `AuraAlbumScreen.kt` | `ALBUM_DOWNLOAD` |
@@ -6665,5 +6665,7 @@ Solo con el diseño nuevo en el teléfono (o tableta en columna estrecha). Arrib
 | Tus listas: ordenar, candado, contador, reordenar, deslizar para quitar, selección múltiple, sugerencias, «Añadir música» | Igual que antes, bajo la cabecera | `AuraLocalPlaylistScreen.kt` | La fila de ordenar de Aura se queda (BitChord no tiene candado ni contador) |
 | Me gusta, Descargadas, Más escuchadas, Caché, listas automáticas | Píldoras Reproducir · Aleatorio, «Aleatorio mejorado», «Acerca de»; Buscar y ⋯ en la píldora de arriba | `AuraCollectionScreens.kt` | `COLL_PLAY`, `COLL_SEARCH`, `COLL_MORE` |
 | Filas de canciones (todas estas páginas) | Fila de BitChord: número (álbum) o portada de 52 dp (listas), título y artista, a la derecha «E» delante del título, ✓ reproducida, biblioteca, me gusta, descargada, calidad, duración y ⋯ | `AuraBitChordRelease.kt` (`AuraBitChordTrackRow`) llamado desde `AuraContent.kt` | Pulsación larga, deslizar, selección y barras de «sonando» como antes |
-| Ventana ancha con columnas (Título · Álbum · Duración) · dos columnas de lista · interruptor apagado · TV y coche · reproductor · Buscar | Sin cambios | — | Mientras se busca en dos columnas, la lista pasa a una columna como antes |
+| Ventana ancha de dos columnas (tableta, plegable abierto; fila 876) | También con el diseño de BitChord: la cabecera (portada, título, botones, «Acerca de») en la columna izquierda, que no se desplaza, y las canciones y baldas en la derecha. Con portada animada, la franja de arriba no desenfoca mientras se ve la cabecera (batería) | `AuraDetailColumns.kt` y las páginas de arriba | Mientras se busca, la lista pasa a una columna como antes |
+| Vista ancha con columnas de canción (Título · Álbum · Duración) | Las filas de canción siguen siendo las de Aura (con sus columnas); la cabecera, la barra y las baldas sí son las de BitChord | `AuraContent.kt` (`rememberAuraTrackColumns`) | — |
+| Interruptor apagado · TV y coche · reproductor · Buscar | Sin cambios | — | — |
 | Página del artista | Sin cambios en esta fila (la lleva otra fila) | — | — |

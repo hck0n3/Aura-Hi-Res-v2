@@ -193,7 +193,7 @@ internal fun AuraSongCollectionScaffold(
     /** 16:9 header cover; rows open in video mode, long press = the menu (exported videos). */
     videoPosterLayout: Boolean = false,
 ) {
-    // Row 1030: the new design on a phone draws these lists as BitChord's release page (LocalAuraBitChordRelease).
+    // Row 1030: the new design (phone, tablet, foldable) draws these lists as BitChord's release page (LocalAuraBitChordRelease).
     if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
         androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
             AuraSongCollectionScaffold(

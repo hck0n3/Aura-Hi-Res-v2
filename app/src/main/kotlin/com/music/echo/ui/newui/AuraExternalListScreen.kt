@@ -96,7 +96,7 @@ internal fun AuraExternalListScreen(
     navController: NavController,
     viewModel: ArtistItemsViewModel,
 ) {
-    // Row 1030: the new design on a phone draws this page as BitChord's release page (LocalAuraBitChordRelease).
+    // Row 1030: the new design (phone, tablet, foldable) draws this page as BitChord's release page (LocalAuraBitChordRelease).
     if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
         androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
             AuraExternalListScreen(navController, viewModel)

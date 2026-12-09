@@ -79,7 +79,7 @@ import iad1tya.echo.music.utils.ActionLog
  * page — the framed sleeve, the centred title / credit / meta, the Shuffle · Play · Save row (or Play · Shuffle on a list
  * that lives on this device), the «Acerca de» block, the track rows with their hairlines, the shelves, and the floating top
  * bar over a top blur. Only inside [LocalAuraBitChordRelease] = true, which the pages provide when `auraBitChordChrome()`
- * holds (the new design on a phone, outside the player and Buscar): the previous design, the TV and the car never reach
+ * holds (the new design on phone, tablet or foldable, outside the player and Buscar): the previous design, the TV and the car never reach
  * this file, and every Aura function of those pages stays (moved into this layout, never dropped).
  *
  * Adapted from kushagrasinghx/bitchord@06b6585 (GPL-3.0), app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt
