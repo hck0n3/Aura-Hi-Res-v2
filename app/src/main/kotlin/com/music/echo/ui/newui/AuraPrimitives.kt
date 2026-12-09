@@ -3,6 +3,7 @@ package iad1tya.echo.music.ui.newui
 import androidx.compose.animation.animateColor
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -636,6 +637,11 @@ fun AuraChip(
         transitionSpec = { AuraMotion.color() },
         label = "auraChipInk",
     ) { on -> if (on) AuraPalette.OnAccent else AuraPalette.OnGround }
+    // Row 1024: the glass fades with the same spring as the fill, read in the draw phase (no pop, no recomposition per frame).
+    val glassAlpha by transition.animateFloat(
+        transitionSpec = { AuraMotion.color() },
+        label = "auraChipGlass",
+    ) { on -> if (on) 0f else 1f }
     // T10: in a TV menu's dialog (the sleep timer's presets) the chip lights up as the TV menu's rows do: the white plate, no ring.
     val tvMenuFocus = rememberTvMenuRowFocus()
 
@@ -650,8 +656,8 @@ fun AuraChip(
             .drawBehind { drawRect(fillColor) }
             .let { if (tvMenuFocus != null) it.tvMenuRowPlate(tvMenuFocus, AuraShapes.Pill) else it }
             .then(
-                if (bitChord && !selected) {
-                    Modifier.auraTopControlGlass(AuraShapes.Pill)
+                if (bitChord) {
+                    Modifier.auraTopControlGlass(AuraShapes.Pill, alpha = { glassAlpha })
                 } else if (glass && !selected) {
                     Modifier.border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
                 } else {

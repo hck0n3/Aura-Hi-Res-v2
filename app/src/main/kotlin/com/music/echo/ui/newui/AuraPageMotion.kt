@@ -25,10 +25,16 @@ enum class AuraPageMotion {
 
 /**
  * The page motion for a move from [fromRoute] to [toRoute], or null when the new design's motion is not [on] (the previous
- * design, TV / car): then the app keeps its slide. Both routes among [tabRoutes] = a tab swap. Pure, for test.
+ * design, TV / car): then the app keeps its slide. Also null for any move into or out of Buscar ([isAuraSearchRoute]): the
+ * owner keeps Buscar as it is («la búsqueda de Aura déjamela como está»), its transitions included. Both routes among
+ * [tabRoutes] = a tab swap. Pure, for test.
  */
 fun auraPageMotion(on: Boolean, tabRoutes: List<String?>, fromRoute: String?, toRoute: String?): AuraPageMotion? = when {
     !on -> null
+    isAuraSearchRoute(fromRoute) || isAuraSearchRoute(toRoute) -> null
     fromRoute in tabRoutes && toRoute in tabRoutes -> AuraPageMotion.TabSwap
     else -> AuraPageMotion.PageFade
 }
+
+/** Buscar and its results: `Screens.Search.route` ("search_input") and "search/{query}" (NavigationBuilder.kt). */
+fun isAuraSearchRoute(route: String?): Boolean = route == "search_input" || route?.startsWith("search/") == true

@@ -12,8 +12,11 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.ui.component.backdrop.highlight.Highlight
@@ -66,6 +69,30 @@ internal fun Modifier.auraTopControlGlass(shape: Shape): Modifier =
         .border(GlassEdgeWidth, GlassEdgeColor, shape)
 
 /**
+ * [auraTopControlGlass] faded by [alpha], read in the DRAW phase (a chip crossing to and from its selected fill: the glass fades
+ * with the fill's own spring instead of popping, and the animation redraws, it does not recompose). The tint, the hairline
+ * (inside the edge, as `border` draws it) and the rim all take the same alpha.
+ */
+@Composable
+internal fun Modifier.auraTopControlGlass(shape: Shape, alpha: () -> Float): Modifier {
+    val tint = auraGlassTint().copy(alpha = GLASS_TINT_ALPHA)
+    return clip(shape)
+        .drawWithCache {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            // Centred on the clipped edge: twice the width so the visible half is the 0.5 dp hairline.
+            val edge = Stroke(width = GlassEdgeWidth.toPx() * 2f)
+            onDrawBehind {
+                val a = alpha().coerceIn(0f, 1f)
+                if (a > 0f) {
+                    drawOutline(outline, tint, alpha = a)
+                    drawOutline(outline, GlassEdgeColor, alpha = a, style = edge)
+                }
+            }
+        }
+        .auraGlassRim(shape, alpha)
+}
+
+/**
  * A header button's surface (DetailScreen.kt `CircleIconButton` and the labelled buttons): a 7 % light veil, the glass rim
  * and a 1 dp edge at 10 %.
  */
@@ -80,8 +107,14 @@ internal fun Modifier.auraRimButton(shape: Shape): Modifier =
  * (Android 12+), as BitChord's does, and it is left out in Modo ligero: there the control keeps its fill and its hairline.
  */
 @Composable
-private fun Modifier.auraGlassRim(shape: Shape): Modifier {
+private fun Modifier.auraGlassRim(shape: Shape, alpha: (() -> Float)? = null): Modifier {
     if (!isGlassSupported() || rememberLeanMode()) return this
     val shapeProvider = remember(shape) { ShapeProvider { shape } }
-    return then(HighlightElement(shapeProvider = shapeProvider, highlight = { Highlight.Default }))
+    val highlight: () -> Highlight? = if (alpha == null) {
+        { Highlight.Default }
+    } else {
+        // Read when the rim draws, so it fades with the caller's animation; none at all once faded out.
+        { alpha().coerceIn(0f, 1f).let { a -> if (a > 0f) Highlight.Default.copy(alpha = a) else null } }
+    }
+    return then(HighlightElement(shapeProvider = shapeProvider, highlight = highlight))
 }

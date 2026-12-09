@@ -156,6 +156,8 @@ fun AuraScreenHeader(
                 color = AuraPalette.OnGround,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
+                // Row 1024: Inter's 34 sp title shrinks to fit instead of cutting a title today's face fitted.
+                autoSize = if (auraInterInForce()) AuraScreenTitleAutoSize else null,
             )
             if (label != null) {
                 Spacer(Modifier.height(2.dp))
