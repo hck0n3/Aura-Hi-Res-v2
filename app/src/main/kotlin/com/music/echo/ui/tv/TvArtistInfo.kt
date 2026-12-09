@@ -52,11 +52,10 @@ import iad1tya.echo.music.constants.ShowArtistDescriptionKey
 import iad1tya.echo.music.constants.ShowMonthlyListenersKey
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.models.MediaMetadata
-import iad1tya.echo.music.spotify.SpotifyArtistInfo
 import iad1tya.echo.music.ui.newui.AuraBloomCache
 import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraIcons
-import iad1tya.echo.music.ui.newui.AuraPlayerInfoRequests
+import iad1tya.echo.music.ui.newui.playerSpotifyOutcome
 import iad1tya.echo.music.ui.newui.artistAbout
 import iad1tya.echo.music.ui.newui.artistBioSourceRes
 import iad1tya.echo.music.ui.newui.rememberAuraBloom
@@ -322,10 +321,8 @@ internal fun rememberTvArtistWebBio(artistId: String?, page: ArtistPage?, enable
                     ArtistViewModel.appleBioAnswers[id]?.let { ArtistBioFallback.AppleKnown(it.bio, it.pageUrl) }
                         ?: ArtistBioFallback.knownAppleBio(name)?.let { ArtistBioFallback.AppleKnown(it, null) }
                 },
-                spotify = {
-                    ArtistViewModel.spotifyInfoCache[id]
-                        ?: AuraPlayerInfoRequests.shared.once("spotify:$id", failed = { it.failed }) { SpotifyArtistInfo.fetch(appContext, name) }
-                },
+                // Review fix (row 1043): the read the player's card made for its listeners, never a second one.
+                spotify = { playerSpotifyOutcome(appContext, id, name) },
             )
         }
         // A step the panel cannot take (Apple's page, read only by the artist page) is not asked again on every open (battery); the

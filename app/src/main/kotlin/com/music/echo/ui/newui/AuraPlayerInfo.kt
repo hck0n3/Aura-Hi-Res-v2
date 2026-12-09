@@ -205,10 +205,7 @@ private fun rememberPlayerArtistListeners(artistId: String, pageName: String?, e
     val name = pageName?.trim().orEmpty()
     LaunchedEffect(artistId, name, enabled) {
         if (!enabled || name.isEmpty() || known != null) return@LaunchedEffect
-        val appContext = context.applicationContext
-        val outcome = AuraPlayerInfoRequests.shared.once("spotify:$artistId", failed = { it.failed }) {
-            SpotifyArtistInfo.fetch(appContext, name)
-        }
+        val outcome = playerSpotifyOutcome(context.applicationContext, artistId, name)
         if (!outcome.failed) {
             val answer = PlayerArtistListeners.Known(outcome.info?.monthlyListeners)
             PlayerArtistListeners.put(artistId, answer)
@@ -217,6 +214,20 @@ private fun rememberPlayerArtistListeners(artistId: String, pageName: String?, e
     }
     return known?.count
 }
+
+/**
+ * Review fix (row 1043): the card's one read of the artist's Spotify page, shared by its monthly listeners and its bio
+ * ([iad1tya.echo.music.ui.tv.rememberTvArtistWebBio]) — the artist page's answer first, then an answer the card already got (kept
+ * for the last artists played), else one request ([AuraPlayerInfoRequests], which keeps no success).
+ */
+internal suspend fun playerSpotifyOutcome(appContext: android.content.Context, artistId: String, name: String): SpotifyArtistInfo.Outcome {
+    ArtistViewModel.spotifyInfoCache[artistId]?.let { return it }
+    playerSpotifyAnswers[artistId]?.let { return it }
+    return AuraPlayerInfoRequests.shared.once("spotify:$artistId", failed = { it.failed }) { SpotifyArtistInfo.fetch(appContext, name) }
+        .also { if (!it.failed) playerSpotifyAnswers[artistId] = it }
+}
+
+private val playerSpotifyAnswers = iad1tya.echo.music.utils.BoundedLru<String, SpotifyArtistInfo.Outcome>(20)
 
 /** The monthly listeners the card asked Spotify for, the most recently played artists kept. */
 private object PlayerArtistListeners {

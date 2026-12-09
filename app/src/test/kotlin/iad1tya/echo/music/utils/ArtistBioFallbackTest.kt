@@ -226,6 +226,96 @@ class ArtistBioFallbackTest {
         assertTrue(ArtistBioFallback.isTitleOf(ArtistBioFallback.WikiSummary("standard", null, null, null), "Funky"))
     }
 
+    /** Review fix (row 1043, round 2): a stage name that redirects to the artist's own name is kept; a band is not its member. */
+    @Test
+    fun `a redirect is kept when the page names the artist as its other name or names the evidence`() {
+        // Real en.wikipedia «2Pac» → «Tupac Shakur» (2026-12-09), trimmed.
+        val tupac = ArtistBioFallback.WikiSummary(
+            "standard", "Tupac Shakur", "American rapper and actor (1971–1996)",
+            "Tupac Amaru Shakur, also known by his stage names 2Pac and Makaveli, was an American rapper and actor.",
+        )
+        assertTrue(ArtistBioFallback.isAbout(tupac, "2Pac", emptyList()))
+        // Real es.wikipedia «Josh Morales» → «Miel San Marcos» (2026-12-09), trimmed: the band he is in, not him.
+        val band = ArtistBioFallback.WikiSummary(
+            "standard", "Miel San Marcos", "banda de música cristiana",
+            "Miel San Marcos es un grupo guatemalteco de música cristiana integrado por los tres hermanos Josh, Luis y Sammy Morales. " +
+                "El nombre Miel se deriva de las siglas de Ministerios Elim, nombre inicial de la iglesia Tabernáculo de Avivamiento.",
+        )
+        assertFalse(ArtistBioFallback.isAbout(band, "Josh Morales", emptyList()))
+        assertFalse("the page's own title is no evidence", ArtistBioFallback.isAbout(band, "Josh Morales", listOf("miel san marcos", "tu fidelidad")))
+        assertTrue(ArtistBioFallback.isAbout(band, "Josh Morales", listOf("tabernaculo de avivamiento", "ministerios elim")))
+        assertFalse("whole words only", ArtistBioFallback.namesAsAlias("also known as 2Packs", "2Pac"))
+    }
+
+    /**
+     * Row 1043, round 2 — the owner's own case: Funky, the Puerto Rican Christian rapper. His page's credits (Redimi2, Marcos Witt,
+     * Alex Zurdo: his own songs' artists, not similar artists) are the evidence; the real en «Funky (rapper)» intro names them, the
+     * real es «Funky (rapero)» one does not (it is held, by its Wikidata item, for the English page that does).
+     */
+    @Test
+    fun `Funky's page credits find his Wikipedia page`() {
+        fun song(id: String, title: String, vararg artists: String) = com.music.innertube.models.SongItem(
+            id = id, title = title, artists = artists.map { com.music.innertube.models.Artist(it, null) }, thumbnail = "t",
+        )
+        val page = com.music.innertube.pages.ArtistPage(
+            artist = com.music.innertube.models.ArtistItem(
+                id = "UCf", title = "Funky", thumbnail = null, shuffleEndpoint = null, radioEndpoint = null,
+            ),
+            sections = listOf(
+                com.music.innertube.pages.ArtistSection(
+                    "Canciones",
+                    listOf(
+                        song("a", "Paso a Paso", "Funky", "Redimi2"),
+                        song("b", "Al Que Está Sentado", "Funky", "Marcos Witt"),
+                        song("c", "Corre (En Vivo)", "Funky", "Alex Zurdo"),
+                    ),
+                    null,
+                ),
+                com.music.innertube.pages.ArtistSection(
+                    "Álbumes",
+                    listOf(
+                        com.music.innertube.models.AlbumItem(
+                            browseId = "MPREb_f", playlistId = "OLAK5uy_f", title = "Indestructible",
+                            artists = listOf(com.music.innertube.models.Artist("Funky", "UCf")), year = 2009, thumbnail = "t",
+                        ),
+                    ),
+                    null,
+                ),
+            ),
+            description = null,
+            subscriberCountText = null,
+        )
+        val evidence = ArtistBioFallback.evidenceOf(page)
+        for (credit in listOf("redimi2", "marcos witt", "alex zurdo", "indestructible", "paso a paso")) {
+            assertTrue(credit, credit in evidence)
+        }
+        assertFalse("his own name is no evidence", "funky" in evidence)
+        // Real en.wikipedia «Funky (rapper)» (2026-12-09), trimmed.
+        val english = ArtistBioFallback.parseSummary(
+            """{"type":"standard","title":"Funky (rapper)","description":"Puerto Rican rapper (born 1974)","wikibase_item":"Q506405",""" +
+                """"extract":"Luis Raúl Marrero, also known by his stage name Funky, is a Puerto Rican rapper. Funky has collaborated and """ +
+                """produced for singers Vico C, Manny Montes, KJ-52, Marcos Witt, Redimi2, Musiko, Alex Zurdo, and others."}""",
+        )!!
+        assertEquals("Q506405", english.wikidata)
+        assertTrue(ArtistBioFallback.qualifiedBio(english, "Funky", evidence)!!.startsWith("Luis Raúl Marrero"))
+        // Real es.wikipedia «Funky (rapero)» (2026-12-09), trimmed: his stage name, none of his credits.
+        val spanish = ArtistBioFallback.parseSummary(
+            """{"type":"standard","title":"Funky (rapero)","description":"cantante y compositor puertorriqueño","wikibase_item":"Q506405",""" +
+                """"extract":"Luis Raúl Marrero Cosmey, más conocido por su nombre artístico Funky es un rapero y compositor """ +
+                """puertorriqueño de hip hop y reguetón cristiano."}""",
+        )!!
+        assertNull(ArtistBioFallback.qualifiedBio(spanish, "Funky", evidence))
+        assertTrue(ArtistBioFallback.heldBio(spanish, "Funky")!!.startsWith("Luis Raúl Marrero Cosmey"))
+        assertTrue(ArtistBioFallback.namesAsAlias(spanish.extract, "Funky"))
+        // The action API answer carries the item too.
+        val queried = ArtistBioFallback.parseQueryPages(
+            """{"query":{"pages":[{"title":"Funky (rapero)","pageprops":{"wikibase_item":"Q506405"},"extract":"Funky es un rapero."}]}}""",
+            listOf("Funky (rapero)"),
+        ).single()
+        assertEquals("Q506405", queried.wikidata)
+        assertEquals("standard", queried.type)
+    }
+
     /** Review fix (row 1043): the search's page is judged as the music titles' are — the old search took this one. */
     @Test
     fun `a qualified page from the search needs the artist page's evidence`() {

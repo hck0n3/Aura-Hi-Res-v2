@@ -114,13 +114,13 @@ class ArtistViewModel @Inject constructor(
     private val _fallbackBioSettled = MutableStateFlow(false)
     val fallbackBioSettled: StateFlow<Boolean> = _fallbackBioSettled
 
-    init {
-        // Review fix (row 1043): «Acerca de» never waits longer than this; a bio found later still replaces Aura's sentence.
-        viewModelScope.launch {
-            kotlinx.coroutines.delay(ABOUT_WAIT_CAP_MS)
-            _fallbackBioSettled.value = true
-        }
-    }
+    /**
+     * Review fix (row 1043, round 2): the web bio's search ended without Apple's answer (not in time, or its page not known); what
+     * the other sources answered, for the Apple step taken when Apple's page answers later ([recordAppleBio]).
+     */
+    private val appleStepOwed = java.util.concurrent.atomic.AtomicReference<AppleStepOwed?>(null)
+
+    private class AppleStepOwed(val name: String, val languageTag: String, val before: iad1tya.echo.music.utils.ArtistBioFallback.Outcome)
 
     /** Apple Music's bio of this artist (its page's, in the app's language or the store's); null when there is none or no answer. */
     private val appleBio = kotlinx.coroutines.CompletableDeferred<iad1tya.echo.music.utils.ArtistBioFallback.Bio?>()
@@ -144,7 +144,35 @@ class ArtistViewModel @Inject constructor(
         val pageUrl = sections.pageUrl?.takeUnless { sections.lookupOnly }.orEmpty()
         appleBioAnswers[artistId] = ArtistCompletedData.AppleBio(sections.artistName, bio, pageUrl)
         noteAnswer(PART_APPLE_BIO)
+        takeOwedAppleStep()
         return bio
+    }
+
+    /** What is known of the Apple page now: this session's answer first (a late retry's included), null while it is not known. */
+    private fun appleKnown(): iad1tya.echo.music.utils.ArtistBioFallback.AppleKnown? =
+        appleBioAnswers[artistId]?.let { iad1tya.echo.music.utils.ArtistBioFallback.AppleKnown(it.bio, it.pageUrl) }
+
+    /** Review fix (row 1043, round 2): Apple answered after the search ended — its step now; its bio replaces Aura's sentence. */
+    private fun takeOwedAppleStep() {
+        val known = appleKnown() ?: return
+        val owed = appleStepOwed.getAndSet(null) ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            settleFallbackBio(iad1tya.echo.music.utils.ArtistBioFallback.appleStep(owed.name, owed.languageTag, known, owed.before))
+        }
+    }
+
+    /** The web bio's answer: shown, and remembered (session and phone) when final; owed to Apple when only its step is missing. */
+    private fun settleFallbackBio(outcome: iad1tya.echo.music.utils.ArtistBioFallback.Outcome) {
+        // A miss is remembered for the session too: an artist no source knows is not asked for again on every visit (battery,
+        // AGENTS rule 7). A request that went unanswered, or a step that could not be taken, is not a miss: the next visit asks again.
+        val final = !outcome.failed && !outcome.incomplete
+        if (final) {
+            fallbackBioCache[artistId] = outcome
+            noteAnswer(PART_BIO)
+        }
+        // Owner 2026-12-04: a request that went unanswered never takes away the bio shown from the copy kept on the phone.
+        if (final || outcome.bio != null) _fallbackBio.value = outcome.bio
+        _fallbackBioSettled.value = true
     }
 
     // Owner 2026-12-04 (approved plan): what this page completed from Apple Music and Spotify is kept on the phone
@@ -186,7 +214,8 @@ class ArtistViewModel @Inject constructor(
         appleMatchMemo.restore(kept.memo)
         // Review fix: the bios were read in the app's language of then; in another one they are due at once (and not shown).
         val sameLanguage = kept.language == language
-        val appleBioPart = kept.appleBio?.takeIf { sameLanguage && it.fresh(now) }
+        // Review fix (row 1043, round 2): a copy kept before Apple's page address was is not fresh — the page is read once more.
+        val appleBioPart = kept.appleBio?.takeIf { sameLanguage && it.fresh(now) && it.value.pageUrl != null }
         appleBioPart?.let { part ->
             if (partTimes.putIfAbsent("$id|$PART_APPLE_BIO", part.at) == null) bioLanguages["$id|$PART_APPLE_BIO"] = language
             appleBioAnswers.putIfAbsent(id, part.value)
@@ -336,6 +365,13 @@ class ArtistViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             // Nothing is asked for while the owner keeps the description hidden; it starts if he shows it again.
             context.dataStore.data.first { it[iad1tya.echo.music.constants.ShowArtistDescriptionKey] ?: true }
+            // Review fix (row 1043, round 2): «Acerca de» shows its loading lines 12 s at most from the start of this search (not from
+            // the page's creation); a bio found later still replaces Aura's sentence.
+            val cap = viewModelScope.launch {
+                kotlinx.coroutines.delay(ABOUT_WAIT_CAP_MS)
+                _fallbackBioSettled.value = true
+            }
+            val languageTag = iad1tya.echo.music.utils.resolveAppLanguageTag(context)
             // Owner 2026-12-03 (information in the app's language): Apple Music's bio, from the artist page the shelves read anyway
             // ([loadArtistExtras], asked in the app's language), is the step after Wikipedia in that language.
             // Owner 2026-12-09 («el Acerca de de algunos artistas sale vacío»): the whole chain, shared with the TV panel and the player's
@@ -343,15 +379,14 @@ class ArtistViewModel @Inject constructor(
             // anyway), then Apple's bio in another language or its English page.
             val outcome = iad1tya.echo.music.utils.ArtistBioFallback.resolve(
                 name,
-                iad1tya.echo.music.utils.resolveAppLanguageTag(context),
+                languageTag,
                 evidence = iad1tya.echo.music.utils.ArtistBioFallback.evidenceOf(page),
                 apple = {
-                    withTimeoutOrNull(APPLE_BIO_WAIT_MS) { appleBio.await() }
-                    // Review fix (row 1043): an Apple page not answered in time is «not known», never «no bio».
-                    if (appleBio.isCompleted) {
-                        iad1tya.echo.music.utils.ArtistBioFallback.AppleKnown(appleBio.await(), appleBioAnswers[artistId]?.pageUrl)
-                    } else {
-                        null
+                    // Review fix (row 1043, round 2): this session's answer of Apple's page first (a retry's too); else the first read,
+                    // waited for a short while. An Apple page not answered is «not known», never «no bio».
+                    appleKnown() ?: run {
+                        withTimeoutOrNull(APPLE_BIO_WAIT_MS) { appleBio.await() }
+                        appleKnown()
                     }
                 },
                 spotify = {
@@ -359,16 +394,13 @@ class ArtistViewModel @Inject constructor(
                     spotifyInfoCache[artistId]
                 },
             )
-            // A miss is remembered for the session too: an artist no source knows is not asked for again on every visit (battery,
-            // AGENTS rule 7). A request that went unanswered, or a step that could not be taken, is not a miss: the next visit asks again.
-            val final = !outcome.failed && !outcome.incomplete
-            if (final) {
-                fallbackBioCache[artistId] = outcome
-                noteAnswer(PART_BIO)
+            cap.cancel()
+            settleFallbackBio(outcome)
+            // Only Apple's step is missing: it is taken when Apple's page answers (a retry of [loadArtistExtras]), if it did meanwhile now.
+            if (outcome.bio == null && outcome.incomplete) {
+                appleStepOwed.set(AppleStepOwed(name, languageTag, outcome))
+                takeOwedAppleStep()
             }
-            // Owner 2026-12-04: a request that went unanswered never takes away the bio shown from the copy kept on the phone.
-            if (final || outcome.bio != null) _fallbackBio.value = outcome.bio
-            _fallbackBioSettled.value = true
         }
     }
 
