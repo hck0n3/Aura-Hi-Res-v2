@@ -110,6 +110,15 @@ object AuraFixedGlass {
     val Lens: Dp = 24.dp
 }
 
+/**
+ * Row 1051 (owner 2026-12-09: «que la barra y el mini reproductor nunca pierdan el cristal»): the new design's phone bar and mini
+ * always draw BitChord's liquid glass, whatever «Activar Liquid Glass», «Cristal interactivo», «Barra de navegación de cristal»,
+ * «Mini reproductor de cristal» or the Modo alto rendimiento say; the user's blur, vibrancy, opacity, tint and aberration still
+ * apply. Below API 31 there is no liquid glass and they keep their plate, as BitChord's bars do.
+ */
+fun GlassEffectConfig.auraBarsGlass(): GlassEffectConfig =
+    copy(globalEnabled = true, interactive = true, navBarEnabled = true, miniPlayerEnabled = true)
+
 /** haze-materials' `hazeMaterial` over BitChord's container. */
 fun auraFixedHazeStyle(thin: Boolean = false): HazeStyle {
     val container = AuraFixedGlass.Container

@@ -133,8 +133,8 @@ internal fun AuraNewDesignNavigationBar(
     settingsSelected: Boolean = false,
     glassPaused: () -> Boolean = { false },
 ) {
-    // Row 1027: with the user's Liquid Glass on (AuraNavFold.glassBar, written by MainActivity), this is BitChord's
-    // GlassNavBar, which folds into one row on scroll (AuraNavFold).
+    // Row 1027: with the glass bar (AuraNavFold.glassBar, written by MainActivity; row 1051: always on API 31+), this is
+    // BitChord's GlassNavBar, which folds into one row on scroll (AuraNavFold).
     val folded = AuraNavFold.folded
     // BitChord's inline tab: the selected tab, or the last one selected while Buscar (the standalone circle) is.
     val selectedScreen = items.firstOrNull { isSelected(it) }
@@ -204,7 +204,8 @@ private fun AuraNewDesignExpandedBar(
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
-    val glassConfig = LocalGlassEffectConfig.current
+    // Row 1051: always the liquid glass on API 31+, whatever the Liquid Glass switches say.
+    val glassConfig = LocalGlassEffectConfig.current.auraBarsGlass()
     val liquid = glassConfig.interactive && glassConfig.globalEnabled && isGlassSupported() && glassConfig.navBarEnabled
     val hazeState = LocalShellHazeState.current
     val glassMoving = glassPaused()

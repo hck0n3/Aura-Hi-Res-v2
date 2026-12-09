@@ -1068,8 +1068,8 @@ fun AuraMiniPlayer(
     // Previous design, TV and car: unchanged. No press scale on the frost: BitChord's MiniPlayer has none (its 1.04 is on
     // the liquid glass accessory, which `liquidGlassInteractive(pressedScale = 1.04f)` already does here).
     val fixedGlass = newDesignOn && !isTvOrCar
-    // Row 1027: on a phone with the bar's Liquid Glass on (AuraNavFold.glassBar) the mini is BitChord's GlassNavBar accessory —
-    // 19 dp from the sides like the tab pill, its type in white — and folded on scroll (AuraNavFold.folded, the player sheet
+    // Row 1027: on a phone with the glass bar (AuraNavFold.glassBar; row 1051: always on API 31+) the mini is BitChord's
+    // GlassNavBar accessory — 19 dp from the sides like the tab pill, its type in white — and folded on scroll (AuraNavFold.folded, the player sheet
     // lowers it into the bar's band) it narrows into the gap between the two circles and drops its skip buttons. Otherwise
     // BitChord's MiniPlayer. Row 1045: both are the 64 dp mini (AURA_MINI_TALL_ART). Wide windows keep row 1023's mini.
     val glassAccessory = fixedGlass && widePillMode == null && AuraNavFold.glassBar
@@ -1293,7 +1293,8 @@ fun AuraMiniPlayer(
         // drift=false/spin=false, the HALLAZGO-059 guardian), so there is nothing here to disable;
         // with the film frozen the idle-animated ground under the pill no longer re-blurs either.
         // AUDIT P6: dead bus read removed — no consumer; it recomposed the pill per gesture.
-        val pillGlassConfig = LocalGlassEffectConfig.current
+        // Row 1051: the new design's phone mini always wears the liquid glass on API 31+, whatever the Liquid Glass switches say.
+        val pillGlassConfig = LocalGlassEffectConfig.current.let { if (bitChordTransport) it.auraBarsGlass() else it }
         // "Cristal interactivo" (SimpMusic) en la píldora. Aquí SÍ reacciona al tacto — es una cápsula,
         // el caso para el que se diseñó el efecto — pero con el escalado suave (1.04) que el propio
         // SimpMusic usa en su minirreproductor: el 1.12 de los botones redondos abomba demasiado una

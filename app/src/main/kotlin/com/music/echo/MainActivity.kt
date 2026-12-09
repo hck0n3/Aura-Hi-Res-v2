@@ -1256,19 +1256,18 @@ class MainActivity : ComponentActivity() {
                     label = "navBarHeight",
                 )
 
-                // Row 1027: where the glass bar may fold on scroll — the new design on a phone with the bottom bar shown, outside
-                // Buscar and its results (row 1045: every other page has the bar, Ajustes too; the full-window screens and «Tu año
-                // en Aura» do not). Plain idempotent writes (like
+                // Row 1027: where the glass bar may fold on scroll — the new design on a phone with the bottom bar shown (row 1045:
+                // every page has the bar, Ajustes too; the full-window screens and «Tu año en Aura» do not; row 1051: Buscar and its
+                // results too, as BitChord's bar folds on every page). Plain idempotent writes (like
                 // AuraFixedGlass.inSearch) before the sheet's rest reads them; they change on a route, form or player change.
-                val navFoldAllowed = newDesignPhone && !auraWideBottom && !tvShell && navBarShown && !inAuraSearchRoute &&
+                val navFoldAllowed = newDesignPhone && !auraWideBottom && !tvShell && navBarShown &&
                     maxWidth >= iad1tya.echo.music.ui.newui.AURA_NAV_FOLD_MIN_WIDTH
-                // The bar's Liquid Glass mode (the GlassNavBar), with the same preferences and defaults as glassEffectConfig
-                // below: read here, before the sheet's rest, so its first rest is already the right one (review, cold start).
-                val (navGlassGlobal) = rememberPreference(LiquidGlassGlobalEnabledKey, defaultValue = false)
-                val (navGlassNavBar) = rememberPreference(LiquidGlassNavBarEnabledKey, defaultValue = true)
-                val (navGlassInteractive) = rememberPreference(LiquidGlassInteractiveKey, defaultValue = false)
-                val navGlassBar = navGlassInteractive && navGlassGlobal && !highPerfMode &&
-                    iad1tya.echo.music.ui.component.isGlassSupported() && navGlassNavBar
+                // The bar's glass mode (BitChord's GlassNavBar), read here, before the sheet's rest, so its first rest is already
+                // the right one (review, cold start). Row 1051 (owner 2026-12-09: «que la barra y el mini reproductor nunca pierdan
+                // el cristal, sin importar en dónde o en qué pantalla estemos, y las animaciones sí o sí»): always on the new
+                // design's phone, whatever the Liquid Glass switches or the Modo alto rendimiento say. Below API 31 there is no
+                // liquid glass: BitChord's two stacked bars on their plate, as before.
+                val navGlassBar = newDesignPhone && !auraWideBottom && !tvShell && iad1tya.echo.music.ui.component.isGlassSupported()
                 if (iad1tya.echo.music.ui.newui.AuraNavFold.glassBar != navGlassBar) {
                     iad1tya.echo.music.ui.newui.AuraNavFold.glassBar = navGlassBar
                 }
@@ -2263,8 +2262,11 @@ class MainActivity : ComponentActivity() {
                     // rate while the shell glass samples the screens (its haze source exists exactly when glass is on)
                     // and the player sheet does not cover them.
                     AuraAmbientMotionTicker(
-                        behindGlass = glassEffectConfig.globalEnabled &&
-                            (glassEffectConfig.navBarEnabled || glassEffectConfig.miniPlayerEnabled) &&
+                        behindGlass = (
+                            glassEffectConfig.globalEnabled &&
+                                (glassEffectConfig.navBarEnabled || glassEffectConfig.miniPlayerEnabled) ||
+                                navGlassBar
+                            ) &&
                             !playerBottomSheetState.isExpanded,
                     )
                     // Row 1002: the saved lists wear the list frame on every screen, phone and TV.
@@ -2912,9 +2914,12 @@ class MainActivity : ComponentActivity() {
                                             // Still narrower than a blanket record: the layer is only paid for
                                             // when the user turns that option ON, so the documented heat bug
                                             // above stays fixed for everyone who leaves it off.
-                                            if (glassEffectConfig.interactive &&
+                                            // Row 1051: and always under the new design's phone glass bar and mini, which
+                                            // sample it (not on the WebView logins, left out of the haze source too).
+                                            if ((glassEffectConfig.interactive &&
                                                 glassEffectConfig.globalEnabled &&
-                                                glassEffectConfig.anyComponentEnabled
+                                                glassEffectConfig.anyComponentEnabled) ||
+                                                (navGlassBar && currentRoute != "login" && currentRoute != "spotify_login")
                                             ) {
                                                 Modifier.layerBackdrop(appBackdrop)
                                             } else {

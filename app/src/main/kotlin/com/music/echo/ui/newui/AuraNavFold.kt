@@ -34,8 +34,8 @@ object AuraNavFold {
 
     /**
      * Written by MainActivity: the new design on a phone (not wide, not TV / car) with the bottom bar shown (row 1045: every
-     * page but the full-window ones, Ajustes included), outside Buscar and its results. Off, the bar is the expanded one (as
-     * in beta5) and a later fold starts from expanded.
+     * page but the full-window ones, Ajustes included; row 1051: Buscar and its results too). Off, the bar is the expanded one
+     * (as in beta5) and a later fold starts from expanded.
      */
     var allowed: Boolean
         get() = allowedState
@@ -47,9 +47,9 @@ object AuraNavFold {
     private var allowedState by mutableStateOf(false)
 
     /**
-     * Written by MainActivity (before the player sheet's rest reads it): the user's Liquid Glass is on for the bar — the mode
-     * where BitChord draws its GlassNavBar. Off, nothing folds, so a later fold starts from expanded (no stale fold appears
-     * when it is turned on).
+     * Written by MainActivity (before the player sheet's rest reads it): the bar is BitChord's GlassNavBar (row 1051: always on
+     * the new design's phone on API 31+, whatever the Liquid Glass switches say). Off, nothing folds, so a later fold starts
+     * from expanded (no stale fold appears when it is turned on).
      */
     var glassBar: Boolean
         get() = glassBarState
@@ -95,7 +95,7 @@ internal val AURA_NAV_FOLD_MIN_WIDTH: Dp = 368.dp
 /**
  * BitChord's `FloatingTabBarScrollConnection` with `OnScrollDown`: the scroll is accumulated in one direction (reset when it
  * turns), 50 dp down folds the bar and 50 dp up unfolds it. It consumes nothing. While folding is not allowed, or the bar has
- * no Liquid Glass, it only resets.
+ * no glass, it only resets.
  */
 class AuraNavFoldScrollConnection(private val thresholdPx: Float) : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {

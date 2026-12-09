@@ -12,7 +12,8 @@ import org.junit.Test
  *
  * Pinned as source text: the new design's tabs draw BitChord's glyphs (Aura's tabs, Escuchar juntos on Material's Rounded
  * Groups); the glass bar folds on BitChord's OnScrollDown rule (50 dp in one direction, nothing consumed, a flip per threshold
- * and never per frame) only where it is allowed (new design phone with the bar shown, outside Buscar; not wide, TV or car);
+ * and never per frame) only where it is allowed (new design phone with the bar shown, Buscar included since row 1051; not
+ * wide, TV or car);
  * the scroll reaches it from the pages' container only; the player sheet's rest follows the fold through the new design's
  * branch alone and holds its progress only there; the folded row takes touches on its two side strips only (row 825's rule)
  * so the middle stays the mini's; the folded mini drops its skip buttons and keeps every other button with its first-tap and
@@ -69,9 +70,12 @@ class AuraBitChordBarsFoldGuardTest {
     }
 
     @Test
-    fun `MainActivity allows the fold on the new design's phone bar outside Buscar, from the pages only`() {
+    fun `MainActivity allows the fold on the new design's phone bar, Buscar included, from the pages only`() {
         val main = main("MainActivity.kt")
-        assertTrue(main.contains("val navFoldAllowed = newDesignPhone && !auraWideBottom && !tvShell && navBarShown && !inAuraSearchRoute &&\n                    maxWidth >= iad1tya.echo.music.ui.newui.AURA_NAV_FOLD_MIN_WIDTH"))
+        // Row 1051 (owner 2026-12-09: «su comportamiento en todas las pantallas es igual que la de BitChord»): BitChord's bar
+        // folds on every page, so Buscar and its results fold too.
+        assertTrue(main.contains("val navFoldAllowed = newDesignPhone && !auraWideBottom && !tvShell && navBarShown &&\n                    maxWidth >= iad1tya.echo.music.ui.newui.AURA_NAV_FOLD_MIN_WIDTH"))
+        assertFalse(main.substringAfter("val navFoldAllowed =").substringBefore("\n                val ").contains("inAuraSearchRoute"))
         // Review 4: the folded mini's play box is never squeezed — the narrowest window the bar folds in holds both folded sides,
         // the pill's start padding, the 16:9 video cover at 48 dp (row 1045's 64 dp mini), the Cast glyph, the 48 dp play box and
         // three 8 dp gaps.
@@ -87,11 +91,12 @@ class AuraBitChordBarsFoldGuardTest {
         assertTrue(main.contains("iad1tya.echo.music.ui.newui.AuraNavFold.allowed = navFoldAllowed"))
         // Written before the sheet's rest reads it.
         assertTrue(main.indexOf("val navFoldAllowed =") < main.indexOf("val playerBottomSheetState = rememberBottomSheetState("))
-        // The glass bar mode too (not by the bar during layout): same preferences and defaults as glassEffectConfig.
-        assertTrue(main.contains("val navGlassBar = navGlassInteractive && navGlassGlobal && !highPerfMode &&"))
-        assertTrue(main.contains("val (navGlassGlobal) = rememberPreference(LiquidGlassGlobalEnabledKey, defaultValue = false)"))
-        assertTrue(main.contains("val (navGlassNavBar) = rememberPreference(LiquidGlassNavBarEnabledKey, defaultValue = true)"))
-        assertTrue(main.contains("val (navGlassInteractive) = rememberPreference(LiquidGlassInteractiveKey, defaultValue = false)"))
+        // The glass bar mode too (not by the bar during layout). Row 1051 (owner 2026-12-09: «que la barra y el mini reproductor
+        // nunca pierdan el cristal … y las animaciones sí o sí»): always on the new design's phone on API 31+, no Liquid Glass
+        // switch and no Modo alto rendimiento in between; the Liquid Glass preferences still feed glassEffectConfig.
+        assertTrue(main.contains("val navGlassBar = newDesignPhone && !auraWideBottom && !tvShell && iad1tya.echo.music.ui.component.isGlassSupported()"))
+        assertFalse(main.contains("val (navGlassGlobal) = rememberPreference("))
+        assertFalse(main.contains("val (navGlassInteractive) = rememberPreference("))
         assertTrue(main.contains("val (liquidGlassGlobalEnabled) = rememberPreference(LiquidGlassGlobalEnabledKey, defaultValue = false)"))
         assertTrue(main.contains("val (liquidGlassNavBarEnabled) = rememberPreference(LiquidGlassNavBarEnabledKey, defaultValue = true)"))
         assertTrue(main.contains("val (liquidGlassInteractive) = rememberPreference(LiquidGlassInteractiveKey, defaultValue = false)"))
