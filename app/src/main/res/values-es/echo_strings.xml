@@ -234,6 +234,8 @@
     <string name="home_mix_night">Mix de la noche</string>
     <string name="home_your_podcasts">Tus podcasts</string>
     <string name="home_for_you">Para ti</string>
+    <string name="aura_top_pick_new_from">Nuevo de %1$s</string>
+    <string name="aura_top_pick_made_for_you">Hecho para ti</string>
     <string name="home_your_mixes">Tus mixes</string>
     <string name="home_discover">Descubre</string>
     <string name="home_month_top">Lo más escuchado este mes</string>

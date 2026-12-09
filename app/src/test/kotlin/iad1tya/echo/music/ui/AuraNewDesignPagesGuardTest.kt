@@ -10,7 +10,8 @@ import org.junit.Test
  * Registry row 1021 (owner 2026-12-09), new design only (Ajustes ▸ Apariencia; never on a TV or car screen):
  *  1. «la vista previa del mini reproductor cuando esté reproduciendo un vídeo no se vea cuadrada, se vea estrecha… solo con la
  *     música debe dejar el estilo que ya tiene» — a 16:9 thumbnail at the same 40 dp height while video mode is on;
- *  2. «el carrusel del inicio de la parte de arriba quiero que tenga la misma altura de las carátulas de los álbumes de inicio»;
+ *  2. «el carrusel del inicio de la parte de arriba quiero que tenga la misma altura de las carátulas de los álbumes de inicio»
+ *     (replaced by row 1025: the new design opens Inicio on BitChord's «Top Picks» row instead of that carousel);
  *  3. «ese nuevo estilo que le diste al inicio en los tamaños y distribución se los apliques a los artistas»;
  *  4. «así mismo quiero ese estilo y distribución para cuando entro en un género y veo su contenido».
  *
@@ -45,22 +46,19 @@ class AuraNewDesignPagesGuardTest {
     }
 
     @Test
-    fun `the hero carousel is as tall as Inicio's album covers in the new design, as before otherwise`() {
+    fun `the hero carousel is the previous design's only, at its own heights (row 1025 replaced point 2)`() {
+        // Row 1025 (owner 2026-12-09, «reemplaza mi carrusel grande del inicio por el de BitChord, clónalo»): the new design draws
+        // BitChord's «Top Picks» row (AuraBitChordLayoutGuardTest), so point 2's album-cover-height carousel and its one-line
+        // compact card left with it; the masked carousel is back to the previous design's card and heights.
         val home = main("ui/newui/AuraHomeScreen.kt")
-        assertTrue(home.contains("cardHeight = newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it) },"))
+        val hero = home.substringAfter("item(key = \"aura_quick_picks\"").substringBefore("item(key = \"aura_home_music_videos\"")
+        assertTrue(hero.contains("AuraTopPicksShelf(") && hero.contains("AuraQuickPicksCarousel("))
         val carousel = home.substringAfter("private fun AuraQuickPicksCarousel(").substringBefore("private fun AuraHeroCarouselCard(")
-        assertTrue(carousel.contains("cardHeight: androidx.compose.ui.unit.Dp? = null,"))
-        assertTrue(
-            carousel.contains(".then(if (cardHeight != null) Modifier.height(cardHeight) else Modifier.height(wideSize?.height ?: 260.dp))"),
-        )
-        // At that height (down to ~97 dp) the text is one line of title and one of artist in the mini pill's sizes, so with font
-        // scale 1.3 it stays under the ⋯ and the playing bars; the previous design keeps its two lines of each.
-        assertTrue(carousel.contains("compact = cardHeight != null,"))
+        assertTrue(carousel.contains(".height(wideSize?.height ?: 260.dp)"))
+        assertFalse(home.contains("cardHeight"))
         val card = home.substringAfter("private fun AuraHeroCarouselCard(").substringBefore("private fun AuraCarouselDots(")
-        assertTrue(card.contains(".then(if (compact) Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp) else Modifier.padding(12.dp)),"))
-        assertTrue(card.contains("style = if (compact) AuraType.MiniTitle else AuraType.RowTitle,"))
-        assertTrue(card.contains("style = if (compact) AuraType.MiniArtist else AuraType.RowSubtitle,"))
-        assertEquals(2, Regex(Regex.escape("maxLines = if (compact) 1 else 2,")).findAll(card).count())
+        assertFalse(card.contains("compact"))
+        assertEquals(2, Regex(Regex.escape("maxLines = 2,")).findAll(card).count())
     }
 
     @Test

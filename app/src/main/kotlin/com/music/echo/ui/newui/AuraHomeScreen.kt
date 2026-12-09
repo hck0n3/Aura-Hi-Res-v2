@@ -412,6 +412,9 @@ fun AuraHomeScreen(
         )
     }
     val heroCarouselSongs = feed.hero
+    // Row 1025: the new design's «Top Picks» (BitChord's) open on the first release of «Novedades de tus artistas», which then
+    // leaves that shelf (Inicio repeats nothing, row 928). Null in the previous design.
+    val topPickRelease = if (newHome && !heroCarouselSongs.isNullOrEmpty()) feed.newFromArtists?.firstOrNull() else null
     // Once per change of the videos or of the feed, never per recomposition.
     val videosShown = remember(musicVideos, feed, newHome, hideVideoSongs) {
         if (newHome && !hideVideoSongs) auraHomeMusicVideos(musicVideos, feed) else null
@@ -927,6 +930,22 @@ fun AuraHomeScreen(
                         val distinctQuickPicks = remember(heroCarouselSongs) { heroCarouselSongs.distinctBy { it.id } }
                         val carouselWidth = (auraWindowInfo().configWidthDp.dp * 0.58f).coerceIn(220.dp, 340.dp)
                         Column(Modifier.animateItem()) {
+                            if (newHome) {
+                                // Row 1025 (owner 2026-12-09): «reemplaza mi carrusel grande del inicio por el de BitChord,
+                                // clónalo» — BitChord's «Top Picks» row, fed by this same hero (AuraTopPicks.kt).
+                                AuraTopPicksShelf(
+                                    title = forYouTitle,
+                                    release = topPickRelease,
+                                    songs = distinctQuickPicks,
+                                    activeId = mediaMetadata?.id,
+                                    isPlaying = isPlaying,
+                                    onReleaseClick = openYtItem,
+                                    onReleaseLongClick = ytItemMenu,
+                                    onPlayList = { playAllSongs(forYouTitle, heroCarouselSongs) },
+                                    onSongClick = playSong,
+                                    onSongLongClick = songMenu,
+                                )
+                            } else {
                             Spacer(Modifier.height(AuraSpacing.SectionGap))
                             AuraSectionHeader(
                                 title = forYouTitle,
@@ -938,13 +957,12 @@ fun AuraHomeScreen(
                             AuraQuickPicksCarousel(
                                 songs = distinctQuickPicks,
                                 itemWidth = carouselWidth,
-                                // Owner 2026-12-09: the new design's hero as tall as Inicio's album covers (150 dp × its scale).
-                                cardHeight = newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it) },
                                 activeId = mediaMetadata?.id,
                                 isPlaying = isPlaying,
                                 onClick = playSong,
                                 onLongClick = songMenu,
                             )
+                            }
                         }
                     }
                 }
@@ -1143,7 +1161,11 @@ fun AuraHomeScreen(
 
                         // «Novedades de tus artistas»: the radar's releases not heard yet; a card opens the release, as in Novedades.
                         HomeSection.NewFromArtists -> {
-                            feed.newFromArtists?.let { releases ->
+                            (if (topPickRelease != null) {
+                                feed.newFromArtists?.filter { it.id != topPickRelease.id }?.takeIf { it.isNotEmpty() }
+                            } else {
+                                feed.newFromArtists
+                            })?.let { releases ->
                                 item(key = "aura_new_from_artists", contentType = "aura_new_from_artists") {
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(title = stringResource(R.string.home_new_from_artists))
@@ -2262,8 +2284,6 @@ private fun AuraQuickPicksCarousel(
     onClick: (Song) -> Unit,
     onLongClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
-    /** The new design's card height (the album cover's, [auraNewHomeCardWidth]); null = the previous design's heights. */
-    cardHeight: androidx.compose.ui.unit.Dp? = null,
 ) {
     // Read once for the whole carousel instead of once per item: the value is identical for every item
     // and this keeps the per-item composable call count down (standing heat gate).
@@ -2302,14 +2322,13 @@ private fun AuraQuickPicksCarousel(
                             .maskBorder(BorderStroke(1.dp, AuraPalette.SurfaceLine), AuraShapes.Card),
                         onClick = onClick,
                         onLongClick = onLongClick,
-                        compact = cardHeight != null,
                     )
                 }
             }
             val carouselModifier = modifier
                 .fillMaxWidth()
                 .padding(top = AuraSpacing.SectionGap)
-                .then(if (cardHeight != null) Modifier.height(cardHeight) else Modifier.height(wideSize?.height ?: 260.dp))
+                .height(wideSize?.height ?: 260.dp)
                 // TV/car: hand focus back to the hero the D-pad last stood on when it re-enters, so the
                 // ring does not drop to the container root while the carousel scrolls. No-op on touch.
                 .tvFocusRestorer()
@@ -2357,11 +2376,6 @@ private fun AuraHeroCarouselCard(
     onClick: (Song) -> Unit,
     onLongClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
-    /**
-     * The new design's card, as tall as Inicio's album covers (down to ~97 dp with «Inicio enriquecido» off and «Pequeño»):
-     * one line of title and one of artist in the mini pill's sizes, so with font scale 1.3 they stay under the ⋯ and the bars.
-     */
-    compact: Boolean = false,
 ) {
     val database = LocalDatabase.current
     val song by database.song(originalSong.id).collectAsState(initial = originalSong)
@@ -2437,20 +2451,20 @@ private fun AuraHeroCarouselCard(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .then(if (compact) Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp) else Modifier.padding(12.dp)),
+                .padding(12.dp),
         ) {
             Text(
                 text = current.song.title,
-                style = if (compact) AuraType.MiniTitle else AuraType.RowTitle,
+                style = AuraType.RowTitle,
                 color = AuraPalette.OnGround,
-                maxLines = if (compact) 1 else 2,
+                maxLines = 2,
                 overflow = AuraDefaultOverflow,
             )
             Text(
                 text = current.artists.joinToString { it.name },
-                style = if (compact) AuraType.MiniArtist else AuraType.RowSubtitle,
+                style = AuraType.RowSubtitle,
                 color = AuraPalette.OnGroundMuted,
-                maxLines = if (compact) 1 else 2,
+                maxLines = 2,
                 overflow = AuraDefaultOverflow,
             )
         }
