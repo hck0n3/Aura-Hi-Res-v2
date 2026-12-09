@@ -2899,7 +2899,7 @@ private fun AuraPlayerShape(
             }
             // «Canción | Vídeo» (owner 2026-12-09, YouTube Music's pill): top centre, only while the song offers its video (the
             // ⋯ row's rule); the same switch as that row, which stays. It keeps clear of the artists and of Cast's touch box,
-            // in a narrower form (or none) when the screen or the font size leaves no room for it.
+            // icons only, and is not drawn when the screen leaves no room for it.
             if (pillShown) {
                 AuraHeaderPill(
                     leftReserved = if (headerArtists > 0) artistStackWidth(headerArtists, stackPhotos) else 0.dp,

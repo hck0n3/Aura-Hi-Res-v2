@@ -130,7 +130,7 @@ internal object TidalPlayerMetrics {
     /** The least room between the pill's touch box and its neighbours'. */
     val PillClearance = 2.dp
 
-    /** The pill's narrowest form: two icon halves of this width (plus its 3 dp rims). */
+    /** The pill: two icon halves of this width (plus its 3 dp rims). */
     val PillIconSegment = 32.dp
     val PillIconOnlyWidth = PillIconSegment * 2 + 6.dp
 }
@@ -390,14 +390,11 @@ private fun Modifier.cutUnderNextCircle(nextCentrePx: () -> Float): Modifier = t
         )
     }
 
-/** The pill's forms, widest first: the header draws the first one that fits ([AuraHeaderPill]). */
-internal enum class SongVideoPillForm { Text, CompactText, Icons }
-
 /**
  * The «Canción | Vídeo» pill placed in the header (owner review 2026-12-09): centred on the screen when it fits there, else
- * centred between the artists ([leftReserved]) and the speaker / Cast ([TidalPlayerMetrics.HeaderRightReserved]); in the widest
- * of its forms that fits at the user's font size, and not drawn at all if even its icons do not (the ⋯ row stays). Its touch
- * box never overlaps theirs.
+ * centred between the artists ([leftReserved]) and the speaker / Cast ([TidalPlayerMetrics.HeaderRightReserved]); icons only
+ * (owner 2026-12-09: «que solo sea íconos, no letras, para que sea más compacto»), and not drawn at all if even they do not
+ * fit (the ⋯ row stays). Its touch box never overlaps theirs.
  */
 @Composable
 internal fun AuraHeaderPill(
@@ -411,15 +408,8 @@ internal fun AuraHeaderPill(
         val start = (leftReserved + TidalPlayerMetrics.PillClearance).roundToPx()
         val end = width - (TidalPlayerMetrics.HeaderRightReserved + TidalPlayerMetrics.PillClearance).roundToPx()
         val room = end - start
-        var chosen: androidx.compose.ui.layout.Placeable? = null
-        for (form in SongVideoPillForm.entries) {
-            val placeable = subcompose(form) { AuraSongVideoSwitch(videoMode, onPick, form = form) }
-                .first().measure(Constraints())
-            if (placeable.width <= room) {
-                chosen = placeable
-                break
-            }
-        }
+        val placeable = subcompose(Unit) { AuraSongVideoSwitch(videoMode, onPick) }.first().measure(Constraints())
+        val chosen = if (placeable.width <= room) placeable else null
         val height = chosen?.height ?: 0
         layout(width, maxOf(height, constraints.minHeight)) {
             val pill = chosen ?: return@layout
@@ -439,7 +429,6 @@ internal fun AuraSongVideoSwitch(
     videoMode: Boolean,
     onPick: (video: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    form: SongVideoPillForm = SongVideoPillForm.Text,
 ) {
     val fill = tidalCircleFill
     Row(
@@ -452,8 +441,8 @@ internal fun AuraSongVideoSwitch(
             }
             .padding(horizontal = 3.dp),
     ) {
-        ModeSegment(stringResource(R.string.player_mode_song), AuraIcons.Music, form, selected = !videoMode) { onPick(false) }
-        ModeSegment(stringResource(R.string.video), AuraIcons.Video, form, selected = videoMode) { onPick(true) }
+        ModeSegment(stringResource(R.string.player_mode_song), AuraIcons.Music, selected = !videoMode) { onPick(false) }
+        ModeSegment(stringResource(R.string.video), AuraIcons.Video, selected = videoMode) { onPick(true) }
     }
 }
 
@@ -461,7 +450,6 @@ internal fun AuraSongVideoSwitch(
 private fun RowScope.ModeSegment(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    form: SongVideoPillForm,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -478,28 +466,9 @@ private fun RowScope.ModeSegment(
             }
             .unstealableClick(onClick)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .then(
-                when (form) {
-                    SongVideoPillForm.Text -> Modifier.padding(horizontal = 10.dp)
-                    SongVideoPillForm.CompactText -> Modifier.padding(horizontal = 6.dp)
-                    SongVideoPillForm.Icons -> Modifier.width(TidalPlayerMetrics.PillIconSegment)
-                },
-            ),
+            .width(TidalPlayerMetrics.PillIconSegment),
     ) {
         val ink = if (selected) AuraPalette.OnGround else TidalPlayerMetrics.MutedInk
-        if (form == SongVideoPillForm.Icons) {
-            Icon(imageVector = icon, contentDescription = label, tint = ink, modifier = Modifier.size(18.dp))
-        } else {
-            Text(
-                text = label,
-                style = AuraType.RowSubtitle.copy(
-                    fontSize = if (form == SongVideoPillForm.Text) 12.sp else 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = ink,
-                maxLines = 1,
-                overflow = AuraDefaultOverflow,
-            )
-        }
+        Icon(imageVector = icon, contentDescription = label, tint = ink, modifier = Modifier.size(18.dp))
     }
 }

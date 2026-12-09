@@ -187,13 +187,13 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(header.contains("if (pillShown) {\n                AuraHeaderPill("))
         assertTrue(header.contains("playerConnection.toggleVideoMode()"))
         assertTrue(player.contains("val offersVideo = newDesignOffersVideo(meta)"))
-        assertTrue(parts.contains("ModeSegment(stringResource(R.string.player_mode_song), AuraIcons.Music, form, selected = !videoMode) { onPick(false) }"))
-        assertTrue(parts.contains("ModeSegment(stringResource(R.string.video), AuraIcons.Video, form, selected = videoMode) { onPick(true) }"))
-        // Review 2026-12-09: on 320–411 dp and at large font sizes the pill keeps clear of the artists and of Cast's 64 dp box:
-        // the widest form that fits (text, smaller text, icons), else none; the stack folds to one photo to leave the icons room.
+        assertTrue(parts.contains("ModeSegment(stringResource(R.string.player_mode_song), AuraIcons.Music, selected = !videoMode) { onPick(false) }"))
+        assertTrue(parts.contains("ModeSegment(stringResource(R.string.video), AuraIcons.Video, selected = videoMode) { onPick(true) }"))
+        // Review 2026-12-09: on 320–411 dp the pill keeps clear of the artists and of Cast's 64 dp box, else it is not drawn;
+        // the stack folds to one photo to leave the icons room. Owner 2026-12-09 (row 1035): icons only, never words.
         assertTrue(parts.contains("val HeaderRightReserved = Circle + CircleGap + Circle / 2 + CAST_TOUCH_TARGET / 2"))
-        assertTrue(parts.contains("for (form in SongVideoPillForm.entries) {"))
-        assertTrue(parts.contains("if (placeable.width <= room) {"))
+        assertFalse("no text form of the pill", parts.contains("SongVideoPillForm"))
+        assertTrue(parts.contains("val chosen = if (placeable.width <= room) placeable else null"))
         assertTrue(parts.contains("return if (room - artistStackWidth(artists, 2) >= TidalPlayerMetrics.PillIconOnlyWidth) 2 else 1"))
         assertTrue(header.contains("val stackPhotos = artistStackPhotos(maxWidth, headerArtists, pillShown)"))
         assertTrue(header.contains("leftReserved = if (headerArtists > 0) artistStackWidth(headerArtists, stackPhotos) else 0.dp,"))
