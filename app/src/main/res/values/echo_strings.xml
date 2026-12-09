@@ -1090,6 +1090,7 @@
     <string name="failed_to_fetch_changelog">Failed to fetch changelog</string>
     <string name="changelog_title">Changelog</string>
     <string name="loading_changelog">Loading changelog…</string>
+    <string name="mini_loading">Loading</string>
     <string name="cached">Cached</string>
     <string name="current">Current</string>
     <string name="old_releases">Old Releases</string>

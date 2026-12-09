@@ -85,7 +85,9 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -1128,6 +1130,8 @@ fun AuraMiniPlayer(
     val swipeThreshold by rememberUpdatedState(autoSwipeThreshold)
     val skipPreviousNow by rememberUpdatedState(canSkipPrevious)
     val skipNextNow by rememberUpdatedState(canSkipNext)
+    val previousLabel = stringResource(R.string.previous)
+    val nextLabel = stringResource(R.string.next)
 
     Box(
         modifier = modifier
@@ -1175,6 +1179,34 @@ fun AuraMiniPlayer(
                             scope.launch { offsetX.animateTo(0f, settleSpec) }
                         },
                     )
+                } else Modifier,
+            )
+            // Row 1045: the new design's phone mini has BitChord's two buttons only; TalkBack keeps previous and next as the
+            // pill's actions (no visual change).
+            .then(
+                if (bitChordTransport && gesturesEnabled && !isListenTogetherGuest) {
+                    Modifier.semantics {
+                        customActions = buildList {
+                            if (canSkipPrevious) {
+                                add(
+                                    CustomAccessibilityAction(previousLabel) {
+                                        ActionLog.tap(ActionId.MINI_PREV)
+                                        iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() }
+                                        true
+                                    },
+                                )
+                            }
+                            if (canSkipNext) {
+                                add(
+                                    CustomAccessibilityAction(nextLabel) {
+                                        ActionLog.tap(ActionId.MINI_NEXT)
+                                        iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
+                                        true
+                                    },
+                                )
+                            }
+                        }
+                    }
                 } else Modifier,
             ),
     ) {
@@ -1521,6 +1553,30 @@ fun AuraMiniPlayer(
                 active = bitChordTransport && gesturesEnabled && !miniBuffering && !isListenTogetherGuest,
             )
             val nextMotion = rememberAuraSkipMotion(active = bitChordTransport && gesturesEnabled)
+            // Row 1023: BitChord's 32 dp play glyph (its 40 dp slot is inside the 48 dp touch box). Row 1045: the same 32 dp on
+            // the glass bar's mini, folded too (the 64 dp mini).
+            val playGlyphSize = when {
+                fixedGlass -> 32.dp
+                else -> 25.dp
+            }
+            // Row 1045: BitChord's MiniPlayer spinner (22 dp, 2 dp stroke) in play's place while buffering, on every phone mini of
+            // the new design. The button stays under it (its glyph hidden), so a tap still plays / pauses and TalkBack says
+            // «Cargando» with the action. The morph and the conveyor draw over a box around their button (its glyph and TV ring
+            // inside), so each button keeps the plain TV focus ring modifier of every first-tap button (OddTapsGuardTest).
+            val loadingLabel = stringResource(R.string.mini_loading)
+            val playMorph = if (bitChordTransport && !isListenTogetherGuest) {
+                Modifier.auraPlayPauseMorph(playPauseMotion, Icons.Rounded.PlayArrow, Icons.Rounded.Pause, AuraPalette.OnGround, playGlyphSize)
+            } else Modifier
+            val nextEnabled = canSkipNext && !isListenTogetherGuest
+            // Dimmed like the button's own icon when next turns unavailable mid-run (35 %).
+            val nextConveyor = if (bitChordTransport) {
+                Modifier.auraSkipConveyor(
+                    nextMotion,
+                    AuraBitChordBarIcons.SkipNext,
+                    if (nextEnabled) AuraPalette.OnGround else AuraPalette.OnGround.copy(alpha = AuraPalette.OnGround.alpha * 0.35f),
+                    26.dp,
+                )
+            } else Modifier
 
             // The transport group. Zero spacing between the three: each [AuraIconButton] already
             // reserves AuraSpacing.MinTouchTarget (48 dp), so the fingers never overlap and the pill
@@ -1565,22 +1621,8 @@ fun AuraMiniPlayer(
                     )
                 }
 
-                // Row 1023: BitChord's 32 dp play glyph (its 40 dp slot is inside the 48 dp touch box). Row 1045: the same 32 dp on
-                // the glass bar's mini, folded too (the 64 dp mini).
-                val playGlyphSize = when {
-                    fixedGlass -> 32.dp
-                    else -> 25.dp
-                }
-                if (miniBuffering) {
-                    // Row 1045: BitChord's MiniPlayer spinner (22 dp, 2 dp stroke), on every phone mini of the new design.
-                    Box(Modifier.size(AuraSpacing.MinTouchTarget), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(
-                            color = AuraPalette.OnGround,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                } else AuraIconButton(
+                Box(modifier = playMorph, contentAlignment = Alignment.Center) {
+                AuraIconButton(
                     // A Listen Together GUEST cannot pause the room — the classic mini turns this
                     // button into the local mute, so the new one does exactly the same rather than
                     // showing a play/pause that would do nothing.
@@ -1595,7 +1637,7 @@ fun AuraMiniPlayer(
                             if (isMuted) stringResource(R.string.unmute) else stringResource(R.string.mute)
                         effectiveIsPlaying -> stringResource(R.string.pause)
                         else -> stringResource(R.string.play)
-                    },
+                    }.let { if (miniBuffering) "$loadingLabel, $it" else it },
                     onClick = {
                         ActionLog.tap(ActionId.MINI_PLAY)
                         when {
@@ -1612,19 +1654,25 @@ fun AuraMiniPlayer(
                     // Registry row 473: a plain clickable under the row's shield is cancelled by any MOVE event.
                     firstTap = true,
                     size = playGlyphSize,
-                    tint = if (isListenTogetherGuest && isMuted) {
-                        AuraPalette.OnGroundDisabled
-                    } else {
-                        AuraPalette.OnGround
+                    tint = when {
+                        miniBuffering -> Color.Transparent
+                        isListenTogetherGuest && isMuted -> AuraPalette.OnGroundDisabled
+                        else -> AuraPalette.OnGround
                     },
-                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape).then(
-                        if (bitChordTransport && !isListenTogetherGuest) {
-                            Modifier.auraPlayPauseMorph(playPauseMotion, Icons.Rounded.PlayArrow, Icons.Rounded.Pause, AuraPalette.OnGround, playGlyphSize)
-                        } else Modifier,
-                    ),
+                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                 )
+                if (miniBuffering) {
+                    // No pointer input: the tap falls through to the button underneath.
+                    CircularProgressIndicator(
+                        color = AuraPalette.OnGround,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                }
 
                 if (widePillMode?.miniCompact != true && miniSkipsRoom) {
+                    Box(nextConveyor) {
                     AuraIconButton(
                         icon = if (fixedGlass) AuraBitChordBarIcons.SkipNext else AuraIcons.SkipNext,
                         contentDescription = stringResource(R.string.next),
@@ -1633,17 +1681,14 @@ fun AuraMiniPlayer(
                             if (bitChordTransport) nextMotion.onTap()
                             iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
                         },
-                        enabled = canSkipNext && !isListenTogetherGuest,
+                        enabled = nextEnabled,
                         interactive = gesturesEnabled,
                         firstTap = true,
                         // Row 1045: 26 dp on the 64 dp mini; wide windows keep 25 dp.
                         size = if (bitChordTransport) 26.dp else if (fixedGlass) 25.dp else 22.dp,
-                        modifier = Modifier.tvFocusable(isTvOrCar, CircleShape).then(
-                            if (bitChordTransport) {
-                                Modifier.auraSkipConveyor(nextMotion, AuraBitChordBarIcons.SkipNext, AuraPalette.OnGround, 26.dp)
-                            } else Modifier,
-                        ),
+                        modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
+                    }
                 }
 
                 // 🔴 INICIO, al final de los controles y solo donde la barra de abajo no está (punto 1

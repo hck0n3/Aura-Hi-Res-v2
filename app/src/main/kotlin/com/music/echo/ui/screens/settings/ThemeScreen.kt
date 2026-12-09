@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -338,11 +339,21 @@ fun ThemeScreen(
             )
         }
     ) { innerPadding ->
+        // Row 1045: the new design's phone shows the bottom bar here too; the last card clears the bar and the mini (the
+        // player-aware inset beyond the Scaffold's own system bar, + 16 dp), never less than the 120 dp it always had.
+        val playerAwareBottom = LocalPlayerAwareWindowInsets.current
+            .only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom)
+            .asPaddingValues()
+            .calculateBottomPadding()
+        val listBottom = maxOf(
+            120.dp,
+            (playerAwareBottom - innerPadding.calculateBottomPadding()).coerceAtLeast(0.dp) + 16.dp,
+        )
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = listBottom),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             item {

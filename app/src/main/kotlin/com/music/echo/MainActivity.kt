@@ -1230,9 +1230,11 @@ class MainActivity : ComponentActivity() {
                 } else if (newDesignPhone && !tvShell) {
                     // Row 1045: BitChord keeps its tab bar under every page (artists, albums, lists, Ajustes…), so its Home
                     // tab is always one tap away; the new design's phone does too, and the mini's home shortcut (only where
-                    // the bar is hidden) goes with it. Same screens that own the whole window as the wide capsule.
+                    // the bar is hidden) goes with it. Same screens that own the whole window as the wide capsule, plus «Tu año
+                    // en Aura» (its stories keep the whole height of the phone, as before).
                     !inOnboarding && currentRoute != "update" &&
-                        currentRoute != "ambient_mode" && currentRoute != "login" && currentRoute != "spotify_login"
+                        currentRoute != "ambient_mode" && currentRoute != "login" && currentRoute != "spotify_login" &&
+                        currentRoute?.startsWith("wrapped/") != true
                 } else {
                     shouldShowNavigationBar
                 }
@@ -1255,7 +1257,8 @@ class MainActivity : ComponentActivity() {
                 )
 
                 // Row 1027: where the glass bar may fold on scroll — the new design on a phone with the bottom bar shown, outside
-                // Buscar and its results (Ajustes and the full-screen player have no bar). Plain idempotent writes (like
+                // Buscar and its results (row 1045: every other page has the bar, Ajustes too; the full-window screens and «Tu año
+                // en Aura» do not). Plain idempotent writes (like
                 // AuraFixedGlass.inSearch) before the sheet's rest reads them; they change on a route, form or player change.
                 val navFoldAllowed = newDesignPhone && !auraWideBottom && !tvShell && navBarShown && !inAuraSearchRoute &&
                     maxWidth >= iad1tya.echo.music.ui.newui.AURA_NAV_FOLD_MIN_WIDTH
