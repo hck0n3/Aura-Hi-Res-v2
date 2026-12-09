@@ -747,6 +747,22 @@ fun AuraArtistScreen(
                             }
                         } else null
 
+                        // Row 1025's «Reproducir» of the local page (the artist's songs in order). Row 1044 (review): hoisted out of
+                        // the BitChord row so the page's own row shows it too in the new design — it existed only there.
+                        val localPlay: (() -> Unit)? = if (showLocal && allLibrarySongs.isNotEmpty() && !isGuest) {
+                            fun() {
+                                ActionLog.tap(ActionId.ART_PLAY)
+                                // Row 894: one copy per song, the best one — the same list the shuffle plays.
+                                val playable = allLibrarySongs.filter { it.id !in bestTwinOf }
+                                playerConnection.playQueue(
+                                    ListQueue(
+                                        title = libraryArtist?.artist?.name ?: context.getString(R.string.unknown_artist),
+                                        items = playable.map { it.toMediaItem() },
+                                    ),
+                                )
+                            }
+                        } else null
+
                         if (bitChord) {
                             // Row 1025: BitChord's Shuffle · Play · Subscribe. Shuffle = the page's shuffle (YouTube's, or the
                             // local Aleatorio mejorado above); Play = Aura's artist radio (his popular songs first, as before),
@@ -761,19 +777,6 @@ fun AuraArtistScreen(
                                     playerConnection.playQueue(YouTubeQueue(endpoint))
                                 }
                             } ?: onArtistShuffleClick
-                            val localPlay: (() -> Unit)? = if (showLocal && allLibrarySongs.isNotEmpty() && !isGuest) {
-                                fun() {
-                                    ActionLog.tap(ActionId.ART_PLAY)
-                                    // Row 894: one copy per song, the best one — the same list the shuffle plays.
-                                    val playable = allLibrarySongs.filter { it.id !in bestTwinOf }
-                                    playerConnection.playQueue(
-                                        ListQueue(
-                                            title = libraryArtist?.artist?.name ?: context.getString(R.string.unknown_artist),
-                                            items = playable.map { it.toMediaItem() },
-                                        ),
-                                    )
-                                }
-                            } else null
                             val bitChordPlay: (() -> Unit)? = radioEndpoint?.let { endpoint ->
                                 fun() {
                                     ActionLog.tap(ActionId.ART_RADIO)
@@ -855,10 +858,25 @@ fun AuraArtistScreen(
                                     )
                                 }
                             } else if (onArtistShuffleClick != null) {
+                                // Row 1044 (review): the local page's «Reproducir» (ART_PLAY), which the new design had only in
+                                // BitChord's row, keeps its place in the page's own row: Suscrito · Reproducir · Aleatorio, with
+                                // Reproducir the primary as Radio is on the online page. The previous design keeps Suscrito · Aleatorio.
+                                val ownRowPlay = localPlay?.takeIf { auraBitChordChrome() }
+                                if (ownRowPlay != null) {
+                                    AuraDetailActionButton(
+                                        icon = AuraIcons.Play,
+                                        label = stringResource(R.string.play),
+                                        accent = true,
+                                        onClick = ownRowPlay,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f),
+                                    )
+                                }
                                 AuraDetailActionButton(
                                     icon = AuraIcons.Shuffle,
                                     label = stringResource(R.string.shuffle),
-                                    accent = true,
+                                    accent = ownRowPlay == null,
                                     onClick = onArtistShuffleClick,
                                     modifier = Modifier
                                         .weight(1f)

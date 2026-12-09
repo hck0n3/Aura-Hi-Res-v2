@@ -46,22 +46,28 @@ class AuraBitChordLayoutGuardTest {
 
     @Test
     fun `every action of the artist page is still reachable in the new design`() {
+        // Row 1044 (owner 2026-12-09, «Mismo diseño, botones de cristal»): the new design draws the page's OWN action row
+        // (`bitChord = false`), so this pins that row, the one actually shown, not BitChord's dormant one.
         val artist = main("ui/newui/AuraArtistScreen.kt")
-        val row = artist.substringAfter("if (bitChord) {\n                            // Row 1025: BitChord's Shuffle").substringBefore("} else Row(")
+        val row = artist.substringAfter("} else Row(\n                            modifier = Modifier\n                                .fillMaxWidth()")
+            .substringBefore("if (wideTop && headerWidth == null) {")
+        assertTrue("subscribe", row.contains("ActionLog.tap(ActionId.ART_SUBSCRIBE)") && row.contains("viewModel.toggleSubscription()"))
         assertTrue("radio", row.contains("ActionLog.tap(ActionId.ART_RADIO)") && row.contains("auraArtistRadioQueue("))
-        assertTrue("YouTube shuffle", row.contains("ActionLog.tap(ActionId.ART_SHUFFLE)"))
-        assertTrue("local Aleatorio mejorado, the same handler", row.contains("} ?: onArtistShuffleClick"))
-        assertTrue("subscribe", row.contains("viewModel.toggleSubscription()"))
-        assertTrue("a guest gets no radio nor shuffle", row.contains("radioEndpoint?.takeIf { !showLocal && !isGuest }"))
+        assertTrue("YouTube shuffle", row.contains("ActionLog.tap(ActionId.ART_SHUFFLE)") && row.contains("YouTubeQueue(shuffleEndpoint)"))
+        assertTrue("a guest gets no radio nor shuffle", row.contains("if (!showLocal && !isGuest) {"))
+        assertTrue("local Aleatorio mejorado, the same handler", row.contains("} else if (onArtistShuffleClick != null) {") && row.contains("onClick = onArtistShuffleClick,"))
+        // The local page's «Reproducir» (ART_PLAY), once only in BitChord's row, is in the own row in the new design.
+        assertTrue("local play", row.contains("val ownRowPlay = localPlay?.takeIf { auraBitChordChrome() }") && row.contains("onClick = ownRowPlay,"))
+        val localPlay = artist.substringAfter("val localPlay: (() -> Unit)? = if (showLocal && allLibrarySongs.isNotEmpty() && !isGuest) {")
+            .substringBefore("} else null")
+        assertTrue(localPlay.contains("ActionLog.tap(ActionId.ART_PLAY)") && localPlay.contains("allLibrarySongs.filter { it.id !in bestTwinOf }"))
+        assertTrue("built before both rows", artist.indexOf("val localPlay: (() -> Unit)?") < artist.indexOf("if (bitChord) {\n                            // Row 1025: BitChord's Shuffle"))
         // The local shuffle is built once and still carries its memory and its shuffle mode.
         assertTrue(artist.contains("val onArtistShuffleClick: (() -> Unit)? = if (showLocal && allLibrarySongs.isNotEmpty() && !isGuest) {"))
         assertTrue(artist.contains("val artistShuffleContextId = libraryArtist?.id?.let { \"AR:\$it\" }") && artist.contains("startShuffled = true,"))
-        // «Ver todo» on every heading, the latest release opens and has its menu.
-        assertEquals(4, Regex("""AuraBitChordSectionHeading\(""").findAll(artist).count())
-        assertEquals(4, Regex("""onShowAll = open""").findAll(artist).count())
-        val card = artist.substringAfter("AuraBitChordTopReleaseCard(").substringBefore("modifier = Modifier.animateItem(),")
-        assertTrue(card.contains("onYtItemClick(release)") && card.contains("openYtMenu(release)"))
-        assertTrue(artist.contains("if (sectionIndex == topReleaseIndex) return@forEachIndexed"))
+        // «Ver todo» on every heading of the own layout: the shelf headers still open their lists.
+        assertTrue(artist.contains("} else AuraSectionHeader(\n                                title = stringResource(titleRes),\n                                onClick = openSongs,"))
+        assertTrue(artist.contains("} else AuraSectionHeader(\n                                title = section.title,\n                                onClick = openSectionAll,"))
         // Songs: twenty drawn in columns of four; the queue is still the whole section.
         val block = artist.substringAfter("private fun AuraArtistSongBlock(").substringBefore("\n}\n")
         assertTrue(block.contains("itemCount = minOf(itemCount, AURA_BITCHORD_MAX_TOP_SONGS),"))
