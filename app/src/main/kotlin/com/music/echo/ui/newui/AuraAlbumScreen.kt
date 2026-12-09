@@ -2516,7 +2516,9 @@ internal fun AuraDetailSkeletonRow(modifier: Modifier = Modifier) {
  * the one on top — tried again whenever the top entry changes (a page pushed over it while it was loading, a predictive back gesture
  * given up). True while the page waits for that swap (it shows its loading state); false when the swap is not possible now — the
  * page then shows the album it has, never an endless skeleton. Review 5: swapped only once that entry is RESUMED — a predictive back
- * gesture holds it at STARTED, so the page never turns into another album mid-gesture.
+ * gesture holds it at STARTED, so the page never turns into another album mid-gesture. Review 6: the loading state only while the
+ * swap can happen now (on top and RESUMED) or has happened; while the entry waits at STARTED (split screen, a share sheet, a
+ * permission prompt) the page shows its album.
  */
 @Composable
 internal fun rememberAlbumSwap(navController: NavController, albumId: String, better: com.music.innertube.models.AlbumItem?): Boolean {
@@ -2532,5 +2534,5 @@ internal fun rememberAlbumSwap(navController: NavController, albumId: String, be
     LaunchedEffect(better, onTop && resumed) {
         if (better != null && onTop && resumed && !swapped) swapped = navController.replaceAlbum(albumId, better.browseId)
     }
-    return better != null && (onTop || swapped)
+    return better != null && ((onTop && resumed) || swapped)
 }

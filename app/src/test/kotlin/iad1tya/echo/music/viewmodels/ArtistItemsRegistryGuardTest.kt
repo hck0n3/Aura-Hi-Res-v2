@@ -153,7 +153,8 @@ class ArtistItemsRegistryGuardTest {
         // Review 5: only on a RESUMED entry (a predictive back gesture holds it at STARTED).
         assertTrue(phone.contains("entry.lifecycle.currentStateAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)"))
         assertTrue(phone.contains("LaunchedEffect(better, onTop && resumed) {\n        if (better != null && onTop && resumed && !swapped) swapped = navController.replaceAlbum(albumId, better.browseId)"))
-        assertTrue(phone.contains("return better != null && (onTop || swapped)"))
+        // Review 6: never a skeleton while the entry only waits at STARTED.
+        assertTrue(phone.contains("return better != null && ((onTop && resumed) || swapped)"))
         // Another version picked by hand opens as itself, on the phone and on TV — in its route.
         assertTrue(phone.contains("navController.navigateOnce(\"album/\${item.id}?asIs=true\")"))
         val tv = File(root, "app/src/main/kotlin/com/music/echo/ui/tv/TvCollectionScreens.kt").readText()
