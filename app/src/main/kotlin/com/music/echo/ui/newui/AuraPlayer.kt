@@ -972,7 +972,12 @@ private fun AuraPlayerShape(
     val followInFlight = remember { mutableSetOf<String>() }
     // Row 646: a channel found by NAME is confirmed before subscribing — the name match is coarse (M.I.A. → «mia»).
     var pendingFollow by remember { mutableStateOf<PendingPlayerFollow?>(null) }
-    LaunchedEffect(mediaMetadata?.id) { pendingFollow = null }
+    // Row 1035: the artist (and the song) whose «¿Dejar de seguir a …?» the cover's ⭐ opened.
+    var pendingUnfollow by remember { mutableStateOf<Pair<String, MediaMetadata.Artist>?>(null) }
+    LaunchedEffect(mediaMetadata?.id) {
+        pendingFollow = null
+        pendingUnfollow = null
+    }
     val followArtistFromPlayer: (MediaMetadata.Artist, Boolean) -> Unit = { artist, shownFollowed ->
         ActionLog.tap(ActionId.PLR_SUBSCRIBE)
         val key = PlayerArtistFollow.key(artist)
@@ -1149,6 +1154,27 @@ private fun AuraPlayerShape(
                 )
             }
         }
+    }
+    // Row 1035 (owner 2026-12-09): a followed artist's ⭐ asks first; «Dejar de seguir» is the chip's own tap (Aura and the account).
+    pendingUnfollow?.takeIf { it.first == mediaMetadata?.id }?.let { (_, artist) ->
+        DefaultDialog(
+            onDismiss = { pendingUnfollow = null },
+            title = { Text(text = stringResource(R.string.player_unsubscribe_confirm, artist.name)) },
+            buttons = {
+                TextButton(onClick = { ActionLog.tap(ActionId.PLR_UNSUBSCRIBE_CANCEL); pendingUnfollow = null }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+                TextButton(
+                    onClick = {
+                        ActionLog.tap(ActionId.PLR_UNSUBSCRIBE_CONFIRM)
+                        pendingUnfollow = null
+                        followArtistFromPlayer(artist, true)
+                    },
+                ) {
+                    Text(text = stringResource(R.string.player_unsubscribe))
+                }
+            },
+        ) {}
     }
     // Row 646: «¿Suscribirte a <canal>?» with the channel's own name and picture, for a channel found by name only.
     pendingFollow?.takeIf { it.songId == mediaMetadata?.id }?.let { pending ->
@@ -1785,6 +1811,38 @@ private fun AuraPlayerShape(
                         },
                     )
                     // Canvas animates in Thumbnail; no on-screen "CANVAS EN MOVIMIENTO" badge (owner).
+                    val coverMeta = mediaMetadata
+                    if (newDesignPlayer && coverMeta != null) {
+                        // Row 1035 (owner 2026-12-09): «Letra» and the artist's ⭐ on the cover (the song's cover only: the
+                        // video card and the open lyrics take this branch's place). ⭐ filled: the first artist is followed.
+                        // One artist: follow, or «¿Dejar de seguir a …?»; several: the chip's dialog, each with its state.
+                        val coverArtists = coverMeta.artists.filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
+                        val firstArtist = coverArtists.firstOrNull()
+                        val firstFollowed by rememberPlayerArtistFollowed(
+                            database,
+                            firstArtist?.let { followChannelIds[PlayerArtistFollow.key(it)] ?: it.id?.takeIf { id -> PlayerArtistFollow.isChannelId(id) } },
+                        )
+                        AuraCoverCornerButtons(
+                            coverRadius = NEW_DESIGN_VIDEO_COVER_RADIUS * AuraPalette.coverCorners.scale,
+                            starred = if (firstArtist == null) null else firstFollowed,
+                            lyricsLabel = stringResource(R.string.queue_tab_lyrics),
+                            starLabel = stringResource(if (firstFollowed) R.string.subscribed else R.string.subscribe),
+                            onLyrics = {
+                                ActionLog.tap(ActionId.PLR_COVER_LYRICS)
+                                showInlineLyrics = true
+                            },
+                            onStar = {
+                                ActionLog.tap(ActionId.PLR_COVER_STAR)
+                                when {
+                                    firstArtist == null -> Unit
+                                    coverArtists.size > 1 -> followDoor.chooseArtistToFollow(coverMeta.id)
+                                    firstFollowed -> pendingUnfollow = coverMeta.id to firstArtist
+                                    else -> followArtistFromPlayer(firstArtist, false)
+                                }
+                            },
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
                 }
             }
         }

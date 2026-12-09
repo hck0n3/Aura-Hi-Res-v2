@@ -1703,6 +1703,11 @@ enum class ActionId(val code: String) {
     PLR_INFO_ALBUM_NOTES("UI.PLR.INFO_ALBUM_NOTES"),
     // Row 995 (owner 2026-12-06): «Reproduciendo desde <lista>» in the player header opens that list.
     PLR_SOURCE_LIST("UI.PLR.SOURCE_LIST"),
+    // Row 1035 (owner 2026-12-09): the new design's «Letra» and ⭐ on the cover, and «¿Dejar de seguir a …?».
+    PLR_COVER_LYRICS("UI.PLR.COVER_LYRICS"),
+    PLR_COVER_STAR("UI.PLR.COVER_STAR"),
+    PLR_UNSUBSCRIBE_CONFIRM("UI.PLR.UNSUBSCRIBE_CONFIRM"),
+    PLR_UNSUBSCRIBE_CANCEL("UI.PLR.UNSUBSCRIBE_CANCEL"),
 
     // ── Player menu (more) ──
     PMENU_ARTIST_PICK("UI.PMENU.ARTIST_PICK"),

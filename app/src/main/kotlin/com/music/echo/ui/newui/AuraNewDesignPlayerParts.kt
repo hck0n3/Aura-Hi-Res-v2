@@ -470,3 +470,81 @@ private fun RowScope.ModeSegment(
         Icon(imageVector = icon, contentDescription = label, tint = ink, modifier = Modifier.size(18.dp))
     }
 }
+
+/** The cover buttons' drawn circle and its least gap to the cover's edge (the video card's buttons keep 12 dp too). */
+private val CoverButtonCircle = 36.dp
+private val CoverButtonMargin = 12.dp
+
+/**
+ * How far a cover button's centre sits from the cover's corner, on both axes: [CoverButtonMargin] inside the straight edges,
+ * and as far inside a round corner of [coverRadius] (a large «Radio de las esquinas» moves the buttons in, never over the cut).
+ */
+internal fun coverButtonCentre(coverRadius: Dp): Dp {
+    val r = CoverButtonCircle / 2
+    val inner = coverRadius - r - CoverButtonMargin
+    return maxOf(r + CoverButtonMargin, coverRadius - inner / kotlin.math.sqrt(2f))
+}
+
+/**
+ * Owner 2026-12-09 (row 1035): «Letra» at the cover's bottom-left and the artist's ⭐ at its bottom-right, as small dark-glass
+ * circles on the square cover [iad1tya.echo.music.ui.player.Thumbnail] draws in this slot (the slot less 24 dp at each side and
+ * its shadow room above and below, centred). [starred] null: no star (no artist). 48 dp touch boxes.
+ */
+@Composable
+internal fun AuraCoverCornerButtons(
+    coverRadius: Dp,
+    starred: Boolean?,
+    lyricsLabel: String,
+    starLabel: String,
+    onLyrics: () -> Unit,
+    onStar: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val side = minOf(
+            maxWidth - TidalPlayerMetrics.SideMargin * 2,
+            maxHeight - iad1tya.echo.music.ui.player.TIDAL_COVER_SHADOW_ROOM * 2,
+        )
+        val centre = coverButtonCentre(coverRadius)
+        if (side < centre * 4) return@BoxWithConstraints
+        val half = AuraSpacing.MinTouchTarget / 2
+        val left = (maxWidth - side) / 2 + centre - half
+        val top = (maxHeight + side) / 2 - centre - half
+        CoverCornerButton(AuraIcons.Lyrics, lyricsLabel, onLyrics, Modifier.offset(x = left, y = top))
+        if (starred != null) {
+            CoverCornerButton(
+                icon = if (starred) androidx.compose.material.icons.Icons.Filled.Star else androidx.compose.material.icons.Icons.Filled.StarBorder,
+                label = starLabel,
+                onClick = onStar,
+                modifier = Modifier.offset(x = left + side - centre * 2, y = top),
+                // Row 836: what reaches the account answers a plain tap only, never a swipe across the cover ending on it.
+                firstTap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CoverCornerButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    firstTap: Boolean = true,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(AuraSpacing.MinTouchTarget)
+            .then(if (firstTap) Modifier.unstealableClick(onClick) else Modifier)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .auraButtonName(label),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(CoverButtonCircle).background(Color.Black.copy(alpha = 0.45f), CircleShape),
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+    }
+}
