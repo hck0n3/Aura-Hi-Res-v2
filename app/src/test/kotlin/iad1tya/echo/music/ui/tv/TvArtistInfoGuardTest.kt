@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.tv
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,7 +38,11 @@ class TvArtistInfoGuardTest {
         assertTrue(info.contains("database.toggleArtistFollow("))
         assertTrue(info.contains("shownFollowed = shown,"))
         assertTrue(info.contains("rememberPreference(ShowArtistDescriptionKey, defaultValue = true)"))
-        assertTrue(info.contains("ArtistBioFallback.fetch(name, languageTag)"))
+        // Row 1043 review: the artist page's whole chain (with its evidence), not Wikipedia alone; its answer of this run first.
+        assertTrue(info.contains("ArtistBioFallback.resolve("))
+        assertTrue(info.contains("evidence = ArtistBioFallback.evidenceOf(artistPage),"))
+        assertTrue(info.contains("ArtistViewModel.fallbackBioCache[artistId] ?: TvArtistInfoCache.bios[artistId]"))
+        assertFalse(info.contains("ArtistBioFallback.fetch("))
         assertTrue(info.contains(".tvModalFocusGroup(initialFocus = firstFocus)"))
         assertTrue(info.contains("BackHandler(onBack = onClose)"))
         for (tap in listOf("TV_INFO_FOLLOW", "TV_INFO_GO_ARTIST", "TV_INFO_DETAILS", "TV_INFO_BIO")) {

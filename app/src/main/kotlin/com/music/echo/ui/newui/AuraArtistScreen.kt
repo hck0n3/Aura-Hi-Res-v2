@@ -418,7 +418,10 @@ fun AuraArtistScreen(
         val subscribers = artistPage?.subscriberCountText?.takeIf { showArtistSubscriberCount && it.isNotBlank() }
         val monthly = if (showMonthlyListeners) iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(artistPage) else null
         val spotifyMonthly = if (showMonthlyListeners) spotifyInfo?.monthlyListeners else null
-        if (about != null || subscribers != null || monthly != null || spotifyMonthly != null) {
+        // Review fix (row 1043): while the bio's sources are still asked (12 s at most, [ArtistViewModel.fallbackBioSettled]),
+        // «Acerca de» shows loading lines, never its title over the counts alone.
+        val aboutLoading = about == null && artistPage != null && !showLocal && showArtistDescription && !fallbackBioSettled
+        if (about != null || aboutLoading || subscribers != null || monthly != null || spotifyMonthly != null) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -430,6 +433,19 @@ fun AuraArtistScreen(
                     color = AuraPalette.OnGround,
                     modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
                 )
+                if (aboutLoading) {
+                    ShimmerHost(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        for (fraction in listOf(1f, 0.6f)) {
+                            Spacer(
+                                Modifier
+                                    .fillMaxWidth(fraction)
+                                    .height(13.dp)
+                                    .clip(AuraShapes.Pill)
+                                    .background(AuraPalette.SurfaceFill),
+                            )
+                        }
+                    }
+                }
                 if (about != null) {
                     val webBio = about.webBio
                     // Owner 2026-12-03: offered in the app's language («Traducido del inglés · Ver original»).
@@ -458,7 +474,7 @@ fun AuraArtistScreen(
                     AboutTranslationLine(translation)
                 }
                 if (subscribers != null || monthly != null || spotifyMonthly != null) {
-                    Spacer(Modifier.height(if (about != null) 12.dp else 4.dp))
+                    Spacer(Modifier.height(if (about != null || aboutLoading) 12.dp else 4.dp))
                     // Row 1029: BitChord's stat chips, stacked, 12 dp above the page's end.
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 12.dp)) {
                         subscribers?.let {
@@ -2177,11 +2193,15 @@ internal fun artistAbout(page: ArtistPage, fallbackBio: iad1tya.echo.music.utils
     return ArtistAbout(webBio.text, null, webBio)
 }
 
-/** The titles of the artist's popular songs YouTube Music lists first on the page (its first song shelf), up to [max], each once. */
+/**
+ * The titles of the artist's popular songs YouTube Music lists first on the page (its first song shelf), up to [max], each once.
+ * Review fix (row 1043): songs only, never its videos, and without the upload's «(Official Video)» tags ([LyricsQuery.cleanTitle]).
+ */
 internal fun artistPopularSongTitles(page: ArtistPage, max: Int = 3): List<String> =
     page.sections.firstOrNull { it.items.firstOrNull() is SongItem }?.items.orEmpty()
         .filterIsInstance<SongItem>()
-        .map { it.title.trim() }
+        .filterNot { it.isVideoSong }
+        .map { iad1tya.echo.music.lyrics.LyricsQuery.cleanTitle(it.title.trim()) }
         .filter { it.isNotEmpty() }
         .distinctBy { it.lowercase(Locale.ROOT) }
         .take(max)

@@ -41,9 +41,12 @@ internal data class ArtistCompletedData(
     /** The web bio's search [bio] was read with (0: before [BIO_CHAIN]); a «none» of an older one is asked again at once. */
     val bioChain: Int = 0,
 ) {
-    /** Apple's bio of the artist page ([bio] null: Apple has none) and the artist's name there (what the TV panel and the player match). */
+    /**
+     * Apple's bio of the artist page ([bio] null: Apple has none) and the artist's name there (what the TV panel and the player match).
+     * Review fix (row 1043): [pageUrl], the page it was read from (empty: Apple has no page; null: a copy kept before it was).
+     */
     @Serializable
-    data class AppleBio(val artistName: String?, val bio: ArtistBioFallback.Bio?)
+    data class AppleBio(val artistName: String?, val bio: ArtistBioFallback.Bio?, val pageUrl: String? = null)
 
     @Serializable
     data class Part<T>(val value: T, val at: Long) {
@@ -72,7 +75,7 @@ internal data class ArtistCompletedData(
         const val VERSION = 1
 
         /** Owner 2026-12-09 («el Acerca de… sale vacío»): the bio search with Wikipedia's music titles and Apple's English bio. */
-        const val BIO_CHAIN = 1
+        const val BIO_CHAIN = 2
 
         /** An artist page already completed is checked against its sources at most once a day. */
         const val CHECK_EVERY_MS = 24 * 60 * 60_000L
