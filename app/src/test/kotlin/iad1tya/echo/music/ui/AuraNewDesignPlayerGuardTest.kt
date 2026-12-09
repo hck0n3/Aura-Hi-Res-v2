@@ -53,8 +53,8 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(header.contains("contentDescription = stringResource(R.string.cd_close_lyrics),"))
         assertTrue(header.contains("onClick = { ActionLog.tap(ActionId.PLR_LYRICS_FULL); isFullScreen = !isFullScreen },"))
         assertTrue(header.contains("onClick = openLyricsMenu,"))
-        // Owner 2026-12-09 (TIDAL): the pinned Cast sits in its own circle just left of the speaker; the header leaves it that slot.
-        assertTrue(header.contains("if (!showInlineLyrics) Spacer(Modifier.width(TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap))"))
+        // Owner 2026-12-09 (row 1035): Cast left the header for the ⋯ menu, so the header no longer keeps it a slot.
+        assertFalse(header.contains("Spacer(Modifier.width(TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap))"))
         assertEquals("one lyrics-menu body", 1, Regex("""LyricsMenu\(""").findAll(player).count())
         assertTrue(player.contains("showInlineLyrics = !showInlineLyrics\n            }"))
         // The queue under the player wears the same plain ground.
@@ -148,7 +148,7 @@ class AuraNewDesignPlayerGuardTest {
             .substringBefore("val newDesignMenuExtras")
         assertTrue(header.contains("rememberAuraBluetoothHeadphone()"))
         assertTrue(header.contains("showNewDesignAudioOutput = true"))
-        assertTrue("the pinned Cast keeps its slot, left of the speaker", header.contains("Spacer(Modifier.width(TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap))"))
+        assertFalse("row 1035: no Cast slot left of the speaker", header.contains("CastButton"))
         // Its cover is TIDAL's (owner 2026-12-08, «idénticas en tamaño y estilo»): square, 24 dp side margins, even with
         // «Inspirado en Apple Music»; every other caller keeps the default, so the previous cover is unchanged.
         val thumbnail = main("ui/player/Thumbnail.kt")
@@ -189,9 +189,10 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(player.contains("val offersVideo = newDesignOffersVideo(meta)"))
         assertTrue(parts.contains("ModeSegment(stringResource(R.string.player_mode_song), AuraIcons.Music, selected = !videoMode) { onPick(false) }"))
         assertTrue(parts.contains("ModeSegment(stringResource(R.string.video), AuraIcons.Video, selected = videoMode) { onPick(true) }"))
-        // Review 2026-12-09: on 320–411 dp the pill keeps clear of the artists and of Cast's 64 dp box, else it is not drawn;
-        // the stack folds to one photo to leave the icons room. Owner 2026-12-09 (row 1035): icons only, never words.
-        assertTrue(parts.contains("val HeaderRightReserved = Circle + CircleGap + Circle / 2 + CAST_TOUCH_TARGET / 2"))
+        // Review 2026-12-09: on 320–411 dp the pill keeps clear of the artists and of the speaker, else it is not drawn;
+        // the stack folds to one photo to leave the icons room. Owner 2026-12-09 (row 1035): icons only, never words, and
+        // Cast is in the ⋯ menu, so only the speaker is reserved at the right.
+        assertTrue(parts.contains("val HeaderRightReserved = Circle\n"))
         assertFalse("no text form of the pill", parts.contains("SongVideoPillForm"))
         assertTrue(parts.contains("val chosen = if (placeable.width <= room) placeable else null"))
         assertTrue(parts.contains("return if (room - artistStackWidth(artists, 2) >= TidalPlayerMetrics.PillIconOnlyWidth) 2 else 1"))
@@ -219,14 +220,16 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(devicesSheet.contains("    volumeAboveFor: String? = null,\n"))
         assertTrue(devicesSheet.contains("if (playingElsewhere.deviceId != volumeAboveFor) VolumeSlider("))
 
-        // 4. The translucent circles: queue, share, ⋯, speaker and (gms) Cast; the previous design's Cast keeps its shadow.
+        // 4. The translucent circles: queue, share, ⋯ and speaker. Row 1035 (owner 2026-12-09, «el botón de transmitir a la TV
+        // quítalo del reproductor, que quede en el menú de los tres puntos»): the pinned Cast is drawn only when the new design
+        // is not (previous design, TV, wide, video), with its shadow and corner as before.
         assertEquals(3, Regex(Regex.escape("modifier = Modifier.size(TidalPlayerMetrics.Circle).background(tidalCircleFill, CircleShape),")).findAll(bar).count())
         assertTrue(header.contains(".background(tidalCircleFill, CircleShape)"))
-        assertTrue(player.contains("circleFill = if (newDesignPlayer) tidalCircleFill else null,"))
-        assertTrue(player.contains(".offset(y = if (newDesignPlayer) NEW_DESIGN_CAST_TOP else (-8).dp)"))
+        assertTrue(player.contains("if (!newDesignPlayer &&\n            !LocalIsInPipMode.current &&"))
+        assertTrue(player.contains(".offset(y = (-8).dp)\n                    .padding(start = 0.dp, end = 0.dp, top = 0.dp, bottom = 0.dp)"))
+        assertFalse(player.contains("NEW_DESIGN_CAST") || parts.contains("NEW_DESIGN_CAST"))
         val gmsCast = File(root, "app/src/gms/kotlin/com/music/echo/ui/component/CastButton.kt").readText()
-        assertTrue(gmsCast.contains("if (circleFill == null) Box("))
-        assertTrue(File(root, "app/src/foss/kotlin/com/music/echo/ui/component/CastButton.kt").readText().contains("circleFill: Color? = null,"))
+        assertFalse(gmsCast.contains("circleFill"))
         assertTrue(parts.contains("const val CircleFillAlpha = 0.08f"))
         // TIDAL's measured whites, explicit: the app-wide OnGroundMuted / Faint move on their own.
         assertTrue(parts.contains("internal val tidalCircleFill: Color = Color.White.copy(alpha = TidalPlayerMetrics.CircleFillAlpha)"))

@@ -57,7 +57,6 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import iad1tya.echo.music.R
 import iad1tya.echo.music.models.MediaMetadata
-import iad1tya.echo.music.ui.component.CAST_TOUCH_TARGET
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import kotlin.math.roundToInt
@@ -71,10 +70,10 @@ internal object TidalPlayerMetrics {
     /** 63 px: the first artist photo, the speaker and the bottom circles to the screen's edge. */
     val SideMargin = 24.dp
 
-    /** 126 px: the speaker, queue, share and ⋯ circles (and Aura's Cast). */
+    /** 126 px: the speaker, queue, share and ⋯ circles. */
     val Circle = 48.dp
 
-    /** 26 px: share → ⋯ (and Cast → speaker). */
+    /** 26 px: share → ⋯. */
     val CircleGap = 10.dp
 
     /** The circles' fill: 7.5–8.6 % white measured over four grounds; no shadow. */
@@ -121,11 +120,8 @@ internal object TidalPlayerMetrics {
     val ArtistItemWidth = 64.dp
     val ArtistOpenStep = 68.dp
 
-    /**
-     * What the header keeps at its right for the speaker and the pinned Cast: speaker, gap, and Cast's [CAST_TOUCH_TARGET]
-     * box centred on its circle (it reaches 8 dp past the circle). The pill never enters it.
-     */
-    val HeaderRightReserved = Circle + CircleGap + Circle / 2 + CAST_TOUCH_TARGET / 2
+    /** What the header keeps at its right: the speaker (Cast moved to the ⋯ menu, owner 2026-12-09). The pill never enters it. */
+    val HeaderRightReserved = Circle
 
     /** The least room between the pill's touch box and its neighbours'. */
     val PillClearance = 2.dp
@@ -152,14 +148,6 @@ internal fun artistStackPhotos(headerWidth: Dp, artists: Int, pillShown: Boolean
     val room = headerWidth - TidalPlayerMetrics.HeaderRightReserved - TidalPlayerMetrics.PillClearance * 2
     return if (room - artistStackWidth(artists, 2) >= TidalPlayerMetrics.PillIconOnlyWidth) 2 else 1
 }
-
-/**
- * The pinned Cast's [CAST_TOUCH_TARGET] box in the new design, centred on its circle just left of the speaker: 106 dp from the
- * right edge (margin, speaker, gap, half a circle) and level with the header's circles.
- */
-internal val NEW_DESIGN_CAST_END =
-    TidalPlayerMetrics.SideMargin + TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap + TidalPlayerMetrics.Circle / 2 - CAST_TOUCH_TARGET / 2
-internal val NEW_DESIGN_CAST_TOP = TidalPlayerMetrics.HeaderTop + TidalPlayerMetrics.Circle / 2 - CAST_TOUCH_TARGET / 2
 
 /** The circle fill every translucent button of the new design shares. */
 internal val tidalCircleFill: Color = Color.White.copy(alpha = TidalPlayerMetrics.CircleFillAlpha)
@@ -392,7 +380,7 @@ private fun Modifier.cutUnderNextCircle(nextCentrePx: () -> Float): Modifier = t
 
 /**
  * The «Canción | Vídeo» pill placed in the header (owner review 2026-12-09): centred on the screen when it fits there, else
- * centred between the artists ([leftReserved]) and the speaker / Cast ([TidalPlayerMetrics.HeaderRightReserved]); icons only
+ * centred between the artists ([leftReserved]) and the speaker ([TidalPlayerMetrics.HeaderRightReserved]); icons only
  * (owner 2026-12-09: «que solo sea íconos, no letras, para que sea más compacto»), and not drawn at all if even they do not
  * fit (the ⋯ row stays). Its touch box never overlaps theirs.
  */

@@ -189,6 +189,7 @@ import iad1tya.echo.music.ui.component.BottomSheetVisuals
 import iad1tya.echo.music.ui.component.CAST_TOUCH_TARGET
 import iad1tya.echo.music.devicesync.RemotePlayback
 import iad1tya.echo.music.ui.component.CastButton
+import iad1tya.echo.music.ui.component.rememberCastPickerOpener
 import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.ListDialog
 import iad1tya.echo.music.ui.component.LocalBottomSheetPageState
@@ -2813,13 +2814,13 @@ private fun AuraPlayerShape(
 
         // Cabecera, TIDAL's (owner 2026-12-09, measured: [TidalPlayerMetrics]): the artists' round photos on the left (they open
         // the artist, as the artist line does), «Canción | Vídeo» in the middle when the song has its video, and the output
-        // picker in its circle at the right edge, with the pinned Cast button in its own circle just left of it.
+        // picker in its circle at the right edge (Cast is in the ⋯ menu).
         val newDesignHeader: @Composable (Modifier) -> Unit = { headerModifier ->
             androidx.compose.foundation.layout.BoxWithConstraints(modifier = headerModifier) {
             val headerMeta = mediaMetadata
             val headerArtists = headerMeta?.artists.orEmpty().count { it.name.isNotBlank() }
             // The pill only while the song offers its video (the ⋯ row's rule). On a narrow header the stack folds to one photo
-            // and «+N» so that at least the pill's icons fit between it and Cast (owner review 2026-12-09: nothing overlaps).
+            // and «+N» so that at least the pill's icons fit between it and the speaker (owner review 2026-12-09: nothing overlaps).
             val pillShown = headerMeta != null && !showInlineLyrics && newDesignOffersVideo(headerMeta)
             val stackPhotos = artistStackPhotos(maxWidth, headerArtists, pillShown)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(TidalPlayerMetrics.Circle)) {
@@ -2869,8 +2870,6 @@ private fun AuraPlayerShape(
                         tint = AuraPalette.OnGround.copy(alpha = 0.6f),
                     )
                 }
-                // The pinned Cast button (below) takes this slot, in its own circle; it hides with the lyrics open.
-                if (!showInlineLyrics) Spacer(Modifier.width(TidalPlayerMetrics.Circle + TidalPlayerMetrics.CircleGap))
                 // The app's audio-output picker (it lived on the queue bar, which this design does not draw).
                 val bluetooth by rememberAuraBluetoothHeadphone()
                 val outputLabel = stringResource(R.string.cd_audio_output)
@@ -2898,7 +2897,7 @@ private fun AuraPlayerShape(
                 }
             }
             // «Canción | Vídeo» (owner 2026-12-09, YouTube Music's pill): top centre, only while the song offers its video (the
-            // ⋯ row's rule); the same switch as that row, which stays. It keeps clear of the artists and of Cast's touch box,
+            // ⋯ row's rule); the same switch as that row, which stays. It keeps clear of the artists and of the speaker,
             // icons only, and is not drawn when the screen leaves no room for it.
             if (pillShown) {
                 AuraHeaderPill(
@@ -2915,6 +2914,9 @@ private fun AuraPlayerShape(
             }
             }
         }
+
+        // The ⋯ row's Cast picker (gms; null on foss or with «Google Cast» off), composed with the player so its request outlives the menu.
+        val openCastPicker = if (newDesignPlayer) rememberCastPickerOpener() else null
 
         // Menú ⋯: everything this design leaves off its screen, playback first, then the song's own actions.
         val newDesignMenuExtras: @Composable () -> AuraPlayerMenuExtras = extras@{
@@ -2935,6 +2937,10 @@ private fun AuraPlayerShape(
                     ActionLog.tap(ActionId.PLR_VIDEO)
                     playerConnection.toggleVideoMode()
                 }
+            }
+            if (openCastPicker != null) {
+                // Owner 2026-12-09: Cast left the header for this row; the same picker as the button (it logs CAST_BUTTON).
+                playback += AuraPlayerMenuRow(AuraIcons.Cast, stringResource(R.string.google_cast), active = castingReal, onClick = openCastPicker)
             }
             playback += AuraPlayerMenuRow(AuraIcons.Search, stringResource(R.string.search)) {
                 ActionLog.tap(ActionId.PLR_SEARCH)
@@ -3586,8 +3592,10 @@ private fun AuraPlayerShape(
 
         // CAST: pinned top-right (owner). Hidden while inline lyrics are open — the lyrics pane owns
         // that corner; Cast must not float over the text. Also gated on immersiveControlsVisible so
-        // fullscreen video tap-to-hide stays a clean view.
-        if (!LocalIsInPipMode.current &&
+        // fullscreen video tap-to-hide stays a clean view. Not in the new design (owner 2026-12-09: «quítalo del
+        // reproductor, que quede en el menú de los tres puntos»): its ⋯ menu has the row ([openCastPicker]).
+        if (!newDesignPlayer &&
+            !LocalIsInPipMode.current &&
             !queueSheetState.isExpanded &&
             immersiveControlsVisible &&
             !showInlineLyrics
@@ -3611,10 +3619,8 @@ private fun AuraPlayerShape(
                     // Registry 424: 64 dp now (was 48 — fifth report). It grows 8 dp UP (into the status-bar inset,
                     // which nothing else answers in) and 8 dp down, so the icon stays exactly where it was and the
                     // 48 dp header does not spill further onto the artwork's swipe-to-skip.
-                    // The new design (owner 2026-12-09, TIDAL): the speaker takes the corner and Cast sits in its own circle
-                    // just left of it, centred on the header's circles (the header leaves it that slot).
-                    .offset(y = if (newDesignPlayer) NEW_DESIGN_CAST_TOP else (-8).dp)
-                    .padding(start = 0.dp, end = if (newDesignPlayer) NEW_DESIGN_CAST_END else 0.dp, top = 0.dp, bottom = 0.dp)
+                    .offset(y = (-8).dp)
+                    .padding(start = 0.dp, end = 0.dp, top = 0.dp, bottom = 0.dp)
                     .size(CAST_TOUCH_TARGET)
                     // Owner 2026-10-15 (third report): the button sits INSIDE the sheet's vertical drag
                     // detector, which claims any touch whose finger rolls past the touch slop and cancels
@@ -3623,7 +3629,6 @@ private fun AuraPlayerShape(
                     // fires even if the thumb drifts, and the sheet does not start dragging from here.
                     .shieldTapsFromAncestorDrags(),
                 tintColor = AuraPalette.OnGround,
-                circleFill = if (newDesignPlayer) tidalCircleFill else null,
             )
         }
 

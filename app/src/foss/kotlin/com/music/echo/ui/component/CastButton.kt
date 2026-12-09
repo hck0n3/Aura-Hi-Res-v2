@@ -17,7 +17,10 @@ val CAST_TOUCH_TARGET = 64.dp
 fun CastButton(
     modifier: Modifier = Modifier,
     tintColor: Color = MaterialTheme.colorScheme.onSurface,
-    @Suppress("UNUSED_PARAMETER") circleFill: Color? = null,
 ) {
     // No-op: Cast not available in FOSS build
 }
+
+/** No Cast without GMS: the new player's ⋯ menu has no Cast row. */
+@Composable
+fun rememberCastPickerOpener(): (() -> Unit)? = null

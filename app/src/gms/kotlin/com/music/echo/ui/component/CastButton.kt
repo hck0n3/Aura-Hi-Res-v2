@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -56,9 +55,70 @@ val CAST_TOUCH_TARGET = 64.dp
 fun CastButton(
     modifier: Modifier = Modifier,
     tintColor: Color = MaterialTheme.colorScheme.onSurface,
-    /** The new player design (owner 2026-12-09): the icon sits in a 48 dp translucent circle of this colour, without the shadow. */
-    circleFill: Color? = null,
 ) {
+    val onCastClick = rememberCastPickerOpener() ?: return
+    val castHandler = LocalPlayerConnection.current?.service?.castConnectionHandler
+    val isCasting by castHandler?.isCasting?.collectAsState() ?: remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+    ) {
+        // Shadow background for cast button
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .align(Alignment.Center)
+                .background(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.4f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+
+        // Cast button
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                // 48dp: Android's minimum recommended touch target (was 40dp — still under it, so
+                // taps near the edge kept missing and leaking to gestures underneath, per owner
+                // report). The drawn icon stays 24dp, centred the same way; only the hit area grows.
+                //
+                // Registry 424 (owner 2026-10-18, FIFTH report: «hay que darle varias veces… haz más grande el
+                // área del touch»): 48 dp is the MINIMUM, and a thumb on a pinned top-corner button lands off-centre.
+                // The hit area is now 64 dp ([CAST_TOUCH_TARGET]); the drawn icon is still 24 dp. Both callers size
+                // their outer box to the same value or Compose clips hit-testing to the smaller one.
+                .size(CAST_TOUCH_TARGET)
+                .align(Alignment.Center)
+                .clip(RoundedCornerShape(CAST_TOUCH_TARGET / 2))
+                // TV/car: visible D-pad focus ring observing the .clickable below (same pattern as the
+                // player's transport buttons) — the button is pinned top-right of the expanded player.
+                .tvFocusable(iad1tya.echo.music.ui.utils.rememberIsTvOrCar(), RoundedCornerShape(CAST_TOUCH_TARGET / 2))
+                .unstealableClick(onCastClick)
+                .clickable(onClick = onCastClick)
+        ) {
+            Image(
+                painter = painterResource(
+                    if (isCasting) R.drawable.cast_connected else R.drawable.cast
+                ),
+                contentDescription = if (isCasting) "Stop casting" else "Cast",
+                colorFilter = ColorFilter.tint(
+                    if (isCasting) MaterialTheme.colorScheme.primary else tintColor
+                ),
+                modifier = Modifier.size(24.dp)
+            )
+        }
+    }
+}
+
+/**
+ * What a tap on [CastButton] does (the device picker, or its notice), for the new player design's ⋯ menu (owner 2026-12-09:
+ * «quítalo del reproductor, que quede en el menú de los tres puntos»); null while «Google Cast» is off. Compose it where the
+ * player stays composed, not inside the menu: the local network request below needs its launcher after the menu closes.
+ */
+@Composable
+fun rememberCastPickerOpener(): (() -> Unit)? {
     val context = LocalContext.current
     val playerConnection = LocalPlayerConnection.current
     val menuState = LocalMenuState.current
@@ -232,64 +292,7 @@ fun CastButton(
         }
     }
 
-    if (enableGoogleCast) {
-        Box(
-            modifier = modifier
-        ) {
-            // Shadow background for cast button
-            if (circleFill == null) Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .align(Alignment.Center)
-                    .background(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = 0.4f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            ) else Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .align(Alignment.Center)
-                    .background(circleFill, CircleShape)
-            )
-
-            // Cast button
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    // 48dp: Android's minimum recommended touch target (was 40dp — still under it, so
-                    // taps near the edge kept missing and leaking to gestures underneath, per owner
-                    // report). The drawn icon stays 24dp, centred the same way; only the hit area grows.
-                    //
-                    // Registry 424 (owner 2026-10-18, FIFTH report: «hay que darle varias veces… haz más grande el
-                    // área del touch»): 48 dp is the MINIMUM, and a thumb on a pinned top-corner button lands off-centre.
-                    // The hit area is now 64 dp ([CAST_TOUCH_TARGET]); the drawn icon is still 24 dp. Both callers size
-                    // their outer box to the same value or Compose clips hit-testing to the smaller one.
-                    .size(CAST_TOUCH_TARGET)
-                    .align(Alignment.Center)
-                    .clip(RoundedCornerShape(CAST_TOUCH_TARGET / 2))
-                    // TV/car: visible D-pad focus ring observing the .clickable below (same pattern as the
-                    // player's transport buttons) — the button is pinned top-right of the expanded player.
-                    .tvFocusable(iad1tya.echo.music.ui.utils.rememberIsTvOrCar(), RoundedCornerShape(CAST_TOUCH_TARGET / 2))
-                    .unstealableClick(onCastClick)
-                    .clickable(onClick = onCastClick)
-            ) {
-                Image(
-                    painter = painterResource(
-                        if (isCasting) R.drawable.cast_connected else R.drawable.cast
-                    ),
-                    contentDescription = if (isCasting) "Stop casting" else "Cast",
-                    colorFilter = ColorFilter.tint(
-                        if (isCasting) MaterialTheme.colorScheme.primary else tintColor
-                    ),
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
-    }
+    return if (enableGoogleCast) onCastClick else null
 }
 
 private fun updateRoutes(
