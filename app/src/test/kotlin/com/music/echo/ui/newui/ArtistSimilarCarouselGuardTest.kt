@@ -71,7 +71,13 @@ class ArtistSimilarCarouselGuardTest {
         val shelf = page.substringAfter("if (sectionItems.all { it is ArtistItem }) {").substringBefore("} else if (videoHeavy) {")
         assertTrue(shelf.contains("AuraShelf("))
         assertTrue(shelf.contains("AuraSimilarArtistCard("))
-        assertTrue(shelf.contains("width = AuraAlbumShelfWidth * 1.2f,"))
+        // Row 1021 (owner 2026-12-09): the new design draws them at the new Inicio's artist size; the previous design keeps its width.
+        assertTrue(
+            shelf.contains(
+                "width = newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Artist, it) }\n" +
+                    "                                                    ?: AuraAlbumShelfWidth * 1.2f,",
+            ),
+        )
         // The same tap (opens the artist) and long press (its menu) as before.
         assertTrue(shelf.contains("onYtItemClick(item)"))
         assertTrue(shelf.contains("openYtMenu(item)"))

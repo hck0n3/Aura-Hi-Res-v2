@@ -261,7 +261,7 @@ fun AuraHomeScreen(
     // grid size still scale it (1 at their defaults). Off, or on a TV / car screen: exactly the previous Inicio.
     val (newDesignOn) = rememberPreference(iad1tya.echo.music.constants.AuraNewDesignKey, iad1tya.echo.music.constants.AuraNewDesignDefault)
     val newHomeScale: Float? = if (newDesignOn && !rememberIsTvOrCar()) {
-        (if (homeRichLayout) 1f else 1f / 1.25f) * (if (gridItemSize == GridItemSize.BIG) 1f else 104f / 128f)
+        auraNewHomeUserScale(homeRichLayout, gridItemSize)
     } else null
     val newHome = newHomeScale != null
     val cardScale = if (newHomeScale != null) {
@@ -2166,6 +2166,28 @@ internal fun auraNewHomeCardWidth(kind: AuraContentKind, userScale: Float): andr
     AuraContentKind.Artist -> AURA_NEW_HOME_ARTIST_WIDTH
     else -> AURA_NEW_HOME_COVER_WIDTH
 } * userScale
+
+/** The new Inicio's user scale: «Inicio enriquecido» off shrinks by 1.25, «Pequeño» grid size by 104/128; 1 at their defaults. Pure. */
+internal fun auraNewHomeUserScale(homeRichLayout: Boolean, gridItemSize: GridItemSize): Float =
+    (if (homeRichLayout) 1f else 1f / 1.25f) * (if (gridItemSize == GridItemSize.BIG) 1f else 104f / 128f)
+
+/** The card scale that draws [item] at the new Inicio's size for its kind ([auraNewHomeCardWidth]) through [AuraTypedYtCoverCard]. */
+internal fun auraNewHomeCardScale(item: YTItem, userScale: Float): Float =
+    auraNewHomeCardWidth(auraContentKind(item), userScale) / auraTypeVisual(item).shelfWidth
+
+/**
+ * Owner 2026-12-09 («que el contenido cuando accedo a [un artista] se vea igual de premium que el inicio… así mismo… cuando
+ * entro en un género»): the new Inicio's scale for the pages that follow its sizes — the same switch (Ajustes ▸ Apariencia),
+ * the same two settings and the same TV / car rule as Inicio. Null = the previous design (those pages exactly as before).
+ */
+@Composable
+internal fun rememberAuraNewHomeScale(): Float? {
+    val (newDesignOn) = rememberPreference(iad1tya.echo.music.constants.AuraNewDesignKey, iad1tya.echo.music.constants.AuraNewDesignDefault)
+    val (homeRichLayout) = rememberPreference(HomeRichLayoutKey, true)
+    val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
+    val isTvOrCar = rememberIsTvOrCar()
+    return if (newDesignOn && !isTvOrCar) auraNewHomeUserScale(homeRichLayout, gridItemSize) else null
+}
 
 /** The render's horizontal shelf: gutter-aligned, 8 px gaps, sitting under a section rule. */
 @Composable
