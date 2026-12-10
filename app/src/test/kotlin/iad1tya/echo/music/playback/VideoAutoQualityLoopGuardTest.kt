@@ -110,12 +110,9 @@ class VideoAutoQualityLoopGuardTest {
         assertTrue(fallback.indexOf("disarmVideoModeKeepAudio()") < fallback.indexOf("swapToVideoRebuild(id, url, isMuxed)"))
         assertTrue(fallback.contains("R.string.video_unavailable_back_to_audio"))
         // Review 3: the live capability check alone is optimistic (tunnel, captive portal) — the pre-player's own connectivity
-        // error and the network flow's «disconnected» also keep the song.
-        assertTrue(
-            fallback.contains(
-                "(service.seamlessEntryConnectivityFailed || !service.isNetworkConnected.value || !service.hasLiveInternetConnection())",
-            ),
-        )
+        // error also keeps the song. Review 4: NOT the network flow's value, whose first read needs VALIDATED (false on a VPN).
+        assertTrue(fallback.contains("(service.seamlessEntryConnectivityFailed || !service.hasLiveInternetConnection())"))
+        assertFalse(fallback.contains("isNetworkConnected"))
         val listener = service.substringAfter("private val instantVideoPlayerListener = object : Player.Listener {").substringBefore("\n    }\n")
         assertTrue(listener.contains("if (PlaybackErrorClassifier.isConnectivityFailure(error)) seamlessEntryConnectivityFailed = true"))
         val entry = service.substringAfter("internal fun beginSeamlessVideoSwap(").substringBefore("seamlessEntryJob = scope.launch {")
