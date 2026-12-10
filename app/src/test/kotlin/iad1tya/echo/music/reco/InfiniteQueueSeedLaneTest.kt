@@ -250,10 +250,20 @@ class InfiniteQueueSeedLaneTest {
         assertTrue(chip.contains("exactStyle.chipKind = chip.kind"))
         assertTrue(chip.contains("if (gated.isEmpty()) {"))
         assertFalse("never the unfiltered chip batch in a faith queue", chip.contains("?.takeIf { it.isNotEmpty() } ?: items"))
+        // Owner 2026-12-10: «Relacionado» keeps the detected context (not styleFree); ARTIST/MIX still steer.
+        assertTrue(chip.contains("val relatedKeepsContext = chip.kind == AutoplayChip.Kind.RELATED"))
+        assertTrue(chip.contains("exactStyle.chipSteered = false"))
+        assertTrue(chip.contains("contextSteerActive = true"))
+        assertTrue(chip.contains("exactStyle.chipSteered = true"))
         assertTrue("an artist chip's finds prove no faith", gate.contains("faithSource = gateTarget.christian && steer?.provesFaith != false,"))
         // second review M-e: when the continuation stands the chip down, the highlight goes back to «Relacionado»
         assertTrue(engine.contains("if (chipWas) standDownChipSteer()"))
         assertTrue(service.contains("_autoplaySelectedChip.value = _autoplayChips.value.firstOrNull { it.kind == AutoplayChip.Kind.RELATED }"))
+        // fitAutomix with an active SuggestionFit profile never falls back to misfits
+        val fitAutomix = service.substringAfter("private fun fitAutomix(items: List<MediaItem>): List<MediaItem> {")
+            .substringBefore("\n    }\n")
+        assertTrue(fitAutomix.contains("if (!profile.active) return@runCatching items"))
+        assertFalse(fitAutomix.contains("if (fitting.isEmpty()) items else fitting"))
         // second review D-2 / M-a: a tapped song's first batch waits for the seed study inside the genre window; one wait per queue
         assertTrue(service.contains("withTimeoutOrNull(ENRICH_BEFORE_SCORE_MS) { enrichJob.join(); seedStudy?.join() }"))
         assertTrue(gate.contains("st.seedStudy?.takeIf { it.isActive && st.seedStudyAwaited.compareAndSet(false, true) }"))

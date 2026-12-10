@@ -6526,16 +6526,22 @@ class MusicService :
                 } ?: return@launch
                 val items = initialStatus.items.filter { it.mediaId != currentMediaId }
                 if (items.isEmpty()) return@launch
-                // Genre-aware continuation: a chip is an EXPLICIT user steer — it wins over the finished
-                // context, so stop context steering before this batch (and its pagination) is ordered.
+                // Genre-aware continuation: ARTIST/MIX are an EXPLICIT user steer (fila 354 — style gate stands
+                // down to faith only). «Relacionado» continues the already-detected context (lockedStyles /
+                // faithSeen / language / family) after infinite radio — it must not become styleFree.
                 val steerBefore = contextSteerActive
                 val chipBefore = Triple(exactStyle.chipSteered, exactStyle.chipTitle, exactStyle.chipKind)
-                contextSteerActive = false
-                exactStyle.chipSteered = true // fila 354: an explicit steer — the exact-style gate stands down
-                // Row 999 (owner 2026-12-06): ...for the STYLE only; the faith of the queue's seed still holds, with a rescue search
-                // in that faith (row 503, see steerSearchFor). Second review D-1 («dembow cristiano» → a secular artist's chip): a chip
-                // the faith leaves NOTHING of changes nothing — the steer is undone and the highlight reverts (finally below), so the
-                // chip never shows as active without being so, and never brings that artist's secular songs in.
+                val relatedKeepsContext = chip.kind == AutoplayChip.Kind.RELATED
+                if (relatedKeepsContext) {
+                    exactStyle.chipSteered = false
+                    contextSteerActive = true
+                } else {
+                    contextSteerActive = false
+                    exactStyle.chipSteered = true
+                }
+                // Row 999 (owner 2026-12-06): ARTIST/MIX choose STYLE only; the faith of the queue's seed still holds, with a rescue
+                // search in that faith (row 503, see steerSearchFor). Second review D-1 («dembow cristiano» → a secular artist's chip):
+                // a chip the faith leaves NOTHING of changes nothing — the steer is undone and the highlight reverts (finally below).
                 exactStyle.chipTitle = chip.label
                 exactStyle.chipKind = chip.kind
                 val gated = exactStyleFilter(
@@ -7076,8 +7082,8 @@ class MusicService :
      * Row 587 (owner 2026-10-31: «la sección de relacionados no tiene nada que ver con lo que se está escuchando»): the pool the queue
      * shows under RELACIONADOS is YouTube's raw «similar content», ranked only by the user's taste. It is now judged against what the
      * queue holds, with the same pure rule the playlist suggestions use ([iad1tya.echo.music.reco.SuggestionFit]): what plainly does not
-     * belong (another style, another language, secular songs in a Christian queue) is left out. When the queue says nothing, or nothing in
-     * the pool fits, the pool is returned as it came — the section is never emptied by this.
+     * belong (another style, another language, secular songs in a Christian queue) is left out. When the queue says nothing the pool is
+     * returned as it came; with an active profile, misfits are never returned (the section may be empty).
      */
     private fun fitAutomix(items: List<MediaItem>): List<MediaItem> {
         if (items.isEmpty()) return items
@@ -7088,14 +7094,13 @@ class MusicService :
             }
             val profile = iad1tya.echo.music.reco.SuggestionFit.profileOf(queued, iad1tya.echo.music.reco.GenreCache.snapshot(this))
             if (!profile.active) return@runCatching items
-            val fitting = items.filter { mi ->
+            items.filter { mi ->
                 val m = mi.metadata ?: return@filter true
                 iad1tya.echo.music.reco.SuggestionFit.fits(
                     profile,
                     iad1tya.echo.music.reco.SuggestionFit.Entry(m.title, m.artists.map { it.name }, m.album?.title),
                 )
             }
-            if (fitting.isEmpty()) items else fitting
         }.getOrDefault(items)
     }
 
