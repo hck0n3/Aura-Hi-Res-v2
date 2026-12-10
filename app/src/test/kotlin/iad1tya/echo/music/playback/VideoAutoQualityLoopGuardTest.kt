@@ -111,17 +111,24 @@ class VideoAutoQualityLoopGuardTest {
         assertTrue(fallback.contains("R.string.video_unavailable_back_to_audio"))
         // Review 3: the live capability check alone is optimistic (tunnel, captive portal) — the pre-player's own connectivity
         // error also keeps the song. Review 4: NOT the network flow's value, whose first read needs VALIDATED (false on a VPN).
-        assertTrue(fallback.contains("(service.seamlessEntryConnectivityFailed || !service.hasLiveInternetConnection())"))
+        assertTrue(fallback.contains("(service.seamlessEntryLostNetwork() || !service.hasLiveInternetConnection())"))
         assertFalse(fallback.contains("isNetworkConnected"))
         // Review 4: and the TV still rebuilds, as before this beta.
         assertTrue(
             fallback.contains(
-                "(service.seamlessEntryConnectivityFailed || !service.hasLiveInternetConnection()) &&\n" +
+                "(service.seamlessEntryLostNetwork() || !service.hasLiveInternetConnection()) &&\n" +
                     "                        !iad1tya.echo.music.utils.DeviceForm.isTelevision(service)\n",
             ),
         )
         val listener = service.substringAfter("private val instantVideoPlayerListener = object : Player.Listener {").substringBefore("\n    }\n")
-        assertTrue(listener.contains("if (PlaybackErrorClassifier.isConnectivityFailure(error)) seamlessEntryConnectivityFailed = true"))
+        assertTrue(listener.contains("if (PlaybackErrorClassifier.isConnectivityFailure(error)) {\n                seamlessEntryConnectivityFailed = true"))
+        assertTrue(listener.contains("seamlessEntryFailedNetwork = runCatching { connectivityManager.activeNetwork }.getOrNull()"))
+        // Review 4: a passing handover error (Wi-Fi → data) does not hold once the active network is another one.
+        assertTrue(
+            service.contains(
+                "seamlessEntryConnectivityFailed && runCatching { connectivityManager.activeNetwork }.getOrNull() == seamlessEntryFailedNetwork",
+            ),
+        )
         val entry = service.substringAfter("internal fun beginSeamlessVideoSwap(").substringBefore("seamlessEntryJob = scope.launch {")
         assertTrue("cada entrada empieza limpia", entry.contains("seamlessEntryConnectivityFailed = false"))
         assertTrue(service.contains("\"\$LISTEN_CACHE_VIDEO_URL\$itag\" to (itag in MUXED_VIDEO_ITAGS)"))

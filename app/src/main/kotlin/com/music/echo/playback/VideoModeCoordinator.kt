@@ -948,7 +948,7 @@ class VideoModeCoordinator(private val service: MusicService) {
                     service.player.currentMediaItem?.mediaId == id
                 ) {
                     if (url.startsWith("http", ignoreCase = true) && !url.startsWith(MusicService.LISTEN_CACHE_VIDEO_URL) &&
-                        (service.seamlessEntryConnectivityFailed || !service.hasLiveInternetConnection()) &&
+                        (service.seamlessEntryLostNetwork() || !service.hasLiveInternetConnection()) &&
                         !iad1tya.echo.music.utils.DeviceForm.isTelevision(service)
                     ) {
                         // Row 1048: music first — with no network, the rebuild onto a stream that cannot load would stop the song.
