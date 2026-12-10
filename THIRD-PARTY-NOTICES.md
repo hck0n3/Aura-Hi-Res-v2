@@ -71,6 +71,24 @@ challenges by running the real player in a WebView; see `EjsNTransformSolver.kt`
 
 ---
 
+## BitChord player colour mesh / artwork palette — GPL-3.0
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraLoopPhase.kt` (`rememberAuraSettlePhase`) | Settle-then-rest phase for LIVE_MESH cover spin, adapted from BitChord `MeshGradientBackground` (`continuous = false`) |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraPlayer.kt` (`auraGroundRecipe` LIVE_MESH / APPLE_MUSIC) | Mesh saturation ×1.35 and Apple-Music wash strength aligned to BitChord `Color.tuned` / `FullArtworkBlurBackdrop` scrim |
+| `app/src/main/kotlin/com/music/echo/ui/component/Items.kt` (`PlaylistThumbnail`) | Single first sleeve instead of a 2×2 mosaic |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraLocalPlaylistScreen.kt` (`AuraLocalPlaylistHeader`) | Same single-sleeve framing for local playlist heroes (wide `cover` lambda and phone `AuraAlbumHero`, `mosaic = null`) |
+
+Source: <https://github.com/kushagrasinghx/BitChord> (GPL-3.0) at commit
+`06b658585891248bb7dafa117000b22540a96673`
+(`sharedUi/.../MeshGradient.kt`, `ArtworkMeshBackdrop.kt`, `ArtworkPalette.kt`, and single-cover framing via
+`thumbnailBorder`). Behaviours adapted into Aura's existing `LIVE_MESH` / `APPLE_MUSIC` ground recipes and
+playlist cover UI — not a third backdrop system. Same licence as Aura, so this adaptation **is**
+redistributable with the rest of the repository.
+
+---
+
 ## Limusic lyrics providers — GPL-3.0
 
 | Path | Contents |

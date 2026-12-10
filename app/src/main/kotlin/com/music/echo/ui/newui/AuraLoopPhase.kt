@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -36,6 +37,32 @@ internal fun rememberAuraLoopPhase(running: Boolean, periodMs: Int): State<Float
     }
     return phase.asState()
 }
+
+/**
+ * One settle then rest — BitChord's mesh drift (`MeshGradientBackground` with `continuous = false`):
+ * reacts to a track change, then stops so a full-screen blur is not redrawn at refresh rate forever.
+ *
+ * [settleKey] restarts the settle (cover URL). While [running] is false it holds where it is.
+ * Adapted from kushagrasinghx/BitChord@06b658585891248bb7dafa117000b22540a96673 (GPL-3.0).
+ */
+@Composable
+internal fun rememberAuraSettlePhase(
+    settleKey: Any?,
+    running: Boolean,
+    periodMs: Int,
+    turns: Float = AURA_MESH_SETTLE_TURNS,
+): State<Float> {
+    // New Animatable only when the cover changes — pause/resume keeps the phase (BitChord hold).
+    val phase = remember(settleKey) { Animatable(0f) }
+    LaunchedEffect(settleKey, running, periodMs, turns) {
+        if (!running) return@LaunchedEffect
+        phase.animateTo(turns, tween(periodMs.coerceAtLeast(1), easing = FastOutSlowInEasing))
+    }
+    return phase.asState()
+}
+
+/** ~0.225 turn ≈ BitChord's `DRIFT_RADIANS` (π×0.45) as a fraction of a full rotation. */
+internal const val AURA_MESH_SETTLE_TURNS = 0.225f
 
 /** Pure, for tests: what is left of one [periodMs] cycle from [phase], at least 1 ms so the loop always advances. */
 internal fun auraLoopRemainingMs(phase: Float, periodMs: Int): Int =

@@ -79,7 +79,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.zIndex
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.offline.Download
@@ -1288,6 +1287,8 @@ fun PlaylistThumbnail(
     val effectiveThumbnails =
         if (thumbnails.size == 1 && primaryFailed) fallbackThumbnails else thumbnails
 
+    // BitChord / Apple Music: one clean framed sleeve, never a 2×2 mosaic.
+    // Adapted from kushagrasinghx/BitChord@06b658585891248bb7dafa117000b22540a96673 (GPL-3.0).
     when (effectiveThumbnails.size) {
         0 -> Box(
             contentAlignment = Alignment.Center,
@@ -1298,7 +1299,7 @@ fun PlaylistThumbnail(
         ) {
             placeHolder()
         }
-        1 -> AsyncImage(
+        else -> AsyncImage(
             model = ImageRequest.Builder(LocalContext.current)
                 .data(effectiveThumbnails[0].resize(544, 544))
                 .apply {  }
@@ -1307,7 +1308,7 @@ fun PlaylistThumbnail(
                 .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .build(),
             contentDescription = null,
-            contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
+            contentScale = if (cropAlbumArt || effectiveThumbnails.size > 1) ContentScale.Crop else ContentScale.Fit,
             placeholder = painterResource(R.drawable.ic_launcher_nobg),
             error = painterResource(R.drawable.ic_launcher_nobg),
             onError = { primaryFailed = true },
@@ -1316,38 +1317,6 @@ fun PlaylistThumbnail(
                 .clip(frameShape)
                 .then(if (coverEdge) Modifier.auraArtworkEdge(frameShape) else Modifier)
         )
-        else -> Box(
-            modifier = Modifier
-                .size(size)
-                .clip(frameShape)
-                .then(if (coverEdge) Modifier.auraArtworkEdge(frameShape) else Modifier)
-        ) {
-            listOf(
-                Alignment.TopStart,
-                Alignment.TopEnd,
-                Alignment.BottomStart,
-                Alignment.BottomEnd
-            ).fastForEachIndexed { index, alignment ->
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        // Modulo, not getOrNull: with 2-3 covers the spare quadrants repeat real
-                        // covers instead of painting the error logo (data=null → error painter).
-                        .data(effectiveThumbnails[index % effectiveThumbnails.size].resize(544, 544))
-                        .apply {  }
-                        .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
-                        .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
-                        .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                        .build(),
-                    contentDescription = null,
-                    contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
-                    placeholder = painterResource(R.drawable.ic_launcher_nobg),
-                    error = painterResource(R.drawable.ic_launcher_nobg),
-                    modifier = Modifier
-                        .align(alignment)
-                        .size(size / 2)
-                )
-            }
-        }
     }
 }
 
