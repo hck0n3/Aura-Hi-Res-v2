@@ -48,15 +48,16 @@ class SuggestionsFirstLoadGuardTest {
         val vm = main("viewmodels/LocalPlaylistViewModel.kt")
         val flow = vm.substringAfter("val sheetSuggestedSongs: StateFlow<List<Song>> =").substringBefore("val featuredArtists:")
         assertTrue(flow.contains("context.dataStore.data.first()[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false"))
-        assertTrue(flow.contains("fitting = lastComputeFittingCount,"))
+        assertTrue(flow.contains("fitting = instantFitting,"))
         assertTrue(flow.contains("val holdForTopUp = SuggestionsFirstLoad.holdFirstLoad(needsTopUp, nonce, dataSaver)"))
         // The instant batch is painted only when not held, and before the top-up.
         val notHeld = flow.indexOf("if (!holdForTopUp) {")
         assertTrue(notHeld in 0 until flow.indexOf("emit(instant)"))
         assertTrue(notHeld < flow.indexOf("if (needsTopUp) {"))
-        // A held first open paints the instant batch only when the top-up is slow AND that batch already fits; then always paints the top-up.
+        // A held first open paints the instant batch only when the top-up is slow AND relatedness fitting>0; then always paints the top-up.
+        assertTrue(flow.contains("val instantFitting = lastComputeFittingCount"))
         assertTrue(flow.contains("if (holdForTopUp && withTimeoutOrNull(FIRST_SUGGESTIONS_WAIT_MS) { topped.await() } == null) {"))
-        assertTrue(flow.contains("if (instant.isNotEmpty()) {"))
+        assertTrue(flow.contains("if (instantFitting > 0) {"))
         assertTrue(flow.contains("emit(topped.await())"))
         assertTrue(flow.contains("forceNetwork = true,"))
         assertTrue(vm.contains("private const val FIRST_SUGGESTIONS_WAIT_MS = SMART_MIX_ONLINE_TIMEOUT_MS"))
@@ -77,6 +78,9 @@ class SuggestionsFirstLoadGuardTest {
         assertTrue(mix.contains("withTimeoutOrNull(SMART_MIX_ONLINE_TIMEOUT_MS) { runCatching { job.await() }.getOrNull() }"))
         assertTrue(mix.contains("candidates = waited ?: sheetSuggestedSongs.value,"))
         assertTrue(mix.indexOf("if (picked.size >= limit || pendingFirstLoad != null) return picked") in 0 until mix.indexOf("val seeds = playlistIds"))
+        // With an active SuggestionFit profile, the online top-up of the smart mix never admits misfits.
+        assertTrue(mix.contains("SuggestionFit.profileOf("))
+        assertTrue(mix.contains("SuggestionFit.fits("))
     }
 
     @Test
