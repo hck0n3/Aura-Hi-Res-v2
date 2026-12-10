@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,7 +30,13 @@ class PlayerSheetScrollOpenGuardTest {
 
     @Test
     fun `the guard is the new design's phone sheet sliding to its fold rest only`() {
-        assertTrue(sheet.contains("internal val slidingToFoldRest: Boolean\n        get() = holdRestWhileFollowing && followingCollapsedBound"))
+        assertTrue(
+            "sliding only while more than 1 dp from its rest: the spring's tail, with the pill still to the eye, does not count",
+            sheet.contains(
+                "internal val slidingToFoldRest: Boolean\n        get() = holdRestWhileFollowing && followingCollapsedBound && " +
+                    "abs((value - collapsedBound).value) > 1f",
+            ),
+        )
         assertTrue("off by default: every other sheet as before", sheet.contains("holdRestWhileFollowing: Boolean = false,"))
         assertTrue(main("MainActivity.kt").contains("holdRestWhileFollowing = newDesignPhone && !auraWideBottom && !tvShell,"))
     }
@@ -37,7 +44,7 @@ class PlayerSheetScrollOpenGuardTest {
     @Test
     fun `a drag that starts on the sliding pill neither moves nor flings the sheet`() {
         val drag = sheet.substringAfter("detectVerticalDragGestures(").substringBefore("\n                )")
-        assertTrue(drag.substringAfter("onDragStart = {").substringBefore("},").contains("ignoreDrag = state.slidingToFoldRest"))
+        assertTrue(drag.substringAfter("onDragStart = {").substringBefore("},").contains("ignoreDrag = downOnSlidingPill"))
         val move = drag.substringAfter("onVerticalDrag = { change, dragAmount ->").substringBefore("},")
         assertTrue(move.indexOf("if (ignoreDrag) return@detectVerticalDragGestures") in 0 until move.indexOf("state.dispatchRawDelta(dragAmount)"))
         val end = drag.substringAfter("onDragEnd = {")
@@ -49,7 +56,23 @@ class PlayerSheetScrollOpenGuardTest {
     @Test
     fun `a tap on the sliding pill does not open the player`() {
         val tap = sheet.substringAfter("enabled = !state.isExpanded,").substringBefore("collapsedContentHeight")
-        assertTrue(tap.indexOf("if (state.slidingToFoldRest) return@clickable") in 0 until tap.indexOf("state.expandSoft()"))
+        assertTrue(tap.indexOf("if (downOnSlidingPill) return@clickable") in 0 until tap.indexOf("state.expandSoft()"))
+    }
+
+    @Test
+    fun `the tap and the drag are judged when the finger goes down, on the new design's phone sheet only`() {
+        assertTrue(sheet.contains("var downOnSlidingPill by remember { mutableStateOf(false) }"))
+        val box = sheet.substringAfter("translationY = y").substringBefore("detectVerticalDragGestures(")
+        val recorder = box.substringAfter("if (state.holdRestWhileFollowing) {").substringBefore("} else {")
+        assertTrue("TV, wide and the previous design add no recorder", box.contains("if (state.holdRestWhileFollowing) {"))
+        assertTrue(
+            "seen before any detector, consuming nothing",
+            recorder.contains("awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)"),
+        )
+        assertFalse(recorder.contains("consume()"))
+        assertTrue(recorder.contains("downOnSlidingPill = state.slidingToFoldRest"))
+        assertTrue("the recorder sits before the drag detector", box.indexOf("downOnSlidingPill = state.slidingToFoldRest") in 0 until box.indexOf(".pointerInput(state, isExpandable,"))
+        assertEquals("written at down only", 1, Regex("""downOnSlidingPill = """).findAll(sheet).count())
     }
 
     @Test

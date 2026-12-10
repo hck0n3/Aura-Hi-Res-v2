@@ -11,6 +11,8 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.DraggableState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -36,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
@@ -49,6 +52,7 @@ import iad1tya.echo.music.constants.NavigationBarAnimationSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import timber.log.Timber
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -102,6 +106,8 @@ fun BottomSheet(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current
+    // Row 1068: whether the touch now under way went down on the pill while it slid to its fold rest (read by the handlers only).
+    var downOnSlidingPill by remember { mutableStateOf(false) }
     
     // Only compose the player's background slot when NOT fully docked. While collapsed the background
     // is at alpha 0 yet still RAN — animated styles (GLOW/LIVE_MESH) kept an InfiniteTransition ticking
@@ -129,6 +135,18 @@ fun BottomSheet(
                     .coerceAtLeast(0f)
                 translationY = y
             }
+            .then(
+                if (state.holdRestWhileFollowing) {
+                    Modifier.pointerInput(state) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            downOnSlidingPill = state.slidingToFoldRest
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .pointerInput(state, isExpandable, dragCollapsedContent, !dragCollapsedContent && state.isCollapsed) {
                 if (!isExpandable) return@pointerInput
                 // Ver [dragCollapsedContent]: sobre una barra de botones el arrastre le roba el clic.
@@ -139,7 +157,7 @@ fun BottomSheet(
 
                 detectVerticalDragGestures(
                     onDragStart = {
-                        ignoreDrag = state.slidingToFoldRest
+                        ignoreDrag = downOnSlidingPill
                         startedExpanded = state.isExpanded
                     },
                     onVerticalDrag = { change, dragAmount ->
@@ -216,7 +234,7 @@ fun BottomSheet(
                             indication = null,
                             enabled = !state.isExpanded,
                             onClick = {
-                                if (state.slidingToFoldRest) return@clickable
+                                if (downOnSlidingPill) return@clickable
                                 ActionLog.tap(ActionId.SHEET_EXPAND); if (isExpandable) state.expandSoft()
                             },
                         ),
@@ -298,11 +316,12 @@ class BottomSheetState(
 
     /**
      * Row 1068 (owner, beta8: «a veces, de la nada, cuando deslizo hacia arriba se abre el reproductor en pantalla completa»):
-     * the new design's phone pill is sliding to its folded / unfolded rest because a page scrolled. A touch landing on it then
-     * was meant for the page it slid over: it neither opens nor drags the player.
+     * the new design's phone pill is sliding to its folded / unfolded rest because a page scrolled, and is still more than
+     * 1 dp from it (the spring's tail, with the pill already still to the eye, does not count). A touch that goes down on it
+     * then was meant for the page it slid over: it neither opens nor drags the player. Read in the touch handlers only.
      */
     internal val slidingToFoldRest: Boolean
-        get() = holdRestWhileFollowing && followingCollapsedBound
+        get() = holdRestWhileFollowing && followingCollapsedBound && abs((value - collapsedBound).value) > 1f
 
     val isCollapsed by derivedStateOf {
         value <= collapsedBound + 1.dp || followingCollapsedBound
