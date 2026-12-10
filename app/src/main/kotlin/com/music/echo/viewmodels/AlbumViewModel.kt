@@ -72,6 +72,8 @@ constructor(
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     /** Row 726: the type YouTube's own album header gives (`ReleaseRadarMatching.youTubeHeaderType`), null if unknown. */
     val youTubeType = MutableStateFlow<String?>(null)
+    /** Row 1070: the album as YouTube's first answer gives it (title, artists, year, cover), while its songs are still being read. */
+    val headerPreview = MutableStateFlow<AlbumItem?>(null)
     var otherVersions = MutableStateFlow<List<AlbumItem>>(emptyList())
     var releasesForYou = MutableStateFlow<List<AlbumItem>>(emptyList())
     var moreFromArtist = MutableStateFlow<List<AlbumItem>>(emptyList())
@@ -320,7 +322,7 @@ constructor(
             // `isActive` in the condition: YouTube.album is runCatching{}-wrapped, so a CANCELLED job gets
             // a plain failure back instead of unwinding and would otherwise burn its remaining attempts.
             while (!loaded && attempt < 3 && isActive) {
-            withContext(Dispatchers.IO) { YouTube.album(albumId, withSongs = !hasSongs) }
+            withContext(Dispatchers.IO) { YouTube.album(albumId, withSongs = !hasSongs, onHeader = { headerPreview.value = it }) }
                 .onSuccess {
                     loaded = true
                     succeeded = true

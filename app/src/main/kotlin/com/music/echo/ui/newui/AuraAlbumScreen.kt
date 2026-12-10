@@ -230,6 +230,7 @@ fun AuraAlbumScreen(
     val notFound by viewModel.notFound.collectAsState()
     val radarType by viewModel.radarType.collectAsState()
     val youTubeType by viewModel.youTubeType.collectAsState()
+    val headerPreview by viewModel.headerPreview.collectAsState()
     // Row 1039 (review 3): an album of clips opens its better edition in its place; the page stays loading meanwhile (review 4: tried again
     // whenever this page is back on top; while the swap cannot happen the page shows its album).
     val betterEdition by viewModel.betterEdition.collectAsState()
@@ -727,9 +728,16 @@ fun AuraAlbumScreen(
                     }
                 }
             } else {
+                // Row 1070: on the release page the header YouTube's first answer gave is drawn while the songs are read (never
+                // during row 1039's wait for a better edition); its buttons are disabled until the album is here.
+                val preview = headerPreview.takeIf { bitChordRelease && !lookingForBetterEdition && !swapping }
                 item(key = "aura_album_skeleton", contentType = "aura_album_skeleton") {
                     Column {
-                        Spacer(Modifier.height(auraStatusBarPadding() + 56.dp))
+                        if (preview != null) {
+                            AuraAlbumPreviewHeader(preview, onOpenArtist = { artistId -> navController.navigateOnce("artist/$artistId") })
+                        } else {
+                            Spacer(Modifier.height(auraStatusBarPadding() + 56.dp))
+                        }
                         ShimmerHost { repeat(8) { AuraDetailSkeletonRow() } }
                     }
                 }
@@ -1926,6 +1934,35 @@ internal fun albumReleaseType(
 ): String =
     iad1tya.echo.music.releaseradar.ReleaseRadarMatching
         .albumPageType(radarType, album.album.songCount, album.album.title, youTubeType)
+
+/**
+ * Row 1070: [AuraAlbumReleaseHeader]'s sleeve, title, credit and year from YouTube's first answer ([AlbumViewModel.headerPreview]) while
+ * the songs are read; Shuffle · Play · Save are drawn disabled (nothing to play or save yet). The real header replaces it.
+ */
+@Composable
+private fun AuraAlbumPreviewHeader(album: com.music.innertube.models.AlbumItem, onOpenArtist: (String) -> Unit) {
+    AuraBitChordReleaseHeader(
+        title = album.title,
+        credit = album.artists?.joinToString { it.name }?.let { AnnotatedString(it) },
+        onCredit = album.artists?.singleOrNull()?.id?.let { id -> { ActionLog.tap(ActionId.ALBUM_ARTIST); onOpenArtist(id) } },
+        creditWraps = (album.artists?.size ?: 0) > 1,
+        meta = album.year?.toString().orEmpty(),
+        topPadding = auraReleaseHeaderTop(),
+        sleeve = { side -> AuraReleaseSleeveCover(thumbnailUrl = album.thumbnail, side = side, seed = album.thumbnail) },
+        actions = {
+            AuraReleaseCircle(icon = AuraIcons.Shuffle, contentDescription = stringResource(R.string.shuffle_label), onClick = {}, enabled = false)
+            AuraReleasePill(
+                icon = AuraIcons.Play,
+                label = stringResource(R.string.play),
+                filled = true,
+                onClick = {},
+                modifier = Modifier.weight(1f),
+                enabled = false,
+            )
+            AuraReleaseCircle(icon = AuraIcons.Plus, contentDescription = stringResource(R.string.add_to_library), onClick = {}, enabled = false)
+        },
+    )
+}
 
 internal fun albumTypeLabelRes(releaseType: String): Int = when (releaseType) {
     iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_SINGLE -> R.string.novedades_type_single
