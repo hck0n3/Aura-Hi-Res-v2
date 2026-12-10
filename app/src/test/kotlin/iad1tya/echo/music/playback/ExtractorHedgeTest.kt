@@ -161,6 +161,37 @@ class ExtractorHedgeTest {
     }
 
     @Test
+    fun `a losing primary still running is counted until it ends, so no race starts on top of it`() {
+        val release = CountDownLatch(1)
+        assertFalse(hedge.hasLostPrimaryRunning())
+        val out = hedge.race(50, mayHedge = { true }, primary = { release.await(); listOf(1) }, fallback = { listOf(2) })
+        assertTrue(out.fromFallback)
+        assertTrue("the loser still runs", hedge.hasLostPrimaryRunning())
+        release.countDown()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+        while (hedge.hasLostPrimaryRunning() && System.nanoTime() < deadline) Thread.sleep(10)
+        assertFalse("cleared once it ends", hedge.hasLostPrimaryRunning())
+        // A primary that answered in time or won is never counted.
+        hedge.race(200, mayHedge = { true }, primary = { listOf(1) }, fallback = { listOf(2) })
+        hedge.race(50, mayHedge = { true }, primary = { Thread.sleep(150); listOf(1) }, fallback = { Thread.sleep(1_000); listOf(2) })
+        assertFalse(hedge.hasLostPrimaryRunning())
+    }
+
+    @Test
+    fun `a primary that fails during the race is reported as failed, not silent`() {
+        val failed = hedge.race(50, mayHedge = { true }, primary = { Thread.sleep(150); emptyList() }, fallback = { Thread.sleep(500); listOf(2) })
+        assertTrue(failed.fromFallback)
+        assertTrue(failed.primaryFailedFirst)
+
+        val silent = hedge.race(50, mayHedge = { true }, primary = { Thread.sleep(800); listOf(1) }, fallback = { Thread.sleep(150); listOf(2) })
+        assertTrue(silent.fromFallback)
+        assertFalse(silent.primaryFailedFirst)
+
+        val fast = hedge.race(200, mayHedge = { true }, primary = { emptyList<Int>() }, fallback = { listOf(2) })
+        assertFalse("no race: the caller runs the fallback and logs as before", fast.primaryFailedFirst)
+    }
+
+    @Test
     fun `the hedge delay learns this device's speed between the 1_7 s floor and PipePipe's 5 s timeout`() {
         val d = AdaptiveHedgeDelay(floorMs = 1_700, capMs = 5_000, size = 5)
         assertEquals("no history: the floor", 1_700, d.delayMs())
@@ -194,13 +225,17 @@ class ExtractorHedgeTest {
         assertTrue(player.indexOf("val hedgeAfterMs = pipePipeHedgeDelay.delayMs()") in 0 until player.indexOf("extractorHedge.race("))
         assertTrue(player.contains("extractorHedge.race(\n                hedgeAfterMs,"))
         assertTrue(player.contains("\"PipePipe silent after \${hedgeAfterMs}ms videoId=\$videoId;"))
-        // Successes only (a late one that lost included), recorded before the lost check so the breaker stays out of it.
+        // «silent» only when PipePipe never answered; one that failed during the race keeps the old wording.
+        val failedLine = player.indexOf("if (stillWanted() && raced.primaryFailedFirst) timber.log.Timber.tag(\"RESOLVE_CIPHER\").w(")
+        assertTrue(failedLine in 0 until player.indexOf("\"PipePipe silent after"))
+        assertTrue(player.substring(failedLine).substringBefore(") else if").contains("\"PipePipe extraction empty videoId=\$videoId; BraveNewPipe fallback returned"))
+        // Successes only (a late one that lost included).
         val learn = player.indexOf("if (streams.isNotEmpty()) pipePipeHedgeDelay.recordSuccess(")
-        assertTrue(learn in 0 until player.indexOf("if (lost()) return@race streams"))
+        assertTrue(learn in 0 until player.indexOf("if (stillWanted()) pipePipeBreaker.recordResult("))
         // Breaker skip still comes first: an open breaker goes straight to BraveNewPipe, with no hedge.
         assertTrue(player.indexOf("pipePipeBreaker.shouldSkip(") in 0 until player.indexOf("extractorHedge.race("))
         // Only a wanted extraction is hedged, and a hedged BraveNewPipe that lost or was dropped logs nothing.
-        assertTrue(player.contains("mayHedge = stillWanted,"))
+        assertTrue(player.contains("mayHedge = { stillWanted() && !extractorHedge.hasLostPrimaryRunning() },"))
         assertTrue(player.contains("BraveNewPipeExtractor.newPipePlayer(videoId, stillWanted = { stillWanted() && !lost() })"))
         // PipePipe's outcome still feeds the breaker and the failure log, only while wanted.
         assertTrue(player.contains("if (stillWanted()) pipePipeBreaker.recordResult(streams.isNotEmpty(), System.currentTimeMillis())"))
@@ -219,12 +254,18 @@ class ExtractorHedgeTest {
         assertTrue("the losing fallback is interrupted", race.contains("it.cancel(true)"))
         assertFalse("the primary is never cancelled", race.contains("first.cancel("))
         assertEquals("one cancel in the whole race: the fallback's", 1, Regex("""\.cancel\(""").findAll(race).count())
-        assertTrue(race.contains("if (!first.isDone) primaryLost.set(true)"))
-        val catchLost = player.indexOf("if (lost()) return@race emptyList()")
-        assertTrue(catchLost in 0 until player.indexOf("if (stillWanted()) timber.log.Timber.tag(\"RESOLVE_CIPHER\").e("))
-        // A PipePipe that lost the race records nothing in the breaker, success or failure: only real verdicts count.
-        val record = player.indexOf("if (stillWanted()) pipePipeBreaker.recordResult(")
-        assertTrue(player.indexOf("if (lost()) return@race streams") in catchLost until record)
+        assertTrue(race.contains("if (primaryState.compareAndSet(PRIMARY_RUNNING, PRIMARY_LOST)) lostPrimaries.incrementAndGet()"))
+        assertTrue(race.contains("if (!primaryState.compareAndSet(PRIMARY_RUNNING, PRIMARY_ENDED)) lostPrimaries.decrementAndGet()"))
+        // lost() only silences PipePipe's failure log: the E line sits inside `if (!lost())` in the catch.
+        val catchBlock = player.substringAfter("} catch (e: Exception) {").substringBefore("                        emptyList()\n                    }")
+        assertTrue(catchBlock.indexOf("if (!lost()) {") in 0 until catchBlock.indexOf("if (stillWanted()) timber.log.Timber.tag(\"RESOLVE_CIPHER\").e("))
+        // The breaker gets PipePipe's REAL result, lost or not (it is never interrupted, so a late result is real): a PipePipe
+        // that always times out still opens it, and a late success still clears it. No lost() gate and no early return.
+        val record = player.indexOf("if (stillWanted()) pipePipeBreaker.recordResult(streams.isNotEmpty(), System.currentTimeMillis())")
+        val afterCatch = player.substring(player.indexOf("} catch (e: Exception) {"), record)
+        assertFalse("no early return before the breaker", afterCatch.contains("return@race"))
+        assertFalse("the breaker is not gated by lost()", afterCatch.substringAfter("                        emptyList()\n                    }").contains("lost()"))
+        assertFalse(player.contains("if (lost()) return@race"))
         assertEquals("one breaker record", 1, Regex("""pipePipeBreaker\.recordResult\(""").findAll(player).count())
     }
 }
