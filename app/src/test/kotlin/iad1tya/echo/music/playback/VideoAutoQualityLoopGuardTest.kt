@@ -113,6 +113,13 @@ class VideoAutoQualityLoopGuardTest {
         // error also keeps the song. Review 4: NOT the network flow's value, whose first read needs VALIDATED (false on a VPN).
         assertTrue(fallback.contains("(service.seamlessEntryConnectivityFailed || !service.hasLiveInternetConnection())"))
         assertFalse(fallback.contains("isNetworkConnected"))
+        // Review 4: and the TV still rebuilds, as before this beta.
+        assertTrue(
+            fallback.contains(
+                "(service.seamlessEntryConnectivityFailed || !service.hasLiveInternetConnection()) &&\n" +
+                    "                        !iad1tya.echo.music.utils.DeviceForm.isTelevision(service)\n",
+            ),
+        )
         val listener = service.substringAfter("private val instantVideoPlayerListener = object : Player.Listener {").substringBefore("\n    }\n")
         assertTrue(listener.contains("if (PlaybackErrorClassifier.isConnectivityFailure(error)) seamlessEntryConnectivityFailed = true"))
         val entry = service.substringAfter("internal fun beginSeamlessVideoSwap(").substringBefore("seamlessEntryJob = scope.launch {")
@@ -137,7 +144,8 @@ class VideoAutoQualityLoopGuardTest {
         assertTrue("el aviso de siempre", failure.contains("R.string.video_unavailable_back_to_audio"))
         // A lost network says nothing about the video's formats: never mark it incompatible for good.
         assertTrue(apply.contains("val networkFailed = !service.hasLiveInternetConnection() || outcome.innerTubeError is java.io.IOException"))
-        assertTrue(apply.contains("if (!networkFailed) markVideoFormatIncompatible(id)"))
+        // Review 4: the TV keeps its previous behaviour in this beta (owner's rule): it still marks.
+        assertTrue(apply.contains("if (!networkFailed || iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) markVideoFormatIncompatible(id)"))
         // Review 3: InnerTube's «no internet» is a StreamResolutionException CAUSED by the connectivity error (not an
         // IOException), and a tunnel / captive portal still has the INTERNET capability — the cause chain decides too.
         assertTrue(apply.contains("outcome.innerTubeError?.let { PlaybackErrorClassifier.isConnectivityCause(it) } == true"))
