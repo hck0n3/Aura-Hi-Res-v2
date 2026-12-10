@@ -98,9 +98,13 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.offline.Download
 import coil3.compose.AsyncImage
+import iad1tya.echo.music.LocalDownloadUtil
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.utils.isCloudMediaId
+import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.ui.component.LocalGlassEffectConfig
 import iad1tya.echo.music.ui.component.DampedDragAnimation
 import iad1tya.echo.music.ui.component.LiquidSquashStretch
@@ -1049,6 +1053,23 @@ fun AuraMiniPlayer(
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val currentSongForLike by playerConnection.currentSong.collectAsState(initial = null)
     val songLiked = currentSongForLike?.song?.liked == true
+    val downloadUtil = LocalDownloadUtil.current
+    val miniSongId = mediaMetadata?.id
+    val miniDownload by downloadUtil.getDownload(miniSongId ?: "").collectAsState(initial = null)
+    val liveDownloadProgress by downloadUtil.liveProgress.collectAsState()
+    val downloadsPaused by downloadUtil.downloadsPaused.collectAsState()
+    val miniOnPhone = miniSongId != null &&
+        !miniSongId.isCloudMediaId() &&
+        (miniSongId.isLocalMediaId() || currentSongForLike?.song?.isLocal == true)
+    val miniHeartTransferring = miniSongId != null && !miniOnPhone && !downloadsPaused && (
+        miniDownload?.state == Download.STATE_QUEUED ||
+            miniDownload?.state == Download.STATE_DOWNLOADING
+        )
+    val miniHeartDownloadFill = auraLikeDownloadFill(
+        transferring = miniHeartTransferring,
+        livePercent = miniSongId?.let { liveDownloadProgress[it] },
+        downloadPercent = miniDownload?.percentDownloaded,
+    )
     // Row 795: «SIN CONEXIÓN» in the artist line while the player goes on with offline music only (from the service's flow).
     val offlineNotice by playerConnection.service.offlinePlaybackNotice.collectAsState()
     // Wide windows (new UI): the pill carries Spotify's «me gusta» and «salida de audio», and when it is narrow it
@@ -1594,14 +1615,16 @@ fun AuraMiniPlayer(
             ) {
                 if (widePillMode != null) {
                     AuraMiniOutputButton(interactive = gesturesEnabled)
-                    AuraIconButton(
-                        icon = if (songLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
+                    AuraLikeHeartButton(
+                        liked = songLiked,
+                        downloadFill = miniHeartDownloadFill,
                         contentDescription = stringResource(R.string.action_like),
                         onClick = { ActionLog.tap(ActionId.MINI_LIKE); playerConnection.toggleLike() },
                         interactive = gesturesEnabled,
                         firstTap = true,
                         size = 22.dp,
-                        tint = if (songLiked) AuraPalette.Teal else AuraPalette.OnGround,
+                        fillTint = AuraPalette.Teal,
+                        emptyTint = AuraPalette.OnGround,
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
                 }

@@ -1949,8 +1949,21 @@ private fun AuraPlayerShape(
                         }
                     }
                     val goToArtist: () -> Unit = { goToArtistOf(meta) }
-                    val titleRowLiked = currentSong?.song?.liked == true
+                                        val titleRowLiked = currentSong?.song?.liked == true
                     val heartGlyph = if (dense) 24.dp else 26.dp
+                    val heartSongId = mediaMetadata?.id
+                    val heartOnPhone = heartSongId != null &&
+                        !heartSongId.isCloudMediaId() &&
+                        (heartSongId.isLocalMediaId() || currentSong?.song?.isLocal == true)
+                    val heartTransferring = heartSongId != null && !heartOnPhone && !downloadsPaused && (
+                        download?.state == Download.STATE_QUEUED ||
+                            download?.state == Download.STATE_DOWNLOADING
+                        )
+                    val heartDownloadFill = auraLikeDownloadFill(
+                        transferring = heartTransferring,
+                        livePercent = heartSongId?.let { liveDownloadProgress[it] },
+                        downloadPercent = download?.percentDownloaded,
+                    )
                     // Owner 2026-12-09 (registry 1035): «todo lo que marqué lo quiero a la misma altura, para que el nombre de la
                     // canción tenga más espacio para mostrarse» — the ❤ and the «+» sit on the ARTIST line (below), so the title
                     // line takes the column's whole width. Drawn here once; placed on the artist line, or at the row's end when
@@ -1967,14 +1980,15 @@ private fun AuraPlayerShape(
                         // Owner 2026-12-09 (registry 1020): the heart (the like) BEFORE Tidal's «+», and the «+» opens
                         // «Añadir a playlist» — the ⋯ menu row's own action. Both move by the same optical offset, so
                         // their spacing stays the 48 dp touch targets'.
-                        AuraIconButton(
-                            icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
+                        AuraLikeHeartButton(
+                            liked = titleRowLiked,
+                            downloadFill = heartDownloadFill,
                             contentDescription = stringResource(R.string.action_like),
                             onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
                             firstTap = true,
                             size = heartGlyph,
-                            // Tidal's «+» is full white (246–250 on every screenshot); the heart beside it matches.
-                            tint = if (titleRowLiked) transportAccent else tidalInk(1f),
+                            fillTint = transportAccent,
+                            emptyTint = tidalInk(1f),
                             modifier = Modifier
                                 .offset(
                                     x = auraHeartOpticalOffset(heartGlyph).first,
@@ -2146,13 +2160,15 @@ private fun AuraPlayerShape(
                     if (newDesignPlayer) {
                         // No artist line to sit on: the pair stays at the row's end, centred on the title as before.
                         if (!artistLineButtons) newDesignLikeAndAdd(Modifier)
-                    } else AuraIconButton(
-                        icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
+                    } else AuraLikeHeartButton(
+                        liked = titleRowLiked,
+                        downloadFill = heartDownloadFill,
                         contentDescription = stringResource(R.string.action_like),
                         onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
                         firstTap = true,
                         size = heartGlyph,
-                        tint = if (titleRowLiked) transportAccent else AuraPalette.OnGround.copy(alpha = 0.85f),
+                        fillTint = transportAccent,
+                        emptyTint = AuraPalette.OnGround.copy(alpha = 0.85f),
                         // Optical alignment (see [auraHeartOpticalOffset]): the 48 dp touch target is kept,
                         // only where the glyph lands moves — onto the cover/timeline edge and the centre
                         // of the title+artist block.

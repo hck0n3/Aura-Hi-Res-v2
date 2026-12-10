@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -237,6 +238,109 @@ fun AuraIconButton(
             modifier = Modifier.size(size),
         )
     }
+}
+
+/**
+ * Like heart whose fill rises bottom→top with offline download progress.
+ *
+ * [downloadFill] is 0..1 while a transfer is active (from [DownloadUtil.liveProgress], polled ~500 ms —
+ * not per-frame screen sampling). Null when idle: full if [liked], empty otherwise. Does not start a
+ * download; registry #519's like→download path is unchanged.
+ */
+@Composable
+fun AuraLikeHeartButton(
+    liked: Boolean,
+    downloadFill: Float?,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    fillTint: Color = AuraPalette.Teal,
+    emptyTint: Color = AuraPalette.OnGround.copy(alpha = 0.85f),
+    enabled: Boolean = true,
+    interactive: Boolean = true,
+    firstTap: Boolean = false,
+) {
+    val fill = auraLikeHeartFill(liked = liked, downloadFill = downloadFill)
+    val activeFillTint = if (enabled) fillTint else fillTint.copy(alpha = fillTint.alpha * 0.35f)
+    val activeEmptyTint = if (enabled) emptyTint else emptyTint.copy(alpha = emptyTint.alpha * 0.35f)
+    Box(
+        modifier = modifier
+            .auraTvRing(CircleShape, scaleFocused = 1.06f)
+            .sizeIn(
+                minWidth = AuraSpacing.MinTouchTarget,
+                minHeight = AuraSpacing.MinTouchTarget,
+            )
+            .clip(CircleShape)
+            .then(
+                if (firstTap) {
+                    Modifier.auraFirstTap(
+                        action = onClick,
+                        enabled = enabled && interactive,
+                        contentDescription = contentDescription,
+                    )
+                } else {
+                    Modifier
+                        .auraClickable(
+                            onClick = onClick,
+                            enabled = enabled && interactive,
+                            role = Role.Button,
+                            contentDescription = contentDescription,
+                        )
+                        .auraButtonName(contentDescription)
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (fill < 1f) {
+            Icon(
+                imageVector = AuraIcons.Heart,
+                contentDescription = null,
+                tint = activeEmptyTint,
+                modifier = Modifier.size(size),
+            )
+        }
+        if (fill > 0f) {
+            Icon(
+                imageVector = AuraIcons.HeartFilled,
+                contentDescription = null,
+                tint = activeFillTint,
+                modifier = Modifier
+                    .size(size)
+                    .drawWithContent {
+                        val top = size.height * (1f - fill)
+                        clipRect(left = 0f, top = top, right = size.width, bottom = size.height) {
+                            hannah.h@example.com()
+                        }
+                    },
+            )
+        }
+    }
+}
+
+/** Pure: heart fill 0..1 from liked state and optional download progress. */
+internal fun auraLikeHeartFill(liked: Boolean, downloadFill: Float?): Float = when {
+    downloadFill != null -> downloadFill.coerceIn(0f, 1f)
+    liked -> 1f
+    else -> 0f
+}
+
+/**
+ * Maps DownloadUtil live % (0..100) / Download.percentDownloaded into a 0..1 heart fill while
+ * [transferring], else null so the heart falls back to liked/empty.
+ */
+internal fun auraLikeDownloadFill(
+    transferring: Boolean,
+    livePercent: Float?,
+    downloadPercent: Float?,
+): Float? {
+    if (!transferring) return null
+    val pct = when {
+        livePercent != null && livePercent >= 0f -> livePercent
+        downloadPercent != null && downloadPercent >= 0f -> downloadPercent
+        else -> 0f
+    }
+    return (pct / 100f).coerceIn(0f, 1f)
 }
 
 /**
