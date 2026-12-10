@@ -841,12 +841,25 @@ object ArtistExtraSources {
     }
 
     /**
+     * Row 1069 (review): the one album of [candidates] an essential titled [appleTitle] is — when they are several (Weezer's «Weezer»
+     * albums, Seal's «Seal» of 1991 and 1994, an edition beside its album), only the single one whose title has no bracket and is Apple's
+     * title without its brackets; otherwise none: in doubt the row is dropped, never a different album opened. Pure.
+     */
+    private fun onlyEssentialCandidate(appleTitle: String, candidates: List<AlbumItem>): AlbumItem? {
+        val distinct = candidates.distinctBy { it.id }
+        if (distinct.size <= 1) return distinct.firstOrNull()
+        val base = ArtistDiscography.fold(BRACKETED_PART.replace(appleTitle, " "))
+        return distinct.singleOrNull { !BRACKETED_PART.containsMatchIn(it.title) && ArtistDiscography.fold(it.title) == base }
+    }
+
+    /**
      * Row 1069 (owner, beta9): Apple's «Álbumes imprescindibles» as items the page already shows on its own shelves, in Apple's order —
      * the one that stands for the same Apple release ([Extras.appleIds]: Apple's own id, on any of the page's own shelves), else the
      * page's own album of it ([sameRelease]). An essential with neither is left out (never a row that opens nothing): nothing is searched
      * for them. Review fix: that title match only looks at the Albums shelves, never at a single or an EP — an essential often comes
      * with no year («1989», «Red»), and a same-named single («Último lanzamiento», «Sencillos y EP») would have been taken. Review fix:
-     * an essential Apple lists as its reissue («Revolver (2022 Mix)») is the album of the page ([sameEssentialReissue]). Pure.
+     * an essential Apple lists as its reissue («Revolver (2022 Mix)») is the album of the page ([sameEssentialReissue]). Review fix:
+     * several albums that fit are a doubt, and a doubt drops the row ([onlyEssentialCandidate]). Pure.
      */
     internal fun essentialItems(
         essentials: List<AppleMusicArtistPage.Essential>,
@@ -860,8 +873,8 @@ object ArtistExtraSources {
         return essentials.mapNotNull { essential ->
             val release = AppleMusicArtistPage.Album(essential.appleId, essential.title, essential.year?.toString())
             val item = own.firstOrNull { appleIds[it.id] == essential.appleId }
-                ?: ownAlbums.firstOrNull { sameRelease(release, it) }
-                ?: ownAlbums.firstOrNull { sameEssentialReissue(essential.title, it) }
+                ?: onlyEssentialCandidate(essential.title, ownAlbums.filter { sameRelease(release, it) })
+                ?: onlyEssentialCandidate(essential.title, ownAlbums.filter { sameEssentialReissue(essential.title, it) })
             item?.let { it to essential }
         }.distinctBy { it.first.id }
     }

@@ -90,8 +90,8 @@ class AuraArtistAppleLayoutGuardTest {
         assertTrue(
             resolver.contains(
                 "val item = own.firstOrNull { appleIds[it.id] == essential.appleId }\n" +
-                    "                ?: ownAlbums.firstOrNull { sameRelease(release, it) }\n" +
-                    "                ?: ownAlbums.firstOrNull { sameEssentialReissue(essential.title, it) }",
+                    "                ?: onlyEssentialCandidate(essential.title, ownAlbums.filter { sameRelease(release, it) })\n" +
+                    "                ?: onlyEssentialCandidate(essential.title, ownAlbums.filter { sameEssentialReissue(essential.title, it) })",
             ),
         )
         // Review fix: Apple's reissue of an essential («Revolver (2022 Mix)») is the page's album, only for the essentials; sameRelease
@@ -100,6 +100,10 @@ class AuraArtistAppleLayoutGuardTest {
         assertTrue(reissue.contains("if (BRACKETED_PART.findAll(appleTitle).none { isReissuePart(ArtistDiscography.fold(it.groupValues[1])) }) return false"))
         assertTrue(reissue.contains("fun versions(title: String) = versionMarkers(title).filterNot(::isReissuePart).toSet()"))
         assertTrue(extras.contains("private val REISSUE_WORDS = EDITION_WORDS + setOf(\"super\", \"mix\", \"mono\", \"stereo\")"))
+        // Re-review: several albums that fit are a doubt — the row is dropped unless one plain album has Apple's bare title.
+        val only = extras.substringAfter("private fun onlyEssentialCandidate(").substringBefore("\n    }\n")
+        assertTrue(only.contains("if (distinct.size <= 1) return distinct.firstOrNull()"))
+        assertTrue(only.contains("return distinct.singleOrNull { !BRACKETED_PART.containsMatchIn(it.title) && ArtistDiscography.fold(it.title) == base }"))
         val sameRelease = extras.substringAfter("internal fun sameRelease(").substringBefore("\n    }\n")
         assertTrue(!sameRelease.contains("Reissue"))
         assertTrue(!resolver.contains("search"))

@@ -1821,6 +1821,51 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `several albums an essential could be are a doubt, and a doubt drops the row`() {
+        // Review fix (re-review 1): Weezer's self-titled albums and Seal's «Seal» of 1991 and 1994 opened the first one.
+        val weezer = listOf(AppleMusicArtistPage.Essential("1", "Weezer (Deluxe Edition)", null, 2004))
+        val colours = ArtistSection(
+            "Álbumes",
+            listOf(
+                album("MPREb_black", "Weezer (Black Album)", 2019),
+                album("MPREb_teal", "Weezer (Teal Album)", 2019),
+                album("MPREb_white", "Weezer (White Album)", 2016),
+                album("MPREb_red", "Weezer (Red Album)", 2008),
+                album("MPREb_green", "Weezer (Green Album)", 2001),
+                album("MPREb_blue", "Weezer (Blue Album)", 1994),
+            ),
+            null,
+        )
+        assertTrue(ArtistExtraSources.essentialItems(weezer, listOf(colours), emptyMap()).isEmpty())
+        // The same albums all titled «Weezer» by YouTube Music: still a doubt.
+        val plainWeezers = ArtistSection("Álbumes", listOf(album("MPREb_w1", "Weezer", 1994), album("MPREb_w2", "Weezer", 2001)), null)
+        assertTrue(ArtistExtraSources.essentialItems(weezer, listOf(plainWeezers), emptyMap()).isEmpty())
+        val seals = ArtistSection("Álbumes", listOf(album("MPREb_s91", "Seal", 1991), album("MPREb_s94", "Seal", 1994)), null)
+        for (title in listOf("Seal", "Seal (Deluxe Edition)")) {
+            assertTrue(
+                title,
+                ArtistExtraSources.essentialItems(listOf(AppleMusicArtistPage.Essential("2", title, null, null)), listOf(seals), emptyMap())
+                    .isEmpty(),
+            )
+        }
+        // With Apple's year only one of them is it.
+        assertEquals(
+            listOf("MPREb_s91"),
+            ArtistExtraSources.essentialItems(listOf(AppleMusicArtistPage.Essential("2", "Seal", null, 1991)), listOf(seals), emptyMap())
+                .map { it.first.id },
+        )
+        // An edition beside its album: the one plain album titled as Apple's, without its brackets, wins.
+        val abbeyRoad = album("MPREb_abbey", "Abbey Road", 1969)
+        val editions = ArtistSection("Álbumes", listOf(album("MPREb_abbey09", "Abbey Road (Remastered 2009)", 2009), abbeyRoad), null)
+        assertEquals(
+            listOf(abbeyRoad.id),
+            ArtistExtraSources.essentialItems(
+                listOf(AppleMusicArtistPage.Essential("3", "Abbey Road (2019 Mix)", null, 2019)), listOf(editions), emptyMap(),
+            ).map { it.first.id },
+        )
+    }
+
+    @Test
     fun `the essential albums travel with the extras, and a namesake's page brings none`() {
         val essentials = listOf(AppleMusicArtistPage.Essential("1", "Parachutes", null, 2000))
         val withThem = ArtistExtraSources.Extras.EMPTY.copy(essentials = essentials)
