@@ -65,6 +65,22 @@ class AuraArtistSectionOrderTest {
     }
 
     @Test
+    fun phonePutsSinglesRightAfterAlbumsAsAppleMusic() {
+        // Row 1069 (owner, beta9): Apple's artist page — Top canciones, Álbumes, Sencillos y EP, Videos musicales, Playlists,
+        // Recopilaciones, Aparece en, Artistas similares.
+        val titles = listOf(
+            "Canciones populares", "Último lanzamiento", "Álbumes", "Vídeos", "Listas", "Sencillos y EP",
+            "Álbumes en vivo", "Recopilaciones", "Aparece en", "A los fans podría gustarles",
+        )
+        assertEquals(listOf(0, 1, 2, 5, 3, 4, 6, 7, 8, 9), auraArtistAppleSectionOrder(titles))
+        // YouTube Music's «Sencillos» alone is the singles shelf too.
+        assertEquals(listOf(0, 2, 1), auraArtistAppleSectionOrder(listOf("Álbumes", "Vídeos", "Sencillos")))
+        // «Tu biblioteca» still goes after albums and videos in the order drawn.
+        val drawn = auraArtistAppleSectionOrder(titles).map { titles[it] }
+        assertEquals(drawn.indexOf("Vídeos") + 1, artistLibraryInsertIndex(drawn))
+    }
+
+    @Test
     fun shelfKeysFollowTheShelfNotItsPosition() {
         val before = artistSectionKeys(listOf("Canciones populares", "Álbumes", "Sencillos", "Aparece en"))
         // Apple's «Álbumes en vivo» arrives late, between Sencillos and Aparece en: no other shelf changes its key.
