@@ -1976,12 +1976,20 @@ class MusicService :
     // registered video URL — true only for the pre-player's own item, never for the main player's audio item.
     private val instantSwapItems = java.util.concurrent.ConcurrentHashMap<String, VideoModeCoordinator.VideoTrackState>()
     /** Row 1048: the pre-player of the current seamless entry failed for lack of internet (its fallback then stays on audio). */
-    internal var seamlessEntryConnectivityFailed = false
+    private var seamlessEntryConnectivityFailed = false
+    private var seamlessEntryFailedNetwork: android.net.Network? = null
+
+    /** The entry's connectivity error still holds: the active network is the one it failed on (a Wi-Fi → data handover is not). */
+    internal fun seamlessEntryLostNetwork(): Boolean =
+        seamlessEntryConnectivityFailed && runCatching { connectivityManager.activeNetwork }.getOrNull() == seamlessEntryFailedNetwork
     private val instantVideoPlayerListener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
             // Speculative player only — release it; the toggle simply falls back to the normal swap path.
             Timber.tag(TAG).w(error, "Instant-video pre-player error")
-            if (PlaybackErrorClassifier.isConnectivityFailure(error)) seamlessEntryConnectivityFailed = true
+            if (PlaybackErrorClassifier.isConnectivityFailure(error)) {
+                seamlessEntryConnectivityFailed = true
+                seamlessEntryFailedNetwork = runCatching { connectivityManager.activeNetwork }.getOrNull()
+            }
             releaseInstantVideoPlayer("pre-player error")
         }
     }

@@ -88,6 +88,7 @@ import iad1tya.echo.music.constants.UnisonLyricsEnabledKey
 import iad1tya.echo.music.constants.EnableLimusicKey
 import iad1tya.echo.music.constants.EnableNeteaseKey
 import iad1tya.echo.music.constants.EnableQQMusicKey
+import iad1tya.echo.music.constants.EnableYouTubeSubtitleLyricsKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
 import iad1tya.echo.music.constants.LocalArtistNameExceptionsKey
@@ -229,6 +230,7 @@ fun ContentSettings(
     val (enableLimusic, onEnableLimusicChange) = rememberPreference(key = EnableLimusicKey, defaultValue = true)
     val (enableNetease, onEnableNeteaseChange) = rememberPreference(key = EnableNeteaseKey, defaultValue = true)
     val (enableQQMusic, onEnableQQMusicChange) = rememberPreference(key = EnableQQMusicKey, defaultValue = true)
+    val (enableYouTubeSubtitle, onEnableYouTubeSubtitleChange) = rememberPreference(key = EnableYouTubeSubtitleLyricsKey, defaultValue = false)
     // SPOTIFY LYRICS (SimpMusic parity): opt-in, default OFF, login-gated.
     val (enableSpotifyLyrics, onEnableSpotifyLyricsChange) = rememberPreference(
         key = iad1tya.echo.music.constants.EnableSpotifyLyricsKey,
@@ -1416,6 +1418,27 @@ fun ContentSettings(
                         )
                     },
                     onClick = { onEnableQQMusicChange(!enableQQMusic) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
+                    title = { Text("Aura Hi-Res (subtítulos)") },
+                    description = { Text("Subtítulos del vídeo de YouTube como letra. Apagado por defecto: YouTube no los está entregando") },
+                    trailingContent = {
+                        Switch(
+                            checked = enableYouTubeSubtitle,
+                            onCheckedChange = onEnableYouTubeSubtitleChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (enableYouTubeSubtitle) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onEnableYouTubeSubtitleChange(!enableYouTubeSubtitle) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.lyrics),
