@@ -718,7 +718,9 @@ class VideoModeCoordinator(private val service: MusicService) {
                     // retryVideoWithAnotherFormat below, which handles a mid-playback failure) — either
                     // way, no source has a usable format, so remember it the same way.
                     // Row 1048: not when the network failed — that says nothing about this video's formats.
-                    val networkFailed = !service.hasLiveInternetConnection() || outcome.innerTubeError is java.io.IOException
+                    // InnerTube's «no internet» arrives as a StreamResolutionException whose CAUSE is the connectivity error.
+                    val networkFailed = !service.hasLiveInternetConnection() || outcome.innerTubeError is java.io.IOException ||
+                        outcome.innerTubeError?.let { PlaybackErrorClassifier.isConnectivityCause(it) } == true
                     if (!networkFailed) markVideoFormatIncompatible(id)
                     if (armModeWhenReady && snapshot.videoModeOn) {
                         // Row 1048: the next video of a list (video mode already on) found no stream — back to the song

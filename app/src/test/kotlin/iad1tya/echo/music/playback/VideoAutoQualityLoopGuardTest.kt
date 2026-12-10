@@ -125,6 +125,12 @@ class VideoAutoQualityLoopGuardTest {
         // A lost network says nothing about the video's formats: never mark it incompatible for good.
         assertTrue(apply.contains("val networkFailed = !service.hasLiveInternetConnection() || outcome.innerTubeError is java.io.IOException"))
         assertTrue(apply.contains("if (!networkFailed) markVideoFormatIncompatible(id)"))
+        // Review 3: InnerTube's «no internet» is a StreamResolutionException CAUSED by the connectivity error (not an
+        // IOException), and a tunnel / captive portal still has the INTERNET capability — the cause chain decides too.
+        assertTrue(apply.contains("outcome.innerTubeError?.let { PlaybackErrorClassifier.isConnectivityCause(it) } == true"))
+        val classifier = main("playback/PlaybackErrorClassifier.kt")
+        assertTrue(classifier.contains("fun isConnectivityCause(error: Throwable): Boolean {"))
+        assertTrue("recorre la cadena de causas", classifier.substringAfter("fun isConnectivityCause(").contains("cause = cause.cause"))
     }
 
     @Test
