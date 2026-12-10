@@ -54,8 +54,9 @@ class SuggestionsFirstLoadGuardTest {
         val notHeld = flow.indexOf("if (!holdForTopUp) {")
         assertTrue(notHeld in 0 until flow.indexOf("emit(instant)"))
         assertTrue(notHeld < flow.indexOf("if (needsTopUp) {"))
-        // A held first open falls back to the instant batch only when the top-up is slow, then always paints the top-up.
+        // A held first open paints the instant batch only when the top-up is slow AND that batch already fits; then always paints the top-up.
         assertTrue(flow.contains("if (holdForTopUp && withTimeoutOrNull(FIRST_SUGGESTIONS_WAIT_MS) { topped.await() } == null) {"))
+        assertTrue(flow.contains("if (instant.isNotEmpty()) {"))
         assertTrue(flow.contains("emit(topped.await())"))
         assertTrue(flow.contains("forceNetwork = true,"))
         assertTrue(vm.contains("private const val FIRST_SUGGESTIONS_WAIT_MS = SMART_MIX_ONLINE_TIMEOUT_MS"))

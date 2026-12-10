@@ -58,8 +58,8 @@ class SuggestionFitTest {
             .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
         val s = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/LocalPlaylistViewModel.kt").readText()
         assertTrue(s.indexOf("SuggestionFit.order(") in 1 until s.indexOf("for (id in fittedForPicking)"))
-        // Row 586: what plainly does not fit is left out of the picks and of both backfills, not only moved behind.
-        assertTrue(s.contains("val fittedForPicking = if (fittingOnly.isNotEmpty()) fittingOnly else fitted"))
+        // Row 586 + owner 2026-12-10: with an active profile, misfits are left out entirely (no secular/misfit fallback).
+        assertTrue(s.contains("val fittedForPicking = if (profileActive) fittingOnly else fitted"))
         assertTrue(s.contains("fitsPlaylist(it)"))
         assertFalse(Regex("""SUGGEST_FIT[^\n]*(title|artist\b)""").containsMatchIn(s))
     }
