@@ -821,8 +821,10 @@ object ArtistExtraSources {
 
     /**
      * Row 1069 (owner, beta9): Apple's «Álbumes imprescindibles» as items the page already shows on its own shelves, in Apple's order —
-     * the one that stands for the same Apple release ([Extras.appleIds]), else the page's own album of it ([sameRelease]). An essential
-     * with neither is left out (never a row that opens nothing): nothing is searched for them. Pure.
+     * the one that stands for the same Apple release ([Extras.appleIds]: Apple's own id, on any of the page's own shelves), else the
+     * page's own album of it ([sameRelease]). An essential with neither is left out (never a row that opens nothing): nothing is searched
+     * for them. Review fix: that title match only looks at the Albums shelves, never at a single or an EP — an essential often comes
+     * with no year («1989», «Red»), and a same-named single («Último lanzamiento», «Sencillos y EP») would have been taken. Pure.
      */
     internal fun essentialItems(
         essentials: List<AppleMusicArtistPage.Essential>,
@@ -831,7 +833,8 @@ object ArtistExtraSources {
     ): List<Pair<YTItem, AppleMusicArtistPage.Essential>> {
         if (essentials.isEmpty()) return emptyList()
         val own = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
-        val ownAlbums = own.filterIsInstance<AlbumItem>()
+        val ownAlbums = sections.filter { isAlbumsShelf(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
+            .filterNot { isEpOrSingle(it.title) }
         return essentials.mapNotNull { essential ->
             val release = AppleMusicArtistPage.Album(essential.appleId, essential.title, essential.year?.toString())
             val item = own.firstOrNull { appleIds[it.id] == essential.appleId } ?: ownAlbums.firstOrNull { sameRelease(release, it) }

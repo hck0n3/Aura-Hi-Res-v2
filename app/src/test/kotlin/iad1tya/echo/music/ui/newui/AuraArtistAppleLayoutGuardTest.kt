@@ -89,6 +89,8 @@ class AuraArtistAppleLayoutGuardTest {
         assertTrue(resolver.contains("sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }"))
         assertTrue(resolver.contains("own.firstOrNull { appleIds[it.id] == essential.appleId } ?: ownAlbums.firstOrNull { sameRelease(release, it) }"))
         assertTrue(!resolver.contains("search"))
+        // Review fix: the title match only takes an album of the Albums shelves, never a single or an EP.
+        assertTrue(resolver.contains("val ownAlbums = sections.filter { isAlbumsShelf(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()\n            .filterNot { isEpOrSingle(it.title) }"))
 
         val artist = main("ui/newui/AuraArtistScreen.kt")
         assertTrue(artist.contains("if (artistApple == null) emptyList() else ArtistExtraSources.essentialItems("))

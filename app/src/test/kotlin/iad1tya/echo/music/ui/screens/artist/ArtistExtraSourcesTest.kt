@@ -1759,6 +1759,33 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `an essential with no year never opens a single or an EP of the same title`() {
+        // Review fix (Taylor Swift's «1989», «Red», «Fearless»; 8 of Bob Dylan's 9 come with no year).
+        val essentials = listOf(
+            AppleMusicArtistPage.Essential("1", "1989", null, null),
+            AppleMusicArtistPage.Essential("2", "Red", null, null),
+        )
+        val single1989 = album("MPREb_s1989", "1989", 2024)
+        val singleRed = album("MPREb_sred", "Red", 2023)
+        val epRed = album("MPREb_epred", "Red - EP", 2012)
+        val sections = listOf(
+            ArtistSection("Último lanzamiento", listOf(single1989), null),
+            ArtistSection("Sencillos y EP", listOf(singleRed), null),
+            ArtistSection("Álbumes", listOf(epRed), null),
+        )
+        assertTrue(ArtistExtraSources.essentialItems(essentials, sections, emptyMap()).isEmpty())
+        // The album of that title on the Albums shelf is the one taken.
+        val album1989 = album("MPREb_a1989", "1989", 2014)
+        val withAlbum = sections + ArtistSection("Álbumes", listOf(album1989), null)
+        assertEquals(listOf(album1989.id), ArtistExtraSources.essentialItems(essentials, withAlbum, emptyMap()).map { it.first.id })
+        // Apple's own id still finds its release on any own shelf: the same release, not a title guess.
+        assertEquals(
+            listOf(singleRed.id),
+            ArtistExtraSources.essentialItems(essentials, sections, mapOf(singleRed.id to "2")).map { it.first.id },
+        )
+    }
+
+    @Test
     fun `the essential albums travel with the extras, and a namesake's page brings none`() {
         val essentials = listOf(AppleMusicArtistPage.Essential("1", "Parachutes", null, 2000))
         val withThem = ArtistExtraSources.Extras.EMPTY.copy(essentials = essentials)
