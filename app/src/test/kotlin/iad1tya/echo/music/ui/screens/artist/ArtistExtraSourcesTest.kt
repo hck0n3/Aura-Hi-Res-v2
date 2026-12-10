@@ -1786,6 +1786,46 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `a page whose Albums shelf is not titled album still shows its essentials, and never a single or an EP`() {
+        // Re-review fix: the page names its shelves by title only, so «Alben», «Альбомы», «アルバム» are not read as Albums.
+        val essentials = listOf(
+            AppleMusicArtistPage.Essential("1", "1989", null, null),
+            AppleMusicArtistPage.Essential("2", "Red", null, null),
+        )
+        val album1989 = album("MPREb_a1989", "1989", 2014)
+        val albumRed = album("MPREb_ared", "Red", 2012)
+        val singleRed = album("MPREb_sred", "Red", 2023)
+        val single1989 = album("MPREb_s1989", "1989", 2024)
+        val epRed = album("MPREb_epred", "Red - EP", 2012)
+        for ((albums, singles) in listOf("Alben" to "Singles & EPs", "Альбомы" to "Синглы и EP", "アルバム" to "シングルとEP")) {
+            val sections = listOf(
+                ArtistSection(singles, listOf(singleRed, single1989), null),
+                ArtistSection(albums, listOf(epRed, album1989, albumRed), null),
+            )
+            assertEquals(
+                albums,
+                listOf(album1989.id, albumRed.id),
+                ArtistExtraSources.essentialItems(essentials, sections, emptyMap()).map { it.first.id },
+            )
+            // With no album of that title, the Singles & EP shelf and an EP on another shelf give nothing.
+            val noAlbums = listOf(ArtistSection(singles, listOf(singleRed, single1989), null), ArtistSection(albums, listOf(epRed), null))
+            assertTrue(albums, ArtistExtraSources.essentialItems(essentials, noAlbums, emptyMap()).isEmpty())
+        }
+        // An unread shelf of the same title beside the album («Neueste Veröffentlichung») is a doubt: the row is dropped, unless
+        // Apple's year tells them apart.
+        val latest = listOf(
+            ArtistSection("Neueste Veröffentlichung", listOf(single1989), null),
+            ArtistSection("Alben", listOf(album1989), null),
+        )
+        assertTrue(ArtistExtraSources.essentialItems(essentials.take(1), latest, emptyMap()).isEmpty())
+        assertEquals(
+            listOf(album1989.id),
+            ArtistExtraSources.essentialItems(listOf(AppleMusicArtistPage.Essential("1", "1989", null, 2014)), latest, emptyMap())
+                .map { it.first.id },
+        )
+    }
+
+    @Test
     fun `an essential Apple lists as its own remix or reissue opens the page's album, and never another one`() {
         // Review fix: Apple's essentials for The Beatles are its reissues, dated by them.
         val abbeyRoad = album("MPREb_abbey", "Abbey Road", 1969)
@@ -1818,6 +1858,78 @@ class ArtistExtraSourcesTest {
         // A title with no reissue part is not looked past its year.
         assertFalse(ArtistExtraSources.sameEssentialReissue("Abbey Road", abbeyRoad.copy(year = 2019)))
         assertTrue(ArtistExtraSources.sameEssentialReissue("Abbey Road (Remastered 2009)", abbeyRoad))
+    }
+
+    @Test
+    fun `several albums an essential could be are a doubt, and a doubt drops the row`() {
+        // Review fix (re-review 1): Weezer's self-titled albums and Seal's «Seal» of 1991 and 1994 opened the first one.
+        val weezer = listOf(AppleMusicArtistPage.Essential("1", "Weezer (Deluxe Edition)", null, 2004))
+        val colours = ArtistSection(
+            "Álbumes",
+            listOf(
+                album("MPREb_black", "Weezer (Black Album)", 2019),
+                album("MPREb_teal", "Weezer (Teal Album)", 2019),
+                album("MPREb_white", "Weezer (White Album)", 2016),
+                album("MPREb_red", "Weezer (Red Album)", 2008),
+                album("MPREb_green", "Weezer (Green Album)", 2001),
+                album("MPREb_blue", "Weezer (Blue Album)", 1994),
+            ),
+            null,
+        )
+        assertTrue(ArtistExtraSources.essentialItems(weezer, listOf(colours), emptyMap()).isEmpty())
+        // The same albums all titled «Weezer» by YouTube Music: still a doubt.
+        val plainWeezers = ArtistSection("Álbumes", listOf(album("MPREb_w1", "Weezer", 1994), album("MPREb_w2", "Weezer", 2001)), null)
+        assertTrue(ArtistExtraSources.essentialItems(weezer, listOf(plainWeezers), emptyMap()).isEmpty())
+        val seals = ArtistSection("Álbumes", listOf(album("MPREb_s91", "Seal", 1991), album("MPREb_s94", "Seal", 1994)), null)
+        for (title in listOf("Seal", "Seal (Deluxe Edition)")) {
+            assertTrue(
+                title,
+                ArtistExtraSources.essentialItems(listOf(AppleMusicArtistPage.Essential("2", title, null, null)), listOf(seals), emptyMap())
+                    .isEmpty(),
+            )
+        }
+        // With Apple's year only one of them is it.
+        assertEquals(
+            listOf("MPREb_s91"),
+            ArtistExtraSources.essentialItems(listOf(AppleMusicArtistPage.Essential("2", "Seal", null, 1991)), listOf(seals), emptyMap())
+                .map { it.first.id },
+        )
+        // An edition beside its album: the one plain album titled as Apple's, without its brackets, wins.
+        val abbeyRoad = album("MPREb_abbey", "Abbey Road", 1969)
+        val editions = ArtistSection("Álbumes", listOf(album("MPREb_abbey09", "Abbey Road (Remastered 2009)", 2009), abbeyRoad), null)
+        assertEquals(
+            listOf(abbeyRoad.id),
+            ArtistExtraSources.essentialItems(
+                listOf(AppleMusicArtistPage.Essential("3", "Abbey Road (2019 Mix)", null, 2019)), listOf(editions), emptyMap(),
+            ).map { it.first.id },
+        )
+    }
+
+    @Test
+    fun `an essential never opens the sessions, demos, instrumentals or outtakes of its album`() {
+        // Re-review fix 2: a bracket that is no edition, mix or reissue names another record, whatever its words.
+        val abbeyRoad = album("MPREb_abbey", "Abbey Road", 1969)
+        val others = listOf("Sessions", "Demos", "Instrumentals", "Outtakes").map { album("MPREb_$it", "Abbey Road ($it)", 2019) }
+        val shelf = ArtistSection("Álbumes", others + abbeyRoad, null)
+        for (title in listOf("Abbey Road (2019 Mix)", "Abbey Road (Super Deluxe Edition)", "Abbey Road (50th Anniversary)")) {
+            assertEquals(
+                title,
+                listOf(abbeyRoad.id),
+                ArtistExtraSources.essentialItems(listOf(AppleMusicArtistPage.Essential("1", title, null, 2019)), listOf(shelf), emptyMap())
+                    .map { it.first.id },
+            )
+        }
+        for (other in others) assertFalse(other.title, ArtistExtraSources.sameEssentialReissue("Abbey Road (2019 Mix)", other))
+        // Only those: no album of the page is it.
+        assertTrue(
+            ArtistExtraSources.essentialItems(
+                listOf(AppleMusicArtistPage.Essential("1", "Abbey Road (2019 Mix)", null, 2019)),
+                listOf(ArtistSection("Álbumes", others, null)),
+                emptyMap(),
+            ).isEmpty(),
+        )
+        // Apple's own title with another part than a reissue one is not looked past its year either.
+        assertFalse(ArtistExtraSources.sameEssentialReissue("Abbey Road (Sessions) [2019 Mix]", abbeyRoad))
     }
 
     @Test

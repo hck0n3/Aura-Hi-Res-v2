@@ -90,21 +90,39 @@ class AuraArtistAppleLayoutGuardTest {
         assertTrue(
             resolver.contains(
                 "val item = own.firstOrNull { appleIds[it.id] == essential.appleId }\n" +
-                    "                ?: ownAlbums.firstOrNull { sameRelease(release, it) }\n" +
-                    "                ?: ownAlbums.firstOrNull { sameEssentialReissue(essential.title, it) }",
+                    "                ?: onlyEssentialCandidate(\n" +
+                    "                    essential.title, ownAlbums.filter { sameRelease(release, it) && sameRecordBrackets(essential.title, it.title) },\n" +
+                    "                )\n" +
+                    "                ?: onlyEssentialCandidate(essential.title, ownAlbums.filter { sameEssentialReissue(essential.title, it) })",
             ),
         )
         // Review fix: Apple's reissue of an essential («Revolver (2022 Mix)») is the page's album, only for the essentials; sameRelease
         // (row 1039) is left as it was.
         val reissue = extras.substringAfter("internal fun sameEssentialReissue(").substringBefore("\n    }\n")
-        assertTrue(reissue.contains("if (BRACKETED_PART.findAll(appleTitle).none { isReissuePart(ArtistDiscography.fold(it.groupValues[1])) }) return false"))
-        assertTrue(reissue.contains("fun versions(title: String) = versionMarkers(title).filterNot(::isReissuePart).toSet()"))
+        // Re-review: both titles may carry only reissue parts in brackets («(Sessions)», «(Demos)», «(Blue Album)» are other records).
+        assertTrue(reissue.contains("if (appleParts.isEmpty() || !appleParts.all(::isReissuePart)) return false"))
+        assertTrue(reissue.contains("if (!bracketParts(yt.title).all(::isReissuePart)) return false"))
+        assertTrue(extras.contains("bracketParts(appleTitle).filterNot(::isReissuePart).toSet() == bracketParts(ytTitle).filterNot(::isReissuePart).toSet()"))
         assertTrue(extras.contains("private val REISSUE_WORDS = EDITION_WORDS + setOf(\"super\", \"mix\", \"mono\", \"stereo\")"))
+        // Re-review: several albums that fit are a doubt — the row is dropped unless one plain album has Apple's bare title.
+        val only = extras.substringAfter("private fun onlyEssentialCandidate(").substringBefore("\n    }\n")
+        assertTrue(only.contains("if (distinct.size <= 1) return distinct.firstOrNull()"))
+        assertTrue(only.contains("return distinct.singleOrNull { !BRACKETED_PART.containsMatchIn(it.title) && ArtistDiscography.fold(it.title) == base }"))
         val sameRelease = extras.substringAfter("internal fun sameRelease(").substringBefore("\n    }\n")
         assertTrue(!sameRelease.contains("Reissue"))
         assertTrue(!resolver.contains("search"))
         // Review fix: the title match only takes an album of the Albums shelves, never a single or an EP.
-        assertTrue(resolver.contains("val ownAlbums = sections.filter { isAlbumsShelf(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()\n            .filterNot { isEpOrSingle(it.title) }"))
+        assertTrue(resolver.contains("val ownAlbums = essentialAlbumShelves(sections).flatMap { it.items }.filterIsInstance<AlbumItem>()\n            .filterNot { isEpOrSingle(it.title) }"))
+        // Re-review: the Albums shelves when their title says so; else («Alben», «Альбомы», «アルバム») every own shelf but the
+        // guest and Singles & EP ones — EPs and singles still left out item by item.
+        val shelves = extras.substringAfter("private fun essentialAlbumShelves(").substringBefore("\n\n")
+        assertTrue(
+            shelves.contains(
+                "sections.filter { isAlbumsShelf(it.title) }.ifEmpty {\n" +
+                    "            sections.filterNot { isArtistGuestSectionTitle(it.title) || isSinglesShelf(it.title) }\n" +
+                    "        }",
+            ),
+        )
 
         val artist = main("ui/newui/AuraArtistScreen.kt")
         assertTrue(artist.contains("if (artistApple == null) emptyList() else ArtistExtraSources.essentialItems("))
