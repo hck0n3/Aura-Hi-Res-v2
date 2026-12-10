@@ -99,24 +99,32 @@ class AuraArtistSectionOrderTest {
 
     @Test
     fun `one Listas shelf gets Featured-on and stray playlists; Aparece en keeps collaborations only`() {
+        val playlistsMore = com.music.innertube.models.BrowseEndpoint(browseId = "MPAD_playlists")
+        val appearsMore = com.music.innertube.models.BrowseEndpoint(browseId = "MPAD_appears")
+        val featuredMore = com.music.innertube.models.BrowseEndpoint(browseId = "MPAD_featured")
         val sections = listOf(
             ArtistSection("Álbumes", listOf(album("own1"), playlist("strayPL")), null),
-            ArtistSection("Listas de reproducción", listOf(playlist("ytmPL"), album("guestOnLists")), null),
-            ArtistSection("Featured on", listOf(playlist("featPL")), null),
-            ArtistSection("Aparece en", listOf(song("featSong"), playlist("appearsPL")), null),
+            ArtistSection("Listas de reproducción", listOf(playlist("ytmPL"), album("guestOnLists")), playlistsMore),
+            ArtistSection("Artist playlists", listOf(playlist("ytmPL2")), null),
+            ArtistSection("Featured on", listOf(playlist("featPL")), featuredMore),
+            ArtistSection("Aparece en", listOf(song("featSong"), playlist("appearsPL")), appearsMore),
         )
         val coalesced = coalesceArtistPlaylistsAndAppearsOn(sections, "Aparece en", "Listas de reproducción")
         val byTitle = coalesced.associate { it.title to it.items.map { item -> item.id } }
         assertEquals(listOf("own1"), byTitle["Álbumes"])
+        assertEquals(1, coalesced.count { appleArtistSectionRank(it.title) == 6 || it.items.all { item -> item is PlaylistItem } })
         assertEquals(
-            listOf("ytmPL", "strayPL", "featPL", "appearsPL").sorted(),
+            listOf("ytmPL", "ytmPL2", "strayPL", "featPL", "appearsPL").sorted(),
             byTitle.getValue("Listas de reproducción").sorted(),
         )
+        assertEquals(playlistsMore, coalesced.single { it.title == "Listas de reproducción" }.moreEndpoint)
         assertEquals(
             listOf("featSong", "guestOnLists").sorted(),
             byTitle.getValue("Aparece en").sorted(),
         )
+        assertEquals(appearsMore, coalesced.single { it.title == "Aparece en" }.moreEndpoint)
         assertTrue(coalesced.none { it.title.equals("Featured on", ignoreCase = true) })
+        assertTrue(coalesced.none { it.title.equals("Artist playlists", ignoreCase = true) })
     }
 
     @Test
