@@ -536,7 +536,7 @@ internal fun AuraExternalListScreen(
         }
 
         if (topFadeOn) {
-            AuraTopFadeBlur(hazeState = fadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f }, modifier = Modifier.align(Alignment.TopCenter))
+            AuraListTopFade(hazeState = fadeHaze, modifier = Modifier.align(Alignment.TopCenter))
         }
 
         AuraDetailTopBar(

@@ -49,17 +49,22 @@ class AuraListTopBlurAndTitleGuardTest {
             assertTrue(page, src.contains("val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && $loaded && !isSearching"))
             assertTrue(page, src.contains("val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState() else null"))
             assertTrue(page, src.contains(".auraTopFadeSource(fadeHaze)"))
-            val strip = "if (topFadeOn) {\n            AuraTopFadeBlur(hazeState = fadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f }, modifier = Modifier.align(Alignment.TopCenter))\n        }"
+            val strip = "if (topFadeOn) {\n            AuraListTopFade(hazeState = fadeHaze, modifier = Modifier.align(Alignment.TopCenter))\n        }"
             assertEquals(page, 1, count(src, strip))
+            // Battery (rule 7, row 1050 review 4): the page's tone eases 16 steps on a track change; read at the page root it would
+            // recompose the whole list on each. Only the strip's leaf reads it.
+            assertFalse(page, src.contains("pageColor = AuraPalette.PageGround"))
             // A sibling drawn over the list it samples, under the floating bar (the bar's glass controls stay on top).
             assertTrue(page, src.indexOf(".auraTopFadeSource(fadeHaze)") < src.indexOf(strip))
             assertTrue(page, src.indexOf(strip) < src.indexOf("AuraDetailTopBar("))
             // Row 1037: the bar brings no title in on scroll.
             assertFalse(page, src.contains("rememberAuraTopChromeScroll("))
         }
+        val leaf = main("ui/newui/AuraFrostedTopBar.kt").substringAfter("internal fun AuraListTopFade(").substringBefore("\n}\n")
+        assertTrue(leaf.contains("pageColor = AuraPalette.PageGround,"))
         // The collections' pull-to-refresh indicator is drawn over the strip, not under it.
         val collections = main("ui/newui/AuraCollectionScreens.kt")
-        assertTrue(collections.indexOf("AuraTopFadeBlur(") < collections.indexOf("AuraPullRefreshIndicator("))
+        assertTrue(collections.indexOf("AuraListTopFade(") < collections.indexOf("AuraPullRefreshIndicator("))
     }
 
     @Test

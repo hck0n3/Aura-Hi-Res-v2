@@ -421,6 +421,15 @@ private fun auraTopFadeGlassOn(): Boolean =
 @Composable
 internal fun auraDetailTopFadeOn(): Boolean = auraBitChordChrome() && auraPaneWidthDp().dp < AURA_WIDE_HERO_MIN_WIDTH
 
+/**
+ * Row 1064: the top blur of a list page (YouTube Music, own, Spotify / Apple, collections), at full strength. A leaf: the page's
+ * tone ([AuraPalette.PageGround], eased on a track change) is read here, so its ease recomposes this strip, never the page's list.
+ */
+@Composable
+internal fun AuraListTopFade(hazeState: HazeState?, modifier: Modifier = Modifier) {
+    AuraTopFadeBlur(hazeState = hazeState, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f }, modifier = modifier)
+}
+
 /** The page-local haze source [AuraTopFadeBlur] samples, or null where the blur is off (then the scrim stands in). */
 @Composable
 fun rememberAuraTopFadeHazeState(): HazeState? =
