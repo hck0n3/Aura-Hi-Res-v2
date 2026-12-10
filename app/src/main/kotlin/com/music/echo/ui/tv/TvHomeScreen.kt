@@ -52,12 +52,14 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.AiRecommendedPlaylistKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
+import iad1tya.echo.music.constants.HomeHybridKey
 import iad1tya.echo.music.constants.HomeTasteOnlyKey
 import iad1tya.echo.music.constants.RandomizeHomeOrderKey
 import iad1tya.echo.music.constants.ShowSpeedDialKey
 import iad1tya.echo.music.constants.TopSize
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.ui.newui.AuraHeroKind
+import iad1tya.echo.music.ui.newui.AuraHomeMode
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraMusicRequestCard
 import iad1tya.echo.music.ui.newui.AuraWrappedHomeCard
@@ -127,6 +129,8 @@ internal fun TvHomeScreen(
     val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, false)
     val (showSpeedDial) = rememberPreference(ShowSpeedDialKey, true)
     val (tasteOnlyHome) = rememberPreference(HomeTasteOnlyKey, true)
+    val (homeHybrid) = rememberPreference(HomeHybridKey, true)
+    val homeMode = AuraHomeMode.of(tasteOnlyHome, homeHybrid)
     val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, true)
     val topSize by rememberPreference(TopSize, "50")
     var randomSeed by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
@@ -162,11 +166,16 @@ internal fun TvHomeScreen(
         onPauseOrDispose { }
     }
     val homeSections = remember(
-        randomizeHomeOrder, randomSeed, tasteOnlyHome, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
+        randomizeHomeOrder, randomSeed, tasteOnlyHome, homeMode, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
         genreMix, similarRecommendations, forgottenFavorites, monthTop, pinnedPodcasts, accountPlaylists,
         communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, seasonalShelf,
     ) {
         val used = ytmShelves?.usedSections.orEmpty()
+        val hasDiscover = if (homeMode == AuraHomeMode.TASTE) {
+            !similarRecommendations.isNullOrEmpty()
+        } else {
+            ytmShelves?.discover.orEmpty().any { it.isNotEmpty() } || !similarRecommendations.isNullOrEmpty()
+        }
         computeHomeSections(
             randomizeHomeOrder = randomizeHomeOrder,
             randomSeed = randomSeed,
@@ -175,7 +184,7 @@ internal fun TvHomeScreen(
             hasKeepListening = !ytmShelves?.listenAgain.isNullOrEmpty() || keepListening.orEmpty().any { it !is Song },
             hasNewFromArtists = !newFromArtists.isNullOrEmpty(),
             hasMixes = !ytmShelves?.mixes.isNullOrEmpty() || !dailyMixes.isNullOrEmpty() || genreMix != null,
-            hasDiscover = ytmShelves?.discover.orEmpty().any { it.isNotEmpty() } || !similarRecommendations.isNullOrEmpty(),
+            hasDiscover = hasDiscover,
             hasForgottenFavorites = !forgottenFavorites.isNullOrEmpty(),
             hasMonthTop = monthTop.isNotEmpty(),
             hasPodcasts = pinnedPodcasts.isNotEmpty(),
@@ -189,7 +198,7 @@ internal fun TvHomeScreen(
     val feed = remember(
         homeSections, pins, ytmShelves, quickPicks, timeOfDayMix, aiRecommendedSongs, recentlyPlayed,
         keepListening, newFromArtists, dailyMixes, genreMix, similarRecommendations, forgottenFavorites, monthTop,
-        accountPlaylists, communityPlaylists, homePage?.sections, perfOn, seasonalShelf,
+        accountPlaylists, communityPlaylists, homePage?.sections, perfOn, seasonalShelf, homeMode,
     ) {
         buildAuraHomeFeed(
             sections = homeSections,
@@ -211,6 +220,7 @@ internal fun TvHomeScreen(
             homePageSections = homePage?.sections,
             perfOn = perfOn,
             seasonal = seasonalShelf?.playlists,
+            tasteDiscoverOnly = homeMode == AuraHomeMode.TASTE,
         )
     }
 

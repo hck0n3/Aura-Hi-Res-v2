@@ -71,6 +71,11 @@ class AuraDiscoveryHomeTest {
         assertTrue(home.contains("val homeReady = !isLoading && (homePage != null || quickPicks != null)"))
         assertTrue(home.contains("if (discoveryOn && homeReady) discoveryViewModel.loadHome()"))
         assertTrue("one rule for the whole of Inicio", home.contains("buildAuraDiscoveryHome(auraHomeFeedKeys(feed)"))
+        assertTrue("TASTE Descubre skips YTM leftover shelves", home.contains("tasteDiscoverOnly = homeMode == AuraHomeMode.TASTE"))
+        assertTrue(
+            "TASTE Descubre falls back to taste-only similares",
+            home.contains("if (!tasteDiscoverOnly)") && home.contains("ytm?.discover.orEmpty().forEach"),
+        )
         val shelves = main("ui/newui/AuraDiscoveryShelves.kt")
         val open = shelves.substringAfter("internal fun auraOpenDiscoveryList(").substringBefore("\n}\n")
         assertTrue(open.contains("ArtistListResolver.register(key, title)"))
@@ -83,5 +88,54 @@ class AuraDiscoveryHomeTest {
         for (src in listOf(shelves, vm, repo)) {
             assertFalse("no timer or loop (rule 7)", Regex("""while \(true\)|withFrameNanos|rememberInfiniteTransition|delay\(""").containsMatchIn(src))
         }
+    }
+
+    @Test
+    fun `TASTE Descubre omits ytm discover and keeps the taste fallback when both exist`() {
+        val ytmShelf = List(3) { i ->
+            com.music.innertube.models.PlaylistItem("ytm$i", "Chart $i", null, null, null, null, null, null)
+        }
+        val tasteShelf = List(3) { i ->
+            com.music.innertube.models.PlaylistItem("taste$i", "Similar $i", null, null, null, null, null, null)
+        }
+        val artist = iad1tya.echo.music.db.entities.Artist(
+            artist = iad1tya.echo.music.db.entities.ArtistEntity(id = "a1", name = "Seed"),
+            songCount = 1,
+        )
+        val similar = listOf(iad1tya.echo.music.models.SimilarRecommendation(title = artist, items = tasteShelf))
+        val ytm = iad1tya.echo.music.viewmodels.YtmHomeShelves(
+            forYou = emptyList(),
+            listenAgain = emptyList(),
+            mixes = emptyList(),
+            discover = listOf(ytmShelf),
+            usedSections = emptySet(),
+        )
+        fun feed(tasteOnly: Boolean) = buildAuraHomeFeed(
+            sections = listOf(HomeSection.Discover),
+            pins = emptyList(),
+            ytm = ytm,
+            quickPicks = null,
+            timeOfDayMix = null,
+            aiHeroSongs = null,
+            recents = null,
+            keepListening = null,
+            newFromArtists = null,
+            dailyMixes = null,
+            genreMix = null,
+            similar = similar,
+            forgotten = null,
+            monthTop = emptyList(),
+            accountPlaylists = null,
+            community = null,
+            homePageSections = null,
+            perfOn = false,
+            tasteDiscoverOnly = tasteOnly,
+        )
+        val hybrid = feed(tasteOnly = false)
+        assertEquals(listOf(ytmShelf.map { it.id }), hybrid.discoverYt.map { shelf -> shelf.map { it.id } })
+        assertTrue(hybrid.discoverLocal.isEmpty())
+        val taste = feed(tasteOnly = true)
+        assertTrue("TASTE never keeps YTM Descubre noise", taste.discoverYt.isEmpty())
+        assertEquals(listOf(tasteShelf.map { it.id }), taste.discoverLocal.map { rec -> rec.items.map { it.id } })
     }
 }
