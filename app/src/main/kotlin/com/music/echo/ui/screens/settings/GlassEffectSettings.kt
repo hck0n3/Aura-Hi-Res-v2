@@ -337,8 +337,8 @@ fun GlassEffectSettings(
                         Text(
                             "El cristal del reproductor, el mini reproductor y la barra de abajo toma los colores de " +
                                 "la portada automáticamente. Con «Cristal interactivo» encendido, la viveza, el " +
-                                "desenfoque y la aberración cromática de abajo también lo cambian; con el diseño nuevo " +
-                                "en el teléfono, siempre en la barra de abajo y el mini reproductor (salvo con el Modo " +
+                                "desenfoque y la aberración cromática de abajo también lo cambian; en Android 12 o posterior, " +
+                                "con el diseño nuevo en el teléfono, siempre en la barra de abajo y el mini reproductor (salvo con el Modo " +
                                 "alto rendimiento).",
                         )
                     },
