@@ -109,6 +109,17 @@ class VideoAutoQualityLoopGuardTest {
         assertTrue(offline < fallback.indexOf("disarmVideoModeKeepAudio()"))
         assertTrue(fallback.indexOf("disarmVideoModeKeepAudio()") < fallback.indexOf("swapToVideoRebuild(id, url, isMuxed)"))
         assertTrue(fallback.contains("R.string.video_unavailable_back_to_audio"))
+        // Review 3: the live capability check alone is optimistic (tunnel, captive portal) — the pre-player's own connectivity
+        // error and the network flow's «disconnected» also keep the song.
+        assertTrue(
+            fallback.contains(
+                "(service.seamlessEntryConnectivityFailed || !service.isNetworkConnected.value || !service.hasLiveInternetConnection())",
+            ),
+        )
+        val listener = service.substringAfter("private val instantVideoPlayerListener = object : Player.Listener {").substringBefore("\n    }\n")
+        assertTrue(listener.contains("if (PlaybackErrorClassifier.isConnectivityFailure(error)) seamlessEntryConnectivityFailed = true"))
+        val entry = service.substringAfter("internal fun beginSeamlessVideoSwap(").substringBefore("seamlessEntryJob = scope.launch {")
+        assertTrue("cada entrada empieza limpia", entry.contains("seamlessEntryConnectivityFailed = false"))
         assertTrue(service.contains("\"\$LISTEN_CACHE_VIDEO_URL\$itag\" to (itag in MUXED_VIDEO_ITAGS)"))
     }
 
@@ -119,12 +130,23 @@ class VideoAutoQualityLoopGuardTest {
         val apply = coordinator.substringAfter("internal fun applyVideoToCurrent(").substringBefore("internal data class ResolvedVideo(")
         val failure = apply.substringAfter("if (resolved == null) {").substringAfter("markVideoFormatIncompatible(id)")
             .substringBefore("if (!armModeWhenReady) {")
-        assertTrue(failure.contains("if (armModeWhenReady && snapshot.videoModeOn) {\n                        "))
+        // Review 3: the TV keeps its previous behaviour in this beta (owner's rule) — the disarm and notice are the phone's.
+        assertTrue(
+            failure.contains(
+                "if (armModeWhenReady && snapshot.videoModeOn && !iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) {\n                        ",
+            ),
+        )
         assertTrue(failure.contains("disarmVideoModeKeepAudio()"))
         assertTrue("el aviso de siempre", failure.contains("R.string.video_unavailable_back_to_audio"))
         // A lost network says nothing about the video's formats: never mark it incompatible for good.
         assertTrue(apply.contains("val networkFailed = !service.hasLiveInternetConnection() || outcome.innerTubeError is java.io.IOException"))
         assertTrue(apply.contains("if (!networkFailed) markVideoFormatIncompatible(id)"))
+        // Review 3: InnerTube's «no internet» is a StreamResolutionException CAUSED by the connectivity error (not an
+        // IOException), and a tunnel / captive portal still has the INTERNET capability — the cause chain decides too.
+        assertTrue(apply.contains("outcome.innerTubeError?.let { PlaybackErrorClassifier.isConnectivityCause(it) } == true"))
+        val classifier = main("playback/PlaybackErrorClassifier.kt")
+        assertTrue(classifier.contains("fun isConnectivityCause(error: Throwable): Boolean {"))
+        assertTrue("recorre la cadena de causas", classifier.substringAfter("fun isConnectivityCause(").contains("cause = cause.cause"))
     }
 
     @Test
