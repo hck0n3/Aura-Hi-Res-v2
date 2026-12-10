@@ -44,7 +44,7 @@ class PlayerSheetScrollOpenGuardTest {
     @Test
     fun `a drag that starts on the sliding pill neither moves nor flings the sheet`() {
         val drag = sheet.substringAfter("detectVerticalDragGestures(").substringBefore("\n                )")
-        assertTrue(drag.substringAfter("onDragStart = {").substringBefore("},").contains("ignoreDrag = downOnSlidingPill"))
+        assertTrue(drag.substringAfter("onDragStart = {").substringBefore("},").contains("ignoreDrag = state.holdRestWhileFollowing && downOnSlidingPill"))
         val move = drag.substringAfter("onVerticalDrag = { change, dragAmount ->").substringBefore("},")
         assertTrue(move.indexOf("if (ignoreDrag) return@detectVerticalDragGestures") in 0 until move.indexOf("state.dispatchRawDelta(dragAmount)"))
         val end = drag.substringAfter("onDragEnd = {")
@@ -56,7 +56,7 @@ class PlayerSheetScrollOpenGuardTest {
     @Test
     fun `a tap on the sliding pill does not open the player`() {
         val tap = sheet.substringAfter("enabled = !state.isExpanded,").substringBefore("collapsedContentHeight")
-        assertTrue(tap.indexOf("if (downOnSlidingPill) return@clickable") in 0 until tap.indexOf("state.expandSoft()"))
+        assertTrue(tap.indexOf("if (state.holdRestWhileFollowing && downOnSlidingPill) return@clickable") in 0 until tap.indexOf("state.expandSoft()"))
     }
 
     @Test
@@ -73,6 +73,9 @@ class PlayerSheetScrollOpenGuardTest {
         assertTrue(recorder.contains("downOnSlidingPill = state.slidingToFoldRest"))
         assertTrue("the recorder sits before the drag detector", box.indexOf("downOnSlidingPill = state.slidingToFoldRest") in 0 until box.indexOf(".pointerInput(state, isExpandable,"))
         assertEquals("written at down only", 1, Regex("""downOnSlidingPill = """).findAll(sheet).count())
+        // Read only where the recorder exists: a stale true from the phone must not deaden the mini in a wide window or the old design.
+        assertEquals("never read without its gate", 2, Regex("""state\.holdRestWhileFollowing && downOnSlidingPill""").findAll(sheet).count())
+        assertEquals("no ungated read", 0, Regex("""(?<!&& )downOnSlidingPill(?! =)(?! by)""").findAll(sheet).count())
     }
 
     @Test

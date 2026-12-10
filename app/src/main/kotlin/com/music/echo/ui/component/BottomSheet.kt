@@ -157,7 +157,7 @@ fun BottomSheet(
 
                 detectVerticalDragGestures(
                     onDragStart = {
-                        ignoreDrag = downOnSlidingPill
+                        ignoreDrag = state.holdRestWhileFollowing && downOnSlidingPill
                         startedExpanded = state.isExpanded
                     },
                     onVerticalDrag = { change, dragAmount ->
@@ -234,7 +234,7 @@ fun BottomSheet(
                             indication = null,
                             enabled = !state.isExpanded,
                             onClick = {
-                                if (downOnSlidingPill) return@clickable
+                                if (state.holdRestWhileFollowing && downOnSlidingPill) return@clickable
                                 ActionLog.tap(ActionId.SHEET_EXPAND); if (isExpandable) state.expandSoft()
                             },
                         ),
