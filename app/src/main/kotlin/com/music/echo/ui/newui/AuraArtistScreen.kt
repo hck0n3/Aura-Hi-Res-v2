@@ -574,9 +574,7 @@ fun AuraArtistScreen(
             if (artistApple != null) auraArtistAppleSectionOrder(onlineArtistSections.map { it.title }) else onlineArtistSections.indices.toList()
         }
         // Row 1025: the new design's shelves take BitChord's spacing (16 dp margins, 14 dp gaps); null = as before.
-        CompositionLocalProvider(
-            LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else if (artistApple != null) AuraArtistAppleShelfMetrics else null,
-        ) {
+        CompositionLocalProvider(LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else null) {
         AuraDetailColumns(
             headerWidth = headerWidth,
             listState = listState,
@@ -1067,7 +1065,6 @@ fun AuraArtistScreen(
                         item(key = "aura_artist_local_songs_pages$keySuffix", contentType = "aura_artist_local_songs_pages") {
                             AuraArtistSongBlock(
                                 bitChord = bitChord,
-                                apple = artistApple != null,
                                 itemCount = sectionSongs.size,
                                 modifier = Modifier.animateItem(),
                             ) { index ->
@@ -1086,7 +1083,6 @@ fun AuraArtistScreen(
                                     menuState = menuState,
                                     haptic = haptic,
                                     bitChord = bitChord,
-                                    apple = artistApple != null,
                                 )
                             }
                         }
@@ -1359,7 +1355,6 @@ fun AuraArtistScreen(
                                 item(key = "${sectionKey}_pages", contentType = "aura_artist_section__pages") {
                                     AuraArtistSongBlock(
                                         bitChord = bitChord,
-                                        apple = artistApple != null,
                                         itemCount = sectionSongs.size,
                                         modifier = Modifier.animateItem(),
                                     ) { index ->
@@ -1375,7 +1370,6 @@ fun AuraArtistScreen(
                                             onMenu = { openYtMenu(song) },
                                             haptic = haptic,
                                             bitChord = bitChord,
-                                            apple = artistApple != null,
                                         )
                                     }
                                 }
@@ -1881,7 +1875,7 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
     haptic: HapticFeedback,
     /** Row 1025: the new design's BitChord heading and song columns. */
     bitChord: Boolean = false,
-    /** Row 1069: Apple Music's heading and song pages (the new design on a phone). */
+    /** Row 1069: Apple Music's heading (the new design on a phone). */
     apple: Boolean = false,
 ) {
     if (songs.isEmpty()) return
@@ -1905,7 +1899,6 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
     item(key = "aura_artist_library_preview_pages", contentType = "aura_artist_library_preview_pages") {
         AuraArtistSongBlock(
             bitChord = bitChord,
-            apple = apple,
             itemCount = songs.size,
             modifier = Modifier.animateItem(),
         ) { index ->
@@ -1921,7 +1914,6 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
                 menuState = menuState,
                 haptic = haptic,
                 bitChord = bitChord,
-                apple = apple,
             )
         }
     }
@@ -1936,8 +1928,6 @@ private fun AuraArtistSongBlock(
     bitChord: Boolean,
     itemCount: Int,
     modifier: Modifier = Modifier,
-    /** Row 1069: Apple Music's pages of five (the new design on a phone). */
-    apple: Boolean = false,
     itemContent: @Composable (index: Int) -> Unit,
 ) {
     if (bitChord) {
@@ -1946,8 +1936,6 @@ private fun AuraArtistSongBlock(
             modifier = modifier,
             itemContent = itemContent,
         )
-    } else if (apple) {
-        AuraArtistAppleSongPages(itemCount = itemCount, modifier = modifier, itemContent = itemContent)
     } else {
         AuraSongPages(itemCount = itemCount, modifier = modifier, itemContent = itemContent)
     }
@@ -1969,15 +1957,13 @@ private fun AuraArtistLibrarySongRow(
     haptic: HapticFeedback,
     /** Row 1029: BitChord's compact row (48 dp cover, 7 dp corners) in the new design's song columns. */
     bitChord: Boolean = false,
-    /** Row 1069: Apple Music's 48 dp cover (the new design on a phone). */
-    apple: Boolean = false,
 ) {
     AuraSongRow(
         title = song.song.title,
         subtitle = song.artists.joinToString { it.name },
         thumbnailUrl = song.song.thumbnailUrl,
         seed = song.id,
-        artworkSize = if (bitChord) AURA_BITCHORD_ROW_ART else if (apple) AURA_ARTIST_APPLE_SONG_ART else 50.dp,
+        artworkSize = if (bitChord) AURA_BITCHORD_ROW_ART else 50.dp,
         artworkShape = if (bitChord) AuraBitChordRowArtShape else AuraShapes.Artwork,
         isActive = song.id == mediaMetadataId,
         isPlaying = isPlaying,
@@ -2038,8 +2024,6 @@ private fun AuraArtistYtSongRow(
     haptic: HapticFeedback,
     /** Row 1029: BitChord's compact row (48 dp cover, 7 dp corners) in the new design's song columns. */
     bitChord: Boolean = false,
-    /** Row 1069: Apple Music's 48 dp cover (the new design on a phone). */
-    apple: Boolean = false,
 ) {
     val database = LocalDatabase.current
     val dbSong by database.song(song.id).collectAsState(initial = null)
@@ -2048,7 +2032,7 @@ private fun AuraArtistYtSongRow(
         subtitle = song.artists.joinToString { it.name },
         thumbnailUrl = song.thumbnail,
         seed = song.id,
-        artworkSize = if (bitChord) AURA_BITCHORD_ROW_ART else if (apple) AURA_ARTIST_APPLE_SONG_ART else 50.dp,
+        artworkSize = if (bitChord) AURA_BITCHORD_ROW_ART else 50.dp,
         artworkShape = if (bitChord) AuraBitChordRowArtShape else AuraShapes.Artwork,
         isActive = song.id == mediaMetadataId,
         isPlaying = isPlaying,

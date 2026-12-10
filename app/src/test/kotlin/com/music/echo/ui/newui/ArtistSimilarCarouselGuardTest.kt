@@ -72,7 +72,7 @@ class ArtistSimilarCarouselGuardTest {
         assertTrue(shelf.contains("AuraShelf("))
         assertTrue(shelf.contains("AuraSimilarArtistCard("))
         // Row 1021 (owner 2026-12-09): the new design draws them at the new Inicio's artist size; the previous design keeps its width.
-        // Row 1069 (owner, beta9): on a phone, Apple Music's size first.
+        // Row 1069 (owner, beta9): on a phone, Apple Music's layout first, at Aura's 150 dp («nunca más pequeño que hoy»).
         assertTrue(
             shelf.contains(
                 "width = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Artist, it) }\n" +
