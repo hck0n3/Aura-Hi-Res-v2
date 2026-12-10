@@ -62,6 +62,9 @@ class DetailPagesOffMainGuardTest {
         val screen = main("ui/newui/AuraAlbumScreen.kt")
         assertTrue(screen.contains("(albumPreviewShown || !(lookingForBetterEdition || swapping))"))
         assertTrue(screen.contains("SideEffect { if (preview != null) albumPreviewShown = true }"))
+        // Review: only in the single column (a tablet's two columns appear with the songs and would move it).
+        assertTrue(screen.contains("val singleColumn = rememberAuraDetailHeaderWidth() == null"))
+        assertTrue(screen.contains("headerPreview.takeIf { bitChordRelease && singleColumn && "))
         val loading = screen.substringAfter("item(key = \"aura_album_skeleton\"").substringBefore("// Row 1030 review (row 876's rule")
         assertTrue(loading.contains("AuraAlbumPreviewHeader(preview,"))
         assertTrue(loading.contains("ShimmerHost { repeat(8) { AuraDetailSkeletonRow() } }"))

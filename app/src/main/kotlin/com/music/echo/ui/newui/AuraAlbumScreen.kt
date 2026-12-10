@@ -369,7 +369,9 @@ fun AuraAlbumScreen(
         val heroListState = if (headerWidth != null) headerListState else listState
         // Row 1070: on the release page the header YouTube's first answer gave is drawn while the songs are read; row 1039's wait for
         // a better edition never starts it, but keeps it once it is on screen. Its buttons are disabled until the album is here.
-        val preview = headerPreview.takeIf { bitChordRelease && (albumPreviewShown || !(lookingForBetterEdition || swapping)) }
+        // Single column only: two columns exist only once the songs are here, so a wide pane would move it into the left one.
+        val singleColumn = rememberAuraDetailHeaderWidth() == null
+        val preview = headerPreview.takeIf { bitChordRelease && singleColumn && (albumPreviewShown || !(lookingForBetterEdition || swapping)) }
         SideEffect { if (preview != null) albumPreviewShown = true }
         AuraDetailColumns(
             headerWidth = headerWidth,
