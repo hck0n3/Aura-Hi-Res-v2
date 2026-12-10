@@ -89,13 +89,14 @@ class AuraNewDesignPagesGuardTest {
     fun `the artist page draws one row of the new Inicio's sizes and pages its songs by four`() {
         val artist = main("ui/newui/AuraArtistScreen.kt")
         assertTrue("every song-only section pages by four", artist.contains("if (isArtistPopularSectionTitle(section.title) || newHomeScale != null) {"))
-        assertTrue("videos 248 dp", artist.contains("cardScale = newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: 1.2f,"))
-        assertTrue("releases 150 dp", artist.contains("cardScale = newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: albumCardScale,"))
+        // Row 1069 (owner, beta9): on a phone the new design takes Apple Music's sizes first; tablets and wide panes keep these.
+        assertTrue("videos 248 dp", artist.contains("cardScale = artistApple?.let { auraArtistAppleCardScale(item, it) }\n                                                    ?: newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: 1.2f,"))
+        assertTrue("releases 150 dp", artist.contains("cardScale = artistApple?.let { auraArtistAppleCardScale(item, it) }\n                                            ?: newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: albumCardScale,"))
         val releases = artist.substringAfter("val releaseKey = { position: Int -> \"\${sectionKey}_card_\$position\" }").substringBefore("if (onlineArtistSections.isNotEmpty()")
         assertTrue("one row in the new design", releases.contains("if (newHomeScale != null) {") && releases.contains("AuraShelf(modifier = Modifier.animateItem()) {"))
         assertTrue("two rows in the previous design", releases.contains("AuraDoubleRowShelf("))
         val local = artist.substringAfter("item(key = \"aura_artist_local_albums_row\"").substringBefore("} else {\n                    // Popular")
-        assertTrue(local.contains("val albumW = newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it) }\n                                ?: AuraAlbumShelfWidth * 1.2f"))
+        assertTrue(local.contains("val albumW = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Album, it) }\n                                ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it) }\n                                ?: AuraAlbumShelfWidth * 1.2f"))
         assertTrue(local.contains("AuraShelf(modifier = Modifier.animateItem()) {") && local.contains("AuraDoubleRowShelf("))
     }
 

@@ -66,8 +66,9 @@ class ArtistPageLibrarySongsGuardTest {
         // showLocal (device-files artist / offline fallback) still decides and plays from the broad catalogue.
         assertTrue(screen.contains("showLocal = artistPage == null && hasFailed && allLibrarySongs.isNotEmpty()"))
         assertTrue(screen.contains("allLibrarySongs.filter { !it.song.explicit }"))
-        // Row 140/146: the section is still placed after albums and videos.
-        assertTrue(screen.contains("artistLibraryInsertIndex(onlineArtistSections.map { it.title })"))
+        // Row 140/146: the section is still placed after albums and videos — row 1069: in the order the page draws its shelves.
+        assertTrue(screen.contains("artistLibraryInsertIndex(appleSectionOrder.map { onlineArtistSections[it].title })"))
+        assertTrue(screen.contains("appleSectionOrder.forEachIndexed { position, sectionIndex ->") && screen.contains("if (position == libraryInsertIndex && !libraryPreviewAdded) {"))
     }
 
     @Test

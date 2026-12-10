@@ -338,6 +338,8 @@ fun AuraSectionHeader(
      * `SectionHeading`, headlineMedium = [AuraType.ContentSection]); every other screen takes its shelf heading's titleMedium.
      */
     detailPage: Boolean = false,
+    /** Row 1069: Apple Music's «Álbumes ›» (the artist page on a phone, new design): the chevron right after the title, in its colour. */
+    chevronAfterTitle: Boolean = false,
 ) {
     // Row 1031: the new design's Inicio draws BitChord's shelf heading (AuraBitChordHome.kt); everywhere else, this one.
     if (LocalAuraBitChordHome.current) {
@@ -372,7 +374,7 @@ fun AuraSectionHeader(
     ) {
         leading?.invoke()
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f, fill = !chevronAfterTitle),
             verticalArrangement = Arrangement.Center,
         ) {
             // Apple Music / YTM: large readable section title (not mono uppercase tracking).
@@ -399,8 +401,10 @@ fun AuraSectionHeader(
             AuraIconGlyph(
                 icon = AuraIcons.ChevronRight,
                 contentDescription = null,
-                size = 18.dp,
-                tint = AuraPalette.OnGroundMuted,
+                // Row 1069: Apple's chevron is as tall as the capitals (12 dp: half of a 24 dp glyph) and 6 dp after the word.
+                size = if (chevronAfterTitle) 24.dp else 18.dp,
+                tint = if (chevronAfterTitle) accent else AuraPalette.OnGroundMuted,
+                modifier = if (chevronAfterTitle) Modifier.offset(x = (-13).dp) else Modifier,
             )
         }
         if (onPlayAll != null) {

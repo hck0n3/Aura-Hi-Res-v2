@@ -34,8 +34,9 @@ class AuraBitChordLayoutGuardTest {
         // The previous design keeps its button row, its counts and «Acerca de» in the header.
         assertTrue(artist.contains("} else Row(") && artist.contains("if (!bitChord) FlowRow("))
         assertTrue(artist.contains("if (!bitChord && !showLocal && showArtistDescription && artistPage != null) {"))
-        // Shelves: BitChord's spacing through AuraShelf, only when bitChord; Inicio keeps its own.
-        assertTrue(artist.contains("CompositionLocalProvider(LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else null) {"))
+        // Shelves: BitChord's spacing through AuraShelf, only when bitChord; Inicio keeps its own. Row 1069 (owner, beta9): on a
+        // phone, Apple Music's 12 dp between cards; the previous design and wide panes keep null.
+        assertTrue(artist.contains("LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else if (artistApple != null) AuraArtistAppleShelfMetrics else null,"))
         val shelf = main("ui/newui/AuraHomeScreen.kt").substringAfter("internal fun AuraShelf(").substringBefore("\n}\n")
         assertTrue(shelf.contains("contentPadding = PaddingValues(horizontal = metrics?.gutter ?: AuraSpacing.Gutter),"))
         assertTrue(shelf.contains(".padding(top = metrics?.top ?: AuraSpacing.SectionGap)"))
