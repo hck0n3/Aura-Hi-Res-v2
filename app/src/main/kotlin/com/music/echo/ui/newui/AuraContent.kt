@@ -835,6 +835,8 @@ fun AuraCoverCard(
     explicit: Boolean = false,
     /** See [AuraCover.generated] (registry 961). */
     generated: AuraGeneratedCover? = null,
+    /** Row 1069: the title and the subtitle centred under the cover, as Apple Music's round artist photos. */
+    centerText: Boolean = false,
 ) {
     // Row 1031: on the new design's Inicio, BitChord's shelf card (ShelfRow.kt `ShelfCard`): 12 dp corners on the cover (a
     // caller's own shape, e.g. an artist's, is kept), no padding around the card, the title and the subtitle on one line each.
@@ -936,7 +938,7 @@ fun AuraCoverCard(
         AuraBadgedTitle(
             text = title,
             badge = if (explicit) ({ AuraExplicitBadge() }) else null,
-            style = titleStyle,
+            style = if (centerText) titleStyle.copy(textAlign = TextAlign.Center) else titleStyle,
             color = AuraPalette.OnGround,
             maxLines = if (fullTitle) Int.MAX_VALUE else if (bitChord) 1 else 2,
             modifier = Modifier
@@ -947,6 +949,7 @@ fun AuraCoverCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(subtitleBlockHeight),
+            contentAlignment = if (centerText) Alignment.TopCenter else Alignment.TopStart,
         ) {
             if (!subtitle.isNullOrBlank()) {
                 Text(

@@ -1433,6 +1433,7 @@ fun AuraArtistScreen(
                                                     AuraShapes.Highlight,
                                                     scaleFocused = 1f,
                                                 ),
+                                                round = artistApple != null,
                                             )
                                         }
                                     }
