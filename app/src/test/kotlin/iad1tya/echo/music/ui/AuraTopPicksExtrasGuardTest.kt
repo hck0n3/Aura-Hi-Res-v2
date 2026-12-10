@@ -97,15 +97,21 @@ class AuraTopPicksExtrasGuardTest {
         assertTrue(tap.contains("ActionLog.tap(ActionId.HOME_ITEM)\n                                        AuraTopPicksSource.tap("))
         assertTrue(tap.contains("scope = context.applicationScope,"))
         assertTrue(tap.contains("generation = { playerConnection.service.queueGeneration },"))
+        // I8 item 1: a queue sent to a controlled device does not move queueGeneration (MusicService.playQueue returns first), so,
+        // as the smart mix (AuraLocalPlaylistScreen), no late queue while RemotePlayback is active, at the tap or on arrival.
+        assertTrue(tap.contains("remote = { iad1tya.echo.music.devicesync.RemotePlayback.active },"))
         assertTrue(tap.contains("fetch = { AuraTopPicksSource.queue(pick, shown, database) },"))
         assertTrue(tap.contains("play = { playerConnection.playQueue(it) },"))
         assertFalse("not on Inicio's own scope", tap.contains("scope.launch {"))
         assertFalse("played only through the checked path", tap.contains("launch("))
         val tapSource = main("ui/newui/AuraTopPicksSource.kt").substringAfter("fun tap(").substringBefore("\n    }\n")
         assertTrue(main("ui/newui/AuraTopPicksSource.kt").contains("private const val TAP_WAIT_MS = 15_000L"))
-        assertTrue(tapSource.contains("pendingTap?.cancel()\n        val generationAtTap = generation()\n        pendingTap = scope.launch(Dispatchers.Main) {"))
+        assertTrue(tapSource.contains(
+            "pendingTap?.cancel()\n        pendingTap = null\n        if (remote()) return\n        val generationAtTap = generation()\n" +
+                "        pendingTap = scope.launch(Dispatchers.Main) {",
+        ))
         assertTrue(tapSource.contains("val queue = withTimeoutOrNull(TAP_WAIT_MS) { fetch() } ?: return@launch"))
-        assertTrue(tapSource.contains("if (generation() == generationAtTap) play(queue)"))
+        assertTrue(tapSource.contains("if (!remote() && generation() == generationAtTap) play(queue)"))
         assertEquals("plays in one place", 1, Regex(Regex.escape("play(")).findAll(tapSource.substringAfter("{")).count())
         // Inicio repeats nothing (row 928): a mix the row shows leaves the mixes shelf.
         assertTrue(home.contains("val topPickMixIds = AuraTopPicksSource.mixIds(topPicksExtras)"))

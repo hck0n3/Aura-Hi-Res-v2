@@ -1039,6 +1039,7 @@ fun AuraHomeScreen(
                                         ActionLog.tap(ActionId.HOME_ITEM)
                                         AuraTopPicksSource.tap(
                                             scope = context.applicationScope,
+                                            remote = { iad1tya.echo.music.devicesync.RemotePlayback.active },
                                             generation = { playerConnection.service.queueGeneration },
                                             fetch = { AuraTopPicksSource.queue(pick, shown, database) },
                                             play = { playerConnection.playQueue(it) },

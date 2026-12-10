@@ -150,16 +150,20 @@ internal object AuraTopPicksSource {
      * does not drop it, and plays it on the main thread. A newer tap cancels the pending one: the last card tapped wins and two
      * queues never race. The fetch gives up after [TAP_WAIT_MS]. A queue the user started meanwhile anywhere else wins: when
      * [generation] (MusicService.queueGeneration, bumped by every playQueue) moved, the late queue is dropped, as the smart mix
-     * does (AuraLocalPlaylistScreen). Limitation, the smart mix's: a queue sent to another device this one controls does not move
-     * it.
+     * does (AuraLocalPlaylistScreen). While this device controls another one ([remote], RemotePlayback.active), playQueue sends
+     * the queue there and returns before queueGeneration moves, so nothing here could see what the user chose there meanwhile:
+     * as the smart mix, no late queue then — none is fetched when it is active at the tap, and one that arrives while it is
+     * active is dropped.
      */
     @MainThread
-    fun tap(scope: CoroutineScope, generation: () -> Int, fetch: suspend () -> Queue?, play: (Queue) -> Unit) {
+    fun tap(scope: CoroutineScope, remote: () -> Boolean, generation: () -> Int, fetch: suspend () -> Queue?, play: (Queue) -> Unit) {
         pendingTap?.cancel()
+        pendingTap = null
+        if (remote()) return
         val generationAtTap = generation()
         pendingTap = scope.launch(Dispatchers.Main) {
             val queue = withTimeoutOrNull(TAP_WAIT_MS) { fetch() } ?: return@launch
-            if (generation() == generationAtTap) play(queue)
+            if (!remote() && generation() == generationAtTap) play(queue)
         }
     }
 
