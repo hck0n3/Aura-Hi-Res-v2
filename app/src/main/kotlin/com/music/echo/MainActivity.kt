@@ -240,6 +240,7 @@ import iad1tya.echo.music.ui.newui.AuraAmbientMotionTicker
 import iad1tya.echo.music.ui.newui.AuraGlobalActions
 import iad1tya.echo.music.ui.newui.HomeShortcut
 import iad1tya.echo.music.ui.newui.LocalAuraHomeShortcut
+import iad1tya.echo.music.ui.newui.LocalAuraLiveRadioShortcut
 import iad1tya.echo.music.ui.newui.AuraNavBarHeight
 import iad1tya.echo.music.ui.newui.AuraNavigationBar
 import iad1tya.echo.music.ui.newui.AuraWideBarMargin
@@ -2122,8 +2123,19 @@ class MainActivity : ComponentActivity() {
                         null
                     }
                 }
+                val auraLiveRadioShortcut: () -> Unit = remember(navController, playerBottomSheetState) {
+                    {
+                        if (playerBottomSheetState.isExpanded) {
+                            playerBottomSheetState.collapseAfterNavigate()
+                        }
+                        navController.navigate("live_radio") {
+                            launchSingleTop = true
+                        }
+                    }
+                }
                 CompositionLocalProvider(
                     LocalAuraHomeShortcut provides auraHomeShortcut,
+                    LocalAuraLiveRadioShortcut provides auraLiveRadioShortcut,
                     LocalRingtoneViewModel provides ringtoneViewModel,
                     LocalDatabase provides database,
                     LocalContentColor provides if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface),

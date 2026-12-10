@@ -969,6 +969,10 @@ fun NavGraphBuilder.navigationBuilder(
         if (rememberIsTvShell()) TvScaled { TvPodcastScreen(navController) } else PodcastScreen(navController)
     }
 
+    composable(route = "live_radio") {
+        LiveRadioScreen(navController)
+    }
+
     // TV shell: «Buscar» of Podcasts opens its full page (the search and the region of the charts).
     composable(TV_PODCASTS_MANAGE_ROUTE) {
         PodcastScreen(navController)

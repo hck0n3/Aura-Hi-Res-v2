@@ -223,6 +223,12 @@ val LocalAuraTopActions = compositionLocalOf<(@Composable () -> Unit)?> { null }
  */
 val LocalAuraHomeShortcut = compositionLocalOf<(() -> Unit)?> { null }
 
+/**
+ * Opens live internet radio (RadioBrowser stations). Always provided from MainActivity while the
+ * Aura shell is up — the mini pill draws the Radio control unconditionally.
+ */
+val LocalAuraLiveRadioShortcut = compositionLocalOf<(() -> Unit)?> { null }
+
 /** Which of the global actions [AuraGlobalActions] draws. See [LocalAuraTopActionsPart]. */
 enum class AuraTopActionsPart { All, AccountOnly, WithoutAccount }
 
@@ -976,7 +982,7 @@ fun AuraMiniPlayer(
      * seguía vivo sobre una franja con alfa 0, y deslizar ahí — o un toque que se mueve unos píxeles —
      * cambia de canción sin que nada visible lo explique.
      *
-     * 🔴 Y **los cuatro botones** de la píldora (anterior / play / siguiente / inicio) siguen la misma
+     * 🔴 Y **los botones** de la píldora (me gusta / anterior / play / siguiente / radio / inicio) siguen la misma
      * regla (dueño, 2026-10-15: *"el botón de cast sigue fallando, lo tengo que tocar varias veces y a
      * veces cambió la canción"*). La franja invisible mide 64 dp ARRIBA de la hoja expandida, que es
      * justo donde vive el botón de Cast del reproductor, y está encima en el orden de dibujo: un toque
@@ -1455,6 +1461,31 @@ fun AuraMiniPlayer(
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
                 }
+
+                // Live internet radio (RadioBrowser) — always on the glass pill; not YouTube song radio.
+                val liveRadioShortcut = LocalAuraLiveRadioShortcut.current
+                AuraIconButton(
+                    icon = AuraIcons.Radio,
+                    contentDescription = stringResource(R.string.live_radio),
+                    onClick = {
+                        ActionLog.tap(ActionId.MINI_RADIO)
+                        liveRadioShortcut?.invoke()
+                    },
+                    interactive = gesturesEnabled,
+                    firstTap = true,
+                    size = 20.dp,
+                    tint = AuraPalette.OnGround.copy(alpha = 0.85f),
+                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape).then(
+                        if (gesturesEnabled && liveRadioShortcut != null) {
+                            Modifier.unstealableClick {
+                                ActionLog.tap(ActionId.MINI_RADIO)
+                                liveRadioShortcut.invoke()
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+                )
 
                 // 🔴 INICIO, al final de los controles y solo donde la barra de abajo no está (punto 1
                 // del dueño, 2026-09-17). Ver [LocalAuraHomeShortcut] para por qué llega por un local.

@@ -124,6 +124,23 @@ and `PlaybackWarmup.kt` (`DEFAULT_PRIME_BYTES`) at commit `257240b`. The idea (t
 is Levyra's; Aura's writer (`MusicService.writeStreamHead`) is its own: its key factory and network chain, after its own URL preload,
 a short locked commit, and never whole tracks. Same licence as Aura, so this component **is** redistributable with the rest of the repository.
 
+## Levyra-deepsound live internet radio — GPL-3.0
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/feature/radio/RadioBrowserApi.kt` | RadioBrowser.info server discovery + JSON station search (OkHttp) |
+| `app/src/main/kotlin/com/music/echo/feature/radio/RadioRepository.kt` | Discover / search / favorites wiring with short in-memory cache |
+| `app/src/main/kotlin/com/music/echo/feature/radio/RadioStore.kt` | SharedPreferences favorites and recent stations |
+| `app/src/main/kotlin/com/music/echo/feature/radio/RadioModels.kt` | Station model, URL safety policy, ranking and search matching |
+| `app/src/main/kotlin/com/music/echo/feature/radio/RadioCategory.kt` | Browse category tags |
+| `app/src/main/kotlin/com/music/echo/feature/radio/RadioSearchPage.kt` | Multi-field search request fan-out |
+| `app/src/main/kotlin/com/music/echo/feature/radio/LiveRadioViewModel.kt` | Browse / search / favorite UI state |
+
+Source: <https://github.com/LUC4N3X/Levyra-deepsound> (GPL-3.0), `app/src/main/java/com/luc4n3x/levyra/feature/radio/*`
+at commit `e9896d6eb642ea86963924f9c63b0218c065d8ab`. Custom stations, playlist import, artwork scrapers and Levyra skins
+were not copied. Playback uses Aura's existing direct-URL path (same as podcasts). Same licence as Aura, so this
+component **is** redistributable with the rest of the repository.
+
 ---
 
 ## Engine availability is verifiable, not assumed
