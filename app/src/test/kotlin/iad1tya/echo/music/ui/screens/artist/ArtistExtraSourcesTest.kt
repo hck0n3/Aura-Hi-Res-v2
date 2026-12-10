@@ -1721,4 +1721,51 @@ class ArtistExtraSourcesTest {
             ArtistExtraSources.withSpotifyReleases(pianist, listOf(release("Instrumental Worship, Vol. 3", 2021, "ALBUM")), "Some Pianist").studioAlbums.map { it.title },
         )
     }
+
+    // ── Row 1069 (owner, beta9): «Álbumes imprescindibles» as Apple Music shows it, from the Apple page Aura already reads ──
+
+    @Test
+    fun `an essential album is shown as the page's own item of it, and one with none is left out`() {
+        fun essential(id: String, title: String, year: Int?) = AppleMusicArtistPage.Essential(id, title, "One line.", year)
+        val rush = album("MPREb_rush", "A Rush of Blood to the Head", 2002)
+        val guestRush = album("MPREb_guest", "A Rush of Blood to the Head", 2002)
+        val parachutes = built("1122782080", "Parachutes", 2000)
+        val sections = listOf(
+            ArtistSection("Álbumes", listOf(rush, parachutes), null),
+            ArtistSection("Aparece en", listOf(guestRush), null),
+        )
+        val essentials = listOf(
+            // The page's own album of the same release, never a guest shelf's.
+            essential("1122775993", "A Rush of Blood to the Head", 2002),
+            // The item that stands for the same Apple release (a built list): by id, whatever its title.
+            essential("1122782080", "Parachutes (Remastered)", 2000),
+            // Not on the page: no row (nothing is searched, and a row must open something).
+            essential("999", "Ghost Stories", 2014),
+            // The same release twice: one row.
+            essential("1122775993", "A Rush of Blood to the Head", 2002),
+        )
+        val shown = ArtistExtraSources.essentialItems(essentials, sections, mapOf(parachutes.id to "1122782080"))
+        assertEquals(listOf(rush.id, parachutes.id), shown.map { it.first.id })
+        assertEquals("One line.", shown.first().second.description)
+        // Another release of the same title (another year) is not it.
+        assertTrue(
+            ArtistExtraSources.essentialItems(
+                listOf(essential("1", "A Rush of Blood to the Head", 2012)),
+                listOf(ArtistSection("Álbumes", listOf(rush), null)),
+                emptyMap(),
+            ).isEmpty(),
+        )
+        assertTrue(ArtistExtraSources.essentialItems(emptyList(), sections, emptyMap()).isEmpty())
+    }
+
+    @Test
+    fun `the essential albums travel with the extras, and a namesake's page brings none`() {
+        val essentials = listOf(AppleMusicArtistPage.Essential("1", "Parachutes", null, 2000))
+        val withThem = ArtistExtraSources.Extras.EMPTY.copy(essentials = essentials)
+        // A later run without them (the playlists shown first, a partial pass) keeps the earlier ones.
+        assertEquals(essentials, (ArtistExtraSources.Extras.EMPTY + withThem).essentials)
+        assertEquals(essentials, (withThem + ArtistExtraSources.Extras.EMPTY).essentials)
+        val page = AppleMusicArtistPage.Sections.EMPTY.copy(essentials = essentials)
+        assertTrue(ArtistExtraSources.withoutReleases(page).essentials.isEmpty())
+    }
 }

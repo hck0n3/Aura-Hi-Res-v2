@@ -66,4 +66,36 @@ class AuraArtistAppleLayoutGuardTest {
             assertTrue(tv.name, !tv.readText().contains("AuraArtistApple") && !tv.readText().contains("auraArtistApple"))
         }
     }
+
+    @Test
+    fun `essential albums come from the Apple page already read, only as items the page can open, only on a phone`() {
+        // Read from the same artist page (no other request), kept with the Apple shelves, never from a namesake's page.
+        val parser = main("utils/AppleMusicArtistPage.kt")
+        assertTrue(parser.contains("\"Essentials\" -> items.mapNotNullTo(essentials) { item ->"))
+        assertTrue(parser.contains("val lockup = item[\"horizontalLockup\"].obj() ?: return@mapNotNullTo null"))
+        // «More To Hear» is Apple Music radio only (nothing Aura can open): not read.
+        assertTrue(!parser.contains("MoreToHear"))
+        val extras = main("ui/screens/artist/ArtistExtraSources.kt")
+        assertTrue(extras.contains("            essentials = apple.essentials,\n"))
+        assertTrue(extras.contains("                essentials.ifEmpty { other.essentials },\n"))
+        assertTrue(extras.contains("appearsOn = emptyList(), latestRelease = null, essentials = emptyList(),"))
+        // Each one is the page's own item of it, else no row: nothing searched, no dead tap.
+        val resolver = extras.substringAfter("internal fun essentialItems(").substringBefore("\n    }\n")
+        assertTrue(resolver.contains("sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }"))
+        assertTrue(resolver.contains("own.firstOrNull { appleIds[it.id] == essential.appleId } ?: ownAlbums.firstOrNull { sameRelease(release, it) }"))
+        assertTrue(!resolver.contains("search"))
+
+        val artist = main("ui/newui/AuraArtistScreen.kt")
+        assertTrue(artist.contains("if (artistApple == null) emptyList() else ArtistExtraSources.essentialItems("))
+        assertTrue(artist.contains("if (position == appleEssentialsIndex) essentialAlbumItems()"))
+        assertTrue(artist.contains("if (appleEssentialsIndex >= onlineArtistSections.size) essentialAlbumItems()"))
+        val wiring = artist.substringAfter("val essentialAlbumItems = {").substringBefore("appleSectionOrder.forEachIndexed")
+        assertTrue(wiring.contains("onYtItemClick(item)") && wiring.contains("openYtMenu(item)"))
+        val rows = main("ui/newui/AuraArtistAppleLayout.kt")
+        assertTrue(rows.contains("internal val AURA_ARTIST_APPLE_ESSENTIAL_ART = 102.dp"))
+        assertTrue(rows.contains("orderedTitles.indexOfFirst { auraArtistAppleSectionRank(it) > 2 * 3 }.takeIf { it >= 0 } ?: orderedTitles.size"))
+        assertTrue(rows.contains("subtitle = essential.description,"))
+        assertTrue(rows.contains("onClick = { onClick(item) },") && rows.contains("onLongClick = { onLongClick(item) },"))
+        assertTrue(rows.contains("AuraIconGlyph(icon = AuraIcons.ChevronRight,"))
+    }
 }

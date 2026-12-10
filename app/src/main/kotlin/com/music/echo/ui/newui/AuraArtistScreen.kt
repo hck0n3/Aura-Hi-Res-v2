@@ -573,6 +573,17 @@ fun AuraArtistScreen(
         val appleSectionOrder = remember(onlineArtistSections, artistApple != null) {
             if (artistApple != null) auraArtistAppleSectionOrder(onlineArtistSections.map { it.title }) else onlineArtistSections.indices.toList()
         }
+        // Row 1069: Apple's «Álbumes imprescindibles» (read with its artist page, kept with its shelves), as the page's own items;
+        // the phone only, nothing searched. Empty: no shelf.
+        val appleEssentials = remember(onlineArtistSections, artistExtras, artistApple != null) {
+            if (artistApple == null) emptyList() else ArtistExtraSources.essentialItems(
+                artistExtras?.essentials.orEmpty(), onlineArtistSections, artistExtras?.appleIds.orEmpty(),
+            )
+        }
+        val appleEssentialsIndex = remember(appleSectionOrder, onlineArtistSections) {
+            auraArtistAppleEssentialsIndex(appleSectionOrder.map { onlineArtistSections[it].title })
+        }
+        val essentialAlbumsTitle = stringResource(R.string.artist_essential_albums)
         // Row 1025: the new design's shelves take BitChord's spacing (16 dp margins, 14 dp gaps); null = as before.
         CompositionLocalProvider(LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else null) {
         AuraDetailColumns(
@@ -1267,8 +1278,25 @@ fun AuraArtistScreen(
                         }
                     }
 
+                    // Row 1069: Apple Music's «Álbumes imprescindibles» (only on a phone: [appleEssentials]), after its top songs.
+                    val essentialAlbumItems = {
+                        auraArtistAppleEssentialItems(
+                            essentials = appleEssentials,
+                            title = essentialAlbumsTitle,
+                            onClick = { item ->
+                                ActionLog.tap(ActionId.ART_SECTION_ITEM)
+                                onYtItemClick(item)
+                            },
+                            onLongClick = { item ->
+                                ActionLog.tap(ActionId.ART_SECTION_ITEM_MENU)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                openYtMenu(item)
+                            },
+                        )
+                    }
                     appleSectionOrder.forEachIndexed { position, sectionIndex ->
                         val section = onlineArtistSections[sectionIndex]
+                        if (position == appleEssentialsIndex) essentialAlbumItems()
                         if (position == libraryInsertIndex && !libraryPreviewAdded) {
                             auraArtistLibraryPreviewItems(
                                 songs = filteredLibrarySongsYt,
@@ -1582,6 +1610,7 @@ fun AuraArtistScreen(
                             }
                         }
                     }
+                    if (appleEssentialsIndex >= onlineArtistSections.size) essentialAlbumItems()
                     if (onlineArtistSections.isNotEmpty() && libraryInsertIndex >= onlineArtistSections.size && !libraryPreviewAdded) {
                         auraArtistLibraryPreviewItems(
                             songs = filteredLibrarySongsYt,
