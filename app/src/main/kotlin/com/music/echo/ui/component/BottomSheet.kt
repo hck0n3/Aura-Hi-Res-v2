@@ -134,17 +134,22 @@ fun BottomSheet(
                 // Ver [dragCollapsedContent]: sobre una barra de botones el arrastre le roba el clic.
                 if (!dragCollapsedContent && state.isCollapsed) return@pointerInput
                 val velocityTracker = VelocityTracker()
+                var ignoreDrag = false
 
                 detectVerticalDragGestures(
+                    onDragStart = { ignoreDrag = state.slidingToFoldRest },
                     onVerticalDrag = { change, dragAmount ->
+                        if (ignoreDrag) return@detectVerticalDragGestures
                         velocityTracker.addPointerInputChange(change)
                         state.dispatchRawDelta(dragAmount)
                     },
                     onDragCancel = {
                         velocityTracker.resetTracking()
-                        state.snapTo(state.collapsedBound)
+                        if (ignoreDrag) return@detectVerticalDragGestures
+                        if (state.holdRestWhileFollowing) state.snapToCollapsed() else state.snapTo(state.collapsedBound)
                     },
                     onDragEnd = {
+                        if (ignoreDrag) return@detectVerticalDragGestures
                         val velocity = -velocityTracker.calculateVelocity().y
                         velocityTracker.resetTracking()
                         state.performFling(velocity, onDismiss)
@@ -200,7 +205,10 @@ fun BottomSheet(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             enabled = !state.isExpanded,
-                            onClick = { ActionLog.tap(ActionId.SHEET_EXPAND); if (isExpandable) state.expandSoft() },
+                            onClick = {
+                                if (state.slidingToFoldRest) return@clickable
+                                ActionLog.tap(ActionId.SHEET_EXPAND); if (isExpandable) state.expandSoft()
+                            },
                         ),
                     ).fillMaxWidth()
                     .height(collapsedContentHeight),
@@ -277,6 +285,14 @@ class BottomSheetState(
      * the bar does not slide for those 0.6 s. False everywhere else: exactly as before.
      */
     internal var holdRestWhileFollowing = false
+
+    /**
+     * Row 1068 (owner, beta8: «a veces, de la nada, cuando deslizo hacia arriba se abre el reproductor en pantalla completa»):
+     * the new design's phone pill is sliding to its folded / unfolded rest because a page scrolled. A touch landing on it then
+     * was meant for the page it slid over: it neither opens nor drags the player.
+     */
+    internal val slidingToFoldRest: Boolean
+        get() = holdRestWhileFollowing && followingCollapsedBound
 
     val isCollapsed by derivedStateOf {
         value <= collapsedBound + 1.dp || followingCollapsedBound
@@ -369,6 +385,12 @@ class BottomSheetState(
         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
             animatable.snapTo(value)
         }
+    }
+
+    /** Row 1068: [snapTo] the collapsed rest and save it as the anchor the next new state (a fold on scroll) slides to. */
+    internal fun snapToCollapsed() {
+        onAnchorChanged(collapsedAnchor)
+        snapTo(collapsedBound)
     }
 
     fun performFling(velocity: Float, onDismiss: (() -> Unit)?) {
