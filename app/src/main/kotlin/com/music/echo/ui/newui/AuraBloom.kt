@@ -584,16 +584,19 @@ fun Modifier.auraScreenBackground(
 // No parameters on purpose: the block captures nothing, so recomposing a screen never rebuilds it.
 // Row 1028 (2nd review): the PAGES' ground ([AuraPalette.PageGround]), which keeps the page's own tone while the player shows over
 // or beside it; equal to [AuraPalette.Ground] / [AuraPalette.GroundBottom] outside the new design's flat ground.
-fun Modifier.auraGroundFill(): Modifier = this.drawWithCache {
+// Row 1065 (owner 2026-12-10, «la transición… del negro al color nuevo… se notan los cuadros»): a flat ground is read while
+// drawing on the unquantised ease ([AuraPalette.PageGroundDrawn]), in its own layer — a redraw per frame of the 1 s fade, never a
+// recomposition; at rest nothing reads a frame.
+fun Modifier.auraGroundFill(): Modifier = this.graphicsLayer().drawWithCache {
     val topColor = AuraPalette.PageGround
     val bottomColor = AuraPalette.PageGroundBottom
     if (topColor == bottomColor) {
-        onDrawBehind { drawRect(topColor) }
+        onDrawBehind { drawRect(AuraPalette.PageGroundDrawn) }
     } else {
         val brush = auraGroundBrush(topColor, bottomColor)
         onDrawBehind { drawRect(brush) }
     }
-}
+}.graphicsLayer()
 
 /**
  * Row 1028 (2nd review): the same fill for a screen inside the player — the song playing's ground ([AuraPalette.PlayerGround]);

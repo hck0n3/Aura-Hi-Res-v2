@@ -299,7 +299,7 @@ object AuraPalette {
                         null
                     }
                     val player = PlayerGroundDrawn
-                    val page = PageGround
+                    val page = PageGroundDrawn
                     fromGround = ground
                     fromGroundBottom = bottom
                     fromGroundRaised = raised
@@ -379,6 +379,10 @@ object AuraPalette {
      */
     val PageGround: Color
         get() = pageGroundTarget?.let { eased(fromPageGround, it) } ?: Ground
+
+    /** Row 1065: [PageGround] on the unquantised ease, like [PlayerGroundDrawn] — for the screens' fill, read only while drawing. */
+    val PageGroundDrawn: Color
+        get() = pageGroundTarget?.let { eased(fromPageGround, it, drawTransition) } ?: PageGround
 
     /** The bottom tone of the pages' ground: [PageGround] on the (flat) new design, else [GroundBottom]. */
     val PageGroundBottom: Color
