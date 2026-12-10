@@ -290,7 +290,9 @@ fun AuraOnlinePlaylistScreen(
     // Row 1030: the release page's download button is in the top bar, so its sheet lives here (the header may be scrolled away).
     var releaseSheetSongs by remember { mutableStateOf<List<SongItem>?>(null) }
     val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { currentPlaylist != null && !isSearching }
-    val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null
+    // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
+    val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && currentPlaylist != null && !isSearching
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState() else null
     if (bitChordRelease) {
         // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
         val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
@@ -668,6 +670,10 @@ fun AuraOnlinePlaylistScreen(
                 item(key = "aura_op_tail", contentType = "aura_op_tail") { Spacer(Modifier.height(50.dp)) }
             }
         }
+        }
+
+        if (topFadeOn) {
+            AuraTopFadeBlur(hazeState = fadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f }, modifier = Modifier.align(Alignment.TopCenter))
         }
 
         // Sticky chrome: back only. Title/search stay in the scrolling header (owner: no black

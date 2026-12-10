@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,6 +64,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -548,7 +550,10 @@ fun AuraArtistScreen(
         // Any video on the page (the background one over the photo, the small one beside the name) or the loading shimmer → no
         // haze source at all; a playing row's bars → see [AuraArtistTopFade]. There BitChord's own stand-in (the eased
         // page-colour fade, AuraTopFadeBlur with no haze state) takes its place.
-        val topFadeHaze = if (bitChord) rememberAuraTopFadeHazeState() else null
+        // Row 1064 (owner, beta9: the blur at the top «no debería quitarse» on scroll): on the phone the new design keeps BitChord's
+        // top blur over the list. At rest the hero's own band (row 1050) is the blur; this one comes in over the band's own height.
+        val heroTopFade = !bitChord && auraDetailTopFadeOn() && !wideTop && headerWidth == null
+        val topFadeHaze = if (bitChord || heroTopFade) rememberAuraTopFadeHazeState() else null
         val pageAnimates = (showArtistBackgroundVideo && backgroundVideoUrl != null) ||
             (showArtistVideo && artistVideoUrl != null && artistPage?.artist?.radioEndpoint != null) ||
             (artistPage == null && !showLocal)
@@ -1608,6 +1613,20 @@ fun AuraArtistScreen(
                     context.startActivity(Intent.createChooser(intent, null))
                 },
                 size = 20.dp,
+            )
+        }
+        if (heroTopFade) {
+            val stripPx = with(LocalDensity.current) { (auraTopBarHeight() + FadeRun).toPx() }
+            val heroTopFadeAlpha = remember(listState, stripPx) {
+                derivedStateOf {
+                    if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / stripPx).coerceIn(0f, 1f)
+                }
+            }
+            AuraArtistTopFade(
+                hazeState = topFadeBlurState,
+                topFadeAlpha = { heroTopFadeAlpha.value },
+                playingHere = playingHere,
+                modifier = Modifier.align(Alignment.TopCenter),
             )
         }
         if (bitChord) {

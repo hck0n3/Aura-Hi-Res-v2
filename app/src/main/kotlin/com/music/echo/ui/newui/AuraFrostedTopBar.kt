@@ -413,6 +413,14 @@ private const val SCRIM_STOPS = 16
 private fun auraTopFadeGlassOn(): Boolean =
     LocalShellHazeState.current != null && isGlassSupported() && !rememberLeanMode()
 
+/**
+ * Row 1064 (owner 2026-12-10, beta9: «la parte de arriba tiene un blur y cuando me desplazo hacia abajo se quita, y no debería
+ * quitarse»): the artist and list pages of the new design keep [AuraTopFadeBlur] over their list while it scrolls, as BitChord.
+ * Phone layout only: TV / car, the old design and the wide header (AuraWideTop) stay as they were.
+ */
+@Composable
+internal fun auraDetailTopFadeOn(): Boolean = auraBitChordChrome() && auraPaneWidthDp().dp < AURA_WIDE_HERO_MIN_WIDTH
+
 /** The page-local haze source [AuraTopFadeBlur] samples, or null where the blur is off (then the scrim stands in). */
 @Composable
 fun rememberAuraTopFadeHazeState(): HazeState? =
