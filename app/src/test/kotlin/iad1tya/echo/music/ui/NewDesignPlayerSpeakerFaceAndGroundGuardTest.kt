@@ -73,13 +73,16 @@ class NewDesignPlayerSpeakerFaceAndGroundGuardTest {
         // The composed colours keep their 16 quantised writes per change.
         assertTrue(palette.contains("(kotlin.math.floor(groundTransitionEase(elapsedMs) * GROUND_TRANSITION_STEPS) / GROUND_TRANSITION_STEPS)"))
         val player = main("ui/newui/AuraPlayer.kt")
-        assertTrue(player.contains("drawnBase = if (newDesignOn && !isTvOrCar && !inSplitPane) { { AuraPalette.PlayerGroundDrawn } } else null,"))
+        // Row 1065 (review): the split pane's card too — the page beside it and the frame around it fade on every frame now.
+        assertTrue(player.contains("drawnBase = if (newDesignOn && !isTvOrCar) { { AuraPalette.PlayerGroundDrawn } } else null,"))
         assertTrue("its own layer, read while drawing",
             player.contains("modifier.fillMaxSize().then(if (drawnBase != null) Modifier.graphicsLayer() else Modifier).drawBehind {\n            if (baseBrush != null) drawRect(baseBrush) else drawRect(drawnBase?.invoke() ?: base)"))
         assertTrue(main("ui/newui/AuraQueue.kt").contains("drawnBase = if (newDesignGround) { { AuraPalette.PlayerGroundDrawn } } else null,"))
         assertTrue(main("ui/newui/AuraBloom.kt").contains("    val topColor = if (smooth) AuraPalette.PlayerGroundDrawn else AuraPalette.PlayerGround\n"))
-        // Row 1047 review: the smooth fade only for the phone player's lyrics (not the split pane), and the fill closes its own layer.
-        assertTrue(main("ui/newui/AuraLyricsScreen.kt").contains(".auraScreenBackground(bloom, intensity = 0.55f, onPlayer = true, smoothPlayerGround = playerFace),"))
+        // Row 1047 review: the fill closes its own layer. Row 1065 (review): the lyrics fade on every frame in every layout now
+        // (outside the new design's flat ground the drawn colour is the composed one, so the old design and TV are unchanged).
+        assertTrue(main("ui/newui/AuraLyricsScreen.kt").contains(".auraScreenBackground(bloom, intensity = 0.55f, onPlayer = true),"))
+        assertTrue(palette.contains("get() = playerGroundTarget?.let { eased(fromPlayerGround, it, drawTransition) } ?: Ground"))
         assertTrue(main("ui/newui/AuraBloom.kt").contains("fun Modifier.auraPlayerGroundFill(smooth: Boolean = true): Modifier = this.graphicsLayer().drawWithCache {"))
         assertTrue(Regex("""fun Modifier\.auraPlayerGroundFill[\s\S]*?\n\}\.graphicsLayer\(\)\n""").containsMatchIn(main("ui/newui/AuraBloom.kt")))
     }

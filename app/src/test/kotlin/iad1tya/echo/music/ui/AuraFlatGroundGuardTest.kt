@@ -107,7 +107,7 @@ class AuraFlatGroundGuardTest {
         assertTrue(bloomSrc.contains(".then(if (onPlayer) Modifier.auraPlayerGroundFill(smoothPlayerGround) else Modifier.auraGroundFill())"))
         // Row 1047: the song's ground on the unquantised ease, read while drawing.
         assertTrue(bloomSrc.contains("    val topColor = if (smooth) AuraPalette.PlayerGroundDrawn else AuraPalette.PlayerGround\n"))
-        assertTrue(main("ui/newui/AuraLyricsScreen.kt").contains(".auraScreenBackground(bloom, intensity = 0.55f, onPlayer = true, smoothPlayerGround = playerFace),"))
+        assertTrue(main("ui/newui/AuraLyricsScreen.kt").contains(".auraScreenBackground(bloom, intensity = 0.55f, onPlayer = true),"))
         // Row 1065 (review, owner's «se notan los cuadros»): the scrims, strips and plates over the page read its tone WHILE DRAWING,
         // on the same per-frame ease as the ground under them — no step against it, no recomposition.
         listOf("AuraArtistScreen.kt", "AuraAlbumScreen.kt", "AuraOnlinePlaylistScreen.kt").forEach { name ->
