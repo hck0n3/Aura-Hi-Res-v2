@@ -109,6 +109,17 @@ class VideoAutoQualityLoopGuardTest {
         assertTrue(offline < fallback.indexOf("disarmVideoModeKeepAudio()"))
         assertTrue(fallback.indexOf("disarmVideoModeKeepAudio()") < fallback.indexOf("swapToVideoRebuild(id, url, isMuxed)"))
         assertTrue(fallback.contains("R.string.video_unavailable_back_to_audio"))
+        // Review 3: the live capability check alone is optimistic (tunnel, captive portal) — the pre-player's own connectivity
+        // error and the network flow's «disconnected» also keep the song.
+        assertTrue(
+            fallback.contains(
+                "(service.seamlessEntryConnectivityFailed || !service.isNetworkConnected.value || !service.hasLiveInternetConnection())",
+            ),
+        )
+        val listener = service.substringAfter("private val instantVideoPlayerListener = object : Player.Listener {").substringBefore("\n    }\n")
+        assertTrue(listener.contains("if (PlaybackErrorClassifier.isConnectivityFailure(error)) seamlessEntryConnectivityFailed = true"))
+        val entry = service.substringAfter("internal fun beginSeamlessVideoSwap(").substringBefore("seamlessEntryJob = scope.launch {")
+        assertTrue("cada entrada empieza limpia", entry.contains("seamlessEntryConnectivityFailed = false"))
         assertTrue(service.contains("\"\$LISTEN_CACHE_VIDEO_URL\$itag\" to (itag in MUXED_VIDEO_ITAGS)"))
     }
 

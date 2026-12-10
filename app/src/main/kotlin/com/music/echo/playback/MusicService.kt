@@ -1975,10 +1975,13 @@ class MusicService :
     // as a (broken) video source. createMediaSource consults this map ONLY when the item's URI equals the
     // registered video URL — true only for the pre-player's own item, never for the main player's audio item.
     private val instantSwapItems = java.util.concurrent.ConcurrentHashMap<String, VideoModeCoordinator.VideoTrackState>()
+    /** Row 1048: the pre-player of the current seamless entry failed for lack of internet (its fallback then stays on audio). */
+    internal var seamlessEntryConnectivityFailed = false
     private val instantVideoPlayerListener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
             // Speculative player only — release it; the toggle simply falls back to the normal swap path.
             Timber.tag(TAG).w(error, "Instant-video pre-player error")
+            if (PlaybackErrorClassifier.isConnectivityFailure(error)) seamlessEntryConnectivityFailed = true
             releaseInstantVideoPlayer("pre-player error")
         }
     }
@@ -11593,6 +11596,7 @@ class MusicService :
         val origUri = item.localConfiguration?.uri?.toString() ?: return false
         seamlessEntryJob?.cancel()
         releaseInstantVideoPlayer("seamless entry replaces the speculative pre-player")
+        seamlessEntryConnectivityFailed = false
         if (!prepareInstantPlayer(item, id, url, origUri, isMuxed)) return false
         swapLogPath("seamless")
         seamlessEntryJob = scope.launch {
