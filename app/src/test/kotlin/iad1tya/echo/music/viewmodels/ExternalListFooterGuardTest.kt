@@ -101,8 +101,10 @@ class ExternalListFooterGuardTest {
         val items = main("viewmodels/ArtistItemsViewModel.kt")
         assertTrue(items.contains("footer?.shown?.value = shown"))
         val source = main("viewmodels/ExternalListFooter.kt")
-        // Rule 7: every request waits for the list to be seen (Apple's through iTunes' own turn), and each answer is kept.
-        assertEquals(2, Regex(Regex.escape("shown.first { it }")).findAll(source).count())
+        // Rule 7: every request waits for the list to be seen (Apple's through iTunes' own turn), and each answer is kept. Row 1066 (beta9 D):
+        // the YouTube Music list author's page is a third request, and it waits too.
+        assertEquals(3, Regex(Regex.escape("shown.first { it }")).findAll(source).count())
+        assertTrue(source.substringAfter("private suspend fun loadCreatorLists()").substringBefore("YouTube.artist(creator)").contains("shown.first { it }"))
         assertTrue(source.contains("AppleMusicArtistPage.ItunesCaller(urgent = false, visible = shown)"))
         assertTrue(source.contains("for (related in artist.spotifyRelated.take(RELATED_ARTISTS))"))
         assertTrue(source.contains("for (name in artist.appleSimilar.take(RELATED_ARTISTS))"))

@@ -81,6 +81,9 @@ class OnlinePlaylistViewModel @Inject constructor(
 
     val relatedItems = MutableStateFlow<List<YTItem>>(emptyList())
 
+    /** Beta9 D (owner 2026-12-10): the foot of the Spotify and Apple lists (row 975); nothing is read until the phone page reaches it. */
+    val footer = ExternalListFooter(context, database, null, null, viewModelScope, youTubeListId = playlistId)
+
     private val _isLoading = MutableStateFlow(true)
     val isLoading = _isLoading.asStateFlow()
 

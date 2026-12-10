@@ -46,9 +46,11 @@ import kotlinx.coroutines.withContext
 class ExternalListFooter internal constructor(
     private val context: Context,
     private val database: MusicDatabase,
-    private val key: ArtistLists.Key,
+    private val key: ArtistLists.Key?,
     private val artistId: String?,
     private val scope: CoroutineScope,
+    /** Beta9 D (owner 2026-12-10): a YouTube Music list ([key] null): its id, never offered again in its own foot. */
+    private val youTubeListId: String? = null,
 ) {
     /** [ownLists] open in the artist's context (their foot offers his lists again); [otherLists] are other artists'. */
     data class State(
@@ -77,12 +79,15 @@ class ExternalListFooter internal constructor(
     private var photosJob: Job? = null
     private var networkJob: Job? = null
     private var loadedSongs: List<SongItem>? = null
+    @Volatile private var creatorId: String? = null
 
     /**
      * The user reached the foot of the list with these [songs]: its artists now, the rest as it is read. Reaching it again with the same
-     * songs (its lazy item scrolled back on screen) keeps what is shown and what is being read.
+     * songs (its lazy item scrolled back on screen) keeps what is shown and what is being read. [youTubeCreatorId]: a YouTube Music
+     * list's author's channel, whose other lists open its «Quizá te interese».
      */
-    fun load(songs: List<SongItem>) {
+    fun load(songs: List<SongItem>, youTubeCreatorId: String? = null) {
+        if (youTubeCreatorId != null) creatorId = youTubeCreatorId
         // Row 1003: back on screen, the photos that failed (not those answered) are asked again.
         if (songs == loadedSongs) refillPhotos()
         if (songs == loadedSongs) return
@@ -138,6 +143,7 @@ class ExternalListFooter internal constructor(
     }
 
     private suspend fun loadLists() {
+        val key = key ?: return loadCreatorLists()
         val spotify = isSpotify(key.kind)
         val artist = artistId?.let { synchronized(artistContexts) { artistContexts[it] } } ?: return
         val own = ownListsOf(artist.lists, key)
@@ -148,6 +154,17 @@ class ExternalListFooter internal constructor(
         } else {
             for (name in artist.appleSimilar.take(RELATED_ARTISTS)) add(seen, appleListOf(name))
         }
+    }
+
+    /** Beta9 D: the other lists of a YouTube Music list's author, from his YouTube Music page (one request per author and session). */
+    private suspend fun loadCreatorLists() {
+        val creator = creatorId?.takeIf { it.startsWith("UC") } ?: return
+        val lists = creatorLists[creator] ?: run {
+            shown.first { it }
+            val page = YouTube.artist(creator).getOrNull() ?: return
+            page.sections.flatMap { it.items }.filterIsInstance<PlaylistItem>().also { capped(creatorLists)[creator] = it }
+        }
+        _state.update { it.copy(ownLists = creatorListsOf(lists, youTubeListId)) }
     }
 
     private fun add(seen: MutableSet<String>, tile: PlaylistItem?) {
@@ -202,6 +219,7 @@ class ExternalListFooter internal constructor(
         private val photoRetries = PhotoRetryGate()
         private val spotifyThisIs = ConcurrentHashMap<String, List<PlaylistItem>>()
         private val appleLists = ConcurrentHashMap<String, List<PlaylistItem>>()
+        private val creatorLists = ConcurrentHashMap<String, List<PlaylistItem>>()
 
         private fun <K, V> capped(map: ConcurrentHashMap<K, V>): ConcurrentHashMap<K, V> = map.also { if (it.size >= MAX_ANSWERS) it.clear() }
         private fun <T> capped(set: MutableSet<T>): MutableSet<T> = set.also { if (it.size >= MAX_ANSWERS) it.clear() }
@@ -226,6 +244,13 @@ class ExternalListFooter internal constructor(
                 val tileKey = ArtistLists.keyOf(tile) ?: return@filter false
                 isSpotify(tileKey.kind) == isSpotify(key.kind) && seen.add(tileKey.value)
             }
+        }
+
+        /** A YouTube Music author's [lists] without the open one ([openId]), each once. Pure. */
+        internal fun creatorListsOf(lists: List<PlaylistItem>, openId: String?): List<PlaylistItem> {
+            val seen = hashSetOf<String>()
+            openId?.let(seen::add)
+            return lists.filter { seen.add(it.id) }
         }
 
         /**

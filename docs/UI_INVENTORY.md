@@ -6178,6 +6178,18 @@ parte». Fila 975. Lo de arriba de la lista (portada, botones, canciones, filas 
 |---|---|
 | Lista de Spotify o Apple Music abierta en Aura (su página de playlist; teléfono, tableta y plegable) | Al final, cuando la lista ya está completa y no se está buscando dentro, dos estantes como los de las otras listas: «Quizá te interese» (las otras listas de la misma plataforma que enseña la página del artista desde la que se abrió —«This Is» y «Se incluye en» para Spotify, las playlists de Apple Music para Apple— y, detrás, la «This Is» o la playlist de Apple Music de hasta 4 artistas parecidos de esa plataforma; tocar una abre su lista sin que empiece a sonar) y «Artistas destacados» (hasta 10 artistas de sus canciones, el que más sale primero, con su foto; tocar uno abre su página). Abierta desde fuera de un artista (Inicio, géneros, Novedades, búsqueda), solo «Artistas destacados». Un estante sin nada no sale. Se carga al llegar al final. |
 | Modo TV ▸ esa misma lista (página de lista de la TV) | Los mismos dos estantes con las tarjetas de la TV, debajo de las canciones (ocultos mientras se busca); OK abre, la pulsación larga en un artista abre su menú. |
+
+## Anexo 2026-12-10 (fila 1066, beta9 D): al final de las listas de YouTube Music, el mismo pie que las de Spotify y Apple Music — no se quitó ni se ocultó nada
+
+Dueño (2026-12-10): «Al final de cada lista de YouTube Music quiero también los contenidos que ofrecen las que están importadas, así como
+el final de las de Spotify y las de Apple Music». Diseño nuevo en el **teléfono** (`AuraOnlinePlaylistScreen.kt`); la TV, la ventana ancha
+de dos columnas y el coche, igual que antes.
+
+| Elemento (antes) | Ahora | ¿Sigue al alcance? |
+|---|---|---|
+| «Lista relacionada» (las listas, álbumes, artistas y canciones que YouTube Music relaciona con la lista; tocar abre o suena, pulsación larga abre su menú) | El mismo estante se titula **«Quizá te interese»**, como en las de Spotify/Apple, y lleva delante las otras listas del autor de la lista (de su página de YouTube Music, sin la abierta ni repetidas) | sí: mismas tarjetas, mismo orden de lo de YouTube, mismos toques y menús |
+| — | **«Artistas destacados»** debajo (hasta 10 artistas de sus canciones, el que más sale primero, con su foto; tocar uno abre su página) | nuevo |
+| Mientras se busca dentro de la lista | Los dos estantes ocultos (como antes el relacionado) | sí, al cerrar la búsqueda |
 ## Anexo 2026-12-06 (S1): Buscar enseña sus pestañas con el teclado abierto — orden del dueño (lo que deja de verse con el campo vacío, abajo)
 
 Dueño (2026-12-06): «Cuando abro la búsqueda se abre el teclado automático y está bien pero se oculta el contenido que tiene
