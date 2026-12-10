@@ -231,6 +231,18 @@ object NewPipeExtractor {
     // on some device/IP combinations) so resolves go straight to the BraveNewPipe fallback.
     private val pipePipeBreaker = ExtractorCircuitBreaker()
 
+    // Registry row 1057. 1.7 s is this code's own figure for a whole PipePipe extraction on a phone, both when it
+    // succeeds (row 983) and when it hits the anti-bot wall (HALLAZGO-042 above); the owner's log of 2026-12-09 has one
+    // finished in under 0.8 s and one that ran into PipePipe's 5 s loading timeout (5.6 s) before BraveNewPipe started.
+    internal const val PIPEPIPE_HEDGE_AFTER_MS = 1_700L
+
+    // Idle threads end after 60 s (cached pool); daemon so they never keep the process alive.
+    private val extractorHedge = ExtractorHedge(
+        java.util.concurrent.Executors.newCachedThreadPool { runnable ->
+            Thread(runnable, "extractor-hedge").apply { isDaemon = true }
+        }
+    )
+
     /**
      * App-injected hook that re-registers the on-device cipher decoder with PipePipe before every
      * extraction (set by App.kt → PipePipeLocalCipherDecoder.reRegister). PipePipe disables a local
@@ -296,6 +308,7 @@ object NewPipeExtractor {
         // breaker has seen enough consecutive failures it skips PipePipe for a cooldown and the
         // resolve goes straight to the fallback that is known to work. A success closes it.
         var pipePipeStreams = emptyList<Pair<Int, String>>()
+        var braveAlreadyTried = false
         if (pipePipeBreaker.shouldSkip(System.currentTimeMillis())) {
             timber.log.Timber.tag("RESOLVE_CIPHER").d(
                 "PipePipe breaker open — going straight to BraveNewPipe"
@@ -308,29 +321,48 @@ object NewPipeExtractor {
             // registrar is injected by the app (PipePipeLocalCipherDecoder) — this module cannot
             // depend on the app module. A null registrar simply keeps the pre-existing behavior.
             localDecoderRegistrar?.invoke()
-            pipePipeStreams = try {
-                // music.youtube.com, same entry URL SimpMusic uses with the fork.
-                val streamInfo = StreamInfo.getInfo(
-                    ServiceList.YouTube,
-                    "https://music.youtube.com/watch?v=$videoId"
+            // Registry row 1057: a PipePipe still silent after PIPEPIPE_HEDGE_AFTER_MS gets BraveNewPipe started next to
+            // it (only while the extraction is wanted); the first non-empty answer wins and the other is interrupted.
+            val raced = extractorHedge.race(
+                PIPEPIPE_HEDGE_AFTER_MS,
+                mayHedge = stillWanted,
+                primary = {
+                    val streams: List<Pair<Int, String>> = try {
+                        // music.youtube.com, same entry URL SimpMusic uses with the fork.
+                        val streamInfo = StreamInfo.getInfo(
+                            ServiceList.YouTube,
+                            "https://music.youtube.com/watch?v=$videoId"
+                        )
+                        val streamsList = streamInfo.audioStreams + streamInfo.videoStreams + streamInfo.videoOnlyStreams
+                        streamsList.mapNotNull {
+                            (it.itagItem?.id ?: return@mapNotNull null) to it.content
+                        }
+                    } catch (e: Exception) {
+                        // The LAST-RESORT stream source. When this returns empty the song is skipped as NO_STREAM,
+                        // so a silent failure here is the final step of "no reproduce" — and the one place that
+                        // could still have explained why.
+                        if (stillWanted()) timber.log.Timber.tag("RESOLVE_CIPHER").e(
+                            "newPipePlayer failed videoId=$videoId: ${e.javaClass.simpleName}: ${e.message}"
+                        )
+                        emptyList()
+                    }
+                    if (stillWanted()) pipePipeBreaker.recordResult(streams.isNotEmpty(), System.currentTimeMillis())
+                    streams
+                },
+                fallback = { lost -> BraveNewPipeExtractor.newPipePlayer(videoId, stillWanted = { stillWanted() && !lost() }) },
+            )
+            if (raced.fromFallback) {
+                if (stillWanted()) timber.log.Timber.tag("RESOLVE_CIPHER").w(
+                    "PipePipe silent after ${PIPEPIPE_HEDGE_AFTER_MS}ms videoId=$videoId; BraveNewPipe hedge returned ${raced.streams.size} streams"
                 )
-                val streamsList = streamInfo.audioStreams + streamInfo.videoStreams + streamInfo.videoOnlyStreams
-                streamsList.mapNotNull {
-                    (it.itagItem?.id ?: return@mapNotNull null) to it.content
-                }
-            } catch (e: Exception) {
-                // The LAST-RESORT stream source. When this returns empty the song is skipped as NO_STREAM,
-                // so a silent failure here is the final step of "no reproduce" — and the one place that
-                // could still have explained why.
-                if (stillWanted()) timber.log.Timber.tag("RESOLVE_CIPHER").e(
-                    "newPipePlayer failed videoId=$videoId: ${e.javaClass.simpleName}: ${e.message}"
-                )
-                emptyList()
+                return raced.streams
             }
-            if (stillWanted()) pipePipeBreaker.recordResult(pipePipeStreams.isNotEmpty(), System.currentTimeMillis())
+            pipePipeStreams = raced.streams
+            braveAlreadyTried = raced.fallbackRan
         }
         if (pipePipeStreams.isNotEmpty()) return pipePipeStreams
         if (!stillWanted()) return emptyList()
+        if (braveAlreadyTried) return emptyList()
 
         // 2026-08-23: PipePipe's extraction can be fully blocked on a device (anti-bot "sign in" wall
         // when anonymous, "android_vr player response is not valid" with cookie), and the stock

@@ -178,7 +178,9 @@ object BraveNewPipeExtractor {
         return braveNewPipeUtils?.getStreamUrl(format, videoId)
     }
 
-    fun newPipePlayer(videoId: String): List<Pair<Int, String>> {
+    // [stillWanted] (registry row 1057): false once this run lost the hedge race in NewPipeExtractor and was interrupted,
+    // or its extraction was dropped; its failure then stays out of the log. Every other caller: wanted.
+    fun newPipePlayer(videoId: String, stillWanted: () -> Boolean = { true }): List<Pair<Int, String>> {
         init()
         return try {
             val streamInfo = StreamInfo.getInfo(
@@ -192,7 +194,7 @@ object BraveNewPipeExtractor {
         } catch (e: Exception) {
             // The fallback of the fallback: when even bot-limited itag 18 cannot be extracted, name the
             // failure so the shared app.log carries evidence instead of a generic "song unavailable".
-            timber.log.Timber.tag("RESOLVE_CIPHER").e(
+            if (stillWanted()) timber.log.Timber.tag("RESOLVE_CIPHER").e(
                 "braveNewPipePlayer failed videoId=$videoId: ${e.javaClass.simpleName}: ${e.message}"
             )
             emptyList()
