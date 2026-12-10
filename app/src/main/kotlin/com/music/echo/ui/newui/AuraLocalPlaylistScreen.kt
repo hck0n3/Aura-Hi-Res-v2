@@ -1503,31 +1503,17 @@ private fun AuraLocalPlaylistHeader(
                         shape = AuraShapes.Artwork,
                     )
 
-                    playlist.thumbnails.size == 1 -> AuraCover(
-                        thumbnailUrl = coverEditor.displayThumbnail,
+                    // BitChord / Apple Music: single first sleeve (not a 2×2 mosaic).
+                    // Generated / custom covers still win above. Registry #961 unchanged.
+                    // Adapted from kushagrasinghx/BitChord@06b658585891248bb7dafa117000b22540a96673 (GPL-3.0).
+                    else -> AuraCover(
+                        thumbnailUrl = coverEditor.displayThumbnail
+                            ?: playlist.thumbnails.firstOrNull(),
                         size = coverSize,
                         seed = contextId,
                         shape = AuraShapes.Artwork,
                         decodeTo = 512,
                     )
-
-                    // The classic 2×2 mosaic of the four first covers.
-                    else -> Column(Modifier.fillMaxSize()) {
-                        repeat(2) { rowIndex ->
-                            Row(Modifier.weight(1f)) {
-                                repeat(2) { columnIndex ->
-                                    val index = rowIndex * 2 + columnIndex
-                                    AuraCover(
-                                        thumbnailUrl = playlist.thumbnails.getOrNull(index),
-                                        size = coverSize / 2,
-                                        seed = "$contextId#$index",
-                                        shape = androidx.compose.ui.graphics.RectangleShape,
-                                        decodeTo = 256,
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
                 if (editable) {
                     OverlayEditButton(
@@ -1846,10 +1832,9 @@ private fun AuraLocalPlaylistHeader(
                         content = cover,
                     )
                 } else AuraAlbumHero(
-                    thumbnailUrl = when {
-                        playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail
-                        else -> null
-                    },
+                    // BitChord single sleeve on the phone hero too (not mosaic when ≥2 thumbs).
+                    thumbnailUrl = coverEditor.displayThumbnail
+                        ?: playlist.thumbnails.firstOrNull(),
                     albumId = null,
                     canvasPrimaryUrl = null,
                     canvasFallbackUrl = null,
@@ -1857,7 +1842,7 @@ private fun AuraLocalPlaylistHeader(
                     isPlaying = false,
                     listState = listState,
                     seed = contextId,
-                    mosaic = if (playlist.thumbnails.size >= 2) playlist.thumbnails else null,
+                    mosaic = null,
                     overlay = if (editable) {
                         {
                             OverlayEditButton(

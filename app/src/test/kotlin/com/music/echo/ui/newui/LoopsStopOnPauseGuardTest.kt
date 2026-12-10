@@ -41,12 +41,21 @@ class LoopsStopOnPauseGuardTest {
         val player = src("ui/newui/AuraPlayer.kt")
         val cover = player.substringAfter("private fun AuraCoverGround(").substringBefore("private fun AuraCoverGroundImage(")
         val lobes = player.substringAfter("private fun AuraLobeGround(").substringBefore("private class AuraLobeRaster")
-        for ((name, body) in listOf("spin" to cover, "drift" to lobes)) {
-            assertFalse("$name: an infinite transition cannot be paused", body.contains("rememberInfiniteTransition("))
-            assertTrue(name, body.contains("rememberAuraLoopPhase(running = rememberMusicLoopRuns()"))
-        }
+        assertFalse("spin: an infinite transition cannot be paused", cover.contains("rememberInfiniteTransition("))
+        assertFalse("drift: an infinite transition cannot be paused", lobes.contains("rememberInfiniteTransition("))
+        // LIVE_MESH uses BitChord settle-then-rest; GLOW lobes keep the loop helper. Both gate on music.
+        assertTrue("spin", cover.contains("rememberAuraSettlePhase(") && cover.contains("running = rememberMusicLoopRuns()"))
+        assertTrue("drift", lobes.contains("rememberAuraLoopPhase(running = rememberMusicLoopRuns()"))
         // Row 771: the reduced-motion gate stays out of AuraPlayer.kt itself.
         assertFalse(player.contains("rememberReducedMotion"))
+    }
+
+    @Test
+    fun `the settle helper only advances while the music plays`() {
+        val helper = src("ui/newui/AuraLoopPhase.kt")
+        assertTrue(helper.contains("internal fun rememberAuraSettlePhase("))
+        assertTrue(helper.contains("if (!running) return@LaunchedEffect"))
+        assertTrue(helper.contains("AURA_MESH_SETTLE_TURNS"))
     }
 
     @Test

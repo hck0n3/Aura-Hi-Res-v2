@@ -4340,18 +4340,19 @@ internal fun auraGroundRecipe(
     // pretending: a still glow is honest, a still glow labelled "animado" while claiming to move is not.
     PlayerBackgroundStyle.GLOW_ANIMATED -> AuraGroundRecipe(lobes = 0.30f, drift = motion)
 
-    // The seeded default of a fresh install, and the richest of the seven: the blurred cover, a strong
-    // top wash and the full bloom. Bright and colour-forward at the top, clean ground at the bottom —
-    // the shape the classic APPLE_MUSIC background draws.
+    // Apple Music–like full-bleed blur + wash. Wash strength aligned to BitChord's
+    // FullArtworkBlurBackdrop top scrim (~0.34) so bright sleeves stay legible.
+    // Adapted from kushagrasinghx/BitChord@06b658585891248bb7dafa117000b22540a96673 (GPL-3.0).
     PlayerBackgroundStyle.APPLE_MUSIC ->
-        if (hasCover) AuraGroundRecipe(cover = 0.7f, coverBlur = 46.dp, wash = 0.26f, bloom = 1f)
-        else AuraGroundRecipe(wash = 0.30f, bloom = 1f)
+        if (hasCover) AuraGroundRecipe(cover = 0.7f, coverBlur = 46.dp, wash = 0.34f, bloom = 1f)
+        else AuraGroundRecipe(wash = 0.34f, bloom = 1f)
 
-    // The classic mesh: the cover over-saturated (×1.6, the classic's own constant), scaled past the
-    // edges and turned very slowly, so the colour field keeps moving without any shape being legible.
+    // BitChord mesh colours on Aura's cover ground: saturation ×1.35 (`Color.tuned`), scale past the
+    // edges, and a one-shot settle spin (not a forever orbit) when motion is allowed.
+    // Adapted from kushagrasinghx/BitChord@06b658585891248bb7dafa117000b22540a96673 (GPL-3.0).
     PlayerBackgroundStyle.LIVE_MESH ->
         if (hasCover) AuraGroundRecipe(
-            cover = 0.9f, coverBlur = 40.dp, coverSaturation = 1.6f, coverScale = 1.5f,
+            cover = 0.9f, coverBlur = 40.dp, coverSaturation = 1.35f, coverScale = 1.5f,
             spin = motion, bloom = 0.5f,
         )
         else AuraGroundRecipe(lobes = 0.26f, drift = motion, bloom = 0.5f)
@@ -4493,10 +4494,14 @@ private fun AuraCoverGround(url: String, recipe: AuraGroundRecipe, alpha: Float,
         else ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(recipe.coverSaturation) })
     }
     if (recipe.spin) {
-        // 90 s per turn. `rotationZ` on a graphicsLayer transforms an ALREADY RENDERED layer: the blur
-        // is not recomputed, the image is not re-decoded, and nothing recomposes.
-        // Row 899: the turn stops where it is while the music is paused (or motion is reduced) and goes on from there.
-        val turn by rememberAuraLoopPhase(running = rememberMusicLoopRuns(), periodMs = auraGroundMotionPeriodMs(90_000, motion))
+        // BitChord settle-then-rest (MeshGradient continuous=false): one ~8 s drift keyed on the
+        // cover URL, then still. `rotationZ` transforms an already-rendered blurred layer.
+        // Row 899: holds where it is while music is paused / motion reduced.
+        val turn by rememberAuraSettlePhase(
+            settleKey = url,
+            running = rememberMusicLoopRuns(),
+            periodMs = auraGroundMotionPeriodMs(8_000, motion),
+        )
         AuraCoverGroundImage(request, filter, alpha, recipe) { turn * 360f }
     } else {
         AuraCoverGroundImage(request, filter, alpha, recipe) { 0f }
