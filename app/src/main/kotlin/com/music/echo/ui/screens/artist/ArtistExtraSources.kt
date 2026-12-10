@@ -819,12 +819,34 @@ object ArtistExtraSources {
         return if (appleYear != null && ytYear != null) appleMarkers - "feat" == ytMarkers - "feat" else appleMarkers == ytMarkers
     }
 
+    /** Row 1069 (review): the words of a bracketed part that only names an edition, a mix or a reissue (with numbers: years, «50th»). */
+    private val REISSUE_WORDS = EDITION_WORDS + setOf("super", "mix", "mono", "stereo")
+
+    /** «2019 mix», «super deluxe», «remastered 2009», «50th anniversary edition» (folded): a reissue of the album, no other record. */
+    private fun isReissuePart(words: String): Boolean =
+        words.isNotEmpty() && words.split(' ').all { it in REISSUE_WORDS || NUMBER.matches(it) }
+
+    /**
+     * Row 1069 (review), for the essential albums only: Apple often lists one as its own reissue, dated by it — «Abbey Road (2019 Mix)»
+     * 2019, «Rubber Soul (Super Deluxe)» 2026 — and [sameRelease] (which [resolve] and row 1039 keep as it is) sees another year. Here
+     * the title must carry such a reissue part ([isReissuePart]); then the page's album of the same title (edition words aside) and
+     * liveness is it whatever the year, as long as neither names another version («(Remix)», «(Versión Cumbia)», a guest). Pure.
+     */
+    internal fun sameEssentialReissue(appleTitle: String, yt: AlbumItem): Boolean {
+        if (BRACKETED_PART.findAll(appleTitle).none { isReissuePart(ArtistDiscography.fold(it.groupValues[1])) }) return false
+        val key = albumKey(appleTitle)
+        if (key.isEmpty() || key != albumKey(yt.title) || isLive(appleTitle) != isLive(yt.title)) return false
+        fun versions(title: String) = versionMarkers(title).filterNot(::isReissuePart).toSet()
+        return versions(appleTitle) == versions(yt.title)
+    }
+
     /**
      * Row 1069 (owner, beta9): Apple's «Álbumes imprescindibles» as items the page already shows on its own shelves, in Apple's order —
      * the one that stands for the same Apple release ([Extras.appleIds]: Apple's own id, on any of the page's own shelves), else the
      * page's own album of it ([sameRelease]). An essential with neither is left out (never a row that opens nothing): nothing is searched
      * for them. Review fix: that title match only looks at the Albums shelves, never at a single or an EP — an essential often comes
-     * with no year («1989», «Red»), and a same-named single («Último lanzamiento», «Sencillos y EP») would have been taken. Pure.
+     * with no year («1989», «Red»), and a same-named single («Último lanzamiento», «Sencillos y EP») would have been taken. Review fix:
+     * an essential Apple lists as its reissue («Revolver (2022 Mix)») is the album of the page ([sameEssentialReissue]). Pure.
      */
     internal fun essentialItems(
         essentials: List<AppleMusicArtistPage.Essential>,
@@ -837,7 +859,9 @@ object ArtistExtraSources {
             .filterNot { isEpOrSingle(it.title) }
         return essentials.mapNotNull { essential ->
             val release = AppleMusicArtistPage.Album(essential.appleId, essential.title, essential.year?.toString())
-            val item = own.firstOrNull { appleIds[it.id] == essential.appleId } ?: ownAlbums.firstOrNull { sameRelease(release, it) }
+            val item = own.firstOrNull { appleIds[it.id] == essential.appleId }
+                ?: ownAlbums.firstOrNull { sameRelease(release, it) }
+                ?: ownAlbums.firstOrNull { sameEssentialReissue(essential.title, it) }
             item?.let { it to essential }
         }.distinctBy { it.first.id }
     }

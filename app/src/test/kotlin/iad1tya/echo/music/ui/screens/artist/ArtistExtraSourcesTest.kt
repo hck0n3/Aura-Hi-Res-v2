@@ -1786,6 +1786,41 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `an essential Apple lists as its own remix or reissue opens the page's album, and never another one`() {
+        // Review fix: Apple's essentials for The Beatles are its reissues, dated by them.
+        val abbeyRoad = album("MPREb_abbey", "Abbey Road", 1969)
+        val sgtPepper = album("MPREb_pepper", "Sgt. Pepper's Lonely Hearts Club Band", 1967)
+        val revolver = album("MPREb_revolver", "Revolver", 1966)
+        val rubberSoul = album("MPREb_rubber", "Rubber Soul", 1965)
+        val albums = ArtistSection("Álbumes", listOf(abbeyRoad, sgtPepper, revolver, rubberSoul), null)
+        val essentials = listOf(
+            AppleMusicArtistPage.Essential("1", "Abbey Road (2019 Mix)", null, 2019),
+            AppleMusicArtistPage.Essential("2", "Sgt. Pepper's Lonely Hearts Club Band (2017 Mix)", null, 2017),
+            AppleMusicArtistPage.Essential("3", "Revolver (2022 Mix)", null, 2022),
+            AppleMusicArtistPage.Essential("4", "Rubber Soul (Super Deluxe)", null, 2026),
+        )
+        assertEquals(
+            listOf(abbeyRoad.id, sgtPepper.id, revolver.id, rubberSoul.id),
+            ArtistExtraSources.essentialItems(essentials, listOf(albums), emptyMap()).map { it.first.id },
+        )
+        // sameRelease, which the discography (row 1039) uses, still tells a 2019 mix from the 1969 album.
+        assertFalse(ArtistExtraSources.sameRelease(AppleMusicArtistPage.Album("1", "Abbey Road (2019 Mix)", "2019"), abbeyRoad))
+        // Never another album: a similar title, or one that names another version.
+        val sessions = album("MPREb_sessions", "Abbey Road Sessions", 1969)
+        val revolverRemix = album("MPREb_rmx", "Revolver (Remix)", 2022)
+        assertTrue(
+            ArtistExtraSources.essentialItems(
+                essentials.take(1) + essentials[2],
+                listOf(ArtistSection("Álbumes", listOf(sessions, revolverRemix), null)),
+                emptyMap(),
+            ).isEmpty(),
+        )
+        // A title with no reissue part is not looked past its year.
+        assertFalse(ArtistExtraSources.sameEssentialReissue("Abbey Road", abbeyRoad.copy(year = 2019)))
+        assertTrue(ArtistExtraSources.sameEssentialReissue("Abbey Road (Remastered 2009)", abbeyRoad))
+    }
+
+    @Test
     fun `the essential albums travel with the extras, and a namesake's page brings none`() {
         val essentials = listOf(AppleMusicArtistPage.Essential("1", "Parachutes", null, 2000))
         val withThem = ArtistExtraSources.Extras.EMPTY.copy(essentials = essentials)

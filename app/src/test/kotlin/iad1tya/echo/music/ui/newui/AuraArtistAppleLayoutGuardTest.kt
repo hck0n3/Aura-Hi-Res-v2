@@ -87,7 +87,21 @@ class AuraArtistAppleLayoutGuardTest {
         // Each one is the page's own item of it, else no row: nothing searched, no dead tap.
         val resolver = extras.substringAfter("internal fun essentialItems(").substringBefore("\n    }\n")
         assertTrue(resolver.contains("sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }"))
-        assertTrue(resolver.contains("own.firstOrNull { appleIds[it.id] == essential.appleId } ?: ownAlbums.firstOrNull { sameRelease(release, it) }"))
+        assertTrue(
+            resolver.contains(
+                "val item = own.firstOrNull { appleIds[it.id] == essential.appleId }\n" +
+                    "                ?: ownAlbums.firstOrNull { sameRelease(release, it) }\n" +
+                    "                ?: ownAlbums.firstOrNull { sameEssentialReissue(essential.title, it) }",
+            ),
+        )
+        // Review fix: Apple's reissue of an essential («Revolver (2022 Mix)») is the page's album, only for the essentials; sameRelease
+        // (row 1039) is left as it was.
+        val reissue = extras.substringAfter("internal fun sameEssentialReissue(").substringBefore("\n    }\n")
+        assertTrue(reissue.contains("if (BRACKETED_PART.findAll(appleTitle).none { isReissuePart(ArtistDiscography.fold(it.groupValues[1])) }) return false"))
+        assertTrue(reissue.contains("fun versions(title: String) = versionMarkers(title).filterNot(::isReissuePart).toSet()"))
+        assertTrue(extras.contains("private val REISSUE_WORDS = EDITION_WORDS + setOf(\"super\", \"mix\", \"mono\", \"stereo\")"))
+        val sameRelease = extras.substringAfter("internal fun sameRelease(").substringBefore("\n    }\n")
+        assertTrue(!sameRelease.contains("Reissue"))
         assertTrue(!resolver.contains("search"))
         // Review fix: the title match only takes an album of the Albums shelves, never a single or an EP.
         assertTrue(resolver.contains("val ownAlbums = sections.filter { isAlbumsShelf(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()\n            .filterNot { isEpOrSingle(it.title) }"))
