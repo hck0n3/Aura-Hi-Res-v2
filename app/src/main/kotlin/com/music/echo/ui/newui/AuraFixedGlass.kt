@@ -144,11 +144,15 @@ fun auraFixedWindowFrostStyle(): HazeStyle {
     )
 }
 
-/** BitChord's `optimizedHazeEffect`: the haze sampled at [AuraFixedGlass.HAZE_INPUT_SCALE]. */
+/**
+ * BitChord's `optimizedHazeEffect`: the haze sampled at [AuraFixedGlass.HAZE_INPUT_SCALE]. Row 1063: with no noise — haze draws
+ * it inside that small layer and scales it up into ~9 px squares (the mosaic the owner saw), whatever the style asks for.
+ */
 @OptIn(ExperimentalHazeApi::class)
 fun Modifier.auraFixedHaze(state: HazeState, style: HazeStyle): Modifier =
     hazeEffect(state, style) {
         inputScale = HazeInputScale.Fixed(AuraFixedGlass.HAZE_INPUT_SCALE)
+        noiseFactor = 0f
     }
 
 /**

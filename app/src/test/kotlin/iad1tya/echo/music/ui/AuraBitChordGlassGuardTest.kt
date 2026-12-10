@@ -135,8 +135,8 @@ class AuraBitChordGlassGuardTest {
         assertTrue(style.contains("val alpha = if (lean) maxOf(AuraPalette.WindowGlassAlpha, FLOATING_WINDOW_LEAN_ALPHA) else AuraPalette.WindowGlassAlpha"))
         assertTrue(style.contains("blurRadius = if (lean) 8.dp else FLOATING_WINDOW_BLUR_DP.dp,"))
         assertTrue(style.contains("noiseFactor = 0.12f,"))
-        // Battery: still sampled at a third of the resolution (row 1063: without the noise that scale turns into a mosaic).
-        assertTrue(glass.contains("if (AuraFixedGlass.windowGlassOn) return auraFixedHaze(state, floatingWindowGlassStyle().copy(noiseFactor = 0f))"))
+        // Battery: still sampled at a third of the resolution (row 1063: auraFixedHaze drops the noise that scale turns into a mosaic).
+        assertTrue(glass.contains("if (AuraFixedGlass.windowGlassOn) return auraFixedHaze(state, floatingWindowGlassStyle())"))
         // The menus overlay the shell's haze source (a sibling of it), so the glass blurs the screen behind them.
         val activity = main("MainActivity.kt")
         assertTrue(activity.contains("Modifier.shellHazeSource(shellHazeState)"))
@@ -198,14 +198,15 @@ class AuraBitChordGlassGuardTest {
         assertEquals(
             listOf(
                 "if (state == null) return this",
-                "if (AuraFixedGlass.windowGlassOn) return auraFixedHaze(state, floatingWindowGlassStyle().copy(noiseFactor = 0f))",
+                "if (AuraFixedGlass.windowGlassOn) return auraFixedHaze(state, floatingWindowGlassStyle())",
                 "return hazeChild(state = state, style = floatingWindowGlassStyle())",
             ),
             lines,
         )
-        // The reduced scale is what auraFixedHaze samples at.
+        // The reduced scale is what auraFixedHaze samples at, and there it draws no noise.
         val fixed = main("ui/newui/AuraFixedGlass.kt")
-        assertTrue(fixed.substringAfter("fun Modifier.auraFixedHaze(").substringBefore("\n\n").contains("inputScale = HazeInputScale.Fixed(AuraFixedGlass.HAZE_INPUT_SCALE)"))
+        val reduced = fixed.substringAfter("fun Modifier.auraFixedHaze(").substringBefore("\n\n")
+        assertTrue(reduced.contains("inputScale = HazeInputScale.Fixed(AuraFixedGlass.HAZE_INPUT_SCALE)\n        noiseFactor = 0f\n"))
         // The player menu's recipe itself is untouched: same noise, blur, alphas and below-API-31 plate.
         val style = glass.substringAfter("fun floatingWindowGlassStyle(): HazeStyle {").substringBefore("\n}\n")
         assertTrue(style.contains("noiseFactor = 0.12f,"))

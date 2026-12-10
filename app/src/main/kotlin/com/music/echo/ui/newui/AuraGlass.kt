@@ -211,15 +211,11 @@ fun floatingWindowGlassStyle(): HazeStyle {
     )
 }
 
-/**
- * [shellGlass] for the floating windows: same node, the window style. Row 1063: sampled at a third (outside the player), haze
- * draws its noise in that small layer and scales it up into ~9 px squares — the grain the owner saw on «Pedir música» — so
- * that path draws no noise and is as smooth as the player menu's full-scale glass.
- */
+/** [shellGlass] for the floating windows: same node, the window style. */
 @Composable
 fun Modifier.floatingWindowGlass(state: HazeState?): Modifier {
     if (state == null) return this
-    if (AuraFixedGlass.windowGlassOn) return auraFixedHaze(state, floatingWindowGlassStyle().copy(noiseFactor = 0f))
+    if (AuraFixedGlass.windowGlassOn) return auraFixedHaze(state, floatingWindowGlassStyle())
     return hazeChild(state = state, style = floatingWindowGlassStyle())
 }
 
