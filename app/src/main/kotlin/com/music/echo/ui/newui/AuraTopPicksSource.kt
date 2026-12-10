@@ -146,20 +146,31 @@ internal object AuraTopPicksSource {
     private var pendingTap: Job? = null
 
     /**
+     * What the player was doing at a card's tap: the queue generation (moves on a new queue only) and the song and its place in
+     * the queue (move on a resume into another song, a skip or a tap on another song of the queue). Read on the main thread.
+     */
+    data class TapMoment(val generation: Int, val mediaId: String?, val index: Int)
+
+    /**
      * Re-review of row 1054: a card's tap fetches its queue (a mood takes a few requests) on [scope], the app's, so leaving Inicio
      * does not drop it, and plays it on the main thread. A newer tap cancels the pending one: the last card tapped wins and two
-     * queues never race. The fetch gives up after [TAP_WAIT_MS]. A queue the user started meanwhile anywhere else wins: when
-     * [generation] (MusicService.queueGeneration, bumped by every playQueue) moved, the late queue is dropped, as the smart mix
-     * does (AuraLocalPlaylistScreen). Limitation, the smart mix's: a queue sent to another device this one controls does not move
-     * it.
+     * queues never race. The fetch gives up after [TAP_WAIT_MS]. What the user did meanwhile wins: when the [moment] moved — a
+     * new queue anywhere (MusicService.queueGeneration, bumped by every playQueue, as the smart mix checks in
+     * AuraLocalPlaylistScreen), or another song or place in the queue (a skip, a tap on a queue song) — the late queue is
+     * dropped. While this device controls another one ([remote], RemotePlayback.active), playQueue sends
+     * the queue there and returns before queueGeneration moves, so nothing here could see what the user chose there meanwhile:
+     * as the smart mix, no late queue then — none is fetched when it is active at the tap, and one that arrives while it is
+     * active is dropped.
      */
     @MainThread
-    fun tap(scope: CoroutineScope, generation: () -> Int, fetch: suspend () -> Queue?, play: (Queue) -> Unit) {
+    fun tap(scope: CoroutineScope, remote: () -> Boolean, moment: () -> TapMoment, fetch: suspend () -> Queue?, play: (Queue) -> Unit) {
         pendingTap?.cancel()
-        val generationAtTap = generation()
+        pendingTap = null
+        if (remote()) return
+        val momentAtTap = moment()
         pendingTap = scope.launch(Dispatchers.Main) {
             val queue = withTimeoutOrNull(TAP_WAIT_MS) { fetch() } ?: return@launch
-            if (generation() == generationAtTap) play(queue)
+            if (!remote() && moment() == momentAtTap) play(queue)
         }
     }
 
@@ -243,9 +254,10 @@ internal object AuraTopPicksSource {
     private fun catalogueOf(page: ArtistPage): List<String> = ArtistExtraSources.ownTitlesOf(page.sections).distinct()
 
     /**
-     * Row 1054 (review): the featured artist's motion background, only from the Apple artist proven to be them — same name and a
-     * title in common with [AuraTopPickArtist.catalogue] (BitChord's `AppleArtistArtRepository.artFor`); a homonym gets none, and
-     * the card keeps its photo. Asked once the card has been in view at rest; failures are silent.
+     * Row 1054 (review): the featured artist's motion background, only from the Apple artist proven to be them — same name and
+     * row 1039's homonym rule against [AuraTopPickArtist.catalogue] ([ArtistExtraSources.sameArtistCatalog]: two titles in common,
+     * or one when either side has three or fewer); a homonym gets none, and the card keeps its photo. Asked once the card has
+     * been in view at rest; failures are silent.
      */
     suspend fun featuredMotion(artist: AuraTopPickArtist, storefront: String): CanvasArtwork? = withContext(Dispatchers.IO) {
         val url = try {

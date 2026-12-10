@@ -96,16 +96,29 @@ class AuraTopPicksExtrasGuardTest {
         val tap = home.substringAfter("onPlayExtra = { pick, shown ->").substringBefore("\n                                    },")
         assertTrue(tap.contains("ActionLog.tap(ActionId.HOME_ITEM)\n                                        AuraTopPicksSource.tap("))
         assertTrue(tap.contains("scope = context.applicationScope,"))
-        assertTrue(tap.contains("generation = { playerConnection.service.queueGeneration },"))
+        // I8 item 2: queueGeneration moves on a new queue only; a skip or a tap on another queue song also beats the late queue.
+        assertTrue(tap.contains("generation = playerConnection.service.queueGeneration,"))
+        assertTrue(tap.contains("mediaId = playerConnection.player.currentMediaItem?.mediaId,"))
+        assertTrue(tap.contains("index = playerConnection.player.currentMediaItemIndex,"))
+        assertTrue(main("ui/newui/AuraTopPicksSource.kt").contains(
+            "data class TapMoment(val generation: Int, val mediaId: String?, val index: Int)",
+        ))
+        // I8 item 1: a queue sent to a controlled device does not move queueGeneration (MusicService.playQueue returns first), so,
+        // as the smart mix (AuraLocalPlaylistScreen), no late queue while RemotePlayback is active, at the tap or on arrival.
+        assertTrue(tap.contains("remote = { iad1tya.echo.music.devicesync.RemotePlayback.active },"))
         assertTrue(tap.contains("fetch = { AuraTopPicksSource.queue(pick, shown, database) },"))
         assertTrue(tap.contains("play = { playerConnection.playQueue(it) },"))
         assertFalse("not on Inicio's own scope", tap.contains("scope.launch {"))
+        assertFalse("the comment says what the tap does", home.contains("a second tap while one is being fetched is"))
         assertFalse("played only through the checked path", tap.contains("launch("))
         val tapSource = main("ui/newui/AuraTopPicksSource.kt").substringAfter("fun tap(").substringBefore("\n    }\n")
         assertTrue(main("ui/newui/AuraTopPicksSource.kt").contains("private const val TAP_WAIT_MS = 15_000L"))
-        assertTrue(tapSource.contains("pendingTap?.cancel()\n        val generationAtTap = generation()\n        pendingTap = scope.launch(Dispatchers.Main) {"))
+        assertTrue(tapSource.contains(
+            "pendingTap?.cancel()\n        pendingTap = null\n        if (remote()) return\n        val momentAtTap = moment()\n" +
+                "        pendingTap = scope.launch(Dispatchers.Main) {",
+        ))
         assertTrue(tapSource.contains("val queue = withTimeoutOrNull(TAP_WAIT_MS) { fetch() } ?: return@launch"))
-        assertTrue(tapSource.contains("if (generation() == generationAtTap) play(queue)"))
+        assertTrue(tapSource.contains("if (!remote() && moment() == momentAtTap) play(queue)"))
         assertEquals("plays in one place", 1, Regex(Regex.escape("play(")).findAll(tapSource.substringAfter("{")).count())
         // Inicio repeats nothing (row 928): a mix the row shows leaves the mixes shelf.
         assertTrue(home.contains("val topPickMixIds = AuraTopPicksSource.mixIds(topPicksExtras)"))
