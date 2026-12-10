@@ -13836,6 +13836,7 @@ class MusicService :
                                     Timber.tag(TAG).d("Preloaded format/loudness for $mediaId (loudnessDb=$loudnessDb, perceptualLoudnessDb=$perceptualLoudnessDb)")
                                 }
                             }.onFailure { e ->
+                                if (e is CancellationException) throw e
                                 Timber.tag(TAG).w(e, "Preload: failed to cache format/loudness for $mediaId")
                             }
                         }
