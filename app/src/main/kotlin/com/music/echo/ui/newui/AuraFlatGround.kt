@@ -28,10 +28,11 @@ import kotlin.math.sin
  *     lightness and hue (TIDAL's highest measured: 0.65) — no colour at the gamut's edge, where a dark yellow turns olive;
  *  4. then darker in [GROUND_LIGHTNESS_STEP] steps until white text reads at ≥ [MIN_WHITE_CONTRAST]:1.
  * Review of row 1065 (the owner rejected olive): a yellow or gold hue moves towards TIDAL's own answer to «El Baúl», amber;
- * review 2 made it graded ([oliveWeight]: the old 85°..115° switch sent `#F2C21B`, `#FFFF00`, `#FFF176`, `#808000` and the limes
- * `#CDDC39` / `#AFB42B` all to one brown `#5B4023`, next to `#9ACD32`'s `#657A45`, ΔE 16.6 for 0.25° of hue; now at most 1.7):
- * `#F2C21B` `#6B512D`, `#FFFF00` `#5C4C28`, `#FFF176` `#553F22`, `#808000` `#483C1E`, limes `#594F29` / `#686635`;
- * «El Baúl» `#2C2812` → `#352311` → `#2A1E0D` (ΔE 5.4 → 5.0 → 2.1), the other four unchanged. And [MAX_GROUND_CHROMA] is TIDAL's own measured
+ * reviews 2 and 3 made it graded and never olive ([amberWeight], [oliveWeight]: the old 85°..115° switch sent `#F2C21B`,
+ * `#FFFF00`, `#FFF176`, `#808000` and the limes all to one brown `#5B4023`, next to `#9ACD32`'s `#657A45` — ΔE 16.6 for 0.25° of
+ * hue; now at most 2.3, and no ground of hue 85°..115° with chroma ≥ 0.02): `#F2C21B` `#5C3C22`, `#FFFF00` `#564022`, `#FFF176`
+ * `#573D21`, `#808000` `#3C2B16`, limes `#AFB42B` `#46341B`, `#CDDC39` `#48433B` (a warm neutral), `#9ACD32` still `#657A45`;
+ * «El Baúl» `#2C2812` → `#352311` → `#2C1B0C` (ΔE 5.4 → 5.0 → 1.7), the other four unchanged. And [MAX_GROUND_CHROMA] is TIDAL's own measured
  * maximum, 0.081 (it was 0.07, under it): a dark red cover `#8B0000` goes `#683831` → `#6D352D`, pure red `#96625A` → `#9B5F56`;
  * on the five, lips 5.1 → 4.9, Lluvia 4.5 → 5.2, Lover 2.9 → 4.0 (more colour than TIDAL's own, the owner's «menos gris»), mean
  * 5.4 → 5.7.
@@ -60,14 +61,24 @@ internal object AuraFlatGround {
     const val GROUND_LIGHTNESS_STEP = 0.01f
     const val MIN_WHITE_CONTRAST = 4.5f
 
-    // Row 1065 (review 2): the yellow / gold hues a dark low-chroma ground turns olive, graded ([oliveWeight]): 0 at the edges,
-    // 1 at the peak, it moves the hue down by up to [OLIVE_HUE_SHIFT] (towards TIDAL's «El Baúl» amber, 65.5°) and the lightness
-    // into TIDAL's warm grounds' range (up to the lips', L 0.394).
-    const val OLIVE_HUE_MIN = 75f
-    const val OLIVE_HUE_PEAK = 105f
-    const val OLIVE_HUE_MAX = 120f
-    const val OLIVE_HUE_SHIFT = 30f
+    // Row 1065 (review 3): a yellow / gold cover ([amberWeight]: 0 at [AMBER_FROM_MIN] and [AMBER_FROM_MAX], whole on
+    // [AMBER_FULL_MIN]..[AMBER_FULL_MAX], pure yellow 109.8° included) moves its hue down by [AMBER_SHIFT] towards TIDAL's «El Baúl»
+    // amber (65.5°) and its lightness into TIDAL's warm grounds' range (up to the lips', L 0.394).
+    const val AMBER_FROM_MIN = 75f
+    const val AMBER_FULL_MIN = 95f
+    const val AMBER_FULL_MAX = 112f
+    const val AMBER_FROM_MAX = 125f
+    const val AMBER_SHIFT = 37f
     const val WARM_MAX_LIGHTNESS = 0.394f
+    // Row 1065 (review 3): a ground still in the olive hues ([OLIVE_HUE_MIN]..[OLIVE_HUE_MAX]) fades to [OLIVE_MAX_CHROMA], a warm
+    // neutral: under [PIXEL_MIN_CHROMA] (the recipe's own «no colour») by 8-bit rounding's ~0.004, and whole [OLIVE_HUE_MARGIN]
+    // outside the band too (rounding moves a grey-ish ground's hue that much); faded in from 75° and out by 125°.
+    const val OLIVE_HUE_MIN = 85f
+    const val OLIVE_HUE_MAX = 115f
+    const val OLIVE_MAX_CHROMA = 0.015f
+    const val OLIVE_HUE_MARGIN = 3f
+    const val OLIVE_FADE_MIN = 75f
+    const val OLIVE_FADE_MAX = 125f
 
     // Row 1049: the lists' frames' tones ([toneArgb]), HSL — unchanged.
     const val MAX_CHROMA = 43f / 255f
@@ -164,11 +175,12 @@ internal object AuraFlatGround {
         val warm = GROUND_MIN_LIGHTNESS + (lightness.coerceIn(GROUND_MIN_LIGHTNESS, 1f) - GROUND_MIN_LIGHTNESS) *
             (WARM_MAX_LIGHTNESS - GROUND_MIN_LIGHTNESS) / (1f - GROUND_MIN_LIGHTNESS)
         lightness = lightness.coerceIn(GROUND_MIN_LIGHTNESS, GROUND_MAX_LIGHTNESS)
-        val olive = oliveWeight(hue)
-        lightness += (warm - lightness) * olive
-        hue -= OLIVE_HUE_SHIFT * olive
+        val amber = amberWeight(hue)
+        lightness += (warm - lightness) * amber
+        hue -= AMBER_SHIFT * amber
+        val chromaCap = MAX_GROUND_CHROMA - (MAX_GROUND_CHROMA - OLIVE_MAX_CHROMA) * oliveWeight(hue)
         while (true) {
-            val ground = oklchToArgb(lightness, minOf(chroma, MAX_GROUND_CHROMA, MAX_RELATIVE_CHROMA * maxChroma(lightness, hue)), hue)
+            val ground = oklchToArgb(lightness, minOf(chroma, chromaCap, MAX_RELATIVE_CHROMA * maxChroma(lightness, hue)), hue)
             if (whiteContrast(ground) >= MIN_WHITE_CONTRAST || lightness <= 0f) return ground
             lightness = (lightness - GROUND_LIGHTNESS_STEP).coerceAtLeast(0f)
         }
@@ -176,11 +188,17 @@ internal object AuraFlatGround {
 
     private const val LIGHTNESS_BINS = 256
 
-    /** How far [hue] is into the olive band: 0 outside [OLIVE_HUE_MIN]..[OLIVE_HUE_MAX], 1 at [OLIVE_HUE_PEAK], a raised cosine between. */
-    fun oliveWeight(hue: Float): Float {
-        if (hue <= OLIVE_HUE_MIN || hue >= OLIVE_HUE_MAX) return 0f
-        val t = if (hue <= OLIVE_HUE_PEAK) (hue - OLIVE_HUE_MIN) / (OLIVE_HUE_PEAK - OLIVE_HUE_MIN)
-        else (OLIVE_HUE_MAX - hue) / (OLIVE_HUE_MAX - OLIVE_HUE_PEAK)
+    /** How far a cover's [hue] is a yellow / gold one: 1 on [AMBER_FULL_MIN]..[AMBER_FULL_MAX], 0 outside the edges, a raised cosine between. */
+    fun amberWeight(hue: Float): Float = plateau(hue, AMBER_FROM_MIN, AMBER_FULL_MIN, AMBER_FULL_MAX, AMBER_FROM_MAX)
+
+    /** How far a ground's [hue] is an olive one: 1 on [OLIVE_HUE_MIN]..[OLIVE_HUE_MAX] and [OLIVE_HUE_MARGIN] around it, 0 outside the fades, a raised cosine between. */
+    fun oliveWeight(hue: Float): Float =
+        plateau(hue, OLIVE_FADE_MIN, OLIVE_HUE_MIN - OLIVE_HUE_MARGIN, OLIVE_HUE_MAX + OLIVE_HUE_MARGIN, OLIVE_FADE_MAX)
+
+    private fun plateau(hue: Float, from: Float, fullFrom: Float, fullTo: Float, to: Float): Float {
+        if (hue <= from || hue >= to) return 0f
+        if (hue in fullFrom..fullTo) return 1f
+        val t = if (hue < fullFrom) (hue - from) / (fullFrom - from) else (to - hue) / (to - fullTo)
         return 0.5f - 0.5f * cos(Math.PI * t).toFloat()
     }
 
