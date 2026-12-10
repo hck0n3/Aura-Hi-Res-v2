@@ -359,10 +359,13 @@ constructor(
                                         )
                                     }
                                     if (holdForTopUp) firstLoadTopUp = topped
-                                    // Row 996: a held first open paints the instant batch only if the top-up is slow.
+                                    // Row 996: a held first open paints the instant batch only if the top-up is slow AND
+                                    // that batch already has fitting picks — never paint misfit/secular filler, keep shimmer.
                                     if (holdForTopUp && withTimeoutOrNull(FIRST_SUGGESTIONS_WAIT_MS) { topped.await() } == null) {
-                                        emit(instant)
-                                        _suggestionsLoaded.value = true
+                                        if (instant.isNotEmpty()) {
+                                            emit(instant)
+                                            _suggestionsLoaded.value = true
+                                        }
                                     }
                                     emit(topped.await())
                                     _suggestionsLoaded.value = true
@@ -846,10 +849,9 @@ constructor(
             )
         }
 
-        // Row 586 (owner 2026-10-31: «las canciones sugeridas no concuerdan con la playlist»): the fit above only moved misfits BEHIND the
-        // fitting ones, so a short list of fitting songs was always topped up with the rest of what YouTube related to the seeds, and the two
-        // backfills below (recently played, newest in the library) were never checked at all. With a profile that says something, a song that
-        // plainly does not belong is now left out; only when NOTHING fits does the best of the rest stay, so the section is never empty.
+        // Row 586 (owner 2026-10-31) + owner 2026-12-10: with a profile that says something (style/language/faith), a song that
+        // plainly does not belong is left out of the picks and of both backfills — including when NOTHING fits (no secular/misfit
+        // filler; Christian lists never fall back to secular). An inactive/unread profile is not judged.
         val profileActive = fitProfile != null && fitProfile.active
         fun songEntry(song: Song) = iad1tya.echo.music.reco.SuggestionFit.Entry(song.song.title, song.artists.map { it.name }, song.album?.title)
         fun fitsPlaylist(song: Song): Boolean = !profileActive || iad1tya.echo.music.reco.SuggestionFit.fits(fitProfile!!, songEntry(song))
@@ -864,7 +866,7 @@ constructor(
         } else {
             fitted
         }
-        val fittedForPicking = if (fittingOnly.isNotEmpty()) fittingOnly else fitted
+        val fittedForPicking = if (profileActive) fittingOnly else fitted
 
         // 5. Artist-diversity pass: greedy max 2 per primary artist; overflow appended at the tail.
         fun primaryArtist(id: String): String =
