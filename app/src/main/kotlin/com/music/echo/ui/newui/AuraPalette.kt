@@ -1318,11 +1318,14 @@ private fun rememberAuraFlatEntry(role: String, key: String?, url: String?, enab
     val context = LocalContext.current
     val flatSource = AuraBloomCache.entry(key)
     val cover = if (key.isNullOrEmpty() || url.isNullOrEmpty()) null else "$key\n$url"
-    LaunchedEffect(key, url, enabled, flatSource != null && flatSource.flatGround == null) {
-        if (!enabled || key.isNullOrEmpty() || url.isNullOrEmpty()) return@LaunchedEffect
-        AuraFlatHold.retry(role, cover)
+    LaunchedEffect(key, url, enabled, flatSource != null && flatSource.flatGround == null, flatSource?.flatGround != null) {
+        if (!enabled || key.isNullOrEmpty() || url.isNullOrEmpty() || cover == null) return@LaunchedEffect
         AuraBloomCache.ensureFlat(context, key, url)
-        if (AuraBloomCache.entry(key)?.flatGround == null) {
+        if (AuraBloomCache.entry(key)?.flatGround != null) {
+            // Row 1065 (review 2): the give-up is lifted only by an attempt that worked (back online, another copy's extraction
+            // landed), never by one more copy composing — that showed the song's colour over a page for 4 s, then the page's.
+            AuraFlatHold.retry(role, cover)
+        } else if (!AuraFlatHold.gaveUpOn(role, cover)) {
             delay(AURA_COVER_HOLD_MS)
             if (AuraBloomCache.entry(key)?.flatGround == null) AuraFlatHold.giveUp(role, cover)
         }
@@ -1348,7 +1351,7 @@ internal object AuraFlatHold {
     /** Row 1065 (review): [cover] of [role] did not resolve in time (read as state). */
     fun gaveUpOn(role: String, cover: String): Boolean = gaveUp[role] == cover
 
-    /** The cover is asked for again (back to the same page / song): it gets its 4 s again, like the per-copy flag it replaces. */
+    /** An attempt at [cover] worked after all (row 1065 review 2: only then, not on a copy composing): its give-up is lifted. */
     fun retry(role: String, cover: String?) {
         if (cover != null && gaveUp[role] == cover) gaveUp.remove(role)
     }

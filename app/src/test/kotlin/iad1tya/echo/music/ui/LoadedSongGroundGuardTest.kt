@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,6 +37,14 @@ class LoadedSongGroundGuardTest {
         assertTrue("the same key the song's entry gives up on",
             palette.contains("val cover = if (key.isNullOrEmpty() || url.isNullOrEmpty()) null else \"\$key\\n\$url\""))
         assertTrue(palette.contains("fun gaveUpOn(role: String, cover: String): Boolean = gaveUp[role] == cover"))
+        // Review 2: one more AuraPaletteSync copy composing (a page, the queue, the menu) never lifts the song's give-up — only an
+        // attempt that worked does — so a page shows its own colour at once, not the song's for 4 s first.
+        val entry = palette.substringAfter("private fun rememberAuraFlatEntry(").substringBefore("\n}\n")
+        assertTrue(entry.contains("AuraBloomCache.ensureFlat(context, key, url)\n        if (AuraBloomCache.entry(key)?.flatGround != null) {"))
+        assertTrue(entry.indexOf("AuraFlatHold.retry(role, cover)") > entry.indexOf("AuraBloomCache.ensureFlat(context, key, url)"))
+        assertEquals(1, Regex("""AuraFlatHold\.retry\(""").findAll(palette).count())
+        assertTrue(entry.contains("} else if (!AuraFlatHold.gaveUpOn(role, cover)) {"))
+        assertTrue("a colour that lands later restarts the attempt", entry.contains("flatSource?.flatGround != null) {"))
         assertTrue("the page's tone falls back to the song's", sync.contains("val flatKey = pageCover?.key ?: playingId"))
         assertTrue(sync.contains("val pageGround = if (flatInForce) flatEntry?.flatGround ?: BitChordPageBlack else null"))
         assertFalse("no page cover while a song is loaded", sync.contains("val pageCover = if (flatNewDesign) AuraCoverFocus"))
