@@ -178,6 +178,20 @@ class ExtractorHedgeTest {
     }
 
     @Test
+    fun `a primary that fails during the race is reported as failed, not silent`() {
+        val failed = hedge.race(50, mayHedge = { true }, primary = { Thread.sleep(150); emptyList() }, fallback = { Thread.sleep(500); listOf(2) })
+        assertTrue(failed.fromFallback)
+        assertTrue(failed.primaryFailedFirst)
+
+        val silent = hedge.race(50, mayHedge = { true }, primary = { Thread.sleep(800); listOf(1) }, fallback = { Thread.sleep(150); listOf(2) })
+        assertTrue(silent.fromFallback)
+        assertFalse(silent.primaryFailedFirst)
+
+        val fast = hedge.race(200, mayHedge = { true }, primary = { emptyList<Int>() }, fallback = { listOf(2) })
+        assertFalse("no race: the caller runs the fallback and logs as before", fast.primaryFailedFirst)
+    }
+
+    @Test
     fun `the hedge delay learns this device's speed between the 1_7 s floor and PipePipe's 5 s timeout`() {
         val d = AdaptiveHedgeDelay(floorMs = 1_700, capMs = 5_000, size = 5)
         assertEquals("no history: the floor", 1_700, d.delayMs())
@@ -211,6 +225,10 @@ class ExtractorHedgeTest {
         assertTrue(player.indexOf("val hedgeAfterMs = pipePipeHedgeDelay.delayMs()") in 0 until player.indexOf("extractorHedge.race("))
         assertTrue(player.contains("extractorHedge.race(\n                hedgeAfterMs,"))
         assertTrue(player.contains("\"PipePipe silent after \${hedgeAfterMs}ms videoId=\$videoId;"))
+        // «silent» only when PipePipe never answered; one that failed during the race keeps the old wording.
+        val failedLine = player.indexOf("if (stillWanted() && raced.primaryFailedFirst) timber.log.Timber.tag(\"RESOLVE_CIPHER\").w(")
+        assertTrue(failedLine in 0 until player.indexOf("\"PipePipe silent after"))
+        assertTrue(player.substring(failedLine).substringBefore(") else if").contains("\"PipePipe extraction empty videoId=\$videoId; BraveNewPipe fallback returned"))
         // Successes only (a late one that lost included).
         val learn = player.indexOf("if (streams.isNotEmpty()) pipePipeHedgeDelay.recordSuccess(")
         assertTrue(learn in 0 until player.indexOf("if (stillWanted()) pipePipeBreaker.recordResult("))

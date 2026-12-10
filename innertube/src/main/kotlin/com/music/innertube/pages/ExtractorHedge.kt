@@ -32,9 +32,15 @@ class ExtractorHedge(private val executor: ExecutorService) {
 
     /**
      * [fromFallback]: the fallback's answer won the race. [fallbackRan]: the fallback was started here, so the caller
-     * must not run it a second time when both came back empty.
+     * must not run it a second time when both came back empty. [primaryFailedFirst]: after the hedge started, the primary
+     * came back empty before the fallback answered (it failed, it was not silent).
      */
-    class Outcome<T>(val streams: List<T>, val fromFallback: Boolean, val fallbackRan: Boolean)
+    class Outcome<T>(
+        val streams: List<T>,
+        val fromFallback: Boolean,
+        val fallbackRan: Boolean,
+        val primaryFailedFirst: Boolean = false,
+    )
 
     fun <T> race(
         hedgeAfterMs: Long,
@@ -58,12 +64,16 @@ class ExtractorHedge(private val executor: ExecutorService) {
                 return Outcome(first.resultOrEmpty(), fromFallback = false, fallbackRan = false)
             }
             second = done.submit(Callable { fallback { fallbackLost.get() } })
+            var primaryFailedFirst = false
             repeat(2) {
                 val finished = done.take()
                 val streams = finished.resultOrEmpty()
-                if (streams.isNotEmpty()) return Outcome(streams, fromFallback = finished === second, fallbackRan = true)
+                if (streams.isNotEmpty()) {
+                    return Outcome(streams, fromFallback = finished === second, fallbackRan = true, primaryFailedFirst = primaryFailedFirst)
+                }
+                if (finished === first) primaryFailedFirst = true
             }
-            return Outcome(emptyList(), fromFallback = false, fallbackRan = true)
+            return Outcome(emptyList(), fromFallback = false, fallbackRan = true, primaryFailedFirst = primaryFailedFirst)
         } finally {
             // The losing fallback (or both, when the waiting thread itself was interrupted) is stopped here; the primary is
             // only marked lost and finishes on its own.

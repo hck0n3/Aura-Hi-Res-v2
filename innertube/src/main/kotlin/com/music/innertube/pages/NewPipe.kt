@@ -372,7 +372,10 @@ object NewPipeExtractor {
                 fallback = { lost -> BraveNewPipeExtractor.newPipePlayer(videoId, stillWanted = { stillWanted() && !lost() }) },
             )
             if (raced.fromFallback) {
-                if (stillWanted()) timber.log.Timber.tag("RESOLVE_CIPHER").w(
+                // PipePipe that came back empty during the race failed (its E line says why); only an unanswered one was silent.
+                if (stillWanted() && raced.primaryFailedFirst) timber.log.Timber.tag("RESOLVE_CIPHER").w(
+                    "PipePipe extraction empty videoId=$videoId; BraveNewPipe fallback returned ${raced.streams.size} streams"
+                ) else if (stillWanted()) timber.log.Timber.tag("RESOLVE_CIPHER").w(
                     "PipePipe silent after ${hedgeAfterMs}ms videoId=$videoId; BraveNewPipe hedge returned ${raced.streams.size} streams"
                 )
                 return raced.streams
