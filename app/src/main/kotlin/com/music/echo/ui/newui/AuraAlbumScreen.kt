@@ -1954,6 +1954,14 @@ private fun AuraAlbumPreviewHeader(album: com.music.innertube.models.AlbumItem, 
         meta = album.year?.toString().orEmpty(),
         topPadding = auraReleaseHeaderTop(),
         sleeve = { side -> AuraReleaseSleeveCover(thumbnailUrl = album.thumbnail, side = side, seed = album.thumbnail) },
+        // Review: without a year the meta line is skipped; its room (the 4 dp and one labelMedium line) is kept, so the
+        // buttons do not move when the real header's «Álbum · 2019 · 12 canciones · 48:31» arrives.
+        extras = if (album.year == null) {
+            {
+                Spacer(Modifier.height(4.dp))
+                Text(text = " ", style = androidx.compose.material3.MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
+        } else null,
         actions = {
             AuraReleaseCircle(icon = AuraIcons.Shuffle, contentDescription = stringResource(R.string.shuffle_label), onClick = {}, enabled = false)
             AuraReleasePill(

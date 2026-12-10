@@ -74,5 +74,11 @@ class DetailPagesOffMainGuardTest {
         assertTrue(header.contains("onClick = {},\n                modifier = Modifier.weight(1f),\n                enabled = false,"))
         assertTrue(header.contains("contentDescription = stringResource(R.string.add_to_library), onClick = {}, enabled = false)"))
         assertFalse(header.contains("playQueue"))
+        // Review: the meta line's room is kept when YouTube gave no year (the real header always has that line).
+        assertTrue(header.contains("meta = album.year?.toString().orEmpty(),"))
+        assertTrue(header.contains("extras = if (album.year == null) {"))
+        assertTrue(header.contains("Spacer(Modifier.height(4.dp))\n                Text(text = \" \", style = androidx.compose.material3.MaterialTheme.typography.labelMedium, maxLines = 1)"))
+        val release = main("ui/newui/AuraBitChordRelease.kt")
+        assertTrue(release.contains("if (meta.isNotBlank()) {\n                Spacer(Modifier.height(4.dp))\n                Text(\n                    text = meta,\n                    style = MaterialTheme.typography.labelMedium,"))
     }
 }
