@@ -96,9 +96,17 @@ class OnlinePlaylistViewModel @Inject constructor(
     val dbPlaylist = database.playlistByBrowseId(playlistId)
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
+    private val _hasMorePages = MutableStateFlow(false)
+
+    /** Row 1066: pages of the list still to come ([continuation] as state): the foot waits for the whole list. */
+    val hasMorePages = _hasMorePages.asStateFlow()
+
     @Volatile
     var continuation: String? = null
-        private set
+        private set(value) {
+            field = value
+            _hasMorePages.value = value != null
+        }
 
     private var proactiveLoadJob: Job? = null
 

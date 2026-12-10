@@ -21,6 +21,7 @@ import iad1tya.echo.music.utils.discovery.DiscoveryParsers
 import iad1tya.echo.music.utils.resolveAppLanguageTag
 import iad1tya.echo.music.utils.systemRegionCode
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -136,7 +137,9 @@ class ExternalListFooter internal constructor(
         }
         if (!NetworkState.online.value || !photoRetries.mayTry(id, NetworkState.epoch.value, SystemClock.elapsedRealtime())) return null
         val epoch = NetworkState.epoch.value
-        val page = YouTube.artist(id).getOrNull() ?: return null.also { photoRetries.failed(id, epoch, SystemClock.elapsedRealtime()) }
+        // Row 1066: a request cancelled (the foot reloaded or closed) is not a failure: it must not wait a minute to be asked again.
+        val page = YouTube.artist(id).getOrElse { if (it is CancellationException) throw it else null }
+            ?: return null.also { photoRetries.failed(id, epoch, SystemClock.elapsedRealtime()) }
         val photo = page.artist.thumbnail?.takeIf { it.isNotBlank() }
         if (photo == null) capped(photoMisses).add(id) else capped(photos)[id] = photo
         return photo

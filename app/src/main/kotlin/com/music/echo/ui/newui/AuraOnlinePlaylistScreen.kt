@@ -171,6 +171,8 @@ fun AuraOnlinePlaylistScreen(
     val relatedItems by viewModel.relatedItems.collectAsState()
     // Beta9 D (owner 2026-12-10): the foot of the Spotify and Apple lists (row 975); its requests only while this list is seen.
     val footerState by viewModel.footer.state.collectAsState()
+    // Row 1066: only with the new design (this page also opens with the switch off).
+    val footerDesign = auraBitChordChrome()
     val listVisible = iad1tya.echo.music.ui.utils.rememberIsAppInForeground()
     androidx.compose.runtime.DisposableEffect(listVisible) {
         viewModel.footer.shown.value = listVisible
@@ -178,6 +180,7 @@ fun AuraOnlinePlaylistScreen(
     }
     val isLoading by viewModel.isLoading.collectAsState()
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
+    val hasMorePages by viewModel.hasMorePages.collectAsState()
     val error by viewModel.error.collectAsState()
     val onlineShuffleContextId = playlist?.let { ShuffleContexts.onlinePlaylist(it.id) }
     val shufflePlayedSet = rememberPlayedShuffleSet(onlineShuffleContextId)
@@ -584,8 +587,8 @@ fun AuraOnlinePlaylistScreen(
                 }
 
                 // Beta9 D (owner 2026-12-10): on the phone, the foot of the Spotify and Apple lists (row 975): «Quizá te interese» with its
-                // author's other lists before YouTube Music's related ones, then «Artistas destacados». TV and two columns as before.
-                val listFooter = viewModel.footer.takeIf { !isTvOrCar && headerWidth == null }
+                // author's other lists before YouTube Music's related ones, then «Artistas destacados». Old design, TV and two columns as before.
+                val listFooter = viewModel.footer.takeIf { footerDesign && !isTvOrCar && headerWidth == null }
                 val shelfItems = if (listFooter == null) relatedItems else {
                     footerState.ownLists.filterNot { own -> relatedItems.any { it is PlaylistItem && it.id == own.id } } + relatedItems
                 }
@@ -680,9 +683,12 @@ fun AuraOnlinePlaylistScreen(
                         }
                     }
                 }
-                if (listFooter != null && !isSearching) {
+                // Row 1066: like aura_xl_footer, read only once the whole list is in (no page, load or «more» to come); by id, so a
+                // like that only reorders the rows reads nothing again.
+                if (listFooter != null && !isSearching && !isLoading && !isLoadingMore && !hasMorePages) {
                     item(key = "aura_op_featured", contentType = "aura_op_featured") {
-                        LaunchedEffect(songs) { listFooter.load(songs, currentPlaylist.author?.id) }
+                        val footerSongs = remember(songs) { songs.sortedBy { it.id } }
+                        LaunchedEffect(footerSongs) { listFooter.load(footerSongs, currentPlaylist.author?.id) }
                         iad1tya.echo.music.ui.screens.playlist.FeaturedArtistsSection(
                             artists = remember(footerState.artists) {
                                 footerState.artists.map {

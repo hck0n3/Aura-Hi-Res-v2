@@ -6188,7 +6188,7 @@ de dos columnas y el coche, igual que antes.
 | Elemento (antes) | Ahora | ¿Sigue al alcance? |
 |---|---|---|
 | «Lista relacionada» (las listas, álbumes, artistas y canciones que YouTube Music relaciona con la lista; tocar abre o suena, pulsación larga abre su menú) | El mismo estante se titula **«Quizá te interese»**, como en las de Spotify/Apple, y lleva delante las otras listas del autor de la lista (de su página de YouTube Music, sin la abierta ni repetidas) | sí: mismas tarjetas, mismo orden de lo de YouTube, mismos toques y menús |
-| — | **«Artistas destacados»** debajo (hasta 10 artistas de sus canciones, el que más sale primero, con su foto; tocar uno abre su página) | nuevo |
+| — | **«Artistas destacados»** debajo, cuando la lista ya está entera (hasta 10 artistas de sus canciones, el que más sale primero, con su foto; tocar uno abre su página) | nuevo |
 | Mientras se busca dentro de la lista | Los dos estantes ocultos (como antes el relacionado) | sí, al cerrar la búsqueda |
 ## Anexo 2026-12-06 (S1): Buscar enseña sus pestañas con el teclado abierto — orden del dueño (lo que deja de verse con el campo vacío, abajo)
 
