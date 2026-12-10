@@ -30,7 +30,7 @@ import kotlin.math.sin
  * Review of row 1065 (the owner rejected olive): a yellow or gold hue moves towards TIDAL's own answer to «El Baúl», amber;
  * reviews 2 and 3 made it graded and never olive ([amberWeight], [oliveWeight]: the old 85°..115° switch sent `#F2C21B`,
  * `#FFFF00`, `#FFF176`, `#808000` and the limes all to one brown `#5B4023`, next to `#9ACD32`'s `#657A45` — ΔE 16.6 for 0.25° of
- * hue; now at most 2.3, and no ground of hue 85°..115° with chroma ≥ 0.02): `#F2C21B` `#5C3C22`, `#FFFF00` `#564022`, `#FFF176`
+ * hue; now at most 2.4, and no ground of hue 85°..115° with chroma ≥ 0.02): `#F2C21B` `#5C3C22`, `#FFFF00` `#564022`, `#FFF176`
  * `#573D21`, `#808000` `#3C2B16`, limes `#AFB42B` `#46341B`, `#CDDC39` `#48433B` (a warm neutral), `#9ACD32` still `#657A45`;
  * «El Baúl» `#2C2812` → `#352311` → `#2C1B0C` (ΔE 5.4 → 5.0 → 1.7), the other four unchanged. And [MAX_GROUND_CHROMA] is TIDAL's own measured
  * maximum, 0.081 (it was 0.07, under it): a dark red cover `#8B0000` goes `#683831` → `#6D352D`, pure red `#96625A` → `#9B5F56`;
@@ -72,11 +72,13 @@ internal object AuraFlatGround {
     const val WARM_MAX_LIGHTNESS = 0.394f
     // Row 1065 (review 3): a ground still in the olive hues ([OLIVE_HUE_MIN]..[OLIVE_HUE_MAX]) fades to [OLIVE_MAX_CHROMA], a warm
     // neutral: under [PIXEL_MIN_CHROMA] (the recipe's own «no colour») by 8-bit rounding's ~0.004, and whole [OLIVE_HUE_MARGIN]
-    // outside the band too (rounding moves a grey-ish ground's hue that much); faded in from 75° and out by 125°.
+    // outside the band too (rounding moves a grey-ish ground's hue that much: 3° left #474C1B olive, review 4; with 4° an
+    // exhaustive sweep of every 8-bit cover colour of hue 60°..135° gives no olive ground, the most chroma in the band 0.0174);
+    // faded in from 75° and out by 125°.
     const val OLIVE_HUE_MIN = 85f
     const val OLIVE_HUE_MAX = 115f
     const val OLIVE_MAX_CHROMA = 0.015f
-    const val OLIVE_HUE_MARGIN = 3f
+    const val OLIVE_HUE_MARGIN = 4f
     const val OLIVE_FADE_MIN = 75f
     const val OLIVE_FADE_MAX = 125f
 

@@ -100,15 +100,20 @@ class AuraFlatGroundTest {
     @Test
     fun `lime is never olive, the greens keep theirs, and the yellow-to-green hues have no cliff`() {
         // Review 2: #CDDC39 / #C0CA33 / #AFB42B went to #5B4023 (brown) next to #9ACD32's #657A45 — ΔE 16.6 for 0.25° of hue.
-        // Review 3: never olive either — they go amber or, still in the olive hues, a warm neutral.
-        for (lime in listOf(0xFFAFB42B, 0xFFC0CA33, 0xFFCDDC39).map { it.toInt() }) {
+        // Review 3: never olive either — they go amber or, still in the olive hues, a warm neutral. Review 4: a dark khaki
+        // #474C1B (114.5°, L 0.40) came out #2D281D, hue 86.4° and chroma 0.0205 once rounded to 8 bits — olive by a hair.
+        for (lime in listOf(0xFFAFB42B, 0xFFC0CA33, 0xFFCDDC39, 0xFF474C1B).map { it.toInt() }) {
             val ground = AuraFlatGround.groundArgb(IntArray(200) { lime })
             assertRules(ground)
             assertNotOlive(ground)
         }
         val green = AuraFlatGround.groundArgb(IntArray(200) { 0xFF9ACD32.toInt() })
         assertTrue("#${hex(green)}: hue ${hue(green)}", hue(green) >= AuraFlatGround.OLIVE_HUE_MAX && chroma(green) > 0.075f)
-        // Every quarter degree of HSL hue from orange to green (measured: at most 2.3; the review-1 rule 16.6), never olive.
+        // Neighbouring covers stay near (measured 5.0 / 1.9 / 4.3). #CDDC39 → #9ACD32 is left out: 12° of cover hue apart, a warm
+        // neutral (never olive) next to an untouched green, ΔE 17.9 — the quarter-degree sweep below is what pins continuity.
+        val chain = listOf(0xFFFFFF00, 0xFFAFB42B, 0xFFC0CA33, 0xFFCDDC39).map { c -> AuraFlatGround.groundArgb(IntArray(200) { c.toInt() }) }
+        chain.zipWithNext { a, b -> assertTrue("#${hex(a)} then #${hex(b)}: ΔE ${deltaE(a, b)}", deltaE(a, b) <= 7f) }
+        // Every quarter degree of HSL hue from orange to green (measured: at most 2.4; the review-1 rule 16.6), never olive.
         for ((s, l) in listOf(1f to 0.5f, 0.6f to 0.3f, 0.8f to 0.7f, 1f to 0.25f, 0.4f to 0.5f)) {
             var previous = AuraFlatGround.groundArgb(intArrayOf(hslProbe(20f, s, l)))
             for (i in 1..400) {
