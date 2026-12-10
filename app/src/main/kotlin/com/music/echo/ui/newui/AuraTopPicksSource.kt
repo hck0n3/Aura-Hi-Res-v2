@@ -146,24 +146,31 @@ internal object AuraTopPicksSource {
     private var pendingTap: Job? = null
 
     /**
+     * What the player was doing at a card's tap: the queue generation (moves on a new queue only) and the song and its place in
+     * the queue (move on a resume into another song, a skip or a tap on another song of the queue). Read on the main thread.
+     */
+    data class TapMoment(val generation: Int, val mediaId: String?, val index: Int)
+
+    /**
      * Re-review of row 1054: a card's tap fetches its queue (a mood takes a few requests) on [scope], the app's, so leaving Inicio
      * does not drop it, and plays it on the main thread. A newer tap cancels the pending one: the last card tapped wins and two
-     * queues never race. The fetch gives up after [TAP_WAIT_MS]. A queue the user started meanwhile anywhere else wins: when
-     * [generation] (MusicService.queueGeneration, bumped by every playQueue) moved, the late queue is dropped, as the smart mix
-     * does (AuraLocalPlaylistScreen). While this device controls another one ([remote], RemotePlayback.active), playQueue sends
+     * queues never race. The fetch gives up after [TAP_WAIT_MS]. What the user did meanwhile wins: when the [moment] moved — a
+     * new queue anywhere (MusicService.queueGeneration, bumped by every playQueue, as the smart mix checks in
+     * AuraLocalPlaylistScreen), or another song or place in the queue (a skip, a tap on a queue song) — the late queue is
+     * dropped. While this device controls another one ([remote], RemotePlayback.active), playQueue sends
      * the queue there and returns before queueGeneration moves, so nothing here could see what the user chose there meanwhile:
      * as the smart mix, no late queue then — none is fetched when it is active at the tap, and one that arrives while it is
      * active is dropped.
      */
     @MainThread
-    fun tap(scope: CoroutineScope, remote: () -> Boolean, generation: () -> Int, fetch: suspend () -> Queue?, play: (Queue) -> Unit) {
+    fun tap(scope: CoroutineScope, remote: () -> Boolean, moment: () -> TapMoment, fetch: suspend () -> Queue?, play: (Queue) -> Unit) {
         pendingTap?.cancel()
         pendingTap = null
         if (remote()) return
-        val generationAtTap = generation()
+        val momentAtTap = moment()
         pendingTap = scope.launch(Dispatchers.Main) {
             val queue = withTimeoutOrNull(TAP_WAIT_MS) { fetch() } ?: return@launch
-            if (!remote() && generation() == generationAtTap) play(queue)
+            if (!remote() && moment() == momentAtTap) play(queue)
         }
     }
 
