@@ -182,6 +182,46 @@ class AuraBitChordGlassGuardTest {
         assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("bitChordBar = newHome,"))
     }
 
+    /**
+     * Row 1063 — owner 2026-12-10, with the full-screen player's ⋯ menu and Inicio's «Pedir música» sheet: «en el otro flotante
+     * se ve raro con una textura rara, y quiero que todos se vean igual de bonitos, como el menú flotante del reproductor».
+     * Haze draws its noise inside the reduced-scale layer and magnifies it by 1/scale before the layer is scaled back up, so at
+     * the windows' 0.33 sampling the noise became ~9 px squares. Outside the player the window glass keeps the 0.33 sampling
+     * (battery) without the noise; the player menu's full-scale glass keeps its fine noise; every window goes through that one
+     * modifier, never a haze of its own.
+     */
+    @Test
+    fun `the windows' reduced-scale glass draws no magnified noise`() {
+        val glass = main("ui/newui/AuraGlass.kt")
+        val node = glass.substringAfter("fun Modifier.floatingWindowGlass(state: HazeState?): Modifier {").substringBefore("\n}\n")
+        val lines = node.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        assertEquals(
+            listOf(
+                "if (state == null) return this",
+                "if (AuraFixedGlass.windowGlassOn) return auraFixedHaze(state, floatingWindowGlassStyle().copy(noiseFactor = 0f))",
+                "return hazeChild(state = state, style = floatingWindowGlassStyle())",
+            ),
+            lines,
+        )
+        // The reduced scale is what auraFixedHaze samples at.
+        val fixed = main("ui/newui/AuraFixedGlass.kt")
+        assertTrue(fixed.substringAfter("fun Modifier.auraFixedHaze(").substringBefore("\n\n").contains("inputScale = HazeInputScale.Fixed(AuraFixedGlass.HAZE_INPUT_SCALE)"))
+        // The player menu's recipe itself is untouched: same noise, blur, alphas and below-API-31 plate.
+        val style = glass.substringAfter("fun floatingWindowGlassStyle(): HazeStyle {").substringBefore("\n}\n")
+        assertTrue(style.contains("noiseFactor = 0.12f,"))
+        assertTrue(style.contains("blurRadius = if (lean) 8.dp else FLOATING_WINDOW_BLUR_DP.dp,"))
+        assertTrue(style.contains("fallbackTint = HazeTint(AuraPalette.FloatingWindowPlate),"))
+        // No window samples the screen with a haze of its own (only the Stats button's own frost, which has no noise).
+        for (host in listOf("ui/component/BottomSheetMenu.kt", "ui/component/BottomSheetPage.kt", "ui/newui/AuraInWindowDialog.kt", "ui/newui/AuraGlassMenu.kt")) {
+            val src = main(host)
+            assertFalse("$host has no haze of its own", src.contains("hazeChild(") || src.contains("hazeEffect(") || src.contains("auraFixedHaze("))
+        }
+        assertTrue(main("ui/newui/AuraFixedGlass.kt").substringAfter("fun auraFixedWindowFrostStyle(").substringBefore("\n}\n").contains("noiseFactor = 0f,"))
+        // «Pedir música» opens in that in-window host on the phone's new design.
+        val request = main("ui/newui/AuraMusicRequest.kt")
+        assertTrue(request.contains("if (premium && overlayHazeState != null) {\n        AuraInWindowDialog("))
+    }
+
     /** Index of the bracket that closes the one at [open], skipping comments, strings and char literals. */
     private fun matchingClose(src: String, open: Int, opener: Char, closer: Char): Int {
         assertEquals(opener, src[open])
