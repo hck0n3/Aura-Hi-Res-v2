@@ -161,6 +161,23 @@ class ExtractorHedgeTest {
     }
 
     @Test
+    fun `a losing primary still running is counted until it ends, so no race starts on top of it`() {
+        val release = CountDownLatch(1)
+        assertFalse(hedge.hasLostPrimaryRunning())
+        val out = hedge.race(50, mayHedge = { true }, primary = { release.await(); listOf(1) }, fallback = { listOf(2) })
+        assertTrue(out.fromFallback)
+        assertTrue("the loser still runs", hedge.hasLostPrimaryRunning())
+        release.countDown()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+        while (hedge.hasLostPrimaryRunning() && System.nanoTime() < deadline) Thread.sleep(10)
+        assertFalse("cleared once it ends", hedge.hasLostPrimaryRunning())
+        // A primary that answered in time or won is never counted.
+        hedge.race(200, mayHedge = { true }, primary = { listOf(1) }, fallback = { listOf(2) })
+        hedge.race(50, mayHedge = { true }, primary = { Thread.sleep(150); listOf(1) }, fallback = { Thread.sleep(1_000); listOf(2) })
+        assertFalse(hedge.hasLostPrimaryRunning())
+    }
+
+    @Test
     fun `the hedge delay learns this device's speed between the 1_7 s floor and PipePipe's 5 s timeout`() {
         val d = AdaptiveHedgeDelay(floorMs = 1_700, capMs = 5_000, size = 5)
         assertEquals("no history: the floor", 1_700, d.delayMs())
@@ -200,7 +217,7 @@ class ExtractorHedgeTest {
         // Breaker skip still comes first: an open breaker goes straight to BraveNewPipe, with no hedge.
         assertTrue(player.indexOf("pipePipeBreaker.shouldSkip(") in 0 until player.indexOf("extractorHedge.race("))
         // Only a wanted extraction is hedged, and a hedged BraveNewPipe that lost or was dropped logs nothing.
-        assertTrue(player.contains("mayHedge = stillWanted,"))
+        assertTrue(player.contains("mayHedge = { stillWanted() && !extractorHedge.hasLostPrimaryRunning() },"))
         assertTrue(player.contains("BraveNewPipeExtractor.newPipePlayer(videoId, stillWanted = { stillWanted() && !lost() })"))
         // PipePipe's outcome still feeds the breaker and the failure log, only while wanted.
         assertTrue(player.contains("if (stillWanted()) pipePipeBreaker.recordResult(streams.isNotEmpty(), System.currentTimeMillis())"))
@@ -219,7 +236,8 @@ class ExtractorHedgeTest {
         assertTrue("the losing fallback is interrupted", race.contains("it.cancel(true)"))
         assertFalse("the primary is never cancelled", race.contains("first.cancel("))
         assertEquals("one cancel in the whole race: the fallback's", 1, Regex("""\.cancel\(""").findAll(race).count())
-        assertTrue(race.contains("if (!first.isDone) primaryLost.set(true)"))
+        assertTrue(race.contains("if (primaryState.compareAndSet(PRIMARY_RUNNING, PRIMARY_LOST)) lostPrimaries.incrementAndGet()"))
+        assertTrue(race.contains("if (!primaryState.compareAndSet(PRIMARY_RUNNING, PRIMARY_ENDED)) lostPrimaries.decrementAndGet()"))
         // lost() only silences PipePipe's failure log: the E line sits inside `if (!lost())` in the catch.
         val catchBlock = player.substringAfter("} catch (e: Exception) {").substringBefore("                        emptyList()\n                    }")
         assertTrue(catchBlock.indexOf("if (!lost()) {") in 0 until catchBlock.indexOf("if (stillWanted()) timber.log.Timber.tag(\"RESOLVE_CIPHER\").e("))

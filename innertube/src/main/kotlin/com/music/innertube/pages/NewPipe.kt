@@ -335,7 +335,9 @@ object NewPipeExtractor {
             val hedgeAfterMs = pipePipeHedgeDelay.delayMs()
             val raced = extractorHedge.race(
                 hedgeAfterMs,
-                mayHedge = stillWanted,
+                // Never a new race on top of a losing PipePipe still running (quick skips would pile them up on the shared
+                // network and the on-device cipher decoder).
+                mayHedge = { stillWanted() && !extractorHedge.hasLostPrimaryRunning() },
                 primary = { lost ->
                     val startedNs = System.nanoTime()
                     val streams: List<Pair<Int, String>> = try {
