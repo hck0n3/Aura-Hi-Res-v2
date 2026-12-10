@@ -90,15 +90,23 @@ class AuraTopPicksExtrasGuardTest {
         val shelf = main("ui/newui/AuraTopPicks.kt")
         assertTrue(shelf.contains("(extras ?: listOf(AuraTopPickExtra.Station)).forEach { extra ->"))
         assertTrue(home.contains("extras = topPicksExtras,"))
-        // A tap logs the Home tap (row 823) and plays the card's queue, fetched then. Review item 6: one at a time (a tap while one
-        // is pending is ignored, always released), on the app's scope so leaving Inicio does not drop it, played on the main thread.
+        // A tap logs the Home tap (row 823) and plays the card's queue, fetched then, on the app's scope so leaving Inicio does not
+        // drop it (review item 6). Re-review item 1: the last tap wins (a newer one cancels the pending fetch), the fetch is bounded,
+        // and a queue the user started meanwhile (MusicService.queueGeneration moved) wins over the late one.
         val tap = home.substringAfter("onPlayExtra = { pick, shown ->").substringBefore("\n                                    },")
-        assertTrue(tap.contains("if (AuraTopPicksSource.startTap()) {\n                                            ActionLog.tap(ActionId.HOME_ITEM)"))
-        assertTrue(tap.contains("context.applicationScope.launch(Dispatchers.Main) {"))
-        assertTrue(tap.contains("AuraTopPicksSource.queue(pick, shown, database)?.let { playerConnection.playQueue(it) }"))
-        assertTrue(tap.contains("} finally {\n                                                    AuraTopPicksSource.endTap()"))
+        assertTrue(tap.contains("ActionLog.tap(ActionId.HOME_ITEM)\n                                        AuraTopPicksSource.tap("))
+        assertTrue(tap.contains("scope = context.applicationScope,"))
+        assertTrue(tap.contains("generation = { playerConnection.service.queueGeneration },"))
+        assertTrue(tap.contains("fetch = { AuraTopPicksSource.queue(pick, shown, database) },"))
+        assertTrue(tap.contains("play = { playerConnection.playQueue(it) },"))
         assertFalse("not on Inicio's own scope", tap.contains("scope.launch {"))
-        assertTrue(main("ui/newui/AuraTopPicksSource.kt").contains("fun startTap(): Boolean = tapInFlight.compareAndSet(false, true)"))
+        assertFalse("played only through the checked path", tap.contains("launch("))
+        val tapSource = main("ui/newui/AuraTopPicksSource.kt").substringAfter("fun tap(").substringBefore("\n    }\n")
+        assertTrue(main("ui/newui/AuraTopPicksSource.kt").contains("private const val TAP_WAIT_MS = 15_000L"))
+        assertTrue(tapSource.contains("pendingTap?.cancel()\n        val generationAtTap = generation()\n        pendingTap = scope.launch(Dispatchers.Main) {"))
+        assertTrue(tapSource.contains("val queue = withTimeoutOrNull(TAP_WAIT_MS) { fetch() } ?: return@launch"))
+        assertTrue(tapSource.contains("if (generation() == generationAtTap) play(queue)"))
+        assertEquals("plays in one place", 1, Regex(Regex.escape("play(")).findAll(tapSource.substringAfter("{")).count())
         // Inicio repeats nothing (row 928): a mix the row shows leaves the mixes shelf.
         assertTrue(home.contains("val topPickMixIds = AuraTopPicksSource.mixIds(topPicksExtras)"))
         assertTrue(home.contains("feed.mixesYt?.filter { it.id !in topPickMixIds }"))

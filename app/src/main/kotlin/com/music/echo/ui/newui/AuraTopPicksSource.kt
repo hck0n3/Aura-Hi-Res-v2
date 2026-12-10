@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
 import android.content.Context
+import androidx.annotation.MainThread
 import com.music.innertube.YouTube
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
@@ -20,6 +21,7 @@ import iad1tya.echo.music.playback.queues.Queue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -27,8 +29,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
@@ -130,16 +135,32 @@ internal object AuraTopPicksSource {
         }
     }
 
-    private val tapInFlight = AtomicBoolean(false)
+    /**
+     * The longest a card's tap waits for its queue: the same upper bound as a tap on a music video (`MUSIC_VIDEO_SWITCH_WAIT_MS`,
+     * ArtistMusicVideosUi.kt) and as MusicService's own seed bound (15 s, PlayerConnection), so the wait never outlives the tap.
+     * Not a measured time.
+     */
+    private const val TAP_WAIT_MS = 15_000L
+
+    /** The tap whose queue is being fetched. Taps come on the main thread only. */
+    private var pendingTap: Job? = null
 
     /**
-     * Review of row 1054: true when a card's tap may start fetching its queue — none is being fetched now. A tap while one is
-     * pending (a mood takes a few requests) is ignored, so two queues never race. Pair it with [endTap] in a `finally`.
+     * Re-review of row 1054: a card's tap fetches its queue (a mood takes a few requests) on [scope], the app's, so leaving Inicio
+     * does not drop it, and plays it on the main thread. A newer tap cancels the pending one: the last card tapped wins and two
+     * queues never race. The fetch gives up after [TAP_WAIT_MS]. A queue the user started meanwhile anywhere else wins: when
+     * [generation] (MusicService.queueGeneration, bumped by every playQueue) moved, the late queue is dropped, as the smart mix
+     * does (AuraLocalPlaylistScreen). Limitation, the smart mix's: a queue sent to another device this one controls does not move
+     * it.
      */
-    fun startTap(): Boolean = tapInFlight.compareAndSet(false, true)
-
-    fun endTap() {
-        tapInFlight.set(false)
+    @MainThread
+    fun tap(scope: CoroutineScope, generation: () -> Int, fetch: suspend () -> Queue?, play: (Queue) -> Unit) {
+        pendingTap?.cancel()
+        val generationAtTap = generation()
+        pendingTap = scope.launch(Dispatchers.Main) {
+            val queue = withTimeoutOrNull(TAP_WAIT_MS) { fetch() } ?: return@launch
+            if (generation() == generationAtTap) play(queue)
+        }
     }
 
     /** The ids of the feed mixes the row took, so Inicio's mixes shelf does not repeat them (row 928). */
