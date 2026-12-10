@@ -349,21 +349,21 @@ object NewPipeExtractor {
                             (it.itagItem?.id ?: return@mapNotNull null) to it.content
                         }
                     } catch (e: Exception) {
-                        // Lost the race: BraveNewPipe already answered, so this failure explains nothing.
-                        if (lost()) return@race emptyList()
-                        // The LAST-RESORT stream source. When this returns empty the song is skipped as NO_STREAM,
-                        // so a silent failure here is the final step of "no reproduce" — and the one place that
-                        // could still have explained why.
-                        if (stillWanted()) timber.log.Timber.tag("RESOLVE_CIPHER").e(
-                            "newPipePlayer failed videoId=$videoId: ${e.javaClass.simpleName}: ${e.message}"
-                        )
+                        // Lost the race: BraveNewPipe already answered, so this failure explains nothing in the log.
+                        if (!lost()) {
+                            // The LAST-RESORT stream source. When this returns empty the song is skipped as NO_STREAM,
+                            // so a silent failure here is the final step of "no reproduce" — and the one place that
+                            // could still have explained why.
+                            if (stillWanted()) timber.log.Timber.tag("RESOLVE_CIPHER").e(
+                                "newPipePlayer failed videoId=$videoId: ${e.javaClass.simpleName}: ${e.message}"
+                            )
+                        }
                         emptyList()
                     }
                     // Every real success teaches the delay, a late one that lost the race included (it is this device's speed).
                     if (streams.isNotEmpty()) pipePipeHedgeDelay.recordSuccess((System.nanoTime() - startedNs) / 1_000_000L)
-                    // Lost the race: no verdict on PipePipe. Counting it would open the breaker after 3 lost races and keep a
-                    // slow-but-working PipePipe skipped, each half-open probe being raced again.
-                    if (lost()) return@race streams
+                    // Lost or not, this is PipePipe's real result (it is never interrupted): a PipePipe that always times out
+                    // must still open the breaker, and a late success must still clear its failure count.
                     if (stillWanted()) pipePipeBreaker.recordResult(streams.isNotEmpty(), System.currentTimeMillis())
                     streams
                 },
