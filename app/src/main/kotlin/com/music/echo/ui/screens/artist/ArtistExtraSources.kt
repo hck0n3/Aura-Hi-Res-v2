@@ -830,15 +830,28 @@ object ArtistExtraSources {
      * Row 1069 (review), for the essential albums only: Apple often lists one as its own reissue, dated by it — «Abbey Road (2019 Mix)»
      * 2019, «Rubber Soul (Super Deluxe)» 2026 — and [sameRelease] (which [resolve] and row 1039 keep as it is) sees another year. Here
      * the title must carry such a reissue part ([isReissuePart]); then the page's album of the same title (edition words aside) and
-     * liveness is it whatever the year, as long as neither names another version («(Remix)», «(Versión Cumbia)», a guest). Pure.
+     * liveness is it whatever the year. Re-review fix: the other way round — both titles may carry ONLY reissue parts (the album may
+     * carry none): anything else in a bracket («(Sessions)», «(Demos)», «(Instrumentals)», «(Outtakes)», «(Blue Album)», «(Remix)»,
+     * a guest, «(Live)») is another record, not this one. Pure.
      */
     internal fun sameEssentialReissue(appleTitle: String, yt: AlbumItem): Boolean {
-        if (BRACKETED_PART.findAll(appleTitle).none { isReissuePart(ArtistDiscography.fold(it.groupValues[1])) }) return false
+        val appleParts = bracketParts(appleTitle)
+        if (appleParts.isEmpty() || !appleParts.all(::isReissuePart)) return false
+        if (!bracketParts(yt.title).all(::isReissuePart)) return false
         val key = albumKey(appleTitle)
-        if (key.isEmpty() || key != albumKey(yt.title) || isLive(appleTitle) != isLive(yt.title)) return false
-        fun versions(title: String) = versionMarkers(title).filterNot(::isReissuePart).toSet()
-        return versions(appleTitle) == versions(yt.title)
+        return key.isNotEmpty() && key == albumKey(yt.title) && isLive(appleTitle) == isLive(yt.title)
     }
+
+    /**
+     * Re-review fix, for the essentials' [sameRelease] match: the parts in brackets of the two titles that are no reissue part are the
+     * same — «Abbey Road (Super Deluxe Edition)» 2019 is not «Abbey Road (Sessions)» of the same year, which [sameRelease] lets by.
+     */
+    private fun sameRecordBrackets(appleTitle: String, ytTitle: String): Boolean =
+        bracketParts(appleTitle).filterNot(::isReissuePart).toSet() == bracketParts(ytTitle).filterNot(::isReissuePart).toSet()
+
+    /** The folded words of each (…) and […] part of [title]. */
+    private fun bracketParts(title: String): List<String> =
+        BRACKETED_PART.findAll(title).map { ArtistDiscography.fold(it.groupValues[1]) }.toList()
 
     /**
      * Row 1069 (review): the one album of [candidates] an essential titled [appleTitle] is — when they are several (Weezer's «Weezer»
@@ -873,7 +886,9 @@ object ArtistExtraSources {
         return essentials.mapNotNull { essential ->
             val release = AppleMusicArtistPage.Album(essential.appleId, essential.title, essential.year?.toString())
             val item = own.firstOrNull { appleIds[it.id] == essential.appleId }
-                ?: onlyEssentialCandidate(essential.title, ownAlbums.filter { sameRelease(release, it) })
+                ?: onlyEssentialCandidate(
+                    essential.title, ownAlbums.filter { sameRelease(release, it) && sameRecordBrackets(essential.title, it.title) },
+                )
                 ?: onlyEssentialCandidate(essential.title, ownAlbums.filter { sameEssentialReissue(essential.title, it) })
             item?.let { it to essential }
         }.distinctBy { it.first.id }

@@ -1866,6 +1866,33 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `an essential never opens the sessions, demos, instrumentals or outtakes of its album`() {
+        // Re-review fix 2: a bracket that is no edition, mix or reissue names another record, whatever its words.
+        val abbeyRoad = album("MPREb_abbey", "Abbey Road", 1969)
+        val others = listOf("Sessions", "Demos", "Instrumentals", "Outtakes").map { album("MPREb_$it", "Abbey Road ($it)", 2019) }
+        val shelf = ArtistSection("Álbumes", others + abbeyRoad, null)
+        for (title in listOf("Abbey Road (2019 Mix)", "Abbey Road (Super Deluxe Edition)", "Abbey Road (50th Anniversary)")) {
+            assertEquals(
+                title,
+                listOf(abbeyRoad.id),
+                ArtistExtraSources.essentialItems(listOf(AppleMusicArtistPage.Essential("1", title, null, 2019)), listOf(shelf), emptyMap())
+                    .map { it.first.id },
+            )
+        }
+        for (other in others) assertFalse(other.title, ArtistExtraSources.sameEssentialReissue("Abbey Road (2019 Mix)", other))
+        // Only those: no album of the page is it.
+        assertTrue(
+            ArtistExtraSources.essentialItems(
+                listOf(AppleMusicArtistPage.Essential("1", "Abbey Road (2019 Mix)", null, 2019)),
+                listOf(ArtistSection("Álbumes", others, null)),
+                emptyMap(),
+            ).isEmpty(),
+        )
+        // Apple's own title with another part than a reissue one is not looked past its year either.
+        assertFalse(ArtistExtraSources.sameEssentialReissue("Abbey Road (Sessions) [2019 Mix]", abbeyRoad))
+    }
+
+    @Test
     fun `the essential albums travel with the extras, and a namesake's page brings none`() {
         val essentials = listOf(AppleMusicArtistPage.Essential("1", "Parachutes", null, 2000))
         val withThem = ArtistExtraSources.Extras.EMPTY.copy(essentials = essentials)
