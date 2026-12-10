@@ -44,6 +44,10 @@ class AuraTopPickFootBlurGuardTest {
         val art = picks.substringAfter("private fun AuraTopPickReleaseArt(").substringBefore("\n}\n")
         assertTrue(art.contains(".size(160, 160)") && art.contains(".transformations(AuraTopPickFootBlur)"))
         assertFalse(art.contains(".size(16, 16)"))
+        // Review of row 1054: asked only once the sharp cover has loaded (its cached file), never a second download beside it.
+        assertTrue(art.contains("if (!sharpLoaded) return@remember null"))
+        assertTrue(art.contains("onSuccess = { sharpLoaded = true },"))
+        assertTrue(art.contains("val foot = remember(sharp, sharpLoaded) {"))
         // BitChord's band, wash and fade.
         assertTrue(art.contains(".fillMaxHeight(0.42f),"))
         assertTrue(picks.contains("0.6f to Color.Black.copy(alpha = 0.08f),") && picks.contains("1f to Color.Black.copy(alpha = 0.38f),"))

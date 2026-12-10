@@ -453,11 +453,15 @@ private fun AuraTopPickReleaseArt(url: String?, motion: (@Composable () -> Unit)
     val context = LocalContext.current
     // Row 1054: with no cover, the card is still BitChord's — black, the caption's wash, the clip if there is one — not bare.
     val sharp = url?.let { if (iad1tya.echo.music.utils.LeanMode.isOn()) it.resize(320, 320) else it.resize(640, 640) }
-    val foot = remember(sharp) {
+    // Review of row 1054: the foot is asked for only once the sharp cover has loaded, so it decodes the file the sharp one just
+    // put in the disk cache (the same URL) instead of downloading the same cover a second time alongside it on a cold cache.
+    var sharpLoaded by remember(sharp) { mutableStateOf(false) }
+    val foot = remember(sharp, sharpLoaded) {
         sharp ?: return@remember null
+        if (!sharpLoaded) return@remember null
         ImageRequest.Builder(context)
             .data(sharp)
-            // BitChord's BACKDROP_SOURCE_PX: decoded from the sharp cover's download, no request of its own.
+            // BitChord's BACKDROP_SOURCE_PX: a 160 px decode of the sharp cover's own cached file.
             .size(160, 160)
             .transformations(AuraTopPickFootBlur)
             .memoryCacheKey("aura_top_pick_foot:$url")
@@ -491,6 +495,7 @@ private fun AuraTopPickReleaseArt(url: String?, motion: (@Composable () -> Unit)
                 model = sharp,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                onSuccess = { sharpLoaded = true },
                 modifier = Modifier.fillMaxSize(),
             )
             motion?.invoke()
