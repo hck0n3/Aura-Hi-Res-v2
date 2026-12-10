@@ -130,6 +130,18 @@ internal object AuraTopPicksSource {
         }
     }
 
+    private val tapInFlight = AtomicBoolean(false)
+
+    /**
+     * Review of row 1054: true when a card's tap may start fetching its queue — none is being fetched now. A tap while one is
+     * pending (a mood takes a few requests) is ignored, so two queues never race. Pair it with [endTap] in a `finally`.
+     */
+    fun startTap(): Boolean = tapInFlight.compareAndSet(false, true)
+
+    fun endTap() {
+        tapInFlight.set(false)
+    }
+
     /** The ids of the feed mixes the row took, so Inicio's mixes shelf does not repeat them (row 928). */
     fun mixIds(row: List<AuraTopPickExtra>?): Set<String> = row.orEmpty().mapNotNullTo(HashSet()) {
         when (it) {
