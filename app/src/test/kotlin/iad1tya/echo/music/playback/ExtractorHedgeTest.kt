@@ -87,7 +87,7 @@ class ExtractorHedgeTest {
         assertTrue("did not wait for the slow primary: ${tookMs}ms", tookMs < 800)
         assertTrue("the losing primary finishes on its own", primaryStopped.await(3, TimeUnit.SECONDS))
         assertFalse("the losing primary is never interrupted", primaryInterrupted.get())
-        assertTrue("it knows it lost, so it stays out of the log and the breaker", primarySawLost.get())
+        assertTrue("it knows it lost, so its failure stays out of the E log (the breaker still gets its real result)", primarySawLost.get())
     }
 
     @Test
@@ -249,12 +249,13 @@ class ExtractorHedgeTest {
         assertTrue(brave.contains("if (stillWanted()) timber.log.Timber.tag(\"RESOLVE_CIPHER\").e(\n                \"braveNewPipePlayer failed"))
 
         // A losing BraveNewPipe is interrupted; the primary (PipePipe, which runs the app's cipher decoder on its thread)
-        // is never cancelled in any form — only marked lost — and a lost PipePipe failure stays out of the log and breaker.
+        // is never cancelled in any form — only marked lost — and a lost PipePipe failure stays out of the E log only.
         val race = File(root, "innertube/src/main/kotlin/com/music/innertube/pages/ExtractorHedge.kt").readText()
         assertTrue("the losing fallback is interrupted", race.contains("it.cancel(true)"))
         assertFalse("the primary is never cancelled", race.contains("first.cancel("))
         assertEquals("one cancel in the whole race: the fallback's", 1, Regex("""\.cancel\(""").findAll(race).count())
-        assertTrue(race.contains("if (primaryState.compareAndSet(PRIMARY_RUNNING, PRIMARY_LOST)) lostPrimaries.incrementAndGet()"))
+        assertTrue("count first, undo if the primary already ended", race.contains("            lostPrimaries.incrementAndGet()\n            if (!primaryState.compareAndSet(PRIMARY_RUNNING, PRIMARY_LOST)) lostPrimaries.decrementAndGet()"))
+        assertEquals("one increment of the lost count", 1, Regex("""lostPrimaries\.incrementAndGet\(\)""").findAll(race).count())
         assertTrue(race.contains("if (!primaryState.compareAndSet(PRIMARY_RUNNING, PRIMARY_ENDED)) lostPrimaries.decrementAndGet()"))
         // lost() only silences PipePipe's failure log: the E line sits inside `if (!lost())` in the catch.
         val catchBlock = player.substringAfter("} catch (e: Exception) {").substringBefore("                        emptyList()\n                    }")

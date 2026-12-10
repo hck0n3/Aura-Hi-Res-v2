@@ -83,7 +83,10 @@ class ExtractorHedge(private val executor: ExecutorService) {
                     it.cancel(true)
                 }
             }
-            if (primaryState.compareAndSet(PRIMARY_RUNNING, PRIMARY_LOST)) lostPrimaries.incrementAndGet()
+            // Count first, then undo if the primary already ended: the count never dips below the real number of
+            // lost primaries still running, so the hedge gate never opens on top of one.
+            lostPrimaries.incrementAndGet()
+            if (!primaryState.compareAndSet(PRIMARY_RUNNING, PRIMARY_LOST)) lostPrimaries.decrementAndGet()
         }
     }
 
