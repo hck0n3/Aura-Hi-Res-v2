@@ -90,6 +90,18 @@ class AuraFlatGroundTest {
         }
     }
 
+    @Test
+    fun `a saturated cover reaches TIDAL's own most colourful ground, never more`() {
+        // Review of row 1065: the cap was 0.07, under TIDAL's own lips ground (C 0.081) — a dark red came out greyer than TIDAL.
+        assertEquals(0.081f, AuraFlatGround.MAX_GROUND_CHROMA, 0.0005f)
+        assertTrue(AuraFlatGround.MAX_GROUND_CHROMA >= chroma(0xFF6A3523.toInt()) - 0.001f)
+        for (red in listOf(0xFF8B0000, 0xFFFF0000).map { it.toInt() }) {
+            val ground = AuraFlatGround.groundArgb(IntArray(200) { red })
+            assertRules(ground)
+            assertTrue("#${hex(red)} → #${hex(ground)}: chroma ${chroma(ground)}", chroma(ground) > 0.075f)
+        }
+    }
+
     /** Not a coloured ground in the olive band (the yellow / gold hues a dark low-chroma ground turns olive). */
     private fun assertNotOlive(ground: Int) {
         if (chroma(ground) < 0.02f) return

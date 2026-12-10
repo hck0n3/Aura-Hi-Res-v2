@@ -30,7 +30,10 @@ import kotlin.math.sin
  * Review of row 1065 (the owner rejected olive): a yellow or gold hue ([OLIVE_HUE_MIN]..[OLIVE_HUE_MAX]) lands on TIDAL's own
  * answer to «El Baúl», amber ([AMBER_HUE]), no lighter than its lightest warm ground ([WARM_MAX_LIGHTNESS]): `#F2C21B`, `#D4AF37`,
  * `#FFFF00` and `#FFF176` went `#817040` / `#817040` / `#747544` / `#797342` (olive, khaki) and are now `#5B4023` (brown);
- * «El Baúl» `#2C2812` → `#352311` (ΔE 5.4 → 5.0), the other four unchanged.
+ * «El Baúl» `#2C2812` → `#352311` (ΔE 5.4 → 5.0), the other four unchanged. And [MAX_GROUND_CHROMA] is TIDAL's own measured
+ * maximum, 0.081 (it was 0.07, under it): a dark red cover `#8B0000` goes `#683831` → `#6D352D`, pure red `#96625A` → `#9B5F56`;
+ * on the five, lips 5.1 → 4.9, Lluvia 4.5 → 5.2, Lover 2.9 → 4.0 (more colour than TIDAL's own, the owner's «menos gris»), mean
+ * 5.4 → 5.7.
  * A cover with no coloured pixel stays grey. [HUE_BANDS], the pixel window, [MEDIAN_HEADROOM] and [MAX_GROUND_CHROMA] are the
  * best fit on these five (left out one at a time and fitted on the other four: mean ΔE 8.2 on the one left out).
  * [NO VERIFICADO] beyond these five covers.
@@ -50,7 +53,8 @@ internal object AuraFlatGround {
     const val GROUND_MIN_LIGHTNESS = 0.23f
     const val GROUND_MAX_LIGHTNESS = 0.55f
     const val MEDIAN_HEADROOM = 0.05f
-    const val MAX_GROUND_CHROMA = 0.07f
+    // Review of row 1065: TIDAL's most colourful ground measured (the lips', C 0.081; it was 0.07, below TIDAL's own).
+    const val MAX_GROUND_CHROMA = 0.081f
     const val MAX_RELATIVE_CHROMA = 0.65f
     const val GROUND_LIGHTNESS_STEP = 0.01f
     const val MIN_WHITE_CONTRAST = 4.5f
