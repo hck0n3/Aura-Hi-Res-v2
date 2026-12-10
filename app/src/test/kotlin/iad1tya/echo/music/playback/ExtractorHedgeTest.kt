@@ -1,5 +1,6 @@
 package iad1tya.echo.music.playback
 
+import com.music.innertube.AdaptiveHedgeDelay
 import com.music.innertube.ExtractorHedge
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -58,23 +59,55 @@ class ExtractorHedgeTest {
     }
 
     @Test
-    fun `a silent primary is hedged, the fallback wins and the primary is interrupted`() {
+    fun `a silent primary is hedged, the fallback wins and the primary is marked lost but never interrupted`() {
         val primaryInterrupted = AtomicBoolean(false)
+        val primarySawLost = AtomicBoolean(false)
         val primaryStopped = CountDownLatch(1)
         val started = System.nanoTime()
         val out = hedge.race(
             100,
             mayHedge = { true },
-            primary = { stuck(primaryInterrupted).also { primaryStopped.countDown() } },
+            primary = { lost ->
+                // Stands in for PipePipe still inside the app's cipher decoder: an interrupt here is the defect.
+                try {
+                    Thread.sleep(800)
+                } catch (e: InterruptedException) {
+                    primaryInterrupted.set(true)
+                }
+                primarySawLost.set(lost())
+                primaryStopped.countDown()
+                listOf(-1)
+            },
             fallback = { listOf(2) },
         )
         val tookMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
         assertEquals(listOf(2), out.streams)
         assertTrue(out.fromFallback)
         assertTrue(out.fallbackRan)
-        assertTrue("did not wait for the stuck primary: ${tookMs}ms", tookMs < 5_000)
-        assertTrue("the losing primary stops", primaryStopped.await(2, TimeUnit.SECONDS))
-        assertTrue(primaryInterrupted.get())
+        assertTrue("did not wait for the slow primary: ${tookMs}ms", tookMs < 800)
+        assertTrue("the losing primary finishes on its own", primaryStopped.await(3, TimeUnit.SECONDS))
+        assertFalse("the losing primary is never interrupted", primaryInterrupted.get())
+        assertTrue("it knows it lost, so it stays out of the log and the breaker", primarySawLost.get())
+    }
+
+    @Test
+    fun `the waiting thread interrupted never interrupts the primary`() {
+        val primaryInterrupted = AtomicBoolean(false)
+        val primaryStopped = CountDownLatch(1)
+        val waiter = Thread {
+            runCatching {
+                hedge.race(5_000, mayHedge = { true }, primary = {
+                    try { Thread.sleep(600) } catch (e: InterruptedException) { primaryInterrupted.set(true) }
+                    primaryStopped.countDown()
+                    listOf(1)
+                }, fallback = { listOf(2) })
+            }
+        }
+        waiter.start()
+        Thread.sleep(100)
+        waiter.interrupt()
+        assertTrue(primaryStopped.await(3, TimeUnit.SECONDS))
+        assertFalse(primaryInterrupted.get())
     }
 
     @Test
@@ -128,12 +161,42 @@ class ExtractorHedgeTest {
     }
 
     @Test
+    fun `the hedge delay learns this device's speed between the 1_7 s floor and PipePipe's 5 s timeout`() {
+        val d = AdaptiveHedgeDelay(floorMs = 1_700, capMs = 5_000, size = 5)
+        assertEquals("no history: the floor", 1_700, d.delayMs())
+        // A phone (healthy extractions under 0.8 s in the owner's log): never below the floor.
+        repeat(5) { d.recordSuccess(700) }
+        assertEquals(1_700, d.delayMs())
+        // A slow device: 1.5x its median, so most of its healthy extractions no longer start a second one.
+        repeat(5) { d.recordSuccess(2_400) }
+        assertEquals(3_600, d.delayMs())
+        // One outlier does not move the median.
+        d.recordSuccess(60_000)
+        assertEquals(3_600, d.delayMs())
+        // Never past PipePipe's own loading timeout: the hedge must start before PipePipe can give up.
+        repeat(5) { d.recordSuccess(4_000) }
+        assertEquals(5_000, d.delayMs())
+        // Bounded memory: only the last five count.
+        repeat(5) { d.recordSuccess(500) }
+        assertEquals(1_700, d.delayMs())
+    }
+
+    @Test
     fun `NewPipe wires the hedge without weakening row 983 or HALLAZGO-042`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         val np = File(root, "innertube/src/main/kotlin/com/music/innertube/pages/NewPipe.kt").readText()
         val player = np.substringAfter("fun newPipePlayer(videoId: String, stillWanted: () -> Boolean = { true })")
             .substringBefore("\n    }\n")
         assertTrue("the hedge delay is the documented 1.7 s", np.contains("internal const val PIPEPIPE_HEDGE_AFTER_MS = 1_700L"))
+        // Adaptive delay: floor 1.7 s, cap PipePipe's 5 s loading timeout, read once per extraction and logged with the id.
+        assertTrue(np.contains("internal const val PIPEPIPE_LOADING_TIMEOUT_MS = 5_000L"))
+        assertTrue(np.contains("AdaptiveHedgeDelay(PIPEPIPE_HEDGE_AFTER_MS, PIPEPIPE_LOADING_TIMEOUT_MS, size = 5)"))
+        assertTrue(player.indexOf("val hedgeAfterMs = pipePipeHedgeDelay.delayMs()") in 0 until player.indexOf("extractorHedge.race("))
+        assertTrue(player.contains("extractorHedge.race(\n                hedgeAfterMs,"))
+        assertTrue(player.contains("\"PipePipe silent after \${hedgeAfterMs}ms videoId=\$videoId;"))
+        // Successes only (a late one that lost included), recorded before the lost check so the breaker stays out of it.
+        val learn = player.indexOf("if (streams.isNotEmpty()) pipePipeHedgeDelay.recordSuccess(")
+        assertTrue(learn in 0 until player.indexOf("if (lost()) return@race streams"))
         // Breaker skip still comes first: an open breaker goes straight to BraveNewPipe, with no hedge.
         assertTrue(player.indexOf("pipePipeBreaker.shouldSkip(") in 0 until player.indexOf("extractorHedge.race("))
         // Only a wanted extraction is hedged, and a hedged BraveNewPipe that lost or was dropped logs nothing.
@@ -150,7 +213,18 @@ class ExtractorHedgeTest {
         val brave = File(root, "innertube/src/main/kotlin/com/music/innertube/pages/BraveNewPipe.kt").readText()
         assertTrue(brave.contains("if (stillWanted()) timber.log.Timber.tag(\"RESOLVE_CIPHER\").e(\n                \"braveNewPipePlayer failed"))
 
+        // A losing BraveNewPipe is interrupted; the primary (PipePipe, which runs the app's cipher decoder on its thread)
+        // is never cancelled in any form — only marked lost — and a lost PipePipe failure stays out of the log and breaker.
         val race = File(root, "innertube/src/main/kotlin/com/music/innertube/pages/ExtractorHedge.kt").readText()
-        assertTrue("the loser is interrupted, not left running", race.contains("it.cancel(true)") && race.contains("first.cancel(true)"))
+        assertTrue("the losing fallback is interrupted", race.contains("it.cancel(true)"))
+        assertFalse("the primary is never cancelled", race.contains("first.cancel("))
+        assertEquals("one cancel in the whole race: the fallback's", 1, Regex("""\.cancel\(""").findAll(race).count())
+        assertTrue(race.contains("if (!first.isDone) primaryLost.set(true)"))
+        val catchLost = player.indexOf("if (lost()) return@race emptyList()")
+        assertTrue(catchLost in 0 until player.indexOf("if (stillWanted()) timber.log.Timber.tag(\"RESOLVE_CIPHER\").e("))
+        // A PipePipe that lost the race records nothing in the breaker, success or failure: only real verdicts count.
+        val record = player.indexOf("if (stillWanted()) pipePipeBreaker.recordResult(")
+        assertTrue(player.indexOf("if (lost()) return@race streams") in catchLost until record)
+        assertEquals("one breaker record", 1, Regex("""pipePipeBreaker\.recordResult\(""").findAll(player).count())
     }
 }

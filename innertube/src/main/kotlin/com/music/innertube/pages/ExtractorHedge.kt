@@ -12,8 +12,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Registry row 1057 (owner 2026-12-09: «alguna canciones tardan 5 segundos en iniciar»). PipePipe waits up to its own
  * 5 s loading timeout for YouTube before it gives up («YouTube requests timed out»), and only then did BraveNewPipe start,
  * from scratch. [race] runs the primary extractor and, when it has not answered after [hedgeAfterMs], starts the fallback
- * next to it: the first non-empty answer wins and the other one is cancelled (interrupted). A primary that answers in
- * time, or a hedge that [mayHedge] refuses, behaves exactly as the sequential chain did.
+ * next to it: the first non-empty answer wins. A losing fallback is cancelled (interrupted); a losing primary is NEVER
+ * interrupted, only marked lost: PipePipe runs the app's on-device cipher decoder on its own thread, and an interrupt
+ * there disables that decoder for every concurrent extraction (review of row 1057). PipePipe's own 5 s loading timeout
+ * bounds it. A primary that answers in time, or a hedge that [mayHedge] refuses, behaves exactly as the sequential chain
+ * did.
  *
  * Pure JVM, no Android: unit-testable with fake extractors.
  */
@@ -28,11 +31,12 @@ class ExtractorHedge(private val executor: ExecutorService) {
     fun <T> race(
         hedgeAfterMs: Long,
         mayHedge: () -> Boolean,
-        primary: () -> List<T>,
+        primary: (lost: () -> Boolean) -> List<T>,
         fallback: (lost: () -> Boolean) -> List<T>,
     ): Outcome<T> {
         val done = ExecutorCompletionService<List<T>>(executor)
-        val first = done.submit(Callable { primary() })
+        val primaryLost = AtomicBoolean(false)
+        val first = done.submit(Callable { primary { primaryLost.get() } })
         var second: Future<List<T>>? = null
         val fallbackLost = AtomicBoolean(false)
         try {
@@ -47,14 +51,15 @@ class ExtractorHedge(private val executor: ExecutorService) {
             }
             return Outcome(emptyList(), fromFallback = false, fallbackRan = true)
         } finally {
-            // The loser (or both, when the waiting thread itself was interrupted) stops here instead of running on.
+            // The losing fallback (or both, when the waiting thread itself was interrupted) is stopped here; the primary is
+            // only marked lost and finishes on its own.
             second?.let {
                 if (!it.isDone) {
                     fallbackLost.set(true)
                     it.cancel(true)
                 }
             }
-            if (!first.isDone) first.cancel(true)
+            if (!first.isDone) primaryLost.set(true)
         }
     }
 
@@ -64,4 +69,31 @@ class ExtractorHedge(private val executor: ExecutorService) {
         } catch (e: ExecutionException) {
             emptyList()
         }
+}
+
+/**
+ * Registry row 1057 review: when to hedge, learned from THIS device. ~1.7 s is a whole healthy PipePipe extraction on a
+ * phone, «y más en la TV» (row 983), and no TV figure is documented (row 937 leaves «cuánto tarda la extracción en ese SoC»
+ * [NO VERIFICADO]), so a fixed 1.7 s would hedge most songs on a slow device: double network and BraveNewPipe's n-decoding on
+ * a weak CPU. [delayMs] is 1.5× the median of the last [size] successful primary extractions, never below [floorMs] and
+ * never above [capMs]; [floorMs] while there is no history. O(1) memory, no timer: read once per extraction.
+ */
+class AdaptiveHedgeDelay(private val floorMs: Long, private val capMs: Long, private val size: Int) {
+    private val recent = LongArray(size)
+    private var count = 0
+    private var next = 0
+
+    @Synchronized
+    fun recordSuccess(durationMs: Long) {
+        recent[next] = durationMs
+        next = (next + 1) % size
+        if (count < size) count++
+    }
+
+    @Synchronized
+    fun delayMs(): Long {
+        if (count == 0) return floorMs
+        val sorted = recent.copyOf(count).also { it.sort() }
+        return (sorted[count / 2] * 3 / 2).coerceIn(floorMs, capMs)
+    }
 }
