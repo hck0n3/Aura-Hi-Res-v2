@@ -1033,8 +1033,9 @@ fun AuraHomeScreen(
                                     // mix of the moment keep their own names.
                                     heading = if (heroIsRecents || feed.heroKind == AuraHeroKind.TIME_OF_DAY) null else stringResource(R.string.home_bc_top_picks),
                                     extras = topPicksExtras,
-                                    // Review of row 1054: one card's queue at a time (a second tap while one is being fetched is
-                                    // ignored), fetched on the app's scope so leaving Inicio does not drop it; played on the main thread.
+                                    // Row 1054 (reviews): the last card tapped wins (a newer tap cancels the pending fetch), fetched on
+                                    // the app's scope so leaving Inicio does not drop it, for 15 s at most; dropped if the user started
+                                    // another queue, song or place in it meanwhile, or controls another device; played on the main thread.
                                     onPlayExtra = { pick, shown ->
                                         ActionLog.tap(ActionId.HOME_ITEM)
                                         AuraTopPicksSource.tap(

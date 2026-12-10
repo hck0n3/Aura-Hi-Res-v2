@@ -109,6 +109,7 @@ class AuraTopPicksExtrasGuardTest {
         assertTrue(tap.contains("fetch = { AuraTopPicksSource.queue(pick, shown, database) },"))
         assertTrue(tap.contains("play = { playerConnection.playQueue(it) },"))
         assertFalse("not on Inicio's own scope", tap.contains("scope.launch {"))
+        assertFalse("the comment says what the tap does", home.contains("a second tap while one is being fetched is"))
         assertFalse("played only through the checked path", tap.contains("launch("))
         val tapSource = main("ui/newui/AuraTopPicksSource.kt").substringAfter("fun tap(").substringBefore("\n    }\n")
         assertTrue(main("ui/newui/AuraTopPicksSource.kt").contains("private const val TAP_WAIT_MS = 15_000L"))
