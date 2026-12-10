@@ -22,7 +22,11 @@ class DetailPagesOffMainGuardTest {
     @Test
     fun `the album and artist pages read YouTube off the main thread`() {
         val album = main("viewmodels/AlbumViewModel.kt")
-        assertTrue(album.contains("withContext(Dispatchers.IO) { YouTube.album(albumId, withSongs = !hasSongs) }\n                .onSuccess {"))
+        assertTrue(
+            album.contains(
+                "withContext(Dispatchers.IO) { YouTube.album(albumId, withSongs = !hasSongs, onHeader = { headerPreview.value = it }) }\n                .onSuccess {",
+            ),
+        )
         assertFalse(album.contains("YouTube\n                .album(albumId, withSongs = !hasSongs)"))
         val artist = main("viewmodels/ArtistViewModel.kt")
         assertTrue(
@@ -40,5 +44,30 @@ class DetailPagesOffMainGuardTest {
         val online = main("viewmodels/OnlinePlaylistViewModel.kt").substringAfter("val playlistSongs: StateFlow<List<SongItem>> =")
             .substringBefore("val relatedItems")
         assertTrue(online.contains("}.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())"))
+    }
+
+    @Test
+    fun `a new album draws its header from the first answer while its songs are read`() {
+        // The same two requests in the same order: the header is handed over between them, only when the songs are asked for.
+        val youTube = File(root, "innertube/src/main/kotlin/com/music/innertube/YouTube.kt").readText()
+            .substringAfter("suspend fun album(").substringBefore("suspend fun albumSongs(")
+        assertTrue(youTube.contains("withSongs: Boolean = true, onHeader: ((AlbumItem) -> Unit)? = null"))
+        assertTrue(
+            youTube.contains(
+                "songs = if (withSongs) {\n                    onHeader?.invoke(albumItem)\n                    albumSongs(playlistId, albumItem).getOrThrow()\n                } else emptyList(),",
+            ),
+        )
+        // Only on the new design's release page (not TV, not the previous design), and never during row 1039's wait.
+        val screen = main("ui/newui/AuraAlbumScreen.kt")
+        assertTrue(screen.contains("val preview = headerPreview.takeIf { bitChordRelease && !lookingForBetterEdition && !swapping }"))
+        val loading = screen.substringAfter("item(key = \"aura_album_skeleton\"").substringBefore("// Row 1030 review (row 876's rule")
+        assertTrue(loading.contains("AuraAlbumPreviewHeader(preview,"))
+        assertTrue(loading.contains("ShimmerHost { repeat(8) { AuraDetailSkeletonRow() } }"))
+        // Nothing plays, shuffles or saves before the album is here.
+        val header = screen.substringAfter("private fun AuraAlbumPreviewHeader(").substringBefore("internal fun albumTypeLabelRes(")
+        assertTrue(header.contains("onClick = {}, enabled = false)\n            AuraReleasePill("))
+        assertTrue(header.contains("onClick = {},\n                modifier = Modifier.weight(1f),\n                enabled = false,"))
+        assertTrue(header.contains("contentDescription = stringResource(R.string.add_to_library), onClick = {}, enabled = false)"))
+        assertFalse(header.contains("playQueue"))
     }
 }
