@@ -297,7 +297,9 @@ fun AuraOnlinePlaylistScreen(
     // Row 1030: the release page's download button is in the top bar, so its sheet lives here (the header may be scrolled away).
     var releaseSheetSongs by remember { mutableStateOf<List<SongItem>?>(null) }
     val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { currentPlaylist != null && !isSearching }
-    val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null
+    // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
+    val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && currentPlaylist != null && !isSearching
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState() else null
     if (bitChordRelease) {
         // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
         val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
@@ -696,6 +698,10 @@ fun AuraOnlinePlaylistScreen(
                 item(key = "aura_op_tail", contentType = "aura_op_tail") { Spacer(Modifier.height(50.dp)) }
             }
         }
+        }
+
+        if (topFadeOn) {
+            AuraTopFadeBlur(hazeState = fadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f }, modifier = Modifier.align(Alignment.TopCenter))
         }
 
         // Sticky chrome: back only. Title/search stay in the scrolling header (owner: no black
@@ -1107,25 +1113,28 @@ private fun AuraOnlinePlaylistHeader(
         val textPad = if (wide) 0.dp else 32.dp
         val rowPad = if (wide) 0.dp else AuraSpacing.Gutter
         val rowArrangement = Arrangement.spacedBy(12.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally)
+        // Row 1064 (owner, beta9): under the phone hero the name and its lines centred, in BitChord's release-header type.
+        val bitChordTitle = newDesignHero && !wide
+        val bitChordPad = if (bitChordTitle) AURA_BITCHORD_HEADER_GUTTER else textPad
         val info: @Composable ColumnScope.() -> Unit = {
             Text(
                 text = playlist.title,
-                style = AuraType.ScreenTitle,
+                style = if (bitChordTitle) AuraBitChordHeaderType.Title else AuraType.ScreenTitle,
                 color = AuraPalette.OnGround,
                 maxLines = 2,
                 overflow = AuraDefaultOverflow,
-                modifier = Modifier.padding(horizontal = textPad),
+                modifier = Modifier.padding(horizontal = bitChordPad),
             )
 
             playlist.author?.name?.let { authorName ->
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = authorName,
-                    style = AuraType.RowSubtitle,
+                    style = if (bitChordTitle) AuraBitChordHeaderType.Credit else AuraType.RowSubtitle,
                     color = AuraPalette.Teal,
                     maxLines = 1,
                     overflow = AuraDefaultOverflow,
-                    modifier = Modifier.padding(horizontal = textPad),
+                    modifier = Modifier.padding(horizontal = bitChordPad),
                 )
             }
 
@@ -1153,10 +1162,11 @@ private fun AuraOnlinePlaylistHeader(
                         append(stringResource(R.string.explicit))
                     }
                 },
-                style = AuraType.RowSubtitle,
+                style = if (bitChordTitle) AuraBitChordHeaderType.Meta else AuraType.RowSubtitle,
                 color = AuraPalette.OnGroundMuted,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
+                modifier = if (bitChordTitle) Modifier.padding(horizontal = AURA_BITCHORD_HEADER_GUTTER) else Modifier,
             )
 
             run {

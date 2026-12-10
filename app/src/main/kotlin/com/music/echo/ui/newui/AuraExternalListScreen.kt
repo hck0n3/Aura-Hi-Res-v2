@@ -184,7 +184,9 @@ internal fun AuraExternalListScreen(
     val bloom = rememberAuraBloomForCover(screenCover, mediaMetadata?.id)
     val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { page != null && !isSearching }
     val heroListState = if (headerWidth != null) headerListState else lazyListState
-    val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null
+    // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
+    val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && page != null && !isSearching
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState() else null
     // The release page's download button is in the top bar, so its sheet lives here (the header may be scrolled away).
     var releaseSheetSongs by remember { mutableStateOf<List<SongItem>?>(null) }
     if (bitChordRelease) {
@@ -533,6 +535,10 @@ internal fun AuraExternalListScreen(
             }
         }
 
+        if (topFadeOn) {
+            AuraTopFadeBlur(hazeState = fadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f }, modifier = Modifier.align(Alignment.TopCenter))
+        }
+
         AuraDetailTopBar(
             listState = lazyListState,
             title = shownTitle,
@@ -795,26 +801,29 @@ private fun AuraExternalListHeader(
         val sidePad = if (wide) 0.dp else AuraSpacing.Gutter
         val textPad = if (wide) 0.dp else 32.dp
         val rowArrangement = Arrangement.spacedBy(12.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally)
+        // Row 1064 (owner, beta9): under the phone hero the name and its lines centred, in BitChord's release-header type.
+        val bitChordTitle = !wide && auraBitChordChrome()
+        val bitChordPad = if (bitChordTitle) AURA_BITCHORD_HEADER_GUTTER else textPad
 
         Text(
             text = title,
-            style = AuraType.ScreenTitle,
+            style = if (bitChordTitle) AuraBitChordHeaderType.Title else AuraType.ScreenTitle,
             color = AuraPalette.OnGround,
             maxLines = 2,
             overflow = AuraDefaultOverflow,
-            modifier = Modifier.padding(horizontal = textPad),
+            modifier = Modifier.padding(horizontal = bitChordPad),
         )
 
         if (artistName != null) {
             Spacer(Modifier.height(4.dp))
             Text(
                 text = artistName,
-                style = AuraType.RowTitle,
+                style = if (bitChordTitle) AuraBitChordHeaderType.Credit else AuraType.RowTitle,
                 color = AuraPalette.OnGroundMuted,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
                 modifier = Modifier
-                    .padding(horizontal = textPad)
+                    .padding(horizontal = bitChordPad)
                     .auraClickableInternal(onClick = onOpenArtist, contentDescription = artistName)
                     .tvFocusable(isTvOrCar, scaleFocused = 1f),
             )
@@ -824,11 +833,11 @@ private fun AuraExternalListHeader(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = origin,
-                style = AuraType.RowSubtitle,
+                style = if (bitChordTitle) AuraBitChordHeaderType.Meta else AuraType.RowSubtitle,
                 color = AuraPalette.Teal,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
-                modifier = Modifier.padding(horizontal = textPad),
+                modifier = Modifier.padding(horizontal = bitChordPad),
             )
         }
 
@@ -846,10 +855,11 @@ private fun AuraExternalListHeader(
                     append(stringResource(R.string.explicit))
                 }
             },
-            style = AuraType.RowSubtitle,
+            style = if (bitChordTitle) AuraBitChordHeaderType.Meta else AuraType.RowSubtitle,
             color = AuraPalette.OnGroundMuted,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
+            modifier = if (bitChordTitle) Modifier.padding(horizontal = AURA_BITCHORD_HEADER_GUTTER) else Modifier,
         )
 
         Spacer(Modifier.height(18.dp))

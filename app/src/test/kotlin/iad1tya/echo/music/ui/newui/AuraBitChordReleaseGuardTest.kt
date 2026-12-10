@@ -58,7 +58,14 @@ class AuraBitChordReleaseGuardTest {
     fun `every page mounts the shared floating bar over its own top blur`() {
         for (page in pages) {
             val src = main(page)
-            assertTrue(page, src.contains("val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null"))
+            // Row 1064 (owner 2026-12-10, beta9: the top blur «no debería quitarse» on scroll): the lists also hand it the page's
+            // haze on the phone with the new design (AuraListTopBlurAndTitleGuardTest); the album keeps exactly its own line.
+            val haze = if (page.endsWith("AuraAlbumScreen.kt")) {
+                "val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null"
+            } else {
+                "val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState() else null"
+            }
+            assertTrue(page, src.contains(haze))
             assertTrue(page, src.contains(".auraTopFadeSource(fadeHaze)"))
             // The album hands it through the moving-sleeve rule (test below); every other page directly.
             val handed = if (page.endsWith("AuraAlbumScreen.kt")) "else fadeHaze," else "topFadeHaze = fadeHaze,"

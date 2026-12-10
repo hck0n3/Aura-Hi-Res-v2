@@ -283,7 +283,9 @@ internal fun AuraSongCollectionScaffold(
     // the right one. Only with songs and outside the search, as the header itself.
     val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { songs?.isNotEmpty() == true && !isSearching }
     val heroListState = if (headerWidth != null) headerListState else listState
-    val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null
+    // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
+    val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && songs != null && !isSearching
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState() else null
     if (bitChordRelease) {
         // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
         val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
@@ -559,6 +561,10 @@ internal fun AuraSongCollectionScaffold(
         }
         }
 
+        if (topFadeOn) {
+            AuraTopFadeBlur(hazeState = fadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f }, modifier = Modifier.align(Alignment.TopCenter))
+        }
+
         DraggableScrollbar(
             modifier = Modifier
                 .padding(
@@ -818,14 +824,16 @@ internal fun AuraCollectionHeader(
         val sidePad = if (wide) 0.dp else AuraSpacing.Gutter
         val textPad = if (wide) 0.dp else 32.dp
         val rowArrangement = Arrangement.spacedBy(12.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally)
+        // Row 1064 (owner, beta9): under the phone hero the name and its line centred, in BitChord's release-header type.
+        val bitChordTitle = !wide && auraBitChordChrome()
 
         Text(
             text = name,
-            style = AuraType.ScreenTitle,
+            style = if (bitChordTitle) AuraBitChordHeaderType.Title else AuraType.ScreenTitle,
             color = AuraPalette.OnGround,
             maxLines = 2,
             overflow = AuraDefaultOverflow,
-            modifier = Modifier.padding(horizontal = textPad),
+            modifier = Modifier.padding(horizontal = if (bitChordTitle) AURA_BITCHORD_HEADER_GUTTER else textPad),
         )
 
         Spacer(Modifier.height(6.dp))
@@ -838,10 +846,11 @@ internal fun AuraCollectionHeader(
                     append(makeTimeString(likeLength * 1000L))
                 }
             },
-            style = AuraType.RowSubtitle,
+            style = if (bitChordTitle) AuraBitChordHeaderType.Meta else AuraType.RowSubtitle,
             color = AuraPalette.OnGroundMuted,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
+            modifier = if (bitChordTitle) Modifier.padding(horizontal = AURA_BITCHORD_HEADER_GUTTER) else Modifier,
         )
 
         // "Aleatorio mejorado · X/Y reproducidas" — feature-gated inside the shared chip, and inert
