@@ -322,11 +322,12 @@ object NewPipeExtractor {
             // depend on the app module. A null registrar simply keeps the pre-existing behavior.
             localDecoderRegistrar?.invoke()
             // Registry row 1057: a PipePipe still silent after PIPEPIPE_HEDGE_AFTER_MS gets BraveNewPipe started next to
-            // it (only while the extraction is wanted); the first non-empty answer wins and the other is interrupted.
+            // it (only while the extraction is wanted); the first non-empty answer wins. A losing BraveNewPipe is interrupted;
+            // a losing PipePipe is only marked lost (never interrupted: it runs the app's cipher decoder on its thread).
             val raced = extractorHedge.race(
                 PIPEPIPE_HEDGE_AFTER_MS,
                 mayHedge = stillWanted,
-                primary = {
+                primary = { lost ->
                     val streams: List<Pair<Int, String>> = try {
                         // music.youtube.com, same entry URL SimpMusic uses with the fork.
                         val streamInfo = StreamInfo.getInfo(
@@ -338,6 +339,8 @@ object NewPipeExtractor {
                             (it.itagItem?.id ?: return@mapNotNull null) to it.content
                         }
                     } catch (e: Exception) {
+                        // Lost the race: BraveNewPipe already answered, so this failure explains nothing.
+                        if (lost()) return@race emptyList()
                         // The LAST-RESORT stream source. When this returns empty the song is skipped as NO_STREAM,
                         // so a silent failure here is the final step of "no reproduce" — and the one place that
                         // could still have explained why.

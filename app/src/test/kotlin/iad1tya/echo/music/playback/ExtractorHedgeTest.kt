@@ -58,23 +58,55 @@ class ExtractorHedgeTest {
     }
 
     @Test
-    fun `a silent primary is hedged, the fallback wins and the primary is interrupted`() {
+    fun `a silent primary is hedged, the fallback wins and the primary is marked lost but never interrupted`() {
         val primaryInterrupted = AtomicBoolean(false)
+        val primarySawLost = AtomicBoolean(false)
         val primaryStopped = CountDownLatch(1)
         val started = System.nanoTime()
         val out = hedge.race(
             100,
             mayHedge = { true },
-            primary = { stuck(primaryInterrupted).also { primaryStopped.countDown() } },
+            primary = { lost ->
+                // Stands in for PipePipe still inside the app's cipher decoder: an interrupt here is the defect.
+                try {
+                    Thread.sleep(800)
+                } catch (e: InterruptedException) {
+                    primaryInterrupted.set(true)
+                }
+                primarySawLost.set(lost())
+                primaryStopped.countDown()
+                listOf(-1)
+            },
             fallback = { listOf(2) },
         )
         val tookMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
         assertEquals(listOf(2), out.streams)
         assertTrue(out.fromFallback)
         assertTrue(out.fallbackRan)
-        assertTrue("did not wait for the stuck primary: ${tookMs}ms", tookMs < 5_000)
-        assertTrue("the losing primary stops", primaryStopped.await(2, TimeUnit.SECONDS))
-        assertTrue(primaryInterrupted.get())
+        assertTrue("did not wait for the slow primary: ${tookMs}ms", tookMs < 800)
+        assertTrue("the losing primary finishes on its own", primaryStopped.await(3, TimeUnit.SECONDS))
+        assertFalse("the losing primary is never interrupted", primaryInterrupted.get())
+        assertTrue("it knows it lost, so it stays out of the log and the breaker", primarySawLost.get())
+    }
+
+    @Test
+    fun `the waiting thread interrupted never interrupts the primary`() {
+        val primaryInterrupted = AtomicBoolean(false)
+        val primaryStopped = CountDownLatch(1)
+        val waiter = Thread {
+            runCatching {
+                hedge.race(5_000, mayHedge = { true }, primary = {
+                    try { Thread.sleep(600) } catch (e: InterruptedException) { primaryInterrupted.set(true) }
+                    primaryStopped.countDown()
+                    listOf(1)
+                }, fallback = { listOf(2) })
+            }
+        }
+        waiter.start()
+        Thread.sleep(100)
+        waiter.interrupt()
+        assertTrue(primaryStopped.await(3, TimeUnit.SECONDS))
+        assertFalse(primaryInterrupted.get())
     }
 
     @Test
@@ -150,7 +182,14 @@ class ExtractorHedgeTest {
         val brave = File(root, "innertube/src/main/kotlin/com/music/innertube/pages/BraveNewPipe.kt").readText()
         assertTrue(brave.contains("if (stillWanted()) timber.log.Timber.tag(\"RESOLVE_CIPHER\").e(\n                \"braveNewPipePlayer failed"))
 
+        // A losing BraveNewPipe is interrupted; the primary (PipePipe, which runs the app's cipher decoder on its thread)
+        // is never cancelled in any form — only marked lost — and a lost PipePipe failure stays out of the log and breaker.
         val race = File(root, "innertube/src/main/kotlin/com/music/innertube/pages/ExtractorHedge.kt").readText()
-        assertTrue("the loser is interrupted, not left running", race.contains("it.cancel(true)") && race.contains("first.cancel(true)"))
+        assertTrue("the losing fallback is interrupted", race.contains("it.cancel(true)"))
+        assertFalse("the primary is never cancelled", race.contains("first.cancel("))
+        assertEquals("one cancel in the whole race: the fallback's", 1, Regex("""\.cancel\(""").findAll(race).count())
+        assertTrue(race.contains("if (!first.isDone) primaryLost.set(true)"))
+        val catchLost = player.indexOf("if (lost()) return@race emptyList()")
+        assertTrue(catchLost in 0 until player.indexOf("if (stillWanted()) timber.log.Timber.tag(\"RESOLVE_CIPHER\").e("))
     }
 }
