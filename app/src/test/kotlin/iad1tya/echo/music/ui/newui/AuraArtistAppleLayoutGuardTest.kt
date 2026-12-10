@@ -100,17 +100,33 @@ class AuraArtistAppleLayoutGuardTest {
                     "            .filterNot { isEpOrSingle(it.title) }.distinctBy(ArtistDiscography::keyOf)",
             ),
         )
-        // The one album with the same title without ANY bracket, or none (two or more are a doubt); never an essential that names
-        // another version; a plain Apple title of another year is another record.
+        // Fourth review — an allow list on both sides: the whole title, only its edition parts dropped ([editionKey]); exactly one
+        // album with that key, or none; never two years more than one apart.
         val byTitle = extras.substringAfter("private fun essentialByTitle(").substringBefore("\n    }\n")
-        assertTrue(byTitle.contains("if (base.isEmpty() || namesAnotherVersion(essential.title)) return null"))
-        assertTrue(byTitle.contains("val album = albums.filter { albumKey(it.title) == base }.singleOrNull() ?: return null"))
-        assertTrue(byTitle.contains("return if (plain && appleYear != null && ytYear != null && abs(appleYear - ytYear) > 1) null else album"))
-        val version = extras.substringAfter("private fun namesAnotherVersion(").substringBefore("\n\n")
-        assertTrue(version.contains("isLive(title) != isLive(albumKey(title)) || (versionMarkers(title) - \"feat\").isNotEmpty() ||"))
-        assertTrue(version.contains(".any { OTHER_RECORD_WORD.containsMatchIn(it) || isAltVersion(it) }"))
-        // The layered rules it replaces are gone: no fallback shelves, no reissue look-past-the-year, no «first that fits».
-        for (gone in listOf("essentialAlbumShelves", "sameEssentialReissue", "onlyEssentialCandidate", "sameRecordBrackets")) {
+        assertTrue(byTitle.contains("val key = editionKey(essential.title)"))
+        assertTrue(byTitle.contains("val album = albums.filter { editionKey(it.title) == key }.singleOrNull() ?: return null"))
+        assertTrue(byTitle.contains("return if (appleYear != null && ytYear != null && abs(appleYear - ytYear) > 1) null else album"))
+        val editionKey = extras.substringAfter("internal fun editionKey(").substringBefore("\n    }\n")
+        assertTrue(editionKey.contains("BRACKETED_PART.replace(title) { if (isEditionOnly(it.groupValues[1])) \" \" else it.value }"))
+        assertTrue(editionKey.contains("if (!isEditionOnly(dash.groupValues[1])) break"))
+        val editionOnly = extras.substringAfter("private fun isEditionOnly(").substringBefore("\n    }\n")
+        assertTrue(editionOnly.contains("if (words.none { it in EDITION_ONLY_WORDS }) return false"))
+        assertTrue(
+            editionOnly.contains(
+                "words.all { it in EDITION_ONLY_WORDS || EDITION_NUMBER.matches(it) || (anchored && it in ANCHORED_EDITION_WORDS) }",
+            ),
+        )
+        assertTrue(extras.contains("private val ANCHORED_EDITION_WORDS = setOf(\"version\", \"super\", \"s\")"))
+        // No word of another record is allowed as an edition word.
+        val allowed = extras.substringAfter("private val EDITION_ONLY_WORDS = setOf(").substringBefore(")")
+        for (word in listOf("live", "mix", "remix", "remixed", "version", "taylor", "album", "sessions", "acoustic", "stripped", "feat")) {
+            assertTrue(word, !allowed.contains("\"$word\""))
+        }
+        // The rules it replaces are gone: no fallback shelves, no reissue look-past-the-year, no «first that fits», no deny list.
+        for (gone in listOf(
+            "essentialAlbumShelves", "sameEssentialReissue", "onlyEssentialCandidate", "sameRecordBrackets", "namesAnotherVersion",
+            "OTHER_RECORD_WORD",
+        )) {
             assertTrue(gone, !extras.contains(gone))
         }
         val sameRelease = extras.substringAfter("internal fun sameRelease(").substringBefore("\n    }\n")

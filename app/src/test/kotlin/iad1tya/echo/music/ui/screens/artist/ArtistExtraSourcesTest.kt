@@ -1809,9 +1809,8 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
-    fun `an essential matches the one album of its title without brackets, and never one that names another version`() {
-        // Third review: edition words are no version — «(Deluxe Edition) [Remastered]», «(Legacy Edition)», «(Super Deluxe)»,
-        // «(Remastered 2009)» open the album whatever Apple's year.
+    fun `an essential opens the one album of its title without edition parts, and never another record of it`() {
+        // Fourth review: an allow list on both sides — only brackets and dash suffixes made of edition words and numbers are dropped.
         fun only(title: String, year: Int?, vararg shelf: AlbumItem) = ArtistExtraSources.essentialItems(
             listOf(AppleMusicArtistPage.Essential("1", title, null, year)),
             listOf(ArtistSection("Albums", shelf.toList(), null)),
@@ -1821,40 +1820,51 @@ class ArtistExtraSourcesTest {
         val beHereNow = album("MPREb_bhn", "Be Here Now", 1997)
         assertEquals(
             listOf(morningGlory.id),
-            only("(What's the Story) Morning Glory? (Deluxe Edition) [Remastered]", 2014, beHereNow, morningGlory),
+            only("(What's the Story) Morning Glory? (Deluxe Edition) [Remastered]", null, beHereNow, morningGlory),
         )
         val kindOfBlue = album("MPREb_kob", "Kind of Blue", 1959)
-        assertEquals(listOf(kindOfBlue.id), only("Kind of Blue (Legacy Edition)", 2009, kindOfBlue))
-        val rubberSoul = album("MPREb_rubber", "Rubber Soul", 1965)
-        assertEquals(listOf(rubberSoul.id), only("Rubber Soul (Super Deluxe)", 2026, rubberSoul))
-        val revolver = album("MPREb_revolver", "Revolver", 1966)
-        assertEquals(listOf(revolver.id), only("Revolver (Remastered 2009)", 2009, revolver))
-        // A title with «live» in it is the title, not a live version.
+        assertEquals(listOf(kindOfBlue.id), only("Kind of Blue (Legacy Edition)", 1959, kindOfBlue))
+        val thriller = album("MPREb_thr", "Thriller", 1982)
+        assertEquals(listOf(thriller.id), only("Thriller (25th Anniversary Edition)", null, thriller))
+        assertEquals(listOf(thriller.id), only("Thriller (25º Aniversario)", null, thriller))
+        assertEquals(listOf(thriller.id), only("Thriller - Special Edition", 1982, thriller))
+        val rumours = album("MPREb_rum", "Rumours", 1977)
+        assertEquals(listOf(rumours.id), only("Rumours (Collector's Edition)", null, rumours))
+        // The same on the YouTube side: its edition parts are dropped too.
+        val abbeyRoad09 = album("MPREb_abbey09", "Abbey Road - Remastered 2009", 1969)
+        assertEquals(listOf(abbeyRoad09.id), only("Abbey Road", 1969, abbeyRoad09))
+        // A title with «live» in it is the title.
         val liveThroughThis = album("MPREb_ltt", "Live Through This", 1994)
         assertEquals(listOf(liveThroughThis.id), only("Live Through This", 1994, liveThroughThis))
-        // One that names another version never matches by title: a mix, a remix, «Taylor's Version», live, acoustic, sessions,
-        // demos, outtakes, instrumentals, karaoke.
+        // The five review cases: each part that is no edition keeps them apart, whatever side it is on.
+        assertTrue(only("Red", null, album("MPREb_redtv", "Red (Taylor's Version)", 2021)).isEmpty())
+        assertTrue(only("Nevermind", 1991, album("MPREb_nmlive", "Nevermind (Live)", 1991)).isEmpty())
+        assertTrue(only("Seal (Deluxe Edition)", 1991, album("MPREb_s94", "Seal", 1994)).isEmpty())
+        assertTrue(only("Weezer (Blue Album)", 1994, album("MPREb_wred", "Weezer (Red Album)", 2008)).isEmpty())
+        assertTrue(only("Hybrid Theory (Remixed)", 2002, album("MPREb_ht", "Hybrid Theory", 2000)).isEmpty())
+        // And every other version on either side: a mix, live, acoustic, sessions, «Taylor's Version», stripped, reimagined.
         val abbeyRoad = album("MPREb_abbey", "Abbey Road", 1969)
         val versions = listOf(
-            "Abbey Road (2019 Mix)", "Abbey Road (Remix)", "Abbey Road (Live)", "Abbey Road - Live", "Abbey Road (Acoustic)",
-            "Abbey Road (Sessions)", "Abbey Road (Demos)", "Abbey Road (Outtakes)", "Abbey Road (Instrumentals)", "Abbey Road (Karaoke)",
+            "Abbey Road (2019 Mix)", "Abbey Road (Live)", "Abbey Road - Live", "Abbey Road (Acoustic)", "Abbey Road (Sessions)",
+            "Abbey Road (Stripped)", "Abbey Road (Reimagined)", "Abbey Road (Remastered Version)",
         )
-        for (title in versions) assertTrue(title, only(title, 2019, abbeyRoad).isEmpty())
-        val fearless = album("MPREb_fearless", "Fearless", 2008)
-        assertTrue(only("Fearless (Taylor's Version)", 2021, fearless).isEmpty())
+        for (title in versions) {
+            assertTrue(title, only(title, null, abbeyRoad).isEmpty())
+            assertTrue("YouTube $title", only("Abbey Road", null, album("MPREb_v", title, 1969)).isEmpty())
+        }
+        assertTrue(only("Fearless (Taylor's Version)", null, album("MPREb_fearless", "Fearless", 2008)).isEmpty())
         // sameRelease, which the discography (row 1039) uses, still tells a 2019 mix from the 1969 album.
         assertFalse(ArtistExtraSources.sameRelease(AppleMusicArtistPage.Album("1", "Abbey Road (2019 Mix)", "2019"), abbeyRoad))
-        // Never a similar title.
-        assertTrue(only("Abbey Road (Super Deluxe Edition)", 2019, album("MPREb_sessions", "Abbey Road Sessions", 1969)).isEmpty())
-        // A plain Apple title with another year is another record; with brackets, the year is the edition's.
+        // Never a similar title; never two years more than one apart, edition or not.
+        assertTrue(only("Abbey Road", null, album("MPREb_sessions", "Abbey Road Sessions", 1969)).isEmpty())
         assertTrue(only("Abbey Road", 2019, abbeyRoad).isEmpty())
-        assertEquals(listOf(abbeyRoad.id), only("Abbey Road", 1970, abbeyRoad))
-        assertEquals(listOf(abbeyRoad.id), only("Abbey Road (50th Anniversary)", 2019, abbeyRoad))
+        assertTrue(only("Abbey Road (50th Anniversary)", 2019, abbeyRoad).isEmpty())
+        assertEquals(listOf(abbeyRoad.id), only("Abbey Road (50th Anniversary)", 1970, abbeyRoad))
     }
 
     @Test
     fun `two albums or more with an essential's title are a doubt, and a doubt drops the row`() {
-        // Third review: Seal's «Seal (Deluxe Edition)» 1991 opened «Seal» 1994; Weezer's self-titled albums opened the first one.
+        // Seal's «Seal (Deluxe Edition)» 1991 and «Seal» 1994; Weezer's self-titled albums.
         fun shown(title: String, year: Int?, vararg shelf: AlbumItem) = ArtistExtraSources.essentialItems(
             listOf(AppleMusicArtistPage.Essential("1", title, null, year)),
             listOf(ArtistSection("Álbumes", shelf.toList(), null)),
@@ -1865,21 +1875,23 @@ class ArtistExtraSourcesTest {
         for (title in listOf("Seal", "Seal (Deluxe Edition)")) {
             for (year in listOf(null, 1991, 1994)) assertTrue("$title $year", shown(title, year, sealDeluxe91, seal94).isEmpty())
         }
+        assertTrue(shown("Weezer", 1994, album("MPREb_w1", "Weezer", 1994), album("MPREb_w2", "Weezer", 2001)).isEmpty())
+        // Weezer's colours are each their own record: one is it, the others are not.
         val colours = listOf("Black", "Teal", "White", "Red", "Green", "Blue")
             .mapIndexed { i, colour -> album("MPREb_w$i", "Weezer ($colour Album)", 2019 - i) }.toTypedArray()
         assertTrue(shown("Weezer (Deluxe Edition)", 2004, *colours).isEmpty())
-        assertTrue(shown("Weezer", 1994, album("MPREb_w1", "Weezer", 1994), album("MPREb_w2", "Weezer", 2001)).isEmpty())
-        // An album beside its sessions, demos, instrumentals or outtakes, or beside an edition of it: a doubt too.
+        assertEquals(listOf("MPREb_w5"), shown("Weezer (Blue Album) [Deluxe Edition]", null, *colours))
+        // An album beside an edition of it is a doubt; beside its sessions or demos, it is the one.
         val abbeyRoad = album("MPREb_abbey", "Abbey Road", 1969)
-        for (other in listOf("Sessions", "Demos", "Instrumentals", "Outtakes", "Remastered 2009")) {
-            val beside = album("MPREb_" + other, "Abbey Road ($other)", 2019)
-            assertTrue(other, shown("Abbey Road (Super Deluxe Edition)", 2019, beside, abbeyRoad).isEmpty())
-        }
+        assertTrue(shown("Abbey Road (Super Deluxe Edition)", null, album("MPREb_abbey09", "Abbey Road (Remastered 2009)", 2009), abbeyRoad).isEmpty())
+        val others = listOf("Sessions", "Demos", "Instrumentals", "Outtakes").map { album("MPREb_" + it, "Abbey Road ($it)", 2019) }
+        assertEquals(listOf(abbeyRoad.id), shown("Abbey Road (Super Deluxe Edition)", null, *(others + abbeyRoad).toTypedArray()))
+        assertTrue(shown("Abbey Road (Super Deluxe Edition)", null, *others.toTypedArray()).isEmpty())
         // One record listed twice (two browse ids, same title, year and artist) is one album: it opens.
         val nevermind = album("MPREb_nm1", "Nevermind", 1991, "Nirvana")
         val nevermindAgain = album("MPREb_nm2", "Nevermind", 1991, "Nirvana")
         assertEquals(listOf(nevermind.id), shown("Nevermind", 1991, nevermind, nevermindAgain))
-        assertEquals(listOf(nevermind.id), shown("Nevermind (Remastered)", 2011, nevermind, nevermindAgain))
+        assertEquals(listOf(nevermind.id), shown("Nevermind (Remastered)", null, nevermind, nevermindAgain))
     }
 
     @Test

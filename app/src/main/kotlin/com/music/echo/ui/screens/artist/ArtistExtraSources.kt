@@ -819,38 +819,64 @@ object ArtistExtraSources {
         return if (appleYear != null && ytYear != null) appleMarkers - "feat" == ytMarkers - "feat" else appleMarkers == ytMarkers
     }
 
-    /** Words in brackets that make a title another record than the album of its name, beyond [versionMarkers], [isLive], [isAltVersion]. */
-    private val OTHER_RECORD_WORD = Regex(
-        """\b(?:acoustic|acustico|acustica|unplugged|sessions?|demos?|outtakes?|instrumentals|remixes|versions|live|en vivo|ao vivo|""" +
-            """en directo)\b""",
+    /** Row 1069 (fourth review): the words that only name an edition of an album (folded), never another record of it. */
+    private val EDITION_ONLY_WORDS = setOf(
+        "deluxe", "expanded", "edition", "edicion", "remaster", "remastered", "remasterizado", "remasterizada", "remasterised",
+        "anniversary", "aniversario", "legacy", "collector", "collectors", "special", "especial", "bonus", "track", "tracks", "reissue",
+        "reedicion",
     )
 
-    /**
-     * Row 1069 (third review): an essential whose own brackets name another version — a mix, a remix, a «Versión …», «Taylor's
-     * Version», live, acoustic, sessions, demos, outtakes, instrumental, karaoke… — never matches an album by its title. Edition words
-     * («Deluxe Edition», «Remastered», «Legacy Edition», «50th Anniversary») are no version; a live word in the title itself
-     * («Live Through This») is the title, while one only in its brackets or a dash suffix («Abbey Road - Live») is a version.
-     */
-    private fun namesAnotherVersion(title: String): Boolean =
-        isLive(title) != isLive(albumKey(title)) || (versionMarkers(title) - "feat").isNotEmpty() ||
-            BRACKETED_PART.findAll(title).map { ArtistDiscography.fold(it.groupValues[1]) }
-                .any { OTHER_RECORD_WORD.containsMatchIn(it) || isAltVersion(it) }
+    /** Words that name an edition only beside one of these: «Deluxe Version», «Super Deluxe», «Collector's Edition». */
+    private val EDITION_ANCHOR_WORDS = setOf(
+        "deluxe", "expanded", "anniversary", "aniversario", "legacy", "collector", "collectors", "special", "especial",
+    )
+    private val ANCHORED_EDITION_WORDS = setOf("version", "super", "s")
+
+    /** A number, an ordinal or a year: «2009», «50th», «25º». */
+    private val EDITION_NUMBER = Regex("""^\d+(?:st|nd|rd|th|º|ª)?$""")
+
+    /** «A dash and what follows», the last one of a title: «Abbey Road - Remastered 2009». */
+    private val DASH_SUFFIX = Regex("""\s+[-–—]\s+([^-–—]*)$""")
 
     /**
-     * Row 1069 (third review), the one title rule of the essentials: the album of [albums] whose title, ALL its brackets removed
-     * ([albumKey]), is the essential's — only if exactly one has it (Seal's «Seal (Deluxe Edition)» 1991 and «Seal» 1994, Weezer's
-     * colours, «Abbey Road» and «Abbey Road (Sessions)» are a doubt, and a doubt is no row). An essential that names another version
-     * ([namesAnotherVersion]) never matches; a plain Apple title (no bracket) whose year is more than one away from the album's is
-     * another record. Never a different album opened. Pure.
+     * Whether [part] (a bracket's or a dash suffix's text) names only an edition: edition words and numbers, at least one word —
+     * «Deluxe Edition», «Remastered 2009», «50th Anniversary», «Super Deluxe», «Legacy Edition». Anything else («Taylor's Version»,
+     * «Live», «Remixed», «Red Album», «Sessions», «2019 Mix», «feat. X») is another record.
+     */
+    private fun isEditionOnly(part: String): Boolean {
+        val words = ArtistDiscography.fold(part).split(' ').filter { it.isNotEmpty() }
+        if (words.none { it in EDITION_ONLY_WORDS }) return false
+        val anchored = words.any { it in EDITION_ANCHOR_WORDS }
+        return words.all { it in EDITION_ONLY_WORDS || EDITION_NUMBER.matches(it) || (anchored && it in ANCHORED_EDITION_WORDS) }
+    }
+
+    /**
+     * Row 1069 (fourth review): the WHOLE title of a release, folded, without only its edition parts ([isEditionOnly]: brackets, and
+     * dash suffixes from the end). The same on both sides: «Red (Taylor's Version)», «Nevermind (Live)», «Weezer (Blue Album)»,
+     * «Hybrid Theory (Remixed)», «Abbey Road (2019 Mix)» keep what makes them another record.
+     */
+    internal fun editionKey(title: String): String {
+        var rest = BRACKETED_PART.replace(title) { if (isEditionOnly(it.groupValues[1])) " " else it.value }
+        while (true) {
+            val dash = DASH_SUFFIX.find(rest) ?: break
+            if (!isEditionOnly(dash.groupValues[1])) break
+            rest = rest.substring(0, dash.range.first)
+        }
+        return ArtistDiscography.fold(rest)
+    }
+
+    /**
+     * Row 1069 (fourth review), the one title rule of the essentials, an allow list on both sides: the album of [albums] whose
+     * [editionKey] is the essential's — only if exactly one has it (none or several: no row) and, when both years are known, they are
+     * at most one apart («Seal (Deluxe Edition)» 1991 is not «Seal» 1994). Never a different record opened. Pure.
      */
     private fun essentialByTitle(essential: AppleMusicArtistPage.Essential, albums: List<AlbumItem>): AlbumItem? {
-        val base = albumKey(essential.title)
-        if (base.isEmpty() || namesAnotherVersion(essential.title)) return null
-        val album = albums.filter { albumKey(it.title) == base }.singleOrNull() ?: return null
+        val key = editionKey(essential.title)
+        if (key.isEmpty()) return null
+        val album = albums.filter { editionKey(it.title) == key }.singleOrNull() ?: return null
         val appleYear = essential.year
         val ytYear = album.year
-        val plain = !BRACKETED_PART.containsMatchIn(essential.title)
-        return if (plain && appleYear != null && ytYear != null && abs(appleYear - ytYear) > 1) null else album
+        return if (appleYear != null && ytYear != null && abs(appleYear - ytYear) > 1) null else album
     }
 
     /**
