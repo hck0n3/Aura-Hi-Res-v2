@@ -122,6 +122,8 @@ class LoadedSongGroundGuardTest {
         // Review 3: pure yellow (109.8°) wholly to amber, and a ground still in the olive hues faded to a warm neutral.
         assertTrue(recipe.contains("const val AMBER_FULL_MAX = 112f"))
         assertTrue(recipe.contains("const val OLIVE_MAX_CHROMA = 0.015f"))
+        // Review 4: 3° of margin left #474C1B olive after 8-bit rounding; 4° is the measured minimum with none.
+        assertTrue(recipe.contains("const val OLIVE_HUE_MARGIN = 4f"))
         assertTrue(recipe.contains("val chromaCap = MAX_GROUND_CHROMA - (MAX_GROUND_CHROMA - OLIVE_MAX_CHROMA) * oliveWeight(hue)"))
         assertTrue(recipe.indexOf("hue -= AMBER_SHIFT * amber") < recipe.indexOf("val chromaCap = "))
         assertTrue(recipe.indexOf("val chromaCap = ") < recipe.indexOf("whiteContrast(ground) >= MIN_WHITE_CONTRAST"))
