@@ -37,7 +37,7 @@ class PlayerSheetScrollOpenGuardTest {
     @Test
     fun `a drag that starts on the sliding pill neither moves nor flings the sheet`() {
         val drag = sheet.substringAfter("detectVerticalDragGestures(").substringBefore("\n                )")
-        assertTrue(drag.contains("onDragStart = { ignoreDrag = state.slidingToFoldRest },"))
+        assertTrue(drag.substringAfter("onDragStart = {").substringBefore("},").contains("ignoreDrag = state.slidingToFoldRest"))
         val move = drag.substringAfter("onVerticalDrag = { change, dragAmount ->").substringBefore("},")
         assertTrue(move.indexOf("if (ignoreDrag) return@detectVerticalDragGestures") in 0 until move.indexOf("state.dispatchRawDelta(dragAmount)"))
         val end = drag.substringAfter("onDragEnd = {")
@@ -53,9 +53,18 @@ class PlayerSheetScrollOpenGuardTest {
     }
 
     @Test
-    fun `a cancelled drag of the new design's phone sheet saves the anchor it snaps to`() {
-        val cancel = sheet.substringAfter("onDragCancel = {").substringBefore("onDragEnd = {")
-        assertTrue(cancel.contains("if (state.holdRestWhileFollowing) state.snapToCollapsed() else state.snapTo(state.collapsedBound)"))
+    fun `a cancelled drag of the new design's phone sheet goes back to the anchor it started from`() {
+        val drag = sheet.substringAfter("detectVerticalDragGestures(").substringBefore("\n                )")
+        val start = drag.substringAfter("onDragStart = {").substringBefore("},")
+        assertTrue("decided before the first delta moves the sheet", start.contains("startedExpanded = state.isExpanded"))
+        val cancel = drag.substringAfter("onDragCancel = {").substringBefore("onDragEnd = {").replace(Regex("\\s+"), " ")
+        assertTrue(
+            "TV, wide and the previous design as before; the open player stays open (the queue swipe may take the touch over)",
+            cancel.contains(
+                "if (!state.holdRestWhileFollowing) { state.snapTo(state.collapsedBound) } else if (startedExpanded) { " +
+                    "state.expandSoft() } else { state.snapToCollapsed() }",
+            ),
+        )
         val snap = sheet.substringAfter("internal fun snapToCollapsed() {").substringBefore("\n    }")
         assertTrue(snap.indexOf("onAnchorChanged(collapsedAnchor)") in 0 until snap.indexOf("snapTo(collapsedBound)"))
         // The new state made by a fold slides to the saved anchor: that is why the anchor must follow the snap.

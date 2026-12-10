@@ -135,9 +135,13 @@ fun BottomSheet(
                 if (!dragCollapsedContent && state.isCollapsed) return@pointerInput
                 val velocityTracker = VelocityTracker()
                 var ignoreDrag = false
+                var startedExpanded = false
 
                 detectVerticalDragGestures(
-                    onDragStart = { ignoreDrag = state.slidingToFoldRest },
+                    onDragStart = {
+                        ignoreDrag = state.slidingToFoldRest
+                        startedExpanded = state.isExpanded
+                    },
                     onVerticalDrag = { change, dragAmount ->
                         if (ignoreDrag) return@detectVerticalDragGestures
                         velocityTracker.addPointerInputChange(change)
@@ -146,7 +150,13 @@ fun BottomSheet(
                     onDragCancel = {
                         velocityTracker.resetTracking()
                         if (ignoreDrag) return@detectVerticalDragGestures
-                        if (state.holdRestWhileFollowing) state.snapToCollapsed() else state.snapTo(state.collapsedBound)
+                        if (!state.holdRestWhileFollowing) {
+                            state.snapTo(state.collapsedBound)
+                        } else if (startedExpanded) {
+                            state.expandSoft()
+                        } else {
+                            state.snapToCollapsed()
+                        }
                     },
                     onDragEnd = {
                         if (ignoreDrag) return@detectVerticalDragGestures
