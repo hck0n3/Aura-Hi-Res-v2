@@ -158,6 +158,15 @@ class AuraArtistSectionOrderTest {
         assertEquals(appearsMore, coalesced.single { it.title == "Aparece en" }.moreEndpoint)
         assertTrue(coalesced.none { it.title.equals("Featured on", ignoreCase = true) })
         assertTrue(coalesced.none { it.title.equals("Artist playlists", ignoreCase = true) })
+
+        // Mixed Aparece en must not steal Listas' Ver todos when no own playlists shelf had an endpoint.
+        val mixedOnly = coalesceArtistPlaylistsAndAppearsOn(
+            listOf(ArtistSection("Aparece en", listOf(song("s2"), playlist("p2")), appearsMore)),
+            "Aparece en",
+            "Listas de reproducción",
+        )
+        assertEquals(appearsMore, mixedOnly.single { it.title == "Aparece en" }.moreEndpoint)
+        assertEquals(null, mixedOnly.single { it.title == "Listas de reproducción" }.moreEndpoint)
     }
 
     @Test
