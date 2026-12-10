@@ -299,7 +299,7 @@ object AuraPalette {
                         null
                     }
                     val player = PlayerGroundDrawn
-                    val page = PageGround
+                    val page = PageGroundDrawn
                     fromGround = ground
                     fromGroundBottom = bottom
                     fromGroundRaised = raised
@@ -379,6 +379,10 @@ object AuraPalette {
      */
     val PageGround: Color
         get() = pageGroundTarget?.let { eased(fromPageGround, it) } ?: Ground
+
+    /** Row 1065: [PageGround] on the unquantised ease, like [PlayerGroundDrawn] — for the screens' fill, read only while drawing. */
+    val PageGroundDrawn: Color
+        get() = pageGroundTarget?.let { eased(fromPageGround, it, drawTransition) } ?: PageGround
 
     /** The bottom tone of the pages' ground: [PageGround] on the (flat) new design, else [GroundBottom]. */
     val PageGroundBottom: Color
@@ -1137,7 +1141,9 @@ fun AuraPaletteSync() {
     // black. 2nd review: the PALETTE (ink, accents, timeline, raised step) is the song's whenever the player is on screen —
     // sheet not collapsed, or the split pane — so the player, its queue, its menu and its lyrics always wear the song, from
     // the first frame, also beside a page.
-    val pageCover = if (flatNewDesign) AuraCoverFocus.screen?.takeIf { it.page } else null
+    // Row 1065 (owner 2026-12-10, «en pausa sigue la canción»): while a song is loaded (playing or paused) its tone rules the whole
+    // app, inside a page too; a page wears its own cover's tone only with nothing loaded.
+    val pageCover = if (flatNewDesign && playingId == null) AuraCoverFocus.screen?.takeIf { it.page } else null
     val flatKey = pageCover?.key ?: playingId
     val flatUrl = pageCover?.url ?: playingUrl
     val flatEntry = rememberAuraFlatEntry(AURA_FLAT_PAGE, flatKey, flatUrl, flatNewDesign)
