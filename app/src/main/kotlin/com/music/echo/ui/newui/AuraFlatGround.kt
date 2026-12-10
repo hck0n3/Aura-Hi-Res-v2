@@ -27,10 +27,11 @@ import kotlin.math.sin
  *  3. chroma: theirs, at most [MAX_GROUND_CHROMA] and [MAX_RELATIVE_CHROMA] of the most colourful in-gamut colour at that
  *     lightness and hue (TIDAL's highest measured: 0.65) — no colour at the gamut's edge, where a dark yellow turns olive;
  *  4. then darker in [GROUND_LIGHTNESS_STEP] steps until white text reads at ≥ [MIN_WHITE_CONTRAST]:1.
- * Review of row 1065 (the owner rejected olive): a yellow or gold hue ([OLIVE_HUE_MIN]..[OLIVE_HUE_MAX]) lands on TIDAL's own
- * answer to «El Baúl», amber ([AMBER_HUE]), no lighter than its lightest warm ground ([WARM_MAX_LIGHTNESS]): `#F2C21B`, `#D4AF37`,
- * `#FFFF00` and `#FFF176` went `#817040` / `#817040` / `#747544` / `#797342` (olive, khaki) and are now `#5B4023` (brown);
- * «El Baúl» `#2C2812` → `#352311` (ΔE 5.4 → 5.0), the other four unchanged. And [MAX_GROUND_CHROMA] is TIDAL's own measured
+ * Review of row 1065 (the owner rejected olive): a yellow or gold hue moves towards TIDAL's own answer to «El Baúl», amber;
+ * review 2 made it graded ([oliveWeight]: the old 85°..115° switch sent `#F2C21B`, `#FFFF00`, `#FFF176`, `#808000` and the limes
+ * `#CDDC39` / `#AFB42B` all to one brown `#5B4023`, next to `#9ACD32`'s `#657A45`, ΔE 16.6 for 0.25° of hue; now at most 1.7):
+ * `#F2C21B` `#6B512D`, `#FFFF00` `#5C4C28`, `#FFF176` `#553F22`, `#808000` `#483C1E`, limes `#594F29` / `#686635`;
+ * «El Baúl» `#2C2812` → `#352311` → `#2A1E0D` (ΔE 5.4 → 5.0 → 2.1), the other four unchanged. And [MAX_GROUND_CHROMA] is TIDAL's own measured
  * maximum, 0.081 (it was 0.07, under it): a dark red cover `#8B0000` goes `#683831` → `#6D352D`, pure red `#96625A` → `#9B5F56`;
  * on the five, lips 5.1 → 4.9, Lluvia 4.5 → 5.2, Lover 2.9 → 4.0 (more colour than TIDAL's own, the owner's «menos gris»), mean
  * 5.4 → 5.7.
@@ -59,11 +60,13 @@ internal object AuraFlatGround {
     const val GROUND_LIGHTNESS_STEP = 0.01f
     const val MIN_WHITE_CONTRAST = 4.5f
 
-    // Row 1065 (review): a yellow / gold cover's hue band, which a dark low-chroma ground turns olive; TIDAL's «El Baúl» ground
-    // (hue 65.5°) and the lightest warm ground measured (the lips', L 0.394) for it.
-    const val OLIVE_HUE_MIN = 85f
-    const val OLIVE_HUE_MAX = 115f
-    const val AMBER_HUE = 65.5f
+    // Row 1065 (review 2): the yellow / gold hues a dark low-chroma ground turns olive, graded ([oliveWeight]): 0 at the edges,
+    // 1 at the peak, it moves the hue down by up to [OLIVE_HUE_SHIFT] (towards TIDAL's «El Baúl» amber, 65.5°) and the lightness
+    // into TIDAL's warm grounds' range (up to the lips', L 0.394).
+    const val OLIVE_HUE_MIN = 75f
+    const val OLIVE_HUE_PEAK = 105f
+    const val OLIVE_HUE_MAX = 120f
+    const val OLIVE_HUE_SHIFT = 30f
     const val WARM_MAX_LIGHTNESS = 0.394f
 
     // Row 1049: the lists' frames' tones ([toneArgb]), HSL — unchanged.
@@ -157,11 +160,13 @@ internal object AuraFlatGround {
             lightness = minOf(weightedLightness / weight, darkCeiling)
             chroma = weightedChroma / weight
         }
+        // The cover's own lightness, into TIDAL's warm range: a pastel yellow stays lighter than a dark one.
+        val warm = GROUND_MIN_LIGHTNESS + (lightness.coerceIn(GROUND_MIN_LIGHTNESS, 1f) - GROUND_MIN_LIGHTNESS) *
+            (WARM_MAX_LIGHTNESS - GROUND_MIN_LIGHTNESS) / (1f - GROUND_MIN_LIGHTNESS)
         lightness = lightness.coerceIn(GROUND_MIN_LIGHTNESS, GROUND_MAX_LIGHTNESS)
-        if (hue in OLIVE_HUE_MIN..OLIVE_HUE_MAX) {
-            hue = AMBER_HUE
-            lightness = minOf(lightness, WARM_MAX_LIGHTNESS)
-        }
+        val olive = oliveWeight(hue)
+        lightness += (warm - lightness) * olive
+        hue -= OLIVE_HUE_SHIFT * olive
         while (true) {
             val ground = oklchToArgb(lightness, minOf(chroma, MAX_GROUND_CHROMA, MAX_RELATIVE_CHROMA * maxChroma(lightness, hue)), hue)
             if (whiteContrast(ground) >= MIN_WHITE_CONTRAST || lightness <= 0f) return ground
@@ -170,6 +175,14 @@ internal object AuraFlatGround {
     }
 
     private const val LIGHTNESS_BINS = 256
+
+    /** How far [hue] is into the olive band: 0 outside [OLIVE_HUE_MIN]..[OLIVE_HUE_MAX], 1 at [OLIVE_HUE_PEAK], a raised cosine between. */
+    fun oliveWeight(hue: Float): Float {
+        if (hue <= OLIVE_HUE_MIN || hue >= OLIVE_HUE_MAX) return 0f
+        val t = if (hue <= OLIVE_HUE_PEAK) (hue - OLIVE_HUE_MIN) / (OLIVE_HUE_PEAK - OLIVE_HUE_MIN)
+        else (OLIVE_HUE_MAX - hue) / (OLIVE_HUE_MAX - OLIVE_HUE_PEAK)
+        return 0.5f - 0.5f * cos(Math.PI * t).toFloat()
+    }
 
     private fun bandWithNeighbours(bands: FloatArray, i: Int): Float =
         bands[(i + HUE_BANDS - 1) % HUE_BANDS] + bands[i] + bands[(i + 1) % HUE_BANDS]

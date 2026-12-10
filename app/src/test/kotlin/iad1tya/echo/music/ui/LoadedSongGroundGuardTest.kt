@@ -109,8 +109,11 @@ class LoadedSongGroundGuardTest {
             recipe.contains("minOf(chroma, MAX_GROUND_CHROMA, MAX_RELATIVE_CHROMA * maxChroma(lightness, hue))"))
         // Review: TIDAL's own measured maximum chroma (the lips', 0.081), and yellow / gold onto TIDAL's amber, never olive.
         assertTrue(recipe.contains("const val MAX_GROUND_CHROMA = 0.081f"))
-        assertTrue(recipe.contains("if (hue in OLIVE_HUE_MIN..OLIVE_HUE_MAX) {\n            hue = AMBER_HUE\n            lightness = minOf(lightness, WARM_MAX_LIGHTNESS)\n        }"))
-        assertTrue(recipe.indexOf("hue = AMBER_HUE") < recipe.indexOf("whiteContrast(ground) >= MIN_WHITE_CONTRAST"))
+        // Review 2: by degrees (a raised cosine, no cliff at the band's edges), the cover's own lightness kept in TIDAL's warm range.
+        assertTrue(recipe.contains("val olive = oliveWeight(hue)\n        lightness += (warm - lightness) * olive\n        hue -= OLIVE_HUE_SHIFT * olive"))
+        assertTrue(recipe.contains("return 0.5f - 0.5f * cos(Math.PI * t).toFloat()"))
+        assertTrue(recipe.contains("(WARM_MAX_LIGHTNESS - GROUND_MIN_LIGHTNESS) / (1f - GROUND_MIN_LIGHTNESS)"))
+        assertTrue(recipe.indexOf("hue -= OLIVE_HUE_SHIFT * olive") < recipe.indexOf("whiteContrast(ground) >= MIN_WHITE_CONTRAST"))
         // Still once per cover, off the main thread, bounded (row 1022): the caller is unchanged.
         assertTrue(main("ui/newui/AuraBloom.kt").contains("AuraFlatGround.groundArgb(samples, n)"))
     }
