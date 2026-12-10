@@ -1657,6 +1657,8 @@ fun AuraArtistScreen(
             title = artistName.orEmpty(),
             onBack = navController::navigateUp,
             actions = shareAction,
+            // Row 1064 (review): under the top blur no plate stacks on it after 220 px; the new design shows no title there anyway.
+            pinTitleOnScroll = !heroTopFade,
         )
     }
 }

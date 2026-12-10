@@ -83,6 +83,9 @@ class AuraListTopBlurAndTitleGuardTest {
         assertTrue(artist.contains("topBlur = auraBitChordChrome(),"))
         // The old design's bar and the share action, unchanged; no title on scroll in the new design.
         assertTrue(artist.contains("} else AuraDetailTopBar("))
+        // Review: the old bar's plate (88 % page colour, or the shell glass) never stacks over the strip after 220 px.
+        val oldBar = artist.substringAfter("} else AuraDetailTopBar(").substringBefore("\n        )\n")
+        assertTrue(oldBar.contains("pinTitleOnScroll = !heroTopFade,"))
         val bar = main("ui/newui/AuraAlbumScreen.kt").substringAfter("internal fun AuraDetailTopBar(").substringBefore("\n}\n")
         assertTrue(bar.contains("alpha = if (showChrome && (!bitChord || inSelectMode || forceOpaque)) 1f else 0f"))
     }
