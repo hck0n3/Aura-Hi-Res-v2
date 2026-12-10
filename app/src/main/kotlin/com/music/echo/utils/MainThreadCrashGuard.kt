@@ -7,7 +7,7 @@ import android.os.Looper
 import timber.log.Timber
 
 /**
- * Deterministic main-thread guard for the media3 `ForegroundServiceStartNotAllowedException` crash.
+ * Deterministic main-thread guard for known non-fatal framework races on the main looper.
  *
  * media3's `DefaultMediaNotificationProvider` loads the notification cover art asynchronously; when the
  * bitmap lands and the app is backgrounded with no foreground-service exemption (Android 12+, worst on
@@ -15,12 +15,18 @@ import timber.log.Timber
  * `ForegroundServiceStartNotAllowedException`. That async path is NOT routed to the
  * `MediaSessionService.Listener`, so the exception crashes the process uncaught.
  *
+ * Separately, predictive back can deliver `onBackProgressed` after an
+ * `OnBackPressedCallback` was removed from the dispatcher (`IllegalStateException`:
+ * "This input is not added to any dispatcher.").
+ *
  * This installs the well-known "safe Looper" wrapper: it re-runs `Looper.loop()` inside a try/catch that
- * SWALLOWS ONLY that specific FGS exception family — and only when the stack actually came through media3's
- * notification / `startForeground` path — and RE-THROWS everything else, so real bugs still crash normally
- * and reach [CrashHandler].
+ * SWALLOWS ONLY those two tightly-whitelisted shapes — and RE-THROWS everything else, so real bugs still
+ * crash normally and reach [CrashHandler].
  */
 object MainThreadCrashGuard {
+
+    const val PREDICTIVE_BACK_DISPATCHER_MESSAGE =
+        "This input is not added to any dispatcher."
 
     fun install() {
         Handler(Looper.getMainLooper()).post {
@@ -28,12 +34,20 @@ object MainThreadCrashGuard {
                 try {
                     Looper.loop()
                 } catch (t: Throwable) {
-                    if (!t.isSwallowableForegroundServiceCrash()) {
-                        // Not our target — restore normal crash behavior (reaches the uncaught handler).
-                        throw t
+                    when {
+                        t.isSwallowableForegroundServiceCrash() -> {
+                            reportException(t)
+                            Timber.w(t, "Swallowed media3 ForegroundService start crash on main looper")
+                        }
+                        t.isSwallowablePredictiveBackDispatcherCrash() -> {
+                            reportException(t)
+                            Timber.w(t, "Swallowed predictive-back dispatcher race on main looper")
+                        }
+                        else -> {
+                            // Not our target — restore normal crash behavior (reaches the uncaught handler).
+                            throw t
+                        }
                     }
-                    reportException(t)
-                    Timber.w(t, "Swallowed media3 ForegroundService start crash on main looper")
                     // Re-enter loop() to keep the main thread alive.
                 }
             }
@@ -69,6 +83,20 @@ object MainThreadCrashGuard {
                 // package would leave the whitelist unfired on exactly the release builds users run.
                 cn.startsWith("com.google.android.gms.cast.") ||
                 cn.startsWith("com.google.android.gms.internal.cast.")
+        }
+    }
+
+    /**
+     * True only for the predictive-back race where progress is delivered after the back input was
+     * removed from its dispatcher. Message must match exactly; stack must show the back-progress path.
+     */
+    fun Throwable.isSwallowablePredictiveBackDispatcherCrash(): Boolean {
+        if (this !is IllegalStateException) return false
+        if (message != PREDICTIVE_BACK_DISPATCHER_MESSAGE) return false
+        return stackTrace.any { frame ->
+            frame.methodName == "onBackProgressed" ||
+                frame.className.contains("WindowOnBackInvokedDispatcher") ||
+                frame.className.contains("BackProgressAnimator")
         }
     }
 }

@@ -138,18 +138,39 @@ fun BottomSheetMenu(
         // BackHandler was losing the priority battle with the player sheet's own back handling.
         // A callback registered DIRECTLY on the dispatcher is added AFTER everything else in
         // composition → guaranteed top priority; this is exactly how ModalBottomSheet itself
-        // did it (and that always worked). Enabled only while visible; removed on dispose.
+        // did it (and that always worked). Enabled only while visible; stay registered across
+        // dismiss so predictive-back progress after remove cannot crash the main thread.
         val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
             ?.onBackPressedDispatcher
-        androidx.compose.runtime.DisposableEffect(visible) {
-            val callback = object : androidx.activity.OnBackPressedCallback(visible) {
+        val onBack by androidx.compose.runtime.rememberUpdatedState({
+            focusManager.clearFocus()
+            state.dismiss()
+        })
+        val backCallback = androidx.compose.runtime.remember {
+            object : androidx.activity.OnBackPressedCallback(false) {
                 override fun handleOnBackPressed() {
-                    focusManager.clearFocus()
-                    state.dismiss()
+                    onBack()
                 }
             }
-            backDispatcher?.addCallback(callback)
-            onDispose { callback.remove() }
+        }
+        androidx.compose.runtime.DisposableEffect(backDispatcher) {
+            onDispose {
+                backCallback.isEnabled = false
+                backCallback.remove()
+            }
+        }
+        // Enable by re-add (addFirst) so we keep BACK FIX priority over the player sheet.
+        // Disable without remove on dismiss so predictive-back progress cannot crash.
+        androidx.compose.runtime.SideEffect {
+            if (visible) {
+                if (!backCallback.isEnabled) {
+                    backCallback.remove()
+                    backDispatcher?.addCallback(backCallback)
+                    backCallback.isEnabled = true
+                }
+            } else {
+                backCallback.isEnabled = false
+            }
         }
         androidx.compose.animation.AnimatedVisibility(
             visible = visible,
