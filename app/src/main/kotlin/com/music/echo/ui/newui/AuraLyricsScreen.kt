@@ -192,7 +192,7 @@ fun AuraLyricsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .auraScreenBackground(bloom, intensity = 0.55f, onPlayer = true),
+            .auraScreenBackground(bloom, intensity = 0.55f, onPlayer = true, smoothPlayerGround = playerFace),
     ) {
         Column(Modifier.fillMaxSize()) {
             // ── Cabecera ──────────────────────────────────────────────────────────────────────────

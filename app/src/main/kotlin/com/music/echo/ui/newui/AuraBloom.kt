@@ -569,8 +569,10 @@ fun Modifier.auraScreenBackground(
     intensity: Float = 1f,
     /** Row 1028 (2nd review): a screen INSIDE the player (its lyrics) paints the song's ground, not the page's under it. */
     onPlayer: Boolean = false,
+    /** Row 1047 (review): the smooth per-frame fade only on the phone player; elsewhere the 16-step ground, like the frame around it. */
+    smoothPlayerGround: Boolean = true,
 ): Modifier = this
-    .then(if (onPlayer) Modifier.auraPlayerGroundFill() else Modifier.auraGroundFill())
+    .then(if (onPlayer) Modifier.auraPlayerGroundFill(smoothPlayerGround) else Modifier.auraGroundFill())
     .auraBloom(colors, intensity, followsFlatGround = true)
 
 /**
@@ -597,8 +599,8 @@ fun Modifier.auraGroundFill(): Modifier = this.drawWithCache {
  * Row 1028 (2nd review): the same fill for a screen inside the player — the song playing's ground ([AuraPalette.PlayerGround]);
  * the previous design's two tones whenever that is [AuraPalette.Ground] (as [AuraGroundLayer]'s `baseBottom`).
  */
-fun Modifier.auraPlayerGroundFill(): Modifier = this.graphicsLayer().drawWithCache {
-    val topColor = AuraPalette.PlayerGroundDrawn
+fun Modifier.auraPlayerGroundFill(smooth: Boolean = true): Modifier = this.graphicsLayer().drawWithCache {
+    val topColor = if (smooth) AuraPalette.PlayerGroundDrawn else AuraPalette.PlayerGround
     val bottomColor = if (topColor == AuraPalette.Ground) AuraPalette.GroundBottom else topColor
     if (topColor == bottomColor) {
         onDrawBehind { drawRect(topColor) }
@@ -606,7 +608,7 @@ fun Modifier.auraPlayerGroundFill(): Modifier = this.graphicsLayer().drawWithCac
         val brush = auraGroundBrush(topColor, bottomColor)
         onDrawBehind { drawRect(brush) }
     }
-}
+}.graphicsLayer()
 
 /** The two-tone ground's gradient: the top tone holds over the upper third (where the text is). */
 internal fun auraGroundBrush(top: Color, bottom: Color): Brush = Brush.verticalGradient(

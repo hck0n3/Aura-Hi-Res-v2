@@ -77,6 +77,10 @@ class NewDesignPlayerSpeakerFaceAndGroundGuardTest {
         assertTrue("its own layer, read while drawing",
             player.contains("modifier.fillMaxSize().then(if (drawnBase != null) Modifier.graphicsLayer() else Modifier).drawBehind {\n            if (baseBrush != null) drawRect(baseBrush) else drawRect(drawnBase?.invoke() ?: base)"))
         assertTrue(main("ui/newui/AuraQueue.kt").contains("drawnBase = if (newDesignGround) { { AuraPalette.PlayerGroundDrawn } } else null,"))
-        assertTrue(main("ui/newui/AuraBloom.kt").contains("    val topColor = AuraPalette.PlayerGroundDrawn\n"))
+        assertTrue(main("ui/newui/AuraBloom.kt").contains("    val topColor = if (smooth) AuraPalette.PlayerGroundDrawn else AuraPalette.PlayerGround\n"))
+        // Row 1047 review: the smooth fade only for the phone player's lyrics (not the split pane), and the fill closes its own layer.
+        assertTrue(main("ui/newui/AuraLyricsScreen.kt").contains(".auraScreenBackground(bloom, intensity = 0.55f, onPlayer = true, smoothPlayerGround = playerFace),"))
+        assertTrue(main("ui/newui/AuraBloom.kt").contains("fun Modifier.auraPlayerGroundFill(smooth: Boolean = true): Modifier = this.graphicsLayer().drawWithCache {"))
+        assertTrue(Regex("""fun Modifier\.auraPlayerGroundFill[\s\S]*?\n\}\.graphicsLayer\(\)\n""").containsMatchIn(main("ui/newui/AuraBloom.kt")))
     }
 }
