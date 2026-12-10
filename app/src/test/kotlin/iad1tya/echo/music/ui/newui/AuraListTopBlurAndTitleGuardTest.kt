@@ -43,9 +43,15 @@ class AuraListTopBlurAndTitleGuardTest {
         assertTrue(bar.contains("(LocalShellHazeState.current != null || phoneDetail) && isGlassSupported() && !rememberLeanMode()"))
         assertTrue(bar.contains("fun rememberAuraTopFadeHazeState(phoneDetail: Boolean = false): HazeState? ="))
         for (other in listOf(
-            "ui/newui/AuraAlbumScreen.kt", "ui/newui/AuraBitChordRelease.kt", "ui/newui/AuraHomeScreen.kt",
-            "ui/newui/AuraNovedadesScreen.kt", "ui/newui/AuraLibraryTabs.kt", "ui/newui/AuraLibraryScreen.kt",
+            "ui/newui/AuraHomeScreen.kt", "ui/newui/AuraNovedadesScreen.kt", "ui/newui/AuraLibraryTabs.kt", "ui/newui/AuraLibraryScreen.kt",
         )) assertFalse(other, main(other).contains("phoneDetail"))
+        // The album / EP / single page too (coordinator, owner's «como BitChord» on every detail page): its haze and its strip
+        // take the same phone-only gate; the moving-sleeve and loading rules still hand it no haze.
+        val album = main("ui/newui/AuraAlbumScreen.kt")
+        assertTrue(album.contains("val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState(phoneDetail = auraDetailTopFadeOn()) else null"))
+        assertTrue(album.contains("topFadeHaze = if (releaseMovingSleeve && sleeveUnderStrip || bitChordRelease && album == null) null else fadeHaze,"))
+        val chrome = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraReleaseTopChrome(").substringBefore("\n}\n")
+        assertTrue(chrome.contains("AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f }, phoneDetail = auraDetailTopFadeOn())"))
     }
 
     @Test

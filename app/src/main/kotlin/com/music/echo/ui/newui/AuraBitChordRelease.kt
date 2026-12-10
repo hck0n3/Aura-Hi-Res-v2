@@ -507,7 +507,7 @@ internal fun AuraReleaseTopChrome(
 ) {
     val currentShowTitle by rememberUpdatedState(showTitle)
     Box(modifier.fillMaxWidth()) {
-        AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f })
+        AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f }, phoneDetail = auraDetailTopFadeOn())
         val shownActions = if (inSelectMode) selectionActions else actions
         val barActions: (@Composable RowScope.() -> Unit)? = if (shownActions != null) {
             { shownActions() }

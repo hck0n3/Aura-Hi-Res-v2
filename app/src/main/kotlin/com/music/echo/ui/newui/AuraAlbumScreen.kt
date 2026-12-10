@@ -347,7 +347,8 @@ fun AuraAlbumScreen(
         criticAlbum?.let { viewModel.loadCriticReview(it.album.title, it.artists.firstOrNull()?.name) }
     }
     // Row 1030: BitChord's top blur samples this page's list; the download button sits in the top bar's pill.
-    val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null
+    // Row 1064: on the phone a real blur whatever the Liquid Glass switch says, as the artist and the lists.
+    val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState(phoneDetail = auraDetailTopFadeOn()) else null
     var showReleaseDownloadSheet by remember { mutableStateOf(false) }
 
     BoxWithConstraints(

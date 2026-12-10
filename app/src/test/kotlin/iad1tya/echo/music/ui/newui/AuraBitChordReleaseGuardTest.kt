@@ -61,7 +61,7 @@ class AuraBitChordReleaseGuardTest {
             // Row 1064 (owner 2026-12-10, beta9: the top blur «no debería quitarse» on scroll): the lists also hand it the page's
             // haze on the phone with the new design (AuraListTopBlurAndTitleGuardTest); the album keeps exactly its own line.
             val haze = if (page.endsWith("AuraAlbumScreen.kt")) {
-                "val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null"
+                "val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState(phoneDetail = auraDetailTopFadeOn()) else null"
             } else {
                 "val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null"
             }
