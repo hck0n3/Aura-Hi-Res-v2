@@ -77,7 +77,7 @@ class DetailPagesOffMainGuardTest {
         // Review: the meta line's room is kept when YouTube gave no year (the real header always has that line).
         assertTrue(header.contains("meta = album.year?.toString().orEmpty(),"))
         assertTrue(header.contains("extras = if (album.year == null) {"))
-        assertTrue(header.contains("Spacer(Modifier.height(4.dp))\n                Text(text = \" \", style = androidx.compose.material3.MaterialTheme.typography.labelMedium, maxLines = 1)"))
+        assertTrue(header.contains("Spacer(Modifier.height(4.dp))\n                Text(text = \" \", style = androidx.compose.material3.MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)"))
         val release = main("ui/newui/AuraBitChordRelease.kt")
         assertTrue(release.contains("if (meta.isNotBlank()) {\n                Spacer(Modifier.height(4.dp))\n                Text(\n                    text = meta,\n                    style = MaterialTheme.typography.labelMedium,"))
     }
