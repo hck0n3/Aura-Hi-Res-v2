@@ -187,12 +187,18 @@ class AuraFlatGroundPaletteTest {
         assertEquals(a, AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", pending))
         // The song's role is its own.
         assertNull(AuraFlatHold.resolve(AURA_FLAT_SONG, "b\nu", null))
-        // B gave up: every copy drops to null together, and B asked for again gets its 4 s again.
+        // B gave up: every copy drops to null together, and stays there while copies compose (row 1065 review 2: composing a
+        // copy no longer calls retry, so it never gets its 4 s again).
         AuraFlatHold.giveUp(AURA_FLAT_PAGE, "b\nu")
         assertNull(AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", null))
-        assertNull(AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", null))
+        assertNull(AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", pending))
+        assertTrue(AuraFlatHold.gaveUpOn(AURA_FLAT_PAGE, "b\nu"))
+        // Only an attempt that got B's colour lifts it (retry): B's own colour then, never A's held one.
+        val b = AuraBloomEntry(AuraBloomColors.Brand, flat, flatGround = Color(0xFF315D44))
         AuraFlatHold.retry(AURA_FLAT_PAGE, "b\nu")
+        assertFalse(AuraFlatHold.gaveUpOn(AURA_FLAT_PAGE, "b\nu"))
         assertNull("nothing held after a give-up", AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", null))
+        assertEquals(b, AuraFlatHold.resolve(AURA_FLAT_PAGE, "b\nu", b))
         assertEquals(a, AuraFlatHold.resolve(AURA_FLAT_PAGE, "a\nu", a))
         assertNull("no cover, nothing held", AuraFlatHold.resolve(AURA_FLAT_PAGE, null, null))
     }
