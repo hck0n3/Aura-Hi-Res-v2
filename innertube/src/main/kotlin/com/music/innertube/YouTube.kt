@@ -261,7 +261,8 @@ object YouTube {
         )
     }
 
-    suspend fun album(browseId: String, withSongs: Boolean = true): Result<AlbumPage> = runCatching {
+    /** [onHeader]: the album as the first answer gives it, called before its songs are asked for (only when [withSongs]). */
+    suspend fun album(browseId: String, withSongs: Boolean = true, onHeader: ((AlbumItem) -> Unit)? = null): Result<AlbumPage> = runCatching {
         val response = innerTube.browse(WEB_REMIX, browseId, setLogin = true).body<BrowseResponse>()
 
         fun mapRuns(runs: List<Run>?): List<Run>? = runs?.map { run ->
@@ -353,9 +354,10 @@ object YouTube {
             )
             return@runCatching AlbumPage(
                 album = albumItem,
-                songs = if (withSongs) albumSongs(
-                    playlistId, albumItem
-                ).getOrThrow() else emptyList(),
+                songs = if (withSongs) {
+                    onHeader?.invoke(albumItem)
+                    albumSongs(playlistId, albumItem).getOrThrow()
+                } else emptyList(),
                 otherVersions = response.contents.twoColumnBrowseResultsRenderer.secondaryContents?.sectionListRenderer?.contents
                     ?.find { it.musicCarouselShelfRenderer?.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs?.any { it.text.contains("versions", ignoreCase = true) } == true }
                     ?.musicCarouselShelfRenderer?.contents
