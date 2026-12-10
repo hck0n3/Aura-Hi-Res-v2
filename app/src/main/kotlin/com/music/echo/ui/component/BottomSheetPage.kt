@@ -132,18 +132,39 @@ fun BottomSheetPage(
         // THE IN-WINDOW GLASS PATH — same construction as BottomSheetMenu's 3-dot overlay.
         val visible = state.isVisible
         // BACK FIX (owner 2026-08-31): direct dispatcher callback — top priority over the
-        // player sheet's back handling; same mechanism ModalBottomSheet used.
+        // player sheet's back handling; same mechanism ModalBottomSheet used. Stay registered
+        // across dismiss so predictive-back progress after remove cannot crash the main thread.
         val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
             ?.onBackPressedDispatcher
-        androidx.compose.runtime.DisposableEffect(visible) {
-            val callback = object : androidx.activity.OnBackPressedCallback(visible) {
+        val onBack by androidx.compose.runtime.rememberUpdatedState({
+            focusManager.clearFocus()
+            state.dismiss()
+        })
+        val backCallback = androidx.compose.runtime.remember {
+            object : androidx.activity.OnBackPressedCallback(false) {
                 override fun handleOnBackPressed() {
-                    focusManager.clearFocus()
-                    state.dismiss()
+                    onBack()
                 }
             }
-            backDispatcher?.addCallback(callback)
-            onDispose { callback.remove() }
+        }
+        androidx.compose.runtime.DisposableEffect(backDispatcher) {
+            onDispose {
+                backCallback.isEnabled = false
+                backCallback.remove()
+            }
+        }
+        // Enable by re-add (addFirst) so we keep BACK FIX priority over the player sheet.
+        // Disable without remove on dismiss so predictive-back progress cannot crash.
+        androidx.compose.runtime.SideEffect {
+            if (visible) {
+                if (!backCallback.isEnabled) {
+                    backCallback.remove()
+                    backDispatcher?.addCallback(backCallback)
+                    backCallback.isEnabled = true
+                }
+            } else {
+                backCallback.isEnabled = false
+            }
         }
         if (state.spotlight) {
             AuraSpotlightHost(modifier = modifier, state = state, visible = visible, hazeState = shellHazeState)
