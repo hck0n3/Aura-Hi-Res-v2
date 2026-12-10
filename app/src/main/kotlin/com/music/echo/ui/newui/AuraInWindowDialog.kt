@@ -27,7 +27,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import timber.log.Timber
 import androidx.compose.ui.Alignment
@@ -131,15 +133,33 @@ private fun AuraInWindowDialogPanel(
     // Back: dispatcher-registered callback — top priority while visible.
     val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
         ?.onBackPressedDispatcher
-    DisposableEffect(visible) {
-        val callback = object : OnBackPressedCallback(visible) {
+    val onBack by rememberUpdatedState({
+        focusManager.clearFocus()
+        currentOnDismiss()
+    })
+    val backCallback = remember {
+        object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                focusManager.clearFocus()
-                currentOnDismiss()
+                onBack()
             }
         }
-        backDispatcher?.addCallback(callback)
-        onDispose { callback.remove() }
+    }
+    DisposableEffect(backDispatcher) {
+        onDispose {
+            backCallback.isEnabled = false
+            backCallback.remove()
+        }
+    }
+    SideEffect {
+        if (visible) {
+            if (!backCallback.isEnabled) {
+                backCallback.remove()
+                backDispatcher?.addCallback(backCallback)
+                backCallback.isEnabled = true
+            }
+        } else {
+            backCallback.isEnabled = false
+        }
     }
 
     // WIDE WINDOWS (owner 2026-10-19): in an unfolded foldable EVERY floating window is a card — centred, four large
