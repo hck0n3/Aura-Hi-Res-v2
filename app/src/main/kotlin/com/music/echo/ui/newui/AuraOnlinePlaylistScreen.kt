@@ -1085,25 +1085,28 @@ private fun AuraOnlinePlaylistHeader(
         val textPad = if (wide) 0.dp else 32.dp
         val rowPad = if (wide) 0.dp else AuraSpacing.Gutter
         val rowArrangement = Arrangement.spacedBy(12.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally)
+        // Row 1064 (owner, beta9): under the phone hero the name and its lines centred, in BitChord's release-header type.
+        val bitChordTitle = newDesignHero && !wide
+        val bitChordPad = if (bitChordTitle) AURA_BITCHORD_HEADER_GUTTER else textPad
         val info: @Composable ColumnScope.() -> Unit = {
             Text(
                 text = playlist.title,
-                style = AuraType.ScreenTitle,
+                style = if (bitChordTitle) AuraBitChordHeaderType.Title else AuraType.ScreenTitle,
                 color = AuraPalette.OnGround,
                 maxLines = 2,
                 overflow = AuraDefaultOverflow,
-                modifier = Modifier.padding(horizontal = textPad),
+                modifier = Modifier.padding(horizontal = bitChordPad),
             )
 
             playlist.author?.name?.let { authorName ->
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = authorName,
-                    style = AuraType.RowSubtitle,
+                    style = if (bitChordTitle) AuraBitChordHeaderType.Credit else AuraType.RowSubtitle,
                     color = AuraPalette.Teal,
                     maxLines = 1,
                     overflow = AuraDefaultOverflow,
-                    modifier = Modifier.padding(horizontal = textPad),
+                    modifier = Modifier.padding(horizontal = bitChordPad),
                 )
             }
 
@@ -1131,10 +1134,11 @@ private fun AuraOnlinePlaylistHeader(
                         append(stringResource(R.string.explicit))
                     }
                 },
-                style = AuraType.RowSubtitle,
+                style = if (bitChordTitle) AuraBitChordHeaderType.Meta else AuraType.RowSubtitle,
                 color = AuraPalette.OnGroundMuted,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
+                modifier = if (bitChordTitle) Modifier.padding(horizontal = AURA_BITCHORD_HEADER_GUTTER) else Modifier,
             )
 
             run {
