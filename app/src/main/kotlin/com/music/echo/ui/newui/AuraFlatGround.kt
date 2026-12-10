@@ -2,25 +2,34 @@ package iad1tya.echo.music.ui.newui
 
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cbrt
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
  * Row 1022 — the new design's flat, TIDAL-like ground (owner 2026-12-09: «investigues las paletas de colores que utiliza TIDAL
  * para cambiar con las portadas y los reemplaces en Aura… lo más premium posible» and «los mismos colores que maneja el
- * reproductor en pantalla completa… para todo Aura»).
+ * reproductor en pantalla completa… para todo Aura»). TIDAL publishes nothing about it: ONE flat colour per cover.
  *
- * TIDAL publishes nothing about it. Measured on the owner's two TIDAL screenshots: ONE flat colour per cover (no gradient, no
- * glow) — «Lover» → `#5D7388` (HSL 209°, 0.19, 0.45), «The Life of a Showgirl» → `#315D44` (146°, 0.31, 0.28). Both have the
- * same RGB chroma (max − min = 43), and their hue is the cover's most colourful mid-tone (Lover's sky, not its larger, paler
- * pink). The rule below reproduces both within a few RGB units on those covers ([NO VERIFICADO] on any other cover):
- *  1. hue: the 10° hue band carrying the most colour (chroma-weighted) among the cover's mid-tones, averaged with its
- *     neighbours;
- *  2. chroma: that band's own, capped at [MAX_CHROMA]; lightness: [LIGHTNESS_SCALE] of the band's lightness;
- *  3. saturation kept within [MIN_SATURATION]..[MAX_SATURATION] (a near-grey cover, below [GREY_BELOW], stays grey), lightness
- *     within [MIN_LIGHTNESS]..[MAX_LIGHTNESS];
- *  4. then darker in [LIGHTNESS_STEP] steps until white text reads at ≥ [MIN_WHITE_CONTRAST]:1.
+ * Row 1065 (owner 2026-12-10, «más fiel a la portada, estilo TIDAL»): [groundArgb] works in Oklab now. The row-1022 rule (HSL,
+ * fitted to two covers) missed on the owner's three later TIDAL screenshots — measured on the 100 px cover against the ground
+ * TIDAL painted next to it (ΔE = Oklab distance × 100): «Dios bendiga al reggaetón» TIDAL `#6A3523`, before `#4A3026` (ΔE 6.9,
+ * half the colour), «El Baúl» `#25190D`, before `#685F3D` (ΔE 26.2, an olive), «Lluvia» `#567589`, before `#2A4251` (ΔE 18.0);
+ * now `#572B1C` (5.1), `#2C2812` (5.4), `#406A8B` (4.5); «Lover» `#5D7388` and «Showgirl» `#315D44` go from 0.9 / 1.7 to
+ * 2.9 / 9.4 (mean 10.7 → 5.4, worst 26.2 → 9.4). The rule:
+ *  1. hue: the 15° Oklab hue band (with its two neighbours) carrying the most chroma among the cover's pixels with some colour
+ *     ([PIXEL_MIN_CHROMA]) and a lightness a ground can show ([PIXEL_MIN_LIGHTNESS]..[PIXEL_MAX_LIGHTNESS]) — all its coloured
+ *     pixels when none has such a lightness (an all-pastel cover);
+ *  2. lightness: those pixels' own (chroma-weighted), but never more than [MEDIAN_HEADROOM] above the cover's median — a dark
+ *     cover keeps a dark ground — within [GROUND_MIN_LIGHTNESS]..[GROUND_MAX_LIGHTNESS] (TIDAL's darkest and lightest measured);
+ *  3. chroma: theirs, at most [MAX_GROUND_CHROMA] and [MAX_RELATIVE_CHROMA] of the most colourful in-gamut colour at that
+ *     lightness and hue (TIDAL's highest measured: 0.65) — no colour at the gamut's edge, where a dark yellow turns olive;
+ *  4. then darker in [GROUND_LIGHTNESS_STEP] steps until white text reads at ≥ [MIN_WHITE_CONTRAST]:1.
+ * A cover with no coloured pixel stays grey. [HUE_BANDS], the pixel window, [MEDIAN_HEADROOM] and [MAX_GROUND_CHROMA] are the
+ * best fit on these five (left out one at a time and fitted on the other four: mean ΔE 8.2 on the one left out).
+ * [NO VERIFICADO] beyond these five covers.
  *
  * Pure ARGB maths (no `android.*`), once per cover off the main thread, so a JVM test pins it and it can be tuned here alone.
  */
@@ -29,18 +38,26 @@ internal object AuraFlatGround {
     /** No usable pixel at all. */
     const val FALLBACK_ARGB = 0xFF2A2A2A.toInt()
 
-    const val HUE_BANDS = 36
-    const val PIXEL_MIN_LIGHTNESS = 0.12f
-    const val PIXEL_MAX_LIGHTNESS = 0.80f
+    // Row 1065: the cover's ground ([groundArgb]), Oklab lightness and chroma.
+    const val HUE_BANDS = 24
+    const val PIXEL_MIN_LIGHTNESS = 0.20f
+    const val PIXEL_MAX_LIGHTNESS = 0.75f
+    const val PIXEL_MIN_CHROMA = 0.02f
+    const val GROUND_MIN_LIGHTNESS = 0.23f
+    const val GROUND_MAX_LIGHTNESS = 0.55f
+    const val MEDIAN_HEADROOM = 0.05f
+    const val MAX_GROUND_CHROMA = 0.07f
+    const val MAX_RELATIVE_CHROMA = 0.65f
+    const val GROUND_LIGHTNESS_STEP = 0.01f
+    const val MIN_WHITE_CONTRAST = 4.5f
+
+    // Row 1049: the lists' frames' tones ([toneArgb]), HSL — unchanged.
     const val MAX_CHROMA = 43f / 255f
-    const val LIGHTNESS_SCALE = 0.65f
     const val MIN_SATURATION = 0.10f
     const val MAX_SATURATION = 0.32f
-    const val GREY_BELOW = 0.08f
     const val MIN_LIGHTNESS = 0.22f
     const val MAX_LIGHTNESS = 0.45f
     const val LIGHTNESS_STEP = 0.02f
-    const val MIN_WHITE_CONTRAST = 4.5f
 
     /** At most this many pixels are read per cover (a 100 px decode is 10 000; a larger one from Coil's cache is strided). */
     const val MAX_SAMPLES = 10_000
@@ -59,65 +76,146 @@ internal object AuraFlatGround {
      */
     fun groundArgb(pixels: IntArray, size: Int = pixels.size): Int {
         val bands = FloatArray(HUE_BANDS)
+        // The same votes from every lightness: only for a cover with no colour a ground can show (all pastel, all bright yellow).
+        val anyLightnessBands = FloatArray(HUE_BANDS)
+        val lightnessHistogram = IntArray(LIGHTNESS_BINS)
+        val lab = FloatArray(3)
         var count = 0
         var lightnessSum = 0f
         for (i in 0 until size) {
             val argb = pixels[i]
             if ((argb ushr 24) < 0x80) continue
-            val lightness = lightnessOf(argb)
+            oklab(argb, lab)
             count++
-            lightnessSum += lightness
-            if (lightness in PIXEL_MIN_LIGHTNESS..PIXEL_MAX_LIGHTNESS) bands[band(hueOf(argb))] += chromaOf(argb)
+            lightnessSum += lab[0]
+            lightnessHistogram[(lab[0] * LIGHTNESS_BINS).toInt().coerceIn(0, LIGHTNESS_BINS - 1)]++
+            val chroma = hypot(lab[1], lab[2])
+            if (chroma < PIXEL_MIN_CHROMA) continue
+            val hueBand = band(oklabHue(lab[1], lab[2]))
+            anyLightnessBands[hueBand] += chroma
+            if (lab[0] in PIXEL_MIN_LIGHTNESS..PIXEL_MAX_LIGHTNESS) bands[hueBand] += chroma
         }
         if (count == 0) return FALLBACK_ARGB
+        val anyLightness = bands.none { it > 0f }
+        val votes = if (anyLightness) anyLightnessBands else bands
         var winner = 0
-        for (i in 1 until HUE_BANDS) if (bands[i] > bands[winner]) winner = i
+        for (i in 1 until HUE_BANDS) if (bandWithNeighbours(votes, i) > bandWithNeighbours(votes, winner)) winner = i
 
-        var x = 0.0
-        var y = 0.0
+        var a = 0f
+        var b = 0f
         var weight = 0f
         var weightedLightness = 0f
         var weightedChroma = 0f
-        if (bands[winner] > 0f) {
+        if (votes.any { it > 0f }) {
             for (i in 0 until size) {
                 val argb = pixels[i]
                 if ((argb ushr 24) < 0x80) continue
-                val lightness = lightnessOf(argb)
-                val chroma = chromaOf(argb)
-                if (lightness !in PIXEL_MIN_LIGHTNESS..PIXEL_MAX_LIGHTNESS || chroma <= 0f) continue
-                val hue = hueOf(argb)
-                val distance = abs(band(hue) - winner).let { minOf(it, HUE_BANDS - it) }
+                oklab(argb, lab)
+                val chroma = hypot(lab[1], lab[2])
+                if (chroma < PIXEL_MIN_CHROMA || (!anyLightness && lab[0] !in PIXEL_MIN_LIGHTNESS..PIXEL_MAX_LIGHTNESS)) continue
+                val distance = abs(band(oklabHue(lab[1], lab[2])) - winner).let { minOf(it, HUE_BANDS - it) }
                 if (distance > 1) continue
-                val radians = Math.toRadians(hue.toDouble())
-                x += chroma * cos(radians)
-                y += chroma * sin(radians)
+                a += lab[1] * chroma
+                b += lab[2] * chroma
                 weight += chroma
-                weightedLightness += chroma * lightness
+                weightedLightness += lab[0] * chroma
                 weightedChroma += chroma * chroma
             }
         }
 
-        val hue: Float
-        var saturation: Float
+        // The median lightness (the histogram's), so a mostly dark cover keeps a dark ground.
+        var below = 0
+        var medianBin = 0
+        while (medianBin < LIGHTNESS_BINS - 1 && below + lightnessHistogram[medianBin] <= count / 2) {
+            below += lightnessHistogram[medianBin++]
+        }
+        val darkCeiling = (medianBin + 0.5f) / LIGHTNESS_BINS + MEDIAN_HEADROOM
+
+        var hue = 0f
+        var chroma = 0f
         var lightness: Float
         if (weight <= 0f) {
-            // A black-and-white cover: a neutral ground at the cover's own (scaled) lightness, never an invented hue.
-            hue = 0f
-            saturation = 0f
-            lightness = (lightnessSum / count * LIGHTNESS_SCALE).coerceIn(MIN_LIGHTNESS, MAX_LIGHTNESS)
+            // A black-and-white cover: a neutral ground at the cover's own lightness, never an invented hue.
+            lightness = minOf(lightnessSum / count, darkCeiling)
         } else {
-            hue = ((Math.toDegrees(atan2(y, x)) + 360.0) % 360.0).toFloat()
-            lightness = (weightedLightness / weight * LIGHTNESS_SCALE).coerceIn(MIN_LIGHTNESS, MAX_LIGHTNESS)
-            val chroma = minOf(weightedChroma / weight, MAX_CHROMA)
-            saturation = (chroma / (1f - abs(2f * lightness - 1f))).coerceAtMost(1f)
-            if (saturation >= GREY_BELOW) saturation = saturation.coerceIn(MIN_SATURATION, MAX_SATURATION)
+            hue = oklabHue(a, b)
+            lightness = minOf(weightedLightness / weight, darkCeiling)
+            chroma = weightedChroma / weight
         }
-        var ground = hslToArgb(hue, saturation, lightness)
-        while (whiteContrast(ground) < MIN_WHITE_CONTRAST && lightness > 0f) {
-            lightness = (lightness - LIGHTNESS_STEP).coerceAtLeast(0f)
-            ground = hslToArgb(hue, saturation, lightness)
+        lightness = lightness.coerceIn(GROUND_MIN_LIGHTNESS, GROUND_MAX_LIGHTNESS)
+        while (true) {
+            val ground = oklchToArgb(lightness, minOf(chroma, MAX_GROUND_CHROMA, MAX_RELATIVE_CHROMA * maxChroma(lightness, hue)), hue)
+            if (whiteContrast(ground) >= MIN_WHITE_CONTRAST || lightness <= 0f) return ground
+            lightness = (lightness - GROUND_LIGHTNESS_STEP).coerceAtLeast(0f)
         }
-        return ground
+    }
+
+    private const val LIGHTNESS_BINS = 256
+
+    private fun bandWithNeighbours(bands: FloatArray, i: Int): Float =
+        bands[(i + HUE_BANDS - 1) % HUE_BANDS] + bands[i] + bands[(i + 1) % HUE_BANDS]
+
+    private fun band(hue: Float): Int = (hue / 360f * HUE_BANDS).toInt().coerceIn(0, HUE_BANDS - 1)
+
+    private fun oklabHue(a: Float, b: Float): Float = ((Math.toDegrees(atan2(b, a).toDouble()) + 360.0) % 360.0).toFloat()
+
+    /** sRGB channel (0..255) → linear light, once. */
+    private val linearOf = FloatArray(256) {
+        val c = it / 255f
+        if (c <= 0.04045f) c / 12.92f else Math.pow(((c + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+    }
+
+    /** [argb] → Oklab (L, a, b) into [out] (Björn Ottosson's matrices). */
+    private fun oklab(argb: Int, out: FloatArray) {
+        val r = linearOf[(argb shr 16) and 0xFF]
+        val g = linearOf[(argb shr 8) and 0xFF]
+        val bl = linearOf[argb and 0xFF]
+        val l = cbrt(0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * bl)
+        val m = cbrt(0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * bl)
+        val s = cbrt(0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * bl)
+        out[0] = 0.2104542553f * l + 0.7936177850f * m - 0.0040720468f * s
+        out[1] = 1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * s
+        out[2] = 0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s
+    }
+
+    /** Oklab → encoded sRGB (0..1, unclamped) into [out]. */
+    private fun srgbOf(lightness: Float, a: Float, b: Float, out: FloatArray) {
+        val l = lightness + 0.3963377774f * a + 0.2158037573f * b
+        val m = lightness - 0.1055613458f * a - 0.0638541728f * b
+        val s = lightness - 0.0894841775f * a - 1.2914855480f * b
+        val l3 = l * l * l
+        val m3 = m * m * m
+        val s3 = s * s * s
+        out[0] = encode(4.0767416621f * l3 - 3.3077115913f * m3 + 0.2309699292f * s3)
+        out[1] = encode(-1.2684380046f * l3 + 2.6097574011f * m3 - 0.3413193965f * s3)
+        out[2] = encode(-0.0041960863f * l3 - 0.7034186147f * m3 + 1.7076147010f * s3)
+    }
+
+    private fun encode(linear: Float): Float =
+        if (linear <= 0.0031308f) 12.92f * linear else (1.055 * Math.pow(linear.toDouble(), 1.0 / 2.4) - 0.055).toFloat()
+
+    /** The most chroma an sRGB colour of Oklab [lightness] and [hue] can have (bisection, once per cover). */
+    private fun maxChroma(lightness: Float, hue: Float): Float {
+        val radians = Math.toRadians(hue.toDouble())
+        val cosine = cos(radians).toFloat()
+        val sine = sin(radians).toFloat()
+        val rgb = FloatArray(3)
+        var low = 0f
+        var high = 0.4f
+        repeat(20) {
+            val mid = (low + high) / 2f
+            srgbOf(lightness, mid * cosine, mid * sine, rgb)
+            if (rgb.all { it in -1e-4f..1.0001f }) low = mid else high = mid
+        }
+        return low
+    }
+
+    private fun oklchToArgb(lightness: Float, chroma: Float, hue: Float): Int {
+        val radians = Math.toRadians(hue.toDouble())
+        val rgb = FloatArray(3)
+        srgbOf(lightness, chroma * cos(radians).toFloat(), chroma * sin(radians).toFloat(), rgb)
+        fun channel(v: Float) = (v * 255f).roundToInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (channel(rgb[0]) shl 16) or (channel(rgb[1]) shl 8) or channel(rgb[2])
     }
 
     /** WCAG contrast of white text on [argb]. */
@@ -126,7 +224,7 @@ internal object AuraFlatGround {
     /**
      * Row 1049 — a tone of this palette for [hue] (degrees) with no cover behind it (the lists' frames): TIDAL's chroma
      * ([MAX_CHROMA], both measured grounds' 43) at the middle of [MIN_LIGHTNESS]..[MAX_LIGHTNESS], its saturation kept within
-     * [MIN_SATURATION]..[MAX_SATURATION] (always coloured, never grey), then step 4's darkening until white reads at
+     * [MIN_SATURATION]..[MAX_SATURATION] (always coloured, never grey), then darker in [LIGHTNESS_STEP] steps until white reads at
      * ≥ [MIN_WHITE_CONTRAST]:1.
      */
     fun toneArgb(hue: Float): Int {
@@ -178,8 +276,6 @@ internal object AuraFlatGround {
         val saturation = if (chroma <= 0f) 0f else chroma / (1f - abs(2f * lightness - 1f))
         return saturation to lightness
     }
-
-    private fun band(hue: Float): Int = (hue / 360f * HUE_BANDS).toInt().coerceIn(0, HUE_BANDS - 1)
 
     private fun hslToArgb(hue: Float, saturation: Float, lightness: Float): Int {
         val c = (1f - abs(2f * lightness - 1f)) * saturation
