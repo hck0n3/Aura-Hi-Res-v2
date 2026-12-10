@@ -1734,7 +1734,7 @@ internal fun coalesceArtistPlaylistsAndAppearsOn(
                 }
                 // Collaboration shelves keep «Ver todos» for Aparece en; playlist-only guests (Featured on) for Listas.
                 if (hasRelease && appearsMore == null) appearsMore = section.moreEndpoint
-                if (hasList && playlistsMore == null) playlistsMore = section.moreEndpoint
+                if (hasList && !hasRelease && playlistsMore == null) playlistsMore = section.moreEndpoint
             }
             isPlaylistsShelf(section) -> {
                 var hasList = false
