@@ -254,10 +254,10 @@ constructor(
                     // the size-capped app.log, pushing out the lines that diagnose real problems). Providers
                     // signal it with error(…) = IllegalStateException: one line, class + message. Anything
                     // else is unexpected and keeps its stack trace.
-                    // A 4xx from a lyrics endpoint is the same per-song "nothing here" (YouTube's
-                    // get_transcript answers 400 for every video without a transcript — 40 times in that
-                    // log, each with the full JSON body); the breaker above already handles the 4xx that
-                    // are about US (401/403/429).
+                    // A 4xx from a lyrics endpoint is logged the same way, one line without the body (YouTube's
+                    // get_transcript answered 400 FAILED_PRECONDITION for every video, captioned ones too — 40
+                    // times in that log, each with the full JSON body; row 1062 turned that provider off by
+                    // default); the breaker above already handles the 4xx that are about US (401/403/429).
                     val httpStatus = (error as? io.ktor.client.plugins.ResponseException)?.response?.status?.value
                     if (error is IllegalStateException || (httpStatus != null && httpStatus in 400..499)) {
                         Timber.w(

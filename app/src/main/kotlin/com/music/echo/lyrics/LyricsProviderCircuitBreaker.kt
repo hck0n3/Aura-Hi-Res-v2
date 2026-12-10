@@ -89,8 +89,9 @@ object LyricsProviderCircuitBreaker {
             val status = (current as? ResponseException)?.response?.status?.value
             // ONLY the statuses that are about US, never about the song. A blanket 400..499 muted healthy
             // providers on a per-song miss: YouTube Subtitles and YouTube Lyrics both run on an
-            // expectSuccess client, and get_transcript answers 4xx for any video with no transcript panel —
-            // so one song without subtitles would have killed that provider for the whole library for 6h.
+            // expectSuccess client, and a 400 there describes the request, not the caller (get_transcript
+            // answered 400 FAILED_PRECONDITION for every video, captioned ones too: row 1062) — muting on it
+            // would have killed that provider for the whole library for 6h.
             // 400/404/410 describe the resource; 401/403/429 describe the caller.
             if (status != null) return status.takeIf { it == 401 || it == 403 || it == 429 }
             val next = current.cause
