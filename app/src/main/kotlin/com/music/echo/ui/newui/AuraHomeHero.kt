@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -366,7 +367,6 @@ internal fun AuraHomeHero(
     val pullUp = auraTopBarContentPadding()
     val statusBar = auraTopBarHeight() - AuraTopBarContentHeight
     val statusBarPx = with(LocalDensity.current) { statusBar.roundToPx() }
-    val ground = AuraPalette.Ground
     val photoPx = with(LocalDensity.current) { maxOf(window.widthDp.dp, heroHeight).roundToPx() }.coerceAtMost(AURA_HERO_PHOTO_MAX_PX)
     Box(
         modifier = modifier
@@ -382,16 +382,18 @@ internal fun AuraHomeHero(
         Box(
             Modifier
                 .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
+                .drawWithCache {
+                    val ground = AuraPalette.GroundDrawn
+                    val fade = Brush.verticalGradient(
                         0f to ground.copy(alpha = 0.5f),
                         0.18f to Color.Transparent,
                         0.46f to Color.Transparent,
                         0.66f to ground.copy(alpha = 0.3f),
                         0.84f to ground.copy(alpha = 0.68f),
                         1f to ground,
-                    ),
-                ),
+                    )
+                    onDrawBehind { drawRect(fade) }
+                },
         )
         Column(Modifier.fillMaxWidth().heightIn(min = heroHeight)) {
             Spacer(Modifier.height(statusBar))

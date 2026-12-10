@@ -22,6 +22,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
@@ -46,7 +47,8 @@ private fun auraPremium(): Boolean = rememberAuraPanelSkin().darkGround
 private fun auraTopBarColors(): TopAppBarColors = TopAppBarDefaults.topAppBarColors(
     // Opaque ground, not transparent: no call site passes a scroll behavior, so a transparent pinned
     // bar let the scrolled content run under the title (seen on the equalizer, 2026-09-14).
-    containerColor = AuraPalette.Ground.copy(alpha = 0.94f),
+    // Row 1065 (review): the ground itself is painted behind the bar while drawing ([AuraTopAppBar]), so it eases with the page.
+    containerColor = Color.Transparent,
     scrolledContainerColor = AuraPalette.GroundRaised,
     navigationIconContentColor = AuraPalette.OnGround,
     titleContentColor = AuraPalette.OnGround,
@@ -71,7 +73,7 @@ fun AuraTopAppBar(
         } else {
             title
         },
-        modifier = modifier,
+        modifier = if (premium) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) } else modifier,
         navigationIcon = navigationIcon,
         actions = actions,
         windowInsets = windowInsets,

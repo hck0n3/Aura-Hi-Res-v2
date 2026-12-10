@@ -440,7 +440,7 @@ internal fun AuraBitChordArtistHeader(
                     Modifier
                         .matchParentSize()
                         .drawWithCache {
-                            val pageColor = AuraPalette.PageGround
+                            val pageColor = AuraPalette.PageGroundDrawn
                             val scrim = Brush.verticalGradient(
                                 0.45f to Color.Transparent,
                                 0.65f to pageColor.copy(alpha = 0.30f),

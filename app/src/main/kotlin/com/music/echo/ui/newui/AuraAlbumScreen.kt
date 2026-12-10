@@ -2,7 +2,7 @@ package iad1tya.echo.music.ui.newui
 
 import iad1tya.echo.music.utils.rememberLeanMode
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -63,6 +63,8 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1053,11 +1055,12 @@ internal fun AuraAlbumHero(
                     .fillMaxWidth()
                     .height(heroWidth * 0.7f)
                     .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, AuraPalette.PageGround.copy(alpha = HERO_SCRIM_ALPHA)),
-                        ),
-                    ),
+                    .drawWithCache {
+                        val scrim = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, AuraPalette.PageGroundDrawn.copy(alpha = HERO_SCRIM_ALPHA)),
+                        )
+                        onDrawBehind { drawRect(scrim) }
+                    },
             )
         }
         // Row 1044 (review): drawn OVER the dissolving hero, not inside it — its mask took the bottom 45 % of whatever it held,
@@ -2060,13 +2063,10 @@ internal fun AuraDetailTopBar(
     // No source (glass off, sub-API-31, previews) keeps the exact opaque Ground
     // plate that shipped before — byte-identical fallback.
     val shellHazeState = LocalShellHazeState.current
-    val plate by animateColorAsState(
-        targetValue = if (showChrome) {
-            if (shellHazeState != null) Color.Transparent else AuraPalette.PageGround.copy(alpha = 0.88f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = AuraMotion.tint,
+    // Row 1065 (review): only the plate's opacity is animated; the page's tone is read while drawing, so it eases with the ground.
+    val plateAlpha by animateFloatAsState(
+        targetValue = if (showChrome && shellHazeState == null) 0.88f else 0f,
+        animationSpec = AuraMotion.color(),
         label = "auraDetailBarPlate",
     )
 
@@ -2079,7 +2079,7 @@ internal fun AuraDetailTopBar(
             // transparent the owner saw the title floating over raw content. The opaque plate
             // now paints UNDER the glass: renders when the glass can't. showChrome gates it as
             // before (transparent when the hero is edge-to-edge).
-            .background(plate)
+            .drawBehind { drawRect(AuraPalette.PageGroundDrawn.copy(alpha = plateAlpha)) }
             .then(
                 if (showChrome && shellHazeState != null) {
                     Modifier.detailShellGlass(shellHazeState)

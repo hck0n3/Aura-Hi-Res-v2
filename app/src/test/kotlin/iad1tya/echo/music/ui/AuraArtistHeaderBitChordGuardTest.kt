@@ -44,7 +44,8 @@ class AuraArtistHeaderBitChordGuardTest {
         assertTrue(hero.contains("blurRadius = 32.dp"))
         // The foot: still the scrim gradient and the dissolve (row 355).
         assertTrue(hero.contains(".auraHeroDissolve()"))
-        assertTrue(hero.contains("colors = listOf(Color.Transparent, AuraPalette.PageGround.copy(alpha = HERO_SCRIM_ALPHA)),"))
+        // Row 1065 (review): read while drawing, on the ground's per-frame ease.
+        assertTrue(hero.contains("colors = listOf(Color.Transparent, AuraPalette.PageGroundDrawn.copy(alpha = HERO_SCRIM_ALPHA)),"))
         // Battery (rule 7): the band samples the hero's own layer, under the same gates as before.
         assertTrue(hero.contains("if (lean) Modifier else Modifier.hazeSource(heroHaze)"))
         assertTrue(hero.contains("} else if (!blurMovingMedia && backgroundVideoUrl != null && showBackgroundVideo) {"))

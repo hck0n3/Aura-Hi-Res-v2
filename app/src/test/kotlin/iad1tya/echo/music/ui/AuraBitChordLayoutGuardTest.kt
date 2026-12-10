@@ -161,7 +161,8 @@ class AuraBitChordLayoutGuardTest {
         assertFalse(artist.contains("val bitChordPageColor"))
         // Row 1028 (2nd review): the page's tone is [AuraPalette.PageGround] (it stays the page's while the player shows over or
         // beside it; equal to Ground otherwise) — the same leaf reads as before, only the getter changed.
-        assertTrue(artist.contains("        pageColor = AuraPalette.PageGround,"))
+        // Row 1065 (review): now read while drawing, on the ground's per-frame ease.
+        assertTrue(artist.contains("        pageColor = { AuraPalette.PageGroundDrawn },"))
         val header = parts.substringAfter("internal fun AuraBitChordArtistHeader(").substringBefore("\n}\n")
         assertTrue(header.contains(".drawWithCache {\n                            val pageColor = AuraPalette.PageGround"))
         assertFalse(header.contains("pageColor: Color"))

@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -507,7 +508,7 @@ internal fun AuraReleaseTopChrome(
 ) {
     val currentShowTitle by rememberUpdatedState(showTitle)
     Box(modifier.fillMaxWidth()) {
-        AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f }, phoneDetail = auraDetailTopFadeOn())
+        AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = { AuraPalette.PageGroundDrawn }, topFadeAlpha = { 1f }, phoneDetail = auraDetailTopFadeOn())
         val shownActions = if (inSelectMode) selectionActions else actions
         val barActions: (@Composable RowScope.() -> Unit)? = if (shownActions != null) {
             { shownActions() }
@@ -624,7 +625,7 @@ internal fun AuraBitChordTrackRow(
                             .align(Alignment.BottomStart)
                             .padding(3.dp)
                             .clip(AuraShapes.Pill)
-                            .background(AuraPalette.PageGround.copy(alpha = 0.78f))
+                            .drawBehind { drawRect(AuraPalette.PageGroundDrawn.copy(alpha = 0.78f)) }
                             .padding(horizontal = 5.dp, vertical = 2.dp),
                     ) {
                         Text(

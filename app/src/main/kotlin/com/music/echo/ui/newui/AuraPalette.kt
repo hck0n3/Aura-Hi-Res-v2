@@ -447,6 +447,13 @@ object AuraPalette {
         }
 
     /**
+     * Row 1065 (review): [Ground] on the unquantised ease on the new design's flat ground (exactly [Ground] anywhere else) — for
+     * draw-phase reads only, like [PageGroundDrawn].
+     */
+    val GroundDrawn: Color
+        get() = if (pageGroundTarget != null) eased(fromGround, groundTarget, drawTransition) else Ground
+
+    /**
      * The bottom tone of the two-tone ground. Equal to [Ground] whenever the ground is flat (AMOLED, a
      * custom Fondo, no cover). Only the full-screen grounds ([auraScreenBackground], the player's
      * [AuraGroundLayer]) paint the gradient; everything else keeps the flat [Ground].

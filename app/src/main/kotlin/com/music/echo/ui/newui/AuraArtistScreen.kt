@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -1705,7 +1706,7 @@ private fun AuraArtistTopFade(
 ) {
     AuraTopFadeBlur(
         hazeState = hazeState?.takeUnless { playingHere() },
-        pageColor = AuraPalette.PageGround,
+        pageColor = { AuraPalette.PageGroundDrawn },
         topFadeAlpha = topFadeAlpha,
         modifier = modifier,
         phoneDetail = phoneDetail,
@@ -1851,11 +1852,12 @@ private fun AuraArtistHero(
                     .fillMaxWidth()
                     .height(heroWidth * 0.7f)
                     .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, AuraPalette.PageGround.copy(alpha = HERO_SCRIM_ALPHA)),
-                        ),
-                    ),
+                    .drawWithCache {
+                        val scrim = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, AuraPalette.PageGroundDrawn.copy(alpha = HERO_SCRIM_ALPHA)),
+                        )
+                        onDrawBehind { drawRect(scrim) }
+                    },
             )
         }
     }

@@ -890,7 +890,7 @@ fun AuraLibraryHub(
                 // Row 1032: siblings drawn over the list they sample (AuraFrostedTopBar.kt); BitChord's Library fades from the top.
                 AuraTopFadeBlur(
                     hazeState = topFadeHaze,
-                    pageColor = AuraPalette.Ground,
+                    pageColor = { AuraPalette.GroundDrawn },
                     topFadeAlpha = { 1f },
                     modifier = Modifier.align(Alignment.TopCenter),
                 )

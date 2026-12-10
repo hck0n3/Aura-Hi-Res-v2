@@ -761,7 +761,7 @@ fun AuraNovedadesScreen(
         if (bitChord) {
             AuraTopFadeBlur(
                 hazeState = topFadeHaze,
-                pageColor = AuraPalette.Ground,
+                pageColor = { AuraPalette.GroundDrawn },
                 topFadeAlpha = { 1f },
                 modifier = Modifier.align(Alignment.TopCenter),
             )

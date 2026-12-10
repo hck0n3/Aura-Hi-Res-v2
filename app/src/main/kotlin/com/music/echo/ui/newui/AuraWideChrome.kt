@@ -209,7 +209,6 @@ fun AuraSplitCardsFrame(
     progress: () -> Float,
     modifier: Modifier = Modifier,
 ) {
-    val ground = AuraPalette.Ground
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -234,7 +233,10 @@ fun AuraSplitCardsFrame(
                 }
                 onDrawBehind {
                     val a = ((progress() - 0.15f) / 0.6f).coerceIn(0f, 1f)
-                    if (a > 0f) drawPath(frame, ground, alpha = a)
+                    if (a > 0f) {
+                        val ground = AuraPalette.GroundDrawn
+                        drawPath(frame, ground, alpha = a)
+                    }
                 }
             },
     )

@@ -51,7 +51,8 @@ class AuraListTopBlurAndTitleGuardTest {
         assertTrue(album.contains("val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState(phoneDetail = auraDetailTopFadeOn()) else null"))
         assertTrue(album.contains("topFadeHaze = if (releaseMovingSleeve && sleeveUnderStrip || bitChordRelease && album == null) null else fadeHaze,"))
         val chrome = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraReleaseTopChrome(").substringBefore("\n}\n")
-        assertTrue(chrome.contains("AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f }, phoneDetail = auraDetailTopFadeOn())"))
+        // Row 1065 (review): the page's tone is read while drawing (`pageColor` is a lambda), on the ground's per-frame ease.
+        assertTrue(chrome.contains("AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = { AuraPalette.PageGroundDrawn }, topFadeAlpha = { 1f }, phoneDetail = auraDetailTopFadeOn())"))
     }
 
     @Test
@@ -84,7 +85,7 @@ class AuraListTopBlurAndTitleGuardTest {
             assertFalse(page, src.contains("rememberAuraTopChromeScroll("))
         }
         val leaf = main("ui/newui/AuraFrostedTopBar.kt").substringAfter("internal fun AuraListTopFade(").substringBefore("\n}\n")
-        assertTrue(leaf.contains("pageColor = AuraPalette.PageGround,"))
+        assertTrue(leaf.contains("pageColor = { AuraPalette.PageGroundDrawn },"))
         // The collections' pull-to-refresh indicator is drawn over the strip, not under it.
         val collections = main("ui/newui/AuraCollectionScreens.kt")
         assertTrue(collections.indexOf("AuraListTopFade(") < collections.indexOf("AuraPullRefreshIndicator("))

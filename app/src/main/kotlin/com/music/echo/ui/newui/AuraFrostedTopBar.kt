@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -85,7 +86,7 @@ import iad1tya.echo.music.utils.rememberLeanMode
  *             contentPadding = PaddingValues(top = auraTopBarContentPadding()),
  *             modifier = Modifier.fillMaxSize().auraTopFadeSource(fadeHaze),
  *         ) { … }
- *         AuraTopFadeBlur(fadeHaze, pageColor = AuraPalette.Ground, topFadeAlpha = chrome.topFadeAlpha,
+ *         AuraTopFadeBlur(fadeHaze, pageColor = { AuraPalette.GroundDrawn }, topFadeAlpha = chrome.topFadeAlpha,
  *             modifier = Modifier.align(Alignment.TopCenter))
  *         AuraFrostedTopBar(title = …, scrolled = chrome.scrolled, onBack = …, modifier = Modifier.align(Alignment.TopCenter)) {
  *             AuraIconButton(icon = …, contentDescription = …, onClick = …)   // 48 dp each
@@ -429,8 +430,8 @@ internal fun auraDetailTopFadeOn(): Boolean = auraBitChordChrome() && auraPaneWi
 /**
  * Row 1064: the top blur of a list page (YouTube Music, own, Spotify / Apple, collections), at full strength where it is a real
  * blur. Where it is not ([hazeState] null: Modo ligero, Android < 12) the page-colour fade comes in over the strip's own height of
- * scroll, so it never washes the list's cover at rest. A leaf: the page's tone ([AuraPalette.PageGround], eased on a track
- * change) is read here, so its ease recomposes this strip, never the page's list.
+ * scroll, so it never washes the list's cover at rest. The page's tone ([AuraPalette.PageGroundDrawn]) is read while drawing:
+ * its ease redraws this strip, it recomposes nothing (row 1065).
  */
 @Composable
 internal fun AuraListTopFade(hazeState: HazeState?, listState: LazyListState, modifier: Modifier = Modifier) {
@@ -442,7 +443,7 @@ internal fun AuraListTopFade(hazeState: HazeState?, listState: LazyListState, mo
     }
     AuraTopFadeBlur(
         hazeState = hazeState,
-        pageColor = AuraPalette.PageGround,
+        pageColor = { AuraPalette.PageGroundDrawn },
         topFadeAlpha = if (hazeState != null) ({ 1f }) else ({ scrimAlpha.value }),
         modifier = modifier,
         phoneDetail = true,
@@ -480,7 +481,8 @@ fun Modifier.auraTopFadeSource(state: HazeState?): Modifier =
 @Composable
 fun AuraTopFadeBlur(
     hazeState: HazeState?,
-    pageColor: Color,
+    /** Read while drawing only (row 1065), so the ground's ease redraws the strip frame by frame and recomposes nothing. */
+    pageColor: () -> Color,
     topFadeAlpha: () -> Float,
     modifier: Modifier = Modifier,
     /** Row 1064 (review): the artist and list pages of the new design on the phone; see [auraTopFadeGlassOn]. */
@@ -503,7 +505,7 @@ fun AuraTopFadeBlur(
                     drawRect(FootFade, blendMode = BlendMode.DstIn)
                 }
                 .hazeEffect(state = hazeState) {
-                    backgroundColor = pageColor
+                    backgroundColor = pageColor()
                     tints = emptyList()
                     blurRadius = BlurMax
                     noiseFactor = 0f
@@ -517,20 +519,21 @@ fun AuraTopFadeBlur(
         )
     } else {
         val inset = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
-        val brush = remember(pageColor) {
-            Brush.verticalGradient(
-                colorStops = Array(SCRIM_STOPS) { i ->
-                    val t = i / (SCRIM_STOPS - 1f)
-                    t to pageColor.copy(alpha = EaseInCubic.transform(1f - t))
-                },
-            )
-        }
         Box(
             modifier = modifier
                 .fillMaxWidth()
                 .height(inset + ScrimHeight)
                 .graphicsLayer { alpha = currentAlpha().coerceIn(0f, 1f) }
-                .background(brush),
+                .drawWithCache {
+                    val color = pageColor()
+                    val brush = Brush.verticalGradient(
+                        colorStops = Array(SCRIM_STOPS) { i ->
+                            val t = i / (SCRIM_STOPS - 1f)
+                            t to color.copy(alpha = EaseInCubic.transform(1f - t))
+                        },
+                    )
+                    onDrawBehind { drawRect(brush) }
+                },
         )
     }
 }

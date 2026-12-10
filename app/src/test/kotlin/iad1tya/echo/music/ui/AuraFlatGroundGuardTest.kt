@@ -108,20 +108,23 @@ class AuraFlatGroundGuardTest {
         // Row 1047: the song's ground on the unquantised ease, read while drawing.
         assertTrue(bloomSrc.contains("    val topColor = if (smooth) AuraPalette.PlayerGroundDrawn else AuraPalette.PlayerGround\n"))
         assertTrue(main("ui/newui/AuraLyricsScreen.kt").contains(".auraScreenBackground(bloom, intensity = 0.55f, onPlayer = true, smoothPlayerGround = playerFace),"))
+        // Row 1065 (review, owner's «se notan los cuadros»): the scrims, strips and plates over the page read its tone WHILE DRAWING,
+        // on the same per-frame ease as the ground under them — no step against it, no recomposition.
         listOf("AuraArtistScreen.kt", "AuraAlbumScreen.kt", "AuraOnlinePlaylistScreen.kt").forEach { name ->
             val page = main("ui/newui/$name")
-            assertTrue(name, page.contains("colors = listOf(Color.Transparent, AuraPalette.PageGround.copy(alpha = HERO_SCRIM_ALPHA)),"))
+            assertTrue(name, page.contains("colors = listOf(Color.Transparent, AuraPalette.PageGroundDrawn.copy(alpha = HERO_SCRIM_ALPHA)),"))
             assertFalse(name, page.contains("AuraPalette.Ground.copy(alpha = HERO_SCRIM_ALPHA)"))
+            assertFalse(name, page.contains("AuraPalette.PageGround.copy("))
         }
         // The artist page's tone is read by its leaves since row 1029 review 4 (the top fade, the header's foot while drawing).
-        assertTrue(main("ui/newui/AuraArtistScreen.kt").contains("        pageColor = AuraPalette.PageGround,"))
-        assertTrue(main("ui/newui/AuraBitChordArtist.kt").contains("val pageColor = AuraPalette.PageGround"))
-        assertTrue(main("ui/newui/AuraAlbumScreen.kt").contains("else AuraPalette.PageGround.copy(alpha = 0.88f)"))
+        assertTrue(main("ui/newui/AuraArtistScreen.kt").contains("        pageColor = { AuraPalette.PageGroundDrawn },"))
+        assertTrue(main("ui/newui/AuraBitChordArtist.kt").contains("val pageColor = AuraPalette.PageGroundDrawn"))
+        assertTrue(main("ui/newui/AuraAlbumScreen.kt").contains(".drawBehind { drawRect(AuraPalette.PageGroundDrawn.copy(alpha = plateAlpha)) }"))
         // Release pages (row 1030) are drawn by their own top chrome: its strip and the type chip keep the page's tone too.
         val release = main("ui/newui/AuraBitChordRelease.kt")
-        assertTrue(release.contains("pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f }, phoneDetail = auraDetailTopFadeOn())"))
-        assertTrue(release.contains(".background(AuraPalette.PageGround.copy(alpha = 0.78f))"))
-        assertFalse(release.contains("pageColor = AuraPalette.Ground,"))
+        assertTrue(release.contains("pageColor = { AuraPalette.PageGroundDrawn }, topFadeAlpha = { 1f }, phoneDetail = auraDetailTopFadeOn())"))
+        assertTrue(release.contains(".drawBehind { drawRect(AuraPalette.PageGroundDrawn.copy(alpha = 0.78f)) }"))
+        assertFalse(release.contains("pageColor = { AuraPalette.GroundDrawn },"))
         assertTrue(sync.contains("flatTone != null -> AuraAccent.fromFlatTone(flatTone, ground)"))
         assertTrue(sync.contains("val inkSeed = flatTone ?: artworkSeed"))
         assertTrue(sync.contains("if (flatTone != null) return@remember null"))

@@ -94,7 +94,7 @@ class AuraBitChordHomeGuardTest {
         assertTrue(home.contains("modifier = Modifier.fillMaxSize().auraTopFadeSource(fadeHaze).tvFocusRestorer(),"))
         assertTrue(home.contains("auraBitChordHomeContentPadding(LocalPlayerAwareWindowInsets.current.asPaddingValues())"))
         val chrome = home.substringAfter("if (newHome) {\n            AuraTopFadeBlur(").substringBefore("\n        }\n")
-        assertTrue(chrome.contains("pageColor = AuraPalette.Ground,"))
+        assertTrue(chrome.contains("pageColor = { AuraPalette.GroundDrawn },"))
         assertTrue(chrome.contains("AuraBitChordHomeTopBar("))
         // Review of row 1031 (rule 7): nothing under the blur moves every frame while music plays. The «sonando» bars (Top Picks'
         // and the rows') hold still under the strip through row 1032's watch, which finds Inicio's list as the blur's source.

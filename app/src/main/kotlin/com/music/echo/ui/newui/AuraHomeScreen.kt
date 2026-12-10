@@ -58,6 +58,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -1914,7 +1915,7 @@ fun AuraHomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(AuraPalette.Ground)
+                    .drawBehind { drawRect(AuraPalette.GroundDrawn) }
                     .padding(32.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1967,7 +1968,7 @@ fun AuraHomeScreen(
         if (newHome) {
             AuraTopFadeBlur(
                 hazeState = fadeHaze,
-                pageColor = AuraPalette.Ground,
+                pageColor = { AuraPalette.GroundDrawn },
                 // Row 1042: with the hero, full once its own row has scrolled away (not over the whole tall photo).
                 topFadeAlpha = rememberAuraHomeHeroTopFade(listState, heroPlan != null, heroChrome, homeChrome.topFadeAlpha),
                 modifier = Modifier.align(Alignment.TopCenter),
