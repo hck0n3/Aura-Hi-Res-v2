@@ -135,8 +135,8 @@ class AuraBitChordGlassGuardTest {
         assertTrue(style.contains("val alpha = if (lean) maxOf(AuraPalette.WindowGlassAlpha, FLOATING_WINDOW_LEAN_ALPHA) else AuraPalette.WindowGlassAlpha"))
         assertTrue(style.contains("blurRadius = if (lean) 8.dp else FLOATING_WINDOW_BLUR_DP.dp,"))
         assertTrue(style.contains("noiseFactor = 0.12f,"))
-        // Battery: still sampled at a third of the resolution.
-        assertTrue(glass.contains("if (AuraFixedGlass.windowGlassOn) return auraFixedHaze(state, floatingWindowGlassStyle())"))
+        // Battery: still sampled at a third of the resolution (row 1063: without the noise that scale turns into a mosaic).
+        assertTrue(glass.contains("if (AuraFixedGlass.windowGlassOn) return auraFixedHaze(state, floatingWindowGlassStyle().copy(noiseFactor = 0f))"))
         // The menus overlay the shell's haze source (a sibling of it), so the glass blurs the screen behind them.
         val activity = main("MainActivity.kt")
         assertTrue(activity.contains("Modifier.shellHazeSource(shellHazeState)"))
