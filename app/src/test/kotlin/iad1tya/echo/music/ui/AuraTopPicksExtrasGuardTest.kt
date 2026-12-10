@@ -138,18 +138,24 @@ class AuraTopPicksExtrasGuardTest {
     fun `the featured artist's video is proven by name and catalogue, never by name alone`() {
         val source = main("ui/newui/AuraTopPicksSource.kt")
         val motion = source.substringAfter("suspend fun featuredMotion(").substringBefore("\n    }\n")
-        assertTrue(motion.contains("AppleMusicArtistBackgroundProvider.getVerifiedByArtist(artist.id, artist.name, artist.catalogue, storefront)"))
+        // Re-review: row 1039's homonym rule, not one shared title — two in common, or one when a side has three or fewer.
+        assertTrue(motion.contains("if (artist.catalogue.isEmpty()) {\n                null"))
+        assertTrue(motion.contains("AppleMusicArtistBackgroundProvider.getVerifiedByArtist(artist.id, artist.name, storefront) { appleTitles ->"))
+        assertTrue(motion.contains("ArtistExtraSources.sameArtistCatalog(appleTitles, artist.catalogue)"))
         assertFalse(source.contains("getByArtistName("))
-        val catalogue = source.substringAfter("private fun catalogueOf(page: ArtistPage): List<String>").substringBefore("\n\n")
-        assertTrue(catalogue.contains("is SongItem -> it.title") && catalogue.contains("is AlbumItem -> it.title"))
+        // The YouTube side: the page's own shelves only, never a guest shelf («Aparece en», «Featured on»).
+        assertTrue(source.contains("private fun catalogueOf(page: ArtistPage): List<String> = ArtistExtraSources.ownTitlesOf(page.sections).distinct()"))
         assertTrue(source.contains("catalogue = catalogueOf(page),"))
+        val rule = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistExtraSources.kt").readText()
+        assertTrue(rule.contains("return shared >= 2 || (shared == 1 && minOf(source.size, own.size) <= 3)"))
+        assertTrue(rule.contains("sections.filterNot { isArtistGuestSectionTitle(it.title) }"))
         val provider = File(root, "canvas/src/main/kotlin/com/music/echo/canvas/AppleMusicArtistBackgroundProvider.kt").readText()
-        val verified = provider.substringAfter("suspend fun getVerifiedByArtist(").substringBefore("    /** One Apple artist:")
-        assertTrue("nothing to prove it by, no video", verified.contains("if (channelId.isBlank() || key.isEmpty() || titles.isEmpty()) return null"))
+        val verified = provider.substringAfter("suspend fun getVerifiedByArtist(").substringBefore("    /**\n     * Apple's answer for one artist")
         assertTrue("kept per YouTube channel, not per name", verified.contains("remembered(cacheKey(\"verified\", channelId, storefront))"))
         assertTrue("exact name only", verified.contains("if (matchKey(name) != key) continue"))
-        assertTrue("a title in common", verified.contains("if (artist.second.none { it in titles }) continue"))
+        assertTrue("the app's proof", verified.contains("if (!sameArtist(artist.second)) continue"))
         assertFalse("no partial-name score", verified.contains("score"))
+        assertFalse("an album's name in a top song proves nothing (compilations)", verified.contains("albumName"))
         assertTrue(provider.contains("parameter(\"include\", \"albums\")") && provider.contains("parameter(\"views\", \"top-songs\")"))
     }
 }
