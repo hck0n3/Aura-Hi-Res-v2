@@ -89,40 +89,33 @@ class AuraArtistAppleLayoutGuardTest {
         assertTrue(resolver.contains("sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }"))
         assertTrue(
             resolver.contains(
-                "val item = own.firstOrNull { appleIds[it.id] == essential.appleId }\n" +
-                    "                ?: onlyEssentialCandidate(\n" +
-                    "                    essential.title, ownAlbums.filter { sameRelease(release, it) && sameRecordBrackets(essential.title, it.title) },\n" +
-                    "                )\n" +
-                    "                ?: onlyEssentialCandidate(essential.title, ownAlbums.filter { sameEssentialReissue(essential.title, it) })",
+                "val item = own.firstOrNull { appleIds[it.id] == essential.appleId } ?: essentialByTitle(essential, ownAlbums)",
             ),
         )
-        // Review fix: Apple's reissue of an essential («Revolver (2022 Mix)») is the page's album, only for the essentials; sameRelease
-        // (row 1039) is left as it was.
-        val reissue = extras.substringAfter("internal fun sameEssentialReissue(").substringBefore("\n    }\n")
-        // Re-review: both titles may carry only reissue parts in brackets («(Sessions)», «(Demos)», «(Blue Album)» are other records).
-        assertTrue(reissue.contains("if (appleParts.isEmpty() || !appleParts.all(::isReissuePart)) return false"))
-        assertTrue(reissue.contains("if (!bracketParts(yt.title).all(::isReissuePart)) return false"))
-        assertTrue(extras.contains("bracketParts(appleTitle).filterNot(::isReissuePart).toSet() == bracketParts(ytTitle).filterNot(::isReissuePart).toSet()"))
-        assertTrue(extras.contains("private val REISSUE_WORDS = EDITION_WORDS + setOf(\"super\", \"mix\", \"mono\", \"stereo\")"))
-        // Re-review: several albums that fit are a doubt — the row is dropped unless one plain album has Apple's bare title.
-        val only = extras.substringAfter("private fun onlyEssentialCandidate(").substringBefore("\n    }\n")
-        assertTrue(only.contains("if (distinct.size <= 1) return distinct.firstOrNull()"))
-        assertTrue(only.contains("return distinct.singleOrNull { !BRACKETED_PART.containsMatchIn(it.title) && ArtistDiscography.fold(it.title) == base }"))
+        // Third review — one strict title rule. Albums shelves only (none recognised: no title match), never a single or an EP, one
+        // record with two browse ids counted once.
+        assertTrue(
+            resolver.contains(
+                "val ownAlbums = sections.filter { isAlbumsShelf(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()\n" +
+                    "            .filterNot { isEpOrSingle(it.title) }.distinctBy(ArtistDiscography::keyOf)",
+            ),
+        )
+        // The one album with the same title without ANY bracket, or none (two or more are a doubt); never an essential that names
+        // another version; a plain Apple title of another year is another record.
+        val byTitle = extras.substringAfter("private fun essentialByTitle(").substringBefore("\n    }\n")
+        assertTrue(byTitle.contains("if (base.isEmpty() || namesAnotherVersion(essential.title)) return null"))
+        assertTrue(byTitle.contains("val album = albums.filter { albumKey(it.title) == base }.singleOrNull() ?: return null"))
+        assertTrue(byTitle.contains("return if (plain && appleYear != null && ytYear != null && abs(appleYear - ytYear) > 1) null else album"))
+        val version = extras.substringAfter("private fun namesAnotherVersion(").substringBefore("\n\n")
+        assertTrue(version.contains("isLive(title) != isLive(albumKey(title)) || (versionMarkers(title) - \"feat\").isNotEmpty() ||"))
+        assertTrue(version.contains(".any { OTHER_RECORD_WORD.containsMatchIn(it) || isAltVersion(it) }"))
+        // The layered rules it replaces are gone: no fallback shelves, no reissue look-past-the-year, no «first that fits».
+        for (gone in listOf("essentialAlbumShelves", "sameEssentialReissue", "onlyEssentialCandidate", "sameRecordBrackets")) {
+            assertTrue(gone, !extras.contains(gone))
+        }
         val sameRelease = extras.substringAfter("internal fun sameRelease(").substringBefore("\n    }\n")
         assertTrue(!sameRelease.contains("Reissue"))
         assertTrue(!resolver.contains("search"))
-        // Review fix: the title match only takes an album of the Albums shelves, never a single or an EP.
-        assertTrue(resolver.contains("val ownAlbums = essentialAlbumShelves(sections).flatMap { it.items }.filterIsInstance<AlbumItem>()\n            .filterNot { isEpOrSingle(it.title) }"))
-        // Re-review: the Albums shelves when their title says so; else («Alben», «Альбомы», «アルバム») every own shelf but the
-        // guest and Singles & EP ones — EPs and singles still left out item by item.
-        val shelves = extras.substringAfter("private fun essentialAlbumShelves(").substringBefore("\n\n")
-        assertTrue(
-            shelves.contains(
-                "sections.filter { isAlbumsShelf(it.title) }.ifEmpty {\n" +
-                    "            sections.filterNot { isArtistGuestSectionTitle(it.title) || isSinglesShelf(it.title) }\n" +
-                    "        }",
-            ),
-        )
 
         val artist = main("ui/newui/AuraArtistScreen.kt")
         assertTrue(artist.contains("if (artistApple == null) emptyList() else ArtistExtraSources.essentialItems("))
