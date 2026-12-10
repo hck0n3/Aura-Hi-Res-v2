@@ -76,6 +76,7 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.MINI.PLAY` | Reproducir/pausa (invitado: silenciar) |
 | `UI.MINI.NEXT` | Siguiente |
 | `UI.MINI.HOME` | Botón de Inicio de la píldora |
+| `UI.MINI.RADIO` | Radio en vivo (estaciones de internet) |
 | `UI.MINI.DISMISS` | Deslizar la píldora hacia abajo (para la música y vacía la cola) |
 
 ## Barra bajo el reproductor
@@ -1362,6 +1363,16 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.PODCAST.SHOW_EPISODE` | Reproducir un episodio (página del podcast) |
 | `UI.PODCAST.REGION_DIALOG_CLOSE` | «Cerrar» el diálogo de regiones |
 | `UI.PODCAST.REGION_DIALOG_PICK` | Elegir una región (diálogo) |
+
+### Radio en vivo
+
+| Código | Acción |
+|---|---|
+| `UI.RADIO.BACK` | Atrás (Radio en vivo) |
+| `UI.RADIO.PLAY` | Reproducir una estación |
+| `UI.RADIO.FAVORITE` | Añadir / quitar favorito de estación |
+| `UI.RADIO.CATEGORY` | Elegir categoría de estaciones |
+| `UI.RADIO.RETRY` | Reintentar carga de Radio Browser |
 
 ### Ventana de la cuenta (barra superior)
 

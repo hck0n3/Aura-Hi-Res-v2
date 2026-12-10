@@ -65,6 +65,7 @@ enum class ActionId(val code: String) {
     MINI_PLAY("UI.MINI.PLAY"),
     MINI_NEXT("UI.MINI.NEXT"),
     MINI_HOME("UI.MINI.HOME"),
+    MINI_RADIO("UI.MINI.RADIO"),
     MINI_DISMISS("UI.MINI.DISMISS"),
 
     // ── Queue sheet ──
@@ -1043,6 +1044,13 @@ enum class ActionId(val code: String) {
     PODCAST_SHOW_EPISODE("UI.PODCAST.SHOW_EPISODE"),
     PODCAST_REGION_DIALOG_CLOSE("UI.PODCAST.REGION_DIALOG_CLOSE"),
     PODCAST_REGION_DIALOG_PICK("UI.PODCAST.REGION_DIALOG_PICK"),
+
+    // ── Live internet radio (RadioBrowser) ──
+    RADIO_BACK("UI.RADIO.BACK"),
+    RADIO_PLAY("UI.RADIO.PLAY"),
+    RADIO_FAVORITE("UI.RADIO.FAVORITE"),
+    RADIO_CATEGORY("UI.RADIO.CATEGORY"),
+    RADIO_RETRY("UI.RADIO.RETRY"),
 
     // ── Account window (top bar) ──
     SETDLG_CLOSE("UI.SETDLG.CLOSE"),
