@@ -285,8 +285,11 @@ object AuraPalette {
                 // Without read observation: the caller is a composition, which must not subscribe to the
                 // transition it is starting.
                 Snapshot.withoutReadObservation {
-                    val ground = eased(fromGround, groundTarget)
-                    val bottom = eased(fromGroundBottom, groundBottomTarget)
+                    // Row 1065 (review 2): on the flat new design from what is DRAWN ([GroundDrawn]), like the page's and the
+                    // player's grounds below, so a skip mid-fade never jumps the overlays back a step against them.
+                    val drawn = if (pageGroundTarget != null) drawTransition else transition
+                    val ground = eased(fromGround, groundTarget, drawn)
+                    val bottom = eased(fromGroundBottom, groundBottomTarget, drawn)
                     val raised = eased(fromGroundRaised, groundRaisedTarget)
                     val ink = eased(fromInk, inkTarget)
                     val bloom = ScreenBloom

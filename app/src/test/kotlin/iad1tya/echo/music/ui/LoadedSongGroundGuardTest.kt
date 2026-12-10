@@ -55,6 +55,11 @@ class LoadedSongGroundGuardTest {
         val palette = main("ui/newui/AuraPalette.kt")
         assertTrue(palette.contains("get() = pageGroundTarget?.let { eased(fromPageGround, it, drawTransition) } ?: PageGround"))
         assertTrue("a new fade starts from what is drawn", palette.contains("val page = PageGroundDrawn"))
+        // Review 2: [GroundDrawn]'s own start too (and its bottom), on the flat new design; the old design keeps the composed one.
+        assertTrue(palette.contains("val drawn = if (pageGroundTarget != null) drawTransition else transition\n" +
+            "                    val ground = eased(fromGround, groundTarget, drawn)\n" +
+            "                    val bottom = eased(fromGroundBottom, groundBottomTarget, drawn)"))
+        assertTrue(palette.contains("get() = if (pageGroundTarget != null) eased(fromGround, groundTarget, drawTransition) else Ground"))
         assertTrue("the composed colours keep their 16 writes",
             palette.contains("get() = pageGroundTarget?.let { eased(fromPageGround, it) } ?: Ground"))
         assertTrue("one driver, a frame at a time, only while the ease runs",
