@@ -992,8 +992,9 @@ object ArtistExtraSources {
      * - the live albums leave every own shelf (Álbumes, Sencillos…; a shelf left empty goes) and get their own [liveTitle] shelf;
      * - round 2: the compilations do the same into the compilations shelf, and Apple's albums and singles the page lacks join the
      *   albums and singles shelves at their year;
-     * - the «Aparece en» matches join the page's guest shelf after its own items (a new [appearsOnTitle] shelf when it has none), and
-     *   after them Spotify's «Se incluye en» playlists ([includedIn], round 2);
+     * - the «Aparece en» matches join the page's guest shelf after its own items (a new [appearsOnTitle] shelf when it has none);
+     *   Spotify's «Se incluye en» playlists are NOT merged here — [auraArtistOnlineSections] gathers every playlist into the
+     *   one Listas shelf ([includedIn] is ignored, kept so older call sites still compile);
      * - the similar artists join the page's artists shelf, YouTube Music's first, then Apple's and then Spotify's ([spotifySimilar]),
      *   none twice by channel id or by name (a new [similarTitle] shelf when none).
      * A repeated id is never added twice.
@@ -1010,7 +1011,8 @@ object ArtistExtraSources {
         compilationsTitle: String = "",
         spotifySimilar: List<ArtistItem> = emptyList(),
     ): List<ArtistSection> {
-        if ((extras == null || extras.isEmpty) && includedIn.isEmpty() && spotifySimilar.isEmpty()) return sections
+        // [includedIn] is intentionally unused: playlists belong in Listas, not «Aparece en».
+        if ((extras == null || extras.isEmpty) && spotifySimilar.isEmpty()) return sections
         val extras = extras ?: Extras.EMPTY
         var out = sections
         if (extras.liveAlbums.isNotEmpty() || extras.liveLists.isNotEmpty()) {
@@ -1082,9 +1084,10 @@ object ArtistExtraSources {
         val shownGuests = guestKeysOf(out)
         // Nor one of the artist's OWN releases (row 319, the other way round): a guest record is never on his own shelves too.
         val ownIds = out.filterNot { isArtistGuestSectionTitle(it.title) }.flatMapTo(HashSet()) { section -> section.items.map { it.id } }
+        // «Aparece en» = album/song collaborations only (Spotify / Apple Music). Playlists go to Listas elsewhere.
         val appearsOn = extras.appearsOn.filter {
             albumKey(it.title) !in shownGuests && it.id !in ownIds && !onOwnShelf(it)
-        } + includedIn
+        }
         if (appearsOn.isNotEmpty()) {
             out = unionInto(out, appearsOn, appearsOnTitle) { section ->
                 isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem && !ArtistLists.isListTile(it) }

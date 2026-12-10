@@ -1,5 +1,11 @@
 package iad1tya.echo.music.ui.newui
 
+import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.PlaylistItem
+import com.music.innertube.models.SongItem
+import com.music.innertube.pages.ArtistSection
+import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,5 +80,99 @@ class AuraArtistSectionOrderTest {
         // A repeated title (not expected) still never shares a key.
         val repeated = artistSectionKeys(listOf("Álbumes", " álbumes ", "Álbumes", "álbumes#1"))
         assertEquals(repeated.size, repeated.toSet().size)
+    }
+
+    private fun playlist(id: String) = PlaylistItem(id, "Lista $id", null, null, null, null, null, null)
+    private fun album(id: String) = AlbumItem(
+        browseId = id,
+        playlistId = "OLAK_$id",
+        title = "Álbum $id",
+        artists = null,
+        thumbnail = "",
+    )
+    private fun song(id: String) = SongItem(
+        id = id,
+        title = "Canción $id",
+        artists = emptyList(),
+        thumbnail = "",
+    )
+
+    @Test
+    fun `one Listas shelf gets Featured-on and stray playlists; Aparece en keeps collaborations only`() {
+        val sections = listOf(
+            ArtistSection("Álbumes", listOf(album("own1"), playlist("strayPL")), null),
+            ArtistSection("Listas de reproducción", listOf(playlist("ytmPL"), album("guestOnLists")), null),
+            ArtistSection("Featured on", listOf(playlist("featPL")), null),
+            ArtistSection("Aparece en", listOf(song("featSong"), playlist("appearsPL")), null),
+        )
+        val coalesced = coalesceArtistPlaylistsAndAppearsOn(sections, "Aparece en", "Listas de reproducción")
+        val byTitle = coalesced.associate { it.title to it.items.map { item -> item.id } }
+        assertEquals(listOf("own1"), byTitle["Álbumes"])
+        assertEquals(
+            listOf("ytmPL", "strayPL", "featPL", "appearsPL").sorted(),
+            byTitle.getValue("Listas de reproducción").sorted(),
+        )
+        assertEquals(
+            listOf("featSong", "guestOnLists").sorted(),
+            byTitle.getValue("Aparece en").sorted(),
+        )
+        assertTrue(coalesced.none { it.title.equals("Featured on", ignoreCase = true) })
+    }
+
+    @Test
+    fun `auraArtistOnlineSections puts Se incluye en into Listas, not Aparece en`() {
+        val included = ArtistLists.tile(
+            ArtistLists.Key(ArtistLists.Kind.SPOTIFY_PLAYLIST, "-", "37i9dQZF1DWUjxqgjSiQ9K"),
+            "Éxitos",
+            "Spotify",
+            null,
+        )
+        val thisIs = ArtistLists.tile(
+            ArtistLists.Key(ArtistLists.Kind.SPOTIFY_PLAYLIST, "-", "37i9dQZF1DZ06evO4tYhX2"),
+            "This Is Juanes",
+            "Spotify",
+            null,
+        )
+        val page = listOf(
+            ArtistSection("Álbumes", listOf(album("own")), null),
+            ArtistSection("Featured on", listOf(playlist("VL1")), null),
+            ArtistSection("Aparece en", listOf(song("s1")), null),
+        )
+        val extras = ArtistExtraSources.Extras(
+            liveAlbums = emptyList(),
+            appearsOn = listOf(album("guestAlb")),
+            similarArtists = emptyList(),
+            playlists = listOf(
+                ArtistLists.tile(
+                    ArtistLists.Key(ArtistLists.Kind.APPLE_PLAYLIST, "mx", "pl.1"),
+                    "Essentials",
+                    "Apple Music",
+                    null,
+                ),
+            ),
+        )
+        val online = auraArtistOnlineSections(
+            pageSections = page,
+            artistExtras = extras,
+            thisIsTile = thisIs,
+            artistTitle = "Juanes",
+            fromYourLibraryTitle = "De tu biblioteca",
+            yourLibraryTitle = "Tu biblioteca",
+            latestReleaseTitle = "Último lanzamiento",
+            latestReleaseDates = null,
+            liveAlbumsTitle = "Álbumes en vivo",
+            appearsOnTitle = "Aparece en",
+            fansAlsoLikeTitle = "A los fans podría gustarles",
+            playlistsTitle = "Listas de reproducción",
+            spotifyIncludedIn = listOf(included),
+        )
+        val byTitle = online.associate { it.title to it.items.map { item -> item.id } }
+        assertEquals(listOf("s1", "guestAlb"), byTitle["Aparece en"])
+        val lists = byTitle.getValue("Listas de reproducción")
+        assertTrue(lists.contains(thisIs.id))
+        assertTrue(lists.contains(included.id))
+        assertTrue(lists.contains("VL1"))
+        assertTrue(lists.any { it.startsWith(ArtistLists.ID_PREFIX) && it.contains("pl.1") })
+        assertTrue(online.none { it.title.equals("Featured on", ignoreCase = true) })
     }
 }

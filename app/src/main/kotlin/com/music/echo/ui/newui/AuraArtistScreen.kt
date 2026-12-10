@@ -1616,6 +1616,9 @@ internal fun artistLibraryInsertIndex(sectionTitles: List<String>): Int {
  * joined in, one shelf per title, YouTube Music's own library mirror always left out (owner 2026-12-06, row 965: «Tu biblioteca»
  * of an artist is only his likes, Aura's own shelf; YouTube's mirrors the account's library), ranked like
  * Apple Music and «Último lanzamiento» pinned ([pinLatestArtistRelease]). Shared by the Aura artist page and the TV one.
+ *
+ * Owner 2026-12-10: every playlist (YTM + This Is + Apple + Se incluye en + Featured-on) lives in ONE Listas shelf;
+ * «Aparece en» keeps only album/song collaborations ([coalesceArtistPlaylistsAndAppearsOn]).
  */
 internal fun auraArtistOnlineSections(
     pageSections: List<ArtistSection>,
@@ -1640,22 +1643,28 @@ internal fun auraArtistOnlineSections(
 ): List<ArtistSection> {
     val seenTitles = linkedSetOf<String>()
     // Owner 2026-12-03: Apple Music's live albums / appears on / similar artists, matched on YouTube Music, joined in here only.
-    // Round 2: Spotify's «Se incluye en» playlists join «Aparece en» after them, Apple's editorial playlists («Esenciales»…)
-    // follow «This Is» in the playlists shelf, Apple's compilations get their shelf and its missing albums and singles join theirs.
+    // Round 2 + 2026-12-10: Apple's editorial playlists and Spotify's «Se incluye en» join the ONE playlists shelf with This Is
+    // and Featured-on lists; «Aparece en» is album/song collaborations only; compilations / missing albums and singles join theirs.
     val merged = ArtistExtraSources.merge(
         pageSections,
         artistExtras,
         liveAlbumsTitle,
         appearsOnTitle,
         fansAlsoLikeTitle,
-        includedIn = spotifyIncludedIn,
+        includedIn = emptyList(),
         albumsTitle = albumsTitle,
         singlesTitle = singlesTitle,
         compilationsTitle = compilationsTitle,
         spotifySimilar = spotifySimilar,
-    ).let {
-        ArtistLists.withPlaylistTiles(it, listOfNotNull(thisIsTile) + artistExtras?.playlists.orEmpty(), artistTitle, playlistsTitle)
-    }
+    ).let { coalesceArtistPlaylistsAndAppearsOn(it, appearsOnTitle, playlistsTitle) }
+        .let {
+            ArtistLists.withPlaylistTiles(
+                it,
+                listOfNotNull(thisIsTile) + artistExtras?.playlists.orEmpty() + spotifyIncludedIn,
+                artistTitle,
+                playlistsTitle,
+            )
+        }
     val ranked = merged.filter { section ->
         val title = section.title.trim()
         if (title.isEmpty() || section.items.isEmpty()) return@filter false
@@ -1674,6 +1683,93 @@ internal fun auraArtistOnlineSections(
         }
     }
     return pinLatestArtistRelease(ranked, latestReleaseTitle, latestReleaseDates, artistExtras?.latest, spotifyLatest)
+}
+
+/**
+ * Owner 2026-12-10: gather every playlist into one Listas shelf and keep «Aparece en» as album/song collaborations only.
+ * Moves playlist tiles that sat on guest shelves (Featured on / Aparece en) or at the end of Álbumes / other release shelves,
+ * and guest albums/songs that sat on Listas, into the right shelf — nothing is dropped (UI_INVENTORY).
+ */
+internal fun coalesceArtistPlaylistsAndAppearsOn(
+    sections: List<ArtistSection>,
+    appearsOnTitle: String,
+    playlistsTitle: String,
+): List<ArtistSection> {
+    val movedPlaylists = LinkedHashMap<String, PlaylistItem>()
+    val movedGuests = LinkedHashMap<String, YTItem>()
+    fun takePlaylist(item: PlaylistItem) {
+        movedPlaylists.putIfAbsent(item.id, item)
+    }
+    fun takeGuest(item: YTItem) {
+        if (item is AlbumItem || item is SongItem) movedGuests.putIfAbsent(item.id, item)
+    }
+    fun isPlaylistsShelf(section: ArtistSection): Boolean {
+        if (isArtistGuestSectionTitle(section.title)) return false
+        if (section.items.isEmpty()) return false
+        if (section.items.all { it is PlaylistItem }) return true
+        return appleArtistSectionRank(section.title) == 6
+    }
+    val kept = ArrayList<ArtistSection>()
+    for (section in sections) {
+        when {
+            isArtistGuestSectionTitle(section.title) -> {
+                for (item in section.items) {
+                    when (item) {
+                        is PlaylistItem -> takePlaylist(item)
+                        is AlbumItem, is SongItem -> takeGuest(item)
+                        else -> Unit
+                    }
+                }
+            }
+            isPlaylistsShelf(section) -> {
+                val lists = ArrayList<PlaylistItem>()
+                for (item in section.items) {
+                    when (item) {
+                        is PlaylistItem -> lists += item
+                        is AlbumItem, is SongItem -> takeGuest(item)
+                        else -> Unit
+                    }
+                }
+                if (lists.isNotEmpty()) kept += section.copy(items = lists)
+            }
+            else -> {
+                val rest = ArrayList<YTItem>()
+                for (item in section.items) {
+                    if (item is PlaylistItem) takePlaylist(item) else rest += item
+                }
+                if (rest.isNotEmpty()) kept += section.copy(items = rest)
+            }
+        }
+    }
+    var out: List<ArtistSection> = kept
+    if (movedGuests.isNotEmpty()) {
+        val guests = movedGuests.values.toList()
+        val at = out.indexOfFirst { isArtistGuestSectionTitle(it.title) }
+        out = if (at < 0) {
+            out + ArtistSection(title = appearsOnTitle, items = guests, moreEndpoint = null)
+        } else {
+            val target = out[at]
+            out.toMutableList().apply {
+                this[at] = target.copy(items = (target.items + guests).distinctBy { it.id })
+            }
+        }
+    }
+    if (movedPlaylists.isNotEmpty()) {
+        val lists = movedPlaylists.values.toList()
+        fun playlistsAt(section: ArtistSection) =
+            section.items.isNotEmpty() && section.items.all { it is PlaylistItem } && !isArtistGuestSectionTitle(section.title)
+        val at = out.indexOfFirst(::playlistsAt).takeIf { it >= 0 }
+            ?: out.indexOfFirst { appleArtistSectionRank(it.title) == 6 && !isArtistGuestSectionTitle(it.title) }
+        out = if (at < 0) {
+            out + ArtistSection(title = playlistsTitle, items = lists, moreEndpoint = null)
+        } else {
+            val target = out[at]
+            out.toMutableList().apply {
+                this[at] = target.copy(items = (target.items + lists).distinctBy { it.id })
+            }
+        }
+    }
+    return out
 }
 
 /**

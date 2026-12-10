@@ -284,7 +284,7 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
-    fun `Spotify's «Se incluye en» playlists join «Aparece en» after Apple's albums, once, also without Apple data`() {
+    fun `Spotify's «Se incluye en» playlists stay out of «Aparece en»; Apple guest albums still join`() {
         val spotify = listOf(
             ArtistLists.tile(ArtistLists.Key(ArtistLists.Kind.SPOTIFY_PLAYLIST, "-", "37i9dQZF1DWUjxqgjSiQ9K"), "Éxitos Cristianos", "Spotify", null),
             ArtistLists.tile(ArtistLists.Key(ArtistLists.Kind.SPOTIFY_PLAYLIST, "-", "2saNaj0SzId7Uk4wI5mSHs"), "ADORACIÓN 2026", "Samuel Elias", null),
@@ -296,12 +296,11 @@ class ArtistExtraSourcesTest {
         val extras = ArtistExtraSources.Extras(emptyList(), listOf(album("MPREb_be", "Bendito Eres", 2018)), emptyList())
         val merged = ArtistExtraSources.merge(sections, extras, "L", "Aparece en", "F", includedIn = spotify)
         val byTitle = merged.associate { it.title to it.items.map { item -> item.id } }
-        assertEquals(listOf("s1", "MPREb_be") + spotify.map { it.id }, byTitle["Aparece en"])
-        assertEquals("YouTube Music's playlists shelf is left as it is", listOf("VL1"), byTitle["Featured on"])
+        assertEquals("Aparece en is album/song collaborations only", listOf("s1", "MPREb_be"), byTitle["Aparece en"])
+        assertEquals("Featured-on playlists stay for the Listas coalesce", listOf("VL1"), byTitle["Featured on"])
         assertEquals(merged, ArtistExtraSources.merge(merged, null, "L", "Aparece en", "F", includedIn = spotify))
         val alone = ArtistExtraSources.merge(emptyList(), null, "L", "Aparece en", "F", includedIn = spotify)
-        assertEquals(listOf("Aparece en"), alone.map { it.title })
-        assertEquals(spotify.map { it.id }, alone.single().items.map { it.id })
+        assertTrue("Se incluye en alone does not invent Aparece en", alone.isEmpty())
     }
 
     @Test
