@@ -1,5 +1,6 @@
 package iad1tya.echo.music.playback
 
+import com.music.innertube.AdaptiveHedgeDelay
 import com.music.innertube.ExtractorHedge
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -160,12 +161,42 @@ class ExtractorHedgeTest {
     }
 
     @Test
+    fun `the hedge delay learns this device's speed between the 1_7 s floor and PipePipe's 5 s timeout`() {
+        val d = AdaptiveHedgeDelay(floorMs = 1_700, capMs = 5_000, size = 5)
+        assertEquals("no history: the floor", 1_700, d.delayMs())
+        // A phone (healthy extractions under 0.8 s in the owner's log): never below the floor.
+        repeat(5) { d.recordSuccess(700) }
+        assertEquals(1_700, d.delayMs())
+        // A slow device: 1.5x its median, so most of its healthy extractions no longer start a second one.
+        repeat(5) { d.recordSuccess(2_400) }
+        assertEquals(3_600, d.delayMs())
+        // One outlier does not move the median.
+        d.recordSuccess(60_000)
+        assertEquals(3_600, d.delayMs())
+        // Never past PipePipe's own loading timeout: the hedge must start before PipePipe can give up.
+        repeat(5) { d.recordSuccess(4_000) }
+        assertEquals(5_000, d.delayMs())
+        // Bounded memory: only the last five count.
+        repeat(5) { d.recordSuccess(500) }
+        assertEquals(1_700, d.delayMs())
+    }
+
+    @Test
     fun `NewPipe wires the hedge without weakening row 983 or HALLAZGO-042`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         val np = File(root, "innertube/src/main/kotlin/com/music/innertube/pages/NewPipe.kt").readText()
         val player = np.substringAfter("fun newPipePlayer(videoId: String, stillWanted: () -> Boolean = { true })")
             .substringBefore("\n    }\n")
         assertTrue("the hedge delay is the documented 1.7 s", np.contains("internal const val PIPEPIPE_HEDGE_AFTER_MS = 1_700L"))
+        // Adaptive delay: floor 1.7 s, cap PipePipe's 5 s loading timeout, read once per extraction and logged with the id.
+        assertTrue(np.contains("internal const val PIPEPIPE_LOADING_TIMEOUT_MS = 5_000L"))
+        assertTrue(np.contains("AdaptiveHedgeDelay(PIPEPIPE_HEDGE_AFTER_MS, PIPEPIPE_LOADING_TIMEOUT_MS, size = 5)"))
+        assertTrue(player.indexOf("val hedgeAfterMs = pipePipeHedgeDelay.delayMs()") in 0 until player.indexOf("extractorHedge.race("))
+        assertTrue(player.contains("extractorHedge.race(\n                hedgeAfterMs,"))
+        assertTrue(player.contains("\"PipePipe silent after \${hedgeAfterMs}ms videoId=\$videoId;"))
+        // Successes only (a late one that lost included), recorded before the lost check so the breaker stays out of it.
+        val learn = player.indexOf("if (streams.isNotEmpty()) pipePipeHedgeDelay.recordSuccess(")
+        assertTrue(learn in 0 until player.indexOf("if (lost()) return@race streams"))
         // Breaker skip still comes first: an open breaker goes straight to BraveNewPipe, with no hedge.
         assertTrue(player.indexOf("pipePipeBreaker.shouldSkip(") in 0 until player.indexOf("extractorHedge.race("))
         // Only a wanted extraction is hedged, and a hedged BraveNewPipe that lost or was dropped logs nothing.

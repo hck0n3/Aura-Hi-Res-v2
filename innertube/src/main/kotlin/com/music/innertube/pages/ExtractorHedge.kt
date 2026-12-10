@@ -70,3 +70,30 @@ class ExtractorHedge(private val executor: ExecutorService) {
             emptyList()
         }
 }
+
+/**
+ * Registry row 1057 review: when to hedge, learned from THIS device. ~1.7 s is a whole healthy PipePipe extraction on a
+ * phone, «y más en la TV» (row 983), and no TV figure is documented (row 937 leaves «cuánto tarda la extracción en ese SoC»
+ * [NO VERIFICADO]), so a fixed 1.7 s would hedge most songs on a slow device: double network and BraveNewPipe's n-decoding on
+ * a weak CPU. [delayMs] is 1.5× the median of the last [size] successful primary extractions, never below [floorMs] and
+ * never above [capMs]; [floorMs] while there is no history. O(1) memory, no timer: read once per extraction.
+ */
+class AdaptiveHedgeDelay(private val floorMs: Long, private val capMs: Long, private val size: Int) {
+    private val recent = LongArray(size)
+    private var count = 0
+    private var next = 0
+
+    @Synchronized
+    fun recordSuccess(durationMs: Long) {
+        recent[next] = durationMs
+        next = (next + 1) % size
+        if (count < size) count++
+    }
+
+    @Synchronized
+    fun delayMs(): Long {
+        if (count == 0) return floorMs
+        val sorted = recent.copyOf(count).also { it.sort() }
+        return (sorted[count / 2] * 3 / 2).coerceIn(floorMs, capMs)
+    }
+}

@@ -236,6 +236,14 @@ object NewPipeExtractor {
     // finished in under 0.8 s and one that ran into PipePipe's 5 s loading timeout (5.6 s) before BraveNewPipe started.
     internal const val PIPEPIPE_HEDGE_AFTER_MS = 1_700L
 
+    // The hedge never waits past PipePipe's own loadingTimeout (5 s, StreamingService.loadingTimeout, never changed by
+    // Aura). That clock starts once PipePipe has scheduled its calls (the timed-out one in the log failed at 5.6 s), so a
+    // hedge at most 5 s after the start always begins before PipePipe can give up by timeout.
+    internal const val PIPEPIPE_LOADING_TIMEOUT_MS = 5_000L
+
+    // Review of row 1057: the floor above, raised on a slow device from its own recent successful PipePipe extractions.
+    private val pipePipeHedgeDelay = AdaptiveHedgeDelay(PIPEPIPE_HEDGE_AFTER_MS, PIPEPIPE_LOADING_TIMEOUT_MS, size = 5)
+
     // Idle threads end after 60 s (cached pool); daemon so they never keep the process alive.
     private val extractorHedge = ExtractorHedge(
         java.util.concurrent.Executors.newCachedThreadPool { runnable ->
@@ -321,13 +329,15 @@ object NewPipeExtractor {
             // registrar is injected by the app (PipePipeLocalCipherDecoder) — this module cannot
             // depend on the app module. A null registrar simply keeps the pre-existing behavior.
             localDecoderRegistrar?.invoke()
-            // Registry row 1057: a PipePipe still silent after PIPEPIPE_HEDGE_AFTER_MS gets BraveNewPipe started next to
+            // Registry row 1057: a PipePipe still silent after pipePipeHedgeDelay gets BraveNewPipe started next to
             // it (only while the extraction is wanted); the first non-empty answer wins. A losing BraveNewPipe is interrupted;
             // a losing PipePipe is only marked lost (never interrupted: it runs the app's cipher decoder on its thread).
+            val hedgeAfterMs = pipePipeHedgeDelay.delayMs()
             val raced = extractorHedge.race(
-                PIPEPIPE_HEDGE_AFTER_MS,
+                hedgeAfterMs,
                 mayHedge = stillWanted,
                 primary = { lost ->
+                    val startedNs = System.nanoTime()
                     val streams: List<Pair<Int, String>> = try {
                         // music.youtube.com, same entry URL SimpMusic uses with the fork.
                         val streamInfo = StreamInfo.getInfo(
@@ -349,6 +359,8 @@ object NewPipeExtractor {
                         )
                         emptyList()
                     }
+                    // Every real success teaches the delay, a late one that lost the race included (it is this device's speed).
+                    if (streams.isNotEmpty()) pipePipeHedgeDelay.recordSuccess((System.nanoTime() - startedNs) / 1_000_000L)
                     // Lost the race: no verdict on PipePipe. Counting it would open the breaker after 3 lost races and keep a
                     // slow-but-working PipePipe skipped, each half-open probe being raced again.
                     if (lost()) return@race streams
@@ -359,7 +371,7 @@ object NewPipeExtractor {
             )
             if (raced.fromFallback) {
                 if (stillWanted()) timber.log.Timber.tag("RESOLVE_CIPHER").w(
-                    "PipePipe silent after ${PIPEPIPE_HEDGE_AFTER_MS}ms videoId=$videoId; BraveNewPipe hedge returned ${raced.streams.size} streams"
+                    "PipePipe silent after ${hedgeAfterMs}ms videoId=$videoId; BraveNewPipe hedge returned ${raced.streams.size} streams"
                 )
                 return raced.streams
             }
