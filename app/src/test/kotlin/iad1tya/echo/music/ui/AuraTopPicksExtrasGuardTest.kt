@@ -129,7 +129,15 @@ class AuraTopPicksExtrasGuardTest {
         assertTrue(card.contains("if (moving) {\n                    val motion by produceState<CanvasArtwork?>(null, artist.id) {"))
         assertTrue(card.contains("AuraTopPickCanvas(motion, slot)"))
         assertTrue(card.contains("value = AuraTopPicksSource.featuredMotion(artist, canvasStorefront())"))
-        assertFalse("never matched by name alone (homonyms, row 1039)", picks.contains("artistMotionCanvas(") || picks.contains("getByArtistName("))
+        // Re-review item 3: the proof is the featured card's only. Its video is never matched by name alone (homonyms, row 1039),
+        // and the row never calls the by-name lookup itself. The release card's moving sleeve keeps the player's own fallback
+        // (rememberAlbumCanvas with artistFallback, by name, row 1038): the same video the player shows for that album, in one place.
+        assertFalse("the featured card is never matched by name alone (homonyms, row 1039)",
+            card.contains("artistMotionCanvas(") || card.contains("getByArtistName(") || card.contains("rememberAlbumCanvas("))
+        assertFalse("the row never calls the by-name lookup itself", picks.contains("artistMotionCanvas(") || picks.contains("getByArtistName("))
+        assertEquals("the player's by-name fallback only on the release card's sleeve", 1,
+            Regex(Regex.escape("artistFallback = true")).findAll(picks).count())
+        assertTrue(picks.contains("rememberAlbumCanvas(album.title, album.artists?.firstOrNull()?.name, rememberNone = true, artistFallback = true),"))
         assertTrue(main("ui/screens/CanvasAlbum.kt").contains("private suspend fun artistMotionCanvas(artistName: String, storefront: String): CanvasArtwork? {"))
         // BitChord's shade on the photo and its eyebrows / texts.
         assertTrue(card.contains("eyebrowColor = DiscoveryEyebrow,") && picks.contains("private val DiscoveryEyebrow = Color(0xFFCDBDFF)"))
