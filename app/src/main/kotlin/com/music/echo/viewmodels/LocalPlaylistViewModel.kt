@@ -316,6 +316,8 @@ constructor(
                         forceNetwork = if (wasRefresh) false else null,
                         recordShown = false,
                     )
+                    // Snapshot before Phase B can overwrite these counters.
+                    val instantFitting = lastComputeFittingCount
                     val dataSaver = context.dataStore.data.first()[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false
                     // Escalate to the network top-up when the instant batch can't satisfy either
                     // surface: (a) the footer's head isn't 5 FRESH (never-shown) picks — an exhausted
@@ -327,7 +329,7 @@ constructor(
                         dataSaver,
                         freshHead = lastComputeFreshHeadCount,
                         related = lastComputeRelatednessCount,
-                        fitting = lastComputeFittingCount,
+                        fitting = instantFitting,
                     )
                     val holdForTopUp = SuggestionsFirstLoad.holdFirstLoad(needsTopUp, nonce, dataSaver)
                     if (!holdForTopUp) {
@@ -360,9 +362,9 @@ constructor(
                                     }
                                     if (holdForTopUp) firstLoadTopUp = topped
                                     // Row 996: a held first open paints the instant batch only if the top-up is slow AND
-                                    // that batch already has fitting picks — never paint misfit/secular filler, keep shimmer.
+                                    // relatedness already found fitting picks (fitting>0) — never paint backfill/filler, keep shimmer.
                                     if (holdForTopUp && withTimeoutOrNull(FIRST_SUGGESTIONS_WAIT_MS) { topped.await() } == null) {
-                                        if (instant.isNotEmpty()) {
+                                        if (instantFitting > 0) {
                                             emit(instant)
                                             _suggestionsLoaded.value = true
                                         }
@@ -1052,9 +1054,30 @@ constructor(
         if (picked.size >= limit) return picked
 
         val taken = excluded + local.map { it.id }
+        val fitProfile = runCatching {
+            iad1tya.echo.music.reco.SuggestionFit.profileOf(
+                playlistEntriesForFit(playlistIds.toList()),
+                iad1tya.echo.music.reco.GenreCache.snapshot(context),
+            )
+        }.getOrNull()
+        val profileActive = fitProfile != null && fitProfile.active
         fun pickOnline(items: List<SongItem>) {
+            val candidates = if (!profileActive) {
+                items
+            } else {
+                items.filter { item ->
+                    iad1tya.echo.music.reco.SuggestionFit.fits(
+                        fitProfile!!,
+                        iad1tya.echo.music.reco.SuggestionFit.Entry(
+                            item.title,
+                            item.artists.map { it.name },
+                            item.album?.name,
+                        ),
+                    )
+                }
+            }
             val more = iad1tya.echo.music.playback.SmartMixWeave.pickSuggestions(
-                candidates = items,
+                candidates = candidates,
                 limit = limit - picked.size,
                 id = { it.id },
                 excludedIds = taken + picked.map { it.mediaId },
