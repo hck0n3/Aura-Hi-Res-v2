@@ -1,12 +1,14 @@
 package iad1tya.echo.music.releaseradar
 
 import android.content.Context
+import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import iad1tya.echo.music.dislike.DislikeMatch
 import iad1tya.echo.music.dislike.DislikeStore
 import iad1tya.echo.music.dislike.DislikeStoreEntryPoint
 import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -83,15 +85,22 @@ class ReleaseRadarFeed(
 
     /** The screen left: write what is pending, and let retired releases go on the next visit. */
     fun endVisit() {
-        scope.launch(Dispatchers.IO) { flushSeen() }
+        flushSeen()
         shownThisVisit.value = emptySet()
     }
 
-    private suspend fun flushSeen() {
+    private fun flushSeen() {
         val ids = pendingSeen.getAndUpdate { emptySet() }
         if (ids.isEmpty()) return
-        runCatching { database.markReleasesSeen(ids.toList()) }
-            .onFailure { Timber.w(it, "Release radar: marking releases seen failed") }
+        context.applicationScope.launch(Dispatchers.IO) {
+            try {
+                database.markReleasesSeen(ids.toList())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Release radar: marking releases seen failed")
+            }
+        }
     }
 
     private companion object {
