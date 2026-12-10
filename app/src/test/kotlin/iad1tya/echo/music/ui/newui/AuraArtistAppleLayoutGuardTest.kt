@@ -112,7 +112,17 @@ class AuraArtistAppleLayoutGuardTest {
         assertTrue(!sameRelease.contains("Reissue"))
         assertTrue(!resolver.contains("search"))
         // Review fix: the title match only takes an album of the Albums shelves, never a single or an EP.
-        assertTrue(resolver.contains("val ownAlbums = sections.filter { isAlbumsShelf(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()\n            .filterNot { isEpOrSingle(it.title) }"))
+        assertTrue(resolver.contains("val ownAlbums = essentialAlbumShelves(sections).flatMap { it.items }.filterIsInstance<AlbumItem>()\n            .filterNot { isEpOrSingle(it.title) }"))
+        // Re-review: the Albums shelves when their title says so; else («Alben», «Альбомы», «アルバム») every own shelf but the
+        // guest and Singles & EP ones — EPs and singles still left out item by item.
+        val shelves = extras.substringAfter("private fun essentialAlbumShelves(").substringBefore("\n\n")
+        assertTrue(
+            shelves.contains(
+                "sections.filter { isAlbumsShelf(it.title) }.ifEmpty {\n" +
+                    "            sections.filterNot { isArtistGuestSectionTitle(it.title) || isSinglesShelf(it.title) }\n" +
+                    "        }",
+            ),
+        )
 
         val artist = main("ui/newui/AuraArtistScreen.kt")
         assertTrue(artist.contains("if (artistApple == null) emptyList() else ArtistExtraSources.essentialItems("))

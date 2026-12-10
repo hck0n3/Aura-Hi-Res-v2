@@ -854,6 +854,17 @@ object ArtistExtraSources {
         BRACKETED_PART.findAll(title).map { ArtistDiscography.fold(it.groupValues[1]) }.toList()
 
     /**
+     * Row 1069 re-review: the shelves an essential is looked for by title. The page carries no language-independent mark of its
+     * Albums shelf (an [ArtistSection] has a title, items and an opaque «more» endpoint; an [AlbumItem] has no type), and the page
+     * names its shelves by title only ([isAlbumsShelf]: «album» / «álbum»). So: the Albums shelves when the title says so; else —
+     * «Alben», «Альбомы», «アルバム» — every own shelf but the guest ones and the ones read as Singles & EP ([isSinglesShelf]).
+     */
+    private fun essentialAlbumShelves(sections: List<ArtistSection>): List<ArtistSection> =
+        sections.filter { isAlbumsShelf(it.title) }.ifEmpty {
+            sections.filterNot { isArtistGuestSectionTitle(it.title) || isSinglesShelf(it.title) }
+        }
+
+    /**
      * Row 1069 (review): the one album of [candidates] an essential titled [appleTitle] is — when they are several (Weezer's «Weezer»
      * albums, Seal's «Seal» of 1991 and 1994, an edition beside its album), only the single one whose title has no bracket and is Apple's
      * title without its brackets; otherwise none: in doubt the row is dropped, never a different album opened. Pure.
@@ -872,7 +883,8 @@ object ArtistExtraSources {
      * for them. Review fix: that title match only looks at the Albums shelves, never at a single or an EP — an essential often comes
      * with no year («1989», «Red»), and a same-named single («Último lanzamiento», «Sencillos y EP») would have been taken. Review fix:
      * an essential Apple lists as its reissue («Revolver (2022 Mix)») is the album of the page ([sameEssentialReissue]). Review fix:
-     * several albums that fit are a doubt, and a doubt drops the row ([onlyEssentialCandidate]). Pure.
+     * several albums that fit are a doubt, and a doubt drops the row ([onlyEssentialCandidate]). Re-review fix: a page whose Albums
+     * shelf is not titled «album» / «álbum» (German, Russian, Japanese…) is not left without its essentials ([essentialAlbumShelves]). Pure.
      */
     internal fun essentialItems(
         essentials: List<AppleMusicArtistPage.Essential>,
@@ -881,7 +893,7 @@ object ArtistExtraSources {
     ): List<Pair<YTItem, AppleMusicArtistPage.Essential>> {
         if (essentials.isEmpty()) return emptyList()
         val own = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
-        val ownAlbums = sections.filter { isAlbumsShelf(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
+        val ownAlbums = essentialAlbumShelves(sections).flatMap { it.items }.filterIsInstance<AlbumItem>()
             .filterNot { isEpOrSingle(it.title) }
         return essentials.mapNotNull { essential ->
             val release = AppleMusicArtistPage.Album(essential.appleId, essential.title, essential.year?.toString())

@@ -1786,6 +1786,46 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `a page whose Albums shelf is not titled album still shows its essentials, and never a single or an EP`() {
+        // Re-review fix: the page names its shelves by title only, so «Alben», «Альбомы», «アルバム» are not read as Albums.
+        val essentials = listOf(
+            AppleMusicArtistPage.Essential("1", "1989", null, null),
+            AppleMusicArtistPage.Essential("2", "Red", null, null),
+        )
+        val album1989 = album("MPREb_a1989", "1989", 2014)
+        val albumRed = album("MPREb_ared", "Red", 2012)
+        val singleRed = album("MPREb_sred", "Red", 2023)
+        val single1989 = album("MPREb_s1989", "1989", 2024)
+        val epRed = album("MPREb_epred", "Red - EP", 2012)
+        for ((albums, singles) in listOf("Alben" to "Singles & EPs", "Альбомы" to "Синглы и EP", "アルバム" to "シングルとEP")) {
+            val sections = listOf(
+                ArtistSection(singles, listOf(singleRed, single1989), null),
+                ArtistSection(albums, listOf(epRed, album1989, albumRed), null),
+            )
+            assertEquals(
+                albums,
+                listOf(album1989.id, albumRed.id),
+                ArtistExtraSources.essentialItems(essentials, sections, emptyMap()).map { it.first.id },
+            )
+            // With no album of that title, the Singles & EP shelf and an EP on another shelf give nothing.
+            val noAlbums = listOf(ArtistSection(singles, listOf(singleRed, single1989), null), ArtistSection(albums, listOf(epRed), null))
+            assertTrue(albums, ArtistExtraSources.essentialItems(essentials, noAlbums, emptyMap()).isEmpty())
+        }
+        // An unread shelf of the same title beside the album («Neueste Veröffentlichung») is a doubt: the row is dropped, unless
+        // Apple's year tells them apart.
+        val latest = listOf(
+            ArtistSection("Neueste Veröffentlichung", listOf(single1989), null),
+            ArtistSection("Alben", listOf(album1989), null),
+        )
+        assertTrue(ArtistExtraSources.essentialItems(essentials.take(1), latest, emptyMap()).isEmpty())
+        assertEquals(
+            listOf(album1989.id),
+            ArtistExtraSources.essentialItems(listOf(AppleMusicArtistPage.Essential("1", "1989", null, 2014)), latest, emptyMap())
+                .map { it.first.id },
+        )
+    }
+
+    @Test
     fun `an essential Apple lists as its own remix or reissue opens the page's album, and never another one`() {
         // Review fix: Apple's essentials for The Beatles are its reissues, dated by them.
         val abbeyRoad = album("MPREb_abbey", "Abbey Road", 1969)
