@@ -722,7 +722,8 @@ class VideoModeCoordinator(private val service: MusicService) {
                     val networkFailed = !service.hasLiveInternetConnection() || outcome.innerTubeError is java.io.IOException ||
                         outcome.innerTubeError?.let { PlaybackErrorClassifier.isConnectivityCause(it) } == true
                     if (!networkFailed) markVideoFormatIncompatible(id)
-                    if (armModeWhenReady && snapshot.videoModeOn) {
+                    // The TV keeps its previous behaviour in this beta (owner's rule).
+                    if (armModeWhenReady && snapshot.videoModeOn && !iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) {
                         // Row 1048: the next video of a list (video mode already on) found no stream — back to the song
                         // with the usual notice, never video mode with no picture for good.
                         disarmVideoModeKeepAudio()
