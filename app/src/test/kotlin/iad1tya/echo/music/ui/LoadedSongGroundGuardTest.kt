@@ -58,6 +58,32 @@ class LoadedSongGroundGuardTest {
     }
 
     @Test
+    fun `what is drawn over the ground reads its per-frame colour while drawing, never a composed step`() {
+        // Review of row 1065: scrims, strips, plates and bars over the smooth ground stepped 16 times against it.
+        val palette = main("ui/newui/AuraPalette.kt")
+        assertTrue("only on the flat new design (old design and TV: the composed colour)",
+            palette.contains("get() = if (pageGroundTarget != null) eased(fromGround, groundTarget, drawTransition) else Ground"))
+        val strip = main("ui/newui/AuraFrostedTopBar.kt").substringAfter("fun AuraTopFadeBlur(").substringBefore("\n}\n")
+        assertTrue(strip.contains("    pageColor: () -> Color,"))
+        assertTrue("haze re-reads its block under observeReads: a redraw", strip.contains("backgroundColor = pageColor()"))
+        assertTrue(strip.contains(".drawWithCache {\n                    val color = pageColor()"))
+        val newui = File(root, "app/src/main/kotlin/com/music/echo/ui/newui").listFiles()!!.filter { it.name.endsWith(".kt") }
+        for (file in newui) {
+            val src = file.readText()
+            assertFalse(file.name, Regex("""(?<!val )pageColor = AuraPalette\.""").containsMatchIn(src))
+            assertFalse(file.name, src.contains("AuraPalette.PageGround.copy("))
+        }
+        listOf("AuraArtistScreen.kt", "AuraAlbumScreen.kt", "AuraOnlinePlaylistScreen.kt").forEach {
+            assertTrue(it, main("ui/newui/$it").contains("AuraPalette.PageGroundDrawn.copy(alpha = HERO_SCRIM_ALPHA)"))
+        }
+        assertTrue(main("ui/newui/AuraHomeHero.kt").contains(".drawWithCache {\n                    val ground = AuraPalette.GroundDrawn"))
+        assertTrue(main("ui/newui/AuraWideChrome.kt").contains("val ground = AuraPalette.GroundDrawn\n                        drawPath(frame, ground, alpha = a)"))
+        val chrome = main("ui/component/AuraMaterialChrome.kt")
+        assertTrue(chrome.contains("modifier = if (premium) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) } else modifier,"))
+        assertFalse(chrome.contains("containerColor = AuraPalette.Ground"))
+    }
+
+    @Test
     fun `the TIDAL ground is picked in Oklab with the measured caps`() {
         val recipe = main("ui/newui/AuraFlatGround.kt")
         assertTrue(recipe.contains("const val MAX_RELATIVE_CHROMA = 0.65f"))
@@ -67,6 +93,10 @@ class LoadedSongGroundGuardTest {
         assertTrue("a dark cover keeps a dark ground", recipe.contains("val darkCeiling = (medianBin + 0.5f) / LIGHTNESS_BINS + MEDIAN_HEADROOM"))
         assertTrue("no colour at the gamut's edge",
             recipe.contains("minOf(chroma, MAX_GROUND_CHROMA, MAX_RELATIVE_CHROMA * maxChroma(lightness, hue))"))
+        // Review: TIDAL's own measured maximum chroma (the lips', 0.081), and yellow / gold onto TIDAL's amber, never olive.
+        assertTrue(recipe.contains("const val MAX_GROUND_CHROMA = 0.081f"))
+        assertTrue(recipe.contains("if (hue in OLIVE_HUE_MIN..OLIVE_HUE_MAX) {\n            hue = AMBER_HUE\n            lightness = minOf(lightness, WARM_MAX_LIGHTNESS)\n        }"))
+        assertTrue(recipe.indexOf("hue = AMBER_HUE") < recipe.indexOf("whiteContrast(ground) >= MIN_WHITE_CONTRAST"))
         // Still once per cover, off the main thread, bounded (row 1022): the caller is unchanged.
         assertTrue(main("ui/newui/AuraBloom.kt").contains("AuraFlatGround.groundArgb(samples, n)"))
     }
