@@ -571,6 +571,8 @@ fun AuraArtistScreen(
         // Row 1069 (owner, beta9): on a phone the new design takes Apple Music's order and sizes under the header
         // (AuraArtistAppleLayout.kt); tablets and wide panes keep the new Inicio's. Null = not this layout.
         val artistApple = newHomeScale?.takeIf { !wideTop && headerWidth == null }
+        // Review fix: the page's width (a single column on a phone), so a video card never runs past a narrow screen.
+        val applePaneWidth = maxWidth
         val appleSectionOrder = remember(onlineArtistSections, artistApple != null) {
             if (artistApple != null) auraArtistAppleSectionOrder(onlineArtistSections.map { it.title }) else onlineArtistSections.indices.toList()
         }
@@ -1128,7 +1130,7 @@ fun AuraArtistScreen(
                         item(key = "aura_artist_local_albums_row", contentType = "aura_artist_local_albums_row") {
                             // Same scale as the artist's video cards, like the online album shelves below.
                             // New design: the new Inicio's album size, in one row as its shelves. Row 1069: Apple's on a phone.
-                            val albumW = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Album, it) }
+                            val albumW = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Album, it, applePaneWidth) }
                                 ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it) }
                                 ?: AuraAlbumShelfWidth * 1.2f
                             val albumCard: @Composable (Int) -> Unit = { position ->
@@ -1445,7 +1447,7 @@ fun AuraArtistScreen(
                                             val item = sectionItems[position] as ArtistItem
                                             AuraSimilarArtistCard(
                                                 item = item,
-                                                width = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Artist, it) }
+                                                width = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Artist, it, applePaneWidth) }
                                                     ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Artist, it) }
                                                     ?: AuraAlbumShelfWidth * 1.2f,
                                                 onClick = {
@@ -1478,7 +1480,7 @@ fun AuraArtistScreen(
                                             val item = sectionItems[position]
                                             AuraTypedYtCoverCard(
                                                 item = item,
-                                                cardScale = artistApple?.let { auraArtistAppleCardScale(item, it) }
+                                                cardScale = artistApple?.let { auraArtistAppleCardScale(item, it, applePaneWidth) }
                                                     ?: newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: 1.2f,
                                                 artistShelf = coverShelf,
                                                 isActive = when (item) {
@@ -1545,7 +1547,7 @@ fun AuraArtistScreen(
                                     val item = sectionItems[position]
                                     AuraTypedYtCoverCard(
                                         item = item,
-                                        cardScale = artistApple?.let { auraArtistAppleCardScale(item, it) }
+                                        cardScale = artistApple?.let { auraArtistAppleCardScale(item, it, applePaneWidth) }
                                             ?: newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: albumCardScale,
                                         artistShelf = coverShelf,
                                         isActive = when (item) {

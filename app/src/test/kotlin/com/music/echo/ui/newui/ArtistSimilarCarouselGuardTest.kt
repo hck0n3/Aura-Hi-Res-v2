@@ -82,7 +82,7 @@ class ArtistSimilarCarouselGuardTest {
         // Row 1069 (owner, beta9): on a phone, Apple Music's layout first, at Aura's 150 dp («nunca más pequeño que hoy»).
         assertTrue(
             shelf.contains(
-                "width = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Artist, it) }\n" +
+                "width = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Artist, it, applePaneWidth) }\n" +
                     "                                                    ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Artist, it) }\n" +
                     "                                                    ?: AuraAlbumShelfWidth * 1.2f,",
             ),

@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,6 +83,18 @@ class AuraArtistSectionOrderTest {
         assertEquals(drawn.indexOf("Álbumes"), auraArtistAppleEssentialsIndex(drawn))
         assertEquals(0, auraArtistAppleEssentialsIndex(listOf("Álbumes", "Vídeos")))
         assertEquals("only top songs: at the end", 1, auraArtistAppleEssentialsIndex(listOf("Canciones populares")))
+    }
+
+    @Test
+    fun phoneVideoKeepsAppleShareOfTheWidthOnNarrowerPhones() {
+        // Row 1069 (review): 342 dp on the 411 dp phone of the screenshot; on a 360 dp phone 342 + the 21 dp margin ran past the screen.
+        assertEquals(342f, auraArtistAppleVideoWidth(411.dp).value, 0.01f)
+        assertEquals(360f * 342f / 411f, auraArtistAppleVideoWidth(360.dp).value, 0.01f)
+        assertTrue("the next one peeks", 21f + auraArtistAppleVideoWidth(360.dp).value + 14f < 360f)
+        assertEquals("never above Apple's", 342f, auraArtistAppleVideoWidth(480.dp).value, 0.01f)
+        assertEquals("never below today's", 248f, auraArtistAppleVideoWidth(280.dp).value, 0.01f)
+        assertEquals(342f * 0.8f, auraArtistAppleCardWidth(AuraContentKind.Video, 0.8f, 411.dp).value, 0.01f)
+        assertEquals("covers do not depend on it", 165f, auraArtistAppleCardWidth(AuraContentKind.Album, 1f, 360.dp).value, 0.01f)
     }
 
     @Test

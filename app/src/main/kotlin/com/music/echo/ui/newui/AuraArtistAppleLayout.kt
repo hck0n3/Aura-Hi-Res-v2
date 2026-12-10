@@ -20,22 +20,37 @@ import iad1tya.echo.music.utils.AppleMusicArtistPage
 /** Square covers (albums, singles, playlists, compilations, «Aparece en»): Apple's 217 px (Inicio's 150 dp before). */
 internal val AURA_ARTIST_APPLE_COVER_WIDTH = 165.dp
 
-/** 16:9 music videos: Apple's 449 px, two covers and the gap between them (Inicio's 248 dp before). */
+/** 16:9 music videos: Apple's 449 px, two covers and the gap between them (Inicio's 248 dp before), on a 411 dp phone. */
 internal val AURA_ARTIST_APPLE_VIDEO_WIDTH = 342.dp
 
 /** Similar artists: Aura's 150 dp (Apple's 138 px = 105 dp would be smaller than today). */
 internal val AURA_ARTIST_APPLE_ARTIST_WIDTH = 150.dp
 
-/** The card width of [kind] at [userScale] (the new Inicio's «Inicio enriquecido» × grid size, 1 at their defaults). Pure. */
-internal fun auraArtistAppleCardWidth(kind: AuraContentKind, userScale: Float): Dp = when (kind) {
-    AuraContentKind.Video -> AURA_ARTIST_APPLE_VIDEO_WIDTH
+/** The phone the screenshot stands for (540 px ≙ 411 dp): Apple's video is [AURA_ARTIST_APPLE_VIDEO_WIDTH] of it. */
+internal val AURA_ARTIST_APPLE_PHONE_WIDTH = 411.dp
+
+/**
+ * Review fix: the video's width on a page [paneWidth] wide — Apple's 342 dp on a 411 dp phone and Apple's proportion of the width on a
+ * narrower one (360 dp → 299 dp: the card no longer runs past the screen and the next one peeks), never below the new Inicio's 248 dp
+ * of before nor above 342 dp. Pure.
+ */
+internal fun auraArtistAppleVideoWidth(paneWidth: Dp): Dp =
+    (paneWidth * (AURA_ARTIST_APPLE_VIDEO_WIDTH / AURA_ARTIST_APPLE_PHONE_WIDTH))
+        .coerceIn(AURA_NEW_HOME_VIDEO_WIDTH, AURA_ARTIST_APPLE_VIDEO_WIDTH)
+
+/**
+ * The card width of [kind] at [userScale] (the new Inicio's «Inicio enriquecido» × grid size, 1 at their defaults) on a page
+ * [paneWidth] wide (only a video's depends on it, [auraArtistAppleVideoWidth]). Pure.
+ */
+internal fun auraArtistAppleCardWidth(kind: AuraContentKind, userScale: Float, paneWidth: Dp): Dp = when (kind) {
+    AuraContentKind.Video -> auraArtistAppleVideoWidth(paneWidth)
     AuraContentKind.Artist -> AURA_ARTIST_APPLE_ARTIST_WIDTH
     else -> AURA_ARTIST_APPLE_COVER_WIDTH
 } * userScale
 
 /** The card scale that draws [item] at [auraArtistAppleCardWidth] through [AuraTypedYtCoverCard]. */
-internal fun auraArtistAppleCardScale(item: YTItem, userScale: Float): Float =
-    auraArtistAppleCardWidth(auraContentKind(item), userScale) / auraTypeVisual(item).shelfWidth
+internal fun auraArtistAppleCardScale(item: YTItem, userScale: Float, paneWidth: Dp): Float =
+    auraArtistAppleCardWidth(auraContentKind(item), userScale, paneWidth) / auraTypeVisual(item).shelfWidth
 
 /**
  * Apple's order of the shelves: Top canciones, Álbumes, Sencillos y EP, Videos musicales, Playlists, (en vivo), Recopilaciones,

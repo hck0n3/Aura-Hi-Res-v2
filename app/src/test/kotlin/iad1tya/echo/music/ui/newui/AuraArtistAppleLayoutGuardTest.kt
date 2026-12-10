@@ -30,7 +30,11 @@ class AuraArtistAppleLayoutGuardTest {
         )) assertTrue(line, layout.contains(line))
         // The user's «Inicio enriquecido» / grid size still scale the cards, as on the new Inicio.
         assertTrue(layout.contains("} * userScale"))
-        assertTrue(layout.contains("auraArtistAppleCardWidth(auraContentKind(item), userScale) / auraTypeVisual(item).shelfWidth"))
+        // Review fix: on a narrower phone the video keeps Apple's share of the width (never past the screen), 248 dp at least.
+        assertTrue(layout.contains("internal val AURA_ARTIST_APPLE_PHONE_WIDTH = 411.dp"))
+        assertTrue(layout.contains("(paneWidth * (AURA_ARTIST_APPLE_VIDEO_WIDTH / AURA_ARTIST_APPLE_PHONE_WIDTH))\n        .coerceIn(AURA_NEW_HOME_VIDEO_WIDTH, AURA_ARTIST_APPLE_VIDEO_WIDTH)"))
+        assertTrue(layout.contains("AuraContentKind.Video -> auraArtistAppleVideoWidth(paneWidth)"))
+        assertTrue(layout.contains("auraArtistAppleCardWidth(auraContentKind(item), userScale, paneWidth) / auraTypeVisual(item).shelfWidth"))
         // Singles & EP right after the albums, before the videos; everything else keeps the shared Apple ranking.
         assertTrue(layout.contains("if (ArtistExtraSources.isSinglesShelf(title)) 9 else 2 * appleArtistSectionRank(title)"))
     }
@@ -39,6 +43,7 @@ class AuraArtistAppleLayoutGuardTest {
     fun `only a phone with the new design takes it, and every piece of the page reads the same switch`() {
         val artist = main("ui/newui/AuraArtistScreen.kt")
         assertTrue(artist.contains("val artistApple = newHomeScale?.takeIf { !wideTop && headerWidth == null }"))
+        assertTrue(artist.contains("val applePaneWidth = maxWidth"))
         assertTrue(artist.contains("if (artistApple != null) auraArtistAppleSectionOrder(onlineArtistSections.map { it.title }) else onlineArtistSections.indices.toList()"))
         // Headings (own songs, albums, sections, «Tu biblioteca»): the chevron after the title.
         assertEquals(3, Regex(Regex.escape("chevronAfterTitle = artistApple != null,")).findAll(artist).count())
@@ -49,9 +54,9 @@ class AuraArtistAppleLayoutGuardTest {
         assertEquals(2, Regex(Regex.escape("artworkSize = if (bitChord) AURA_BITCHORD_ROW_ART else 50.dp,")).findAll(artist).count())
         assertEquals("the three «Tu biblioteca» headings", 3, Regex(Regex.escape("apple = artistApple != null,")).findAll(artist).count())
         // Cards: the three shelves and the local albums.
-        assertEquals(2, Regex(Regex.escape("cardScale = artistApple?.let { auraArtistAppleCardScale(item, it) }")).findAll(artist).count())
-        assertTrue(artist.contains("val albumW = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Album, it) }"))
-        assertTrue(artist.contains("width = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Artist, it) }"))
+        assertEquals(2, Regex(Regex.escape("cardScale = artistApple?.let { auraArtistAppleCardScale(item, it, applePaneWidth) }")).findAll(artist).count())
+        assertTrue(artist.contains("val albumW = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Album, it, applePaneWidth) }"))
+        assertTrue(artist.contains("width = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Artist, it, applePaneWidth) }"))
         // «Nunca más pequeño que hoy»: the gaps between cards stay Aura's 14 dp (Apple's 12 dp are smaller).
         assertTrue(artist.contains("CompositionLocalProvider(LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else null) {"))
         assertTrue(!main("ui/newui/AuraArtistAppleLayout.kt").contains("ShelfMetrics"))
