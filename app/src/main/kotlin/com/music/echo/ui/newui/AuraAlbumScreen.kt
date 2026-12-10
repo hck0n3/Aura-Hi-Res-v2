@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -231,6 +232,7 @@ fun AuraAlbumScreen(
     val radarType by viewModel.radarType.collectAsState()
     val youTubeType by viewModel.youTubeType.collectAsState()
     val headerPreview by viewModel.headerPreview.collectAsState()
+    var albumPreviewShown by remember { mutableStateOf(false) }
     // Row 1039 (review 3): an album of clips opens its better edition in its place; the page stays loading meanwhile (review 4: tried again
     // whenever this page is back on top; while the swap cannot happen the page shows its album).
     val betterEdition by viewModel.betterEdition.collectAsState()
@@ -365,6 +367,10 @@ fun AuraAlbumScreen(
         // album is there: the skeleton, the error and «no longer available» keep the single column.
         val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { album != null && album.songs.isNotEmpty() }
         val heroListState = if (headerWidth != null) headerListState else listState
+        // Row 1070: on the release page the header YouTube's first answer gave is drawn while the songs are read; row 1039's wait for
+        // a better edition never starts it, but keeps it once it is on screen. Its buttons are disabled until the album is here.
+        val preview = headerPreview.takeIf { bitChordRelease && (albumPreviewShown || !(lookingForBetterEdition || swapping)) }
+        SideEffect { if (preview != null) albumPreviewShown = true }
         AuraDetailColumns(
             headerWidth = headerWidth,
             listState = listState,
@@ -728,9 +734,6 @@ fun AuraAlbumScreen(
                     }
                 }
             } else {
-                // Row 1070: on the release page the header YouTube's first answer gave is drawn while the songs are read (never
-                // during row 1039's wait for a better edition); its buttons are disabled until the album is here.
-                val preview = headerPreview.takeIf { bitChordRelease && !lookingForBetterEdition && !swapping }
                 item(key = "aura_album_skeleton", contentType = "aura_album_skeleton") {
                     Column {
                         if (preview != null) {

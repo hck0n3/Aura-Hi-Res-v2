@@ -57,9 +57,11 @@ class DetailPagesOffMainGuardTest {
                 "songs = if (withSongs) {\n                    onHeader?.invoke(albumItem)\n                    albumSongs(playlistId, albumItem).getOrThrow()\n                } else emptyList(),",
             ),
         )
-        // Only on the new design's release page (not TV, not the previous design), and never during row 1039's wait.
+        // Only on the new design's release page (not TV, not the previous design). Row 1039's wait never starts it, but keeps it
+        // once it is on screen (review: hiding it then left a blank page for up to 6 s).
         val screen = main("ui/newui/AuraAlbumScreen.kt")
-        assertTrue(screen.contains("val preview = headerPreview.takeIf { bitChordRelease && !lookingForBetterEdition && !swapping }"))
+        assertTrue(screen.contains("(albumPreviewShown || !(lookingForBetterEdition || swapping))"))
+        assertTrue(screen.contains("SideEffect { if (preview != null) albumPreviewShown = true }"))
         val loading = screen.substringAfter("item(key = \"aura_album_skeleton\"").substringBefore("// Row 1030 review (row 876's rule")
         assertTrue(loading.contains("AuraAlbumPreviewHeader(preview,"))
         assertTrue(loading.contains("ShimmerHost { repeat(8) { AuraDetailSkeletonRow() } }"))
