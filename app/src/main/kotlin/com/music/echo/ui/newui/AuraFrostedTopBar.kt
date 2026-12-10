@@ -408,10 +408,15 @@ private val FootFade = Brush.verticalGradient(
 private val ScrimHeight = 180.dp
 private const val SCRIM_STOPS = 16
 
-/** The blur's gate: Liquid Glass on (the shell has its haze source), Android 12+, not Modo ligero. */
+/**
+ * The blur's gate: Liquid Glass on (the shell has its haze source), Android 12+, not Modo ligero.
+ * Row 1064 (review): with [phoneDetail] (the artist and list pages of the new design on the phone) the Liquid Glass switch does
+ * not count — the blur samples the page's own haze source, never the shell's — as the bar of row 1051; Modo ligero and
+ * Android < 12 still get the page-colour fade.
+ */
 @Composable
-private fun auraTopFadeGlassOn(): Boolean =
-    LocalShellHazeState.current != null && isGlassSupported() && !rememberLeanMode()
+private fun auraTopFadeGlassOn(phoneDetail: Boolean = false): Boolean =
+    (LocalShellHazeState.current != null || phoneDetail) && isGlassSupported() && !rememberLeanMode()
 
 /**
  * Row 1064 (owner 2026-12-10, beta9: «la parte de arriba tiene un blur y cuando me desplazo hacia abajo se quita, y no debería
@@ -421,10 +426,36 @@ private fun auraTopFadeGlassOn(): Boolean =
 @Composable
 internal fun auraDetailTopFadeOn(): Boolean = auraBitChordChrome() && auraPaneWidthDp().dp < AURA_WIDE_HERO_MIN_WIDTH
 
-/** The page-local haze source [AuraTopFadeBlur] samples, or null where the blur is off (then the scrim stands in). */
+/**
+ * Row 1064: the top blur of a list page (YouTube Music, own, Spotify / Apple, collections), at full strength where it is a real
+ * blur. Where it is not ([hazeState] null: Modo ligero, Android < 12) the page-colour fade comes in over the strip's own height of
+ * scroll, so it never washes the list's cover at rest. A leaf: the page's tone ([AuraPalette.PageGround], eased on a track
+ * change) is read here, so its ease recomposes this strip, never the page's list.
+ */
 @Composable
-fun rememberAuraTopFadeHazeState(): HazeState? =
-    if (auraTopFadeGlassOn()) remember { HazeState() } else null
+internal fun AuraListTopFade(hazeState: HazeState?, listState: LazyListState, modifier: Modifier = Modifier) {
+    val stripPx = with(LocalDensity.current) { (auraTopBarHeight() + FadeRun).toPx() }
+    val scrimAlpha = remember(listState, stripPx) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / stripPx).coerceIn(0f, 1f)
+        }
+    }
+    AuraTopFadeBlur(
+        hazeState = hazeState,
+        pageColor = AuraPalette.PageGround,
+        topFadeAlpha = if (hazeState != null) ({ 1f }) else ({ scrimAlpha.value }),
+        modifier = modifier,
+        phoneDetail = true,
+    )
+}
+
+/**
+ * The page-local haze source [AuraTopFadeBlur] samples, or null where the blur is off (then the scrim stands in).
+ * [phoneDetail]: see [auraTopFadeGlassOn].
+ */
+@Composable
+fun rememberAuraTopFadeHazeState(phoneDetail: Boolean = false): HazeState? =
+    if (auraTopFadeGlassOn(phoneDetail)) remember { HazeState() } else null
 
 /**
  * Marks the page content (the list) as what [AuraTopFadeBlur] blurs. Nothing with a null [state].
@@ -452,11 +483,13 @@ fun AuraTopFadeBlur(
     pageColor: Color,
     topFadeAlpha: () -> Float,
     modifier: Modifier = Modifier,
+    /** Row 1064 (review): the artist and list pages of the new design on the phone; see [auraTopFadeGlassOn]. */
+    phoneDetail: Boolean = false,
 ) {
     val currentAlpha by rememberUpdatedState(topFadeAlpha)
     val visible by remember { derivedStateOf { currentAlpha() > 0f } }
     if (!visible) return
-    if (auraTopFadeGlassOn() && hazeState != null) {
+    if (auraTopFadeGlassOn(phoneDetail) && hazeState != null) {
         Box(
             modifier = modifier
                 .fillMaxWidth()

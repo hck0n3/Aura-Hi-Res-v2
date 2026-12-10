@@ -52,15 +52,18 @@ class AuraFrostedTopBarGuardTest {
     @Test
     fun `the haze is only drawn behind the glass gate, at the reduced scale`() {
         assertTrue(
-            src.contains("LocalShellHazeState.current != null && isGlassSupported() && !rememberLeanMode()"),
+            src.contains("(LocalShellHazeState.current != null || phoneDetail) && isGlassSupported() && !rememberLeanMode()"),
         )
+        // Row 1064 (review, owner beta9 «debería mantener el blur… como BitChord»): only the new design's artist and list pages on
+        // the phone pass phoneDetail (their own page haze, not the shell's); every other caller keeps the Liquid Glass switch.
+        assertTrue(src.contains("private fun auraTopFadeGlassOn(phoneDetail: Boolean = false): Boolean ="))
         assertEquals("one blur, no other haze effect", 1, Regex("""\.hazeEffect\(""").findAll(src).count())
-        val gate = src.indexOf("if (auraTopFadeGlassOn() && hazeState != null) {")
+        val gate = src.indexOf("if (auraTopFadeGlassOn(phoneDetail) && hazeState != null) {")
         assertTrue("the blur branch is gated", gate >= 0)
         val effect = src.indexOf(".hazeEffect(state = hazeState)")
         val fallback = src.indexOf("} else {", effect)
         assertTrue("hazeEffect inside the gated branch", effect > gate && fallback > effect)
-        assertTrue(src.contains("if (auraTopFadeGlassOn()) remember { HazeState() } else null"))
+        assertTrue(src.contains("if (auraTopFadeGlassOn(phoneDetail)) remember { HazeState() } else null"))
         assertTrue(src.contains("if (state == null) this else hazeSource(state)"))
         assertTrue(src.contains("inputScale = HazeInputScale.Fixed(AuraFixedGlass.HAZE_INPUT_SCALE)"))
         // The scrim fallback has no blur at all.

@@ -285,7 +285,7 @@ internal fun AuraSongCollectionScaffold(
     val heroListState = if (headerWidth != null) headerListState else listState
     // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
     val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && songs != null && !isSearching
-    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState() else null
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null
     if (bitChordRelease) {
         // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
         val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
@@ -562,7 +562,7 @@ internal fun AuraSongCollectionScaffold(
         }
 
         if (topFadeOn) {
-            AuraTopFadeBlur(hazeState = fadeHaze, pageColor = AuraPalette.PageGround, topFadeAlpha = { 1f }, modifier = Modifier.align(Alignment.TopCenter))
+            AuraListTopFade(hazeState = fadeHaze, listState = listState, modifier = Modifier.align(Alignment.TopCenter))
         }
 
         DraggableScrollbar(

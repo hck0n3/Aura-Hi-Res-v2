@@ -63,7 +63,7 @@ class AuraBitChordReleaseGuardTest {
             val haze = if (page.endsWith("AuraAlbumScreen.kt")) {
                 "val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState() else null"
             } else {
-                "val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState() else null"
+                "val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null"
             }
             assertTrue(page, src.contains(haze))
             assertTrue(page, src.contains(".auraTopFadeSource(fadeHaze)"))
@@ -98,7 +98,7 @@ class AuraBitChordReleaseGuardTest {
         assertFalse("no other path hands the strip its haze", album.contains("topFadeHaze = fadeHaze,"))
         // A null state draws BitChord's gradient, never a blur.
         val blur = main("ui/newui/AuraFrostedTopBar.kt").substringAfter("fun AuraTopFadeBlur(").substringBefore("\n}\n")
-        assertTrue(blur.contains("if (auraTopFadeGlassOn() && hazeState != null) {"))
+        assertTrue(blur.contains("if (auraTopFadeGlassOn(phoneDetail) && hazeState != null) {"))
     }
 
     @Test
