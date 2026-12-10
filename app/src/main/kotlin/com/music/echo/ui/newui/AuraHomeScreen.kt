@@ -225,6 +225,8 @@ fun AuraHomeScreen(
     val (showSpeedDial) = rememberPreference(ShowSpeedDialKey, true)
     val (tasteOnlyHome, onTasteOnlyHomeChange) = rememberPreference(HomeTasteOnlyKey, true)
     val (homeHybrid, onHomeHybridChange) = rememberPreference(HomeHybridKey, true)
+    // «Solo mi gusto» / «Híbrido» / «Todo»: needed before the section list so TASTE can drop YTM Descubre noise.
+    val homeMode = AuraHomeMode.of(tasteOnlyHome, homeHybrid)
     // ── "Inicio enriquecido" (HomeRichLayoutKey) ──────────────────────────────────────────────────
     // The SAME preference, with the SAME meaning, that the classic Home reads to size its editorial
     // cards (HomeScreen.kt:818-820 — rich = GridThumbnailHeight × 1.25, compact = GridThumbnailHeight).
@@ -327,11 +329,17 @@ fun AuraHomeScreen(
     val aiReady = !aiSongs.isNullOrEmpty()
     val pins = remember(speedDialItems, showSpeedDial, weeklyReady, aiReady) { auraHomePins(speedDialItems, showSpeedDial, weeklyReady, aiReady) }
     val homeSections = remember(
-        randomizeHomeOrder, randomSeed, tasteOnlyHome, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
+        randomizeHomeOrder, randomSeed, tasteOnlyHome, homeMode, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
         genreMix, similarRecommendations, forgottenFavorites, monthTop, pinnedPodcasts, accountPlaylists,
         communityPlaylists, homePage?.sections, explorePage?.moodAndGenres,
     ) {
         val used = ytmShelves?.usedSections.orEmpty()
+        // TASTE («Solo mi gusto»): Descubre is only the taste fallback («Similares a…»), never YTM leftover shelves.
+        val hasDiscover = if (homeMode == AuraHomeMode.TASTE) {
+            !similarRecommendations.isNullOrEmpty()
+        } else {
+            ytmShelves?.discover.orEmpty().any { it.isNotEmpty() } || !similarRecommendations.isNullOrEmpty()
+        }
         computeHomeSections(
             randomizeHomeOrder = randomizeHomeOrder,
             randomSeed = randomSeed,
@@ -340,7 +348,7 @@ fun AuraHomeScreen(
             hasKeepListening = !ytmShelves?.listenAgain.isNullOrEmpty() || keepListening.orEmpty().any { it !is Song },
             hasNewFromArtists = !newFromArtists.isNullOrEmpty(),
             hasMixes = !ytmShelves?.mixes.isNullOrEmpty() || !dailyMixes.isNullOrEmpty() || genreMix != null,
-            hasDiscover = ytmShelves?.discover.orEmpty().any { it.isNotEmpty() } || !similarRecommendations.isNullOrEmpty(),
+            hasDiscover = hasDiscover,
             hasForgottenFavorites = !forgottenFavorites.isNullOrEmpty(),
             hasMonthTop = monthTop.isNotEmpty(),
             hasPodcasts = pinnedPodcasts.isNotEmpty(),
@@ -357,7 +365,7 @@ fun AuraHomeScreen(
     val feed = remember(
         homeSections, pins, ytmShelves, quickPicks, timeOfDayMix, aiRecommendedSongs, recentlyPlayed,
         keepListening, newFromArtists, dailyMixes, genreMix, similarRecommendations, forgottenFavorites, monthTop,
-        accountPlaylists, communityPlaylists, homePage?.sections, perfOn,
+        accountPlaylists, communityPlaylists, homePage?.sections, perfOn, homeMode,
     ) {
         buildAuraHomeFeed(
             sections = homeSections,
@@ -378,6 +386,7 @@ fun AuraHomeScreen(
             community = communityPlaylists,
             homePageSections = homePage?.sections,
             perfOn = perfOn,
+            tasteDiscoverOnly = homeMode == AuraHomeMode.TASTE,
         )
     }
     val heroCarouselSongs = feed.hero
@@ -394,7 +403,6 @@ fun AuraHomeScreen(
         if (discoveryOn && homeReady) discoveryViewModel.loadHome()
     }
     // «Solo mi gusto» / «Híbrido» / «Todo» (AuraHomeMode): the country's top and the week's releases only outside «Solo mi gusto».
-    val homeMode = AuraHomeMode.of(tasteOnlyHome, homeHybrid)
     val discoveryTrendsOn = discoveryOn && homeMode.showsTrends
     // The mode the «Gusto + tendencias» chip was turned on from, so a second tap goes back to it (owner 2026-12-03).
     var hybridChipFrom by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1671,6 +1679,9 @@ internal fun auraPlayAllYtSongs(playerConnection: PlayerConnection, title: Strin
  * Each id appears once; a shelf left with fewer than three items is hidden, never refilled with what was already shown.
  * The feed's shelves go first and the local ones are their fallback. The user's own collections (pins, account playlists)
  * are deduped but never hidden for their size. Pure list work: no I/O, no clock.
+ *
+ * [tasteDiscoverOnly] (AuraHomeMode.TASTE / «Solo mi gusto»): «Descubre» skips YouTube Music's leftover shelves and keeps
+ * only the taste fallback («Similares a…»), so trends/community noise never fills that section when hybrid is off.
  */
 internal fun buildAuraHomeFeed(
     sections: List<HomeSection>,
@@ -1691,6 +1702,7 @@ internal fun buildAuraHomeFeed(
     community: List<iad1tya.echo.music.viewmodels.CommunityPlaylistItem>?,
     homePageSections: List<com.music.innertube.pages.HomePage.Section>?,
     perfOn: Boolean,
+    tasteDiscoverOnly: Boolean = false,
 ): AuraHomeFeed {
     val shown = iad1tya.echo.music.viewmodels.AuraHomeShown()
     shown.markAll(pins.map { it.id })
@@ -1741,7 +1753,9 @@ internal fun buildAuraHomeFeed(
                 }
             }
             HomeSection.Discover -> {
-                ytm?.discover.orEmpty().forEach { shelf -> shown.claim(shelf) { it.id }?.let { discoverYt += it } }
+                if (!tasteDiscoverOnly) {
+                    ytm?.discover.orEmpty().forEach { shelf -> shown.claim(shelf) { it.id }?.let { discoverYt += it } }
+                }
                 if (discoverYt.isEmpty()) {
                     similar.orEmpty().forEach { rec ->
                         if (discoverLocal.size >= iad1tya.echo.music.viewmodels.YTM_DISCOVER_MAX) return@forEach
