@@ -1962,7 +1962,7 @@ private fun AuraAlbumPreviewHeader(album: com.music.innertube.models.AlbumItem, 
         extras = if (album.year == null) {
             {
                 Spacer(Modifier.height(4.dp))
-                Text(text = " ", style = androidx.compose.material3.MaterialTheme.typography.labelMedium, maxLines = 1)
+                Text(text = " ", style = androidx.compose.material3.MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         } else null,
         actions = {
