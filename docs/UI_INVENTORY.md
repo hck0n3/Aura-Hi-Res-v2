@@ -3005,7 +3005,7 @@ siguiente escaneo; quien ya usa música local recibe uno automático 30 s despu�
 | Limusic (hardcoded) — desc. «Letras palabra por palabra de Limusic (lyrics.limusic.app), buscadas por el vídeo» (hardcoded) | Ajustes > Contenido | ContentSettings.kt (tras Unison) | conmutador | rara | siempre |
 | Netease Cloud Music (hardcoded) — desc. «Letras sincronizadas de Netease Cloud Music (music.163.com)» (hardcoded) | Ajustes > Contenido | ContentSettings.kt (tras Limusic) | conmutador | rara | siempre |
 | QQ Music (hardcoded) — desc. «Letras sincronizadas de QQ Music (y.qq.com)» (hardcoded) | Ajustes > Contenido | ContentSettings.kt (tras Netease) | conmutador | rara | siempre |
-| **Aura Hi-Res (subtítulos)** (hardcoded) — desc. «Subtítulos del vídeo de YouTube como letra. Apagado por defecto: YouTube no los está entregando» (hardcoded) *(NUEVO 2026-12-10, fila 1062)* | Ajustes > Contenido | ContentSettings.kt (tras QQ Music) | conmutador | rara | siempre; **apagado por defecto** (antes la fuente se preguntaba siempre y no tenía interruptor) |
+| **Aura Hi-Res (subtítulos)** (hardcoded) — desc. «Subtítulos del vídeo como letra. Apagado por defecto: ahora mismo no se están entregando» (hardcoded) *(NUEVO 2026-12-10, fila 1062)* | Ajustes > Contenido | ContentSettings.kt (tras QQ Music) | conmutador | rara | siempre; **apagado por defecto** (antes la fuente se preguntaba siempre y no tenía interruptor) |
 | Prioridad de proveedores de letras — desc. «Arrastra para reordenar qué proveedor se intenta primero» | Ajustes > Contenido | ContentSettings.kt:1071 | navegación (diálogo con lista arrastrable) | rara | siempre |
 | Romanización de letras | Ajustes > Contenido | ContentSettings.kt:1077 | navegación | rara | siempre |
 

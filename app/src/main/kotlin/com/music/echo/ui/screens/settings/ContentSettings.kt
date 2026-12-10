@@ -1422,7 +1422,7 @@ fun ContentSettings(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.lyrics),
                     title = { Text("Aura Hi-Res (subtítulos)") },
-                    description = { Text("Subtítulos del vídeo de YouTube como letra. Apagado por defecto: YouTube no los está entregando") },
+                    description = { Text("Subtítulos del vídeo como letra. Apagado por defecto: ahora mismo no se están entregando") },
                     trailingContent = {
                         Switch(
                             checked = enableYouTubeSubtitle,
