@@ -721,7 +721,8 @@ class VideoModeCoordinator(private val service: MusicService) {
                     // InnerTube's «no internet» arrives as a StreamResolutionException whose CAUSE is the connectivity error.
                     val networkFailed = !service.hasLiveInternetConnection() || outcome.innerTubeError is java.io.IOException ||
                         outcome.innerTubeError?.let { PlaybackErrorClassifier.isConnectivityCause(it) } == true
-                    if (!networkFailed) markVideoFormatIncompatible(id)
+                    // The TV keeps its previous behaviour in this beta (owner's rule).
+                    if (!networkFailed || iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) markVideoFormatIncompatible(id)
                     // The TV keeps its previous behaviour in this beta (owner's rule).
                     if (armModeWhenReady && snapshot.videoModeOn && !iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) {
                         // Row 1048: the next video of a list (video mode already on) found no stream — back to the song
@@ -947,7 +948,8 @@ class VideoModeCoordinator(private val service: MusicService) {
                     service.player.currentMediaItem?.mediaId == id
                 ) {
                     if (url.startsWith("http", ignoreCase = true) && !url.startsWith(MusicService.LISTEN_CACHE_VIDEO_URL) &&
-                        (service.seamlessEntryConnectivityFailed || !service.isNetworkConnected.value || !service.hasLiveInternetConnection())
+                        (service.seamlessEntryLostNetwork() || !service.hasLiveInternetConnection()) &&
+                        !iad1tya.echo.music.utils.DeviceForm.isTelevision(service)
                     ) {
                         // Row 1048: music first — with no network, the rebuild onto a stream that cannot load would stop the song.
                         disarmVideoModeKeepAudio()
