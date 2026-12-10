@@ -192,7 +192,7 @@ constructor(
                 // group in the order above — in every sort, CUSTOM included. Stored positions are untouched: the screen's drag
                 // commits through VideosFirst.storedIndex and keeps a dragged row inside its own group.
                 .let { list -> iad1tya.echo.music.utils.VideosFirst.order(list) { it.song.song.isVideo } }
-        }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     // "También te puede gustar" for a playlist the user FOLLOWS (row 427): the related shelf YouTube Music shows under any
     // playlist. Fetched once per open, only for a non-editable playlist that has a browseId, and never offline.

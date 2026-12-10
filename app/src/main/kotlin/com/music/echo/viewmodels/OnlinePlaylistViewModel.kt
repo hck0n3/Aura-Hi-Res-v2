@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -77,7 +78,7 @@ class OnlinePlaylistViewModel @Inject constructor(
             songs.filterNot { it.unavailable || it.id in hidden }
                 .sortedBy { if (it.id in liked) 0 else 1 }
                 .let { list -> iad1tya.echo.music.utils.VideosFirst.order(list) { it.isVideoSong } }
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val relatedItems = MutableStateFlow<List<YTItem>>(emptyList())
 

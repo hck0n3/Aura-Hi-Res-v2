@@ -320,8 +320,7 @@ constructor(
             // `isActive` in the condition: YouTube.album is runCatching{}-wrapped, so a CANCELLED job gets
             // a plain failure back instead of unwinding and would otherwise burn its remaining attempts.
             while (!loaded && attempt < 3 && isActive) {
-            YouTube
-                .album(albumId, withSongs = !hasSongs)
+            withContext(Dispatchers.IO) { YouTube.album(albumId, withSongs = !hasSongs) }
                 .onSuccess {
                     loaded = true
                     succeeded = true

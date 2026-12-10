@@ -1671,7 +1671,7 @@ class ArtistViewModel @Inject constructor(
             var attempt = 0
             var loaded = false
             while (!loaded && attempt < 3 && isActive) {
-            (kept?.let { Result.success(it) } ?: YouTube.artist(effectiveArtistId))
+            withContext(Dispatchers.IO) { (kept?.let { Result.success(it) } ?: YouTube.artist(effectiveArtistId)) }
                 .onSuccess { page ->
                     val filteredSections = page.sections
                         .map { section ->
