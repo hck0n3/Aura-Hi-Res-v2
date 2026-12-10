@@ -1827,13 +1827,29 @@ private fun AuraPlayerShape(
                     }
                     val titleRowLiked = currentSong?.song?.liked == true
                     val heartGlyph = if (dense) 24.dp else 26.dp
-                    AuraIconButton(
-                        icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
+                    val heartSongId = mediaMetadata?.id
+                    // Same phone-track gate as the download row below (local file already on device).
+                    val heartOnPhone = heartSongId != null &&
+                        !heartSongId.isCloudMediaId() &&
+                        (heartSongId.isLocalMediaId() || currentSong?.song?.isLocal == true)
+                    val heartTransferring = heartSongId != null && !heartOnPhone && !downloadsPaused && (
+                        download?.state == Download.STATE_QUEUED ||
+                            download?.state == Download.STATE_DOWNLOADING
+                        )
+                    val heartDownloadFill = auraLikeDownloadFill(
+                        transferring = heartTransferring,
+                        livePercent = heartSongId?.let { liveDownloadProgress[it] },
+                        downloadPercent = download?.percentDownloaded,
+                    )
+                    AuraLikeHeartButton(
+                        liked = titleRowLiked,
+                        downloadFill = heartDownloadFill,
                         contentDescription = stringResource(R.string.action_like),
                         onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
                         firstTap = true,
                         size = heartGlyph,
-                        tint = if (titleRowLiked) transportAccent else AuraPalette.OnGround.copy(alpha = 0.85f),
+                        fillTint = transportAccent,
+                        emptyTint = AuraPalette.OnGround.copy(alpha = 0.85f),
                         // Optical alignment (see [auraHeartOpticalOffset]): the 48 dp touch target is kept,
                         // only where the glyph lands moves — onto the cover/timeline edge and the centre
                         // of the title+artist block.
