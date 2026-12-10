@@ -74,14 +74,27 @@ class AuraFlatGroundTest {
     }
 
     @Test
-    fun `a dark cover keeps a dark ground, a bright yellow one keeps its hue, darkened`() {
+    fun `a dark cover keeps a dark ground, a yellow or gold one lands on TIDAL's amber, never olive`() {
         // «El Baúl»: mostly black, a yellow wall — TIDAL paints a dark brown, the row-1022 rule an olive #685F3D.
         val baul = AuraFlatGround.groundArgb(measured[1].pixels)
         assertTrue("dark like TIDAL's: L ${oklab(baul)[0]}", oklab(baul)[0] <= AuraFlatGround.GROUND_MIN_LIGHTNESS + 0.06f)
-        // A bright yellow cover: darkened until white reads, still yellow.
-        val yellow = AuraFlatGround.groundArgb(IntArray(200) { 0xFFF2C21B.toInt() })
-        assertRules(yellow)
-        assertTrue(hueDistance(hue(yellow), hue(0xFFF2C21B.toInt())) <= 8f)
+        assertNotOlive(baul)
+        // Review of row 1065 (owner: no olive): bright yellow and gold covers went #817040 / #747544 / #797342 (olive, khaki).
+        for (yellow in listOf(0xFFF2C21B, 0xFFD4AF37, 0xFFFFFF00, 0xFFFFF176, 0xFFFFD700, 0xFF808000).map { it.toInt() }) {
+            val ground = AuraFlatGround.groundArgb(IntArray(200) { yellow })
+            assertRules(ground)
+            assertNotOlive(ground)
+            assertTrue("#${hex(yellow)} → #${hex(ground)}", hueDistance(hue(ground), AuraFlatGround.AMBER_HUE) <= 8f)
+            assertTrue("#${hex(yellow)} → #${hex(ground)} as dark as TIDAL's warm grounds",
+                oklab(ground)[0] <= AuraFlatGround.WARM_MAX_LIGHTNESS + 0.005f)
+        }
+    }
+
+    /** Not a coloured ground in the olive band (the yellow / gold hues a dark low-chroma ground turns olive). */
+    private fun assertNotOlive(ground: Int) {
+        if (chroma(ground) < 0.02f) return
+        val h = hue(ground)
+        assertTrue("#${hex(ground)} olive: hue $h", h !in AuraFlatGround.OLIVE_HUE_MIN..AuraFlatGround.OLIVE_HUE_MAX)
     }
 
     @Test
@@ -104,8 +117,11 @@ class AuraFlatGroundTest {
                     val probe = hslProbe(h.toFloat(), s, l)
                     val ground = AuraFlatGround.groundArgb(intArrayOf(probe))
                     assertRules(ground)
+                    assertNotOlive(ground)
                     if (chroma(probe) > 0.06f && chroma(ground) > 0.02f) {
-                        assertTrue("hue kept for $h/$s/$l", hueDistance(hue(ground), hue(probe)) <= 8f)
+                        // A yellow or gold hue goes to amber (review of row 1065); every other keeps its own.
+                        val want = if (hue(probe) in AuraFlatGround.OLIVE_HUE_MIN..AuraFlatGround.OLIVE_HUE_MAX) AuraFlatGround.AMBER_HUE else hue(probe)
+                        assertTrue("hue for $h/$s/$l", hueDistance(hue(ground), want) <= 8f)
                     }
                 }
             }

@@ -27,6 +27,10 @@ import kotlin.math.sin
  *  3. chroma: theirs, at most [MAX_GROUND_CHROMA] and [MAX_RELATIVE_CHROMA] of the most colourful in-gamut colour at that
  *     lightness and hue (TIDAL's highest measured: 0.65) — no colour at the gamut's edge, where a dark yellow turns olive;
  *  4. then darker in [GROUND_LIGHTNESS_STEP] steps until white text reads at ≥ [MIN_WHITE_CONTRAST]:1.
+ * Review of row 1065 (the owner rejected olive): a yellow or gold hue ([OLIVE_HUE_MIN]..[OLIVE_HUE_MAX]) lands on TIDAL's own
+ * answer to «El Baúl», amber ([AMBER_HUE]), no lighter than its lightest warm ground ([WARM_MAX_LIGHTNESS]): `#F2C21B`, `#D4AF37`,
+ * `#FFFF00` and `#FFF176` went `#817040` / `#817040` / `#747544` / `#797342` (olive, khaki) and are now `#5B4023` (brown);
+ * «El Baúl» `#2C2812` → `#352311` (ΔE 5.4 → 5.0), the other four unchanged.
  * A cover with no coloured pixel stays grey. [HUE_BANDS], the pixel window, [MEDIAN_HEADROOM] and [MAX_GROUND_CHROMA] are the
  * best fit on these five (left out one at a time and fitted on the other four: mean ΔE 8.2 on the one left out).
  * [NO VERIFICADO] beyond these five covers.
@@ -50,6 +54,13 @@ internal object AuraFlatGround {
     const val MAX_RELATIVE_CHROMA = 0.65f
     const val GROUND_LIGHTNESS_STEP = 0.01f
     const val MIN_WHITE_CONTRAST = 4.5f
+
+    // Row 1065 (review): a yellow / gold cover's hue band, which a dark low-chroma ground turns olive; TIDAL's «El Baúl» ground
+    // (hue 65.5°) and the lightest warm ground measured (the lips', L 0.394) for it.
+    const val OLIVE_HUE_MIN = 85f
+    const val OLIVE_HUE_MAX = 115f
+    const val AMBER_HUE = 65.5f
+    const val WARM_MAX_LIGHTNESS = 0.394f
 
     // Row 1049: the lists' frames' tones ([toneArgb]), HSL — unchanged.
     const val MAX_CHROMA = 43f / 255f
@@ -143,6 +154,10 @@ internal object AuraFlatGround {
             chroma = weightedChroma / weight
         }
         lightness = lightness.coerceIn(GROUND_MIN_LIGHTNESS, GROUND_MAX_LIGHTNESS)
+        if (hue in OLIVE_HUE_MIN..OLIVE_HUE_MAX) {
+            hue = AMBER_HUE
+            lightness = minOf(lightness, WARM_MAX_LIGHTNESS)
+        }
         while (true) {
             val ground = oklchToArgb(lightness, minOf(chroma, MAX_GROUND_CHROMA, MAX_RELATIVE_CHROMA * maxChroma(lightness, hue)), hue)
             if (whiteContrast(ground) >= MIN_WHITE_CONTRAST || lightness <= 0f) return ground
