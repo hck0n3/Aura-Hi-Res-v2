@@ -8,7 +8,8 @@ import org.junit.Test
 /**
  * Row 1069 (owner, beta9: «Cuando entre a un artista quiero ese orden y esos tamaños de todos los elementos. Eso lo estoy sacando de
  * Apple Music» — «en Aura los siento muy pequeños»): on a phone the new design's artist page takes Apple Music's shelf order and
- * sizes, measured on his screenshot (540 px ≙ 411 dp). Tablets, wide panes, the TV and the previous design keep theirs.
+ * sizes, measured on his screenshot (540 px ≙ 411 dp) — and, his decision, «nunca más pequeño que hoy»: where Apple's element is
+ * smaller, Aura's own size stays. Tablets, wide panes, the TV and the previous design keep theirs.
  */
 class AuraArtistAppleLayoutGuardTest {
 
@@ -24,15 +25,9 @@ class AuraArtistAppleLayoutGuardTest {
         for (line in listOf(
             "internal val AURA_ARTIST_APPLE_COVER_WIDTH = 165.dp",
             "internal val AURA_ARTIST_APPLE_VIDEO_WIDTH = 342.dp",
-            "internal val AURA_ARTIST_APPLE_ARTIST_WIDTH = 105.dp",
-            "internal val AURA_ARTIST_APPLE_CARD_GAP = 12.dp",
-            "internal val AURA_ARTIST_APPLE_SONG_ART = 48.dp",
-            "internal val AURA_ARTIST_APPLE_SONG_ROW = 56.dp",
-            "internal const val AURA_ARTIST_APPLE_SONGS_PER_PAGE = 5",
+            // «Nunca más pequeño que hoy»: Apple's 105 dp similar artists would shrink Aura's 150 dp.
+            "internal val AURA_ARTIST_APPLE_ARTIST_WIDTH = 150.dp",
         )) assertTrue(line, layout.contains(line))
-        // Row 870 (large font): the song slot still grows with its two text lines; 18 + 20 + 18 = the 56 dp row at 100 %.
-        assertTrue(layout.contains("maxOf(AURA_ARTIST_APPLE_SONG_ROW, AuraType.RowTitle.lineHeight.toDp() + AuraType.RowSubtitle.lineHeight.toDp() + AURA_ARTIST_APPLE_SONG_TEXT_PAD)"))
-        assertTrue(layout.contains("internal val AURA_ARTIST_APPLE_SONG_TEXT_PAD = 18.dp"))
         // The user's «Inicio enriquecido» / grid size still scale the cards, as on the new Inicio.
         assertTrue(layout.contains("} * userScale"))
         assertTrue(layout.contains("auraArtistAppleCardWidth(auraContentKind(item), userScale) / auraTypeVisual(item).shelfWidth"))
@@ -48,15 +43,18 @@ class AuraArtistAppleLayoutGuardTest {
         // Headings (own songs, albums, sections, «Tu biblioteca»): the chevron after the title.
         assertEquals(3, Regex(Regex.escape("chevronAfterTitle = artistApple != null,")).findAll(artist).count())
         assertTrue(artist.contains("chevronAfterTitle = apple,"))
-        // Song blocks (local songs, sections, «Tu biblioteca»): Apple's pages of five; their rows Apple's 48 dp cover.
-        assertTrue(artist.contains("} else if (apple) {\n        AuraArtistAppleSongPages(itemCount = itemCount, modifier = modifier, itemContent = itemContent)"))
-        assertEquals(2, Regex(Regex.escape("artworkSize = if (bitChord) AURA_BITCHORD_ROW_ART else if (apple) AURA_ARTIST_APPLE_SONG_ART else 50.dp,")).findAll(artist).count())
-        assertEquals("local songs, their rows, the section songs, their rows and the three «Tu biblioteca»", 7, Regex(Regex.escape("apple = artistApple != null,")).findAll(artist).count())
+        // «Nunca más pequeño que hoy»: the song blocks keep Aura's pages of four 66 dp rows with 50 dp covers (Apple's 48 / 56 are smaller).
+        val songBlock = artist.substringAfter("private fun AuraArtistSongBlock(").substringBefore("\n}\n")
+        assertTrue(songBlock.contains("AuraSongPages(") && !songBlock.contains("apple"))
+        assertEquals(2, Regex(Regex.escape("artworkSize = if (bitChord) AURA_BITCHORD_ROW_ART else 50.dp,")).findAll(artist).count())
+        assertEquals("the three «Tu biblioteca» headings", 3, Regex(Regex.escape("apple = artistApple != null,")).findAll(artist).count())
         // Cards: the three shelves and the local albums.
         assertEquals(2, Regex(Regex.escape("cardScale = artistApple?.let { auraArtistAppleCardScale(item, it) }")).findAll(artist).count())
         assertTrue(artist.contains("val albumW = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Album, it) }"))
         assertTrue(artist.contains("width = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Artist, it) }"))
-        assertTrue(artist.contains("LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else if (artistApple != null) AuraArtistAppleShelfMetrics else null,"))
+        // «Nunca más pequeño que hoy»: the gaps between cards stay Aura's 14 dp (Apple's 12 dp are smaller).
+        assertTrue(artist.contains("CompositionLocalProvider(LocalAuraShelfMetrics provides if (bitChord) AuraBitChordShelfMetrics else null) {"))
+        assertTrue(!main("ui/newui/AuraArtistAppleLayout.kt").contains("ShelfMetrics"))
         // Every other screen's heading is untouched: the chevron after the title is opt-in.
         val header = main("ui/newui/AuraContent.kt").substringAfter("fun AuraSectionHeader(").substringBefore("\n}\n")
         assertTrue(header.contains("chevronAfterTitle: Boolean = false,"))
@@ -67,5 +65,37 @@ class AuraArtistAppleLayoutGuardTest {
         for (tv in File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()) {
             assertTrue(tv.name, !tv.readText().contains("AuraArtistApple") && !tv.readText().contains("auraArtistApple"))
         }
+    }
+
+    @Test
+    fun `essential albums come from the Apple page already read, only as items the page can open, only on a phone`() {
+        // Read from the same artist page (no other request), kept with the Apple shelves, never from a namesake's page.
+        val parser = main("utils/AppleMusicArtistPage.kt")
+        assertTrue(parser.contains("\"Essentials\" -> items.mapNotNullTo(essentials) { item ->"))
+        assertTrue(parser.contains("val lockup = item[\"horizontalLockup\"].obj() ?: return@mapNotNullTo null"))
+        // «More To Hear» is Apple Music radio only (nothing Aura can open): not read.
+        assertTrue(!parser.contains("MoreToHear"))
+        val extras = main("ui/screens/artist/ArtistExtraSources.kt")
+        assertTrue(extras.contains("            essentials = apple.essentials,\n"))
+        assertTrue(extras.contains("                essentials.ifEmpty { other.essentials },\n"))
+        assertTrue(extras.contains("appearsOn = emptyList(), latestRelease = null, essentials = emptyList(),"))
+        // Each one is the page's own item of it, else no row: nothing searched, no dead tap.
+        val resolver = extras.substringAfter("internal fun essentialItems(").substringBefore("\n    }\n")
+        assertTrue(resolver.contains("sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }"))
+        assertTrue(resolver.contains("own.firstOrNull { appleIds[it.id] == essential.appleId } ?: ownAlbums.firstOrNull { sameRelease(release, it) }"))
+        assertTrue(!resolver.contains("search"))
+
+        val artist = main("ui/newui/AuraArtistScreen.kt")
+        assertTrue(artist.contains("if (artistApple == null) emptyList() else ArtistExtraSources.essentialItems("))
+        assertTrue(artist.contains("if (position == appleEssentialsIndex) essentialAlbumItems()"))
+        assertTrue(artist.contains("if (appleEssentialsIndex >= onlineArtistSections.size) essentialAlbumItems()"))
+        val wiring = artist.substringAfter("val essentialAlbumItems = {").substringBefore("appleSectionOrder.forEachIndexed")
+        assertTrue(wiring.contains("onYtItemClick(item)") && wiring.contains("openYtMenu(item)"))
+        val rows = main("ui/newui/AuraArtistAppleLayout.kt")
+        assertTrue(rows.contains("internal val AURA_ARTIST_APPLE_ESSENTIAL_ART = 102.dp"))
+        assertTrue(rows.contains("orderedTitles.indexOfFirst { auraArtistAppleSectionRank(it) > 2 * 3 }.takeIf { it >= 0 } ?: orderedTitles.size"))
+        assertTrue(rows.contains("subtitle = essential.description,"))
+        assertTrue(rows.contains("onClick = { onClick(item) },") && rows.contains("onLongClick = { onLongClick(item) },"))
+        assertTrue(rows.contains("AuraIconGlyph(icon = AuraIcons.ChevronRight,"))
     }
 }

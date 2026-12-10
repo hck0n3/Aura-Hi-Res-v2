@@ -78,6 +78,10 @@ class AuraArtistSectionOrderTest {
         // «Tu biblioteca» still goes after albums and videos in the order drawn.
         val drawn = auraArtistAppleSectionOrder(titles).map { titles[it] }
         assertEquals(drawn.indexOf("Vídeos") + 1, artistLibraryInsertIndex(drawn))
+        // «Álbumes imprescindibles» right after Top canciones (and Aura's «Último lanzamiento»), before Álbumes.
+        assertEquals(drawn.indexOf("Álbumes"), auraArtistAppleEssentialsIndex(drawn))
+        assertEquals(0, auraArtistAppleEssentialsIndex(listOf("Álbumes", "Vídeos")))
+        assertEquals("only top songs: at the end", 1, auraArtistAppleEssentialsIndex(listOf("Canciones populares")))
     }
 
     @Test

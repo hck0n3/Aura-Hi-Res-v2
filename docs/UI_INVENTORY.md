@@ -6755,3 +6755,19 @@ Dueño (2026-12-09): «En Radar de novedades siento que sería bueno un rediseñ
 | «Ver todo» / «Ver menos» de cada estante | El de cada fila: abre esa fila como rejilla de BitChord (2 a 5 columnas) en su sitio y «Ver menos» la cierra | `AuraNovedadesScreen.kt` `novedadesShelf` | sí |
 | Píldora de tipo sobre cada tarjeta (Álbum / EP / Sencillo) | El tipo es el título de la fila; la portada lleva solo la edad | ídem | sí: el tipo sigue escrito (título de la fila) |
 | Título y barra, filtros por tipo, «Radar de novedades» (abrir y reproducir la lista), «Próximamente» (con «Guardar al estrenarse» e «Ir al artista»), «Lanzamientos por género», actualizar tirando, «Reintentar», «Estás al día» / «Aún no hay novedades», sin conexión, esqueleto | Sin cambios | `AuraNovedadesScreen.kt` | sí |
+
+## Anexo 2026-12-10 (fila 1069): la página del artista con el orden y los tamaños de Apple Music — no se quitó ni se ocultó nada; se añade «Álbumes imprescindibles»
+
+Dueño (beta9): «Cuando entre a un artista quiero ese orden y esos tamaños de todos los elementos. Eso lo estoy sacando de Apple Music»; después, «nunca más pequeño que hoy», los artistas similares redondos como en Apple y «Álbumes imprescindibles» / «Más para escuchar» desde la página de Apple que Aura ya descarga. Solo con el diseño nuevo en el **teléfono** (panel estrecho); **tableta, panel ancho, TV, coche y el diseño anterior = exactamente como antes**. La cabecera (foto, Canvas, título, botones) no cambia.
+
+| Elemento | Antes | Ahora (teléfono, diseño nuevo) | Archivo | ¿Sigue al alcance? |
+|---|---|---|---|---|
+| Orden de las secciones | Top canciones, Último lanzamiento, Álbumes, Vídeos, Listas, Sencillos y EP, En vivo, Recopilaciones, Aparece en, Similares | Top canciones, Último lanzamiento, **Álbumes imprescindibles** (nuevo), Álbumes, **Sencillos y EP**, Videos musicales, Listas, En vivo, Recopilaciones, Aparece en, Similares; «Tu biblioteca» sigue tras álbumes y vídeos; las secciones sin equivalente en Apple siguen al final, como antes | `AuraArtistAppleLayout.kt`, `AuraArtistScreen.kt` | sí, todas, con su «Ver todo» |
+| Portadas de álbumes, sencillos, listas, recopilaciones y «Aparece en» | 150 dp | 165 dp (14 dp entre tarjetas, como antes) | `AuraArtistAppleLayout.kt` | sí |
+| Videos musicales | 248 dp de ancho | 342 dp | ídem | sí |
+| Top canciones | páginas de 4 filas de 66 dp, portada de 50 dp | sin cambios | `AuraArtistScreen.kt` | sí |
+| Títulos de sección | «›» al borde derecho | «›» justo tras el título, de su color (sigue abriendo «Ver todo» al tocar toda la fila) | `AuraContent.kt` `AuraSectionHeader(chevronAfterTitle)` | sí |
+| Artistas similares | cuadrado redondeado de 150 dp, nombre y oyentes a la izquierda | **círculo** de 150 dp con el nombre y los oyentes centrados; su «Ver todo» sigue en cuadrado | `AuraArtistItemsScreen.kt` `AuraSimilarArtistCard(round)` | sí: tocar abre el artista, pulsación larga su menú |
+| **Álbumes imprescindibles** (nuevo) | — | filas con portada de 102 dp, título, la nota de Apple en una línea y «›», tras Top canciones; solo los álbumes que la página ya muestra (sin búsquedas ni filas que no abran nada); sin datos de Apple, no sale | `AppleMusicArtistPage.kt`, `ArtistExtraSources.kt` `essentialItems`, `AuraArtistAppleLayout.kt` | tocar abre el álbum, pulsación larga su menú |
+| «Más para escuchar» de Apple | — | no se añade: Apple solo pone ahí emisoras de radio de Apple Music, que Aura no puede abrir | — | — |
+| Canvas, «Acerca de», oyentes / suscriptores, radio, aleatorio, seguir, «Tu biblioteca», «Último lanzamiento», lo añadido de Deezer / Spotify / Apple | — | sin cambios, en su sitio | `AuraArtistScreen.kt` | sí |

@@ -1,61 +1,30 @@
 package iad1tya.echo.music.ui.newui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.innertube.models.YTItem
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
-import iad1tya.echo.music.ui.utils.tvFocusRestorer
+import iad1tya.echo.music.utils.AppleMusicArtistPage
 
 /*
  * Row 1069 (owner, beta9: «Cuando entre a un artista quiero ese orden y esos tamaños de todos los elementos. Eso lo estoy sacando
  * de Apple Music» — «en Aura los siento muy pequeños»): the artist page of the new design on a phone takes the section order and
- * the sizes of Apple Music's artist page, measured on his screenshot (540 px wide ≙ a 411 dp phone: 1 px = 0.761 dp).
- * Tablets, wide panes, the TV and the previous design keep theirs.
+ * the sizes of Apple Music's artist page, measured on his screenshot (540 px wide ≙ a 411 dp phone: 1 px = 0.761 dp) — and, his
+ * decision, «nunca más pequeño que hoy»: where Apple's element is smaller, Aura's own size stays (similar artists, the song pages
+ * of four 66 dp rows with 50 dp covers, 14 dp between cards). Tablets, wide panes, the TV and the previous design keep theirs.
  */
 
-/** Square covers (albums, singles, playlists, compilations, «Aparece en»): 217 px. */
+/** Square covers (albums, singles, playlists, compilations, «Aparece en»): Apple's 217 px (Inicio's 150 dp before). */
 internal val AURA_ARTIST_APPLE_COVER_WIDTH = 165.dp
 
-/** 16:9 music videos: 449 px (two covers and the gap between them). */
+/** 16:9 music videos: Apple's 449 px, two covers and the gap between them (Inicio's 248 dp before). */
 internal val AURA_ARTIST_APPLE_VIDEO_WIDTH = 342.dp
 
-/** Similar artists' photos: 138 px. */
-internal val AURA_ARTIST_APPLE_ARTIST_WIDTH = 105.dp
-
-/** Between two cards of a row: 16 px. */
-internal val AURA_ARTIST_APPLE_CARD_GAP = 12.dp
-
-/** A song row's cover: 63 px. */
-internal val AURA_ARTIST_APPLE_SONG_ART = 48.dp
-
-/** A song row: 74 px from one rule to the next (56 dp and the 1 dp rule). */
-internal val AURA_ARTIST_APPLE_SONG_ROW = 56.dp
-
-/** [AURA_ARTIST_APPLE_SONG_ROW] minus the row's two text lines at 100 % ([AuraType.RowTitle] 20 sp + [AuraType.RowSubtitle] 18 sp). */
-internal val AURA_ARTIST_APPLE_SONG_TEXT_PAD = 18.dp
-
-/** Songs per page of «Top canciones»: five rows. */
-internal const val AURA_ARTIST_APPLE_SONGS_PER_PAGE = 5
-
-/** What the page leaves at the right of a song page: 14 px (the next page starts off screen, as Apple's). */
-internal val AURA_ARTIST_APPLE_SONG_PAGE_END = 11.dp
-
-/** Apple's spacing for the page's rows ([AuraShelf] through [LocalAuraShelfMetrics]): the page's margin, 12 dp between cards. */
-internal val AuraArtistAppleShelfMetrics = AuraShelfMetrics(gutter = AuraSpacing.Gutter, gap = AURA_ARTIST_APPLE_CARD_GAP, top = AuraSpacing.SectionGap)
+/** Similar artists: Aura's 150 dp (Apple's 138 px = 105 dp would be smaller than today). */
+internal val AURA_ARTIST_APPLE_ARTIST_WIDTH = 150.dp
 
 /** The card width of [kind] at [userScale] (the new Inicio's «Inicio enriquecido» × grid size, 1 at their defaults). Pure. */
 internal fun auraArtistAppleCardWidth(kind: AuraContentKind, userScale: Float): Dp = when (kind) {
@@ -80,52 +49,51 @@ internal fun auraArtistAppleSectionRank(title: String): Int =
 internal fun auraArtistAppleSectionOrder(titles: List<String>): List<Int> =
     titles.indices.sortedBy { auraArtistAppleSectionRank(titles[it]) }
 
+/** «Álbumes imprescindibles»: Apple's 134 px cover, one row every 156 px (102 dp + 8 dp above and below). */
+internal val AURA_ARTIST_APPLE_ESSENTIAL_ART = 102.dp
+
 /**
- * «Top canciones» as Apple's: pages of [AURA_ARTIST_APPLE_SONGS_PER_PAGE] rows swiped sideways, each page the width of the page
- * but [AURA_ARTIST_APPLE_SONG_PAGE_END], a rule between rows. The slot grows with the two text lines (row 870, large font).
+ * Where «Álbumes imprescindibles» goes among [orderedTitles] (the shelves in the order drawn): Apple's place, after its top songs and
+ * latest release — the shared rank 3 of [appleArtistSectionRank]; at the end when no shelf comes after. Pure.
  */
-@Composable
-internal fun AuraArtistAppleSongPages(
-    itemCount: Int,
-    modifier: Modifier = Modifier,
-    itemContent: @Composable (index: Int) -> Unit,
+internal fun auraArtistAppleEssentialsIndex(orderedTitles: List<String>): Int =
+    orderedTitles.indexOfFirst { auraArtistAppleSectionRank(it) > 2 * 3 }.takeIf { it >= 0 } ?: orderedTitles.size
+
+/**
+ * Row 1069 (owner, beta9): Apple Music's «Álbumes imprescindibles» — its heading, then one row per album: the cover, the title, Apple's
+ * note on one line and a chevron. [essentials] are the page's own items ([ArtistExtraSources.essentialItems]): a tap opens it as on
+ * its shelf, a long press its menu. Nothing when there are none.
+ */
+internal fun LazyListScope.auraArtistAppleEssentialItems(
+    essentials: List<Pair<YTItem, AppleMusicArtistPage.Essential>>,
+    title: String,
+    onClick: (YTItem) -> Unit,
+    onLongClick: (YTItem) -> Unit,
 ) {
-    if (itemCount <= 0) return
-    val pageCount = (itemCount + AURA_ARTIST_APPLE_SONGS_PER_PAGE - 1) / AURA_ARTIST_APPLE_SONGS_PER_PAGE
-    val rowSlot = with(LocalDensity.current) {
-        maxOf(AURA_ARTIST_APPLE_SONG_ROW, AuraType.RowTitle.lineHeight.toDp() + AuraType.RowSubtitle.lineHeight.toDp() + AURA_ARTIST_APPLE_SONG_TEXT_PAD)
+    if (essentials.isEmpty()) return
+    item(key = "aura_artist_essentials_label", contentType = "aura_artist_section__label") {
+        AuraSectionHeader(title = title, modifier = Modifier.animateItem(), detailPage = true)
     }
-    val rows = minOf(itemCount, AURA_ARTIST_APPLE_SONGS_PER_PAGE)
-    val pageHeight = rowSlot * rows + 1.dp * (rows - 1)
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val pageWidth = maxWidth - AuraSpacing.Gutter - AURA_ARTIST_APPLE_SONG_PAGE_END
-        val (listState, fling) = rememberAuraShelfFlingBehavior()
-        LazyRow(
-            state = listState,
-            flingBehavior = fling,
-            userScrollEnabled = pageCount > 1,
-            contentPadding = PaddingValues(start = AuraSpacing.Gutter, end = AURA_ARTIST_APPLE_SONG_PAGE_END),
-            horizontalArrangement = Arrangement.spacedBy(AURA_ARTIST_APPLE_CARD_GAP),
+    items(
+        count = essentials.size,
+        key = { "aura_artist_essential_${essentials[it].first.id}" },
+        contentType = { "aura_artist_essential" },
+    ) { index ->
+        val (item, essential) = essentials[index]
+        AuraRow(
+            title = item.title,
+            subtitle = essential.description,
+            onClick = { onClick(item) },
+            onLongClick = { onLongClick(item) },
+            artwork = {
+                AuraCover(thumbnailUrl = item.thumbnail, size = AURA_ARTIST_APPLE_ESSENTIAL_ART, seed = item.id)
+            },
+            trailing = {
+                AuraIconGlyph(icon = AuraIcons.ChevronRight, contentDescription = null, size = 18.dp, tint = AuraPalette.OnGroundMuted)
+            },
             modifier = Modifier
-                .fillMaxWidth()
-                .height(pageHeight + AuraSpacing.SectionGap)
-                .padding(top = AuraSpacing.SectionGap)
-                .passVerticalToParent(listState)
-                .tvFocusRestorer(),
-        ) {
-            items(count = pageCount, key = { page -> "aura_artist_apple_song_page_$page" }) { page ->
-                val start = page * AURA_ARTIST_APPLE_SONGS_PER_PAGE
-                val end = minOf(start + AURA_ARTIST_APPLE_SONGS_PER_PAGE, itemCount)
-                Column(Modifier.width(pageWidth).height(pageHeight)) {
-                    for (i in start until end) {
-                        Box(
-                            contentAlignment = Alignment.CenterStart,
-                            modifier = Modifier.fillMaxWidth().height(rowSlot),
-                        ) { itemContent(i) }
-                        if (i < end - 1) AuraDivider(Modifier.padding(start = AURA_ARTIST_APPLE_SONG_ART + AuraSpacing.RowInner))
-                    }
-                }
-            }
-        }
+                .animateItem()
+                .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
+        )
     }
 }

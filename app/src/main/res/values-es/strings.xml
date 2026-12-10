@@ -883,6 +883,8 @@
     <string name="info_show_translation">Ver traducción</string>
     <string name="artist_singles_eps">Sencillos y EP</string>
     <string name="artist_music_videos">Videos musicales</string>
+    <!-- Fila 1069: el estante «Álbumes imprescindibles» de Apple Music en la página del artista. -->
+    <string name="artist_essential_albums">Álbumes imprescindibles</string>
     <!-- Fila 895 (plan, fase 6.1): «Tipo de aparato». -->
     <string name="device_form_title">Tipo de aparato</string>
     <string name="device_form_auto">Automático</string>

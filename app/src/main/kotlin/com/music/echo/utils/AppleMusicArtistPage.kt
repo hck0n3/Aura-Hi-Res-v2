@@ -43,6 +43,13 @@ object AppleMusicArtistPage {
 
     data class Artist(val appleId: String, val name: String)
 
+    /**
+     * Row 1069 (owner, beta9): one of Apple's «Essential Albums» («Álbumes imprescindibles») — the album's id and title, Apple's one-line
+     * note on it ([description], in the page's language) and its year when another shelf of the page shows the same id.
+     */
+    @kotlinx.serialization.Serializable
+    data class Essential(val appleId: String, val title: String, val description: String? = null, val year: Int? = null)
+
     data class Sections(
         val liveAlbums: List<Album>,
         val appearsOn: List<Album>,
@@ -77,6 +84,8 @@ object AppleMusicArtistPage {
         /** Owner 2026-12-03: the artist's bio on the page (plain text), in [bioLanguage] (the page's `<html lang>`); null when none. */
         val bio: String? = null,
         val bioLanguage: String? = null,
+        /** Row 1069: «Essential Albums» («Álbumes imprescindibles»), in Apple's order. */
+        val essentials: List<Essential> = emptyList(),
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && singles.isEmpty() &&
@@ -238,6 +247,7 @@ object AppleMusicArtistPage {
         val seeAll = HashSet<Shelf>()
         val musicVideos = ArrayList<iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.AppleVideo>()
         var bio: String? = null
+        val essentials = ArrayList<Pair<Album, String?>>()
         for (section in sections) {
             val obj = section.obj() ?: continue
             val marker = obj["id"].str()?.substringAfter(".marker.", "")?.substringBefore('-').orEmpty()
@@ -256,6 +266,11 @@ object AppleMusicArtistPage {
                 "CompilationAlbums" -> items.mapNotNullTo(compilations, ::albumOf)
                 "ArtistPlaylists" -> items.mapNotNullTo(playlists, ::playlistOf)
                 "MusicVideos" -> items.mapNotNullTo(musicVideos, iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos::videoOf)
+                // Row 1069: each item holds its album as a `horizontalLockup` (title, Apple's note as `subtitle`, the album's id).
+                "Essentials" -> items.mapNotNullTo(essentials) { item ->
+                    val lockup = item["horizontalLockup"].obj() ?: return@mapNotNullTo null
+                    albumOf(lockup)?.let { it to lockup["subtitle"].str()?.trim() }
+                }
             }
             // «Latest Release» and «Top Songs» share one shelf group (`shelfgroup.FeaturedContent.TopSongs`).
             if (marker.startsWith("shelfgroup.")) {
@@ -285,6 +300,15 @@ object AppleMusicArtistPage {
             musicVideos = musicVideos.distinctBy { it.appleId },
             bio = bio,
             bioLanguage = bio?.let { AppleMusicAlbumPage.pageLanguage(html) },
+            // As the latest release: the card carries no year, the same id on another shelf may.
+            essentials = essentials.distinctBy { it.first.appleId }.map { (album, description) ->
+                Essential(
+                    appleId = album.appleId,
+                    title = album.title,
+                    description = description,
+                    year = (studio + singles + live + compilations).firstOrNull { it.appleId == album.appleId && it.year != null }?.year,
+                )
+            },
         )
     }.getOrNull()
 

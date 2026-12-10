@@ -57,22 +57,29 @@ class ArtistSimilarCarouselGuardTest {
             .substringBefore("\n}\n")
         assertTrue(card.contains("AuraCoverCard("))
         assertTrue(card.contains("subtitle = iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item),"))
-        assertTrue(card.contains("shape = AuraShapes.Artwork,"))
-        assertFalse(card.contains("CircleShape"))
+        // Row 1069 (owner, beta9, replaces row 974's square on that page): the new design's phone page draws Apple Music's ROUND
+        // photos with the name centred under them; every other caller keeps row 974's rounded square.
+        assertTrue(card.contains("round: Boolean = false,"))
+        assertTrue(card.contains("shape = if (round) CircleShape else AuraShapes.Artwork,"))
+        assertTrue(card.contains("centerText = round,"))
         assertTrue(card.contains("onClick = onClick,") && card.contains("onLongClick = onLongClick,"))
+        val coverCard = main("ui/newui/AuraContent.kt").substringAfter("fun AuraCoverCard(").substringBefore("\n}\n")
+        assertTrue(coverCard.contains("centerText: Boolean = false,"))
+        assertTrue(coverCard.contains("style = if (centerText) titleStyle.copy(textAlign = TextAlign.Center) else titleStyle,"))
+        assertTrue(coverCard.contains("contentAlignment = if (centerText) Alignment.TopCenter else Alignment.TopStart,"))
 
         val cell = main("ui/newui/AuraArtistItemsScreen.kt").substringAfter("internal fun AuraYtPosterGridItem(")
-        assertTrue(
-            cell.substringAfter("if (coverCellWidth != null && item is ArtistItem) {").substringBefore("return")
-                .contains("AuraSimilarArtistCard(item = item, width = coverCellWidth, onClick = onClick, onLongClick = onLongClick"),
-        )
+        val gridCard = cell.substringAfter("if (coverCellWidth != null && item is ArtistItem) {").substringBefore("return")
+        assertTrue(gridCard.contains("AuraSimilarArtistCard(item = item, width = coverCellWidth, onClick = onClick, onLongClick = onLongClick"))
+        // Its «Ver todo» grid keeps the rounded square (row 974).
+        assertFalse(gridCard.contains("round ="))
 
         val page = main("ui/newui/AuraArtistScreen.kt")
         val shelf = page.substringAfter("if (sectionItems.all { it is ArtistItem }) {").substringBefore("} else if (videoHeavy) {")
         assertTrue(shelf.contains("AuraShelf("))
         assertTrue(shelf.contains("AuraSimilarArtistCard("))
         // Row 1021 (owner 2026-12-09): the new design draws them at the new Inicio's artist size; the previous design keeps its width.
-        // Row 1069 (owner, beta9): on a phone, Apple Music's size first.
+        // Row 1069 (owner, beta9): on a phone, Apple Music's layout first, at Aura's 150 dp («nunca más pequeño que hoy»).
         assertTrue(
             shelf.contains(
                 "width = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Artist, it) }\n" +
@@ -80,6 +87,8 @@ class ArtistSimilarCarouselGuardTest {
                     "                                                    ?: AuraAlbumShelfWidth * 1.2f,",
             ),
         )
+        // Row 1069: round, centred, only where Apple Music's layout is on (the new design on a phone).
+        assertTrue(shelf.contains("round = artistApple != null,"))
         // The same tap (opens the artist) and long press (its menu) as before.
         assertTrue(shelf.contains("onYtItemClick(item)"))
         assertTrue(shelf.contains("openYtMenu(item)"))

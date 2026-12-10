@@ -64,6 +64,8 @@ object ArtistExtraSources {
         val years: Map<String, Int> = emptyMap(),
         /** Review fix: the Apple release (its id) each added item stands for, by item id — what [plus] never shows twice. */
         val appleIds: Map<String, String> = emptyMap(),
+        /** Row 1069: Apple's «Álbumes imprescindibles» as Apple lists them; the page shows them as its own items ([essentialItems]). */
+        val essentials: List<AppleMusicArtistPage.Essential> = emptyList(),
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && playlists.isEmpty() &&
@@ -90,6 +92,7 @@ object ArtistExtraSources {
                 join(liveLists, other.liveLists),
                 other.years + years,
                 other.appleIds + appleIds,
+                essentials.ifEmpty { other.essentials },
             )
         }
 
@@ -306,7 +309,7 @@ object ArtistExtraSources {
     internal fun withoutReleases(apple: AppleMusicArtistPage.Sections): AppleMusicArtistPage.Sections =
         apple.copy(
             studioAlbums = emptyList(), singles = emptyList(), liveAlbums = emptyList(), compilations = emptyList(),
-            appearsOn = emptyList(), latestRelease = null,
+            appearsOn = emptyList(), latestRelease = null, essentials = emptyList(),
         )
 
     private val FIRST_VOLUME = Regex("""^(.*?)[\s,]*\(?\s*vol(?:ume|\.)?\s*(?:1|i|one)\s*\)?$""", RegexOption.IGNORE_CASE)
@@ -435,6 +438,7 @@ object ArtistExtraSources {
                 for ((appleId, item) in liveLists) put(item.id, appleId)
                 for ((appleId, item) in live) put(item.id, appleId)
             },
+            essentials = apple.essentials,
         )
         val publishLock = Any()
         fun publish() = synchronized(publishLock) { onProgress(snapshot()) }
@@ -813,6 +817,26 @@ object ArtistExtraSources {
         val appleMarkers = versionMarkers(apple.title)
         val ytMarkers = versionMarkers(yt.title)
         return if (appleYear != null && ytYear != null) appleMarkers - "feat" == ytMarkers - "feat" else appleMarkers == ytMarkers
+    }
+
+    /**
+     * Row 1069 (owner, beta9): Apple's «Álbumes imprescindibles» as items the page already shows on its own shelves, in Apple's order —
+     * the one that stands for the same Apple release ([Extras.appleIds]), else the page's own album of it ([sameRelease]). An essential
+     * with neither is left out (never a row that opens nothing): nothing is searched for them. Pure.
+     */
+    internal fun essentialItems(
+        essentials: List<AppleMusicArtistPage.Essential>,
+        sections: List<ArtistSection>,
+        appleIds: Map<String, String>,
+    ): List<Pair<YTItem, AppleMusicArtistPage.Essential>> {
+        if (essentials.isEmpty()) return emptyList()
+        val own = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
+        val ownAlbums = own.filterIsInstance<AlbumItem>()
+        return essentials.mapNotNull { essential ->
+            val release = AppleMusicArtistPage.Album(essential.appleId, essential.title, essential.year?.toString())
+            val item = own.firstOrNull { appleIds[it.id] == essential.appleId } ?: ownAlbums.firstOrNull { sameRelease(release, it) }
+            item?.let { it to essential }
+        }.distinctBy { it.first.id }
     }
 
     private fun hasWords(text: String, words: String): Boolean = words.isNotEmpty() && " $text ".contains(" $words ")

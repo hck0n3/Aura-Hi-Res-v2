@@ -640,7 +640,8 @@ internal fun auraVideoGridSubtitle(item: SongItem): String =
 /**
  * A similar artist of the artist page (owner 2026-12-06, row 974): the photo as a big rounded square, not a circle, then the
  * name and, row 997, its monthly listeners («489 M oyentes mensuales», [rememberArtistMonthlyListeners]; never subscribers);
- * the name alone when there are none. Its carousel on the page and its «Ver todo» grid draw this same card.
+ * the name alone when there are none. Its carousel on the page and its «Ver todo» grid draw this same card. Row 1069 (owner,
+ * beta9): [round] — the carousel of the new design's phone page — draws Apple Music's round photo with the lines centred under it.
  */
 @Composable
 internal fun AuraSimilarArtistCard(
@@ -649,6 +650,7 @@ internal fun AuraSimilarArtistCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    round: Boolean = false,
 ) {
     AuraCoverCard(
         title = item.title,
@@ -656,10 +658,11 @@ internal fun AuraSimilarArtistCard(
         thumbnailUrl = item.thumbnail,
         seed = item.id,
         width = width,
-        shape = AuraShapes.Artwork,
+        shape = if (round) CircleShape else AuraShapes.Artwork,
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = modifier,
+        centerText = round,
     )
 }
 

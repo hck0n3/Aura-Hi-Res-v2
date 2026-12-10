@@ -516,4 +516,28 @@ class AppleMusicArtistPageTest {
         assertTrue("never one another shelf shows", added.none { it.appleId in elsewhere })
         assertEquals("never twice", added.size, added.distinctBy { it.appleId }.size)
     }
+
+    /**
+     * Row 1069 (owner, beta9: «quiero ese orden y esos tamaños de todos los elementos», Apple Music's artist page). Coldplay's us page
+     * fetched on 2026-12-10, trimmed to its «Essential Albums», «Albums» and «More To Hear» shelves.
+     */
+    @Test
+    fun `the essential albums are read with Apple's note and the year another shelf gives them`() {
+        val page = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_coldplay_us_essentials.html")))
+        assertEquals(
+            listOf(
+                AppleMusicArtistPage.Essential(
+                    "1122775993", "A Rush of Blood to the Head", "In a tiny room in Liverpool, Coldplay created their big bang.", 2002,
+                ),
+                AppleMusicArtistPage.Essential(
+                    "1122782080", "Parachutes", "The stars begin to shine for four doubt-wracked friends.", 2000,
+                ),
+            ),
+            page.essentials,
+        )
+        // «More To Hear» («Más para escuchar») holds Apple Music radio stations only: nothing Aura can open, never read.
+        assertTrue(page.studioAlbums.none { it.appleId.startsWith("ra.") })
+        // A page without the shelf has none.
+        assertTrue(requireNotNull(AppleMusicArtistPage.parse(fixture("artist_marcos_witt_us.html"))).essentials.isEmpty())
+    }
 }
