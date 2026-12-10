@@ -1149,8 +1149,11 @@ fun AuraPaletteSync() {
     // sheet not collapsed, or the split pane — so the player, its queue, its menu and its lyrics always wear the song, from
     // the first frame, also beside a page.
     // Row 1065 (owner 2026-12-10, «en pausa sigue la canción»): while a song is loaded (playing or paused) its tone rules the whole
-    // app, inside a page too; a page wears its own cover's tone only with nothing loaded.
-    val pageCover = if (flatNewDesign && playingId == null) AuraCoverFocus.screen?.takeIf { it.page } else null
+    // app, inside a page too; a page wears its own cover's tone only with nothing loaded — or (review) when the song has no colour
+    // to give: no cover, or its extraction gave up.
+    val songCover = if (playingId.isNullOrEmpty() || playingUrl.isNullOrEmpty()) null else "$playingId\n$playingUrl"
+    val songHasNoColour = songCover == null || AuraFlatHold.gaveUpOn(AURA_FLAT_SONG, songCover)
+    val pageCover = if (flatNewDesign && songHasNoColour) AuraCoverFocus.screen?.takeIf { it.page } else null
     val flatKey = pageCover?.key ?: playingId
     val flatUrl = pageCover?.url ?: playingUrl
     val flatEntry = rememberAuraFlatEntry(AURA_FLAT_PAGE, flatKey, flatUrl, flatNewDesign)
@@ -1341,6 +1344,9 @@ internal object AuraFlatHold {
     fun giveUp(role: String, cover: String?) {
         if (cover != null && gaveUp[role] != cover) gaveUp[role] = cover
     }
+
+    /** Row 1065 (review): [cover] of [role] did not resolve in time (read as state). */
+    fun gaveUpOn(role: String, cover: String): Boolean = gaveUp[role] == cover
 
     /** The cover is asked for again (back to the same page / song): it gets its 4 s again, like the per-copy flag it replaces. */
     fun retry(role: String, cover: String?) {

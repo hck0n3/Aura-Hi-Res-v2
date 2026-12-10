@@ -28,7 +28,14 @@ class LoadedSongGroundGuardTest {
         val palette = main("ui/newui/AuraPalette.kt")
         val sync = palette.substringAfter("fun AuraPaletteSync() {").substringBefore("internal const val GROUND_TRANSITION_MS")
         assertTrue(sync.contains("val playingId = nowPlaying?.id"))
-        assertTrue(sync.contains("val pageCover = if (flatNewDesign && playingId == null) AuraCoverFocus.screen?.takeIf { it.page } else null"))
+        assertTrue(sync.contains("val pageCover = if (flatNewDesign && songHasNoColour) AuraCoverFocus.screen?.takeIf { it.page } else null"))
+        // Review: «nothing loaded» or a loaded song with no colour to give (no cover, or its extraction gave up) — never a page's
+        // own tone over a song that has one.
+        assertTrue(sync.contains("val songCover = if (playingId.isNullOrEmpty() || playingUrl.isNullOrEmpty()) null else \"\$playingId\\n\$playingUrl\""))
+        assertTrue(sync.contains("val songHasNoColour = songCover == null || AuraFlatHold.gaveUpOn(AURA_FLAT_SONG, songCover)"))
+        assertTrue("the same key the song's entry gives up on",
+            palette.contains("val cover = if (key.isNullOrEmpty() || url.isNullOrEmpty()) null else \"\$key\\n\$url\""))
+        assertTrue(palette.contains("fun gaveUpOn(role: String, cover: String): Boolean = gaveUp[role] == cover"))
         assertTrue("the page's tone falls back to the song's", sync.contains("val flatKey = pageCover?.key ?: playingId"))
         assertTrue(sync.contains("val pageGround = if (flatInForce) flatEntry?.flatGround ?: BitChordPageBlack else null"))
         assertFalse("no page cover while a song is loaded", sync.contains("val pageCover = if (flatNewDesign) AuraCoverFocus"))

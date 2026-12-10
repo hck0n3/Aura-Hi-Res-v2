@@ -57,8 +57,8 @@ class AuraFlatGroundGuardTest {
         // split pane) is the PALETTE — ink, accents, timeline, raised step — and that switch is cut in one write, never eased
         // (no whole-app 16-step recolour during the sheet's drag, no page accents on the open player).
         // Row 1065 (owner 2026-12-10, «en pausa sigue la canción», replacing «suene lo que suene»): a loaded song (playing or
-        // paused) rules inside a page too; the page's own cover only with nothing loaded.
-        assertTrue(sync.contains("val pageCover = if (flatNewDesign && playingId == null) AuraCoverFocus.screen?.takeIf { it.page } else null"))
+        // paused) rules inside a page too; the page's own cover only with nothing loaded (review: or a song with no colour to give).
+        assertTrue(sync.contains("val pageCover = if (flatNewDesign && songHasNoColour) AuraCoverFocus.screen?.takeIf { it.page } else null"))
         assertTrue(sync.contains("val playerShown = flatInForce && (AuraCoverFocus.playerCoversPage || AuraCoverFocus.playerBesidePage)"))
         assertTrue(sync.contains("playerShown = playerShown,"))
         assertTrue(palette.contains("val switched = Snapshot.withoutReadObservation { playerShownNow } != playerShown"))
