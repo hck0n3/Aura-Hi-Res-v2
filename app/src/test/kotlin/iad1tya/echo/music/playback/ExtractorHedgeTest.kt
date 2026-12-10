@@ -191,5 +191,9 @@ class ExtractorHedgeTest {
         assertTrue(race.contains("if (!first.isDone) primaryLost.set(true)"))
         val catchLost = player.indexOf("if (lost()) return@race emptyList()")
         assertTrue(catchLost in 0 until player.indexOf("if (stillWanted()) timber.log.Timber.tag(\"RESOLVE_CIPHER\").e("))
+        // A PipePipe that lost the race records nothing in the breaker, success or failure: only real verdicts count.
+        val record = player.indexOf("if (stillWanted()) pipePipeBreaker.recordResult(")
+        assertTrue(player.indexOf("if (lost()) return@race streams") in catchLost until record)
+        assertEquals("one breaker record", 1, Regex("""pipePipeBreaker\.recordResult\(""").findAll(player).count())
     }
 }

@@ -349,6 +349,9 @@ object NewPipeExtractor {
                         )
                         emptyList()
                     }
+                    // Lost the race: no verdict on PipePipe. Counting it would open the breaker after 3 lost races and keep a
+                    // slow-but-working PipePipe skipped, each half-open probe being raced again.
+                    if (lost()) return@race streams
                     if (stillWanted()) pipePipeBreaker.recordResult(streams.isNotEmpty(), System.currentTimeMillis())
                     streams
                 },
