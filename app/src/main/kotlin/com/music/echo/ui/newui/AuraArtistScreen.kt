@@ -553,7 +553,7 @@ fun AuraArtistScreen(
         // Row 1064 (owner, beta9: the blur at the top «no debería quitarse» on scroll): on the phone the new design keeps BitChord's
         // top blur over the list. At rest the hero's own band (row 1050) is the blur; this one comes in over the band's own height.
         val heroTopFade = !bitChord && auraDetailTopFadeOn() && !wideTop && headerWidth == null
-        val topFadeHaze = if (bitChord || heroTopFade) rememberAuraTopFadeHazeState() else null
+        val topFadeHaze = if (bitChord || heroTopFade) rememberAuraTopFadeHazeState(phoneDetail = heroTopFade) else null
         val pageAnimates = (showArtistBackgroundVideo && backgroundVideoUrl != null) ||
             (showArtistVideo && artistVideoUrl != null && artistPage?.artist?.radioEndpoint != null) ||
             (artistPage == null && !showLocal)
@@ -1627,6 +1627,7 @@ fun AuraArtistScreen(
                 topFadeAlpha = { heroTopFadeAlpha.value },
                 playingHere = playingHere,
                 modifier = Modifier.align(Alignment.TopCenter),
+                phoneDetail = true,
             )
         }
         if (bitChord) {
@@ -1675,12 +1676,15 @@ private fun AuraArtistTopFade(
     topFadeAlpha: () -> Float,
     playingHere: () -> Boolean,
     modifier: Modifier = Modifier,
+    /** Row 1064 (review): the new design's phone page, whose blur does not wait for the Liquid Glass switch. */
+    phoneDetail: Boolean = false,
 ) {
     AuraTopFadeBlur(
         hazeState = hazeState?.takeUnless { playingHere() },
         pageColor = AuraPalette.PageGround,
         topFadeAlpha = topFadeAlpha,
         modifier = modifier,
+        phoneDetail = phoneDetail,
     )
 }
 

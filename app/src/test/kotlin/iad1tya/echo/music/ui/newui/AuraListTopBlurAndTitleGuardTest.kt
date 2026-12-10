@@ -36,10 +36,26 @@ class AuraListTopBlurAndTitleGuardTest {
     fun `the gate is the new design's phone layout only`() {
         val bar = main("ui/newui/AuraFrostedTopBar.kt")
         assertTrue(bar.contains("internal fun auraDetailTopFadeOn(): Boolean = auraBitChordChrome() && auraPaneWidthDp().dp < AURA_WIDE_HERO_MIN_WIDTH"))
-        // Glass off, Android < 12 and lean mode keep BitChord's page-colour fade (no blur).
+        // Review: a real blur on these pages whatever the Liquid Glass switch says (their own page haze, as the bar of row 1051);
+        // Modo ligero and Android < 12 keep BitChord's page-colour fade. Every other page still follows the switch.
         val blur = bar.substringAfter("fun AuraTopFadeBlur(").substringBefore("\n}\n")
-        assertTrue(blur.contains("if (auraTopFadeGlassOn() && hazeState != null) {"))
-        assertTrue(bar.contains("LocalShellHazeState.current != null && isGlassSupported() && !rememberLeanMode()"))
+        assertTrue(blur.contains("if (auraTopFadeGlassOn(phoneDetail) && hazeState != null) {"))
+        assertTrue(bar.contains("(LocalShellHazeState.current != null || phoneDetail) && isGlassSupported() && !rememberLeanMode()"))
+        assertTrue(bar.contains("fun rememberAuraTopFadeHazeState(phoneDetail: Boolean = false): HazeState? ="))
+        for (other in listOf(
+            "ui/newui/AuraAlbumScreen.kt", "ui/newui/AuraBitChordRelease.kt", "ui/newui/AuraHomeScreen.kt",
+            "ui/newui/AuraNovedadesScreen.kt", "ui/newui/AuraLibraryTabs.kt", "ui/newui/AuraLibraryScreen.kt",
+        )) assertFalse(other, main(other).contains("phoneDetail"))
+    }
+
+    @Test
+    fun `the list strip is a leaf that never washes the cover at rest without a real blur`() {
+        val leaf = main("ui/newui/AuraFrostedTopBar.kt").substringAfter("internal fun AuraListTopFade(").substringBefore("\n}\n")
+        assertTrue(leaf.contains("val stripPx = with(LocalDensity.current) { (auraTopBarHeight() + FadeRun).toPx() }"))
+        assertTrue(leaf.contains("if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / stripPx).coerceIn(0f, 1f)"))
+        // Whole at rest only when it is a real blur; the page-colour fade comes in over the strip's own height of scroll.
+        assertTrue(leaf.contains("topFadeAlpha = if (hazeState != null) ({ 1f }) else ({ scrimAlpha.value }),"))
+        assertTrue(leaf.contains("phoneDetail = true,"))
     }
 
     @Test
@@ -47,9 +63,10 @@ class AuraListTopBlurAndTitleGuardTest {
         for ((page, loaded) in lists) {
             val src = main(page)
             assertTrue(page, src.contains("val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && $loaded && !isSearching"))
-            assertTrue(page, src.contains("val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState() else null"))
+            assertTrue(page, src.contains("val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null"))
             assertTrue(page, src.contains(".auraTopFadeSource(fadeHaze)"))
-            val strip = "if (topFadeOn) {\n            AuraListTopFade(hazeState = fadeHaze, modifier = Modifier.align(Alignment.TopCenter))\n        }"
+            val listState = if (page.endsWith("AuraCollectionScreens.kt")) "listState" else "lazyListState"
+            val strip ="if (topFadeOn) {\n            AuraListTopFade(hazeState = fadeHaze, listState = $listState, modifier = Modifier.align(Alignment.TopCenter))\n        }"
             assertEquals(page, 1, count(src, strip))
             // Battery (rule 7, row 1050 review 4): the page's tone eases 16 steps on a track change; read at the page root it would
             // recompose the whole list on each. Only the strip's leaf reads it.
@@ -71,7 +88,7 @@ class AuraListTopBlurAndTitleGuardTest {
     fun `the artist's blur takes over from the hero's band and keeps its battery gates`() {
         val artist = main("ui/newui/AuraArtistScreen.kt")
         assertTrue(artist.contains("val heroTopFade = !bitChord && auraDetailTopFadeOn() && !wideTop && headerWidth == null"))
-        assertTrue(artist.contains("val topFadeHaze = if (bitChord || heroTopFade) rememberAuraTopFadeHazeState() else null"))
+        assertTrue(artist.contains("val topFadeHaze = if (bitChord || heroTopFade) rememberAuraTopFadeHazeState(phoneDetail = heroTopFade) else null"))
         // Any video, the loading shimmer or a playing row → BitChord's page-colour fade instead of a blur (rule 7).
         assertTrue(artist.contains("val topFadeBlurState = topFadeHaze?.takeUnless { pageAnimates }"))
         assertTrue(artist.contains("hazeState = hazeState?.takeUnless { playingHere() },"))
@@ -79,7 +96,7 @@ class AuraListTopBlurAndTitleGuardTest {
         // At rest the hero's own band (row 1050) is the blur; this one is whole once the list has scrolled the band's height.
         assertTrue(fade.contains("val stripPx = with(LocalDensity.current) { (auraTopBarHeight() + FadeRun).toPx() }"))
         assertTrue(fade.contains("if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / stripPx).coerceIn(0f, 1f)"))
-        assertTrue(fade.contains("AuraArtistTopFade(") && fade.contains("hazeState = topFadeBlurState,") && fade.contains("playingHere = playingHere,"))
+        assertTrue(fade.contains("AuraArtistTopFade(") && fade.contains("hazeState = topFadeBlurState,") && fade.contains("playingHere = playingHere,") && fade.contains("phoneDetail = true,"))
         assertTrue(artist.contains("topBlur = auraBitChordChrome(),"))
         // The old design's bar and the share action, unchanged; no title on scroll in the new design.
         assertTrue(artist.contains("} else AuraDetailTopBar("))

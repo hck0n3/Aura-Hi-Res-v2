@@ -690,7 +690,7 @@ fun AuraLocalPlaylistScreen(
     val heroListState = if (headerWidth != null) headerListState else lazyListState
     // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
     val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && playlist != null && !isSearching
-    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState() else null
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null
     if (bitChordRelease) {
         // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
         val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
@@ -1262,7 +1262,7 @@ fun AuraLocalPlaylistScreen(
         }
 
         if (topFadeOn) {
-            AuraListTopFade(hazeState = fadeHaze, modifier = Modifier.align(Alignment.TopCenter))
+            AuraListTopFade(hazeState = fadeHaze, listState = lazyListState, modifier = Modifier.align(Alignment.TopCenter))
         }
 
         if (showAddMusicSheet) {

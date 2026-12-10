@@ -186,7 +186,7 @@ internal fun AuraExternalListScreen(
     val heroListState = if (headerWidth != null) headerListState else lazyListState
     // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
     val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && page != null && !isSearching
-    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState() else null
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null
     // The release page's download button is in the top bar, so its sheet lives here (the header may be scrolled away).
     var releaseSheetSongs by remember { mutableStateOf<List<SongItem>?>(null) }
     if (bitChordRelease) {
@@ -536,7 +536,7 @@ internal fun AuraExternalListScreen(
         }
 
         if (topFadeOn) {
-            AuraListTopFade(hazeState = fadeHaze, modifier = Modifier.align(Alignment.TopCenter))
+            AuraListTopFade(hazeState = fadeHaze, listState = lazyListState, modifier = Modifier.align(Alignment.TopCenter))
         }
 
         AuraDetailTopBar(
