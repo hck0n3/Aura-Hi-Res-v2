@@ -223,6 +223,49 @@ class AuraBitChordGlassGuardTest {
         assertTrue(request.contains("if (premium && overlayHazeState != null) {\n        AuraInWindowDialog("))
     }
 
+    /**
+     * Row 1063, extended (same order): every other haze the new design samples at a reduced scale — the bars, the mini pill,
+     * shellGlass — had the same mosaic (auraFixedHazeStyle sets no noise, so haze's 0.15 default applied). The rule lives in the
+     * one reduced-scale modifier, and no haze anywhere is sampled below full scale with noise: every `inputScale =` sits in a
+     * hazeEffect block that also sets `noiseFactor = 0f`, and nothing reaches haze's Auto scale.
+     */
+    @Test
+    fun `no reduced-scale haze keeps a non-zero noise`() {
+        val sources = File(root, "app/src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        var blocks = 0
+        for (file in sources) {
+            val src = file.readText()
+            assertFalse("${file.name}: no Auto input scale (it picks 1/3 on its own)", src.contains("HazeInputScale.Auto"))
+            var at = src.indexOf("inputScale =")
+            while (at >= 0) {
+                val call = src.lastIndexOf("hazeEffect(", at)
+                assertTrue("${file.name}: inputScale outside a hazeEffect block", call >= 0)
+                val open = src.indexOf('{', src.indexOf('(', call))
+                val close = matchingClose(src, open, '{', '}')
+                assertTrue("${file.name}: inputScale is in the hazeEffect block", at in open..close)
+                val block = src.substring(open, close).lines().map { it.trim() }
+                assertTrue("${file.name}: a reduced-scale haze draws no noise", "noiseFactor = 0f" in block)
+                blocks++
+                at = src.indexOf("inputScale =", at + 1)
+            }
+        }
+        // auraFixedHaze and the frosted top bar: the two reduced-scale hazes there are today.
+        assertEquals(2, blocks)
+        // The bars and the mini sample through auraFixedHaze (so without noise), their tint, alphas and blur unchanged.
+        val bars = main("ui/newui/AuraNewDesignBars.kt")
+        assertEquals(2, bars.split("Modifier.auraFixedHaze(hazeState, auraFixedHazeStyle())").size - 1)
+        assertTrue(main("ui/newui/AuraShell.kt").contains("Modifier.auraFixedHaze(pillHazeState, auraFixedHazeStyle(thin = true))"))
+        val fixed = main("ui/newui/AuraFixedGlass.kt")
+        val material = fixed.substringAfter("fun auraFixedHazeStyle(thin: Boolean = false): HazeStyle {").substringBefore("\n}\n")
+        assertTrue(material.contains("tints = listOf(HazeTint(container.copy(alpha = if (thin) AuraFixedGlass.THIN_ALPHA else AuraFixedGlass.REGULAR_ALPHA))),"))
+        assertTrue(material.contains("blurRadius = AuraFixedGlass.MaterialBlur,"))
+        assertTrue(material.contains("fallbackTint = HazeTint(container),"))
+        // The full-scale hazes keep theirs: the player menu's window glass and the old design's shell glass.
+        val glass = main("ui/newui/AuraGlass.kt")
+        assertTrue(glass.contains("return hazeChild(state = state, style = floatingWindowGlassStyle())"))
+        assertTrue(glass.substringAfter("fun shellGlassStyle(): HazeStyle {").substringBefore("\n}\n").contains("noiseFactor = 0.12f,"))
+    }
+
     /** Index of the bracket that closes the one at [open], skipping comments, strings and char literals. */
     private fun matchingClose(src: String, open: Int, opener: Char, closer: Char): Int {
         assertEquals(opener, src[open])
