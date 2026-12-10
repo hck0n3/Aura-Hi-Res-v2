@@ -1,8 +1,8 @@
 package iad1tya.echo.music.ui.newui
 
 import android.content.Context
+import androidx.annotation.MainThread
 import com.music.innertube.YouTube
-import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
@@ -19,7 +19,9 @@ import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.Queue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
+import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -27,8 +29,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
@@ -130,16 +135,32 @@ internal object AuraTopPicksSource {
         }
     }
 
-    private val tapInFlight = AtomicBoolean(false)
+    /**
+     * The longest a card's tap waits for its queue: the same upper bound as a tap on a music video (`MUSIC_VIDEO_SWITCH_WAIT_MS`,
+     * ArtistMusicVideosUi.kt) and as MusicService's own seed bound (15 s, PlayerConnection), so the wait never outlives the tap.
+     * Not a measured time.
+     */
+    private const val TAP_WAIT_MS = 15_000L
+
+    /** The tap whose queue is being fetched. Taps come on the main thread only. */
+    private var pendingTap: Job? = null
 
     /**
-     * Review of row 1054: true when a card's tap may start fetching its queue — none is being fetched now. A tap while one is
-     * pending (a mood takes a few requests) is ignored, so two queues never race. Pair it with [endTap] in a `finally`.
+     * Re-review of row 1054: a card's tap fetches its queue (a mood takes a few requests) on [scope], the app's, so leaving Inicio
+     * does not drop it, and plays it on the main thread. A newer tap cancels the pending one: the last card tapped wins and two
+     * queues never race. The fetch gives up after [TAP_WAIT_MS]. A queue the user started meanwhile anywhere else wins: when
+     * [generation] (MusicService.queueGeneration, bumped by every playQueue) moved, the late queue is dropped, as the smart mix
+     * does (AuraLocalPlaylistScreen). Limitation, the smart mix's: a queue sent to another device this one controls does not move
+     * it.
      */
-    fun startTap(): Boolean = tapInFlight.compareAndSet(false, true)
-
-    fun endTap() {
-        tapInFlight.set(false)
+    @MainThread
+    fun tap(scope: CoroutineScope, generation: () -> Int, fetch: suspend () -> Queue?, play: (Queue) -> Unit) {
+        pendingTap?.cancel()
+        val generationAtTap = generation()
+        pendingTap = scope.launch(Dispatchers.Main) {
+            val queue = withTimeoutOrNull(TAP_WAIT_MS) { fetch() } ?: return@launch
+            if (generation() == generationAtTap) play(queue)
+        }
     }
 
     /** The ids of the feed mixes the row took, so Inicio's mixes shelf does not repeat them (row 928). */
@@ -216,16 +237,10 @@ internal object AuraTopPicksSource {
     }
 
     /**
-     * BitChord's `AppleCatalogue.titlesOf`: the page's songs and its own releases (albums, singles, EPs). Playlists and other
-     * artists on its shelves are not its catalogue. Pure.
+     * The titles the artist's page vouches for: its own shelves' songs and releases, never a guest shelf («Aparece en», «Featured
+     * on») — row 1039's [ArtistExtraSources.ownTitlesOf]. Pure.
      */
-    private fun catalogueOf(page: ArtistPage): List<String> = page.sections.flatMap { it.items }.mapNotNull {
-        when (it) {
-            is SongItem -> it.title
-            is AlbumItem -> it.title
-            else -> null
-        }
-    }.distinct()
+    private fun catalogueOf(page: ArtistPage): List<String> = ArtistExtraSources.ownTitlesOf(page.sections).distinct()
 
     /**
      * Row 1054 (review): the featured artist's motion background, only from the Apple artist proven to be them — same name and a
@@ -234,7 +249,14 @@ internal object AuraTopPicksSource {
      */
     suspend fun featuredMotion(artist: AuraTopPickArtist, storefront: String): CanvasArtwork? = withContext(Dispatchers.IO) {
         val url = try {
-            AppleMusicArtistBackgroundProvider.getVerifiedByArtist(artist.id, artist.name, artist.catalogue, storefront)
+            // Row 1039's homonym rule: two titles in common, or one when either side has three or fewer; nothing to compare, no video.
+            if (artist.catalogue.isEmpty()) {
+                null
+            } else {
+                AppleMusicArtistBackgroundProvider.getVerifiedByArtist(artist.id, artist.name, storefront) { appleTitles ->
+                    ArtistExtraSources.sameArtistCatalog(appleTitles, artist.catalogue)
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

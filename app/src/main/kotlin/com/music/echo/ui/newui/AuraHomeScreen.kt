@@ -1036,16 +1036,13 @@ fun AuraHomeScreen(
                                     // Review of row 1054: one card's queue at a time (a second tap while one is being fetched is
                                     // ignored), fetched on the app's scope so leaving Inicio does not drop it; played on the main thread.
                                     onPlayExtra = { pick, shown ->
-                                        if (AuraTopPicksSource.startTap()) {
-                                            ActionLog.tap(ActionId.HOME_ITEM)
-                                            context.applicationScope.launch(Dispatchers.Main) {
-                                                try {
-                                                    AuraTopPicksSource.queue(pick, shown, database)?.let { playerConnection.playQueue(it) }
-                                                } finally {
-                                                    AuraTopPicksSource.endTap()
-                                                }
-                                            }
-                                        }
+                                        ActionLog.tap(ActionId.HOME_ITEM)
+                                        AuraTopPicksSource.tap(
+                                            scope = context.applicationScope,
+                                            generation = { playerConnection.service.queueGeneration },
+                                            fetch = { AuraTopPicksSource.queue(pick, shown, database) },
+                                            play = { playerConnection.playQueue(it) },
+                                        )
                                     },
                                 )
                             } else {

@@ -90,15 +90,23 @@ class AuraTopPicksExtrasGuardTest {
         val shelf = main("ui/newui/AuraTopPicks.kt")
         assertTrue(shelf.contains("(extras ?: listOf(AuraTopPickExtra.Station)).forEach { extra ->"))
         assertTrue(home.contains("extras = topPicksExtras,"))
-        // A tap logs the Home tap (row 823) and plays the card's queue, fetched then. Review item 6: one at a time (a tap while one
-        // is pending is ignored, always released), on the app's scope so leaving Inicio does not drop it, played on the main thread.
+        // A tap logs the Home tap (row 823) and plays the card's queue, fetched then, on the app's scope so leaving Inicio does not
+        // drop it (review item 6). Re-review item 1: the last tap wins (a newer one cancels the pending fetch), the fetch is bounded,
+        // and a queue the user started meanwhile (MusicService.queueGeneration moved) wins over the late one.
         val tap = home.substringAfter("onPlayExtra = { pick, shown ->").substringBefore("\n                                    },")
-        assertTrue(tap.contains("if (AuraTopPicksSource.startTap()) {\n                                            ActionLog.tap(ActionId.HOME_ITEM)"))
-        assertTrue(tap.contains("context.applicationScope.launch(Dispatchers.Main) {"))
-        assertTrue(tap.contains("AuraTopPicksSource.queue(pick, shown, database)?.let { playerConnection.playQueue(it) }"))
-        assertTrue(tap.contains("} finally {\n                                                    AuraTopPicksSource.endTap()"))
+        assertTrue(tap.contains("ActionLog.tap(ActionId.HOME_ITEM)\n                                        AuraTopPicksSource.tap("))
+        assertTrue(tap.contains("scope = context.applicationScope,"))
+        assertTrue(tap.contains("generation = { playerConnection.service.queueGeneration },"))
+        assertTrue(tap.contains("fetch = { AuraTopPicksSource.queue(pick, shown, database) },"))
+        assertTrue(tap.contains("play = { playerConnection.playQueue(it) },"))
         assertFalse("not on Inicio's own scope", tap.contains("scope.launch {"))
-        assertTrue(main("ui/newui/AuraTopPicksSource.kt").contains("fun startTap(): Boolean = tapInFlight.compareAndSet(false, true)"))
+        assertFalse("played only through the checked path", tap.contains("launch("))
+        val tapSource = main("ui/newui/AuraTopPicksSource.kt").substringAfter("fun tap(").substringBefore("\n    }\n")
+        assertTrue(main("ui/newui/AuraTopPicksSource.kt").contains("private const val TAP_WAIT_MS = 15_000L"))
+        assertTrue(tapSource.contains("pendingTap?.cancel()\n        val generationAtTap = generation()\n        pendingTap = scope.launch(Dispatchers.Main) {"))
+        assertTrue(tapSource.contains("val queue = withTimeoutOrNull(TAP_WAIT_MS) { fetch() } ?: return@launch"))
+        assertTrue(tapSource.contains("if (generation() == generationAtTap) play(queue)"))
+        assertEquals("plays in one place", 1, Regex(Regex.escape("play(")).findAll(tapSource.substringAfter("{")).count())
         // Inicio repeats nothing (row 928): a mix the row shows leaves the mixes shelf.
         assertTrue(home.contains("val topPickMixIds = AuraTopPicksSource.mixIds(topPicksExtras)"))
         assertTrue(home.contains("feed.mixesYt?.filter { it.id !in topPickMixIds }"))
@@ -121,7 +129,15 @@ class AuraTopPicksExtrasGuardTest {
         assertTrue(card.contains("if (moving) {\n                    val motion by produceState<CanvasArtwork?>(null, artist.id) {"))
         assertTrue(card.contains("AuraTopPickCanvas(motion, slot)"))
         assertTrue(card.contains("value = AuraTopPicksSource.featuredMotion(artist, canvasStorefront())"))
-        assertFalse("never matched by name alone (homonyms, row 1039)", picks.contains("artistMotionCanvas(") || picks.contains("getByArtistName("))
+        // Re-review item 3: the proof is the featured card's only. Its video is never matched by name alone (homonyms, row 1039),
+        // and the row never calls the by-name lookup itself. The release card's moving sleeve keeps the player's own fallback
+        // (rememberAlbumCanvas with artistFallback, by name, row 1038): the same video the player shows for that album, in one place.
+        assertFalse("the featured card is never matched by name alone (homonyms, row 1039)",
+            card.contains("artistMotionCanvas(") || card.contains("getByArtistName(") || card.contains("rememberAlbumCanvas("))
+        assertFalse("the row never calls the by-name lookup itself", picks.contains("artistMotionCanvas(") || picks.contains("getByArtistName("))
+        assertEquals("the player's by-name fallback only on the release card's sleeve", 1,
+            Regex(Regex.escape("artistFallback = true")).findAll(picks).count())
+        assertTrue(picks.contains("rememberAlbumCanvas(album.title, album.artists?.firstOrNull()?.name, rememberNone = true, artistFallback = true),"))
         assertTrue(main("ui/screens/CanvasAlbum.kt").contains("private suspend fun artistMotionCanvas(artistName: String, storefront: String): CanvasArtwork? {"))
         // BitChord's shade on the photo and its eyebrows / texts.
         assertTrue(card.contains("eyebrowColor = DiscoveryEyebrow,") && picks.contains("private val DiscoveryEyebrow = Color(0xFFCDBDFF)"))
@@ -138,18 +154,29 @@ class AuraTopPicksExtrasGuardTest {
     fun `the featured artist's video is proven by name and catalogue, never by name alone`() {
         val source = main("ui/newui/AuraTopPicksSource.kt")
         val motion = source.substringAfter("suspend fun featuredMotion(").substringBefore("\n    }\n")
-        assertTrue(motion.contains("AppleMusicArtistBackgroundProvider.getVerifiedByArtist(artist.id, artist.name, artist.catalogue, storefront)"))
+        // Re-review: row 1039's homonym rule, not one shared title — two in common, or one when a side has three or fewer.
+        assertTrue(motion.contains("if (artist.catalogue.isEmpty()) {\n                null"))
+        assertTrue(motion.contains("AppleMusicArtistBackgroundProvider.getVerifiedByArtist(artist.id, artist.name, storefront) { appleTitles ->"))
+        assertTrue(motion.contains("ArtistExtraSources.sameArtistCatalog(appleTitles, artist.catalogue)"))
         assertFalse(source.contains("getByArtistName("))
-        val catalogue = source.substringAfter("private fun catalogueOf(page: ArtistPage): List<String>").substringBefore("\n\n")
-        assertTrue(catalogue.contains("is SongItem -> it.title") && catalogue.contains("is AlbumItem -> it.title"))
+        // The YouTube side: the page's own shelves only, never a guest shelf («Aparece en», «Featured on»).
+        assertTrue(source.contains("private fun catalogueOf(page: ArtistPage): List<String> = ArtistExtraSources.ownTitlesOf(page.sections).distinct()"))
         assertTrue(source.contains("catalogue = catalogueOf(page),"))
+        val rule = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistExtraSources.kt").readText()
+        assertTrue(rule.contains("return shared >= 2 || (shared == 1 && minOf(source.size, own.size) <= 3)"))
+        assertTrue(rule.contains("sections.filterNot { isArtistGuestSectionTitle(it.title) }"))
         val provider = File(root, "canvas/src/main/kotlin/com/music/echo/canvas/AppleMusicArtistBackgroundProvider.kt").readText()
-        val verified = provider.substringAfter("suspend fun getVerifiedByArtist(").substringBefore("    /** One Apple artist:")
-        assertTrue("nothing to prove it by, no video", verified.contains("if (channelId.isBlank() || key.isEmpty() || titles.isEmpty()) return null"))
+        val verified = provider.substringAfter("suspend fun getVerifiedByArtist(").substringBefore("    /**\n     * Apple's answer for one artist")
         assertTrue("kept per YouTube channel, not per name", verified.contains("remembered(cacheKey(\"verified\", channelId, storefront))"))
         assertTrue("exact name only", verified.contains("if (matchKey(name) != key) continue"))
-        assertTrue("a title in common", verified.contains("if (artist.second.none { it in titles }) continue"))
+        assertTrue("the app's proof", verified.contains("if (!sameArtist(artist.second)) continue"))
         assertFalse("no partial-name score", verified.contains("score"))
+        assertFalse("an album's name in a top song proves nothing (compilations)", verified.contains("albumName"))
+        // Re-review item 4: the old lookup's error rules — a rejected token dropped on both requests, a refused search kept an hour.
+        assertEquals("both requests drop a rejected token", 2, Regex(Regex.escape("AppleMusicTokenProvider.invalidate()")).findAll(verified).count())
+        assertTrue(verified.contains(
+            "if (response.status == HttpStatusCode.BadRequest || response.status == HttpStatusCode.NotFound) {\n                    return@runCatching Verdict(null, SEARCH_REJECTED_TTL_MS)",
+        ))
         assertTrue(provider.contains("parameter(\"include\", \"albums\")") && provider.contains("parameter(\"views\", \"top-songs\")"))
     }
 }
