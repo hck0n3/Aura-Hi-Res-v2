@@ -169,6 +169,13 @@ fun AuraOnlinePlaylistScreen(
     val songs by viewModel.playlistSongs.collectAsState()
     val dbPlaylist by viewModel.dbPlaylist.collectAsState()
     val relatedItems by viewModel.relatedItems.collectAsState()
+    // Beta9 D (owner 2026-12-10): the foot of the Spotify and Apple lists (row 975); its requests only while this list is seen.
+    val footerState by viewModel.footer.state.collectAsState()
+    val listVisible = iad1tya.echo.music.ui.utils.rememberIsAppInForeground()
+    androidx.compose.runtime.DisposableEffect(listVisible) {
+        viewModel.footer.shown.value = listVisible
+        onDispose { viewModel.footer.shown.value = false }
+    }
     val isLoading by viewModel.isLoading.collectAsState()
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
     val error by viewModel.error.collectAsState()
@@ -574,16 +581,23 @@ fun AuraOnlinePlaylistScreen(
                     }
                 }
 
-                if (relatedItems.isNotEmpty() && !isSearching) {
+                // Beta9 D (owner 2026-12-10): on the phone, the foot of the Spotify and Apple lists (row 975): «Quizá te interese» with its
+                // author's other lists before YouTube Music's related ones, then «Artistas destacados». TV and two columns as before.
+                val listFooter = viewModel.footer.takeIf { !isTvOrCar && headerWidth == null }
+                val shelfItems = if (listFooter == null) relatedItems else {
+                    footerState.ownLists.filterNot { own -> relatedItems.any { it is PlaylistItem && it.id == own.id } } + relatedItems
+                }
+                val shelfTitle = if (listFooter != null) R.string.album_you_might_also_like else R.string.you_might_also_like
+                if (shelfItems.isNotEmpty() && !isSearching) {
                     item(key = "aura_op_related_title", contentType = "aura_op_related_title") {
                         if (bitChordRelease) {
                             AuraBitChordSectionHeading(
-                                title = stringResource(R.string.you_might_also_like),
+                                title = stringResource(shelfTitle),
                                 onShowAll = null,
                                 modifier = Modifier.animateItem().padding(top = 22.dp),
                             )
                         } else AuraSectionLabel(
-                            text = stringResource(R.string.you_might_also_like).uppercase(Locale.ROOT),
+                            text = stringResource(shelfTitle).uppercase(Locale.ROOT),
                             modifier = Modifier
                                 .animateItem()
                                 .padding(
@@ -606,7 +620,7 @@ fun AuraOnlinePlaylistScreen(
                             // 0.6.148-beta1 crashed on exactly this shape of list because several
                             // entries shared one id.
                             itemsIndexed(
-                                items = relatedItems,
+                                items = shelfItems,
                                 key = { position, _ -> "aura_op_rel_$position" },
                             ) { _, item ->
                                 AuraTypedYtCoverCard(
@@ -662,6 +676,20 @@ fun AuraOnlinePlaylistScreen(
                                 )
                             }
                         }
+                    }
+                }
+                if (listFooter != null && !isSearching) {
+                    item(key = "aura_op_featured", contentType = "aura_op_featured") {
+                        LaunchedEffect(songs) { listFooter.load(songs, currentPlaylist.author?.id) }
+                        iad1tya.echo.music.ui.screens.playlist.FeaturedArtistsSection(
+                            artists = remember(footerState.artists) {
+                                footerState.artists.map {
+                                    iad1tya.echo.music.db.entities.ArtistEntity(id = it.id, name = it.title, thumbnailUrl = it.thumbnail)
+                                }
+                            },
+                            navController = navController,
+                            modifier = Modifier.animateItem(),
+                        )
                     }
                 }
 
