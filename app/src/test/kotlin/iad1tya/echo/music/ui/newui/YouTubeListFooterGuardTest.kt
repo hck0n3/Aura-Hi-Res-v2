@@ -26,9 +26,14 @@ class YouTubeListFooterGuardTest {
     @Test
     fun `1066 - the phone page ends with the Spotify and Apple foot, keeping YouTube Music's related items and their menus`() {
         val screen = main("ui/newui/AuraOnlinePlaylistScreen.kt")
-        val foot = screen.substringAfter("val listFooter = viewModel.footer.takeIf { !isTvOrCar && headerWidth == null }")
+        val foot = screen.substringAfter("val listFooter = viewModel.footer.takeIf { footerDesign && !isTvOrCar && headerWidth == null }")
             .substringBefore("item(key = \"aura_op_tail\"")
-        assertTrue("TV, car and two columns keep the old foot", foot.length < screen.length)
+        assertTrue("the old design, TV, car and two columns keep the old foot", foot.length < screen.length)
+        // The route opens this page on every phone, with the new design switch on or off: the gate is the new design's own
+        // (on a phone, outside the player and Buscar), read in composition, outside the list.
+        assertTrue(screen.contains("val footerDesign = auraBitChordChrome()"))
+        assertTrue(main("ui/newui/AuraBitChordChrome.kt")
+            .contains("internal fun auraBitChordChrome(): Boolean = LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current"))
         assertTrue(foot.contains("val shelfItems = if (listFooter == null) relatedItems else {"))
         assertTrue(foot.contains("footerState.ownLists.filterNot { own -> relatedItems.any { it is PlaylistItem && it.id == own.id } } + relatedItems"))
         assertTrue(foot.contains("val shelfTitle = if (listFooter != null) R.string.album_you_might_also_like else R.string.you_might_also_like"))

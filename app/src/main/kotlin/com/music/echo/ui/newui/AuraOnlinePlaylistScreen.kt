@@ -171,6 +171,8 @@ fun AuraOnlinePlaylistScreen(
     val relatedItems by viewModel.relatedItems.collectAsState()
     // Beta9 D (owner 2026-12-10): the foot of the Spotify and Apple lists (row 975); its requests only while this list is seen.
     val footerState by viewModel.footer.state.collectAsState()
+    // Row 1066: only with the new design (this page also opens with the switch off).
+    val footerDesign = auraBitChordChrome()
     val listVisible = iad1tya.echo.music.ui.utils.rememberIsAppInForeground()
     androidx.compose.runtime.DisposableEffect(listVisible) {
         viewModel.footer.shown.value = listVisible
@@ -584,8 +586,8 @@ fun AuraOnlinePlaylistScreen(
                 }
 
                 // Beta9 D (owner 2026-12-10): on the phone, the foot of the Spotify and Apple lists (row 975): «Quizá te interese» with its
-                // author's other lists before YouTube Music's related ones, then «Artistas destacados». TV and two columns as before.
-                val listFooter = viewModel.footer.takeIf { !isTvOrCar && headerWidth == null }
+                // author's other lists before YouTube Music's related ones, then «Artistas destacados». Old design, TV and two columns as before.
+                val listFooter = viewModel.footer.takeIf { footerDesign && !isTvOrCar && headerWidth == null }
                 val shelfItems = if (listFooter == null) relatedItems else {
                     footerState.ownLists.filterNot { own -> relatedItems.any { it is PlaylistItem && it.id == own.id } } + relatedItems
                 }
