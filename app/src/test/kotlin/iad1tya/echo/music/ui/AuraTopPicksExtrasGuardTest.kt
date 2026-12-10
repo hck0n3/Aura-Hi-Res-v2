@@ -156,6 +156,11 @@ class AuraTopPicksExtrasGuardTest {
         assertTrue("the app's proof", verified.contains("if (!sameArtist(artist.second)) continue"))
         assertFalse("no partial-name score", verified.contains("score"))
         assertFalse("an album's name in a top song proves nothing (compilations)", verified.contains("albumName"))
+        // Re-review item 4: the old lookup's error rules — a rejected token dropped on both requests, a refused search kept an hour.
+        assertEquals("both requests drop a rejected token", 2, Regex(Regex.escape("AppleMusicTokenProvider.invalidate()")).findAll(verified).count())
+        assertTrue(verified.contains(
+            "if (response.status == HttpStatusCode.BadRequest || response.status == HttpStatusCode.NotFound) {\n                    return@runCatching Verdict(null, SEARCH_REJECTED_TTL_MS)",
+        ))
         assertTrue(provider.contains("parameter(\"include\", \"albums\")") && provider.contains("parameter(\"views\", \"top-songs\")"))
     }
 }

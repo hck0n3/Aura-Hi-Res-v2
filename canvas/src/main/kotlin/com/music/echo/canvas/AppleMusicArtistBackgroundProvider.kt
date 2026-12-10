@@ -146,8 +146,13 @@ object AppleMusicArtistBackgroundProvider {
                 parameter("limit", "5")
             }
             if (response.status != HttpStatusCode.OK) {
+                // The old lookup's rules (searchAndFetchArtistMotion): a rejected token is dropped; a search Apple refuses
+                // (400 / 404) is kept an hour, not asked again every few minutes.
                 if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
                     AppleMusicTokenProvider.invalidate()
+                }
+                if (response.status == HttpStatusCode.BadRequest || response.status == HttpStatusCode.NotFound) {
+                    return@runCatching Verdict(null, SEARCH_REJECTED_TTL_MS)
                 }
                 return@runCatching null
             }
@@ -177,7 +182,13 @@ object AppleMusicArtistBackgroundProvider {
             parameter("include", "albums")
             parameter("views", "top-songs")
         }
-        if (response.status != HttpStatusCode.OK) return null
+        if (response.status != HttpStatusCode.OK) {
+            // As the old lookup's fetchArtistMotionByAppleId: a rejected token is dropped; no answer either way.
+            if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
+                AppleMusicTokenProvider.invalidate()
+            }
+            return null
+        }
         val artist = response.body<JsonObject>()["data"]?.jsonArray?.firstOrNull()?.jsonObject ?: return Pair(null, emptyList())
         val attributes = artist["attributes"]?.jsonObject
         val video = listOfNotNull(attributes?.get("editorialVideo")?.jsonObject, attributes?.get("editorialArtwork")?.jsonObject)
