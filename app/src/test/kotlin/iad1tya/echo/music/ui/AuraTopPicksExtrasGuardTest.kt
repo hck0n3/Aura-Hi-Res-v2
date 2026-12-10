@@ -52,6 +52,13 @@ class AuraTopPicksExtrasGuardTest {
         val queue = source.substringAfter("suspend fun queue(")
         assertTrue(queue.startsWith("pick: AuraTopPickExtra, title: String, database: MusicDatabase): Queue? = withContext(Dispatchers.IO) {"))
         assertTrue("a failed tap plays nothing, silently", queue.contains("} catch (_: Exception) {\n            null\n        }"))
+        // Review item 7: the discovery station leaves its seed artist out by channel id, never by a piece of the name
+        // («Eve» would drop «Steve Lacy»).
+        val discovery = source.substringAfter("private suspend fun discoveryQueue(").substringBefore("\n    }\n")
+        assertTrue(discovery.contains("song.id !in heard && (seed == null || song.artists.none { it.id == seed })"))
+        assertFalse(discovery.contains(".contains(seed)"))
+        assertTrue(source.contains("return AuraTopPickExtra.Discovery(radio, mix = null, seedArtistId = id)"))
+        assertTrue(source.contains("discovery(found, artists.firstOrNull()?.let { (entity, page) -> entity.id to page })"))
         // Nothing logged: no titles, no artists, no list names in the shared log.
         for (source2 in listOf(source, main("ui/newui/AuraTopPickMoodArt.kt"))) {
             for (gone in listOf("AppLogger", "Timber", "println", "ActionLog")) assertFalse(gone, source2.contains(gone))

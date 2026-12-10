@@ -102,9 +102,9 @@ internal sealed class AuraTopPickExtra(val key: String) {
 
     /**
      * YouTube's Discover Mix ([mix]) or, without one, the top artist's radio with what was already heard and the artist themself
-     * left out at play time ([seedArtist]).
+     * left out at play time ([seedArtistId], their channel: compared by id, never by name — «Eve» is not «Steve Lacy»).
      */
-    class Discovery(val endpoint: WatchEndpoint, val mix: PlaylistItem?, val seedArtist: String?) : AuraTopPickExtra("top_pick_discovery")
+    class Discovery(val endpoint: WatchEndpoint, val mix: PlaylistItem?, val seedArtistId: String?) : AuraTopPickExtra("top_pick_discovery")
 }
 
 internal object AuraTopPicksSource {
@@ -174,7 +174,7 @@ internal object AuraTopPicksSource {
             artists.getOrNull(1)?.let { (entity, page) -> featured(entity.id, entity.name, entity.thumbnailUrl, page) }?.let(::add)
             found[Mix.NEW_RELEASE]?.let { add(AuraTopPickExtra.NewReleaseMix(it)) }
             artists.getOrNull(2)?.let { (entity, page) -> andSimilar(entity.id, entity.name, entity.thumbnailUrl, page) }?.let(::add)
-            discovery(found, artists.firstOrNull()?.let { (entity, page) -> entity.name to page })?.let(::add)
+            discovery(found, artists.firstOrNull()?.let { (entity, page) -> entity.id to page })?.let(::add)
         }.shuffled()
     }
 
@@ -271,12 +271,12 @@ internal object AuraTopPicksSource {
 
     private fun discovery(found: Map<Mix, PlaylistItem>, seed: Pair<String, ArtistPage>?): AuraTopPickExtra? {
         found[Mix.DISCOVER]?.let { mix ->
-            return AuraTopPickExtra.Discovery(mix.playEndpoint ?: WatchEndpoint(playlistId = mix.id), mix, seedArtist = null)
+            return AuraTopPickExtra.Discovery(mix.playEndpoint ?: WatchEndpoint(playlistId = mix.id), mix, seedArtistId = null)
         }
         // No Discover Mix: the top artist's radio, with what was heard and the artist left out at play time.
-        val (name, page) = seed ?: return null
+        val (id, page) = seed ?: return null
         val radio = page.artist.radioEndpoint ?: return null
-        return AuraTopPickExtra.Discovery(radio, mix = null, seedArtist = name)
+        return AuraTopPickExtra.Discovery(radio, mix = null, seedArtistId = id)
     }
 
     private enum class Mix { DISCOVER, NEW_RELEASE }
@@ -355,9 +355,9 @@ internal object AuraTopPicksSource {
         if (songs.isEmpty()) return null
         val heard = runCatching { database.getSongsByIds(songs.map { it.id }) }.getOrNull().orEmpty()
             .filter { it.song.totalPlayTime > 0 }.mapTo(HashSet()) { it.id }
-        val seed = pick.seedArtist?.lowercase(Locale.ROOT)
+        val seed = pick.seedArtistId
         val kept = songs.filter { song ->
-            song.id !in heard && (seed == null || song.artists.none { it.name.lowercase(Locale.ROOT).contains(seed) })
+            song.id !in heard && (seed == null || song.artists.none { it.id == seed })
         }
         val station = if (kept.size >= MIN_FILTERED_QUEUE) kept.shuffled() else songs.shuffled()
         return ListQueue(title = title, items = station.distinctBy { it.id }.map { it.toMediaItem() })
