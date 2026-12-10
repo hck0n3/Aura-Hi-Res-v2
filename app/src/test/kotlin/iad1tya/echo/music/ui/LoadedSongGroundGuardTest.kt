@@ -93,8 +93,14 @@ class LoadedSongGroundGuardTest {
         assertTrue(main("ui/newui/AuraHomeHero.kt").contains(".drawWithCache {\n                    val ground = AuraPalette.GroundDrawn"))
         assertTrue(main("ui/newui/AuraWideChrome.kt").contains("val ground = AuraPalette.GroundDrawn\n                        drawPath(frame, ground, alpha = a)"))
         val chrome = main("ui/component/AuraMaterialChrome.kt")
-        assertTrue(chrome.contains("modifier = if (premium) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) } else modifier,"))
-        assertFalse(chrome.contains("containerColor = AuraPalette.Ground"))
+        // Review 2: the plate only on the flat new design; the old design and TV keep their exact composed fill and no plate
+        // (a scrolled bar there went Transparent → GroundRaised over the plate instead of Ground → GroundRaised).
+        assertTrue(chrome.contains("val perFrame = premium && AuraPalette.GroundDrawnPerFrame"))
+        assertTrue(chrome.contains("modifier = if (perFrame) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) } else modifier,"))
+        assertTrue(chrome.contains("containerColor = if (perFrame) Color.Transparent else AuraPalette.Ground.copy(alpha = 0.94f),"))
+        assertTrue(chrome.contains("colors = if (premium) auraTopBarColors(perFrame) else colors,"))
+        assertFalse(chrome.contains("modifier = if (premium) modifier.drawBehind"))
+        assertTrue("the same gate as GroundDrawn's", palette.contains("val GroundDrawnPerFrame: Boolean get() = pageGroundTarget != null"))
     }
 
     @Test

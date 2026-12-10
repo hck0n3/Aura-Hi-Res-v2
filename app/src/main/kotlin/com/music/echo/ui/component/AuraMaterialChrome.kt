@@ -44,11 +44,12 @@ private fun auraPremium(): Boolean = rememberAuraPanelSkin().darkGround
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun auraTopBarColors(): TopAppBarColors = TopAppBarDefaults.topAppBarColors(
+private fun auraTopBarColors(perFrame: Boolean): TopAppBarColors = TopAppBarDefaults.topAppBarColors(
     // Opaque ground, not transparent: no call site passes a scroll behavior, so a transparent pinned
     // bar let the scrolled content run under the title (seen on the equalizer, 2026-09-14).
-    // Row 1065 (review): the ground itself is painted behind the bar while drawing ([AuraTopAppBar]), so it eases with the page.
-    containerColor = Color.Transparent,
+    // Row 1065 (review 2): on the new design's flat ground only, the ground is painted behind the bar while drawing
+    // ([AuraTopAppBar]), so it eases with the page; the old design and TV keep their fill.
+    containerColor = if (perFrame) Color.Transparent else AuraPalette.Ground.copy(alpha = 0.94f),
     scrolledContainerColor = AuraPalette.GroundRaised,
     navigationIconContentColor = AuraPalette.OnGround,
     titleContentColor = AuraPalette.OnGround,
@@ -67,17 +68,18 @@ fun AuraTopAppBar(
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
     val premium = auraPremium()
+    val perFrame = premium && AuraPalette.GroundDrawnPerFrame
     TopAppBar(
         title = if (premium) {
             { ProvideTextStyle(AuraType.SheetTitle) { title() } }
         } else {
             title
         },
-        modifier = if (premium) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) } else modifier,
+        modifier = if (perFrame) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) } else modifier,
         navigationIcon = navigationIcon,
         actions = actions,
         windowInsets = windowInsets,
-        colors = if (premium) auraTopBarColors() else colors,
+        colors = if (premium) auraTopBarColors(perFrame) else colors,
         scrollBehavior = scrollBehavior,
     )
 }

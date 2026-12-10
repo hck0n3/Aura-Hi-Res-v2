@@ -456,6 +456,9 @@ object AuraPalette {
     val GroundDrawn: Color
         get() = if (pageGroundTarget != null) eased(fromGround, groundTarget, drawTransition) else Ground
 
+    /** Row 1065 (review 2): [GroundDrawn] differs from [Ground] (the new design's flat ground) — elsewhere a plain fill is kept. */
+    val GroundDrawnPerFrame: Boolean get() = pageGroundTarget != null
+
     /**
      * The bottom tone of the two-tone ground. Equal to [Ground] whenever the ground is flat (AMOLED, a
      * custom Fondo, no cover). Only the full-screen grounds ([auraScreenBackground], the player's
