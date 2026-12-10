@@ -254,9 +254,10 @@ internal object AuraTopPicksSource {
     private fun catalogueOf(page: ArtistPage): List<String> = ArtistExtraSources.ownTitlesOf(page.sections).distinct()
 
     /**
-     * Row 1054 (review): the featured artist's motion background, only from the Apple artist proven to be them — same name and a
-     * title in common with [AuraTopPickArtist.catalogue] (BitChord's `AppleArtistArtRepository.artFor`); a homonym gets none, and
-     * the card keeps its photo. Asked once the card has been in view at rest; failures are silent.
+     * Row 1054 (review): the featured artist's motion background, only from the Apple artist proven to be them — same name and
+     * row 1039's homonym rule against [AuraTopPickArtist.catalogue] ([ArtistExtraSources.sameArtistCatalog]: two titles in common,
+     * or one when either side has three or fewer); a homonym gets none, and the card keeps its photo. Asked once the card has
+     * been in view at rest; failures are silent.
      */
     suspend fun featuredMotion(artist: AuraTopPickArtist, storefront: String): CanvasArtwork? = withContext(Dispatchers.IO) {
         val url = try {
