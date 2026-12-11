@@ -50,5 +50,7 @@ class RemotePlayerConfigParseTest {
         assertTrue(text.contains("maxrave-dev/simpmusic-files/main/registry/player_configs.json"))
         assertTrue(text.contains("MetrolistGroup/faraday/master/registry/player_configs.json"))
         assertTrue(text.contains("merged.putAll(primary)"))
+        assertTrue(text.contains("replaceExisting: Boolean = false"))
+        assertTrue(text.contains("if (replaceExisting) writeEtag(context, null)"))
     }
 }
