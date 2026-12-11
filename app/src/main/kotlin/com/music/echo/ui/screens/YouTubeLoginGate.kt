@@ -34,6 +34,8 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.theme.BrandAccent
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.DeviceForm
 import iad1tya.echo.music.utils.isLoggedCookie
 import iad1tya.echo.music.utils.rememberPreference
@@ -116,7 +118,10 @@ private fun YouTubeLoginRequiredScreen() {
             )
             Spacer(Modifier.height(28.dp))
             Button(
-                onClick = { openLogin() },
+                onClick = {
+                    ActionLog.tap(ActionId.MIG_YOUTUBE_LOGIN)
+                    openLogin()
+                },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = BrandAccent,
