@@ -1026,6 +1026,12 @@ internal fun AuraAlbumHero(
             }
 
             // El desenfoque progresivo. 200 dp y radio 32 dp, los valores del original.
+            // Owner 2026-12-11: same as the artist — the cover is sharp at rest; the crystal band comes in once it scrolls.
+            val coverBlurOn by remember(listState) {
+                derivedStateOf {
+                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1036,6 +1042,8 @@ internal fun AuraAlbumHero(
                             Modifier
                         } else if (!blurMovingMedia && canvasEnabled && (canvasPrimaryUrl != null || canvasFallbackUrl != null)) {
                             // Row 876: a hero that never scrolls away must not re-blur every canvas frame (rule 7).
+                            Modifier
+                        } else if (!coverBlurOn) {
                             Modifier
                         } else {
                             Modifier.hazeEffect(heroHaze) {
@@ -2032,6 +2040,8 @@ internal fun AuraDetailTopBar(
 ) {
     // Row 1030: an album / playlist page of the new design wears BitChord's floating bar over its top blur.
     if (LocalAuraBitChordRelease.current) {
+        // Owner 2026-12-11: like Inicio — blur none over the cover at rest; full once the header (cover) scrolls away.
+        val coverFade = rememberAuraTopChromeScroll(listState)
         AuraReleaseTopChrome(
             title = title,
             onBack = onBack,
@@ -2043,6 +2053,7 @@ internal fun AuraDetailTopBar(
             actions = actions,
             // Row 1030 review: while there is no header (a list still loading, or its error), the bar shows the name.
             showTitle = forceOpaque,
+            topFadeAlpha = coverFade.topFadeAlpha,
         )
         return
     }

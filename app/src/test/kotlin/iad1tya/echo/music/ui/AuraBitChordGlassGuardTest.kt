@@ -157,29 +157,27 @@ class AuraBitChordGlassGuardTest {
     }
 
     /**
-     * Row 1046 — owner 2026-12-09, Inicio's «Pedir música» bar: «no me gusta como sale el acrílico, quiero que salga como el
-     * que sale en el reproductor». The bar is the player menu's card: the window plate under the slab's wash and hairline,
-     * not the top controls' fixed tint and rim. It sits inside the shell's haze source, so it never samples it (row 196).
+     * Owner 2026-12-11: Inicio's «Pedir música» bar wears BitChord crystal ([auraTopControlGlass]), same as the quick pills
+     * under it. No backdrop sample inside the shell haze (row 196).
      */
     @Test
-    fun `the Pedir musica bar wears the player menu card's glass`() {
+    fun `the Pedir musica bar wears BitChord crystal glass`() {
         val bar = main("ui/newui/AuraBitChordHome.kt")
             .substringAfter("internal fun AuraBitChordRequestBar(").substringBefore("private val AURA_BITCHORD_REQUEST_HEIGHT")
-        assertTrue(
-            bar.contains(
-                ".clip(AuraShapes.Pill)\n            .background(AuraPalette.FloatingWindowPlate)\n" +
-                    "            .background(AuraPalette.SurfaceFill)\n            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)\n",
-            ),
-        )
-        assertFalse("not the top controls' fixed tint and rim", bar.contains("auraTopControlGlass"))
+        assertTrue(bar.contains(".auraTopControlGlass(AuraShapes.Pill)"))
+        assertFalse("not the old plate wash", bar.contains("FloatingWindowPlate"))
+        assertFalse("not the slab hairline fill", bar.contains("SurfaceFill"))
         assertFalse("no fixed tone", bar.contains("AuraFixedGlass"))
         assertFalse("no sampling from inside the haze source", bar.contains("haze") || bar.contains("Haze") || bar.contains("floatingWindowGlass"))
-        // The player menu's card is that same wash and hairline.
-        val slab = main("ui/newui/AuraGlassSlab.kt").substringAfter("internal fun AuraGlassSlab(").substringBefore("\n}\n")
-        assertTrue(slab.contains(".background(AuraPalette.SurfaceFill)"))
-        assertTrue(slab.contains("Modifier.border(1.dp, AuraPalette.SurfaceLine, shape)"))
         // Same entrance, same sheet: only the new design's Inicio draws the bar.
         assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("bitChordBar = newHome,"))
+        // Same crystal recipe as the quick pills beside it.
+        assertTrue(
+            main("ui/newui/AuraBitChordHome.kt")
+                .substringAfter("private fun AuraBitChordPill(")
+                .substringBefore("\n}\n")
+                .contains(".auraTopControlGlass(AuraShapes.Pill)"),
+        )
     }
 
     /**

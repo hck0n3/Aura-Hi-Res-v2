@@ -1174,7 +1174,14 @@ fun AuraMiniPlayer(
             // Row 1045: the new design's phone mini (glass bar or not) fills the whole 64 dp slot.
             .then(
                 if (fixedGlass) {
-                    Modifier.padding(horizontal = miniGutter, vertical = if (bitChordTransport) AURA_MINI_TALL_INSET else AURA_MINI_BAR_INSET)
+                    // Wide row with the nav capsule (owner 2026-12-11): fill the same 64 dp glass — no vertical inset that
+                    // left the mini shorter than the capsule beside it.
+                    val vertical = when {
+                        bitChordTransport -> AURA_MINI_TALL_INSET
+                        widePillMode != null -> 0.dp
+                        else -> AURA_MINI_BAR_INSET
+                    }
+                    Modifier.padding(horizontal = miniGutter, vertical = vertical)
                 } else {
                     Modifier
                 },
