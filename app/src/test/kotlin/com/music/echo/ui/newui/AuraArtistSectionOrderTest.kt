@@ -131,7 +131,7 @@ class AuraArtistSectionOrderTest {
     )
 
     @Test
-    fun `one Listas shelf gets Featured-on and stray playlists; Aparece en keeps collaborations only`() {
+    fun `one Listas shelf gets Featured-on and stray playlists - Aparece en keeps collaborations only`() {
         val playlistsMore = com.music.innertube.models.BrowseEndpoint(browseId = "MPAD_playlists")
         val appearsMore = com.music.innertube.models.BrowseEndpoint(browseId = "MPAD_appears")
         val featuredMore = com.music.innertube.models.BrowseEndpoint(browseId = "MPAD_featured")

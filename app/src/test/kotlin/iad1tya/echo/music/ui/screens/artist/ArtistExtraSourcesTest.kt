@@ -284,7 +284,7 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
-    fun `Spotify's «Se incluye en» playlists stay out of «Aparece en»; Apple guest albums still join`() {
+    fun `Spotify Se incluye en playlists stay out of Aparece en - Apple guest albums still join`() {
         val spotify = listOf(
             ArtistLists.tile(ArtistLists.Key(ArtistLists.Kind.SPOTIFY_PLAYLIST, "-", "37i9dQZF1DWUjxqgjSiQ9K"), "Éxitos Cristianos", "Spotify", null),
             ArtistLists.tile(ArtistLists.Key(ArtistLists.Kind.SPOTIFY_PLAYLIST, "-", "2saNaj0SzId7Uk4wI5mSHs"), "ADORACIÓN 2026", "Samuel Elias", null),
