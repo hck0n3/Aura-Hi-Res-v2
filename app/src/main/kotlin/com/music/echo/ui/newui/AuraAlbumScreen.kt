@@ -670,6 +670,7 @@ fun AuraAlbumScreen(
                         isTvOrCar = isTvOrCar,
                         mediaMetadata = mediaMetadata,
                         isPlaying = isPlaying,
+                        squareArtists = true,
                     )
                 }
 
@@ -2147,6 +2148,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraAlbumRelatedShelf
     isPlaying: Boolean,
     titleArg: String? = null,
     onSeeAll: (() -> Unit)? = null,
+    squareArtists: Boolean = false,
 ) {
     item(key = "aura_album_${key}_label", contentType = "aura_album__label") {
         val heading = if (titleArg != null) stringResource(titleRes, titleArg) else stringResource(titleRes)
@@ -2172,6 +2174,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraAlbumRelatedShelf
                     cardScale = if (LocalAuraBitChordRelease.current) auraReleaseShelfCardScale(item) else 1f,
                     isActive = mediaMetadata?.album?.id == item.id || mediaMetadata?.id == item.id,
                     isPlaying = isPlaying,
+                    squareArtists = squareArtists,
                     onClick = {
                         ActionLog.tap(ActionId.ALBUM_RELATED)
                         when (item) {

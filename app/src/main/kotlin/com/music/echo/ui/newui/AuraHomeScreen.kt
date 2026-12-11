@@ -2872,6 +2872,7 @@ internal fun AuraTypedYtCoverCard(
     onPlay: (() -> Unit)? = null,
     /** Registry 979: the artist-page shelf the card is on, which decides a list's cover ([auraArtistShelfCover]). Null = its id. */
     artistShelf: AuraArtistShelfKind? = null,
+    squareArtists: Boolean = false,
 ) {
     // Premium identity from [auraTypeVisual]: Apple release sizes + YTM 16:9 videos / soft playlists.
     val visual = auraTypeVisual(item)
@@ -2893,7 +2894,7 @@ internal fun AuraTypedYtCoverCard(
         seed = item.id,
         width = width,
         ratio = visual.ratio,
-        shape = visual.shape,
+        shape = if (squareArtists && item is ArtistItem) AuraShapes.Artwork else visual.shape,
         isActive = isActive,
         isPlaying = isPlaying,
         onClick = onClick,

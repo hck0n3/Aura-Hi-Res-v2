@@ -74,6 +74,7 @@ internal fun AuraRelatedShelf(
             AuraTypedYtCoverCard(
                 item = item,
                 cardScale = if (release) auraReleaseShelfCardScale(item) else 1f,
+                squareArtists = true,
                 modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
                 onClick = {
                     ActionLog.tap(ActionId.RELATED_ITEM)

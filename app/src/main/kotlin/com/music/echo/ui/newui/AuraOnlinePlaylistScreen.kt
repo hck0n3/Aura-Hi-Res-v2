@@ -632,6 +632,7 @@ fun AuraOnlinePlaylistScreen(
                                 AuraTypedYtCoverCard(
                                     item = item,
                                     cardScale = if (bitChordRelease) auraReleaseShelfCardScale(item) else 1f,
+                                    squareArtists = true,
                                     onClick = {
                                         ActionLog.tap(ActionId.OPL_RELATED)
                                         when (item) {
