@@ -11,14 +11,18 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -144,10 +148,18 @@ internal fun AuraNewDesignNavigationBar(
     }
     val inlineTab = selectedScreen?.takeIf { it != Screens.Search } ?: lastInlineTab
     val searchTab = items.firstOrNull { it == Screens.Search }
-    // BitChord's FloatingTabBar: the two states cross-fade (its shared-element morph is not ported).
+    // Owner 2026-12-11: same spring as the mini gutter (NavigationBarAnimationSpec) — shrink / grow into place
+    // instead of only cross-fading (ugly when the mini is closed and only Inicio + Buscar remain).
     AnimatedContent(
         targetState = folded,
-        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        transitionSpec = {
+            val fade = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
+            val size = spring<IntSize>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
+            val folding = targetState
+            (fadeIn(animationSpec = fade) + scaleIn(initialScale = if (folding) 0.92f else 1.04f, animationSpec = fade)) togetherWith
+                (fadeOut(animationSpec = fade) + scaleOut(targetScale = if (folding) 1.04f else 0.92f, animationSpec = fade)) using
+                SizeTransform(clip = false) { _, _ -> size }
+        },
         contentAlignment = Alignment.BottomCenter,
         modifier = modifier.fillMaxWidth(),
         label = "auraNavFold",
