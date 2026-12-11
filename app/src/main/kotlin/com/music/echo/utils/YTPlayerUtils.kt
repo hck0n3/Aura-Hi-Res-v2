@@ -458,9 +458,11 @@ object YTPlayerUtils {
     
     // 2026-12-10: owner's Xiaomi 2.0.70 log — ANDROID_VR/IOS answer LOGIN_REQUIRED bot wall; WEB_CREATOR
     // then "wins" with cipher URLs that googlevideo 403s. LiMusic (SimoHypers/limusic@c79da0b, GPL-3.0)
-    // dropped ANDROID_VR/IOS from the audio chain and keeps VISIONOS (direct URL, no cipher/PoToken) then
-    // TVHTML5_SIMPLY. Same order here for audio; video mode is unchanged.
-    private val MAIN_CLIENT: YouTubeClient = VISIONOS
+    // plays for the owner WITH his account via WEB_REMIX first; anonymous legs are VISIONOS then
+    // TVHTML5_SIMPLY (ANDROID_VR/IOS removed). Same order here for audio; video mode is unchanged.
+    // Premium is not required for this order — the signed-in web client is; Premium only affects
+    // what that account is allowed to hear.
+    private val MAIN_CLIENT: YouTubeClient = WEB_REMIX
 
     // For VIDEO mode we need a client that returns muxed (video+audio) progressive formats — the music/VR
     // clients only return adaptive (separate) streams, so the video URL came back null and only audio
@@ -470,9 +472,9 @@ object YTPlayerUtils {
 
     private val METADATA_CLIENT: YouTubeClient = WEB
 
-    // Direct-URL / anonymous legs after MAIN (LiMusic STREAM_FALLBACK_ORDER). ANDROID_VR and IOS stay out:
-    // LiMusic measured their googlevideo URLs as range-broken / bot-walled; the owner's Xiaomi log matches.
+    // LiMusic STREAM_FALLBACK_ORDER after WEB_REMIX. ANDROID_VR and IOS stay out (range-broken / bot-walled).
     private val STREAM_FALLBACK_CLIENTS: Array<YouTubeClient> = arrayOf(
+        VISIONOS,
         TVHTML5_SIMPLY,
     )
     data class PlaybackData(
