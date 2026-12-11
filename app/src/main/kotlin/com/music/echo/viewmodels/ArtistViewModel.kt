@@ -414,23 +414,25 @@ class ArtistViewModel @Inject constructor(
     private var artistExtrasRequested = false
 
     // Row 1039: the quality of the own albums that share title and year with another one on the page (Lauren Daigle's 8-clip bundle and
-    // her album), so the shelves show the better edition ([ArtistDiscography.dedupe]). Review 2: only those are read, at most
-    // [MAX_EDITION_READS] album reads a page (the better-edition searches' own reads included); another album only by the session's
-    // verdict on it (its «Ver todos» or its album page read it) — never read for nothing.
+    // her album), so the shelves show the better edition ([ArtistDiscography.dedupe]). Review 2: at most [MAX_EDITION_READS] album reads
+    // a page (the better-edition searches' own reads included). Owner 2026-12-10: a lone shelved album iTunes already knows a track
+    // count for is read too — YouTube Music often lists only the clip bundle of that title, so "repeated titles only" never found it.
     private val _editionQuality = MutableStateFlow<Map<String, AlbumQuality>>(emptyMap())
     val editionQuality: StateFlow<Map<String, AlbumQuality>> = _editionQuality
     private val editionsAsked = HashSet<String>()
     private val editionReads = java.util.concurrent.atomic.AtomicInteger(0)
     private val betterEditionsAsked = java.util.concurrent.atomic.AtomicInteger(0)
+    private var editionCatalogueAsked = false
 
     // Row 1039 (review): the better editions found for the albums that failed the check — by this page or a «Ver todos» list — the
     // page's tiles open instead ([AlbumEditions]).
     val betterEditions: StateFlow<Map<String, com.music.innertube.models.AlbumItem>> = AlbumEditions.all
 
     /**
-     * Row 1039: probes the page's own albums that share title and year with another one; the other albums of its album shelves count
-     * only by what the session already knows of them. An album that fails gets its better edition looked for
-     * ([ArtistItemsViewModel.betterEdition], at most [MAX_BETTER_EDITION_SEARCHES] a page, in the same read budget).
+     * Row 1039: probes the page's own albums that share title and year with another one, and lone shelved albums whose title iTunes
+     * already lists with a track count (Lauren Daigle's only «Lauren Daigle» tile is the 8-clip bundle — never repeated). An album that
+     * fails gets its better edition looked for ([ArtistItemsViewModel.betterEdition], at most [MAX_BETTER_EDITION_SEARCHES] a page, in
+     * the same read budget).
      */
     fun probeEditions(sections: List<ArtistSection>) {
         val own = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
@@ -439,16 +441,40 @@ class ArtistViewModel @Inject constructor(
             .values.filter { it.size > 1 }.flatten()
         val shelved = own.filterNot { ArtistHomonyms.SINGLES_SHELF.containsMatchIn(it.title) }
             .flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().filterNot { isEpOrSingle(it.title) }
+        val name = artistPage?.artist?.title?.trim().orEmpty()
+        val floors = if (name.isEmpty()) {
+            emptyMap()
+        } else {
+            buildFloorTracks(ArtistHomonyms.knownCatalogue(name).map { it.title to it.trackCount })
+        }
+        val flooredIds = shelved.mapNotNull { album ->
+            album.browseId.takeIf { floors[plainKey(reconKey(album.title))] != null }
+        }.toHashSet()
         val open = (repeated + shelved).distinctBy { it.browseId }.filter { it.browseId !in editionsAsked }
         val known = open.mapNotNull { album -> ArtistItemsViewModel.knownAlbumQuality(album.browseId)?.let { album to it } }
         val knownIds = known.mapTo(HashSet()) { it.first.browseId }
         val repeatedIds = repeated.mapTo(HashSet()) { it.browseId }
-        val wanted = open.filter { it.browseId in repeatedIds && it.browseId !in knownIds }
+        val wanted = open.filter { it.browseId !in knownIds && (it.browseId in repeatedIds || it.browseId in flooredIds) }
+            .sortedWith(
+                compareByDescending<com.music.innertube.models.AlbumItem> { if (it.browseId in repeatedIds) 1 else 0 }
+                    .thenByDescending { floors[plainKey(reconKey(it.title))] ?: 0 },
+            )
             .filter { editionReads.incrementAndGet() <= MAX_EDITION_READS }
-        if (known.isEmpty() && wanted.isEmpty()) return
+        if (known.isEmpty() && wanted.isEmpty()) {
+            if (name.isEmpty() || floors.isNotEmpty() || editionCatalogueAsked || shelved.isEmpty()) return
+            editionCatalogueAsked = true
+            viewModelScope.launch(Dispatchers.IO) {
+                ArtistHomonyms.stores().forEach { store ->
+                    runCatching { ArtistHomonyms.catalogue(name, store, paced = false) }
+                }
+                if (ArtistHomonyms.knownCatalogue(name).isNotEmpty()) {
+                    withContext(Dispatchers.Main.immediate) { probeEditions(sections) }
+                }
+            }
+            return
+        }
         known.forEach { editionsAsked += it.first.browseId }
         wanted.forEach { editionsAsked += it.browseId }
-        val name = artistPage?.artist?.title?.trim().orEmpty()
         viewModelScope.launch(Dispatchers.IO) {
             val found = known + wanted.mapNotNull { album -> ArtistItemsViewModel.fetchAlbumQuality(album.browseId)?.let { album to it } }
             if (found.isNotEmpty()) _editionQuality.update { it + found.map { (album, quality) -> album.browseId to quality } }

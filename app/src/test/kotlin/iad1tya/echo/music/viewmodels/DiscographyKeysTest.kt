@@ -617,9 +617,12 @@ class DiscographyKeysTest {
         assertFalse("not its live edition", AlbumEditions.sameRelease(bundle, yt("r", "Lauren Daigle (Live)", 2023)))
         // The tile opens that edition (its ids); never removed — left as it is when that edition is already listed.
         val better = mapOf("bundle" to real)
-        val retargeted = AlbumEditions.withBetter(listOf(bundle, other), better)
+        val realCover = real.copy(thumbnail = "https://example.test/real.jpg", year = 2023)
+        val betterCover = mapOf("bundle" to realCover)
+        val retargeted = AlbumEditions.withBetter(listOf(bundle.copy(thumbnail = "https://example.test/bundle.jpg"), other), betterCover)
         assertEquals(listOf("real", "luc"), retargeted.map { it.id })
         assertEquals("real", (retargeted.first() as com.music.innertube.models.AlbumItem).browseId)
+        assertEquals("https://example.test/real.jpg", (retargeted.first() as com.music.innertube.models.AlbumItem).thumbnail)
         assertEquals(listOf("bundle", "luc", "real"), AlbumEditions.withBetter(listOf(bundle, other, real), better).map { it.id })
         val list = listOf(bundle, other)
         assertSame(list, AlbumEditions.withBetter(list, emptyMap()))

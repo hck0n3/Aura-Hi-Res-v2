@@ -107,8 +107,9 @@ class ArtistItemsRegistryGuardTest {
         assertTrue(page.contains("reading.join()\n            } finally {\n                _namesakeHolding.value = false"))
         assertTrue(page.contains("ArtistHomonyms.note(artistId, own, ArtistHomonyms.othersOf(sections, name), page = true)"))
         assertTrue(page.contains("async { ArtistHomonyms.catalogue(name, store, paced = false).orEmpty() }"))
-        // Review 2: only repeated titles are read, every read (the better-edition searches' too) within one page budget.
+        // Review 2 + owner 2026-12-10: repeated titles and lone shelved titles iTunes already floors, every read within one page budget.
         assertTrue(page.contains(".filter { editionReads.incrementAndGet() <= MAX_EDITION_READS }"))
+        assertTrue(page.contains("it.browseId in repeatedIds || it.browseId in flooredIds"))
         assertTrue(page.contains("ArtistItemsViewModel.betterEdition(album, quality, name, artistId, editionReads, MAX_EDITION_READS)"))
         assertTrue(page.contains("?.let { AlbumEditions.record(album, it) }"))
     }

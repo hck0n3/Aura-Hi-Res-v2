@@ -610,7 +610,13 @@ object AlbumEditions {
             if (!listed.add(replacement.id)) {
                 item
             } else {
-                album.copy(browseId = replacement.browseId, playlistId = replacement.playlistId, id = replacement.id)
+                album.copy(
+                    browseId = replacement.browseId,
+                    playlistId = replacement.playlistId,
+                    id = replacement.id,
+                    thumbnail = replacement.thumbnail,
+                    year = replacement.year ?: album.year,
+                )
             }
         }
     }
