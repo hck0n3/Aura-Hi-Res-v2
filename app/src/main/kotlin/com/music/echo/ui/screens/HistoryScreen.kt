@@ -234,8 +234,9 @@ fun HistoryScreen(
 
     val lazyListState = rememberLazyListState()
     val remoteHasSongs = filteredRemoteContent?.any { it.songs.isNotEmpty() } == true
+    val remoteHistorySettled by viewModel.remoteHistorySettled.collectAsState()
     val showRemoteLoading = historySource == HistorySource.REMOTE && isLoggedIn &&
-        historyPage == null && query.text.isEmpty()
+        historyPage == null && !remoteHistorySettled && query.text.isEmpty()
 
     val onHistorySourceChange: (HistorySource) -> Unit = {
         viewModel.historySource.value = it
@@ -347,7 +348,7 @@ fun HistoryScreen(
                             )
                         }
                     }
-                    query.text.isEmpty() && historyPage != null && !remoteHasSongs -> {
+                    query.text.isEmpty() && remoteHistorySettled && !remoteHasSongs -> {
                         item(key = "history_remote_empty") {
                             HistoryEmptyPlaceholder(
                                 text = stringResource(R.string.history_empty_remote),
