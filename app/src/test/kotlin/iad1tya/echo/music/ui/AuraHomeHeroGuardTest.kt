@@ -7,11 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 1042 (owner 2026-12-09: «la parte de arriba de Aura (Inicio) se ve muy vacía; la quiero como la de Levyra, pero
- * adaptada a lo que ya tenemos»): on a phone held upright the new design's Inicio opens on «Tu sonido de hoy» — the day's artist
+ * Registry row 1042 (owner 2026-12-09) + owner 2026-12-11: the new design's Inicio opens on «Tu sonido de hoy» — the day's artist
  * from the user's own play history, the shared account pill and the same chips on the photo, the greeting, the title, the faces
- * and a ▶ that plays the quick picks with that artist first. Tablets, foldables open, landscape, TV / car and the previous design
- * keep their Inicio; nothing Inicio offered becomes unreachable and nothing moves by itself.
+ * and a ▶ that plays the quick picks with that artist first — on phone and on unfolded foldable / tablet (capped height).
+ * Landscape (compact height), TV / car and the previous design keep their Inicio; nothing moves by itself.
  */
 class AuraHomeHeroGuardTest {
     private val root: File by lazy {
@@ -23,11 +22,18 @@ class AuraHomeHeroGuardTest {
         File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
 
     @Test
-    fun `only the new design on an upright phone draws the hero, in the header's place`() {
+    fun `the new design draws the hero on phone and wide, in the header's place`() {
         val home = main("ui/newui/AuraHomeScreen.kt")
         assertTrue(home.contains("val heroPlan = rememberAuraHomeHeroPlan(enabled = newHome, songs = heroCarouselSongs)"))
         val hero = main("ui/newui/AuraHomeHero.kt")
-        assertTrue(hero.contains("if (!enabled || window.widthClass != AuraWidthClass.Compact || window.isCompactHeight) return null"))
+        // Owner 2026-12-11: foldable / tablet too; landscape phone (compact height) still off.
+        assertTrue(hero.contains("if (!enabled || window.isCompactHeight) return null"))
+        assertFalse(
+            "wide Inicio also gets the hero",
+            hero.contains("if (!enabled || window.widthClass != AuraWidthClass.Compact || window.isCompactHeight) return null"),
+        )
+        assertTrue(hero.contains("private val AURA_HERO_WIDE_MAX = 380.dp"))
+        assertTrue(hero.contains("if (wide) it.coerceAtMost(AURA_HERO_WIDE_MAX) else it"))
         // The header: the hero, else BitChord's title (row 1031), else the previous design's header.
         val header = home.substringAfter("item(key = \"aura_home_header\"").substringBefore("item(key = \"aura_home_wrapped\"")
         val at = header.indexOf("if (heroPlan != null) {")

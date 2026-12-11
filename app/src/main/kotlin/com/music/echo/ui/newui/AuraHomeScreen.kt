@@ -270,8 +270,8 @@ fun AuraHomeScreen(
         auraNewHomeUserScale(homeRichLayout, gridItemSize)
     } else null
     val newHome = newHomeScale != null
-    // Row 1055: BitChord's order, lead rows, card width and type are for the phone (compact width, not landscape), as the hero
-    // ([rememberAuraHomeHeroPlan]); a tablet, an unfolded foldable or a landscape phone keeps the new Inicio it had.
+    // Row 1055: BitChord's order, lead rows, card width and type are for the phone (compact width, not landscape).
+    // The hero ([rememberAuraHomeHeroPlan]) also runs on tablet / unfolded foldable; landscape phone still keeps the previous Inicio.
     val homeWindow = auraWindowInfo()
     val phoneBitChord = newHome && homeWindow.widthClass == AuraWidthClass.Compact && !homeWindow.isCompactHeight
     val cardScale = if (newHomeScale != null) {

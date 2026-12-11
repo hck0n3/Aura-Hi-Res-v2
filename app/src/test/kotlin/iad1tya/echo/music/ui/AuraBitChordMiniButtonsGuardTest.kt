@@ -100,7 +100,10 @@ class AuraBitChordMiniButtonsGuardTest {
         val shell = main("ui/newui/AuraShell.kt")
         assertTrue(shell.contains("private val AURA_MINI_TALL_INSET: Dp = 0.dp"))
         assertTrue(shell.contains("internal val AURA_MINI_TALL_ART: Dp = 48.dp"))
-        assertTrue(mini.contains("vertical = if (bitChordTransport) AURA_MINI_TALL_INSET else AURA_MINI_BAR_INSET"))
+        // Owner 2026-12-11: wide capsule row fills 64 dp (0 inset); phone BitChord still uses tall inset.
+        assertTrue(mini.contains("bitChordTransport -> AURA_MINI_TALL_INSET"))
+        assertTrue(mini.contains("widePillMode != null -> 0.dp"))
+        assertTrue(mini.contains("else -> AURA_MINI_BAR_INSET"))
         assertTrue(mini.contains("if (wideVideoThumb) AURA_MINI_TALL_ART * AURA_MINI_VIDEO_THUMB_RATIO else AURA_MINI_TALL_ART"))
         assertTrue(mini.contains("start = 12.dp,\n                            end = if (foldedAccessory) 0.dp else 8.dp,\n                            top = 8.dp,\n                            bottom = 8.dp,"))
         // Nothing overlaps it: the sheet rests 7 dp higher and every page's bottom inset grows by the same 7 dp.
