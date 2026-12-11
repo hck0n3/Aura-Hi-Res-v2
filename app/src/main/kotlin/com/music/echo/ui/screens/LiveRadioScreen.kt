@@ -49,6 +49,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -68,6 +69,7 @@ import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.feature.radio.LiveRadioViewModel
 import iad1tya.echo.music.feature.radio.RadioCategory
 import iad1tya.echo.music.feature.radio.RadioStation
+import iad1tya.echo.music.feature.radio.radioCoverIsFullBleed
 import iad1tya.echo.music.feature.radio.toMediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.ui.component.AuraModalBottomSheet
@@ -297,6 +299,7 @@ fun LiveRadioScreen(
                                     item(key = "favorites_shelf") {
                                         LiveRadioCoverShelf(
                                             stations = state.favorites,
+                                            covers = state.covers,
                                             favoriteIds = state.favoriteIds,
                                             enabled = !isGuest,
                                             onPlay = { station ->
@@ -343,6 +346,7 @@ fun LiveRadioScreen(
                                     item(key = "recent_shelf") {
                                         LiveRadioCoverShelf(
                                             stations = state.recent.take(8),
+                                            covers = state.covers,
                                             favoriteIds = state.favoriteIds,
                                             enabled = !isGuest,
                                             onPlay = { station ->
@@ -397,36 +401,27 @@ fun LiveRadioScreen(
                                 }
                             }
                             if (auraDark) {
-                                items(
-                                    items = state.stations.chunked(2),
-                                    key = { pair -> "grid-" + pair.joinToString("-") { it.uuid } },
-                                ) { pair ->
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                items(state.stations, key = { "cover-${it.uuid}" }) { station ->
+                                    LiveRadioCoverCard(
+                                        station = station,
+                                        coverUrl = state.covers[station.uuid],
+                                        favorited = station.uuid.lowercase() in state.favoriteIds,
+                                        enabled = !isGuest,
+                                        wide = true,
+                                        onPlay = {
+                                            if (!isGuest && playerConnection != null) {
+                                                ActionLog.tap(ActionId.RADIO_PLAY)
+                                                playStation(playerConnection, viewModel, station)
+                                            }
+                                        },
+                                        onToggleFavorite = {
+                                            ActionLog.tap(ActionId.RADIO_FAVORITE)
+                                            viewModel.toggleFavorite(station)
+                                        },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = AuraSpacing.Gutter, vertical = 6.dp),
-                                    ) {
-                                        pair.forEach { station ->
-                                            LiveRadioCoverCard(
-                                                station = station,
-                                                favorited = station.uuid.lowercase() in state.favoriteIds,
-                                                enabled = !isGuest,
-                                                onPlay = {
-                                                    if (!isGuest && playerConnection != null) {
-                                                        ActionLog.tap(ActionId.RADIO_PLAY)
-                                                        playStation(playerConnection, viewModel, station)
-                                                    }
-                                                },
-                                                onToggleFavorite = {
-                                                    ActionLog.tap(ActionId.RADIO_FAVORITE)
-                                                    viewModel.toggleFavorite(station)
-                                                },
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                                    }
+                                            .padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp),
+                                    )
                                 }
                             } else {
                                 items(state.stations, key = { it.uuid }) { station ->
@@ -694,51 +689,107 @@ private fun categoryLabel(category: RadioCategory): String = stringResource(
 @Composable
 private fun LiveRadioCoverShelf(
     stations: List<RadioStation>,
+    covers: Map<String, String>,
     favoriteIds: Set<String>,
     enabled: Boolean,
     onPlay: (RadioStation) -> Unit,
     onToggleFavorite: (RadioStation) -> Unit,
+    wide: Boolean = false,
 ) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        items(stations, key = { it.uuid }) { station ->
-            LiveRadioCoverCard(
-                station = station,
-                favorited = station.uuid.lowercase() in favoriteIds,
-                enabled = enabled,
-                onPlay = { onPlay(station) },
-                onToggleFavorite = { onToggleFavorite(station) },
-                modifier = Modifier.width(156.dp),
-            )
+    if (stations.isEmpty()) return
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cardWidth = if (wide) (maxWidth * 0.78f).coerceIn(240.dp, 340.dp) else 168.dp
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(stations, key = { it.uuid }) { station ->
+                LiveRadioCoverCard(
+                    station = station,
+                    coverUrl = covers[station.uuid],
+                    favorited = station.uuid.lowercase() in favoriteIds,
+                    enabled = enabled,
+                    wide = wide,
+                    onPlay = { onPlay(station) },
+                    onToggleFavorite = { onToggleFavorite(station) },
+                    modifier = Modifier.width(cardWidth),
+                )
+            }
         }
     }
 }
 
-/** Large station art with the name under it — the shelf Apple uses, not a 48 dp row. */
+/** Full-bleed station card. Apple artwork fills the tile; a logo sits on a cover ground, never an empty box. */
 @Composable
 private fun LiveRadioCoverCard(
     station: RadioStation,
+    coverUrl: String?,
     favorited: Boolean,
     enabled: Boolean,
+    wide: Boolean,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
-        Box {
-            AsyncImage(
-                model = station.safeFaviconUrl.takeIf { it.isNotBlank() },
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
+    val fullBleed = radioCoverIsFullBleed(coverUrl)
+    val shape = RoundedCornerShape(18.dp)
+    Column(modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (wide) Modifier.height(220.dp) else Modifier.aspectRatio(1f))
+                .clip(shape)
+                .clickable(enabled = enabled, onClick = onPlay),
+        ) {
+            LiveRadioCoverGround(station.name, Modifier.fillMaxSize())
+            if (!coverUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = coverUrl,
+                    contentDescription = null,
+                    contentScale = if (fullBleed) ContentScale.Crop else ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(if (fullBleed) 0.dp else 28.dp),
+                )
+            } else {
+                Text(
+                    text = radioCoverMark(station.name),
+                    style = AuraType.ScreenTitle,
+                    color = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clip(AuraShapes.Artwork)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .clickable(enabled = enabled, onClick = onPlay),
-            )
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                        ),
+                    )
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+            ) {
+                Column {
+                    Text(
+                        text = station.name,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = if (wide) AuraType.ScreenTitle else AuraType.RowTitle,
+                        color = Color.White,
+                    )
+                    val subtitle = station.country.takeIf { it.isNotBlank() }
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = AuraType.RowSubtitle,
+                            color = Color.White.copy(alpha = 0.78f),
+                        )
+                    }
+                }
+            }
             IconButton(
                 onClick = onToggleFavorite,
                 modifier = Modifier.align(Alignment.TopEnd),
@@ -752,15 +803,32 @@ private fun LiveRadioCoverCard(
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = station.name,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            style = AuraType.RowTitle,
-            color = AuraPalette.OnGround,
-        )
     }
+}
+
+@Composable
+private fun LiveRadioCoverGround(name: String, modifier: Modifier = Modifier) {
+    val bases = listOf(
+        Color(0xFF5B2A86),
+        Color(0xFF0E4D6C),
+        Color(0xFF8C2F39),
+        Color(0xFF1F6B4A),
+        Color(0xFF3D3A8C),
+        Color(0xFF8A4B12),
+    )
+    val index = (name.hashCode() and 0x7fffffff) % bases.size
+    val base = bases[index]
+    Box(
+        modifier.background(
+            Brush.linearGradient(listOf(base, Color(0xFF120814))),
+        ),
+    )
+}
+
+private fun radioCoverMark(name: String): String {
+    val words = name.split(' ', '-', '.').filter { it.length >= 2 }.take(2)
+    val letters = words.map { it.first().uppercaseChar() }
+    return if (letters.isEmpty()) "●" else letters.joinToString("")
 }
 
 @Composable
