@@ -700,8 +700,17 @@ private fun AuraLiveTopResult(
             .fillMaxWidth()
             .padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, if (selected) AuraPalette.Teal else AuraPalette.SurfaceLine, AuraShapes.Card)
+            .then(
+                when {
+                    selected -> Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.Teal, AuraShapes.Card)
+                    auraBitChordGlass() -> Modifier.auraTopControlGlass(AuraShapes.Card)
+                    else -> Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+                },
+            )
             .combinedClickable(
                 onClickLabel = item.title,
                 role = Role.Button,
