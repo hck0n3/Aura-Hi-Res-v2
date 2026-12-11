@@ -1,4 +1,4 @@
-# Aura Hi-Res v2.0.72-beta4 — barra, Radio y portadas
+# Aura Hi-Res v2.0.72-beta5 — Radio con portadas
 
 Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
@@ -45,6 +45,7 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
 - 19. **Icono de Biblioteca más ancho:** la pila con la corchea ocupa mejor la barra.
 - 20. **Historial de búsqueda en cristal:** los chips y las filas del historial usan el mismo cristal.
-- 21. **Radio con portadas grandes:** favoritos, recientes y emisoras en tarjetas, no en una lista estrecha.
+- 21. **Radio con tarjetas grandes:** cada emisora ocupa una tarjeta ancha, con el nombre sobre la portada.
+- 24. **Portada de cada emisora:** si Radio Browser no trae una imagen que llene la tarjeta, Aura la busca en internet y la pone a tamaño completo.
 - 22. **Menú Mundial en cristal:** el selector de país usa el mismo cristal que los demás menús.
 - 23. **Portadas nítidas al abrir:** el desenfoque de artista, álbum y lista aparece al bajar, no al entrar.

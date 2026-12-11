@@ -35,6 +35,8 @@ data class LiveRadioUiState(
     val loadingMore: Boolean = false,
     val canLoadMore: Boolean = true,
     val error: Boolean = false,
+    /** uuid → cover URL. Apple artwork when the name matches, otherwise the station's own https icon. */
+    val covers: Map<String, String> = emptyMap(),
 ) {
     val favoriteIds: Set<String> get() = favorites.mapTo(hashSetOf()) { it.uuid.lowercase(Locale.ROOT) }
 }
@@ -44,6 +46,7 @@ class LiveRadioViewModel @Inject constructor(
     @ApplicationContext context: Context,
 ) : ViewModel() {
     private val repository = RadioRepository(context.applicationContext)
+    private val artwork = RadioArtworkResolver(context.applicationContext)
     private val _state = MutableStateFlow(LiveRadioUiState())
     val state: StateFlow<LiveRadioUiState> = _state.asStateFlow()
     private var browseJob: Job? = null
@@ -51,16 +54,19 @@ class LiveRadioViewModel @Inject constructor(
     private var activated = false
     private val favoritesMutex = Mutex()
     private var searchCursor: List<RadioSearchRequest>? = null
+    private var coverJob: Job? = null
 
     init {
         viewModelScope.launch {
             repository.observeFavorites().collect { favorites ->
                 _state.update { it.copy(favorites = favorites) }
+                refreshCovers()
             }
         }
         viewModelScope.launch {
             repository.observeRecent().collect { recent ->
                 _state.update { it.copy(recent = recent) }
+                refreshCovers()
             }
         }
     }
@@ -188,6 +194,7 @@ class LiveRadioViewModel @Inject constructor(
         browseJob = viewModelScope.launch {
             runCatching { repository.discover(snapshot.preference, filter, localeBoost = false) }
                 .onSuccess { additions ->
+                    var changed = false
                     _state.update { current ->
                         if (current.query.isNotBlank() || current.category != filter.category) {
                             return@update current.copy(loadingMore = false)
@@ -195,6 +202,7 @@ class LiveRadioViewModel @Inject constructor(
                         val merged = filterAndRankRadioStations(current.stations + additions)
                             .take(MAX_VISIBLE_STATIONS)
                         val grew = merged.size > current.stations.size
+                        changed = true
                         current.copy(
                             stations = merged,
                             loadingMore = false,
@@ -202,6 +210,7 @@ class LiveRadioViewModel @Inject constructor(
                             error = false,
                         )
                     }
+                    if (changed) refreshCovers()
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
@@ -247,6 +256,7 @@ class LiveRadioViewModel @Inject constructor(
                     error = page.partialFailure,
                 )
             }
+            refreshCovers()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -271,11 +281,33 @@ class LiveRadioViewModel @Inject constructor(
                             error = false,
                         )
                     }
+                    refreshCovers()
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
                     _state.update { it.copy(loading = false, loadingMore = false, error = true) }
                 }
+        }
+    }
+
+    private fun refreshCovers() {
+        coverJob?.cancel()
+        coverJob = viewModelScope.launch {
+            val snapshot = _state.value
+            val stations = (snapshot.favorites + snapshot.recent + snapshot.stations)
+                .distinctBy { it.uuid }
+            val known = stations.mapNotNull { station ->
+                artwork.cached(station.uuid)?.takeIf { it.isNotBlank() }?.let { station.uuid to it }
+            }.toMap()
+            if (known.isNotEmpty()) {
+                _state.update { it.copy(covers = it.covers + known) }
+            }
+            val pending = stations.filter { artwork.cached(it.uuid) == null }.take(MAX_COVER_LOOKUPS)
+            for (station in pending) {
+                val url = artwork.resolve(station) ?: continue
+                _state.update { it.copy(covers = it.covers + (station.uuid to url)) }
+                if (artwork.limited) break
+            }
         }
     }
 
@@ -302,6 +334,7 @@ class LiveRadioViewModel @Inject constructor(
         private const val MAX_SEARCH_STATIONS = 256
         private const val MAX_QUERY_LENGTH = 80
         private const val SEARCH_DEBOUNCE_MS = 450L
+        private const val MAX_COVER_LOOKUPS = 24
 
         fun factory(context: Context): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
