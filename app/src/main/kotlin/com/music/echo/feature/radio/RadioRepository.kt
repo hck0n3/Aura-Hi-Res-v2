@@ -226,6 +226,10 @@ internal class RadioRepository(
 
     suspend fun recordClick(stationUuid: String) = api.recordClick(stationUuid)
 
+    suspend fun worldwideCountry(): String? = store.worldwideCountry()
+
+    suspend fun setWorldwideCountry(code: String) = store.setWorldwideCountry(code)
+
     private data class CacheEntry(val stations: List<RadioStation>, val savedAt: Long)
 
     private companion object {

@@ -9,12 +9,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -27,21 +31,25 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +58,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import iad1tya.echo.music.LocalListenTogetherManager
+import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.extensions.toMediaItem
@@ -58,12 +67,25 @@ import iad1tya.echo.music.feature.radio.RadioCategory
 import iad1tya.echo.music.feature.radio.RadioStation
 import iad1tya.echo.music.feature.radio.toMediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
-import iad1tya.echo.music.ui.component.AuraTopAppBar
+import iad1tya.echo.music.ui.component.AuraModalBottomSheet
+import iad1tya.echo.music.ui.newui.AuraChip
+import iad1tya.echo.music.ui.newui.AuraCoverThemeScope
+import iad1tya.echo.music.ui.newui.AuraEmpty
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.AuraScreenHeader
+import iad1tya.echo.music.ui.newui.AuraScrollToTopOnReselect
+import iad1tya.echo.music.ui.newui.AuraSectionHeader
+import iad1tya.echo.music.ui.newui.AuraSpacing
+import iad1tya.echo.music.ui.newui.AuraTopActions
+import iad1tya.echo.music.ui.newui.AuraType
+import iad1tya.echo.music.ui.newui.ScrollStateBusReporter
+import iad1tya.echo.music.ui.newui.auraScreenBackground
+import iad1tya.echo.music.ui.newui.rememberAuraBloom
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,11 +99,18 @@ fun LiveRadioScreen(
     val listenTogetherManager = LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.let { it.isInRoom && !it.isHost } ?: false
     val skin = rememberAuraPanelSkin()
-    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    val auraDark = skin.darkGround
+    val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
+        ?: remember { mutableStateOf(null) }
+    val bloom = rememberAuraBloom(mediaMetadata?.id)
+    var showCountryPicker by rememberSaveable { mutableStateOf(false) }
+    val insets = LocalPlayerAwareWindowInsets.current
 
     LaunchedEffect(Unit) { viewModel.activate() }
 
     val listState = rememberLazyListState()
+    AuraScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
+    ScrollStateBusReporter { listState.isScrollInProgress }
     LaunchedEffect(listState, state.canLoadMore, state.loadingMore, state.loading) {
         snapshotFlow {
             val info = listState.layoutInfo
@@ -94,116 +123,209 @@ fun LiveRadioScreen(
         }
     }
 
-    Scaffold(
-        containerColor = ground,
-        topBar = {
-            AuraTopAppBar(
-                title = {
-                    Text(
-                        stringResource(R.string.live_radio),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                // Root tab (owner 2026-12-11): no back — leave via the bottom bar like Library / Novedades.
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = ground,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
-            )
-        },
-    ) { padding ->
-        Column(
+    if (showCountryPicker) {
+        LiveRadioCountryPickerSheet(
+            selectedCountryCode = state.worldwideCountryCode,
+            onDismiss = { showCountryPicker = false },
+            onCountrySelected = { code ->
+                showCountryPicker = false
+                viewModel.setWorldwideCountry(code)
+            },
+        )
+    }
+
+    val onCategorySelect: (RadioCategory) -> Unit = { category ->
+        ActionLog.tap(ActionId.RADIO_CATEGORY)
+        if (category == RadioCategory.Worldwide && state.category == RadioCategory.Worldwide) {
+            showCountryPicker = true
+        } else {
+            viewModel.selectCategory(category)
+            if (category == RadioCategory.Worldwide) {
+                showCountryPicker = true
+            }
+        }
+    }
+
+    AuraCoverThemeScope(enabled = auraDark) {
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ground)
-                .padding(padding),
+                .then(
+                    if (auraDark) {
+                        Modifier.auraScreenBackground(bloom, intensity = 0.38f)
+                    } else {
+                        Modifier.background(MaterialTheme.colorScheme.surface)
+                    },
+                ),
         ) {
-            LiveRadioSearchField(
-                query = state.query,
-                onQueryChange = viewModel::setQuery,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            if (state.query.isBlank()) {
-                LiveRadioCategoryRow(
-                    selected = state.category,
-                    onSelect = viewModel::selectCategory,
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            ) {
+                if (auraDark) {
+                    AuraScreenHeader(
+                        title = stringResource(R.string.live_radio),
+                        trailing = { AuraTopActions() },
+                        collapseTrailing = true,
+                        glassActions = true,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.live_radio),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp),
+                    )
+                }
+                LiveRadioSearchField(
+                    query = state.query,
+                    onQueryChange = viewModel::setQuery,
+                    auraDark = auraDark,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp),
                 )
-            }
-            when {
-                state.loading && state.stations.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                }
-                state.error && state.stations.isEmpty() -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(stringResource(R.string.live_radio_error))
-                        TextButton(onClick = {
-                            ActionLog.tap(ActionId.RADIO_RETRY)
-                            viewModel.retry()
-                        }) {
-                            Text(stringResource(R.string.retry))
+                if (state.query.isBlank()) {
+                    LiveRadioCategoryRow(
+                        selected = state.category,
+                        auraDark = auraDark,
+                        onSelect = onCategorySelect,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AuraSpacing.Gutter),
+                    )
+                    if (state.category == RadioCategory.Worldwide && !state.worldwideCountryCode.isNullOrBlank()) {
+                        val context = LocalContext.current
+                        val countryLabel = remember(state.worldwideCountryCode, context) {
+                            Locale("", state.worldwideCountryCode!!).getDisplayCountry(
+                                context.resources.configuration.locales[0],
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
+                        ) {
+                            AuraChip(
+                                text = stringResource(R.string.live_radio_worldwide_country, countryLabel),
+                                selected = true,
+                                onClick = { showCountryPicker = true },
+                            )
                         }
                     }
                 }
-                else -> {
-                    LazyColumn(
-                        state = listState,
-                        contentPadding = PaddingValues(bottom = 96.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        if (state.query.isBlank() && state.favorites.isNotEmpty()) {
-                            item {
-                                Text(
-                                    text = stringResource(R.string.live_radio_favorites),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                )
-                            }
-                            items(state.favorites, key = { "fav-${it.uuid}" }) { station ->
-                                LiveRadioStationRow(
-                                    station = station,
-                                    favorited = true,
-                                    enabled = !isGuest,
-                                    onPlay = {
-                                        if (isGuest || playerConnection == null) return@LiveRadioStationRow
-                                        ActionLog.tap(ActionId.RADIO_PLAY)
-                                        playStation(playerConnection, viewModel, station)
-                                    },
-                                    onToggleFavorite = {
-                                        ActionLog.tap(ActionId.RADIO_FAVORITE)
-                                        viewModel.toggleFavorite(station)
-                                    },
-                                )
-                            }
-                            item { Spacer(Modifier.height(8.dp)) }
+                when {
+                    state.loading && state.stations.isEmpty() -> {
+                        Box(Modifier.fillMaxSize(), Alignment.Center) {
+                            CircularProgressIndicator(
+                                color = if (auraDark) AuraPalette.Teal else MaterialTheme.colorScheme.primary,
+                            )
                         }
-                        if (state.query.isBlank() && state.recent.isNotEmpty() && state.favorites.isEmpty()) {
-                            item {
-                                Text(
-                                    text = stringResource(R.string.live_radio_recent),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    }
+                    state.error && state.stations.isEmpty() -> {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (auraDark) {
+                                AuraEmpty(text = stringResource(R.string.live_radio_error))
+                            } else {
+                                Text(stringResource(R.string.live_radio_error))
+                            }
+                            TextButton(onClick = {
+                                ActionLog.tap(ActionId.RADIO_RETRY)
+                                viewModel.retry()
+                            }) {
+                                Text(stringResource(R.string.retry))
+                            }
+                        }
+                    }
+                    else -> {
+                        val bottomInset = insets.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(bottom = bottomInset + 96.dp),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            if (state.query.isBlank() && state.favorites.isNotEmpty()) {
+                                item(key = "favorites_header") {
+                                    LiveRadioSectionHeader(
+                                        title = stringResource(R.string.live_radio_favorites),
+                                        auraDark = auraDark,
+                                    )
+                                }
+                                items(state.favorites, key = { "fav-${it.uuid}" }) { station ->
+                                    LiveRadioStationRow(
+                                        station = station,
+                                        favorited = true,
+                                        enabled = !isGuest,
+                                        auraDark = auraDark,
+                                        onPlay = {
+                                            if (isGuest || playerConnection == null) return@LiveRadioStationRow
+                                            ActionLog.tap(ActionId.RADIO_PLAY)
+                                            playStation(playerConnection, viewModel, station)
+                                        },
+                                        onToggleFavorite = {
+                                            ActionLog.tap(ActionId.RADIO_FAVORITE)
+                                            viewModel.toggleFavorite(station)
+                                        },
+                                    )
+                                }
+                                item(key = "favorites_spacer") { Spacer(Modifier.height(8.dp)) }
+                            }
+                            if (state.query.isBlank() && state.recent.isNotEmpty() && state.favorites.isEmpty()) {
+                                item(key = "recent_header") {
+                                    LiveRadioSectionHeader(
+                                        title = stringResource(R.string.live_radio_recent),
+                                        auraDark = auraDark,
+                                    )
+                                }
+                                items(state.recent.take(8), key = { "recent-${it.uuid}" }) { station ->
+                                    LiveRadioStationRow(
+                                        station = station,
+                                        favorited = station.uuid.lowercase() in state.favoriteIds,
+                                        enabled = !isGuest,
+                                        auraDark = auraDark,
+                                        onPlay = {
+                                            if (isGuest || playerConnection == null) return@LiveRadioStationRow
+                                            ActionLog.tap(ActionId.RADIO_PLAY)
+                                            playStation(playerConnection, viewModel, station)
+                                        },
+                                        onToggleFavorite = {
+                                            ActionLog.tap(ActionId.RADIO_FAVORITE)
+                                            viewModel.toggleFavorite(station)
+                                        },
+                                    )
+                                }
+                            }
+                            item(key = "stations_header") {
+                                LiveRadioSectionHeader(
+                                    title = stringResource(R.string.live_radio_stations),
+                                    auraDark = auraDark,
                                 )
                             }
-                            items(state.recent.take(8), key = { "recent-${it.uuid}" }) { station ->
+                            if (state.stations.isEmpty() && !state.loading) {
+                                item(key = "stations_empty") {
+                                    if (auraDark) {
+                                        AuraEmpty(text = stringResource(R.string.no_results_found))
+                                    } else {
+                                        Text(
+                                            text = stringResource(R.string.no_results_found),
+                                            modifier = Modifier.padding(AuraSpacing.Gutter),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            items(state.stations, key = { it.uuid }) { station ->
                                 LiveRadioStationRow(
                                     station = station,
                                     favorited = station.uuid.lowercase() in state.favoriteIds,
                                     enabled = !isGuest,
+                                    auraDark = auraDark,
                                     onPlay = {
                                         if (isGuest || playerConnection == null) return@LiveRadioStationRow
                                         ActionLog.tap(ActionId.RADIO_PLAY)
@@ -215,52 +337,114 @@ fun LiveRadioScreen(
                                     },
                                 )
                             }
-                        }
-                        item {
-                            Text(
-                                text = stringResource(R.string.live_radio_stations),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            )
-                        }
-                        if (state.stations.isEmpty() && !state.loading) {
-                            item {
-                                Text(
-                                    text = stringResource(R.string.no_results_found),
-                                    modifier = Modifier.padding(16.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        items(state.stations, key = { it.uuid }) { station ->
-                            LiveRadioStationRow(
-                                station = station,
-                                favorited = station.uuid.lowercase() in state.favoriteIds,
-                                enabled = !isGuest,
-                                onPlay = {
-                                    if (isGuest || playerConnection == null) return@LiveRadioStationRow
-                                    ActionLog.tap(ActionId.RADIO_PLAY)
-                                    playStation(playerConnection, viewModel, station)
-                                },
-                                onToggleFavorite = {
-                                    ActionLog.tap(ActionId.RADIO_FAVORITE)
-                                    viewModel.toggleFavorite(station)
-                                },
-                            )
-                        }
-                        if (state.loadingMore) {
-                            item {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                            if (state.loadingMore) {
+                                item(key = "loading_more") {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
+                                        Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(28.dp),
+                                            color = if (auraDark) AuraPalette.Teal else MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveRadioSectionHeader(title: String, auraDark: Boolean) {
+    if (auraDark) {
+        AuraSectionHeader(title = title)
+    } else {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LiveRadioCountryPickerSheet(
+    selectedCountryCode: String?,
+    onDismiss: () -> Unit,
+    onCountrySelected: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val locale = context.resources.configuration.locales[0]
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var query by rememberSaveable { mutableStateOf("") }
+    val countries = remember(locale) {
+        Locale.getISOCountries()
+            .map { code -> code.uppercase(Locale.ROOT) to Locale("", code).getDisplayCountry(locale) }
+            .filter { (_, name) -> name.isNotBlank() }
+            .sortedBy { it.second }
+    }
+    val filtered = remember(countries, query) {
+        val needle = query.trim()
+        if (needle.isEmpty()) {
+            countries
+        } else {
+            countries.filter { (code, name) ->
+                name.contains(needle, ignoreCase = true) || code.contains(needle, ignoreCase = true)
+            }
+        }
+    }
+    AuraModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Text(
+            text = stringResource(R.string.live_radio_country_picker_title),
+            style = AuraType.SheetTitle,
+            modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp),
+        )
+        LiveRadioSearchField(
+            query = query,
+            onQueryChange = { query = it },
+            auraDark = rememberAuraPanelSkin().darkGround,
+            hint = stringResource(R.string.live_radio_country_search_hint),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
+        )
+        LazyColumn(
+            contentPadding = PaddingValues(bottom = 32.dp),
+            modifier = Modifier.height(420.dp),
+        ) {
+            items(filtered, key = { it.first }) { (code, name) ->
+                val selected = code.equals(selectedCountryCode, ignoreCase = true)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onCountrySelected(code) }
+                        .padding(horizontal = AuraSpacing.Gutter, vertical = 14.dp),
+                ) {
+                    Text(
+                        text = name,
+                        style = AuraType.RowTitle,
+                        color = if (selected) AuraPalette.Teal else AuraPalette.OnGround,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selected) {
+                        Icon(
+                            imageVector = AuraIcons.Check,
+                            contentDescription = null,
+                            tint = AuraPalette.Teal,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
             }
@@ -289,35 +473,45 @@ private fun playStation(
 private fun LiveRadioSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
+    auraDark: Boolean,
     modifier: Modifier = Modifier,
+    hint: String? = null,
 ) {
     val shape = RoundedCornerShape(14.dp)
+    val fieldBg = if (auraDark) {
+        Color.White.copy(alpha = 0.08f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    }
+    val hintColor = if (auraDark) AuraPalette.OnGroundGhost else MaterialTheme.colorScheme.onSurfaceVariant
+    val textColor = if (auraDark) AuraPalette.OnGround else MaterialTheme.colorScheme.onSurface
+    val iconTint = if (auraDark) AuraPalette.OnGroundMuted else MaterialTheme.colorScheme.onSurfaceVariant
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
         singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor),
+        cursorBrush = SolidColor(if (auraDark) AuraPalette.Teal else MaterialTheme.colorScheme.primary),
         decorationBox = { inner ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                    .background(fieldBg)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 Icon(
                     imageVector = AuraIcons.Search,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = iconTint,
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) {
                         Text(
-                            stringResource(R.string.live_radio_search_hint),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            hint ?: stringResource(R.string.live_radio_search_hint),
+                            color = hintColor,
                         )
                     }
                     inner()
@@ -331,6 +525,7 @@ private fun LiveRadioSearchField(
 @Composable
 private fun LiveRadioCategoryRow(
     selected: RadioCategory,
+    auraDark: Boolean,
     onSelect: (RadioCategory) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -339,14 +534,20 @@ private fun LiveRadioCategoryRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         RadioCategory.entries.forEach { category ->
-            FilterChip(
-                selected = category == selected,
-                onClick = {
-                    ActionLog.tap(ActionId.RADIO_CATEGORY)
-                    onSelect(category)
-                },
-                label = { Text(categoryLabel(category)) },
-            )
+            if (auraDark) {
+                AuraChip(
+                    text = categoryLabel(category),
+                    selected = category == selected,
+                    glass = true,
+                    onClick = { onSelect(category) },
+                )
+            } else {
+                FilterChip(
+                    selected = category == selected,
+                    onClick = { onSelect(category) },
+                    label = { Text(categoryLabel(category)) },
+                )
+            }
         }
     }
 }
@@ -368,15 +569,20 @@ private fun LiveRadioStationRow(
     station: RadioStation,
     favorited: Boolean,
     enabled: Boolean,
+    auraDark: Boolean,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
+    val titleStyle = if (auraDark) AuraType.RowTitle else MaterialTheme.typography.bodyLarge
+    val subtitleStyle = if (auraDark) AuraType.RowSubtitle else MaterialTheme.typography.bodySmall
+    val titleColor = if (auraDark) AuraPalette.OnGround else Color.Unspecified
+    val subtitleColor = if (auraDark) AuraPalette.OnGroundMuted else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onPlay)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = AuraSpacing.Gutter, vertical = 10.dp),
     ) {
         AsyncImage(
             model = station.safeFaviconUrl.takeIf { it.isNotBlank() },
@@ -385,7 +591,9 @@ private fun LiveRadioStationRow(
             modifier = Modifier
                 .size(48.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(
+                    if (auraDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant,
+                ),
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -393,8 +601,9 @@ private fun LiveRadioStationRow(
                 text = station.name,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
+                style = titleStyle,
+                color = titleColor,
+                fontWeight = if (auraDark) null else FontWeight.Medium,
             )
             val subtitle = remember(station) {
                 listOfNotNull(
@@ -407,8 +616,8 @@ private fun LiveRadioStationRow(
                     text = subtitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = subtitleStyle,
+                    color = subtitleColor,
                 )
             }
         }
@@ -418,8 +627,11 @@ private fun LiveRadioStationRow(
                 contentDescription = stringResource(
                     if (favorited) R.string.action_remove_like else R.string.action_like,
                 ),
-                tint = if (favorited) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = when {
+                    favorited -> if (auraDark) AuraPalette.Teal else MaterialTheme.colorScheme.primary
+                    auraDark -> AuraPalette.OnGroundMuted
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
         }
     }

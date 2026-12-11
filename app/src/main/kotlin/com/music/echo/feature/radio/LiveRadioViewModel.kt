@@ -29,6 +29,7 @@ data class LiveRadioUiState(
     val favorites: List<RadioStation> = emptyList(),
     val recent: List<RadioStation> = emptyList(),
     val category: RadioCategory = RadioCategory.Popular,
+    val worldwideCountryCode: String? = null,
     val query: String = "",
     val loading: Boolean = false,
     val loadingMore: Boolean = false,
@@ -82,7 +83,14 @@ class LiveRadioViewModel @Inject constructor(
         viewModelScope.launch {
             favoritesMutex.withLock {
                 val favorites = repository.favorites()
-                _state.update { it.copy(favorites = favorites, recent = repository.recent()) }
+                val worldwide = repository.worldwideCountry()
+                _state.update {
+                    it.copy(
+                        favorites = favorites,
+                        recent = repository.recent(),
+                        worldwideCountryCode = worldwide,
+                    )
+                }
             }
             loadFirstPage(localeBoost = true)
         }
@@ -122,7 +130,44 @@ class LiveRadioViewModel @Inject constructor(
         if (_state.value.category == category && _state.value.query.isBlank()) return
         searchJob?.cancel()
         _state.update { it.copy(category = category, query = "") }
-        loadFirstPage(localeBoost = category == RadioCategory.Popular)
+        if (category == RadioCategory.Worldwide) {
+            viewModelScope.launch {
+                val code = repository.worldwideCountry()
+                _state.update { it.copy(worldwideCountryCode = code) }
+                if (!code.isNullOrBlank()) {
+                    loadFirstPage(localeBoost = false)
+                } else {
+                    _state.update {
+                        it.copy(
+                            stations = emptyList(),
+                            loading = false,
+                            loadingMore = false,
+                            canLoadMore = false,
+                            error = false,
+                        )
+                    }
+                }
+            }
+        } else {
+            loadFirstPage(localeBoost = category == RadioCategory.Popular)
+        }
+    }
+
+    fun setWorldwideCountry(countryCode: String) {
+        val normalized = countryCode.trim().uppercase(Locale.ROOT).take(2)
+        if (normalized.length != 2) return
+        searchJob?.cancel()
+        viewModelScope.launch {
+            repository.setWorldwideCountry(normalized)
+            _state.update {
+                it.copy(
+                    category = RadioCategory.Worldwide,
+                    worldwideCountryCode = normalized,
+                    query = "",
+                )
+            }
+            loadFirstPage(localeBoost = false)
+        }
     }
 
     fun retry() {
@@ -239,6 +284,7 @@ class LiveRadioViewModel @Inject constructor(
         // Popular: bias to the device locale. Genre chips: tag-only (worldwide). Worldwide: clicks.
         val country = when (snapshot.category) {
             RadioCategory.Popular -> snapshot.preference.primaryCountry
+            RadioCategory.Worldwide -> snapshot.worldwideCountryCode?.takeIf { it.isNotBlank() }
             else -> null
         }
         return RadioFilter(
