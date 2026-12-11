@@ -1,9 +1,8 @@
 """Watches YouTube's player and says whether the app already knows how to decipher it.
 
 Stage 2 of the semi-automatic repair (owner 2026-10-30): when YouTube rotates its player, the owner is told at once —with the new
-player already downloaded— instead of finding out from a user complaint. This script only OBSERVES: it never writes
-player_configs.json and never publishes anything (AGENTS.md: never publish guessed values; only values verified by running the
-real player.js, and only on the owner's order).
+player already downloaded— instead of finding out from a user complaint. Writing player_configs.json is NOT done here: the
+autoheal / publish workflows call the verifier first (AGENTS.md: never publish guessed values).
 
 Output (GitHub Actions): `hash`, `covered` (true/false), `url` in $GITHUB_OUTPUT; the player file is saved as player-<hash>.js when
 the hash is new to the app.
@@ -18,6 +17,13 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 KT = os.path.join(ROOT, "app", "src", "main", "kotlin", "com", "music", "echo", "utils", "cipher", "FunctionNameExtractor.kt")
 CONFIGS = os.path.join(ROOT, "player_configs.json")
 HASH_IN_URL = re.compile(r"/player/([a-f0-9]{8})/")
+# Same template as PlayerJsFetcher.PLAYER_JS_URL_TEMPLATE — player_es6 ≠ player_ias for the same hash.
+APP_PLAYER_JS_URL = "https://www.youtube.com/s/player/{hash}/player_ias.vflset/en_GB/base.js"
+# GitHub runners get a shell page from music.youtube.com with a bare "Mozilla/5.0"; a full Chrome UA returns jsUrl.
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
 
 
 def player_url_from_html(html):
@@ -26,6 +32,16 @@ def player_url_from_html(html):
         return None
     url = m.group(1)
     return "https://music.youtube.com" + url if url.startswith("/") else url
+
+
+def player_url_from_iframe_api(text):
+    """iframe_api embeds /s/player/HASH/… even when music.youtube.com is a consent shell."""
+    normalized = text.replace("\\/", "/")
+    m = HASH_IN_URL.search(normalized) or re.search(r"/s/player/([a-f0-9]{8})/", normalized)
+    if not m:
+        return None
+    h = m.group(1)
+    return f"https://www.youtube.com/s/player/{h}/player_ias.vflset/en_US/base.js"
 
 
 def hash_of(url):
@@ -49,9 +65,37 @@ def known_hashes(configs_text, kotlin_text):
 
 
 def fetch(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept-Language": "en-US,en;q=0.9",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        },
+    )
     return urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
 
+
+def find_current_player():
+    """Return (hash, player_js_url). Hash from music/iframe/home; URL is always the app's player_ias file."""
+    pages = (
+        ("https://music.youtube.com/", player_url_from_html),
+        ("https://www.youtube.com/iframe_api", player_url_from_iframe_api),
+        ("https://www.youtube.com/", player_url_from_html),
+    )
+    errors = []
+    for page, extract in pages:
+        try:
+            body = fetch(page)
+        except Exception as e:  # noqa: BLE001 — any network/HTTP failure: try the next source
+            errors.append(f"{page}: {type(e).__name__}")
+            continue
+        url = extract(body)
+        h = hash_of(url)
+        if h:
+            return h, APP_PLAYER_JS_URL.format(hash=h)
+        errors.append(f"{page}: no player url")
+    raise RuntimeError("; ".join(errors) if errors else "no player source")
 
 def write_output(**values):
     path = os.environ.get("GITHUB_OUTPUT")
@@ -63,11 +107,10 @@ def write_output(**values):
 
 
 def main():
-    html = fetch("https://music.youtube.com/")
-    url = player_url_from_html(html)
-    h = hash_of(url)
-    if not h:
-        print("Could not find the player in music.youtube.com", file=sys.stderr)
+    try:
+        h, url = find_current_player()
+    except Exception as e:  # noqa: BLE001
+        print(f"Could not find the player ({e})", file=sys.stderr)
         write_output(hash="", covered="unknown", url="")
         return 1
     with open(CONFIGS, encoding="utf-8") as f:

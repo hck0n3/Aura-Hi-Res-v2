@@ -1,9 +1,8 @@
-"""Stage 5 of the semi-automatic YouTube repair: the «Publicar» button.
+"""Stage 5 of the semi-automatic YouTube repair: build + verify + write player_configs.json.
 
 Downloads YouTube's CURRENT player, builds the entry with the extractor, RUNS the real player with it through the verifier
 and only if that passes writes the entry (newest first) into player_configs.json. Anything less -> exit 1 and the file is
-untouched: values are never guessed (AGENTS.md). Nothing here pushes; the workflow decides, and it only runs when the owner
-presses the button.
+untouched: values are never guessed (AGENTS.md). Nothing here pushes; the workflow decides (manual «Publicar» or autoheal cron).
 
 Prints `PUBLISHED <hash>` / `ALREADY <hash>` / `REFUSED <why>`.
 """
@@ -26,11 +25,13 @@ def render(entries):
 
 
 def main():
-    html = pw.fetch("https://music.youtube.com/")
-    url = pw.player_url_from_html(html)
-    h = pw.hash_of(url) if url else None
+    try:
+        h, url = pw.find_current_player()
+    except Exception as e:  # noqa: BLE001
+        print(f"REFUSED could not read the player hash ({e})")
+        return 1
     if not h or not re.fullmatch(r"[0-9a-f]{8}", h):
-        print("REFUSED could not read the player hash from music.youtube.com")
+        print("REFUSED could not read the player hash")
         return 1
     with open(CONFIGS, encoding="utf-8") as f:
         entries = json.load(f)

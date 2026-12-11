@@ -442,10 +442,10 @@ object CipherDeobfuscator {
         builtConfigEpoch = builtEpoch
 
         if (!webView.sigFunctionAvailable && !webView.nFunctionAvailable) {
-            // Neither static extraction nor runtime brute-force found anything usable. Owner
-            // 2026-12-10: a BAD remote entry for this hash still counts as "have config", so
-            // refetch with replace and rebuild once when the table actually changes — users must
-            // not open Ajustes for that.
+            // Neither static extraction nor runtime brute-force found anything usable — this
+            // WebView is dead weight. Owner 2026-12-10: a BAD remote entry for this hash (wrong
+            // player_es6 publish) still counts as "have config", so refetch with replace and rebuild
+            // once when the table actually changes — users must not open Ajustes for that.
             Timber.tag(TAG).e("CipherWebView usable for neither sig nor n-transform (player hash %s)", hash)
             if (!configRetry) {
                 val before = RemotePlayerConfig.configEpoch

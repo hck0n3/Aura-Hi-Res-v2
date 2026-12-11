@@ -1,14 +1,10 @@
-# Vigilante de reproductor de YouTube (etapa 2 de la reparación semiautomática; orden del dueño 2026-10-30).
-# SOLO OBSERVA: avisa por Telegram cuando YouTube trae un reproductor que la app no conoce y deja el archivo descargado.
-# No escribe player_configs.json ni publica nada (AGENTS.md: jamás valores adivinados, solo con orden del dueño).
+# Vigilante de reproductor de YouTube (etapa 2). Avisa por Telegram; el publish automático es Player autoheal.
+# Fetch fixed 2026-12-10 (Chrome UA + iframe_api fallback); cron reactivado con orden del dueño (autoheal B).
 name: Player watch
 
 on:
-  # PAUSED on the owner's order (2026-11-02): on GitHub's servers music.youtube.com does not return the page that carries
-  # the player URL ("Could not find the player in music.youtube.com"), so every run failed red and the watcher was blind.
-  # Put the schedule back ONLY once the fetch is fixed and proven by a manual run:
-  #   schedule:
-  #     - cron: "17,47 * * * *"
+  schedule:
+    - cron: "17,47 * * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -57,7 +53,7 @@ jobs:
           if [ "$COVERED" = "true" ]; then
             TEXT="Prueba del vigilante: el reproductor actual de YouTube es $HASH y la app ya lo conoce. Todo bien."
           else
-            TEXT="YouTube trae un reproductor nuevo que la app NO conoce: $HASH. Las canciones pueden fallar hasta publicar su arreglo. Ya lo descargué: $RUN_URL . Avísale a Claude."
+            TEXT="YouTube trae un reproductor nuevo: $HASH. Autoheal intentará publicarlo si el verificador pasa. $RUN_URL"
           fi
           code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT}" --data-urlencode "text=${TEXT}")

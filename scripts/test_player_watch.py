@@ -21,6 +21,18 @@ class PlayerWatchTest(unittest.TestCase):
         self.assertIsNone(pw.player_url_from_html("<html>nothing</html>"))
         self.assertIsNone(pw.hash_of(None))
 
+    def test_iframe_api_gives_a_base_js_url(self):
+        api = r"var scriptUrl = 'https:\/\/www.youtube.com\/s\/player\/b6fad11a\/www-widgetapi.vflset\/www-widgetapi.js';"
+        url = pw.player_url_from_iframe_api(api)
+        self.assertEqual(pw.hash_of(url), "b6fad11a")
+        self.assertIsNone(pw.player_url_from_iframe_api("no player here"))
+
+    def test_app_player_url_matches_fetcher_template(self):
+        self.assertEqual(
+            pw.APP_PLAYER_JS_URL.format(hash="b6fad11a"),
+            "https://www.youtube.com/s/player/b6fad11a/player_ias.vflset/en_GB/base.js",
+        )
+
     def test_known_hashes_come_from_both_places(self):
         cfg = json.dumps([{"hash": "dfc3d2b2"}, {"hash": "not-a-hash"}, {"nohash": 1}])
         self.assertEqual(pw.hashes_in_json(cfg), {"dfc3d2b2"})
