@@ -449,8 +449,11 @@ object RemotePlayerConfig {
             if (sig.isEmpty() || nClass.isEmpty() || sts <= 0 || !N_CLASS_RE.matches(nClass)) continue
             val config = FunctionNameExtractor.HardcodedPlayerConfig(
                 sigFuncName = "_expr_sig",
+                sigConstantArg = null,
                 sigJsExpression = sig,
                 nFuncName = "_expr_n",
+                nArrayIndex = null,
+                nConstantArgs = null,
                 nJsExpression = nExpressionFor(nClass),
                 signatureTimestamp = sts,
             )
