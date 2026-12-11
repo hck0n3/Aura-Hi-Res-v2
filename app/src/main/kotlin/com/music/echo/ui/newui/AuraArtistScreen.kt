@@ -1854,30 +1854,31 @@ private fun AuraArtistHero(
                     .fillMaxWidth()
                     .height(if (topBlur) auraTopBarHeight() + FadeRun else 200.dp)
                     .align(if (topBlur) Alignment.TopCenter else Alignment.BottomCenter)
+                    .graphicsLayer {
+                        if (!topBlur) return@graphicsLayer
+                        val scrolled = if (listState.firstVisibleItemIndex == 0) {
+                            listState.firstVisibleItemScrollOffset.toFloat()
+                        } else {
+                            topBlurStripPx
+                        }
+                        alpha = (scrolled / topBlurStripPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    }
                     .then(
-                        if (lean || !coverBlurOn) {
+                        if (lean) {
                             Modifier
                         } else if (!blurMovingMedia && backgroundVideoUrl != null && showBackgroundVideo) {
                             // Row 876: a hero that never scrolls away must not re-blur every video frame (rule 7).
                             Modifier
-                        } else {
+                        } else if (topBlur && !coverBlurOn) {
                             Modifier
-                                .graphicsLayer {
-                                    if (!topBlur) return@graphicsLayer
-                                    val scrolled = if (listState.firstVisibleItemIndex == 0) {
-                                        listState.firstVisibleItemScrollOffset.toFloat()
-                                    } else {
-                                        topBlurStripPx
-                                    }
-                                    alpha = (scrolled / topBlurStripPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                                }
-                                .hazeEffect(heroHaze) {
-                                    blurRadius = 32.dp
-                                    progressive = HazeProgressive.verticalGradient(
-                                        startIntensity = if (topBlur) 1f else 0f,
-                                        endIntensity = if (topBlur) 0f else 1f,
-                                    )
-                                }
+                        } else {
+                            Modifier.hazeEffect(heroHaze) {
+                                blurRadius = 32.dp
+                                progressive = HazeProgressive.verticalGradient(
+                                    startIntensity = if (topBlur) 1f else 0f,
+                                    endIntensity = if (topBlur) 0f else 1f,
+                                )
+                            }
                         },
                     ),
             )

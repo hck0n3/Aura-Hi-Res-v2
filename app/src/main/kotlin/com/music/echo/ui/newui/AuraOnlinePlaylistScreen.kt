@@ -1421,7 +1421,9 @@ private fun AuraOnlinePlaylistHeader(
                             .height(200.dp)
                             .align(Alignment.BottomCenter)
                             .then(
-                                if (lean || !coverBlurOn) {
+                                if (lean) {
+                                    Modifier
+                                } else if (!coverBlurOn) {
                                     Modifier
                                 } else {
                                     Modifier.hazeEffect(heroHaze) {

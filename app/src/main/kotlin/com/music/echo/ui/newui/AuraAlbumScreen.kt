@@ -1038,10 +1038,12 @@ internal fun AuraAlbumHero(
                     .height(200.dp)
                     .align(Alignment.BottomCenter)
                     .then(
-                        if (lean || !coverBlurOn) {
+                        if (lean) {
                             Modifier
                         } else if (!blurMovingMedia && canvasEnabled && (canvasPrimaryUrl != null || canvasFallbackUrl != null)) {
                             // Row 876: a hero that never scrolls away must not re-blur every canvas frame (rule 7).
+                            Modifier
+                        } else if (!coverBlurOn) {
                             Modifier
                         } else {
                             Modifier.hazeEffect(heroHaze) {
