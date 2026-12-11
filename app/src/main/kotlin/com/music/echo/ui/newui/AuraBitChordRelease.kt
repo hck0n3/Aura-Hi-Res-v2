@@ -488,8 +488,9 @@ internal fun AuraReleaseAboutTitle(text: String) {
 }
 
 /**
- * The top of a release page (MainActivity.kt over a detail page): BitChord's top blur at full strength (a release page has
- * no hero to protect), then the floating bar — the back circle and the actions in their glass pill. Row 1037 (owner
+ * The top of a release page (MainActivity.kt over a detail page): BitChord's top blur, then the floating bar — the back
+ * circle and the actions in their glass pill. Owner 2026-12-11: like Inicio — [topFadeAlpha] is 0 over the cover at rest
+ * and only rises once the header (cover) has scrolled away; once past it, it stays on (row 1064). Row 1037 (owner
  * 2026-12-09): no title comes in on scroll; the page's big heading is its title. Selection mode keeps Aura's own:
  * «N seleccionadas» as the title and the selection's controls.
  */
@@ -505,10 +506,12 @@ internal fun AuraReleaseTopChrome(
     actions: (@Composable () -> Unit)? = null,
     /** True while the page has no header to carry the name (a list loading, or its error): the bar shows it from the start. */
     showTitle: Boolean = false,
+    /** 0 over the cover at rest; 1 once the header has scrolled away (caller: [rememberAuraTopChromeScroll]). */
+    topFadeAlpha: () -> Float,
 ) {
     val currentShowTitle by rememberUpdatedState(showTitle)
     Box(modifier.fillMaxWidth()) {
-        AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = { AuraPalette.PageGroundDrawn }, topFadeAlpha = { 1f }, phoneDetail = auraDetailTopFadeOn())
+        AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = { AuraPalette.PageGroundDrawn }, topFadeAlpha = topFadeAlpha, phoneDetail = auraDetailTopFadeOn())
         val shownActions = if (inSelectMode) selectionActions else actions
         val barActions: (@Composable RowScope.() -> Unit)? = if (shownActions != null) {
             { shownActions() }

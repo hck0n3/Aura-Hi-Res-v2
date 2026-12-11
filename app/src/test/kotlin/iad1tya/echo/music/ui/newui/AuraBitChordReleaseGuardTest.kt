@@ -77,9 +77,12 @@ class AuraBitChordReleaseGuardTest {
         val chrome = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraReleaseTopChrome(").substringBefore("\n}\n")
         assertTrue(chrome.contains("AuraTopFadeBlur("))
         assertTrue(chrome.contains("AuraFrostedTopBar("))
-        // Row 1037 (owner 2026-12-09: «mientras me desplazo hacia abajo … me queda el título visible … eso no me gusta»): the
-        // bar no longer brings the title in on scroll — no scroll read at all.
+        // Row 1037: the bar no longer brings the title in on scroll. Owner 2026-12-11: scroll is read only for cover blur
+        // alpha (in AuraDetailTopBar), never inside the chrome leaf itself.
         assertFalse(chrome.contains("rememberAuraTopChromeScroll("))
+        assertTrue(chrome.contains("topFadeAlpha: () -> Float,"))
+        assertTrue(bar.contains("val coverFade = rememberAuraTopChromeScroll(listState)"))
+        assertTrue(bar.contains("topFadeAlpha = coverFade.topFadeAlpha,"))
         assertTrue("back still logs", chrome.contains("ActionLog.tap(ActionId.ALBUM_BACK)"))
         // Review of 0fa5fd5f: with no header yet (Spotify / Apple list loading, or its error) the bar shows the name.
         assertTrue(bar.contains("showTitle = forceOpaque,"))
