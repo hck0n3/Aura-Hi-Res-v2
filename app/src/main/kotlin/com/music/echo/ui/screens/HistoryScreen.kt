@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -88,6 +89,7 @@ import iad1tya.echo.music.ui.newui.AuraAppleCoverDividerInset
 import iad1tya.echo.music.ui.newui.AuraAppleListRowFrame
 import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.ui.newui.AuraCoverThemeScope
+import iad1tya.echo.music.ui.newui.AuraEmpty
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraSectionHeader
 import iad1tya.echo.music.ui.newui.AuraSongRow
@@ -229,6 +231,9 @@ fun HistoryScreen(
     }
 
     val lazyListState = rememberLazyListState()
+    val remoteHasSongs = filteredRemoteContent?.any { it.songs.isNotEmpty() } == true
+    val showRemoteLoading = historySource == HistorySource.REMOTE && isLoggedIn &&
+        historyPage == null && query.text.isEmpty()
 
     val onHistorySourceChange: (HistorySource) -> Unit = {
         viewModel.historySource.value = it
@@ -282,6 +287,7 @@ fun HistoryScreen(
                             AuraChip(
                                 text = label,
                                 selected = historySource == source,
+                                glass = true,
                                 onClick = { ActionLog.tap(ActionId.HISTORY_SOURCE); onHistorySourceChange(source) },
                             )
                         }
@@ -296,6 +302,40 @@ fun HistoryScreen(
             }
 
             if (historySource == HistorySource.REMOTE && isLoggedIn) {
+                when {
+                    showRemoteLoading -> {
+                        item(key = "history_remote_loading") {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 48.dp)
+                                    .animateItem(),
+                                contentAlignment = androidx.compose.ui.Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    color = if (auraDark) AuraPalette.Teal else MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                    query.text.isNotEmpty() && !remoteHasSongs -> {
+                        item(key = "history_remote_search_empty") {
+                            HistoryEmptyPlaceholder(
+                                text = stringResource(R.string.history_empty_search),
+                                auraDark = auraDark,
+                            )
+                        }
+                    }
+                    query.text.isEmpty() && historyPage != null && !remoteHasSongs -> {
+                        item(key = "history_remote_empty") {
+                            HistoryEmptyPlaceholder(
+                                text = stringResource(R.string.history_empty_remote),
+                                auraDark = auraDark,
+                            )
+                        }
+                    }
+                }
+                if (remoteHasSongs) {
                 filteredRemoteContent?.forEach { section ->
                     stickyHeader {
                         HistoryDateHeader(
@@ -369,7 +409,27 @@ fun HistoryScreen(
                         )
                     }
                 }
+                }
             } else {
+                when {
+                    query.text.isNotEmpty() && allEvents.isEmpty() -> {
+                        item(key = "history_local_search_empty") {
+                            HistoryEmptyPlaceholder(
+                                text = stringResource(R.string.history_empty_search),
+                                auraDark = auraDark,
+                            )
+                        }
+                    }
+                    query.text.isEmpty() && allEvents.isEmpty() -> {
+                        item(key = "history_local_empty") {
+                            HistoryEmptyPlaceholder(
+                                text = stringResource(R.string.history_empty_local),
+                                auraDark = auraDark,
+                            )
+                        }
+                    }
+                }
+                if (allEvents.isNotEmpty()) {
                 filteredEvents.forEach { (dateAgo, dateEvents) ->
                     stickyHeader {
                         HistoryDateHeader(
@@ -454,6 +514,7 @@ fun HistoryScreen(
                             )
                         }
                     }
+                }
                 }
             }
 
@@ -609,6 +670,23 @@ fun HistoryScreen(
  * A sticky date / section header. Dark ground: the tracked mono section label every Aura screen uses;
  * light ground: the Material one. Opaque by construction (rows scroll under it) — the caller supplies the ground.
  */
+@Composable
+private fun HistoryEmptyPlaceholder(text: String, auraDark: Boolean) {
+    if (auraDark) {
+        AuraEmpty(text = text, modifier = Modifier.animateItem())
+    } else {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AuraSpacing.Gutter, vertical = 48.dp)
+                .animateItem(),
+        )
+    }
+}
+
 @Composable
 private fun HistoryDateHeader(title: String, auraDark: Boolean, modifier: Modifier = Modifier) {
     if (auraDark) {
