@@ -680,7 +680,8 @@ class ArtistViewModel @Inject constructor(
                 // Review fix: an answer on a retry is recorded too (else the next day asks Apple again for the bio alone).
                 firstPage?.let(::recordAppleBio)
             }
-            var apple = firstPage ?: return@launch
+            // No Apple page: Spotify/Deezer «Aparece en» still resolve on YouTube Music ([AppleMusicArtistPage.Sections.EMPTY]).
+            var apple = firstPage ?: iad1tya.echo.music.utils.AppleMusicArtistPage.Sections.EMPTY
             // Owner 2026-12-08 («compara todas las fuentes… y ahora Deezer»): Deezer's releases, read at most once per page open and
             // kept for the session, alongside Apple's «See All» pages; never waited for (as Spotify's) and never an error on screen.
             val deezerJob = if (deezerReleasesCache.containsKey(artistId)) {
@@ -1742,57 +1743,59 @@ class ArtistViewModel @Inject constructor(
 
                     val guestShelf = launch(Dispatchers.IO) {
                         val artistName = page.artist?.title ?: return@launch
-                        val guests: List<com.music.innertube.models.YTItem> = if (cachedAppearsOn != null) {
+                        val nativeSeed = guestCollaborationItems(page.sections)
+                        val cachedItems = if (cachedAppearsOn != null) {
                             appearsOnRaw[artistId]?.items ?: cachedAppearsOn.items
                         } else {
-                            val nativeSeed = page.sections
-                                .filter { isAppearsOnSectionTitle(it.title) }
-                                .flatMap { it.items }
-                            // Round 6: the records the artist is a guest on come from Apple's «Aparece en», completed past its 20 by the
-                            // iTunes lookup the artist page already reads ([ArtistExtraSources]). The old iTunes «artistTerm» searches here
-                            // (album + song, six stores: up to 12 requests a page, the cause of iTunes' 403s) are gone.
-                            val sem = Semaphore(2)
-                            val fromFeatSearch = withTimeoutOrNull(4000L) {
-                                coroutineScope {
-                                    listOf(
-                                        "feat. $artistName",
-                                        "ft. $artistName",
-                                        "featuring $artistName",
-                                    ).map { q ->
-                                        async {
-                                            sem.withPermit {
-                                                YouTube.search(q, YouTube.SearchFilter.FILTER_SONG)
-                                                    .getOrNull()?.items
-                                                    ?.filterIsInstance<com.music.innertube.models.SongItem>()
-                                                    ?.filter { s ->
-                                                        val credited = s.artists.any {
-                                                            it.name.contains(artistName, ignoreCase = true)
-                                                        }
-                                                        val inTitle = s.title.contains(artistName, ignoreCase = true) &&
-                                                            (s.title.contains("feat", ignoreCase = true) ||
-                                                                s.title.contains("ft.", ignoreCase = true) ||
-                                                                s.title.contains("with ", ignoreCase = true))
-                                                        (credited || inTitle) &&
-                                                            s.artists.firstOrNull()
-                                                                ?.name
-                                                                ?.equals(artistName, ignoreCase = true) != true
-                                                    }
-                                                    ?.take(15)
-                                                    .orEmpty()
-                                            }
-                                        }
-                                    }.awaitAll().flatten()
-                                }
-                            }.orEmpty()
-                            (nativeSeed + fromFeatSearch)
-                                .distinctBy { it.id }
-                                .take(60)
+                            emptyList()
                         }
+                        val guests: List<com.music.innertube.models.YTItem> = when {
+                            nativeSeed.isNotEmpty() -> (nativeSeed + cachedItems).distinctBy { it.id }
+                            cachedItems.isNotEmpty() -> cachedItems
+                            else -> {
+                                // Round 6: Apple's «Aparece en» completes past 20 via [ArtistExtraSources]; feat. searches only when
+                                // YouTube Music brought no guest albums/songs (lists alone are not «Aparece en»).
+                                val sem = Semaphore(2)
+                                val fromFeatSearch = withTimeoutOrNull(4000L) {
+                                    coroutineScope {
+                                        listOf(
+                                            "feat. $artistName",
+                                            "ft. $artistName",
+                                            "featuring $artistName",
+                                        ).map { q ->
+                                            async {
+                                                sem.withPermit {
+                                                    YouTube.search(q, YouTube.SearchFilter.FILTER_SONG)
+                                                        .getOrNull()?.items
+                                                        ?.filterIsInstance<com.music.innertube.models.SongItem>()
+                                                        ?.filter { s ->
+                                                            val credited = s.artists.any {
+                                                                it.name.contains(artistName, ignoreCase = true)
+                                                            }
+                                                            val inTitle = s.title.contains(artistName, ignoreCase = true) &&
+                                                                (s.title.contains("feat", ignoreCase = true) ||
+                                                                    s.title.contains("ft.", ignoreCase = true) ||
+                                                                    s.title.contains("with ", ignoreCase = true))
+                                                            (credited || inTitle) &&
+                                                                s.artists.firstOrNull()
+                                                                    ?.name
+                                                                    ?.equals(artistName, ignoreCase = true) != true
+                                                        }
+                                                        ?.take(15)
+                                                        .orEmpty()
+                                                }
+                                            }
+                                        }.awaitAll().flatten()
+                                    }
+                                }.orEmpty()
+                                fromFeatSearch.distinctBy { it.id }
+                            }
+                        }.take(60)
                         val items = guests.filter { !hideExplicit || !it.explicit }
                         if (items.isEmpty()) return@launch
                         withContext(Dispatchers.Main) {
                             val current = artistPage ?: return@withContext
-                            if (current.sections.any { it.title.equals("Aparece en", ignoreCase = true) }) {
+                            if (artistGuestReleaseShelf(current.sections)) {
                                 return@withContext
                             }
                             // Drop native Appears/Featuring shelves we already merged into "Aparece en"
@@ -1967,7 +1970,20 @@ class ArtistViewModel @Inject constructor(
         if (t.equals("Aparece en", ignoreCase = true)) return true
         return t.contains("appear", ignoreCase = true) ||
             t.contains("featuring", ignoreCase = true) ||
+            t.contains("featured", ignoreCase = true) ||
             t.contains("colabor", ignoreCase = true) ||
             t.contains("appears on", ignoreCase = true)
     }
+
+    /** Guest collaborations on the live YouTube Music page — albums and songs only (lists go to Listas at draw time). */
+    private fun guestCollaborationItems(sections: List<ArtistSection>): List<com.music.innertube.models.YTItem> =
+        sections.filter { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
+            .flatMap { it.items }
+            .filter { it is com.music.innertube.models.AlbumItem || it is com.music.innertube.models.SongItem }
+
+    private fun artistGuestReleaseShelf(sections: List<ArtistSection>): Boolean =
+        sections.any { section ->
+            iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(section.title) &&
+                section.items.any { it is com.music.innertube.models.AlbumItem || it is com.music.innertube.models.SongItem }
+        }
 }
