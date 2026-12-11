@@ -53,12 +53,10 @@ internal fun auraArtistAppleCardScale(item: YTItem, userScale: Float, paneWidth:
     auraArtistAppleCardWidth(auraContentKind(item), userScale, paneWidth) / auraTypeVisual(item).shelfWidth
 
 /**
- * Apple's order of the shelves: Top canciones, Álbumes, Sencillos y EP, Videos musicales, Playlists, (en vivo), Recopilaciones,
- * Aparece en, Artistas similares — [appleArtistSectionRank]'s order with the artist's own Singles & EP shelf right after his albums
- * (9: between the albums, 2 × 4, and the videos, 2 × 5). Pure.
+ * Apple's order of the shelves: Top canciones, Último lanzamiento, Álbumes imprescindibles, Álbumes, Sencillos y EP,
+ * Videos musicales, Playlists, en vivo, Recopilaciones, Aparece en, Artistas similares — [appleArtistSectionRank]. Pure.
  */
-internal fun auraArtistAppleSectionRank(title: String): Int =
-    if (ArtistExtraSources.isSinglesShelf(title)) 9 else 2 * appleArtistSectionRank(title)
+internal fun auraArtistAppleSectionRank(title: String): Int = appleArtistSectionRank(title)
 
 /** The indices of [titles] in the order the phone draws them ([auraArtistAppleSectionRank]; equal ranks keep their order). Pure. */
 internal fun auraArtistAppleSectionOrder(titles: List<String>): List<Int> =
@@ -68,11 +66,11 @@ internal fun auraArtistAppleSectionOrder(titles: List<String>): List<Int> =
 internal val AURA_ARTIST_APPLE_ESSENTIAL_ART = 102.dp
 
 /**
- * Where «Álbumes imprescindibles» goes among [orderedTitles] (the shelves in the order drawn): Apple's place, after its top songs and
- * latest release — the shared rank 3 of [appleArtistSectionRank]; at the end when no shelf comes after. Pure.
+ * Where «Álbumes imprescindibles» goes among [orderedTitles]: after top songs and latest release (rank ≤ 1), before albums.
+ * At the end when no shelf comes after. Pure.
  */
 internal fun auraArtistAppleEssentialsIndex(orderedTitles: List<String>): Int =
-    orderedTitles.indexOfFirst { auraArtistAppleSectionRank(it) > 2 * 3 }.takeIf { it >= 0 } ?: orderedTitles.size
+    orderedTitles.indexOfFirst { auraArtistAppleSectionRank(it) > 1 }.takeIf { it >= 0 } ?: orderedTitles.size
 
 /**
  * Row 1069 (owner, beta9): Apple Music's «Álbumes imprescindibles» — its heading, then one row per album: the cover, the title, Apple's

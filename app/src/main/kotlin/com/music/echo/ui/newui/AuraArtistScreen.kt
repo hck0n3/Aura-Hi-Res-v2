@@ -576,10 +576,8 @@ fun AuraArtistScreen(
         val appleSectionOrder = remember(onlineArtistSections, artistApple != null) {
             if (artistApple != null) auraArtistAppleSectionOrder(onlineArtistSections.map { it.title }) else onlineArtistSections.indices.toList()
         }
-        // Row 1069: Apple's «Álbumes imprescindibles» (read with its artist page, kept with its shelves), as the page's own items;
-        // the phone only, nothing searched. Empty: no shelf.
-        val appleEssentials = remember(onlineArtistSections, artistExtras, artistApple != null) {
-            if (artistApple == null) emptyList() else ArtistExtraSources.essentialItems(
+        val appleEssentials = remember(onlineArtistSections, artistExtras) {
+            ArtistExtraSources.essentialItems(
                 artistExtras?.essentials.orEmpty(), onlineArtistSections, artistExtras?.appleIds.orEmpty(),
             )
         }
@@ -1281,7 +1279,7 @@ fun AuraArtistScreen(
                         }
                     }
 
-                    // Row 1069: Apple Music's «Álbumes imprescindibles» (only on a phone: [appleEssentials]), after its top songs.
+                    // Row 1069: Apple Music's «Álbumes imprescindibles» ([appleEssentials]), after its top songs / latest release.
                     val essentialAlbumItems = {
                         auraArtistAppleEssentialItems(
                             essentials = appleEssentials,
@@ -2108,22 +2106,25 @@ private fun AuraArtistYtSongRow(
  */
 internal fun appleArtistSectionRank(title: String): Int {
     val t = title.trim().lowercase()
+    // Apple Music artist page order (music.apple.com): Top Songs → Latest → Essentials → Albums →
+    // Singles & EPs → Music Videos → Playlists → Live → Compilations → Appears On → Similar Artists.
+    // «More To Hear» (radio) and «More To See» (Apple posts) are not openable in Aura — not ranked here.
     return when {
         isArtistPopularSectionTitle(title) -> 0
         isArtistLatestSectionTitle(title) -> 1
-        t.contains("essential") || t.contains("imprescind") -> 3
+        t.contains("essential") || t.contains("imprescind") -> 2
         t.contains("album") && !t.contains("live") && !t.contains("compilation") &&
-            !t.contains("en vivo") && !t.contains("recopil") -> 4
-        t.contains("álbum") && !t.contains("vivo") && !t.contains("recopil") -> 4
+            !t.contains("en vivo") && !t.contains("recopil") -> 3
+        t.contains("álbum") && !t.contains("vivo") && !t.contains("recopil") -> 3
+        t.contains("single") || t.contains("ep") || t.contains("sencillo") -> 4
         t.contains("video") || t.contains("vídeo") -> 5
         t.contains("playlist") || t.contains("lista") -> 6
-        t.contains("single") || t.contains("ep") -> 7
-        t.contains("live") || t.contains("en vivo") -> 8
-        t.contains("compilation") || t.contains("recopil") -> 9
-        t.contains("appear") || t.contains("aparece") || t.contains("featuring") -> 10
+        t.contains("live") || t.contains("en vivo") -> 7
+        t.contains("compilation") || t.contains("recopil") -> 8
+        t.contains("appear") || t.contains("aparece") || t.contains("featuring") -> 9
         t.contains("similar") || t.contains("also like") || t.contains("fans might") ||
             t.contains("artistas similares") || t.contains("podría gustar") || t.contains("podria gustar") ||
-            t.contains("también te guste") || t.contains("tambien te guste") -> 13
+            t.contains("también te guste") || t.contains("tambien te guste") -> 10
         else -> 50
     }
 }
@@ -2177,8 +2178,8 @@ internal const val ARTIST_LIBRARY_AFTER_MAX_RANK = 5
 
 /**
  * Index in [sectionTitles] at which to draw Aura's local "Tu biblioteca" preview: after
- * populares, latest, essentials, albums and videos (the last title whose
- * [appleArtistSectionRank] is ≤ [ARTIST_LIBRARY_AFTER_MAX_RANK]). Playlists / singles /
+ * populares, latest, essentials, albums, singles and videos (the last title whose
+ * [appleArtistSectionRank] is ≤ [ARTIST_LIBRARY_AFTER_MAX_RANK]). Playlists /
  * similar stay below it. Empty list → 0.
  */
 internal fun artistLibraryInsertIndex(sectionTitles: List<String>): Int {
@@ -2556,7 +2557,7 @@ internal fun pinLatestArtistRelease(
                     guestShelf = guest,
                     releaseDate = dates?.dateOf(
                         iad1tya.echo.music.viewmodels.reconKey(album.title),
-                        fromSinglesShelf = rank == 7,
+                        fromSinglesShelf = rank == 4,
                     ),
                 ),
             )

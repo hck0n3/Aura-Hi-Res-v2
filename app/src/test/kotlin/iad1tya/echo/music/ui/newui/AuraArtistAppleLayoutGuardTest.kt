@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.newui
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,8 +36,9 @@ class AuraArtistAppleLayoutGuardTest {
         assertTrue(layout.contains("(paneWidth * (AURA_ARTIST_APPLE_VIDEO_WIDTH / AURA_ARTIST_APPLE_PHONE_WIDTH))\n        .coerceIn(AURA_NEW_HOME_VIDEO_WIDTH, AURA_ARTIST_APPLE_VIDEO_WIDTH)"))
         assertTrue(layout.contains("AuraContentKind.Video -> auraArtistAppleVideoWidth(paneWidth)"))
         assertTrue(layout.contains("auraArtistAppleCardWidth(auraContentKind(item), userScale, paneWidth) / auraTypeVisual(item).shelfWidth"))
-        // Singles & EP right after the albums, before the videos; everything else keeps the shared Apple ranking.
-        assertTrue(layout.contains("if (ArtistExtraSources.isSinglesShelf(title)) 9 else 2 * appleArtistSectionRank(title)"))
+        // Same ranking as the shared Apple Music artist-page order (singles after albums, before videos).
+        assertTrue(layout.contains("internal fun auraArtistAppleSectionRank(title: String): Int = appleArtistSectionRank(title)"))
+        assertTrue(layout.contains("orderedTitles.indexOfFirst { auraArtistAppleSectionRank(it) > 1 }"))
     }
 
     @Test
@@ -73,7 +75,7 @@ class AuraArtistAppleLayoutGuardTest {
     }
 
     @Test
-    fun `essential albums come from the Apple page already read, only as items the page can open, only on a phone`() {
+    fun `essential albums come from the Apple page already read, only as items the page can open`() {
         // Read from the same artist page (no other request), kept with the Apple shelves, never from a namesake's page.
         val parser = main("utils/AppleMusicArtistPage.kt")
         assertTrue(parser.contains("\"Essentials\" -> items.mapNotNullTo(essentials) { item ->"))
@@ -90,6 +92,14 @@ class AuraArtistAppleLayoutGuardTest {
         assertTrue(
             resolver.contains(
                 "val item = own.firstOrNull { appleIds[it.id] == essential.appleId } ?: essentialByTitle(essential, ownAlbums)",
+            ),
+        )
+        // Albums already on the page are recorded in appleIds (they never enter the missing-releases map).
+        assertTrue(
+            extras.contains(
+                "for (album in apple.studioAlbums + apple.singles + apple.liveAlbums + apple.compilations) {\n" +
+                    "                    onOwnPage(album)?.let { put(it.id, album.appleId) }\n" +
+                    "                }",
             ),
         )
         // Third review — one strict title rule. Albums shelves only (none recognised: no title match), never a single or an EP, one
@@ -134,14 +144,15 @@ class AuraArtistAppleLayoutGuardTest {
         assertTrue(!resolver.contains("search"))
 
         val artist = main("ui/newui/AuraArtistScreen.kt")
-        assertTrue(artist.contains("if (artistApple == null) emptyList() else ArtistExtraSources.essentialItems("))
+        assertTrue(artist.contains("ArtistExtraSources.essentialItems("))
+        assertFalse(artist.contains("if (artistApple == null) emptyList() else ArtistExtraSources.essentialItems("))
         assertTrue(artist.contains("if (position == appleEssentialsIndex) essentialAlbumItems()"))
         assertTrue(artist.contains("if (appleEssentialsIndex >= onlineArtistSections.size) essentialAlbumItems()"))
         val wiring = artist.substringAfter("val essentialAlbumItems = {").substringBefore("appleSectionOrder.forEachIndexed")
         assertTrue(wiring.contains("onYtItemClick(item)") && wiring.contains("openYtMenu(item)"))
         val rows = main("ui/newui/AuraArtistAppleLayout.kt")
         assertTrue(rows.contains("internal val AURA_ARTIST_APPLE_ESSENTIAL_ART = 102.dp"))
-        assertTrue(rows.contains("orderedTitles.indexOfFirst { auraArtistAppleSectionRank(it) > 2 * 3 }.takeIf { it >= 0 } ?: orderedTitles.size"))
+        assertTrue(rows.contains("orderedTitles.indexOfFirst { auraArtistAppleSectionRank(it) > 1 }.takeIf { it >= 0 } ?: orderedTitles.size"))
         assertTrue(rows.contains("subtitle = essential.description,"))
         assertTrue(rows.contains("onClick = { onClick(item) },") && rows.contains("onLongClick = { onLongClick(item) },"))
         assertTrue(rows.contains("AuraIconGlyph(icon = AuraIcons.ChevronRight,"))

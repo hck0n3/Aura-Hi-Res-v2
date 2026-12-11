@@ -47,8 +47,10 @@ class AuraArtistSectionOrderTest {
 
     @Test
     fun englishVideoTitleCountsAsVideos() {
+        // Singles rank with albums/videos (≤ 5); library sits after the last of them in the list as drawn.
         val titles = listOf("Top songs", "Albums", "Music videos", "Singles")
-        assertEquals(3, artistLibraryInsertIndex(titles))
+        assertEquals(4, artistLibraryInsertIndex(titles))
+        assertEquals(3, artistLibraryInsertIndex(listOf("Top songs", "Albums", "Music videos", "Playlists")))
     }
 
     @Test
@@ -63,30 +65,37 @@ class AuraArtistSectionOrderTest {
     @Test
     fun appleMusicShelvesTakeApplesPlaces() {
         // Owner 2026-12-03: the shelves Apple Music adds (strings artist_live_albums / artist_appears_on / artist_fans_also_like).
-        assertEquals(8, appleArtistSectionRank("Álbumes en vivo"))
-        assertEquals(8, appleArtistSectionRank("Live albums"))
-        assertEquals(10, appleArtistSectionRank("Aparece en"))
-        assertEquals(10, appleArtistSectionRank("Appears on"))
-        assertEquals(13, appleArtistSectionRank("A los fans podría gustarles"))
-        assertEquals(13, appleArtistSectionRank("Fans might also like"))
-        assertEquals(13, appleArtistSectionRank("Puede que también te guste"))
+        assertEquals(7, appleArtistSectionRank("Álbumes en vivo"))
+        assertEquals(7, appleArtistSectionRank("Live albums"))
+        assertEquals(9, appleArtistSectionRank("Aparece en"))
+        assertEquals(9, appleArtistSectionRank("Appears on"))
+        assertEquals(10, appleArtistSectionRank("A los fans podría gustarles"))
+        assertEquals(10, appleArtistSectionRank("Fans might also like"))
+        assertEquals(10, appleArtistSectionRank("Puede que también te guste"))
+        assertEquals(2, appleArtistSectionRank("Álbumes imprescindibles"))
+        assertEquals(4, appleArtistSectionRank("Sencillos y EP"))
     }
 
     @Test
     fun phonePutsSinglesRightAfterAlbumsAsAppleMusic() {
-        // Row 1069 (owner, beta9): Apple's artist page — Top canciones, Álbumes, Sencillos y EP, Videos musicales, Playlists,
-        // Recopilaciones, Aparece en, Artistas similares.
+        // Apple Music artist page: Top canciones, Último, Álbumes, Sencillos y EP, Videos, Playlists, en vivo,
+        // Recopilaciones, Aparece en, similares.
         val titles = listOf(
             "Canciones populares", "Último lanzamiento", "Álbumes", "Vídeos", "Listas", "Sencillos y EP",
             "Álbumes en vivo", "Recopilaciones", "Aparece en", "A los fans podría gustarles",
         )
         assertEquals(listOf(0, 1, 2, 5, 3, 4, 6, 7, 8, 9), auraArtistAppleSectionOrder(titles))
-        // YouTube Music's «Sencillos» alone is the singles shelf too.
+        // YouTube Music's «Sencillos» alone is the singles shelf too — before videos, as Apple.
         assertEquals(listOf(0, 2, 1), auraArtistAppleSectionOrder(listOf("Álbumes", "Vídeos", "Sencillos")))
-        // «Tu biblioteca» still goes after albums and videos in the order drawn.
         val drawn = auraArtistAppleSectionOrder(titles).map { titles[it] }
+        assertEquals(
+            listOf(
+                "Canciones populares", "Último lanzamiento", "Álbumes", "Sencillos y EP", "Vídeos", "Listas",
+                "Álbumes en vivo", "Recopilaciones", "Aparece en", "A los fans podría gustarles",
+            ),
+            drawn,
+        )
         assertEquals(drawn.indexOf("Vídeos") + 1, artistLibraryInsertIndex(drawn))
-        // «Álbumes imprescindibles» right after Top canciones (and Aura's «Último lanzamiento»), before Álbumes.
         assertEquals(drawn.indexOf("Álbumes"), auraArtistAppleEssentialsIndex(drawn))
         assertEquals(0, auraArtistAppleEssentialsIndex(listOf("Álbumes", "Vídeos")))
         assertEquals("only top songs: at the end", 1, auraArtistAppleEssentialsIndex(listOf("Canciones populares")))

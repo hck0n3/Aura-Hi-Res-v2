@@ -437,6 +437,9 @@ object ArtistExtraSources {
                 for ((appleId, item) in releases) put(item.id, appleId)
                 for ((appleId, item) in liveLists) put(item.id, appleId)
                 for ((appleId, item) in live) put(item.id, appleId)
+                for (album in apple.studioAlbums + apple.singles + apple.liveAlbums + apple.compilations) {
+                    onOwnPage(album)?.let { put(it.id, album.appleId) }
+                }
             },
             essentials = apple.essentials,
         )
@@ -1383,9 +1386,9 @@ object ArtistExtraSources {
     }
 
     /** [appleArtistSectionRank] of the artist's own albums, singles & EPs and compilations shelves. */
-    private const val ALBUMS_RANK = 4
-    private const val SINGLES_RANK = 7
-    private const val COMPILATIONS_RANK = 9
+    private const val ALBUMS_RANK = 3
+    private const val SINGLES_RANK = 4
+    private const val COMPILATIONS_RANK = 8
 
     /** The year of a release on a shelf: an album's, or the one a built Apple release carries ([ArtistLists.tile] subtitle). */
     internal fun releaseYear(item: YTItem): Int? = when (item) {
