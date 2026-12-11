@@ -2256,6 +2256,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.NAV.TOPBAR_ACCOUNT_ICON` | Icono de la cuenta en la cabecera (sin foto) |
 | `UI.NAV.HOME` | Pestaña «Inicio» de la barra de navegación |
 | `UI.NAV.NOVEDADES` | Pestaña «Novedades» de la barra de navegación |
+| `UI.NAV.RADIO` | Pestaña «Radio» de la barra de navegación (diseño nuevo) |
 | `UI.NAV.LIBRARY` | Pestaña «Biblioteca» de la barra de navegación |
 | `UI.NAV.SEARCH` | Pestaña «Buscar» de la barra de navegación |
 | `UI.NAV.TOGETHER` | Pestaña «Juntos» de la barra de navegación (si está en la barra) |

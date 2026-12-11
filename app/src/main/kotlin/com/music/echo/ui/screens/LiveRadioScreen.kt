@@ -108,11 +108,24 @@ fun LiveRadioScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = {
-                        ActionLog.tap(ActionId.RADIO_BACK)
-                        navController.navigateUp()
-                    }) {
-                        Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
+                    // As a New UI bottom-tab root, previous is another tab — no back chevron (owner bar order).
+                    // The glass-mini shortcut still pushes over a detail screen; then back stays.
+                    val prev = navController.previousBackStackEntry?.destination?.route
+                    val tabRoots = setOf(
+                        Screens.Home.route,
+                        Screens.Novedades.route,
+                        Screens.Radio.route,
+                        Screens.Library.route,
+                        Screens.Search.route,
+                        Screens.ListenTogether.route,
+                    )
+                    if (prev != null && prev !in tabRoots) {
+                        IconButton(onClick = {
+                            ActionLog.tap(ActionId.RADIO_BACK)
+                            navController.navigateUp()
+                        }) {
+                            Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

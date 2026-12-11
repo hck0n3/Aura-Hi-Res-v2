@@ -961,6 +961,7 @@ internal fun auraNavIcon(screen: Screens): ImageVector = when (screen) {
     Screens.Library -> AuraIcons.Library
     Screens.ListenTogether -> AuraIcons.People
     Screens.Novedades -> AuraIcons.Novedades
+    Screens.Radio -> AuraIcons.Radio
 }
 
 // ── Mini player ───────────────────────────────────────────────────────────────────────────────────
@@ -1897,6 +1898,7 @@ internal fun auraNavTap(screen: Screens) {
     when (screen) {
         Screens.Home -> ActionLog.tap(ActionId.NAV_HOME)
         Screens.Novedades -> ActionLog.tap(ActionId.NAV_NOVEDADES)
+        Screens.Radio -> ActionLog.tap(ActionId.NAV_RADIO)
         Screens.Library -> ActionLog.tap(ActionId.NAV_LIBRARY)
         Screens.Search -> ActionLog.tap(ActionId.NAV_SEARCH)
         Screens.ListenTogether -> ActionLog.tap(ActionId.NAV_TOGETHER)

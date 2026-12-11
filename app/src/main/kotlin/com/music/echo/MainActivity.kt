@@ -1111,6 +1111,7 @@ class MainActivity : ComponentActivity() {
                     listOf(
                         Screens.Home.route,
                         Screens.Novedades.route,
+                        Screens.Radio.route,
                         Screens.Library.route,
                         Screens.Search.route,
                         Screens.ListenTogether.route,
