@@ -1210,6 +1210,9 @@ object YTPlayerUtils {
                         mainPlayerResponse = directResponse
                         usedAgeRestrictedClient = direct
                         rescuedByDirect = true
+                        // Keep the account age-gate steps as URL retries: a LOGIN_REQUIRED that is a
+                        // real age gate can get an anonymous OK whose formats then fail validation.
+                        gateSteps.addAll(AgeGateChain.order(isLoggedIn))
                         break
                     }
                 }
