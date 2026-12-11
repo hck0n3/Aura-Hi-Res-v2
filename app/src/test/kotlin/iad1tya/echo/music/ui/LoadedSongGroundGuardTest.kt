@@ -7,13 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row 1065 — owner 2026-12-10, the new design's colour on the phone: (1) «los colores de la portada que se está reproduciendo
- * predominan en toda la app mientras se reproduce algo; si se deja de reproducir, toma el color del álbum o playlist donde esté
- * metido» and «en pausa sigue la canción»; (2) «la transición… del negro al color nuevo… no es fluida, se notan los cuadros»;
- * (3) a palette «más fiel a la portada, estilo TIDAL» (its maths: `com/music/echo/ui/newui/AuraFlatGroundTest.kt`).
+ * Row 1065 ground transitions / TIDAL recipe, updated by owner 2026-12-11: browsing an album / playlist / EP / artist keeps
+ * that page's colours even while something else plays; Inicio and the fullscreen player keep the playing song.
  *
- * Pinned as source text: a page's own cover only with nothing loaded; the screens' fill read while drawing on the unquantised
- * ease, in its own layer, and a new fade starting from what is drawn; the recipe in Oklab with its measured caps.
+ * Pinned as source text: page cover while on a page; the screens' fill read while drawing on the unquantised ease, in its own
+ * layer, and a new fade starting from what is drawn; the recipe in Oklab with its measured caps.
  */
 class LoadedSongGroundGuardTest {
     private val root: File by lazy {
@@ -25,29 +23,24 @@ class LoadedSongGroundGuardTest {
         File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
 
     @Test
-    fun `a loaded song rules every screen, a page wears its own cover only with nothing loaded`() {
+    fun `a page wears its own cover while browsing; Inicio and the player keep the song`() {
         val palette = main("ui/newui/AuraPalette.kt")
         val sync = palette.substringAfter("fun AuraPaletteSync() {").substringBefore("internal const val GROUND_TRANSITION_MS")
         assertTrue(sync.contains("val playingId = nowPlaying?.id"))
-        assertTrue(sync.contains("val pageCover = if (flatNewDesign && songHasNoColour) AuraCoverFocus.screen?.takeIf { it.page } else null"))
-        // Review: «nothing loaded» or a loaded song with no colour to give (no cover, or its extraction gave up) — never a page's
-        // own tone over a song that has one.
-        assertTrue(sync.contains("val songCover = if (playingId.isNullOrEmpty() || playingUrl.isNullOrEmpty()) null else \"\$playingId\\n\$playingUrl\""))
-        assertTrue(sync.contains("val songHasNoColour = songCover == null || AuraFlatHold.gaveUpOn(AURA_FLAT_SONG, songCover)"))
+        assertTrue(sync.contains("val pageCover = if (flatNewDesign) AuraCoverFocus.screen?.takeIf { it.page } else null"))
+        assertFalse(sync.contains("songHasNoColour"))
         assertTrue("the same key the song's entry gives up on",
             palette.contains("val cover = if (key.isNullOrEmpty() || url.isNullOrEmpty()) null else \"\$key\\n\$url\""))
         assertTrue(palette.contains("fun gaveUpOn(role: String, cover: String): Boolean = gaveUp[role] == cover"))
-        // Review 2: one more AuraPaletteSync copy composing (a page, the queue, the menu) never lifts the song's give-up — only an
-        // attempt that worked does — so a page shows its own colour at once, not the song's for 4 s first.
         val entry = palette.substringAfter("private fun rememberAuraFlatEntry(").substringBefore("\n}\n")
         assertTrue(entry.contains("AuraBloomCache.ensureFlat(context, key, url)\n        if (AuraBloomCache.entry(key)?.flatGround != null) {"))
         assertTrue(entry.indexOf("AuraFlatHold.retry(role, cover)") > entry.indexOf("AuraBloomCache.ensureFlat(context, key, url)"))
         assertEquals(1, Regex("""AuraFlatHold\.retry\(""").findAll(palette).count())
         assertTrue(entry.contains("} else if (!AuraFlatHold.gaveUpOn(role, cover)) {"))
         assertTrue("a colour that lands later restarts the attempt", entry.contains("flatSource?.flatGround != null) {"))
-        assertTrue("the page's tone falls back to the song's", sync.contains("val flatKey = pageCover?.key ?: playingId"))
+        assertTrue("without a page, the song's key", sync.contains("val flatKey = pageCover?.key ?: playingId"))
         assertTrue(sync.contains("val pageGround = if (flatInForce) flatEntry?.flatGround ?: BitChordPageBlack else null"))
-        assertFalse("no page cover while a song is loaded", sync.contains("val pageCover = if (flatNewDesign) AuraCoverFocus"))
+        assertTrue(sync.contains("val playerGround = if (flatInForce) songFlatEntry?.flatGround ?: BitChordPageBlack else null"))
     }
 
     @Test
