@@ -323,7 +323,8 @@ private fun AuraNewDesignExpandedBar(
                                 config = glassConfig,
                                 exportedBackdrop = barGlass,
                             )
-                            hazeState != null && glassConfig.navBarEnabled -> Modifier.auraFixedHaze(hazeState, auraFixedHazeStyle())
+                            // Same thin frost as the mini pill (owner 2026-12-11: bar looked darker than mini).
+                            hazeState != null && glassConfig.navBarEnabled -> Modifier.auraFixedHaze(hazeState, auraFixedHazeStyle(thin = true))
                             else -> Modifier.background(AuraFixedGlass.Container)
                         },
                     )
@@ -748,7 +749,7 @@ internal fun AuraNewDesignWideCapsule(
                 when {
                     glassMoving && (liquidGlass || (hazeState != null && glass.navBarEnabled)) -> Modifier.background(shellGlassTint)
                     liquidGlass -> Modifier.auraFixedLiquidGlass(shape = AuraShapes.Pill, config = glass)
-                    hazeState != null && glass.navBarEnabled -> Modifier.auraFixedHaze(hazeState, auraFixedHazeStyle())
+                    hazeState != null && glass.navBarEnabled -> Modifier.auraFixedHaze(hazeState, auraFixedHazeStyle(thin = true))
                     else -> Modifier.background(AuraFixedGlass.Container)
                 },
             )

@@ -253,7 +253,8 @@ class AuraBitChordGlassGuardTest {
         assertEquals(2, blocks)
         // The bars and the mini sample through auraFixedHaze (so without noise), their tint, alphas and blur unchanged.
         val bars = main("ui/newui/AuraNewDesignBars.kt")
-        assertEquals(2, bars.split("Modifier.auraFixedHaze(hazeState, auraFixedHazeStyle())").size - 1)
+        // Owner 2026-12-11: nav bars use the same thin frost as the mini (bar was darker at REGULAR_ALPHA).
+        assertEquals(2, bars.split("Modifier.auraFixedHaze(hazeState, auraFixedHazeStyle(thin = true))").size - 1)
         assertTrue(main("ui/newui/AuraShell.kt").contains("Modifier.auraFixedHaze(pillHazeState, auraFixedHazeStyle(thin = true))"))
         val fixed = main("ui/newui/AuraFixedGlass.kt")
         val material = fixed.substringAfter("fun auraFixedHazeStyle(thin: Boolean = false): HazeStyle {").substringBefore("\n}\n")
