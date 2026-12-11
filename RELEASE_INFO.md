@@ -1,4 +1,4 @@
-# Aura Hi-Res v2.0.72-beta3 — cristal, Inicio y barra
+# Aura Hi-Res v2.0.72-beta4 — barra, Radio y portadas
 
 Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
@@ -40,3 +40,11 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
 - 17. **«Aparece en» más completo:** rellena con Apple Music, YouTube Music y Spotify sin repetir; si solo hay de un lado, usa ese.
 - 18. **Historial más claro:** chips de cristal, contador de canciones y tipografía del diseño nuevo.
+
+## Esta beta
+
+- 19. **Icono de Biblioteca más ancho:** la pila con la corchea ocupa mejor la barra.
+- 20. **Historial de búsqueda en cristal:** los chips y las filas del historial usan el mismo cristal.
+- 21. **Radio con portadas grandes:** favoritos, recientes y emisoras en tarjetas, no en una lista estrecha.
+- 22. **Menú Mundial en cristal:** el selector de país usa el mismo cristal que los demás menús.
+- 23. **Portadas nítidas al abrir:** el desenfoque de artista, álbum y lista aparece al bajar, no al entrar.

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.ui.screens.Screens
@@ -81,18 +82,22 @@ internal object AuraBitChordBarIcons {
             viewportWidth = 24f,
             viewportHeight = 24f,
         ).apply {
-            path(
-                fill = ink,
-                pathFillType = PathFillType.EvenOdd,
-            ) {
-                // Top short bar (y≈2).
-                libraryRoundedRect(8f, 1.8f, 8f, 2.15f, 1.05f)
-                // Mid bar (y≈4.5).
-                libraryRoundedRect(6.2f, 4.25f, 11.6f, 2.25f, 1.1f)
-                // Main card (x=5..19, y=7..22).
-                libraryRoundedRect(5f, 7f, 14f, 15f, 2.4f)
-                // Beamed eighth notes (♫), tilted slightly up-right — transparent hole.
-                libraryBeamedNotesHole()
+            // Owner 2026-12-11: the stack was narrower than the other tab glyphs. Scale about the centre so the
+            // cards and the ♫ fill more of the 24 dp cell without changing the drawing.
+            group(name = "libraryWide", pivotX = 12f, pivotY = 12f, scaleX = 1.28f, scaleY = 1.06f) {
+                path(
+                    fill = ink,
+                    pathFillType = PathFillType.EvenOdd,
+                ) {
+                    // Top short bar (y≈2).
+                    libraryRoundedRect(8f, 1.8f, 8f, 2.15f, 1.05f)
+                    // Mid bar (y≈4.5).
+                    libraryRoundedRect(6.2f, 4.25f, 11.6f, 2.25f, 1.1f)
+                    // Main card (x=5..19, y=7..22).
+                    libraryRoundedRect(5f, 7f, 14f, 15f, 2.4f)
+                    // Beamed eighth notes (♫), tilted slightly up-right — transparent hole.
+                    libraryBeamedNotesHole()
+                }
             }
         }.build()
     }

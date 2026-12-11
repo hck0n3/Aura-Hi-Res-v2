@@ -1026,13 +1026,19 @@ internal fun AuraAlbumHero(
             }
 
             // El desenfoque progresivo. 200 dp y radio 32 dp, los valores del original.
+            // Owner 2026-12-11: same as the artist — the cover is sharp at rest; the crystal band comes in once it scrolls.
+            val coverBlurOn by remember(listState) {
+                derivedStateOf {
+                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(200.dp)
                     .align(Alignment.BottomCenter)
                     .then(
-                        if (lean) {
+                        if (lean || !coverBlurOn) {
                             Modifier
                         } else if (!blurMovingMedia && canvasEnabled && (canvasPrimaryUrl != null || canvasFallbackUrl != null)) {
                             // Row 876: a hero that never scrolls away must not re-blur every canvas frame (rule 7).

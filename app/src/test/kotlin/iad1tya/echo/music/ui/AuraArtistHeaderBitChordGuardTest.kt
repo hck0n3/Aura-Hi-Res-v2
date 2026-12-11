@@ -36,9 +36,10 @@ class AuraArtistHeaderBitChordGuardTest {
         val hero = artist.substringAfter("private fun AuraArtistHero(").substringBefore("\n}\n")
         assertTrue(hero.contains("    topBlur: Boolean = false,\n"))
         // One band, moved: BitChord's top strip height at the top edge, the old 200 dp at the foot otherwise.
-        assertEquals("a single blur band", 1, count(hero, "Modifier.hazeEffect(heroHaze) {"))
+        assertEquals("a single blur band", 1, count(hero, ".hazeEffect(heroHaze) {"))
         assertTrue(hero.contains(".height(if (topBlur) auraTopBarHeight() + FadeRun else 200.dp)"))
         assertTrue(hero.contains(".align(if (topBlur) Alignment.TopCenter else Alignment.BottomCenter)"))
+        assertTrue(hero.contains("!topBlur || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0"))
         assertTrue("hardest along the top edge", hero.contains("startIntensity = if (topBlur) 1f else 0f,"))
         assertTrue(hero.contains("endIntensity = if (topBlur) 0f else 1f,"))
         assertTrue(hero.contains("blurRadius = 32.dp"))

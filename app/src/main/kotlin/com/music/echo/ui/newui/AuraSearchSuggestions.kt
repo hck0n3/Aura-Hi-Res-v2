@@ -399,7 +399,16 @@ internal fun AuraQueryRow(
         leading = if (fromHistory) null else { { AuraSuggestionArt(art) } },
         modifier = modifier
             .padding(horizontal = AuraSpacing.Gutter)
-            .auraGlassSegment(first = first, last = last, dividerInset = if (fromHistory) 56.dp else 32.dp + AuraSuggestionArtSize),
+            .then(
+                if (fromHistory && auraBitChordGlass()) {
+                    Modifier
+                        .padding(bottom = 6.dp)
+                        .clip(AuraShapes.Card)
+                        .auraTopControlGlass(AuraShapes.Card)
+                } else {
+                    Modifier.auraGlassSegment(first = first, last = last, dividerInset = if (fromHistory) 56.dp else 32.dp + AuraSuggestionArtSize)
+                },
+            ),
         trailing = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1021,16 +1030,17 @@ internal fun AuraRecentSearchesStrip(
     }
 }
 
-/** One recent search: the history glyph and the query on one line, in the 8 % white pill of the live-search chips. */
+/** One recent search: the history glyph and the query on one line. Crystal when the new design is on. */
 @Composable
 private fun AuraRecentSearchChip(text: String, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val crystal = auraBitChordGlass()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .padding(vertical = 4.dp)
             .widthIn(max = 220.dp)
             .clip(AuraShapes.Pill)
-            .background(Color.White.copy(alpha = 0.08f))
+            .then(if (crystal) Modifier.auraTopControlGlass(AuraShapes.Pill) else Modifier.background(Color.White.copy(alpha = 0.08f)))
             .combinedClickable(
                 onClickLabel = text,
                 role = Role.Button,

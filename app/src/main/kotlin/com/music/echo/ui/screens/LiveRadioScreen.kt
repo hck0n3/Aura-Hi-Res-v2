@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -69,7 +71,10 @@ import iad1tya.echo.music.feature.radio.RadioStation
 import iad1tya.echo.music.feature.radio.toMediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.ui.component.AuraModalBottomSheet
+import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraBitChordPageTitle
+import iad1tya.echo.music.ui.newui.auraBitChordGlass
+import iad1tya.echo.music.ui.newui.auraTopControlGlass
 import iad1tya.echo.music.ui.newui.AuraBitChordTopActions
 import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.ui.newui.AuraCoverThemeScope
@@ -288,22 +293,42 @@ fun LiveRadioScreen(
                                         auraDark = auraDark,
                                     )
                                 }
-                                items(state.favorites, key = { "fav-${it.uuid}" }) { station ->
-                                    LiveRadioStationRow(
-                                        station = station,
-                                        favorited = true,
-                                        enabled = !isGuest,
-                                        auraDark = auraDark,
-                                        onPlay = {
-                                            if (isGuest || playerConnection == null) return@LiveRadioStationRow
-                                            ActionLog.tap(ActionId.RADIO_PLAY)
-                                            playStation(playerConnection, viewModel, station)
-                                        },
-                                        onToggleFavorite = {
-                                            ActionLog.tap(ActionId.RADIO_FAVORITE)
-                                            viewModel.toggleFavorite(station)
-                                        },
-                                    )
+                                if (auraDark) {
+                                    item(key = "favorites_shelf") {
+                                        LiveRadioCoverShelf(
+                                            stations = state.favorites,
+                                            favoriteIds = state.favoriteIds,
+                                            enabled = !isGuest,
+                                            onPlay = { station ->
+                                                if (!isGuest && playerConnection != null) {
+                                                    ActionLog.tap(ActionId.RADIO_PLAY)
+                                                    playStation(playerConnection, viewModel, station)
+                                                }
+                                            },
+                                            onToggleFavorite = { station ->
+                                                ActionLog.tap(ActionId.RADIO_FAVORITE)
+                                                viewModel.toggleFavorite(station)
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    items(state.favorites, key = { "fav-${it.uuid}" }) { station ->
+                                        LiveRadioStationRow(
+                                            station = station,
+                                            favorited = true,
+                                            enabled = !isGuest,
+                                            auraDark = auraDark,
+                                            onPlay = {
+                                                if (isGuest || playerConnection == null) return@LiveRadioStationRow
+                                                ActionLog.tap(ActionId.RADIO_PLAY)
+                                                playStation(playerConnection, viewModel, station)
+                                            },
+                                            onToggleFavorite = {
+                                                ActionLog.tap(ActionId.RADIO_FAVORITE)
+                                                viewModel.toggleFavorite(station)
+                                            },
+                                        )
+                                    }
                                 }
                                 item(key = "favorites_spacer") { Spacer(Modifier.height(8.dp)) }
                             }
@@ -314,22 +339,42 @@ fun LiveRadioScreen(
                                         auraDark = auraDark,
                                     )
                                 }
-                                items(state.recent.take(8), key = { "recent-${it.uuid}" }) { station ->
-                                    LiveRadioStationRow(
-                                        station = station,
-                                        favorited = station.uuid.lowercase() in state.favoriteIds,
-                                        enabled = !isGuest,
-                                        auraDark = auraDark,
-                                        onPlay = {
-                                            if (isGuest || playerConnection == null) return@LiveRadioStationRow
-                                            ActionLog.tap(ActionId.RADIO_PLAY)
-                                            playStation(playerConnection, viewModel, station)
-                                        },
-                                        onToggleFavorite = {
-                                            ActionLog.tap(ActionId.RADIO_FAVORITE)
-                                            viewModel.toggleFavorite(station)
-                                        },
-                                    )
+                                if (auraDark) {
+                                    item(key = "recent_shelf") {
+                                        LiveRadioCoverShelf(
+                                            stations = state.recent.take(8),
+                                            favoriteIds = state.favoriteIds,
+                                            enabled = !isGuest,
+                                            onPlay = { station ->
+                                                if (!isGuest && playerConnection != null) {
+                                                    ActionLog.tap(ActionId.RADIO_PLAY)
+                                                    playStation(playerConnection, viewModel, station)
+                                                }
+                                            },
+                                            onToggleFavorite = { station ->
+                                                ActionLog.tap(ActionId.RADIO_FAVORITE)
+                                                viewModel.toggleFavorite(station)
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    items(state.recent.take(8), key = { "recent-${it.uuid}" }) { station ->
+                                        LiveRadioStationRow(
+                                            station = station,
+                                            favorited = station.uuid.lowercase() in state.favoriteIds,
+                                            enabled = !isGuest,
+                                            auraDark = auraDark,
+                                            onPlay = {
+                                                if (isGuest || playerConnection == null) return@LiveRadioStationRow
+                                                ActionLog.tap(ActionId.RADIO_PLAY)
+                                                playStation(playerConnection, viewModel, station)
+                                            },
+                                            onToggleFavorite = {
+                                                ActionLog.tap(ActionId.RADIO_FAVORITE)
+                                                viewModel.toggleFavorite(station)
+                                            },
+                                        )
+                                    }
                                 }
                             }
                             item(key = "stations_header") {
@@ -351,22 +396,56 @@ fun LiveRadioScreen(
                                     }
                                 }
                             }
-                            items(state.stations, key = { it.uuid }) { station ->
-                                LiveRadioStationRow(
-                                    station = station,
-                                    favorited = station.uuid.lowercase() in state.favoriteIds,
-                                    enabled = !isGuest,
-                                    auraDark = auraDark,
-                                    onPlay = {
-                                        if (isGuest || playerConnection == null) return@LiveRadioStationRow
-                                        ActionLog.tap(ActionId.RADIO_PLAY)
-                                        playStation(playerConnection, viewModel, station)
-                                    },
-                                    onToggleFavorite = {
-                                        ActionLog.tap(ActionId.RADIO_FAVORITE)
-                                        viewModel.toggleFavorite(station)
-                                    },
-                                )
+                            if (auraDark) {
+                                items(
+                                    items = state.stations.chunked(2),
+                                    key = { pair -> "grid-" + pair.joinToString("-") { it.uuid } },
+                                ) { pair ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = AuraSpacing.Gutter, vertical = 6.dp),
+                                    ) {
+                                        pair.forEach { station ->
+                                            LiveRadioCoverCard(
+                                                station = station,
+                                                favorited = station.uuid.lowercase() in state.favoriteIds,
+                                                enabled = !isGuest,
+                                                onPlay = {
+                                                    if (!isGuest && playerConnection != null) {
+                                                        ActionLog.tap(ActionId.RADIO_PLAY)
+                                                        playStation(playerConnection, viewModel, station)
+                                                    }
+                                                },
+                                                onToggleFavorite = {
+                                                    ActionLog.tap(ActionId.RADIO_FAVORITE)
+                                                    viewModel.toggleFavorite(station)
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            } else {
+                                items(state.stations, key = { it.uuid }) { station ->
+                                    LiveRadioStationRow(
+                                        station = station,
+                                        favorited = station.uuid.lowercase() in state.favoriteIds,
+                                        enabled = !isGuest,
+                                        auraDark = auraDark,
+                                        onPlay = {
+                                            if (isGuest || playerConnection == null) return@LiveRadioStationRow
+                                            ActionLog.tap(ActionId.RADIO_PLAY)
+                                            playStation(playerConnection, viewModel, station)
+                                        },
+                                        onToggleFavorite = {
+                                            ActionLog.tap(ActionId.RADIO_FAVORITE)
+                                            viewModel.toggleFavorite(station)
+                                        },
+                                    )
+                                }
                             }
                             if (state.loadingMore) {
                                 item(key = "loading_more") {
@@ -468,12 +547,16 @@ private fun LiveRadioCountryPickerSheet(
         ) {
             items(filtered, key = { it.first }) { (code, name) ->
                 val selected = code.equals(selectedCountryCode, ignoreCase = true)
+                val crystal = auraBitChordGlass()
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp)
+                        .clip(if (crystal) AuraShapes.Card else RoundedCornerShape(0.dp))
+                        .then(if (crystal) Modifier.auraTopControlGlass(AuraShapes.Card) else Modifier)
                         .clickable { onCountrySelected(code) }
-                        .padding(horizontal = AuraSpacing.Gutter, vertical = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                 ) {
                     Text(
                         text = name,
@@ -536,11 +619,12 @@ private fun LiveRadioSearchField(
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor),
         cursorBrush = SolidColor(if (auraDark) AuraPalette.Teal else MaterialTheme.colorScheme.primary),
         decorationBox = { inner ->
+            val crystal = auraDark && auraBitChordGlass()
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .clip(shape)
-                    .background(fieldBg)
+                    .then(if (crystal) Modifier.auraTopControlGlass(shape) else Modifier.background(fieldBg))
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 Icon(
@@ -606,6 +690,78 @@ private fun categoryLabel(category: RadioCategory): String = stringResource(
         RadioCategory.Worldwide -> R.string.live_radio_category_worldwide
     },
 )
+
+@Composable
+private fun LiveRadioCoverShelf(
+    stations: List<RadioStation>,
+    favoriteIds: Set<String>,
+    enabled: Boolean,
+    onPlay: (RadioStation) -> Unit,
+    onToggleFavorite: (RadioStation) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(stations, key = { it.uuid }) { station ->
+            LiveRadioCoverCard(
+                station = station,
+                favorited = station.uuid.lowercase() in favoriteIds,
+                enabled = enabled,
+                onPlay = { onPlay(station) },
+                onToggleFavorite = { onToggleFavorite(station) },
+                modifier = Modifier.width(156.dp),
+            )
+        }
+    }
+}
+
+/** Large station art with the name under it — the shelf Apple uses, not a 48 dp row. */
+@Composable
+private fun LiveRadioCoverCard(
+    station: RadioStation,
+    favorited: Boolean,
+    enabled: Boolean,
+    onPlay: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Box {
+            AsyncImage(
+                model = station.safeFaviconUrl.takeIf { it.isNotBlank() },
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(AuraShapes.Artwork)
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .clickable(enabled = enabled, onClick = onPlay),
+            )
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
+                Icon(
+                    imageVector = if (favorited) AuraIcons.HeartFilled else AuraIcons.Heart,
+                    contentDescription = stringResource(
+                        if (favorited) R.string.action_remove_like else R.string.action_like,
+                    ),
+                    tint = if (favorited) AuraPalette.Teal else Color.White,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = station.name,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = AuraType.RowTitle,
+            color = AuraPalette.OnGround,
+        )
+    }
+}
 
 @Composable
 private fun LiveRadioStationRow(

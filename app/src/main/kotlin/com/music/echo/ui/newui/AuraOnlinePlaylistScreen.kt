@@ -1409,13 +1409,19 @@ private fun AuraOnlinePlaylistHeader(
                     }
 
                     // El desenfoque progresivo. 200 dp y radio 32 dp, los valores del original.
+                    // Owner 2026-12-11: sharp at rest, like the artist cover; the crystal band comes in once it scrolls.
+                    val coverBlurOn by remember(listState) {
+                        derivedStateOf {
+                            listState != null && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(200.dp)
                             .align(Alignment.BottomCenter)
                             .then(
-                                if (lean) {
+                                if (lean || !coverBlurOn) {
                                     Modifier
                                 } else {
                                     Modifier.hazeEffect(heroHaze) {
