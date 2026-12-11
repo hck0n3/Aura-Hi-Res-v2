@@ -50,8 +50,20 @@ sealed class Screens(
         route = "novedades"
     )
 
+    /**
+     * New UI only — live internet radio (RadioBrowser). Not in [MainScreens]: the classic bar keeps Radio
+     * on the glass mini shortcut only (row 1029 / RELEASE bullet 9).
+     */
+    object Radio : Screens(
+        titleId = R.string.live_radio,
+        iconIdInactive = R.drawable.radio,
+        iconIdActive = R.drawable.radio,
+        route = "live_radio"
+    )
+
     companion object {
         val MainScreens = listOf(Home, Search, ListenTogether, Library)
-        val NewUiMainScreens = listOf(Home, Novedades, Library, Search)
+        /** BitChord order: Home → Explore → Radio → Library → Search. */
+        val NewUiMainScreens = listOf(Home, Novedades, Radio, Library, Search)
     }
 }

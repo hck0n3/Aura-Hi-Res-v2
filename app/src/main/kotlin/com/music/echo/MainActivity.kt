@@ -780,12 +780,14 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.runtime.CompositionLocalProvider(LocalSyncUtils provides syncUtils) {
                     iad1tya.echo.music.ui.screens.settings.TvFirstRunSetupGate {
                     LicenseGate {
-                        echomusicApp(
-                            playerConnection = playerConnection,
-                            database = database,
-                            downloadUtil = downloadUtil,
-                            syncUtils = syncUtils,
-                        )
+                        iad1tya.echo.music.ui.screens.YouTubeLoginGate {
+                            echomusicApp(
+                                playerConnection = playerConnection,
+                                database = database,
+                                downloadUtil = downloadUtil,
+                                syncUtils = syncUtils,
+                            )
+                        }
                     }
                     }
                     }
@@ -1109,6 +1111,7 @@ class MainActivity : ComponentActivity() {
                     listOf(
                         Screens.Home.route,
                         Screens.Novedades.route,
+                        Screens.Radio.route,
                         Screens.Library.route,
                         Screens.Search.route,
                         Screens.ListenTogether.route,

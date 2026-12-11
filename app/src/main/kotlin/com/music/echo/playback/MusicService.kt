@@ -10864,6 +10864,7 @@ class MusicService :
                 val c = req.url.queryParameter("c")?.trim().orEmpty()
                 val agent = when {
                     c.startsWith("WEB", true) -> com.music.innertube.models.YouTubeClient.USER_AGENT_WEB
+                    c.equals("TVHTML5_SIMPLY", true) -> com.music.innertube.models.YouTubeClient.TVHTML5_SIMPLY.userAgent
                     c.startsWith("TV", true) -> com.music.innertube.models.YouTubeClient.TVHTML5.userAgent
                     c.startsWith("IOS", true) -> com.music.innertube.models.YouTubeClient.IOS.userAgent
                     c.startsWith("VISIONOS", true) -> com.music.innertube.models.YouTubeClient.VISIONOS.userAgent
@@ -11091,6 +11092,7 @@ class MusicService :
                 val c = req.url.queryParameter("c")?.trim().orEmpty()
                 val agent = when {
                     c.startsWith("WEB", true) -> com.music.innertube.models.YouTubeClient.USER_AGENT_WEB
+                    c.equals("TVHTML5_SIMPLY", true) -> com.music.innertube.models.YouTubeClient.TVHTML5_SIMPLY.userAgent
                     c.startsWith("TV", true) -> com.music.innertube.models.YouTubeClient.TVHTML5.userAgent
                     c.startsWith("IOS", true) -> com.music.innertube.models.YouTubeClient.IOS.userAgent
                     c.startsWith("VISIONOS", true) -> com.music.innertube.models.YouTubeClient.VISIONOS.userAgent

@@ -484,6 +484,8 @@ object RingtoneHelper {
         val c = url.queryParameter("c")?.trim().orEmpty()
         return when {
             c.startsWith("WEB", true) -> YouTubeClient.USER_AGENT_WEB
+            c.equals("TVHTML5_SIMPLY", true) -> YouTubeClient.TVHTML5_SIMPLY.userAgent
+            c.startsWith("TV", true) -> YouTubeClient.TVHTML5.userAgent
             c.startsWith("IOS", true) -> YouTubeClient.IOS.userAgent
             c.startsWith("VISIONOS", true) -> YouTubeClient.VISIONOS.userAgent
             c.startsWith("ANDROID_VR", true) -> YouTubeClient.ANDROID_VR_NO_AUTH.userAgent

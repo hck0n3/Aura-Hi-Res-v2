@@ -33,10 +33,15 @@ class AuraBitChordBarsFoldGuardTest {
         val icons = main("ui/newui/AuraBitChordBarIcons.kt")
         assertTrue(icons.contains("Screens.Home -> AuraBitChordBarIcons.Home"))
         assertTrue(icons.contains("Screens.Novedades -> AuraBitChordBarIcons.Explore"))
+        assertTrue(icons.contains("Screens.Radio -> AuraBitChordBarIcons.Radio"))
         assertTrue(icons.contains("Screens.Library -> AuraBitChordBarIcons.Library"))
         assertTrue(icons.contains("Screens.Search -> AuraBitChordBarIcons.Search"))
         assertTrue(icons.contains("Screens.ListenTogether -> Icons.Rounded.Groups"))
         assertTrue(icons.contains("Adapted from kushagrasinghx/BitChord@06b6585 (GPL-3.0)"))
+        val screens = main("ui/screens/Screens.kt")
+        assertTrue(
+            screens.contains("val NewUiMainScreens = listOf(Home, Novedades, Radio, Library, Search)"),
+        )
         val bars = main("ui/newui/AuraNewDesignBars.kt")
         assertFalse("the new design's bar and capsule no longer draw the previous glyphs", bars.contains("icon = auraNavIcon(screen)"))
         assertEquals(2, Regex("""icon = auraNewDesignNavIcon\(screen\),""").findAll(bars).count())

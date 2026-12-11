@@ -29,8 +29,8 @@ class AuraNewDesignPlayerGuardTest {
     @Test
     fun `one switch, on by default, in Apariencia, and in English and Spanish`() {
         val keys = main("constants/PreferenceKeys.kt")
-        assertTrue(keys.contains("val AuraNewDesignKey = booleanPreferencesKey(\"aura_new_design_2026_12\")"))
-        assertTrue(keys.contains("const val AuraNewDesignDefault = true"))
+        assertTrue(keys.contains("val AuraNewDesignKey = booleanPreferencesKey(\"aura_new_design_2026_12_beta11_off\")"))
+        assertTrue(keys.contains("const val AuraNewDesignDefault = false"))
         val settings = main("ui/screens/settings/AppearanceSettings.kt")
         assertTrue(settings.contains("iad1tya.echo.music.constants.AuraNewDesignKey,"))
         assertTrue("the row changes nothing on a TV, so it is not shown there", settings.contains("val newDesignRowShown = !iad1tya.echo.music.ui.utils.rememberIsTvOrCar()"))

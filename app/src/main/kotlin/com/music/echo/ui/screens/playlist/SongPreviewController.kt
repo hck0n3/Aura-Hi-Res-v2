@@ -316,7 +316,10 @@ class SongPreviewController(
                 val userAgent = when {
                     clientParam.startsWith("WEB", ignoreCase = true) ||
                         clientParam.startsWith("WEB_REMIX", ignoreCase = true) -> YouTubeClient.USER_AGENT_WEB
+                    clientParam.equals("TVHTML5_SIMPLY", ignoreCase = true) -> YouTubeClient.TVHTML5_SIMPLY.userAgent
+                    clientParam.startsWith("TV", ignoreCase = true) -> YouTubeClient.TVHTML5.userAgent
                     clientParam.startsWith("IOS", ignoreCase = true) -> YouTubeClient.IOS.userAgent
+                    clientParam.startsWith("VISIONOS", ignoreCase = true) -> YouTubeClient.VISIONOS.userAgent
                     clientParam.startsWith("ANDROID_VR", ignoreCase = true) -> YouTubeClient.ANDROID_VR_NO_AUTH.userAgent
                     clientParam.startsWith("ANDROID", ignoreCase = true) -> YouTubeClient.MOBILE.userAgent
                     else -> YouTubeClient.USER_AGENT_WEB
