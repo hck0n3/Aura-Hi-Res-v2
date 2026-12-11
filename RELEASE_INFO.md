@@ -4,7 +4,7 @@ Sobre la 2.0.70 (incluye lo de las betas 2.0.71). Conserva tus datos y tu sesió
 
 ## Reproducción
 
-- 1. **YouTube vuelve a sonar:** Aura pide el stream como LiMusic (VISIONOS primero), sin depender del cliente que YouTube bloquea como bot; también baja sola la fórmula del reproductor si hacía falta.
+- 1. **YouTube vuelve a sonar:** Aura pide el stream como LiMusic (VISIONOS primero), sin depender del cliente que YouTube bloquea como bot; también baja sola la fórmula del reproductor si hacía falta. El «Diseño nuevo (estilo Tidal)» sale apagado (Ajustes ▸ Apariencia).
 - 2. **Sin cuenta también:** al abrir una canción, Aura asegura la sesión de invitado antes de pedir el stream.
 
 ## Cola, listas e inicio

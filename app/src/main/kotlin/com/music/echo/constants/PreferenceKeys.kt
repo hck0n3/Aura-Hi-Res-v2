@@ -1427,7 +1427,9 @@ const val LoudnessCompensationIntensityDefault = 1f
 
 // Owner 2026-12-08: the new player (square cover, controls in one row, «Reproduciendo desde» at the foot) and the new Inicio
 // (one-size covers in one row, «Videos musicales», song lists in pages of four). Ajustes ▸ Apariencia; off = the previous design.
-val AuraNewDesignKey = booleanPreferencesKey("aura_new_design_2026_12")
+// Key suffix `_beta11_off` (2026-12-10): beta11 ships the switch OFF so playback can be tested without the new look;
+// a new key is required because a stored `true` from earlier betas would ignore a default-only change.
+val AuraNewDesignKey = booleanPreferencesKey("aura_new_design_2026_12_beta11_off")
 
-/** The ONE default of [AuraNewDesignKey]: on («quiero este diseño sí o sí»). */
-const val AuraNewDesignDefault = true
+/** The ONE default of [AuraNewDesignKey]: off for beta11 (owner: launch with the new look disabled). */
+const val AuraNewDesignDefault = false
