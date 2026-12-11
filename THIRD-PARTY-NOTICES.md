@@ -175,6 +175,20 @@ at commit `e9896d6eb642ea86963924f9c63b0218c065d8ab`. Custom stations, playlist 
 were not copied. Playback uses Aura's existing direct-URL path (same as podcasts). Same licence as Aura, so this
 component **is** redistributable with the rest of the repository.
 
+
+## AirwaveDB live radio directory — CC0-1.0
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/feature/radio/AirwaveDbApi.kt` | Automatic second catalog: country JSON from AirwaveDB/api (CC0), mapped into Aura `RadioStation` |
+| `app/src/main/kotlin/com/music/echo/feature/radio/RadioRepository.kt` | Merges RadioBrowser (primary) with AirwaveDB country slices on discover |
+
+Source: <https://github.com/AirwaveDB/api> (generated from AirwaveDB/database + AirwaveDB/streams).
+Station directory data is released under **CC0 1.0**. Third-party station names, logos, websites,
+stream endpoints and broadcasts remain subject to their owners' rights. Aura does not vendor the
+full dump; it downloads bounded per-country JSON at runtime and fails soft if a pack is too large.
+
+
 ---
 
 ## Engine availability is verifiable, not assumed

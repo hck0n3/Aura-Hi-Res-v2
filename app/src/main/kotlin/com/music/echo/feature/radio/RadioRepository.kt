@@ -2,6 +2,7 @@ package iad1tya.echo.music.feature.radio
 
 import android.content.Context
 import java.util.LinkedHashMap
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -11,11 +12,13 @@ import kotlinx.coroutines.withContext
 
 /**
  * Adapted from LUC4N3X/Levyra-deepsound@e9896d6eb642ea86963924f9c63b0218c065d8ab (GPL-3.0)
- * `feature/radio/RadioRepository.kt` — discover, search, favorites; no custom import/playlist.
+ * `feature/radio/RadioRepository.kt` — discover / search / favorites; no custom import/playlist.
+ * AirwaveDB (CC0) is merged as a second automatic source on discover.
  */
 internal class RadioRepository(
     context: Context,
     private val api: RadioBrowserApi = RadioBrowserApi(),
+    private val airwaveApi: AirwaveDbApi = AirwaveDbApi(),
     private val store: RadioStore = RadioStore(context),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -36,7 +39,7 @@ internal class RadioRepository(
         val stations = if (localeBoost && filter.offset == 0 && filter.category == RadioCategory.Popular) {
             localeDiscovery(preference, filter.limit)
         } else {
-            api.stations(filter)
+            mergeBrowserAndAirwave(preference, filter)
         }
         val ranked = filterAndRankRadioStations(stations).take(filter.limit)
         putCachedStations(key, ranked)
@@ -104,6 +107,26 @@ internal class RadioRepository(
                         },
                     )
                 }
+                // AirwaveDB second source: primary + up to two smaller preferred countries (fail-soft).
+                airwaveCountries(preference).forEach { country ->
+                    add(
+                        async {
+                            try {
+                                Result.success(
+                                    airwaveApi.stationsForCountry(
+                                        countryCode = country,
+                                        category = RadioCategory.Popular,
+                                        limit = if (country.equals(preference.primaryCountry, true)) limit else 12,
+                                    ),
+                                )
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Throwable) {
+                                Result.failure(error)
+                            }
+                        },
+                    )
+                }
             }
             val results = deferreds.awaitAll()
             val (successes, failures) = results.partition { it.isSuccess }
@@ -112,6 +135,60 @@ internal class RadioRepository(
             }
             successes.flatMap { it.getOrDefault(emptyList()) }
         }
+
+    private suspend fun mergeBrowserAndAirwave(
+        preference: RadioLanguagePreference,
+        filter: RadioFilter,
+    ): List<RadioStation> = coroutineScope {
+        val browser = async {
+            try {
+                Result.success(api.stations(filter))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+        }
+        val country = filter.countryCode?.takeIf { it.isNotBlank() } ?: preference.primaryCountry
+        val airwave = async {
+            try {
+                Result.success(
+                    airwaveApi.stationsForCountry(
+                        countryCode = country,
+                        category = filter.category,
+                        limit = filter.limit,
+                        offset = filter.offset,
+                    ),
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+        }
+        val browserResult = browser.await()
+        val airwaveResult = airwave.await()
+        if (browserResult.isFailure && airwaveResult.isFailure) {
+            throw browserResult.exceptionOrNull() ?: airwaveResult.exceptionOrNull()
+                ?: IllegalStateException("Radio discovery failed")
+        }
+        browserResult.getOrDefault(emptyList()) + airwaveResult.getOrDefault(emptyList())
+    }
+
+    /** Prefer country packs that fit the AirwaveDB download budget on a phone. */
+    private fun airwaveCountries(preference: RadioLanguagePreference): List<String> {
+        val ordered = preference.preferredCountries
+            .map { it.trim().uppercase(Locale.ROOT) }
+            .filter { it.length == 2 }
+            .distinct()
+        val light = ordered.filter { it !in AIRWAVE_HEAVY_COUNTRIES }
+        // Keep a light pack when the primary country dump is huge (e.g. US); else include primary.
+        val primary = ordered.firstOrNull()
+        return buildList {
+            if (primary != null && primary !in AIRWAVE_HEAVY_COUNTRIES) add(primary)
+            addAll(light.filter { it != primary }.take(if (primary in AIRWAVE_HEAVY_COUNTRIES) 3 else 2))
+        }.distinct().take(3)
+    }
 
     suspend fun search(query: String, cursor: List<RadioSearchRequest>? = null): RadioSearchPage =
         withContext(Dispatchers.IO) {
@@ -154,5 +231,7 @@ internal class RadioRepository(
     private companion object {
         const val MAX_CACHE_ENTRIES = 48
         const val STATION_CACHE_MS = 30 * 60 * 1_000L
+        /** Country JSON packs that routinely exceed the Airwave download budget on a phone. */
+        val AIRWAVE_HEAVY_COUNTRIES = setOf("US", "DE", "FR", "GB", "BR", "MX", "ES", "IT", "CA", "AU", "RU", "IN", "CN")
     }
 }
