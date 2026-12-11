@@ -308,7 +308,8 @@ fun AuraLikeHeartButton(
                 modifier = Modifier
                     .size(size)
                     .drawWithContent {
-                        val drawSize = this.size
+                        val contentScope = this
+                        val drawSize = contentScope.size
                         val top = drawSize.height * (1f - fill)
                         clipRect(
                             left = 0f,
@@ -316,7 +317,7 @@ fun AuraLikeHeartButton(
                             right = drawSize.width,
                             bottom = drawSize.height,
                         ) {
-                            hannah.h@example.com()
+                            contentScope.drawContent()
                         }
                     },
             )
