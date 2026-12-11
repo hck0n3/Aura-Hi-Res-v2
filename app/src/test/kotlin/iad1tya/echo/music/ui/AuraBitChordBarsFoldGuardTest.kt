@@ -33,6 +33,7 @@ class AuraBitChordBarsFoldGuardTest {
         val icons = main("ui/newui/AuraBitChordBarIcons.kt")
         assertTrue(icons.contains("Screens.Home -> AuraBitChordBarIcons.Home"))
         assertTrue(icons.contains("Screens.Novedades -> AuraBitChordBarIcons.Explore"))
+        assertTrue(icons.contains("Screens.Radio -> AuraIcons.Radio"))
         assertTrue(icons.contains("Screens.Library -> AuraBitChordBarIcons.Library"))
         assertTrue(icons.contains("Screens.Search -> AuraBitChordBarIcons.Search"))
         assertTrue(icons.contains("Screens.ListenTogether -> Icons.Rounded.Groups"))
