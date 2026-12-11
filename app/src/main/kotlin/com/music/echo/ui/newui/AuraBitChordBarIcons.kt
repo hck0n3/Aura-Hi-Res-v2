@@ -12,10 +12,12 @@ package iad1tya.echo.music.ui.newui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
@@ -67,14 +69,32 @@ internal object AuraBitChordBarIcons {
         )
     }
 
-    /** cupertino_icons square_stack_fill (BitChord's Library). */
+    /**
+     * Apple Music Library tab: stacked album cards with a beamed ♫ cutout (owner 2026-12-11).
+     * Solid fill so the nav tint (active / inactive) colours the whole glyph; EvenOdd punches the notes.
+     */
     val Library: ImageVector by lazy {
-        fontGlyph(
-            "aura_bc_tab_library",
-            "M154 27.24Q156 0.24 185 0.24H322Q352 0.24 353 27.24Z" +
-                "M116 87.24Q121 56.24 150 56.24H356Q385 56.24 390 87.24Z" +
-                "M133 500.24Q66 500.24 66 434.24V187.24Q66 121.24 133 121.24H378Q446 121.24 446 187.24V434.24Q446 500.24 385 500.24Z",
-        )
+        ImageVector.Builder(
+            name = "aura_apple_tab_library",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                fill = ink,
+                pathFillType = PathFillType.EvenOdd,
+            ) {
+                // Top short bar (y≈2).
+                libraryRoundedRect(8f, 1.8f, 8f, 2.15f, 1.05f)
+                // Mid bar (y≈4.5).
+                libraryRoundedRect(6.2f, 4.25f, 11.6f, 2.25f, 1.1f)
+                // Main card (x=5..19, y=7..22).
+                libraryRoundedRect(5f, 7f, 14f, 15f, 2.4f)
+                // Beamed eighth notes (♫), tilted slightly up-right — transparent hole.
+                libraryBeamedNotesHole()
+            }
+        }.build()
     }
 
     /** cupertino_icons search (BitChord's Search). */
@@ -112,6 +132,51 @@ internal object AuraBitChordBarIcons {
             viewportWidth = 512f, viewportHeight = 512f,
         ).addPath(pathData = addPathNodes(pathData), fill = ink).build()
 
+    private fun PathBuilder.libraryRoundedRect(x: Float, y: Float, w: Float, h: Float, r: Float) {
+        moveTo(x + r, y)
+        horizontalLineTo(x + w - r)
+        arcToRelative(r, r, 0f, false, true, r, r)
+        verticalLineTo(y + h - r)
+        arcToRelative(r, r, 0f, false, true, -r, r)
+        horizontalLineTo(x + r)
+        arcToRelative(r, r, 0f, false, true, -r, -r)
+        verticalLineTo(y + r)
+        arcToRelative(r, r, 0f, false, true, r, -r)
+        close()
+    }
+
+    /** Solid ♫ silhouette for EvenOdd cutout inside the main card (viewBox 24). */
+    private fun PathBuilder.libraryBeamedNotesHole() {
+        // Left note head (oval).
+        moveTo(8.35f, 17.35f)
+        arcToRelative(1.65f, 1.25f, 0f, true, true, 3.3f, 0f)
+        arcToRelative(1.65f, 1.25f, 0f, true, true, -3.3f, 0f)
+        close()
+        // Right note head (higher / further right — slight tilt).
+        moveTo(13.0f, 16.05f)
+        arcToRelative(1.65f, 1.25f, 0f, true, true, 3.3f, 0f)
+        arcToRelative(1.65f, 1.25f, 0f, true, true, -3.3f, 0f)
+        close()
+        // Left stem.
+        moveTo(11.2f, 16.4f)
+        lineTo(11.85f, 10.05f)
+        horizontalLineToRelative(0.85f)
+        lineTo(12.05f, 16.55f)
+        close()
+        // Right stem.
+        moveTo(15.85f, 15.1f)
+        lineTo(16.55f, 8.85f)
+        horizontalLineToRelative(0.85f)
+        lineTo(16.7f, 15.25f)
+        close()
+        // Beam joining the stems.
+        moveTo(11.85f, 10.05f)
+        lineTo(16.55f, 8.85f)
+        lineTo(16.7f, 10.25f)
+        lineTo(12.0f, 11.45f)
+        close()
+    }
+
     /** Squashed to 0.85 of its height about the centre, as BitChord's `MiniPlayerNextGlyph` draws it. */
     private fun skipGlyph(name: String, pathData: String): ImageVector =
         ImageVector.Builder(
@@ -132,6 +197,7 @@ internal object AuraBitChordBarIcons {
 internal fun auraNewDesignNavIcon(screen: Screens): ImageVector = when (screen) {
     Screens.Home -> AuraBitChordBarIcons.Home
     Screens.Novedades -> AuraBitChordBarIcons.Explore
+    Screens.Radio -> AuraIcons.Radio
     Screens.Library -> AuraBitChordBarIcons.Library
     Screens.Search -> AuraBitChordBarIcons.Search
     Screens.ListenTogether -> Icons.Rounded.Groups
