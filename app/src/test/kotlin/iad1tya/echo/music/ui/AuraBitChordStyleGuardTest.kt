@@ -156,10 +156,12 @@ class AuraBitChordStyleGuardTest {
     }
 
     @Test
-    fun `buttons, chips and top controls wear BitChord's glass in the new design only, never in the player or Buscar`() {
+    fun `buttons, chips and top controls wear BitChord's glass in the new design, layout chrome still skips KeepTodayFace`() {
         val chrome = main("ui/newui/AuraBitChordChrome.kt")
-        // The gate: the new design on a phone, outside the scopes that keep today's look (player, Buscar).
+        // Layout chrome: new design, outside KeepTodayFace (player / Buscar typography scopes).
         assertTrue(chrome.contains("internal fun auraBitChordChrome(): Boolean = LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current"))
+        // Owner 2026-12-11: crystal glass follows the new-design switch even inside KeepTodayFace (Buscar included).
+        assertTrue(chrome.contains("internal fun auraBitChordGlass(): Boolean = LocalAuraInterFace.current"))
         // BitChord's numbers: 44 dp controls, fixed #121212 / #FAFAFA tint at 40 %, 0.5 dp hairline at 10 %, 7 % veil.
         assertTrue(chrome.contains("internal val AuraTopControlSize = 44.dp"))
         assertTrue(chrome.contains("if (AuraPalette.OnGround.luminance() > 0.5f) Color(0xFF121212) else Color(0xFFFAFAFA)"))
@@ -183,15 +185,15 @@ class AuraBitChordStyleGuardTest {
         assertTrue(back.contains("glass: Boolean = false,"))
         assertTrue(back.contains("tint = if (glass) AuraPalette.OnGround else AuraPalette.OnGroundMuted,"))
         val chip = main("ui/newui/AuraPrimitives.kt").substringAfter("fun AuraChip(").substringBefore("\n}\n")
-        assertTrue(chip.contains("val bitChord = auraBitChordChrome()"))
+        assertTrue(chip.contains("val crystal = auraBitChordGlass()"))
         // The glass fades with the fill's spring, read at draw time — it does not pop with `selected`.
         assertTrue(chip.contains("val glassAlpha by transition.animateFloat(\n        transitionSpec = { AuraMotion.color() },"))
         assertTrue(chip.contains("Modifier.auraTopControlGlass(AuraShapes.Pill, alpha = { glassAlpha })"))
-        assertFalse(chip.contains("bitChord && !selected"))
+        assertFalse(chip.contains("crystal && !selected"))
         assertTrue(chrome.contains("val a = alpha().coerceIn(0f, 1f)"))
         assertTrue(chip.contains("if (glass) AuraPalette.SurfaceFill else Color.White.copy(alpha = 0.08f)"))
         assertTrue(chip.contains("Modifier.border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)"))
-        // The player and its queue sit in AuraKeepTodayFace, so the queue's AuraChip tabs keep today's look.
+        // KeepTodayFace still wraps the player / Buscar for typography; chips use auraBitChordGlass (Buscar included).
         assertTrue(main("ui/newui/NewUiHosts.kt").contains("AuraKeepTodayFace"))
     }
 }
