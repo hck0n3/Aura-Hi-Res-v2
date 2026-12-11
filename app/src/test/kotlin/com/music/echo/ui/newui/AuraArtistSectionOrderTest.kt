@@ -74,6 +74,10 @@ class AuraArtistSectionOrderTest {
         assertEquals(10, appleArtistSectionRank("Puede que también te guste"))
         assertEquals(2, appleArtistSectionRank("Álbumes imprescindibles"))
         assertEquals(4, appleArtistSectionRank("Sencillos y EP"))
+        assertEquals(4, appleArtistSectionRank("Singles & EPs"))
+        // «reproducción» contains the letters "ep" — must stay a playlists shelf (rank 6), not singles.
+        assertEquals(6, appleArtistSectionRank("Listas de reproducción"))
+        assertEquals(6, appleArtistSectionRank("Playlists"))
     }
 
     @Test

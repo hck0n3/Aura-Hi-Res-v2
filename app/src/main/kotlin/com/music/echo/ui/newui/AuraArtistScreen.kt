@@ -2116,9 +2116,11 @@ internal fun appleArtistSectionRank(title: String): Int {
         t.contains("album") && !t.contains("live") && !t.contains("compilation") &&
             !t.contains("en vivo") && !t.contains("recopil") -> 3
         t.contains("álbum") && !t.contains("vivo") && !t.contains("recopil") -> 3
-        t.contains("single") || t.contains("ep") || t.contains("sencillo") -> 4
-        t.contains("video") || t.contains("vídeo") -> 5
+        // Playlists before singles: «Listas de reproducción» contains the letters "ep" inside
+        // «reproducción» and must not rank as Singles & EP.
         t.contains("playlist") || t.contains("lista") -> 6
+        t.contains("single") || t.contains("sencillo") || titleHasEpToken(t) -> 4
+        t.contains("video") || t.contains("vídeo") -> 5
         t.contains("live") || t.contains("en vivo") -> 7
         t.contains("compilation") || t.contains("recopil") -> 8
         t.contains("appear") || t.contains("aparece") || t.contains("featuring") -> 9
@@ -2128,6 +2130,10 @@ internal fun appleArtistSectionRank(title: String): Int {
         else -> 50
     }
 }
+
+/** Whole-token «ep» / «eps» (Singles & EPs), never a substring inside another word. */
+private fun titleHasEpToken(titleLower: String): Boolean =
+    Regex("""(^|[^a-z0-9áéíóúüñ])eps?([^a-z0-9áéíóúüñ]|$)""").containsMatchIn(titleLower)
 
 internal fun isArtistLatestSectionTitle(title: String): Boolean {
     val t = title.trim().lowercase()
