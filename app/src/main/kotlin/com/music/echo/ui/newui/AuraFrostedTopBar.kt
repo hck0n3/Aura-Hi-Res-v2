@@ -428,23 +428,18 @@ private fun auraTopFadeGlassOn(phoneDetail: Boolean = false): Boolean =
 internal fun auraDetailTopFadeOn(): Boolean = auraBitChordChrome() && auraPaneWidthDp().dp < AURA_WIDE_HERO_MIN_WIDTH
 
 /**
- * Row 1064: the top blur of a list page (YouTube Music, own, Spotify / Apple, collections), at full strength where it is a real
- * blur. Where it is not ([hazeState] null: Modo ligero, Android < 12) the page-colour fade comes in over the strip's own height of
- * scroll, so it never washes the list's cover at rest. The page's tone ([AuraPalette.PageGroundDrawn]) is read while drawing:
- * its ease redraws this strip, it recomposes nothing (row 1065).
+ * Row 1064 + owner 2026-12-11: the top blur of a list page (YouTube Music, own, Spotify / Apple, collections). Like Inicio —
+ * none over the cover at rest; full once the header (cover) has scrolled away, then it stays on while the list scrolls. The
+ * page's tone ([AuraPalette.PageGroundDrawn]) is read while drawing: its ease redraws this strip, it recomposes nothing
+ * (row 1065).
  */
 @Composable
 internal fun AuraListTopFade(hazeState: HazeState?, listState: LazyListState, modifier: Modifier = Modifier) {
-    val stripPx = with(LocalDensity.current) { (auraTopBarHeight() + FadeRun).toPx() }
-    val scrimAlpha = remember(listState, stripPx) {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / stripPx).coerceIn(0f, 1f)
-        }
-    }
+    val coverFade = rememberAuraTopChromeScroll(listState)
     AuraTopFadeBlur(
         hazeState = hazeState,
         pageColor = { AuraPalette.PageGroundDrawn },
-        topFadeAlpha = if (hazeState != null) ({ 1f }) else ({ scrimAlpha.value }),
+        topFadeAlpha = coverFade.topFadeAlpha,
         modifier = modifier,
         phoneDetail = true,
     )

@@ -2032,6 +2032,8 @@ internal fun AuraDetailTopBar(
 ) {
     // Row 1030: an album / playlist page of the new design wears BitChord's floating bar over its top blur.
     if (LocalAuraBitChordRelease.current) {
+        // Owner 2026-12-11: like Inicio — blur none over the cover at rest; full once the header (cover) scrolls away.
+        val coverFade = rememberAuraTopChromeScroll(listState)
         AuraReleaseTopChrome(
             title = title,
             onBack = onBack,
@@ -2043,6 +2045,7 @@ internal fun AuraDetailTopBar(
             actions = actions,
             // Row 1030 review: while there is no header (a list still loading, or its error), the bar shows the name.
             showTitle = forceOpaque,
+            topFadeAlpha = coverFade.topFadeAlpha,
         )
         return
     }

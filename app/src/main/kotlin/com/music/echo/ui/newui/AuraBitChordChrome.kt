@@ -26,14 +26,23 @@ import iad1tya.echo.music.ui.component.isGlassSupported
 import iad1tya.echo.music.utils.rememberLeanMode
 
 /**
- * Row 1024 (owner 2026-12-09, BitChord's look in the new design): the buttons, chips and top-bar controls of the screens
- * wear BitChord's glass. True with the new design on a phone ([LocalAuraInterFace]) and outside the full-screen player and
- * Buscar, which keep today's look ([AuraKeepTodayFace]). False — today's controls, untouched — with the switch off, on TV
+ * Row 1024 (owner 2026-12-09, BitChord's look in the new design): layout chrome (bars, heroes, Inter) on the screens
+ * that adopt BitChord. True with the new design on a phone ([LocalAuraInterFace]) and outside the full-screen player and
+ * Buscar, which keep today's type ([AuraKeepTodayFace]). False — today's chrome, untouched — with the switch off, on TV
  * and in the car.
  */
 @Composable
 @ReadOnlyComposable
 internal fun auraBitChordChrome(): Boolean = LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current
+
+/**
+ * Owner 2026-12-11: chips, genre tiles, sort pills and search controls wear BitChord's crystal wherever the new design
+ * is on — including Buscar (and its genres), which keeps today's typography via [AuraKeepTodayFace] but no longer skips
+ * the glass. Layout chrome still follows [auraBitChordChrome].
+ */
+@Composable
+@ReadOnlyComposable
+internal fun auraBitChordGlass(): Boolean = LocalAuraInterFace.current
 
 /** BitChord's floating top controls: the back circle and the actions pill are 44 dp tall (FrostedTopBar.kt TOP_CONTROL_SIZE). */
 internal val AuraTopControlSize = 44.dp

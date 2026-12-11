@@ -7,11 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 1064 (owner 2026-12-10, beta9, new design on the phone): (1) «Cuando entro a los artistas, la parte de arriba
- * tiene un blur y cuando me desplazo hacia abajo se quita, y no debería quitarse; lo mismo pasa en las playlists» — BitChord's
- * top blur stays over the artist and list pages while they scroll, with no title coming in (row 1037); (2) «Todos los títulos
- * cuando uno entra en álbum, artista, playlist deben estar centrados y con el estilo de BitChord». Source guards (no Android
- * SDK in the unit job): TV / car, the wide header and the old design keep what they had.
+ * Registry row 1064 (owner 2026-12-10) + owner 2026-12-11 (cover pages): (1) top blur like Inicio — none over the cover at
+ * rest, full once the header has scrolled away, then it stays on while the list scrolls; no title coming in (row 1037);
+ * (2) «Todos los títulos cuando uno entra en álbum, artista, playlist deben estar centrados y con el estilo de BitChord».
+ * Source guards (no Android SDK in the unit job): TV / car, the wide header and the old design keep what they had.
  */
 class AuraListTopBlurAndTitleGuardTest {
     private val root: File by lazy {
@@ -52,21 +51,27 @@ class AuraListTopBlurAndTitleGuardTest {
         assertTrue(album.contains("topFadeHaze = if (releaseMovingSleeve && sleeveUnderStrip || bitChordRelease && album == null) null else fadeHaze,"))
         val chrome = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraReleaseTopChrome(").substringBefore("\n}\n")
         // Row 1065 (review): the page's tone is read while drawing (`pageColor` is a lambda), on the ground's per-frame ease.
-        assertTrue(chrome.contains("AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = { AuraPalette.PageGroundDrawn }, topFadeAlpha = { 1f }, phoneDetail = auraDetailTopFadeOn())"))
+        // Owner 2026-12-11: alpha comes from the caller's scroll (cover at rest = 0), never hardcoded 1f.
+        assertTrue(chrome.contains("AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = { AuraPalette.PageGroundDrawn }, topFadeAlpha = topFadeAlpha, phoneDetail = auraDetailTopFadeOn())"))
+        assertTrue(chrome.contains("topFadeAlpha: () -> Float,"))
+        assertFalse(chrome.contains("topFadeAlpha = { 1f }"))
+        val detailBar = main("ui/newui/AuraAlbumScreen.kt").substringAfter("internal fun AuraDetailTopBar(").substringBefore("\n    // A threshold cross")
+        assertTrue(detailBar.contains("val coverFade = rememberAuraTopChromeScroll(listState)"))
+        assertTrue(detailBar.contains("topFadeAlpha = coverFade.topFadeAlpha,"))
     }
 
     @Test
-    fun `the list strip is a leaf that never washes the cover at rest without a real blur`() {
+    fun `the list strip is a leaf that never washes the cover at rest`() {
         val leaf = main("ui/newui/AuraFrostedTopBar.kt").substringAfter("internal fun AuraListTopFade(").substringBefore("\n}\n")
-        assertTrue(leaf.contains("val stripPx = with(LocalDensity.current) { (auraTopBarHeight() + FadeRun).toPx() }"))
-        assertTrue(leaf.contains("if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / stripPx).coerceIn(0f, 1f)"))
-        // Whole at rest only when it is a real blur; the page-colour fade comes in over the strip's own height of scroll.
-        assertTrue(leaf.contains("topFadeAlpha = if (hazeState != null) ({ 1f }) else ({ scrimAlpha.value }),"))
+        // Owner 2026-12-11: same scroll ramp as Inicio / release chrome — none over the cover, full once the header is gone.
+        assertTrue(leaf.contains("val coverFade = rememberAuraTopChromeScroll(listState)"))
+        assertTrue(leaf.contains("topFadeAlpha = coverFade.topFadeAlpha,"))
+        assertFalse(leaf.contains("topFadeAlpha = if (hazeState != null) ({ 1f })"))
         assertTrue(leaf.contains("phoneDetail = true,"))
     }
 
     @Test
-    fun `every list page keeps the top blur over its list at full strength while it scrolls`() {
+    fun `every list page keeps the top blur over its list once the cover has scrolled away`() {
         for ((page, loaded) in lists) {
             val src = main(page)
             assertTrue(page, src.contains("val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && $loaded && !isSearching"))
@@ -81,11 +86,12 @@ class AuraListTopBlurAndTitleGuardTest {
             // A sibling drawn over the list it samples, under the floating bar (the bar's glass controls stay on top).
             assertTrue(page, src.indexOf(".auraTopFadeSource(fadeHaze)") < src.indexOf(strip))
             assertTrue(page, src.indexOf(strip) < src.indexOf("AuraDetailTopBar("))
-            // Row 1037: the bar brings no title in on scroll.
+            // Row 1037: the page itself does not bring a title in on scroll (the chrome leaf may read scroll for blur only).
             assertFalse(page, src.contains("rememberAuraTopChromeScroll("))
         }
         val leaf = main("ui/newui/AuraFrostedTopBar.kt").substringAfter("internal fun AuraListTopFade(").substringBefore("\n}\n")
         assertTrue(leaf.contains("pageColor = { AuraPalette.PageGroundDrawn },"))
+        assertTrue(leaf.contains("rememberAuraTopChromeScroll(listState)"))
         // The collections' pull-to-refresh indicator is drawn over the strip, not under it.
         val collections = main("ui/newui/AuraCollectionScreens.kt")
         assertTrue(collections.indexOf("AuraListTopFade(") < collections.indexOf("AuraPullRefreshIndicator("))
