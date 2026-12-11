@@ -343,6 +343,7 @@ fun HistoryScreen(
                             HistoryEmptyPlaceholder(
                                 text = stringResource(R.string.history_empty_search),
                                 auraDark = auraDark,
+                                modifier = Modifier.animateItem(),
                             )
                         }
                     }
@@ -351,6 +352,7 @@ fun HistoryScreen(
                             HistoryEmptyPlaceholder(
                                 text = stringResource(R.string.history_empty_remote),
                                 auraDark = auraDark,
+                                modifier = Modifier.animateItem(),
                             )
                         }
                     }
@@ -437,6 +439,7 @@ fun HistoryScreen(
                             HistoryEmptyPlaceholder(
                                 text = stringResource(R.string.history_empty_search),
                                 auraDark = auraDark,
+                                modifier = Modifier.animateItem(),
                             )
                         }
                     }
@@ -445,6 +448,7 @@ fun HistoryScreen(
                             HistoryEmptyPlaceholder(
                                 text = stringResource(R.string.history_empty_local),
                                 auraDark = auraDark,
+                                modifier = Modifier.animateItem(),
                             )
                         }
                     }
@@ -695,18 +699,21 @@ fun HistoryScreen(
  * light ground: the Material one. Opaque by construction (rows scroll under it) — the caller supplies the ground.
  */
 @Composable
-private fun HistoryEmptyPlaceholder(text: String, auraDark: Boolean) {
+private fun HistoryEmptyPlaceholder(
+    text: String,
+    auraDark: Boolean,
+    modifier: Modifier = Modifier,
+) {
     if (auraDark) {
-        AuraEmpty(text = text, modifier = Modifier.animateItem())
+        AuraEmpty(text = text, modifier = modifier)
     } else {
         Text(
             text = text,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = AuraSpacing.Gutter, vertical = 48.dp)
-                .animateItem(),
+                .padding(horizontal = AuraSpacing.Gutter, vertical = 48.dp),
         )
     }
 }

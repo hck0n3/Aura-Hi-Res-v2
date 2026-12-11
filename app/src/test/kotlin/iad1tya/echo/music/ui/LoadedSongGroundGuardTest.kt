@@ -23,7 +23,7 @@ class LoadedSongGroundGuardTest {
         File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
 
     @Test
-    fun `a page wears its own cover while browsing; Inicio and the player keep the song`() {
+    fun `a page wears its own cover while browsing - Inicio and the player keep the song`() {
         val palette = main("ui/newui/AuraPalette.kt")
         val sync = palette.substringAfter("fun AuraPaletteSync() {").substringBefore("internal const val GROUND_TRANSITION_MS")
         assertTrue(sync.contains("val playingId = nowPlaying?.id"))
