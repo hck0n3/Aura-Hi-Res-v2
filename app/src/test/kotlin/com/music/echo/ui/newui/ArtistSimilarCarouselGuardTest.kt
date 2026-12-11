@@ -13,13 +13,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row 974 (owner 2026-12-06): «En el apartado de Aura donde dice "A los fans también podría gustarles" la quiero de este
- * estilo, como carrusel desplazable, y cuando entramos en ellos se ve así». The screenshots: one sideways row of BIG rounded-square
- * artist photos (not circles), the name and the audience line under each, the next one peeking; its «Ver todo», the same cards in
- * the two-column grid of rows 971 / 973. Without a count, the name alone. Other screens keep their artist circles; TV unchanged
- * (its own pages). Row 997 (owner 2026-12-06, «…quiero saber sus oyentes mensuales»): the line under the name is the artist's
- * monthly listeners («N oyentes mensuales», never subscribers), no longer YouTube's card text as it came; that text is still read
- * (below) for the count.
+ * Row 974 (owner 2026-12-06): «A los fans también podría gustarles» as a sideways carousel; «Ver todo» is the two-column grid.
+ * Row 997: subtitle is monthly listeners. Owner 2026-12-10: square covers like the other shelves (not circles), including when
+ * Apple Music's artist layout is on. Other screens keep their artist circles; TV unchanged.
  */
 class ArtistSimilarCarouselGuardTest {
 
@@ -57,8 +53,7 @@ class ArtistSimilarCarouselGuardTest {
             .substringBefore("\n}\n")
         assertTrue(card.contains("AuraCoverCard("))
         assertTrue(card.contains("subtitle = iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item),"))
-        // Row 1069 (owner, beta9, replaces row 974's square on that page): the new design's phone page draws Apple Music's ROUND
-        // photos with the name centred under them; every other caller keeps row 974's rounded square.
+        // Card still accepts round= for other callers; the artist-page shelf always passes false (squares).
         assertTrue(card.contains("round: Boolean = false,"))
         assertTrue(card.contains("shape = if (round) CircleShape else AuraShapes.Artwork,"))
         assertTrue(card.contains("centerText = round,"))
@@ -87,8 +82,9 @@ class ArtistSimilarCarouselGuardTest {
                     "                                                    ?: AuraAlbumShelfWidth * 1.2f,",
             ),
         )
-        // Row 1069: round, centred, only where Apple Music's layout is on (the new design on a phone).
-        assertTrue(shelf.contains("round = artistApple != null,"))
+        // Owner 2026-12-10: always square covers on this shelf (like albums / lists), never circles.
+        assertTrue(shelf.contains("round = false,"))
+        assertFalse(shelf.contains("round = artistApple != null,"))
         // The same tap (opens the artist) and long press (its menu) as before.
         assertTrue(shelf.contains("onYtItemClick(item)"))
         assertTrue(shelf.contains("openYtMenu(item)"))
