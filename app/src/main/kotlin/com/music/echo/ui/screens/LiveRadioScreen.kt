@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -68,9 +69,12 @@ import iad1tya.echo.music.feature.radio.RadioStation
 import iad1tya.echo.music.feature.radio.toMediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.ui.component.AuraModalBottomSheet
+import iad1tya.echo.music.ui.newui.AuraBitChordPageTitle
+import iad1tya.echo.music.ui.newui.AuraBitChordTopActions
 import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.ui.newui.AuraCoverThemeScope
 import iad1tya.echo.music.ui.newui.AuraEmpty
+import iad1tya.echo.music.ui.newui.AuraFrostedTopBar
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraScreenHeader
@@ -78,10 +82,14 @@ import iad1tya.echo.music.ui.newui.AuraScrollToTopOnReselect
 import iad1tya.echo.music.ui.newui.AuraSectionHeader
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.AuraTopActions
+import iad1tya.echo.music.ui.newui.AuraTopBarContentGap
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.ScrollStateBusReporter
+import iad1tya.echo.music.ui.newui.auraHasTopActions
 import iad1tya.echo.music.ui.newui.auraScreenBackground
+import iad1tya.echo.music.ui.newui.auraTopBarHeight
 import iad1tya.echo.music.ui.newui.rememberAuraBloom
+import iad1tya.echo.music.ui.newui.rememberAuraNewHomeScale
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -100,6 +108,8 @@ fun LiveRadioScreen(
     val isGuest = listenTogetherManager?.let { it.isInRoom && !it.isHost } ?: false
     val skin = rememberAuraPanelSkin()
     val auraDark = skin.darkGround
+    // Same BitChord avatar pill as Inicio / Biblioteca / Novedades / Buscar (owner 2026-12-11).
+    val bitChord = rememberAuraNewHomeScale() != null
     val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
         ?: remember { mutableStateOf(null) }
     val bloom = rememberAuraBloom(mediaMetadata?.id)
@@ -147,7 +157,7 @@ fun LiveRadioScreen(
     }
 
     AuraCoverThemeScope(enabled = auraDark) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
@@ -158,25 +168,46 @@ fun LiveRadioScreen(
                     },
                 ),
         ) {
+            val paneWidth = maxWidth
+            val bitChordChrome = bitChord && auraDark
             Column(
                 Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+                    .then(
+                        if (bitChordChrome) {
+                            // Frosted bar owns the status bar; page starts under it (same as Novedades).
+                            Modifier.padding(top = auraTopBarHeight() + AuraTopBarContentGap)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .windowInsetsPadding(
+                        insets.only(
+                            if (bitChordChrome) WindowInsetsSides.Horizontal
+                            else WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                        ),
+                    ),
             ) {
-                if (auraDark) {
-                    AuraScreenHeader(
-                        title = stringResource(R.string.live_radio),
-                        trailing = { AuraTopActions() },
-                        collapseTrailing = true,
-                        glassActions = true,
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.live_radio),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp),
-                    )
+                when {
+                    bitChordChrome -> {
+                        AuraBitChordPageTitle(stringResource(R.string.live_radio), bottom = 14.dp)
+                    }
+                    auraDark -> {
+                        AuraScreenHeader(
+                            title = stringResource(R.string.live_radio),
+                            trailing = { AuraTopActions() },
+                            collapseTrailing = true,
+                            glassActions = true,
+                        )
+                    }
+                    else -> {
+                        Text(
+                            text = stringResource(R.string.live_radio),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp),
+                        )
+                    }
                 }
                 LiveRadioSearchField(
                     query = state.query,
@@ -355,6 +386,18 @@ fun LiveRadioScreen(
                         }
                     }
                 }
+            }
+            if (bitChordChrome) {
+                AuraFrostedTopBar(
+                    title = null,
+                    scrolled = { false },
+                    actions = if (auraHasTopActions()) {
+                        ({ AuraBitChordTopActions(barWidth = paneWidth) })
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
             }
         }
     }
