@@ -80,11 +80,22 @@ object RemotePlayerConfig {
     const val REMOTE_CONFIG_URL =
         "https://raw.githubusercontent.com/hck0n3/Aura-Hi-Res-v2/main/player_configs.json"
 
+    /**
+     * Secondary tables (owner 2026-12-10, path A): same idea as SimpMusic reading Faraday after its own
+     * registry. Aura's [REMOTE_CONFIG_URL] always wins on a shared hash; these only fill hashes we lack.
+     * Faraday/SimpMusic schema (`players` + `sig`/`nClass`/`sts`) is converted here — never published blindly
+     * into our JSON (autoheal still verifies before writing main).
+     */
+    private val FALLBACK_CONFIG_URLS = listOf(
+        "https://raw.githubusercontent.com/maxrave-dev/simpmusic-files/main/registry/player_configs.json",
+        "https://raw.githubusercontent.com/MetrolistGroup/faraday/master/registry/player_configs.json",
+    )
+
     private const val CACHE_FILE_NAME = "player_configs_cache.json"
     private const val ETAG_FILE_NAME = "player_configs_cache.etag"
 
-    // Guard against pathological downloads: a real config file is a few KB.
-    private const val MAX_BODY_BYTES = 512 * 1024
+    // Guard against pathological downloads: Aura's table is tens of KB; Faraday/SimpMusic registries are larger.
+    private const val MAX_BODY_BYTES = 2 * 1024 * 1024
 
     private const val CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 8_000
@@ -237,29 +248,57 @@ object RemotePlayerConfig {
             // preserve (guards the corner case of a persisted ETag with a lost/corrupt body cache).
             val etag = if (remoteConfigs.isNotEmpty()) readEtag(context) else null
             val result = httpGet(REMOTE_CONFIG_URL, etag)
-            if (result == null) {
-                Timber.tag(TAG).d("refresh: no body (offline or non-2xx); keeping existing configs")
+            var primary = remoteConfigs
+            var primaryBody: String? = null
+            var primaryEtag: String? = null
+            var reachedPrimary = false
+            when {
+                result == null -> {
+                    Timber.tag(TAG).d("refresh: primary unreachable; trying fallbacks with current set")
+                }
+                result.notModified -> {
+                    reachedPrimary = true
+                    Timber.tag(TAG).d("refresh: primary unchanged (304)")
+                }
+                else -> {
+                    val body = result.body
+                    if (body == null) {
+                        Timber.tag(TAG).d("refresh: primary empty body")
+                    } else {
+                        val parsed = parseConfigs(body)
+                        if (parsed.isEmpty()) {
+                            Timber.tag(TAG).d("refresh: primary parsed 0 entries")
+                        } else {
+                            reachedPrimary = true
+                            primary = parsed
+                            primaryBody = body
+                            primaryEtag = result.etag
+                        }
+                    }
+                }
+            }
+            val merged = LinkedHashMap<String, FunctionNameExtractor.HardcodedPlayerConfig>()
+            for (url in FALLBACK_CONFIG_URLS) {
+                val body = httpGet(url, ifNoneMatch = null)?.body ?: continue
+                for ((hash, config) in parseConfigs(body)) {
+                    merged.putIfAbsent(hash, config)
+                }
+            }
+            // Aura's table wins on every shared hash (never let a fallback overwrite a verified entry).
+            merged.putAll(primary)
+            if (merged.isEmpty()) {
+                Timber.tag(TAG).d("refresh: no configs from primary or fallbacks; keeping existing")
                 return
             }
-            if (result.notModified) {
-                lastRefreshAtMs = System.currentTimeMillis()
-                Timber.tag(TAG).d("refresh: remote configs unchanged (304)")
-                return
+            applyConfigs(merged)
+            if (reachedPrimary) lastRefreshAtMs = System.currentTimeMillis()
+            if (primaryBody != null) {
+                runCatching {
+                    writeAtomic(cacheFile(context), primaryBody)
+                    writeEtag(context, primaryEtag)
+                }.onFailure { Timber.tag(TAG).w(it, "refresh: cache write failed (ignored)") }
             }
-            val body = result.body ?: return
-            val parsed = parseConfigs(body)
-            if (parsed.isEmpty()) {
-                Timber.tag(TAG).d("refresh: parsed 0 valid entries; keeping existing configs")
-                return
-            }
-            // Freshly published set is the source of truth for the remote layer.
-            applyConfigs(parsed)
-            lastRefreshAtMs = System.currentTimeMillis()
-            runCatching {
-                writeAtomic(cacheFile(context), body)
-                writeEtag(context, result.etag)
-            }.onFailure { Timber.tag(TAG).w(it, "refresh: cache write failed (ignored)") }
-            Timber.tag(TAG).d("refresh: applied ${parsed.size} remote config(s) (epoch=$configEpoch): ${parsed.keys.joinToString()}")
+            Timber.tag(TAG).d("refresh: applied ${merged.size} remote config(s) (epoch=$configEpoch)")
         } catch (e: Exception) {
             // Best-effort: any network/parse error leaves the app exactly as-is.
             Timber.tag(TAG).w(e, "refresh failed (ignored)")
@@ -350,17 +389,26 @@ object RemotePlayerConfig {
     }
 
     /**
-     * Parse the published JSON (bare array, or `{ "configs": [...] }`) into hash -> config. Skips any
-     * malformed entry; the whole call returns emptyMap() on any structural error. Uses the SAME schema
-     * for the remote body and the on-disk cache.
+     * Parse published JSON into hash -> config. Accepts Aura's bare array / `{ "configs": [...] }` and the
+     * Faraday/SimpMusic `{ "players": { hash: { sig, nClass, sts, aliases } } }` form. Skips malformed
+     * entries; returns emptyMap() on structural failure.
      */
-    private fun parseConfigs(json: String): Map<String, FunctionNameExtractor.HardcodedPlayerConfig> {
-        val arr: JSONArray = runCatching {
-            val trimmed = json.trim()
-            if (trimmed.startsWith("[")) JSONArray(trimmed)
-            else JSONObject(trimmed).optJSONArray("configs") ?: JSONArray()
-        }.getOrNull() ?: return emptyMap()
+    internal fun parseConfigs(json: String): Map<String, FunctionNameExtractor.HardcodedPlayerConfig> {
+        val trimmed = json.trim()
+        if (trimmed.startsWith("{")) {
+            val obj = runCatching { JSONObject(trimmed) }.getOrNull() ?: return emptyMap()
+            obj.optJSONObject("players")?.let { return parseFaradayPlayers(it) }
+            obj.optJSONArray("configs")?.let { return parseAuraArray(it) }
+            return emptyMap()
+        }
+        if (trimmed.startsWith("[")) {
+            val arr = runCatching { JSONArray(trimmed) }.getOrNull() ?: return emptyMap()
+            return parseAuraArray(arr)
+        }
+        return emptyMap()
+    }
 
+    private fun parseAuraArray(arr: JSONArray): Map<String, FunctionNameExtractor.HardcodedPlayerConfig> {
         val out = LinkedHashMap<String, FunctionNameExtractor.HardcodedPlayerConfig>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -382,6 +430,41 @@ object RemotePlayerConfig {
         }
         return out
     }
+
+    private fun parseFaradayPlayers(players: JSONObject): Map<String, FunctionNameExtractor.HardcodedPlayerConfig> {
+        val out = LinkedHashMap<String, FunctionNameExtractor.HardcodedPlayerConfig>(players.length())
+        val keys = players.keys()
+        while (keys.hasNext()) {
+            val hash = keys.next().trim().lowercase()
+            if (!HASH_RE.matches(hash)) continue
+            val o = players.optJSONObject(hash) ?: continue
+            val sig = o.optString("sig").trim()
+            val nClass = o.optString("nClass").trim()
+            val sts = o.optInt("sts", 0)
+            if (sig.isEmpty() || nClass.isEmpty() || sts <= 0 || !N_CLASS_RE.matches(nClass)) continue
+            val config = FunctionNameExtractor.HardcodedPlayerConfig(
+                sigFuncName = "_expr_sig",
+                sigJsExpression = sig,
+                nFuncName = "_expr_n",
+                nJsExpression = nExpressionFor(nClass),
+                signatureTimestamp = sts,
+            )
+            out[hash] = config
+            val aliases = o.optJSONArray("aliases") ?: continue
+            for (i in 0 until aliases.length()) {
+                val alias = aliases.optString(i).trim().lowercase()
+                if (HASH_RE.matches(alias)) out.putIfAbsent(alias, config)
+            }
+        }
+        return out
+    }
+
+    private fun nExpressionFor(nClass: String): String =
+        "(function(n){try{var u=new g.$nClass('https://x.googlevideo.com/videoplayback?n='+n,true);" +
+            "var t=u.get('n');return(t&&t!==n)?t:n;}catch(e){return n;}})(INPUT)"
+
+    private val HASH_RE = Regex("^[a-f0-9]{8}$")
+    private val N_CLASS_RE = Regex("^[A-Za-z_$][\\w$]*$")
 
     private fun strOrEmpty(o: JSONObject, key: String): String =
         if (o.has(key) && !o.isNull(key)) o.optString(key) else ""

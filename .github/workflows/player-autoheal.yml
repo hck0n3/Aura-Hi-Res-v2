@@ -1,0 +1,92 @@
+# Auto-repair YouTube player rotations (owner 2026-12-10: B then A — do not wait on a manual publish).
+# Every half hour: find the live player → if Aura does not know it, extract → RUN the real base.js in the verifier →
+# only on PASS commit player_configs.json to main (apps self-heal from raw.githubusercontent). REFUSED leaves the file alone.
+name: Player autoheal
+
+on:
+  schedule:
+    - cron: "19,49 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: player-autoheal
+  cancel-in-progress: false
+
+jobs:
+  autoheal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Look at YouTube's player
+        id: watch
+        run: python3 scripts/player_watch.py
+
+      - name: Nothing to do
+        if: steps.watch.outputs.covered == 'true'
+        run: echo "Player ${{ steps.watch.outputs.hash }} already known."
+
+      - name: Install verifier deps
+        if: steps.watch.outputs.covered == 'false'
+        run: cd scripts/verify && npm install --no-audit --no-fund --silent
+
+      - name: Build, verify and write the entry
+        id: publish
+        if: steps.watch.outputs.covered == 'false'
+        run: |
+          set -o pipefail
+          python3 scripts/player_publish.py | tee publish.log
+          if grep -q '^PUBLISHED ' publish.log; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "hash=$(grep '^PUBLISHED ' publish.log | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+          elif grep -q '^ALREADY ' publish.log; then
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            echo "refused=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit it to main
+        if: steps.publish.outputs.published == 'true'
+        run: |
+          h="${{ steps.publish.outputs.hash }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add player_configs.json
+          git commit -m "Player config for $h, verified by autoheal (sig/n PASS)"
+          git push origin HEAD:main
+
+      - name: Telegram
+        if: always() && steps.watch.outputs.covered == 'false'
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+          HASH: ${{ steps.watch.outputs.hash }}
+          PUBLISHED: ${{ steps.publish.outputs.published }}
+          REFUSED: ${{ steps.publish.outputs.refused }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$TELEGRAM_CHAT" ]; then
+            echo "No Telegram secrets; skip notify"
+            exit 0
+          fi
+          if [ "$PUBLISHED" = "true" ]; then
+            TEXT="Aura autoheal: publicado $HASH (verificado). Los usuarios se auto-reparan. $RUN_URL"
+          elif [ "$REFUSED" = "true" ]; then
+            TEXT="Aura autoheal: REFUSED $HASH (el verificador no pasó; no se publicó nada). $RUN_URL"
+          else
+            TEXT="Aura autoheal: $HASH ya estaba o no hubo cambios. $RUN_URL"
+          fi
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT}" --data-urlencode "text=${TEXT}")
+          echo "Telegram answered $code"
