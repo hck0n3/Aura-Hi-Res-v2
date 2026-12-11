@@ -168,7 +168,10 @@ class UnusableCipherPolicyTest {
         assertFalse("the retry decision no longer trusts the memory alone", via.contains("unusableCipher."))
         assertTrue("the fresh-JS retry stays for every other failure", via.contains("deobfuscateInternal(signatureCipher, videoId, isRetry = true)"))
         val skip = body(src, "private suspend fun skipProvenUnusableCipher(")
-        assertTrue("a published fix is looked for", skip.contains("RemotePlayerConfig.forceRefresh(appContext, hash)"))
+        assertTrue(
+            "a corrected publish is refetched even when the hash was already cached",
+            skip.contains("RemotePlayerConfig.forceRefresh(appContext, hash, replaceExisting = true)"),
+        )
         assertTrue(skip.contains("RemotePlayerConfig.configEpoch"))
         assertTrue("the log line carries the hash and the age only", skip.contains("\"CIPHER_SKIP hash=%s ageS=%d\", hash, ageMs / 1000"))
         assertTrue("rate-limited", skip.contains("unusableCipher.shouldLog("))

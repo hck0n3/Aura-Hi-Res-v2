@@ -168,29 +168,34 @@ object RemotePlayerConfig {
     }
 
     /**
-     * REACTIVE self-healing: called by the cipher path when stream resolution hits a player.js
-     * [missingHash] that has NO config anywhere (pattern extraction failed + hardcoded miss +
-     * remote miss) — i.e. YouTube rotated its player. Bypasses the 1-hour throttle so a fix the
-     * owner just published is picked up IMMEDIATELY (today this only healed on app restart), but is
-     * bounded by [FORCE_REFRESH_COOLDOWN_MS] so an unpublished hash costs at most one small GET per
-     * window. Best-effort: never throws.
+     * REACTIVE self-healing: refetch [REMOTE_CONFIG_URL] for [missingHash].
+     *
+     * Default: only when that hash is still missing (YouTube rotated past everything we know).
+     * [replaceExisting]=true: also refetch when we already have an entry but cipher failed with it
+     * (owner 2026-12-10: a bad publish must not stick until the user opens Ajustes). Still bounded by
+     * [FORCE_REFRESH_COOLDOWN_MS]. Best-effort: never throws.
      *
      * @return true if a config for [missingHash] is available after the call.
      */
-    suspend fun forceRefresh(context: Context, missingHash: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun forceRefresh(
+        context: Context,
+        missingHash: String,
+        replaceExisting: Boolean = false,
+    ): Boolean = withContext(Dispatchers.IO) {
         val hash = missingHash.trim().lowercase()
         if (hash.isBlank()) return@withContext false
         refreshMutex.withLock {
-            // The config may have arrived via a concurrent startup/periodic refresh while we waited.
-            if (remoteConfigs.containsKey(hash)) return@withLock true
+            if (!replaceExisting && remoteConfigs.containsKey(hash)) return@withLock true
 
             // Same clock-drift discipline as refresh(): negative elapsed = cooldown expired.
             val sinceForced = System.currentTimeMillis() - lastForcedAttemptMs
             if (sinceForced in 0 until FORCE_REFRESH_COOLDOWN_MS) {
                 Timber.tag(TAG).d("forceRefresh($hash) skipped (cooldown)")
-                return@withLock false
+                return@withLock remoteConfigs.containsKey(hash)
             }
             lastForcedAttemptMs = System.currentTimeMillis()
+            // A corrected publish must not 304 against the etag of the bad body we already cached.
+            if (replaceExisting) writeEtag(context, null)
             fetchAndApply(context)
             remoteConfigs.containsKey(hash)
         }

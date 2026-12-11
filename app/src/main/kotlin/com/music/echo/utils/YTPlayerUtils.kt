@@ -670,6 +670,9 @@ object YTPlayerUtils {
         if (YouTube.visitorData != null) return
         val deadline = SystemClock.elapsedRealtime() + VISITOR_DATA_WAIT_MS
         while (YouTube.visitorData == null && SystemClock.elapsedRealtime() < deadline) kotlinx.coroutines.delay(100)
+        if (YouTube.visitorData == null) {
+            YouTube.visitorData().getOrNull()?.let { YouTube.visitorData = it }
+        }
         Timber.tag(logTag).i("VISITOR_WAIT ready=%b", YouTube.visitorData != null)
     }
 

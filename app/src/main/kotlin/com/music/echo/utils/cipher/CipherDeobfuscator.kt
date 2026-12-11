@@ -342,7 +342,7 @@ object CipherDeobfuscator {
         closeWebView()
     }
 
-    private suspend fun getOrCreateWebView(forceRefresh: Boolean): CipherWebView? {
+    private suspend fun getOrCreateWebView(forceRefresh: Boolean, configRetry: Boolean = false): CipherWebView? {
         Timber.tag(TAG).d("getOrCreateWebView: forceRefresh=$forceRefresh, existing=${cipherWebView != null}")
 
         // Never reuse a WebView whose renderer already died — its JS bridge is gone.
@@ -442,10 +442,19 @@ object CipherDeobfuscator {
         builtConfigEpoch = builtEpoch
 
         if (!webView.sigFunctionAvailable && !webView.nFunctionAvailable) {
-            // Neither static extraction nor runtime brute-force found anything usable — this
-            // WebView is dead weight, treat it as a real cipher failure so the circuit breaker
-            // can engage and callers fall through to non-cipher clients quickly.
+            // Neither static extraction nor runtime brute-force found anything usable. Owner
+            // 2026-12-10: a BAD remote entry for this hash still counts as "have config", so
+            // refetch with replace and rebuild once when the table actually changes — users must
+            // not open Ajustes for that.
             Timber.tag(TAG).e("CipherWebView usable for neither sig nor n-transform (player hash %s)", hash)
+            if (!configRetry) {
+                val before = RemotePlayerConfig.configEpoch
+                RemotePlayerConfig.forceRefresh(appContext, hash, replaceExisting = true)
+                if (RemotePlayerConfig.configEpoch != before) {
+                    closeWebView()
+                    return getOrCreateWebView(forceRefresh = true, configRetry = true)
+                }
+            }
         } else {
             unusableCipher.clear()
         }
@@ -471,18 +480,15 @@ object CipherDeobfuscator {
 
     /**
      * Row 945: while the WebView is proven unusable for the cached player hash and the current config epoch (at
-     * most 10 min), a song goes straight to the next client instead of paying the ~7 s rebuild. While that hash has
-     * NO remote config, forceRefresh fetches player_configs.json (at most once per 5 min) and a config published for
-     * it moves the epoch and ends the skip in this same call. A CORRECTED config for a hash that already has one is
-     * not fetched here (forceRefresh answers true without a GET): as before row 945, it arrives on a process restart
-     * (App start refresh / prewarm) or with the manual refresh in Ajustes ▸ Descifrado de reproducción. There is no
-     * hourly timer (1 h only throttles refresh()), and the re-test after the 10 min does not bring it either.
+     * most 10 min), a song goes straight to the next client instead of paying the ~7 s rebuild. forceRefresh pulls
+     * player_configs.json (at most once per 5 min), including a CORRECTED entry for a hash we already had (row
+     * 2026-12-10: bad publish must not stick). A new epoch ends the skip in this same call.
      */
     private suspend fun skipProvenUnusableCipher(): Boolean {
         if (!unusableCipher.hasEntry) return false
         val hash = PlayerJsFetcher.cachedPlayerHash()
         if (unusableCipher.skipAgeMs(hash, RemotePlayerConfig.configEpoch, SystemClock.elapsedRealtime()) == null || hash == null) return false
-        RemotePlayerConfig.forceRefresh(appContext, hash)
+        RemotePlayerConfig.forceRefresh(appContext, hash, replaceExisting = true)
         val ageMs = unusableCipher.skipAgeMs(hash, RemotePlayerConfig.configEpoch, SystemClock.elapsedRealtime()) ?: return false
         if (unusableCipher.shouldLog(SystemClock.elapsedRealtime())) {
             Timber.tag(TAG).i("CIPHER_SKIP hash=%s ageS=%d", hash, ageMs / 1000)
