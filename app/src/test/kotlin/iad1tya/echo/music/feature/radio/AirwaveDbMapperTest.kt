@@ -36,7 +36,7 @@ class AirwaveDbMapperTest {
     }
 
     private companion object {
-        const val SAMPLE_RB = """
+        val SAMPLE_RB = """
         {
           "id": "awb_2128d51f07119d9396b9",
           "name": "1 FM Hits Radio",
@@ -58,7 +58,7 @@ class AirwaveDbMapperTest {
         }
         """.trimIndent()
 
-        const val SAMPLE_VERIFIED = """
+        val SAMPLE_VERIFIED = """
         {
           "id": "awb_verified_only_001",
           "name": "Verified Extra",
@@ -79,7 +79,7 @@ class AirwaveDbMapperTest {
         }
         """.trimIndent()
 
-        const val SAMPLE_HTTP_ONLY = """
+        val SAMPLE_HTTP_ONLY = """
         {
           "id": "awb_http",
           "name": "Cleartext",
@@ -96,7 +96,7 @@ class AirwaveDbMapperTest {
         }
         """.trimIndent()
 
-        const val SAMPLE_PLAYLIST_ONLY = """
+        val SAMPLE_PLAYLIST_ONLY = """
         {
           "id": "awb_pls",
           "name": "Playlist",
