@@ -7,15 +7,11 @@ import android.util.Log
 import com.music.innertube.NewPipeExtractor
 import com.music.innertube.YouTube
 import com.music.innertube.models.YouTubeClient
-import com.music.innertube.models.YouTubeClient.Companion.ANDROID_CREATOR
 import iad1tya.echo.music.utils.BotDetectionMitigator
-import com.music.innertube.models.YouTubeClient.Companion.ANDROID_VR_1_65_10
-import com.music.innertube.models.YouTubeClient.Companion.ANDROID_VR_NO_AUTH
-import com.music.innertube.models.YouTubeClient.Companion.IOS
-import com.music.innertube.models.YouTubeClient.Companion.IPADOS
-import com.music.innertube.models.YouTubeClient.Companion.MOBILE
 import com.music.innertube.models.YouTubeClient.Companion.TVHTML5
+import com.music.innertube.models.YouTubeClient.Companion.TVHTML5_SIMPLY
 import com.music.innertube.models.YouTubeClient.Companion.TVHTML5_SIMPLY_EMBEDDED_PLAYER
+import com.music.innertube.models.YouTubeClient.Companion.VISIONOS
 import com.music.innertube.models.YouTubeClient.Companion.WEB
 import com.music.innertube.models.YouTubeClient.Companion.WEB_CREATOR
 import com.music.innertube.models.YouTubeClient.Companion.WEB_EMBEDDED_PLAYER
@@ -460,10 +456,11 @@ object YTPlayerUtils {
     }
 
     
-    // 2026-08-23: rebuilt on the working SimpMusic fingerprint (see YouTubeClient.kt). The old
-    // ANDROID_VR_1_43_32 persona was part of the burned Echo Music inheritance — every resolve
-    // with it ended in LOGIN_REQUIRED "confirm you're not a bot" in the owner's device logs.
-    private val MAIN_CLIENT: YouTubeClient = ANDROID_VR_1_65_10
+    // 2026-12-10: owner's Xiaomi 2.0.70 log — ANDROID_VR/IOS answer LOGIN_REQUIRED bot wall; WEB_CREATOR
+    // then "wins" with cipher URLs that googlevideo 403s. LiMusic (SimoHypers/limusic@c79da0b, GPL-3.0)
+    // dropped ANDROID_VR/IOS from the audio chain and keeps VISIONOS (direct URL, no cipher/PoToken) then
+    // TVHTML5_SIMPLY. Same order here for audio; video mode is unchanged.
+    private val MAIN_CLIENT: YouTubeClient = VISIONOS
 
     // For VIDEO mode we need a client that returns muxed (video+audio) progressive formats — the music/VR
     // clients only return adaptive (separate) streams, so the video URL came back null and only audio
@@ -473,19 +470,10 @@ object YTPlayerUtils {
 
     private val METADATA_CLIENT: YouTubeClient = WEB
 
-    // 2026-08-23, owner directive: ONLY the providers SimpMusic uses — nothing else may ask YouTube
-    // for audio. SimpMusic plays fine on the owner's device/network; every other persona here was
-    // either inherited from Echo Music (YouTube-banned) or dependent on broken machinery:
-    //   TVHTML5  — UNPLAYABLE "Se debe volver a cargar la página" in every owner log (bot-check)
-    //   WEB_REMIX — signatureCipher deobfuscation fails (ParsingException) → its URLs 403 on fetch
-    //   MOBILE   — Echo Music-era ANDROID persona, never observed winning
-    //   WEB      — same web lineage, useSignatureTimestamp + no direct URLs
-    //   ANDROID_VR_NO_AUTH — exact duplicate of MAIN_CLIENT
-    // ANDROID_VR_1_65_10 (MAIN_CLIENT) and IOS (19.45.4 until 2026-12-02, now 21.03.3) are SimpMusic's own fingerprints, copied
-    // verbatim from its APK dex; both return direct stream URLs (no cipher, no web poToken), which
-    // removes the whole cipher/poToken attack surface from the audio path.
+    // Direct-URL / anonymous legs after MAIN (LiMusic STREAM_FALLBACK_ORDER). ANDROID_VR and IOS stay out:
+    // LiMusic measured their googlevideo URLs as range-broken / bot-walled; the owner's Xiaomi log matches.
     private val STREAM_FALLBACK_CLIENTS: Array<YouTubeClient> = arrayOf(
-        IOS
+        TVHTML5_SIMPLY,
     )
     data class PlaybackData(
         val audioConfig: PlayerResponse.PlayerConfig.AudioConfig?,
@@ -1185,19 +1173,62 @@ object YTPlayerUtils {
             return null
         }
         if (AgeGateChain.isAgeGateShaped(mainStatus, mainPlayerResponse?.playabilityStatus?.desktopLegacyAgeGateReason)) {
-            ageGateMet = true
-            gateSteps.addAll(AgeGateChain.order(isLoggedIn))
-            val hit = tryNextGateStep(poToken)
-            if (hit != null) {
-                mainPlayerResponse = hit.response
-                usedAgeRestrictedClient = hit.client
-                // The stream URL of a token-bound client carries the matching `pot=` (see the URL step below).
-                if (hit.poToken != null) poToken = hit.poToken
-                // NewPipe cannot extract age-gated videos: findUrlOrNull skips it for these.
-                wasOriginallyAgeRestricted = true
-            } else {
-                // The anonymous retry cannot help an age gate (it drops the very account that could confirm the age).
-                ageGated?.set(true)
+            // Bot LOGIN_REQUIRED looks like an age gate (status only). Promoting WEB_CREATOR first then
+            // 403s on cipher URLs (Xiaomi 2.0.70 log). Try the LiMusic anonymous legs before the account
+            // cipher chain so a direct-URL client can win without age-gate recovery.
+            var rescuedByDirect = false
+            if (!preferVideo && mainStatus == "LOGIN_REQUIRED") {
+                for (direct in STREAM_FALLBACK_CLIENTS) {
+                    if (direct.clientName == MAIN_CLIENT.clientName) continue
+                    var directPo: PoTokenResult? = null
+                    if (direct.useWebPoTokens) {
+                        directPo = poToken ?: sessionId?.let {
+                            runCatching { poTokenGenerator.getWebClientPoToken(videoId, it) }.getOrNull()
+                        }
+                        if (directPo == null) {
+                            Timber.tag(TAG).i("DIRECT_FALLBACK client=${direct.clientName} potoken=unavailable")
+                            continue
+                        }
+                        poToken = directPo
+                    }
+                    val directSts = if (direct.useSignatureTimestamp) awaitSts().timestamp else null
+                    val directCallStartMs = SystemClock.elapsedRealtime()
+                    val directResponse = YouTube.player(
+                        videoId, playlistId, direct, directSts,
+                        if (direct.useWebPoTokens) directPo?.playerRequestPoToken else null,
+                        noLogin = noLogin,
+                    ).onFailure { logClientFailure(direct.clientName, videoId, it); clientFailures.record(it) }
+                        .onSuccess { clientFailures.answered() }
+                        .getOrNull()
+                    timing?.let {
+                        it.playerMs += SystemClock.elapsedRealtime() - directCallStartMs
+                        it.playerCalls++
+                    }
+                    val directStatus = directResponse?.playabilityStatus?.status
+                    Timber.tag(TAG).i("DIRECT_FALLBACK client=${direct.clientName} status=$directStatus")
+                    if (directStatus == "OK" && directResponse?.streamingData != null) {
+                        mainPlayerResponse = directResponse
+                        usedAgeRestrictedClient = direct
+                        rescuedByDirect = true
+                        break
+                    }
+                }
+            }
+            if (!rescuedByDirect) {
+                ageGateMet = true
+                gateSteps.addAll(AgeGateChain.order(isLoggedIn))
+                val hit = tryNextGateStep(poToken)
+                if (hit != null) {
+                    mainPlayerResponse = hit.response
+                    usedAgeRestrictedClient = hit.client
+                    // The stream URL of a token-bound client carries the matching `pot=` (see the URL step below).
+                    if (hit.poToken != null) poToken = hit.poToken
+                    // NewPipe cannot extract age-gated videos: findUrlOrNull skips it for these.
+                    wasOriginallyAgeRestricted = true
+                } else {
+                    // The anonymous retry cannot help an age gate (it drops the very account that could confirm the age).
+                    ageGated?.set(true)
+                }
             }
         }
 

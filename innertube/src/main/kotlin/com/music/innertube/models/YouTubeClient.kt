@@ -113,6 +113,21 @@ data class YouTubeClient(
         )
 
         /**
+         * Anonymous TVHTML5 Simply (client id 75). LiMusic (SimoHypers/limusic, GPL-3.0) keeps this as the
+         * second stream fallback after VISIONOS when ANDROID_VR/IOS are refused: STS + web PoToken required,
+         * no account cookie. Verified there 2026-09-22 for /player OK and a HEAD/tail that still 200/206.
+         */
+        val TVHTML5_SIMPLY = YouTubeClient(
+            clientName = "TVHTML5_SIMPLY",
+            clientVersion = "1.0",
+            clientId = "75",
+            userAgent = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)",
+            friendlyName = "TVHTML5 Simply",
+            useSignatureTimestamp = true,
+            useWebPoTokens = true,
+        )
+
+        /**
          * The embedded web player — the client yt-dlp (master, 2026) appends first for an age-gated video and lists among
          * its default clients for a signed-in session (`web_embedded`: WEB_EMBEDDED_PLAYER, id 56, supports cookies, no
          * GVS PO token policy of its own). The embed page may be ANY non-YouTube URL (yt-dlp: "Can be any valid non-YouTube

@@ -1,10 +1,10 @@
-# Aura Hi-Res v2.0.71 — la música vuelve a sonar para todos
+# Aura Hi-Res v2.0.71-beta11 — YouTube vuelve a sonar (como LiMusic)
 
 Sobre la 2.0.70 (incluye lo de las betas 2.0.71). Conserva tus datos y tu sesión.
 
 ## Reproducción
 
-- 1. **YouTube vuelve a sonar:** la app baja sola la reparación del reproductor, también si tenía una copia mala guardada.
+- 1. **YouTube vuelve a sonar:** Aura pide el stream como LiMusic (VISIONOS primero), sin depender del cliente que YouTube bloquea como bot; también baja sola la fórmula del reproductor si hacía falta.
 - 2. **Sin cuenta también:** al abrir una canción, Aura asegura la sesión de invitado antes de pedir el stream.
 
 ## Cola, listas e inicio
