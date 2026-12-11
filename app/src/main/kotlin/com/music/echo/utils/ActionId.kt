@@ -65,7 +65,6 @@ enum class ActionId(val code: String) {
     MINI_PLAY("UI.MINI.PLAY"),
     MINI_NEXT("UI.MINI.NEXT"),
     MINI_HOME("UI.MINI.HOME"),
-    MINI_RADIO("UI.MINI.RADIO"),
     MINI_DISMISS("UI.MINI.DISMISS"),
 
     // ── Queue sheet ──
@@ -1046,7 +1045,6 @@ enum class ActionId(val code: String) {
     PODCAST_REGION_DIALOG_PICK("UI.PODCAST.REGION_DIALOG_PICK"),
 
     // ── Live internet radio (RadioBrowser) ──
-    RADIO_BACK("UI.RADIO.BACK"),
     RADIO_PLAY("UI.RADIO.PLAY"),
     RADIO_FAVORITE("UI.RADIO.FAVORITE"),
     RADIO_CATEGORY("UI.RADIO.CATEGORY"),

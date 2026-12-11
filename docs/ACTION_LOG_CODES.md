@@ -76,7 +76,6 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.MINI.PLAY` | Reproducir/pausa (invitado: silenciar) |
 | `UI.MINI.NEXT` | Siguiente |
 | `UI.MINI.HOME` | Botón de Inicio de la píldora |
-| `UI.MINI.RADIO` | Radio en vivo (estaciones de internet) |
 | `UI.MINI.DISMISS` | Deslizar la píldora hacia abajo (para la música y vacía la cola) |
 
 ## Barra bajo el reproductor
@@ -1368,7 +1367,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 
 | Código | Acción |
 |---|---|
-| `UI.RADIO.BACK` | Atrás (Radio en vivo) |
 | `UI.RADIO.PLAY` | Reproducir una estación |
 | `UI.RADIO.FAVORITE` | Añadir / quitar favorito de estación |
 | `UI.RADIO.CATEGORY` | Elegir categoría de estaciones |
@@ -2256,6 +2254,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.NAV.TOPBAR_ACCOUNT_ICON` | Icono de la cuenta en la cabecera (sin foto) |
 | `UI.NAV.HOME` | Pestaña «Inicio» de la barra de navegación |
 | `UI.NAV.NOVEDADES` | Pestaña «Novedades» de la barra de navegación |
+| `UI.NAV.RADIO` | Pestaña «Radio» de la barra de navegación |
 | `UI.NAV.LIBRARY` | Pestaña «Biblioteca» de la barra de navegación |
 | `UI.NAV.SEARCH` | Pestaña «Buscar» de la barra de navegación |
 | `UI.NAV.TOGETHER` | Pestaña «Juntos» de la barra de navegación (si está en la barra) |

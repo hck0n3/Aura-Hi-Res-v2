@@ -119,8 +119,8 @@ class OddTapsGuardTest {
         assertTrue(mini.contains("val isTvOrCar = rememberIsTvOrCar()"))
         val firstTaps = Regex("""firstTap = true,""").findAll(mini).toList()
         assertTrue(
-            "like, anterior, play/pausa, siguiente y radio deben usar firstTap",
-            firstTaps.size >= 5,
+            "like, anterior, play/pausa y siguiente deben usar firstTap",
+            firstTaps.size >= 4,
         )
         for (hit in firstTaps) {
             val after = mini.substring(hit.range.last, minOf(mini.length, hit.range.last + 500))

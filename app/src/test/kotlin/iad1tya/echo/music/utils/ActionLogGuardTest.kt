@@ -234,7 +234,7 @@ class ActionLogGuardTest {
     fun `the bottom bar logs one code per tab`() {
         val shell = code(main("ui/newui/AuraShell.kt"))
         assertEquals("both bars", 2, Regex("""onClick = \{ auraNavTap\(screen\); onItemClick\(screen, selected\) \}""").findAll(shell).count())
-        for (tab in listOf("Home", "Novedades", "Library", "Search", "ListenTogether")) {
+        for (tab in listOf("Home", "Novedades", "Radio", "Library", "Search", "ListenTogether")) {
             assertTrue("tab $tab", Regex("""Screens\.$tab -> ActionLog\.tap\(ActionId\.NAV_[A-Z]+\)""").containsMatchIn(shell))
         }
     }

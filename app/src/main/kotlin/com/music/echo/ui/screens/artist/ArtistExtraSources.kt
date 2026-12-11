@@ -1343,8 +1343,11 @@ object ArtistExtraSources {
             albumKey(it.title) !in shownGuests && it.id !in ownIds && !onOwnShelf(it)
         }
         if (appearsOn.isNotEmpty()) {
-            // Any guest shelf (even playlist-only Featured on); [coalesceArtistPlaylistsAndAppearsOn] splits lists off at draw time.
-            out = unionInto(out, appearsOn, appearsOnTitle) { section -> isArtistGuestSectionTitle(section.title) }
+            // Prefer a guest shelf that is not playlist-only (YTM «Featured on»). When every guest shelf is
+            // playlist-only, [unionInto] creates [appearsOnTitle] so collaborations still land in Aparece en.
+            out = unionInto(out, appearsOn, appearsOnTitle) { section ->
+                isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem && !ArtistLists.isListTile(it) }
+            }
         }
         // Round 4: YouTube Music's own similar artists, then Apple's, then Spotify's ([spotifySimilar]), none twice (id or name).
         if (extras.similarArtists.isNotEmpty() || spotifySimilar.isNotEmpty()) {

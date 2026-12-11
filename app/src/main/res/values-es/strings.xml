@@ -28,7 +28,7 @@
     </plurals>
     <string name="history">Historial</string>
     <string name="history_empty_local">Las canciones que reproduzcas en este dispositivo aparecerán aquí.</string>
-    <string name="history_empty_remote">Tu historial de YouTube Music está vacío.</string>
+    <string name="history_empty_remote">Tu historial de escucha en línea está vacío.</string>
     <string name="history_empty_search">Ninguna canción coincide con la búsqueda.</string>
     <string name="stats">Estadísticas</string>
     <string name="offline_mode">Modo sin conexión</string>
