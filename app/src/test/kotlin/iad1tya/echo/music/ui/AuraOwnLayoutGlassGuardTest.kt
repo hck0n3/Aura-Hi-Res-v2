@@ -161,9 +161,10 @@ class AuraOwnLayoutGlassGuardTest {
             .substringBefore("\n                info(false)")
         assertFalse("never the frame (row 1049)", localHero.contains("generated"))
         assertFalse(localHero.contains("frameTopBarOpaque") || localHero.contains("frameStatusBarInset"))
-        // The list's plain cover: its own (or its only song's), else the mosaic of its songs' covers.
-        assertTrue(localHero.contains("playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail"))
-        assertTrue(localHero.contains("mosaic = if (playlist.thumbnails.size >= 2) playlist.thumbnails else null,"))
+        // BitChord / Apple Music: single sleeve (own or first song), never a 2×2 mosaic on the phone hero.
+        assertTrue(localHero.contains("thumbnailUrl = coverEditor.displayThumbnail"))
+        assertTrue(localHero.contains("?: playlist.thumbnails.firstOrNull(),"))
+        assertTrue(localHero.contains("mosaic = null,"))
         assertTrue("✎ kept over the hero", localHero.contains("onClick = coverEditor.onEditCoverClick,") && localHero.contains("overlay = if (editable) {"))
 
         // Every action of the two lists is still mounted in their headers.

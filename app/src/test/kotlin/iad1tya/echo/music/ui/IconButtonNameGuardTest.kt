@@ -31,8 +31,8 @@ class IconButtonNameGuardTest {
     @Test
     fun `icon buttons and the play button are named on their clickable path too`() {
         val prim = src("$ui/AuraPrimitives.kt")
-        // AuraIconButton and AuraPlayButton: the first-tap path already sets contentDescription; the clickable path now too.
-        assertEquals(2, Regex("""\.auraButtonName\(contentDescription\)""").findAll(prim).count())
+        // AuraIconButton, AuraPlayButton, AuraLikeHeartButton: first-tap sets contentDescription; clickable path too.
+        assertEquals(3, Regex("""\.auraButtonName\(contentDescription\)""").findAll(prim).count())
         assertTrue(prim.contains("contentDescription: String = stringResource(if (isPlaying) R.string.pause else R.string.play),"))
     }
 

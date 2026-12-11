@@ -33,10 +33,10 @@ class InvisibleStripTouchGuardTest {
     @Test
     fun `every button of the mini pill answers only while the pill is the visible mini player`() {
         val shell = source("AuraShell.kt")
-        // like (wide only), prev, play, next and home
+        // like (wide only), prev, play, next, live radio and home
         assertEquals(
-            "los cinco botones de la píldora deben llevar `interactive = gesturesEnabled`",
-            5,
+            "los seis botones de la píldora deben llevar `interactive = gesturesEnabled`",
+            6,
             Regex("interactive = gesturesEnabled,").findAll(shell).count(),
         )
         assertTrue(shell.contains("if (gesturesEnabled) Modifier.shieldTapsFromAncestorDrags() else Modifier"))

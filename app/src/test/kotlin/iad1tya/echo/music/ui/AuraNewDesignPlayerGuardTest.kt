@@ -340,7 +340,7 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(player.contains("val artistLineButtons = newDesignPlayer && meta.artists.any { it.name.isNotBlank() }"))
         assertTrue(player.contains("if (artistLineButtons) {\n"))
         assertTrue(player.contains("modifier = Modifier.height(0.dp).wrapContentHeight(Alignment.CenterVertically, unbounded = true),\n                            ) { newDesignLikeAndAdd(Modifier.height(artistBandTouch)) }"))
-        assertTrue(player.contains("if (newDesignPlayer) {\n                        // No artist line to sit on: the pair stays at the row's end, centred on the title as before.\n                        if (!artistLineButtons) newDesignLikeAndAdd(Modifier)\n                    } else AuraIconButton("))
+        assertTrue(player.contains("if (newDesignPlayer) {\n                        // No artist line to sit on: the pair stays at the row's end, centred on the title as before.\n                        if (!artistLineButtons) newDesignLikeAndAdd(Modifier)\n                    } else AuraLikeHeartButton("))
         val titleBlock = player.substringAfter("val titleRowLiked = currentSong?.song?.liked == true").substringBefore("// The artist actions open BELOW the title row")
         assertEquals("the pair is drawn once", 1, Regex(Regex.escape("ActionLog.tap(ActionId.PLR_ADD_PLAYLIST); showChoosePlaylistDialog = true")).findAll(titleBlock).count())
     }

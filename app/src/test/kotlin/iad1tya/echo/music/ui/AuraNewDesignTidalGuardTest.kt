@@ -30,7 +30,8 @@ class AuraNewDesignTidalGuardTest {
         val heart = row.indexOf("onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },")
         val plus = row.indexOf("onClick = { ActionLog.tap(ActionId.PLR_ADD_PLAYLIST); showChoosePlaylistDialog = true },")
         assertTrue("heart first, then the plus", heart in 0 until plus)
-        assertTrue(row.contains("icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,"))
+        assertTrue(row.contains("AuraLikeHeartButton("))
+        assertTrue(row.contains("liked = titleRowLiked,"))
         assertTrue(row.contains("contentDescription = stringResource(R.string.add_to_playlist),"))
     }
 

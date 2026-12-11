@@ -117,12 +117,18 @@ class OddTapsGuardTest {
     fun `every button of the mini pill shows the TV focus ring`() {
         val mini = shell.substringAfter("fun AuraMiniPlayer(").substringBefore("internal fun Modifier.unstealableClick(")
         assertTrue(mini.contains("val isTvOrCar = rememberIsTvOrCar()"))
-        val firstTap = Regex("""firstTap = true,""").findAll(mini).count()
-        assertEquals(
-            "like, anterior, play/pausa y siguiente: the first-tap path has focus but draws no focus indication",
-            firstTap,
-            Regex("""modifier = Modifier\.tvFocusable\(isTvOrCar, CircleShape\),""").findAll(mini).count(),
+        val firstTaps = Regex("""firstTap = true,""").findAll(mini).toList()
+        assertTrue(
+            "like, anterior, play/pausa, siguiente y radio deben usar firstTap",
+            firstTaps.size >= 5,
         )
+        for (hit in firstTaps) {
+            val after = mini.substring(hit.range.last, minOf(mini.length, hit.range.last + 500))
+            assertTrue(
+                "first-tap path must draw the TV focus ring (tvFocusable)",
+                after.contains("tvFocusable(isTvOrCar, CircleShape)"),
+            )
+        }
         assertTrue(mini.contains("modifier = Modifier.tvFocusable(isTvOrCar, CircleShape).then(if (gesturesEnabled) {"))
         val output = shell.substringAfter("private fun AuraMiniOutputButton(").substringBefore("\n}\n")
         assertTrue(output.indexOf(".tvFocusable(rememberIsTvOrCar(), CircleShape)") in 0 until output.indexOf(".clickable("))
