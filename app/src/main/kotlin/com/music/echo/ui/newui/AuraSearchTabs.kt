@@ -116,8 +116,15 @@ private fun AuraPillAction(
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
             .auraTvRing(AuraShapes.Pill)
             .clip(AuraShapes.Pill)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+            .then(
+                if (auraBitChordGlass()) {
+                    Modifier.auraTopControlGlass(AuraShapes.Pill)
+                } else {
+                    Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+                },
+            )
             .auraClickableInternal(onClick = onClick, contentDescription = label)
             .padding(horizontal = 22.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
@@ -328,7 +335,7 @@ fun AuraExploreTab(
     }
 }
 
-/** A mood/genre entry: a `SurfaceFill` card with a hairline, the label and the genre's cover at its end. */
+/** A mood/genre entry: BitChord crystal in the new design (owner 2026-12-11), else `SurfaceFill` + hairline. */
 @Composable
 internal fun AuraGenreTile(
     label: String,
@@ -351,8 +358,15 @@ internal fun AuraGenreTile(
             .sizeIn(minHeight = minHeight)
             .auraTvRing(AuraShapes.Card)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+            .then(
+                if (auraBitChordGlass()) {
+                    Modifier.auraTopControlGlass(AuraShapes.Card)
+                } else {
+                    Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+                },
+            )
             .auraClickableInternal(onClick = onClick, contentDescription = label)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.CenterStart,
