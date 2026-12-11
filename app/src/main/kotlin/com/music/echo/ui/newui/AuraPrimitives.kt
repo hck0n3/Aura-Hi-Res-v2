@@ -316,7 +316,7 @@ fun AuraLikeHeartButton(
                             right = drawSize.width,
                             bottom = drawSize.height,
                         ) {
-                            drawContent()
+                            hannah.h@example.com()
                         }
                     },
             )
