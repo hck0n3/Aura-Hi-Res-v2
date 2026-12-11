@@ -17,6 +17,8 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 KT = os.path.join(ROOT, "app", "src", "main", "kotlin", "com", "music", "echo", "utils", "cipher", "FunctionNameExtractor.kt")
 CONFIGS = os.path.join(ROOT, "player_configs.json")
 HASH_IN_URL = re.compile(r"/player/([a-f0-9]{8})/")
+# Same template as PlayerJsFetcher.PLAYER_JS_URL_TEMPLATE — player_es6 ≠ player_ias for the same hash.
+APP_PLAYER_JS_URL = "https://www.youtube.com/s/player/{hash}/player_ias.vflset/en_GB/base.js"
 # GitHub runners get a shell page from music.youtube.com with a bare "Mozilla/5.0"; a full Chrome UA returns jsUrl.
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -75,7 +77,7 @@ def fetch(url):
 
 
 def find_current_player():
-    """Return (hash, player_js_url) from music.youtube.com, then iframe_api, then youtube.com."""
+    """Return (hash, player_js_url). Hash from music/iframe/home; URL is always the app's player_ias file."""
     pages = (
         ("https://music.youtube.com/", player_url_from_html),
         ("https://www.youtube.com/iframe_api", player_url_from_iframe_api),
@@ -90,11 +92,10 @@ def find_current_player():
             continue
         url = extract(body)
         h = hash_of(url)
-        if h and url:
-            return h, url
+        if h:
+            return h, APP_PLAYER_JS_URL.format(hash=h)
         errors.append(f"{page}: no player url")
     raise RuntimeError("; ".join(errors) if errors else "no player source")
-
 
 def write_output(**values):
     path = os.environ.get("GITHUB_OUTPUT")
