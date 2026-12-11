@@ -1,11 +1,11 @@
-# Aura Hi-Res v2.0.71-beta11 — YouTube vuelve a sonar (como LiMusic)
+# Aura Hi-Res v2.0.71-beta11 — YouTube vuelve a sonar (con tu cuenta de Google)
 
 Sobre la 2.0.70 (incluye lo de las betas 2.0.71). Conserva tus datos y tu sesión.
 
 ## Reproducción
 
 - 1. **YouTube vuelve a sonar:** Aura pide el stream como LiMusic (con tu cuenta primero; si hace falta, sin cifrado), sin el cliente que YouTube bloquea como bot; también baja sola la fórmula del reproductor si hacía falta. El «Diseño nuevo (estilo Tidal)» sale apagado (Ajustes ▸ Apariencia).
-- 2. **Sin cuenta también:** al abrir una canción, Aura asegura la sesión de invitado antes de pedir el stream.
+- 2. **Cuenta de Google obligatoria:** si no has iniciado sesión, al abrir la app solo aparece el inicio de sesión con Google; sin cuenta no se puede usar. En la TV el QR del teléfono ya trae esa sesión.
 
 ## Cola, listas e inicio
 
