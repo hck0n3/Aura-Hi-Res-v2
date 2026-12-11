@@ -875,7 +875,7 @@
     <string name="artist_source_cloud">En tu nube</string>
     <string name="artist_live_albums">Álbumes en vivo</string>
     <string name="artist_appears_on">Aparece en</string>
-    <string name="artist_fans_also_like">A los fans podría gustarles</string>
+    <string name="artist_fans_also_like">Puede que también te guste</string>
     <string name="artist_bio_source_wikipedia">Fuente: Wikipedia (CC BY-SA)</string>
     <string name="album_description_source_apple">Fuente: Apple Music</string>
     <string name="album_critics_title">Lo que dijo la crítica</string>

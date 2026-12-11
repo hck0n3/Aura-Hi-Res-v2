@@ -2122,7 +2122,8 @@ internal fun appleArtistSectionRank(title: String): Int {
         t.contains("compilation") || t.contains("recopil") -> 9
         t.contains("appear") || t.contains("aparece") || t.contains("featuring") -> 10
         t.contains("similar") || t.contains("also like") || t.contains("fans might") ||
-            t.contains("artistas similares") || t.contains("podría gustar") || t.contains("podria gustar") -> 13
+            t.contains("artistas similares") || t.contains("podría gustar") || t.contains("podria gustar") ||
+            t.contains("también te guste") || t.contains("tambien te guste") -> 13
         else -> 50
     }
 }
@@ -2258,6 +2259,12 @@ internal fun auraArtistOnlineSections(
             section
         } else {
             section.copy(items = ArtistPopularOrder.reorder(songs, popularRanking))
+        }
+    }.map { section ->
+        if (section.items.isNotEmpty() && section.items.all { it is ArtistItem }) {
+            section.copy(title = fansAlsoLikeTitle)
+        } else {
+            section
         }
     }
     return pinLatestArtistRelease(ranked, latestReleaseTitle, latestReleaseDates, artistExtras?.latest, spotifyLatest)

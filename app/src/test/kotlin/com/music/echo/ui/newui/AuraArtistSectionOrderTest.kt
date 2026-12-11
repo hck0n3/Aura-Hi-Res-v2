@@ -69,6 +69,7 @@ class AuraArtistSectionOrderTest {
         assertEquals(10, appleArtistSectionRank("Appears on"))
         assertEquals(13, appleArtistSectionRank("A los fans podría gustarles"))
         assertEquals(13, appleArtistSectionRank("Fans might also like"))
+        assertEquals(13, appleArtistSectionRank("Puede que también te guste"))
     }
 
     @Test
