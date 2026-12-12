@@ -99,7 +99,7 @@ class LoadedSongGroundGuardTest {
     @Test
     fun `the TIDAL ground is picked in Oklab with the measured caps`() {
         val recipe = main("ui/newui/AuraFlatGround.kt")
-        assertTrue(recipe.contains("const val MAX_RELATIVE_CHROMA = 0.65f"))
+        assertTrue(recipe.contains("const val MAX_RELATIVE_CHROMA = 0.85f"))
         assertTrue(recipe.contains("const val GROUND_MIN_LIGHTNESS = 0.23f"))
         assertTrue(recipe.contains("const val GROUND_MAX_LIGHTNESS = 0.55f"))
         assertTrue(recipe.contains("const val MIN_WHITE_CONTRAST = 4.5f"))
@@ -107,7 +107,11 @@ class LoadedSongGroundGuardTest {
         assertTrue("no colour at the gamut's edge",
             recipe.contains("minOf(chroma, chromaCap, MAX_RELATIVE_CHROMA * maxChroma(lightness, hue))"))
         // Review: TIDAL's own measured maximum chroma (the lips', 0.081), and yellow / gold onto TIDAL's amber, never olive.
-        assertTrue(recipe.contains("const val MAX_GROUND_CHROMA = 0.081f"))
+        // Owner 2026-12-12 (option B): 0.13, 1.6× the cover's chroma and the vote by area; TIDAL's 0.081 kept on the yellow-to-green hues.
+        assertTrue(recipe.contains("const val MAX_GROUND_CHROMA = 0.13f"))
+        assertTrue(recipe.contains("const val TIDAL_MAX_CHROMA = 0.081f"))
+        assertTrue(recipe.contains("const val CHROMA_BOOST = 1.6f"))
+        assertTrue(recipe.contains("val vote = if (chroma >= AREA_VOTE_CHROMA) 1f else AREA_VOTE_FAINT"))
         // Review 2: by degrees (a raised cosine, no cliff at the band's edges), the cover's own lightness kept in TIDAL's warm range.
         assertTrue(recipe.contains("val amber = amberWeight(hue)\n        lightness += (warm - lightness) * amber\n        hue -= AMBER_SHIFT * amber"))
         assertTrue(recipe.contains("return 0.5f - 0.5f * cos(Math.PI * t).toFloat()"))
@@ -117,7 +121,7 @@ class LoadedSongGroundGuardTest {
         assertTrue(recipe.contains("const val OLIVE_MAX_CHROMA = 0.015f"))
         // Review 4: 3° of margin left #474C1B olive after 8-bit rounding; 4° is the measured minimum with none.
         assertTrue(recipe.contains("const val OLIVE_HUE_MARGIN = 4f"))
-        assertTrue(recipe.contains("val chromaCap = MAX_GROUND_CHROMA - (MAX_GROUND_CHROMA - OLIVE_MAX_CHROMA) * oliveWeight(hue)"))
+        assertTrue(recipe.contains("val chromaCap = TIDAL_MAX_CHROMA - (TIDAL_MAX_CHROMA - OLIVE_MAX_CHROMA) * oliveWeight(hue) +"))
         assertTrue(recipe.indexOf("hue -= AMBER_SHIFT * amber") < recipe.indexOf("val chromaCap = "))
         assertTrue(recipe.indexOf("val chromaCap = ") < recipe.indexOf("whiteContrast(ground) >= MIN_WHITE_CONTRAST"))
         // Still once per cover, off the main thread, bounded (row 1022): the caller is unchanged.

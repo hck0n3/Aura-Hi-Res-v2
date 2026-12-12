@@ -70,7 +70,9 @@ class AuraFlatGroundTest {
             assertRules(ground)
             distance
         }
-        assertTrue("mean ΔE ${distances.average()}", distances.average() <= 6.0)
+        // Owner 2026-12-12 (option B, «más de acuerdo con los colores de las portadas»): more of the cover's own colour than TIDAL's,
+        // so the mean moves off TIDAL a little (6.3); none may go far off.
+        assertTrue("mean ΔE ${distances.average()}", distances.average() <= 7.0)
     }
 
     @Test
@@ -128,7 +130,9 @@ class AuraFlatGroundTest {
     @Test
     fun `a saturated cover reaches TIDAL's own most colourful ground, never more`() {
         // Review of row 1065: the cap was 0.07, under TIDAL's own lips ground (C 0.081) — a dark red came out greyer than TIDAL.
-        assertEquals(0.081f, AuraFlatGround.MAX_GROUND_CHROMA, 0.0005f)
+        // Owner 2026-12-12 (option B): the cap rises to 0.13, the yellow-to-green hues keep TIDAL's 0.081.
+        assertEquals(0.13f, AuraFlatGround.MAX_GROUND_CHROMA, 0.0005f)
+        assertEquals(0.081f, AuraFlatGround.TIDAL_MAX_CHROMA, 0.0005f)
         assertTrue(AuraFlatGround.MAX_GROUND_CHROMA >= chroma(0xFF6A3523.toInt()) - 0.001f)
         for (red in listOf(0xFF8B0000, 0xFFFF0000).map { it.toInt() }) {
             val ground = AuraFlatGround.groundArgb(IntArray(200) { red })
