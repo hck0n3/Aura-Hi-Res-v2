@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
@@ -65,7 +66,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -402,6 +405,7 @@ internal fun AuraSettingsIndexHost(
         add(
             AuraSettingsGroup(
                 title = groupStorageBackup,
+                formerTitles = listOf("Copias y migración"),
                 entries = listOf(
                     AuraSettingsEntry(storageText) { navController.navigate("settings/storage") }.opensPage("settings/storage")
                         .dial(R.drawable.storage, AuraDialGrey),
@@ -428,6 +432,7 @@ internal fun AuraSettingsIndexHost(
         add(
             AuraSettingsGroup(
                 title = groupHelp,
+                formerTitles = listOf(aboutText, "Más"),
                 entries = listOf(
                     AuraSettingsEntry(statsText) { navController.navigate("stats") }
                         .dial(R.drawable.stats, AuraDialOrange),
@@ -583,48 +588,52 @@ internal fun AuraSettingsIndexHost(
                 )
 
                 AuraSettingsDialLabel("Ajustes rápidos")
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER),
-                ) {
+                // Three tiles side by side only while each keeps room for «Alto rendimiento» at the user's font size;
+                // otherwise one under another (a narrow pane, a large font), the same for the two quality pickers.
+                BoxWithConstraints(Modifier.padding(horizontal = AURA_BITCHORD_GUTTER)) {
+                val fontScale = LocalDensity.current.fontScale
+                val tilesSideBySide = (maxWidth - 16.dp) / 3 >= 88.dp * fontScale
+                val pickersSideBySide = (maxWidth - 8.dp) / 2 >= 128.dp * fontScale
+                Column {
+                AuraSettingsQuickFlow(sideBySide = tilesSideBySide) { tileModifier ->
                     AuraSettingsQuickTile(
                         icon = R.drawable.offline,
                         label = "Sin conexión",
                         on = offlineMode,
                         onChange = onOfflineModeChange,
-                        modifier = Modifier.weight(1f),
+                        modifier = tileModifier,
                     )
                     AuraSettingsQuickTile(
                         icon = R.drawable.automation_slow_connecttion,
                         label = "Ahorro de datos",
                         on = dataSaverEnabled,
                         onChange = onDataSaverEnabledChange,
-                        modifier = Modifier.weight(1f),
+                        modifier = tileModifier,
                     )
                     AuraSettingsQuickTile(
                         icon = R.drawable.speed,
                         label = "Alto rendimiento",
                         on = highPerfMode,
                         onChange = onHighPerfModeChange,
-                        modifier = Modifier.weight(1f),
+                        modifier = tileModifier,
                     )
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 8.dp),
-                ) {
+                Spacer(Modifier.height(8.dp))
+                AuraSettingsQuickFlow(sideBySide = pickersSideBySide) { pickerModifier ->
                     AuraSettingsQualityPicker(
                         label = stringResource(R.string.stream_quality_wifi),
                         level = wifiStreamQuality,
                         onLevel = onWifiStreamQualityChange,
-                        modifier = Modifier.weight(1f),
+                        modifier = pickerModifier,
                     )
                     AuraSettingsQualityPicker(
                         label = stringResource(R.string.stream_quality_mobile),
                         level = mobileStreamQuality,
                         onLevel = onMobileStreamQualityChange,
-                        modifier = Modifier.weight(1f),
+                        modifier = pickerModifier,
                     )
+                }
+                }
                 }
                 // The same note as Ajustes ▸ Reproductor: with data saver on, both networks get the saver pick whatever
                 // is chosen here, so the choice is not a placebo without saying so.
@@ -662,7 +671,8 @@ internal fun AuraSettingsIndexHost(
                     group.entries
                         .filter {
                             settingsSearchFold(it.title).contains(searchLower) ||
-                                settingsSearchFold(group.title).contains(searchLower)
+                                settingsSearchFold(group.title).contains(searchLower) ||
+                                group.formerTitles.any { former -> settingsSearchFold(former).contains(searchLower) }
                         }
                         .map { entry -> group.title to entry }
                 }
@@ -868,6 +878,8 @@ private fun AuraSettingsEntry.dial(@DrawableRes icon: Int, fill: Color, value: S
 private class AuraSettingsGroup(
     val title: String,
     val entries: List<AuraSettingsEntry>,
+    /** The names this group had before «C · Dial», so a search for them still lists its rows. */
+    val formerTitles: List<String> = emptyList(),
 )
 
 /** The icon squares' colours, the mock's (fixed: they name a destination, never the cover). */
@@ -954,8 +966,9 @@ private fun AuraSettingsDialRow(
         modifier = Modifier
             .fillMaxWidth()
             .auraGlassSegment(first = first, last = last, dividerInset = AuraDialDividerInset)
-            .auraSettingsSelected(selected)
             .auraTvRing(AuraShapes.Highlight)
+            .clip(auraSettingsSegmentShape(first, last))
+            .auraSettingsSelected(selected)
             .clickable(onClickLabel = entry.title, role = Role.Button) {
                 ActionLog.tap(ActionId.SETIDX_GROUP)
                 entry.onClick()
@@ -965,6 +978,8 @@ private fun AuraSettingsDialRow(
     ) {
         AuraSettingsDialSquare(entry.icon, entry.iconFill)
         Spacer(Modifier.width(12.dp))
+        // With a large font the value goes under the title: on the right it would leave the title a few letters wide.
+        val valueBelow = LocalDensity.current.fontScale >= 1.3f
         Column(Modifier.weight(1f)) {
             Text(
                 text = entry.title,
@@ -974,6 +989,15 @@ private fun AuraSettingsDialRow(
                 maxLines = 2,
                 overflow = AuraDefaultOverflow,
             )
+            if (entry.value != null && valueBelow) {
+                Text(
+                    text = entry.value,
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.OnGroundMuted,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
             if (entry.description != null) {
                 Text(
                     text = entry.description,
@@ -984,7 +1008,7 @@ private fun AuraSettingsDialRow(
                 )
             }
         }
-        if (entry.value != null) {
+        if (entry.value != null && !valueBelow) {
             Spacer(Modifier.width(8.dp))
             Text(
                 text = entry.value,
@@ -1029,8 +1053,9 @@ private fun AuraSettingsAccountCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .auraGlassSegment(first = true, last = onSubscribe == null, dividerInset = 76.dp)
-                .auraSettingsSelected(selected)
                 .auraTvRing(AuraShapes.Highlight)
+                .clip(auraSettingsSegmentShape(first = true, last = onSubscribe == null))
+                .auraSettingsSelected(selected)
                 .clickable(onClickLabel = accountLabel, role = Role.Button, onClick = onAccount)
                 .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
                 .padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
@@ -1040,7 +1065,8 @@ private fun AuraSettingsAccountCard(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(CircleShape)
-                    .then(if (initial != null) Modifier.background(AuraDialAvatarBrush) else Modifier.background(AuraDialGrey)),
+                    .then(if (initial != null) Modifier.background(AuraDialAvatarBrush) else Modifier.background(AuraDialGrey))
+                    .clearAndSetSemantics {},
             ) {
                 if (initial != null) {
                     Text(
@@ -1147,6 +1173,16 @@ private fun AuraSettingsAccountCard(
  * One tile of «AJUSTES RÁPIDOS»: a switch (TalkBack reads it as one) over an existing preference; lit with the accent while
  * on. Two lines and a shrinking label keep «Alto rendimiento» whole on a narrow pane or with a large font.
  */
+/** The quick tiles or pickers side by side (equal widths) or, when they would cut their words, one under another. */
+@Composable
+private fun AuraSettingsQuickFlow(sideBySide: Boolean, content: @Composable (Modifier) -> Unit) {
+    if (sideBySide) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content(Modifier.weight(1f)) }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { content(Modifier.fillMaxWidth()) }
+    }
+}
+
 @Composable
 private fun AuraSettingsQuickTile(
     @DrawableRes icon: Int,
@@ -1256,6 +1292,7 @@ private fun AuraSettingsQualityPicker(
                         .clip(cellShape)
                         .then(if (chosen) Modifier.background(AuraDialOnFill) else Modifier)
                         .selectable(selected = chosen, role = Role.RadioButton, onClick = { onLevel(option) })
+                        .semantics { contentDescription = "$text, $label" }
                         .heightIn(min = AuraSpacing.MinTouchTarget)
                         .padding(horizontal = 2.dp, vertical = 4.dp),
                 ) {
@@ -1329,6 +1366,14 @@ private fun AuraSettingsIndexRow(
  * Every other row — and every row on a phone, where nothing is ever selected — is untouched.
  */
 @Composable
+/** The corners of a row inside a glass group ([auraGlassSegment]): the selected wash and the ripple stay inside them. */
+private fun auraSettingsSegmentShape(first: Boolean, last: Boolean): RoundedCornerShape = RoundedCornerShape(
+    topStart = if (first) AuraGlassCorner else 0.dp,
+    topEnd = if (first) AuraGlassCorner else 0.dp,
+    bottomStart = if (last) AuraGlassCorner else 0.dp,
+    bottomEnd = if (last) AuraGlassCorner else 0.dp,
+)
+
 private fun Modifier.auraSettingsSelected(selected: Boolean): Modifier =
     if (!selected) this else this
         .background(AuraPalette.Teal.copy(alpha = 0.14f))

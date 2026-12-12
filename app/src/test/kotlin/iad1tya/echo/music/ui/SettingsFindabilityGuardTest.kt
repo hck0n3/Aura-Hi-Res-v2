@@ -39,7 +39,7 @@ class SettingsFindabilityGuardTest {
 
     @Test
     fun `Actualizaciones and Acerca de are rows of Ayuda e informacion`() {
-        val about = settings.substringAfter("title = groupHelp,")
+        val about = settings.substringAfter("title = groupHelp,").substringBefore("val header = AuraSettingsGroup(")
         assertTrue(about.contains("title = \"Actualizaciones\""))
         assertTrue(about.contains("navController.navigate(\"settings/update\")"))
         assertTrue(about.contains("AuraSettingsEntry(aboutText) { navController.navigate(\"settings/about\") }"))
@@ -62,7 +62,7 @@ class SettingsFindabilityGuardTest {
 
     @Test
     fun `Ajustes lists the sync status under Cuentas y sincronizacion, signed in or not`() {
-        val accounts = settings.substringAfter("title = groupAccounts,").substringBefore("title = storageText,")
+        val accounts = settings.substringAfter("title = groupAccounts,").substringBefore("AuraSettingsGroup(")
         val entry = "title = \"$syncLabel\",\n                            description = \"$syncDesc\",\n" +
             "                        ) { navController.navigate(\"settings/ytm_sync\") }"
         assertTrue("the entry, with the account sheet's label and description", accounts.contains(entry))
