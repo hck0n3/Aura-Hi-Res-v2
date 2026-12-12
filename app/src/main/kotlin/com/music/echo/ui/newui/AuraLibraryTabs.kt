@@ -529,7 +529,7 @@ fun AuraLibraryHub(
     AuraScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
     ScrollStateBusReporter { listState.isScrollInProgress }
-    // Row 1032: BitChord's top chrome — the blur over what passes under it (row 1037: no bar title, so no scroll read).
+    // Row 1032: BitChord's top chrome — the blur over what passes under it (row 1037: no bar title; the scroll is read only for the fade over the covers, in its draw).
     val topFadeHaze = if (bitChordTitle != null) rememberAuraTopFadeHazeState() else null
     // Owner 2026-12-12: the covers' heading only on a phone held upright, as Inicio's hero (rememberAuraHomeHeroPlan).
     val heroWindow = auraWindowInfo()
