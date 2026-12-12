@@ -166,6 +166,14 @@ class OnlinePlaylistViewModel @Inject constructor(
                 playlist.value = kept.playlist
                 _rawSongs.value = kept.songs
             }
+            // Row 1211: back to a list read whole this session, its kept header and that list show at once too (the network refreshes them).
+            val shownFromMemory = completedCache[name]
+            if (kept == null && shownFromMemory != null && playlist.value == null) {
+                readKept(hideVideos)?.let {
+                    playlist.value = it.playlist
+                    _rawSongs.value = shownFromMemory
+                }
+            }
 
             YouTube.playlist(playlistId)
                 .onSuccess { playlistPage ->
