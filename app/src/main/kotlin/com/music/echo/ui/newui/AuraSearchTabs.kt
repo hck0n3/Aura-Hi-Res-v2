@@ -401,9 +401,12 @@ internal fun AuraGenreTile(
             }
             BoxWithConstraints(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
                 val clearEnd = !constraints.hasBoundedWidth || solidLongestWordDp <= maxWidth.value - 12f - 44f
+                // Owner 2026-12-12: a word that does not fit even then shrinks just enough to stay whole (never below 75 %).
+                val roomDp = maxWidth.value - 24f
+                val fit = if (clearEnd || solidLongestWordDp <= roomDp) 1f else (roomDp / solidLongestWordDp).coerceIn(0.75f, 1f)
                 Text(
                     text = label,
-                    style = solidStyle,
+                    style = if (fit < 1f) solidStyle.copy(fontSize = solidStyle.fontSize * fit) else solidStyle,
                     color = Color.White,
                     maxLines = 2,
                     overflow = AuraDefaultOverflow,

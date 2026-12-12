@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material3.Text
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -391,6 +395,8 @@ internal fun AuraQueryRow(
     // Fila 498 (dueño 2026-10-21: «el historial de Buscar con el estilo de las opciones del menú ⋯»): las filas del historial
     // (y las sugerencias) son una losa de cristal continua — el mismo material, el texto grande y los separadores finos del
     // menú ⋯ — en vez de filas sueltas sobre el fondo. Los gestos son los de siempre: tocar busca, ✕ borra, ↖ copia al campo.
+    // Dueño 2026-12-12 («hay mucho cristal», historial incluido): dentro de Buscar con el diseño nuevo, la misma forma en sólido.
+    val searchSolid = LocalAuraSearchSolid.current
     AuraGlassRow(
         title = query,
         onClick = onClick,
@@ -400,11 +406,18 @@ internal fun AuraQueryRow(
         modifier = modifier
             .padding(horizontal = AuraSpacing.Gutter)
             .then(
-                if (fromHistory && auraBitChordGlass()) {
+                if (fromHistory && searchSolid) {
+                    Modifier
+                        .padding(bottom = 6.dp)
+                        .clip(AuraShapes.Card)
+                        .background(AuraSearchSolidFill)
+                } else if (fromHistory && auraBitChordGlass()) {
                     Modifier
                         .padding(bottom = 6.dp)
                         .clip(AuraShapes.Card)
                         .auraTopControlGlass(AuraShapes.Card)
+                } else if (searchSolid) {
+                    Modifier.auraSearchSolidSegment(first = first, last = last, dividerInset = 32.dp + AuraSuggestionArtSize)
                 } else {
                     Modifier.auraGlassSegment(first = first, last = last, dividerInset = if (fromHistory) 56.dp else 32.dp + AuraSuggestionArtSize)
                 },
@@ -1030,17 +1043,25 @@ internal fun AuraRecentSearchesStrip(
     }
 }
 
-/** One recent search: the history glyph and the query on one line. Crystal when the new design is on. */
+/** One recent search: the history glyph and the query on one line. Crystal when the new design is on; solid inside Buscar. */
 @Composable
 private fun AuraRecentSearchChip(text: String, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val crystal = auraBitChordGlass()
+    // Dueño 2026-12-12 («hay mucho cristal», historial incluido).
+    val searchSolid = LocalAuraSearchSolid.current
+    val crystal = auraBitChordGlass() && !searchSolid
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .padding(vertical = 4.dp)
             .widthIn(max = 220.dp)
             .clip(AuraShapes.Pill)
-            .then(if (crystal) Modifier.auraTopControlGlass(AuraShapes.Pill) else Modifier.background(Color.White.copy(alpha = 0.08f)))
+            .then(
+                if (crystal) {
+                    Modifier.auraTopControlGlass(AuraShapes.Pill)
+                } else {
+                    Modifier.background(if (searchSolid) AuraSearchSolidFill else Color.White.copy(alpha = 0.08f))
+                },
+            )
             .combinedClickable(
                 onClickLabel = text,
                 role = Role.Button,
@@ -1093,4 +1114,29 @@ private fun AuraRecentSearchMenu(query: String, onRemove: () -> Unit, onClearAll
         }
         Spacer(Modifier.height(12.dp))
     }
+}
+
+/**
+ * The suggestions' slab in Buscar with the new design (owner 2026-12-12, «hay mucho cristal»): the shape and separators of
+ * [auraGlassSegment] — rounded only at the ends of the run — filled solid, without the glass hairline.
+ */
+@Composable
+private fun Modifier.auraSearchSolidSegment(first: Boolean, last: Boolean, dividerInset: Dp): Modifier {
+    val divider = AuraPalette.Divider
+    val corners = RoundedCornerShape(
+        topStart = if (first) AuraGlassCorner else 0.dp,
+        topEnd = if (first) AuraGlassCorner else 0.dp,
+        bottomStart = if (last) AuraGlassCorner else 0.dp,
+        bottomEnd = if (last) AuraGlassCorner else 0.dp,
+    )
+    return this
+        .clip(corners)
+        .background(AuraSearchSolidFill)
+        .drawBehind {
+            if (!last) {
+                val stroke = 1.dp.toPx()
+                val y = size.height - stroke / 2f
+                drawLine(color = divider, start = Offset(dividerInset.toPx(), y), end = Offset(size.width, y), strokeWidth = stroke)
+            }
+        }
 }

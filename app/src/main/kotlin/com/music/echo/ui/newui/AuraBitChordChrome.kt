@@ -38,7 +38,8 @@ internal fun auraBitChordChrome(): Boolean = LocalAuraInterFace.current && !Loca
 /**
  * Owner 2026-12-11: chips, genre tiles, sort pills and search controls wear BitChord's crystal wherever the new design
  * is on — including Buscar (and its genres), which keeps today's typography via [AuraKeepTodayFace] but no longer skips
- * the glass. Layout chrome still follows [auraBitChordChrome].
+ * the glass. Layout chrome still follows [auraBitChordChrome]. Owner 2026-12-12 («hay mucho cristal»): inside Buscar's hosts
+ * ([LocalAuraSearchSolid]) its content is solid instead.
  */
 @Composable
 @ReadOnlyComposable
