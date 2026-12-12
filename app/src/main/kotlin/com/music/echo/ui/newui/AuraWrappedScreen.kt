@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -713,7 +714,7 @@ private fun AuraWrappedEntryCard(
     modifier: Modifier = Modifier,
 ) {
     val isTvOrCar = rememberIsTvOrCar()
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .heightIn(min = 168.dp)
             .clip(AuraWrappedEntryShape)
@@ -735,7 +736,8 @@ private fun AuraWrappedEntryCard(
         Column(
             modifier = Modifier
                 .padding(16.dp)
-                .widthIn(max = 180.dp),
+                // Fresh review: clear of the tilted collage (its left edge ≈ 163 dp from the card's end) on a 360 dp phone.
+                .widthIn(max = (maxWidth - 186.dp).coerceIn(120.dp, 180.dp)),
         ) {
             Text(
                 text = body,
@@ -879,7 +881,8 @@ private fun AuraWrappedTileValue(text: String, color: Color, modifier: Modifier 
         text = text,
         style = AuraType.CalloutTitle.copy(fontWeight = FontWeight.ExtraBold),
         color = color,
-        maxLines = 1,
+        // Fresh review: a long genre / personality name with its figure needs a second line in half the panel.
+        maxLines = 2,
         overflow = AuraDefaultOverflow,
         modifier = modifier.padding(top = 4.dp),
     )
@@ -1055,7 +1058,11 @@ private fun AuraWrappedGenresTile(summary: ListeningStats.Summary, onClick: () -
                         decodeTo = 128,
                     )
                     AuraWrappedTileValue(
-                        text = it.name + " · " + stringResource(R.string.wrapped_artist_share_percent, (it.playTimeMs * 100 / total).toInt()),
+                        text = it.name + " · " + stringResource(
+                            R.string.wrapped_artist_share_percent,
+                            // Fresh review: the share of all the period's listening, as the user reads it.
+                            (it.playTimeMs * 100 / summary.playTimeMs.coerceAtLeast(1L)).coerceIn(0L, 100L).toInt(),
+                        ),
                         color = AuraPalette.OnGround,
                         modifier = Modifier.padding(start = 6.dp).padding(bottom = 4.dp),
                     )
