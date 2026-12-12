@@ -1,10 +1,10 @@
-# Aura Hi-Res v2.0.72-beta6 — Diseño premium en todas las pestañas
+# Aura Hi-Res v2.0.72-beta7 — Buscar sin cristal
 
 Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
 ## Actualización
 
-- 1. **Se instala encima de la beta12 y de la beta5:** sin desinstalar nada.
+- 1. **Se instala encima de la beta12 y de las betas 5 y 6:** sin desinstalar nada.
 
 ## Barra y mini
 
@@ -44,8 +44,8 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 ## Buscar
 
 - 22. **Menos cristal en Buscar:** el campo de búsqueda, los botones y el resultado principal son sólidos.
-- 23. **Géneros como en Apple Music:** mosaicos de color con su portada inclinada en la esquina.
-- 24. **Historial de búsqueda en cristal:** los chips y las filas del historial usan el mismo cristal.
+- 23. **Géneros como en Apple Music:** mosaicos de color con su portada inclinada en la esquina; los nombres largos se ajustan sin cortarse.
+- 24. **Historial de búsqueda sólido:** las búsquedas recientes, el historial y las sugerencias, sin cristal, como el resto de Buscar.
 
 ## Artistas e historial
 
