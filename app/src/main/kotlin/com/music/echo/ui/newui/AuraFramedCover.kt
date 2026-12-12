@@ -22,15 +22,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -190,24 +191,32 @@ internal object AuraFrameColours {
 
 /** The frame's proportions, as shares of its side. */
 internal object AuraFrameGeometry {
-    const val MARGIN = 0.04f
-    const val PHOTO = 0.73f
-    const val GAP = 0.03f
-    const val PHOTO_CORNER = 0.025f
+    const val MARGIN = 0.06f
+
+    /** The list's own cover, centred near the top; two tilted, dimmed copies of it stand behind it (the «pila»). */
+    const val STACK = 0.58f
+    const val STACK_TOP = 0.09f
+    const val STACK_CORNER = 0.03f
+    const val GHOST_TURN = 8f
+    const val GHOST_SHIFT = 0.06f
+    const val GAP = 0.04f
 
     /** The mark's drawable is the launcher's 108-unit square: at this size its dots end ~4 % from the right, ~6 % from the top. */
     const val MARK_BOX = 0.19f
 
-    /** The name's line height, in ems: one line at the largest size fills the band beside the photo. */
+    /** The name's line height, in ems, and its largest size, as a share of the side. */
     const val LINE_HEIGHT = 1.05f
+    const val NAME_MAX = 0.1f
 
-    /** Thickness of the band the name runs up, beside the photo. */
-    fun band(frame: Dp): Dp = frame * (1f - 2 * MARGIN - PHOTO - GAP)
+    /** Height left under the stack for the name, two lines at most. */
+    fun nameHeight(frame: Dp): Dp = frame * (1f - STACK_TOP - STACK - GAP - MARGIN)
 }
 
 /**
- * The frame, drawn inside [AuraCover]'s frame by [AuraGeneratedArt]. Below [AURA_GENERATED_TEXT_MIN] the colour, the photo and
- * the mark (the name would not be legible); without [AuraGeneratedCover.lettering], only the colour and the photo.
+ * The frame, drawn inside [AuraCover]'s frame by [AuraGeneratedArt]: the colour shading down, the list's cover on a stack of two
+ * tilted copies of itself, its name under them at the left and Aura's mark in the top-right corner (row 1091, «A · Pila»). Below
+ * [AURA_GENERATED_TEXT_MIN] the colour, the stack and the mark (the name would not be legible); without
+ * [AuraGeneratedCover.lettering], only the colour and the stack.
  */
 @Composable
 internal fun AuraFramedArt(
@@ -226,28 +235,49 @@ internal fun AuraFramedArt(
         if (tidalTones) AuraFrameColours.tidalGround(colourKey) else AuraFrameColours.ground(colourKey)
     }
     val ink = remember(ground) { Color(AuraFrameColours.ink(ground)) }
+    val shade = remember(ground) { Brush.verticalGradient(listOf(Color(ground), lerp(Color(ground), Color.Black, 0.35f))) }
     val lettering = cover.lettering && frame >= AURA_GENERATED_TEXT_MIN
     // Row 1002: a small cover (a list row, a small tile) keeps the mark, so it reads as the same frame.
     val mark = cover.lettering
     val margin = frame * AuraFrameGeometry.MARGIN
-    val photo = frame * AuraFrameGeometry.PHOTO
-    Box(modifier = modifier.fillMaxSize().background(Color(ground))) {
-        if (artUrl != null) {
+    val stack = frame * AuraFrameGeometry.STACK
+    // Without the name the stack sits in the middle.
+    val stackTop = if (lettering) frame * AuraFrameGeometry.STACK_TOP else (frame - stack) / 2
+    val shape = RoundedCornerShape(frame * AuraFrameGeometry.STACK_CORNER)
+    // One decode: the copies ask for the same image at the same size, so they share the cached bitmap.
+    val decodeSide = (decodeTo * AuraFrameGeometry.STACK).roundToInt().coerceAtLeast(64)
+    Box(modifier = modifier.fillMaxSize().background(shade)) {
+        for (turn in listOf(-1f, 1f, 0f)) {
+            val ghost = turn != 0f
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = margin, bottom = margin)
-                    .size(photo)
-                    .clip(RoundedCornerShape(frame * AuraFrameGeometry.PHOTO_CORNER))
+                    .align(Alignment.TopCenter)
+                    .padding(top = stackTop)
+                    .size(stack)
+                    .graphicsLayer {
+                        if (ghost) {
+                            rotationZ = turn * AuraFrameGeometry.GHOST_TURN
+                            translationX = turn * frame.toPx() * AuraFrameGeometry.GHOST_SHIFT
+                            scaleX = 0.94f
+                            scaleY = 0.94f
+                        } else {
+                            this.shape = shape
+                            shadowElevation = frame.toPx() * 0.05f
+                        }
+                    }
+                    .clip(shape)
                     .background(Color.Black.copy(alpha = 0.18f)),
             ) {
-                AuraStableCoverImage(
-                    url = artUrl,
-                    contentScale = ContentScale.Crop,
-                    decodeTo = (decodeTo * AuraFrameGeometry.PHOTO).roundToInt().coerceAtLeast(64),
-                    seed = seed,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (artUrl != null) {
+                    AuraStableCoverImage(
+                        url = artUrl,
+                        contentScale = ContentScale.Crop,
+                        decodeTo = decodeSide,
+                        seed = seed,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                if (ghost) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
             }
         }
         if (mark) {
@@ -259,18 +289,18 @@ internal fun AuraFramedArt(
             )
         }
         if (lettering) {
-            // The name runs up beside the photo, from its foot to its top; above the ✎ when the card draws one there.
-            val band = AuraFrameGeometry.band(frame)
-            val bottom = if (cover.buttonBottomEnd) margin.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else margin
-            val length = photo + margin - bottom
-            if (length > 0.dp) {
-                val largest = with(LocalDensity.current) { (band / AuraFrameGeometry.LINE_HEIGHT).toSp() }
+            // The name under the stack, at the left; it leaves the corner to the ✎ when the card draws one there.
+            val end = if (cover.buttonBottomEnd) margin.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else margin
+            val height = AuraFrameGeometry.nameHeight(frame)
+            val width = frame - margin - end
+            if (width > 0.dp) {
+                val largest = with(LocalDensity.current) { (frame * AuraFrameGeometry.NAME_MAX).toSp() }
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = margin, bottom = bottom)
-                        .size(width = band, height = length),
-                    contentAlignment = Alignment.BottomCenter,
+                        .align(Alignment.BottomStart)
+                        .padding(start = margin, bottom = margin)
+                        .size(width = width, height = height),
+                    contentAlignment = Alignment.BottomStart,
                 ) {
                     BasicText(
                         text = cover.title,
@@ -284,23 +314,11 @@ internal fun AuraFramedArt(
                         // A single word shrinks on one line instead of being cut in two.
                         maxLines = if (cover.title.trim().any { it.isWhitespace() }) 2 else 1,
                         overflow = AuraDefaultOverflow,
-                        autoSize = TextAutoSize.StepBased(minFontSize = largest * 0.25f, maxFontSize = largest),
-                        modifier = Modifier.auraReadsUpward(),
+                        autoSize = TextAutoSize.StepBased(minFontSize = largest * 0.4f, maxFontSize = largest),
                     )
                 }
             }
         }
-    }
-}
-
-/** Lays its content out along the height and turns it a quarter to the left, so it reads from the bottom up. */
-private fun Modifier.auraReadsUpward(): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(Constraints(maxWidth = constraints.maxHeight, maxHeight = constraints.maxWidth))
-    layout(placeable.height, placeable.width) {
-        placeable.placeWithLayer(
-            x = (placeable.height - placeable.width) / 2,
-            y = (placeable.width - placeable.height) / 2,
-        ) { rotationZ = -90f }
     }
 }
 

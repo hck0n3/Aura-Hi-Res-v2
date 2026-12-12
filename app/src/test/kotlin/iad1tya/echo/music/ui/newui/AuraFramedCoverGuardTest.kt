@@ -161,14 +161,19 @@ class AuraFramedCoverGuardTest {
 
     @Test
     fun `the photo, the name and the mark keep their places`() {
-        // The photo is about three quarters of the square, inset at its left and foot.
-        assertTrue(AuraFrameGeometry.PHOTO in 0.70f..0.78f)
-        // The mark's drawable box ends above the photo's top.
-        assertTrue(AuraFrameGeometry.MARK_BOX < 1f - AuraFrameGeometry.MARGIN - AuraFrameGeometry.PHOTO)
-        // From the smallest cover that writes the name, the band beside the photo holds it.
-        assertTrue(AuraFrameGeometry.band(AURA_GENERATED_TEXT_MIN) > 12.dp)
-        // The wide header's ✎: the name still has most of the photo's height above it.
-        assertTrue(AURA_WIDE_TOP_COVER * (AuraFrameGeometry.PHOTO + AuraFrameGeometry.MARGIN) - AURA_GENERATED_BUTTON_CLEAR > 120.dp)
+        // Row 1091, owner 2026-12-12 («A · Pila»): the cover is a little over half the square, centred near the top.
+        assertTrue(AuraFrameGeometry.STACK in 0.54f..0.64f)
+        // The mark's drawable box stays clear of the front cover.
+        assertTrue(AuraFrameGeometry.MARK_BOX < (1f - AuraFrameGeometry.STACK) / 2)
+        // The tilted copies end above the name: half the turned square's span, from the stack's centre.
+        val turn = Math.toRadians(AuraFrameGeometry.GHOST_TURN.toDouble())
+        val ghostFoot = AuraFrameGeometry.STACK_TOP + AuraFrameGeometry.STACK / 2 +
+            0.94 * AuraFrameGeometry.STACK / 2 * (kotlin.math.cos(turn) + kotlin.math.sin(turn))
+        assertTrue(ghostFoot < 1f - AuraFrameGeometry.MARGIN - AuraFrameGeometry.nameHeight(1.dp).value)
+        // Two lines of the name at its largest fit under the stack.
+        assertTrue(AuraFrameGeometry.nameHeight(AURA_GENERATED_TEXT_MIN) >= AURA_GENERATED_TEXT_MIN * (2 * AuraFrameGeometry.NAME_MAX * AuraFrameGeometry.LINE_HEIGHT))
+        // The wide header's ✎: the name still has most of the width beside it.
+        assertTrue(AURA_WIDE_TOP_COVER * (1f - AuraFrameGeometry.MARGIN) - AURA_GENERATED_BUTTON_CLEAR > 120.dp)
         val framed = main("ui/newui/AuraFramedCover.kt")
         assertTrue(framed.contains("if (cover.buttonBottomEnd) margin.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else margin"))
         assertTrue(
@@ -176,7 +181,7 @@ class AuraFramedCoverGuardTest {
             framed.contains("maxLines = if (cover.title.trim().any { it.isWhitespace() }) 2 else 1,") &&
                 framed.contains("overflow = AuraDefaultOverflow,") && framed.contains("TextAutoSize.StepBased("),
         )
-        assertTrue("read from the bottom up", framed.contains("rotationZ = -90f"))
+        assertTrue("the name reads across, under the stack", !framed.contains("rotationZ = -90f") && framed.contains(".align(Alignment.BottomStart)"))
     }
 
     @Test

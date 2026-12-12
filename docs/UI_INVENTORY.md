@@ -6799,3 +6799,7 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > («Nueva lista», «Me gusta», «MP3 exportados», «Vídeos exportados») y las listas van en dos grupos de cristal con separadores y
 > «›»; mismos toques y pulsación larga. Nada se quita: los accesos siguen en ambas vistas, y en la tableta (dos o tres columnas de
 > filas) la lista queda como antes.
+
+> **Fila 1091 (2026-12-12), marcos de las listas de YouTube Music y de Aura («A · Pila»):** el color de la lista en degradado, su
+> portada centrada arriba sobre dos copias giradas, el nombre abajo a la izquierda y la marca de Aura arriba a la derecha. Las
+> mismas listas llevan el marco que antes; nada se quita (nombre, marca y ✎ siguen).
