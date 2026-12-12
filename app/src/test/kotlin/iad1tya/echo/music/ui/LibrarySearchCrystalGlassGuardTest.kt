@@ -23,7 +23,13 @@ class LibrarySearchCrystalGlassGuardTest {
         assertTrue(chrome.contains("internal fun auraBitChordGlass(): Boolean = LocalAuraInterFace.current"))
         assertTrue(chrome.contains("internal fun auraBitChordChrome(): Boolean = LocalAuraInterFace.current && !LocalAuraKeepTodayFace.current"))
         val chip = main("ui/newui/AuraPrimitives.kt").substringAfter("fun AuraChip(").substringBefore("\n}\n")
-        assertTrue(chip.contains("val crystal = auraBitChordGlass()"))
+        // Owner 2026-12-12 («en búsqueda hay mucho cristal», «Todo el contenido»): Buscar's chips are solid, crystal elsewhere.
+        assertTrue(chip.contains("val crystal = auraBitChordGlass() && !searchSolid"))
+        assertTrue(chip.contains("else if (searchSolid) AuraSearchSolidFill"))
+        val hosts = main("ui/newui/NewUiHosts.kt")
+        for (screen in listOf("AuraSearchScreen", "AuraSearchResultScreen")) {
+            assertTrue(hosts.contains("AuraSearchSolidScope {\n    AuraKeepTodayFace {\n    AuraTvFocusScope { $screen("))
+        }
         assertTrue(chip.contains("Modifier.auraTopControlGlass(AuraShapes.Pill, alpha = { glassAlpha })"))
     }
 

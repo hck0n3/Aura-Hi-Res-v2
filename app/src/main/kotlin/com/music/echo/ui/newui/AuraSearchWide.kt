@@ -597,7 +597,10 @@ internal fun AuraSearchDetailCard(
             .fillMaxSize()
             .clip(shape)
             .then(
-                if (auraBitChordGlass()) {
+                if (LocalAuraSearchSolid.current) {
+                    // Owner 2026-12-12 («hay mucho cristal»): the wide Buscar's detail card is solid too.
+                    Modifier.background(AuraSearchSolidFill)
+                } else if (auraBitChordGlass()) {
                     Modifier.auraTopControlGlass(shape)
                 } else {
                     Modifier

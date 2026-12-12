@@ -37,10 +37,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,7 +59,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -84,7 +81,6 @@ import iad1tya.echo.music.feature.radio.radioCoverIsFullBleed
 import iad1tya.echo.music.feature.radio.toMediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.ui.component.AuraModalBottomSheet
-import iad1tya.echo.music.ui.component.AuraTopAppBar
 import iad1tya.echo.music.ui.newui.AURA_BITCHORD_GUTTER
 import iad1tya.echo.music.ui.newui.AURA_BITCHORD_ROW_ART
 import iad1tya.echo.music.ui.newui.AuraBitChordHomeScope

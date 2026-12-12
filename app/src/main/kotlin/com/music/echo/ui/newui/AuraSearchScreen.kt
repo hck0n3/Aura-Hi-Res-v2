@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.LinearEasing
@@ -555,6 +556,15 @@ private fun auraSearchTabs(): List<Int> = listOf(
 
 /** Owner 2026-12-12 («en búsqueda hay mucho cristal»): Buscar's filled surfaces in the new design — no glass hairline. */
 internal val AuraSearchSolidFill = Color.White.copy(alpha = 0.10f)
+
+/** True inside Buscar with the new design (owner 2026-12-12, «Todo el contenido»): its chips are solid, not BitChord crystal. */
+internal val LocalAuraSearchSolid = staticCompositionLocalOf { false }
+
+/** Buscar's hosts: [LocalAuraSearchSolid] on with the new design (never the TV, the car or the previous design). */
+@Composable
+internal fun AuraSearchSolidScope(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalAuraSearchSolid provides (rememberAuraNewHomeScale() != null), content = content)
+}
 
 /**
  * The render's search field: a `SurfaceFill` card with a hairline, holding every control the classic
