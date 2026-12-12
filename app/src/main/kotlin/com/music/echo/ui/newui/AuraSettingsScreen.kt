@@ -468,13 +468,19 @@ internal fun AuraSettingsIndexHost(
                 .windowInsetsPadding(
                     LocalPlayerAwareWindowInsets.current.only(
                         if (twoPanes) WindowInsetsSides.Start + WindowInsetsSides.Bottom
-                        else WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                        else WindowInsetsSides.Horizontal
                     )
                 )
                 // Row 897: coming back from the page on the right, the remote lands on the row it left. BEFORE the
                 // scroll: a focus restorer only configures the next focus target down the chain (the scroll's group).
                 .tvFocusRestorer()
                 .verticalScroll(scrollState)
+                // Row 1106 (owner 2026-12-12: «ni en los ajustes»): on a phone the bar + mini gap is inside the scroll, so the
+                // rows pass under their glass; the last row still ends above them.
+                .then(
+                    if (twoPanes) Modifier
+                    else Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
+                )
         ) {
             Spacer(
                 Modifier.windowInsetsPadding(

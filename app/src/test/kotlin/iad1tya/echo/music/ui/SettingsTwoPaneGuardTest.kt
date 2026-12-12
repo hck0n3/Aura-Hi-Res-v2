@@ -172,7 +172,10 @@ class SettingsTwoPaneGuardTest {
         val phone = screen.substringAfter("if (!twoPanes) {\n        Box(").substringBefore("return\n    }")
         assertTrue(phone.contains(".auraScreenBackground(bloom, intensity = 0.32f)"))
         assertTrue(phone.contains("indexColumn(Modifier.fillMaxSize())"))
-        assertTrue(screen.contains("else WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom"))
+        // Row 1106 (owner 2026-12-12: the bar and mini keep their glass «ni en los ajustes»): the phone's bottom gap moved inside
+        // the scroll, so the rows pass under the glass; the sides stay outside.
+        assertTrue(screen.contains("else WindowInsetsSides.Horizontal\n"))
+        assertTrue(screen.contains("else Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))"))
         assertTrue(screen.contains("else LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)"))
         // A page on a phone (or with the classic interface) is the page itself, nothing around it.
         // Owner 2026-12-02: a screen Ajustes opened also stays in the right pane, so the selection takes that into account.
