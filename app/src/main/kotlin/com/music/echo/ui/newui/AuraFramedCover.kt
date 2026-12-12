@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -236,6 +237,8 @@ internal fun AuraFramedArt(
     }
     val ink = remember(ground) { Color(AuraFrameColours.ink(ground)) }
     val shade = remember(ground) { Brush.verticalGradient(listOf(Color(ground), lerp(Color(ground), Color.Black, 0.35f))) }
+    // The name sits low, where the shade is ~30 % darker than the colour the mark reads on.
+    val nameInk = remember(ground) { Color(AuraFrameColours.ink(lerp(Color(ground), Color.Black, 0.3f).toArgb())) }
     val lettering = cover.lettering && frame >= AURA_GENERATED_TEXT_MIN
     // Row 1002: a small cover (a list row, a small tile) keeps the mark, so it reads as the same frame.
     val mark = cover.lettering
@@ -309,7 +312,7 @@ internal fun AuraFramedArt(
                             fontWeight = FontWeight.Black,
                             lineHeight = AuraFrameGeometry.LINE_HEIGHT.em,
                             letterSpacing = (-0.01).em,
-                            color = ink,
+                            color = nameInk,
                         ),
                         // A single word shrinks on one line instead of being cut in two.
                         maxLines = if (cover.title.trim().any { it.isWhitespace() }) 2 else 1,

@@ -2543,15 +2543,15 @@ interface DatabaseDao {
 
     /**
      * Owner 2026-12-12 (Biblioteca ▸ Listas, «La que más escuchas»): the lists whose songs were played longest since [since]
-     * (epoch ms), most first. A song in several lists counts for each.
+     * (epoch ms), most first. A song in several lists counts for each; a song twice in one list, once.
      */
     @Query(
         """
-        SELECT m.playlistId FROM event e JOIN playlist_song_map m ON m.songId = e.songId
+        SELECT m.playlistId FROM event e JOIN (SELECT DISTINCT playlistId, songId FROM playlist_song_map) m ON m.songId = e.songId
         WHERE e.timestamp >= :since GROUP BY m.playlistId ORDER BY SUM(e.playTime) DESC LIMIT :limit
         """,
     )
-    suspend fun mostPlayedPlaylistIds(since: Long, limit: Int): List<String>
+    fun mostPlayedPlaylistIds(since: Long, limit: Int): Flow<List<String>>
 
     @Query("SELECT * FROM release_radar ORDER BY releaseDate DESC")
     fun releasesByDateDesc(): Flow<List<ReleaseRadarItem>>

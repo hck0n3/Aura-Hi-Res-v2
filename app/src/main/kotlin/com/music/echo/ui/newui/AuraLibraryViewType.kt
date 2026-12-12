@@ -100,6 +100,16 @@ internal fun auraLibraryCellDp(windowWidthDp: Float, big: Boolean): Float {
 }
 
 /**
+ * Row 1090, the new design's «Destacada» grid on a phone: the cell that makes EXACTLY three columns (four with «Pequeño») fit a
+ * pane [paneWidthDp] wide padded by [gutterDp] on each side; `null` from [AURA_MEDIUM_MIN_WIDTH_DP] (the sizes above apply).
+ */
+internal fun auraLibraryFeaturedCellDp(paneWidthDp: Float, gutterDp: Float, big: Boolean): Float? {
+    if (paneWidthDp >= AURA_MEDIUM_MIN_WIDTH_DP) return null
+    val columns = if (big) 3 else 4
+    return (paneWidthDp - 2 * gutterDp - (columns - 1) * AURA_LIBRARY_GRID_GAP_DP) / columns - 1f
+}
+
+/**
  * [listColumns] columns of rows in list view (one on a phone; two or three on a wide pane, registry row 875 —
  * [auraLibraryListColumns]); the adaptive grid otherwise.
  */

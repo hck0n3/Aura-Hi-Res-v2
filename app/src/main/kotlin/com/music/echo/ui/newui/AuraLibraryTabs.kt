@@ -1801,7 +1801,8 @@ fun AuraLibraryPlaylistsTab(
     // Row 1090 (owner 2026-12-12, grid «C · Destacada»): the new design's grid has three columns on a phone (four with «Pequeño»).
     val featuredGrid = appleList && viewType == LibraryViewType.GRID
     val gridCellSize = if (featuredGrid) {
-        auraLibraryCellSize(false).let { if (gridItemSize == GridItemSize.BIG) it else it * AURA_LIBRARY_DENSE_SMALL }
+        auraLibraryFeaturedCellDp(auraPaneWidthDp(), auraLibraryGutter().value, gridItemSize == GridItemSize.BIG)?.dp
+            ?: auraLibraryCellSize(false).let { if (gridItemSize == GridItemSize.BIG) it else it * AURA_LIBRARY_DENSE_SMALL }
     } else {
         auraLibraryCellSize(gridItemSize == GridItemSize.BIG)
     }
@@ -1818,7 +1819,8 @@ fun AuraLibraryPlaylistsTab(
     // Row 1090 (owner 2026-12-12, list «B · Grupos de cristal»): with one column the shortcuts and the lists sit in two glass groups.
     val glassGroups = appleList && viewType == LibraryViewType.LIST && listColumns == 1
     val groupKeys = remember(filteredPlaylists, shownExternal) {
-        filteredPlaylists.distinctBy { it.id }.map { it.id } + shownExternal.map { "aura_saved_external_${it.key}" }
+        filteredPlaylists.distinctBy { it.id }.map { it.id } +
+            shownExternal.filter { ArtistLists.parseKey(it.key) != null }.map { "aura_saved_external_${it.key}" }
     }
     fun groupOf(key: String): AuraShortcutGroup? =
         if (glassGroups) AuraShortcutGroup(first = key == groupKeys.firstOrNull(), last = key == groupKeys.lastOrNull()) else null
