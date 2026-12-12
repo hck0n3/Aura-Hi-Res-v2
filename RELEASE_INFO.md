@@ -1,10 +1,10 @@
-# Aura Hi-Res v2.0.72-beta7 — Buscar sin cristal
+# Aura Hi-Res v2.0.72-beta8 — Radio y Listas renovadas
 
 Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
 ## Actualización
 
-- 1. **Se instala encima de la beta12 y de las betas 5 y 6:** sin desinstalar nada.
+- 1. **Se instala encima de la beta12 y de las betas 5, 6 y 7:** sin desinstalar nada.
 
 ## Barra y mini
 
@@ -25,30 +25,37 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 - 10. **Tu sonido de hoy en plegable y tableta:** la foto del día también sale desplegado, con altura controlada.
 - 11. **Tu año en Aura se lee bien:** fondo oscuro y texto con contraste.
 - 12. **El desenfoque de portada al hacer scroll:** arriba limpio al abrir; el blur llega al bajar.
+- 13. **Tu sonido de hoy en alta calidad:** la foto del artista ya no se ve pixelada.
 
 ## Radio
 
-- 13. **Radio con el estilo de Inicio:** título grande, buscador como «Pedir música» y categorías en mosaicos de color.
-- 14. **Favoritas y recientes con portadas grandes:** en filas que se desplazan de lado, como en Inicio.
-- 15. **La emisora que suena se marca:** con las mismas barritas que en Inicio.
-- 16. **Portada de cada emisora:** si Radio Browser no trae una imagen buena, Aura la busca en internet.
-- 17. **Mundial por país:** al tocar Mundial eliges el país de las emisoras.
-- 18. **Radio con la píldora de cuenta:** el avatar se despliega igual que en las otras pestañas.
+- 14. **Radio con el estilo de Inicio:** título grande, buscador como «Pedir música» y categorías en mosaicos de color.
+- 15. **Favoritas y recientes con portadas grandes:** en filas que se desplazan de lado, como en Inicio.
+- 16. **La emisora que suena se marca:** con las mismas barritas que en Inicio.
+- 17. **Portada de cada emisora:** si Radio Browser no trae una imagen buena, Aura la busca en internet.
+- 18. **Mundial por país:** al tocar Mundial eliges el país de las emisoras.
+- 19. **Radio con la píldora de cuenta:** el avatar se despliega igual que en las otras pestañas.
+- 20. **Categorías con color propio:** cada una con su color y su icono, aunque suene una canción de portada blanca.
+- 21. **Ninguna emisora en blanco:** si no hay logo, salen sus iniciales sobre su color.
+- 22. **Elegir país como los demás menús:** la lista de países en un solo bloque con separadores.
 
 ## Biblioteca y Novedades
 
-- 19. **Biblioteca abre con tus portadas:** en el móvil, arriba se ven las últimas portadas que guardaste, como la foto de Inicio.
-- 20. **Cristal en Biblioteca:** filtros, atajos, búsqueda y controles con el mismo cristal.
-- 21. **Novedades con las letras de Inicio:** filtros y estreno destacado con la misma tipografía.
+- 23. **Biblioteca abre con tus portadas:** en el móvil, arriba se ven las últimas portadas que guardaste, como la foto de Inicio.
+- 24. **Cristal en Biblioteca:** filtros, atajos, búsqueda y controles con el mismo cristal.
+- 25. **Novedades con las letras de Inicio:** filtros y estreno destacado con la misma tipografía.
+- 26. **Listas de reproducción como Apple Music:** título grande, «Crear lista» arriba y una fila por lista con su portada.
+- 27. **Me gusta, MP3 y Vídeos exportados como filas:** al principio de tus listas.
+- 28. **Botón lista / cuadrícula visible:** antes quedaba oculto detrás del contador.
 
 ## Buscar
 
-- 22. **Menos cristal en Buscar:** el campo de búsqueda, los botones y el resultado principal son sólidos.
-- 23. **Géneros como en Apple Music:** mosaicos de color con su portada inclinada en la esquina; los nombres largos se ajustan sin cortarse.
-- 24. **Historial de búsqueda sólido:** las búsquedas recientes, el historial y las sugerencias, sin cristal, como el resto de Buscar.
+- 29. **Menos cristal en Buscar:** el campo de búsqueda, los botones y el resultado principal son sólidos.
+- 30. **Géneros como en Apple Music:** mosaicos de color con su portada inclinada en la esquina; los nombres largos se ajustan sin cortarse.
+- 31. **Historial de búsqueda sólido:** las búsquedas recientes, el historial y las sugerencias, sin cristal, como el resto de Buscar.
 
 ## Artistas e historial
 
-- 25. **«Aparece en» más completo:** rellena con Apple Music, YouTube Music y Spotify sin repetir.
-- 26. **Historial más claro:** chips de cristal, contador de canciones y tipografía del diseño nuevo.
-- 27. **Portadas nítidas al abrir:** el desenfoque de artista, álbum y lista aparece al bajar, no al entrar.
+- 32. **«Aparece en» más completo:** rellena con Apple Music, YouTube Music y Spotify sin repetir.
+- 33. **Historial más claro:** chips de cristal, contador de canciones y tipografía del diseño nuevo.
+- 34. **Portadas nítidas al abrir:** el desenfoque de artista, álbum y lista aparece al bajar, no al entrar.
