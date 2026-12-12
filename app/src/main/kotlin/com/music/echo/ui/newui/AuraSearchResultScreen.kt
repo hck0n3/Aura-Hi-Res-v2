@@ -348,6 +348,7 @@ fun AuraSearchResultScreen(
             focusRequester = focusRequester,
             onFieldTap = { isSearchFocused = true },
             showSource = false,
+            solid = rememberAuraNewHomeScale() != null,
         )
 
         // WIDE WINDOW (owner 2026-10-20, unfolded Z Fold: *«desplegado… se desaprovecha todo ese espacio… cuando encuentre

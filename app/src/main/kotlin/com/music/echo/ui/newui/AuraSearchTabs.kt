@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -111,13 +112,15 @@ private fun AuraPillAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Owner 2026-12-12 («hay mucho cristal»): the new design's pill is solid, without the glass hairline.
+    val solid = rememberAuraNewHomeScale() != null
     Box(
         modifier = modifier
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
             .auraTvRing(AuraShapes.Pill)
             .clip(AuraShapes.Pill)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+            .background(if (solid) AuraSearchSolidFill else AuraPalette.SurfaceFill)
+            .then(if (solid) Modifier else Modifier.border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill))
             .auraClickableInternal(onClick = onClick, contentDescription = label)
             .padding(horizontal = 22.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
@@ -217,6 +220,8 @@ fun AuraExploreTab(
     ScrollStateBusReporter { listState.isScrollInProgress }
 
     val wideTabs = rememberAuraWideTabs()
+    // Owner 2026-12-12 («hay mucho cristal»): the new design's tiles are solid (never the TV, never the previous design).
+    val solidTiles = rememberAuraNewHomeScale() != null
 
     // Owner 2026-12-03 («Explorar con categorías reales»): Spotify's categories, asked for once the moods are there (or failed).
     // Phone, foldable and tablet only: the TV's Buscar (which reuses this tab) stays as it was.
@@ -261,6 +266,7 @@ fun AuraExploreTab(
             columns = columns,
             minHeight = if (wideTabs) 84.dp else 64.dp,
             onCategory = openCategory,
+            solid = solidTiles,
         )
 
         // KEYS BY POSITION, NOT BY CONTENT. The previous key was
@@ -301,6 +307,7 @@ fun AuraExploreTab(
                             minHeight = if (wideTabs) 84.dp else 64.dp,
                             imageUrl = rememberAuraGenreArtUrl(entry),
                             color = Color(entry.stripeColor),
+                            solid = solidTiles,
                         )
                     }
                     // Keep a lone tile at its own width instead of letting it stretch.
@@ -328,6 +335,10 @@ fun AuraExploreTab(
     }
 }
 
+/** The solid tile's cover, tilted past its corner, and the veil that keeps its white label readable on any genre colour. */
+private val AuraSolidTileArt = 64.dp
+private val AuraSolidTileShade = Color.Black.copy(alpha = 0.22f)
+
 /** A mood/genre entry: a `SurfaceFill` card with a hairline, the label and the genre's cover at its end. */
 @Composable
 internal fun AuraGenreTile(
@@ -345,7 +356,46 @@ internal fun AuraGenreTile(
     /** Owner 2026-12-04 («Como Apple Music», «sin letras»): no initial on the colour while the artwork loads or when there is none;
      *  true only for «Tu año en Aura», whose genres keep their initial. */
     showInitial: Boolean = false,
+    /** Owner 2026-12-12 («en búsqueda hay mucho cristal»): Apple Music's browse tile — the genre's colour, its cover tilted at the corner. */
+    solid: Boolean = false,
 ) {
+    if (solid) {
+        val art = remember(covers, imageUrl, label) { GenreArt.pick(covers, imageUrl, label) }
+        Box(
+            modifier = modifier
+                .sizeIn(minHeight = minHeight)
+                .auraTvRing(AuraShapes.Card)
+                .clip(AuraShapes.Card)
+                .then(if (color != null) Modifier.background(color) else Modifier.background(AuraPalette.coverPlaceholder(label)))
+                .background(AuraSolidTileShade)
+                .auraClickableInternal(onClick = onClick, contentDescription = label),
+        ) {
+            AuraGenreArt(
+                art = art,
+                size = AuraSolidTileArt,
+                seed = label,
+                color = color,
+                decodeTo = 128,
+                // Only Explorar's tiles are solid, and they never draw the letter (owner 2026-12-04, «sin letras»).
+                showInitial = false,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 14.dp, y = 12.dp)
+                    .graphicsLayer { rotationZ = 22f },
+            )
+            Text(
+                text = label,
+                style = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold),
+                color = Color.White,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 12.dp, top = 10.dp, end = 44.dp, bottom = 10.dp),
+            )
+        }
+        return
+    }
     Box(
         modifier = modifier
             .sizeIn(minHeight = minHeight)

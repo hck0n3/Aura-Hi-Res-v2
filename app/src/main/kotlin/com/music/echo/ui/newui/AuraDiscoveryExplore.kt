@@ -44,6 +44,7 @@ internal fun LazyListScope.auraDiscoveryCategoryItems(
     columns: Int,
     minHeight: androidx.compose.ui.unit.Dp,
     onCategory: (DiscoveryParsers.SpotifyCategory) -> Unit,
+    solid: Boolean = false,
 ) {
     val list = categories?.takeIf { it.isNotEmpty() } ?: return
     item(key = "aura_explore_categories_header", contentType = "aura_explore_header") {
@@ -68,6 +69,7 @@ internal fun LazyListScope.auraDiscoveryCategoryItems(
                     modifier = Modifier.weight(1f),
                     minHeight = minHeight,
                     imageUrl = category.imageUrl,
+                    solid = solid,
                 )
             }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }

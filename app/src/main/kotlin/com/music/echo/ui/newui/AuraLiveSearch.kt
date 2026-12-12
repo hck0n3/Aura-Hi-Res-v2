@@ -695,13 +695,21 @@ private fun AuraLiveTopResult(
         visual.ratio != 1f -> 160.dp
         else -> 104.dp
     }
+    // Owner 2026-12-12 («hay mucho cristal»): in the new design the top result is a solid card, its edge only for the selection.
+    val solid = rememberAuraNewHomeScale() != null
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, if (selected) AuraPalette.Teal else AuraPalette.SurfaceLine, AuraShapes.Card)
+            .background(if (solid) AuraSearchSolidFill else AuraPalette.SurfaceFill)
+            .then(
+                if (!solid || selected) {
+                    Modifier.border(1.dp, if (selected) AuraPalette.Teal else AuraPalette.SurfaceLine, AuraShapes.Card)
+                } else {
+                    Modifier
+                },
+            )
             .combinedClickable(
                 onClickLabel = item.title,
                 role = Role.Button,

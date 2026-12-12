@@ -340,6 +340,7 @@ fun AuraSearchScreen(
                 },
                 focusRequester = focusRequester,
                 onFieldTap = { searchActive = true },
+                solid = rememberAuraNewHomeScale() != null,
             )
 
             // Row 976 follow-up (owner 2026-12-06: «haz que el historial se adapte mejor para que… el usuario sepa que allí hay más
@@ -551,6 +552,9 @@ private fun auraSearchTabs(): List<Int> = listOf(
 
 // ── The bar ───────────────────────────────────────────────────────────────────────────────────────
 
+/** Owner 2026-12-12 («en búsqueda hay mucho cristal»): Buscar's filled surfaces in the new design — no glass hairline. */
+internal val AuraSearchSolidFill = Color.White.copy(alpha = 0.10f)
+
 /**
  * The render's search field: a `SurfaceFill` card with a hairline, holding every control the classic
  * `SearchBar` carried — leading search/back glyph, the field itself, clear, mic, and the
@@ -576,6 +580,8 @@ internal fun AuraSearchInputBar(
     offlineMode: Boolean = false,
     sourceIsLocal: Boolean = false,
     onToggleSource: () -> Unit = {},
+    /** Owner 2026-12-12 («hay mucho cristal»): Apple Music's filled field — no glass hairline. */
+    solid: Boolean = false,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -583,8 +589,8 @@ internal fun AuraSearchInputBar(
             .fillMaxWidth()
             .padding(horizontal = AuraSpacing.Gutter, vertical = 12.dp)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+            .background(if (solid) AuraSearchSolidFill else AuraPalette.SurfaceFill)
+            .then(if (solid) Modifier else Modifier.border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card))
             .padding(start = 4.dp, end = 4.dp),
     ) {
         AuraIconButton(
