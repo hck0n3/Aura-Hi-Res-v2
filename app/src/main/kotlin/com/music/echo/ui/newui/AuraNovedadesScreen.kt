@@ -124,6 +124,9 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.Role
 
 /**
  * Novedades — the «New» tab of the new interface.
@@ -1184,28 +1187,74 @@ private fun UpcomingCard(
                 }
             },
         )
-        androidx.compose.material3.TextButton(onClick = { ActionLog.tap(ActionId.NOV_PRESAVE); onPresave() }) {
-            Text(
-                text = stringResource(
-                    if (item.presaved) R.string.action_presaved else R.string.action_presave,
-                ),
-                style = AuraType.RowSubtitle,
-                color = AuraPalette.Teal,
-            )
-        }
-        // Owner 2026-12-08 («contenido generado por Apple Music no puedo ir al artista desde allí»): the card stays no button (row
-        // 969), the artist is reachable from under it.
-        if (onArtist != null) {
-            androidx.compose.material3.TextButton(onClick = { ActionLog.tap(ActionId.NOV_UPCOMING_ARTIST); onArtist() }) {
-                Text(
-                    text = stringResource(R.string.go_to_artist),
-                    style = AuraType.RowSubtitle,
-                    color = AuraPalette.Teal,
+        // Owner 2026-12-12 («demasiado separado… hazlas como botones o algo más estético que vaya con el diseño de Apple Music»): one
+        // row of compact glass buttons under the card, as the release page's (row 1030): «Guardar» (white once saved, with its
+        // tick) and the artist as a round button. The full action stays in what a screen reader announces.
+        val presaveAction = stringResource(if (item.presaved) R.string.action_presaved else R.string.action_presave)
+        val ink = if (item.presaved) Color.Black else AuraPalette.OnGround
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .width(width)
+                .padding(top = 10.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(UPCOMING_BUTTON_SIZE)
+                    .clip(CircleShape)
+                    .then(if (item.presaved) Modifier.background(Color.White) else Modifier.auraRimButton(CircleShape))
+                    .clickable(onClickLabel = presaveAction, role = Role.Button) { ActionLog.tap(ActionId.NOV_PRESAVE); onPresave() }
+                    .semantics { contentDescription = presaveAction }
+                    .padding(horizontal = 12.dp),
+            ) {
+                Icon(
+                    imageVector = if (item.presaved) AuraIcons.Check else AuraIcons.Plus,
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(16.dp),
                 )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(if (item.presaved) R.string.saved else R.string.save),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = ink,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+            // Owner 2026-12-08 («contenido generado por Apple Music no puedo ir al artista desde allí»): the card stays no button
+            // (row 969), the artist is reachable from under it.
+            if (onArtist != null) {
+                val artistAction = stringResource(R.string.go_to_artist)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(UPCOMING_BUTTON_SIZE)
+                        .clip(CircleShape)
+                        .auraRimButton(CircleShape)
+                        .clickable(onClickLabel = artistAction, role = Role.Button) {
+                            ActionLog.tap(ActionId.NOV_UPCOMING_ARTIST)
+                            onArtist()
+                        },
+                ) {
+                    Icon(
+                        imageVector = AuraIcons.Artist,
+                        contentDescription = artistAction,
+                        tint = AuraPalette.OnGround,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
 }
+
+/** The «Próximamente» card's buttons: compact, so the two sit side by side under a 150 dp card. */
+private val UPCOMING_BUTTON_SIZE = 34.dp
 
 /**
  * Where «Ir al artista» of a «Próximamente» card goes: an Apple card carries the Aura (YouTube Music) artist it was found for, so its

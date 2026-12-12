@@ -6787,3 +6787,7 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 |---|---|
 | Álbum, EP, sencillo; lista de YouTube Music; lista tuya o seguida; lista de Spotify / Apple Music | Si la página no trae ya sugerencias propias: «También te puede gustar» de YouTube Music (listas, álbumes y artistas parecidos a su primera canción; no sin conexión ni con Ahorro de datos). Siempre: «Seguir escuchando», tus listas con canciones, las últimas cambiadas primero; tocar una abre tu lista |
 | Me gusta, Descargadas, Más escuchadas, Caché, listas automáticas | Los dos estantes de arriba («También te puede gustar» y «Seguir escuchando») |
+
+> **Filas 1083 y 1084 (2026-12-12):** «Elige un país» de la Radio se abre en la misma hoja de cristal que los menús ⋯ (mismo
+> contenido). En «Próximamente», «Guardar al estrenarse» e «Ir al artista» siguen los dos, ahora en una fila de botones bajo la
+> tarjeta: «＋ Guardar» / «✓ Guardado» y el artista como botón redondo (el lector de pantalla dice la acción completa).
