@@ -97,3 +97,7 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 - 64. **Tu año en Aura con panel de cifras:** tus números del año en baldosas en la portada.
 - 65. **Historias de Tu año en Aura con letra gigante:** cada cifra a pantalla completa y siempre entera.
 - 66. **El cristal de la barra y del mini en todas partes:** también en Ajustes; el contenido pasa por debajo al desplazarte.
+- 67. **Buscar con selector de iconos:** Explorar, Tendencias y Álbumes nuevos arriba; «Buscar en» Aura o Biblioteca; tus recientes en un grupo.
+- 68. **Resultados por grupos:** al escribir, un selector por tipo, el mejor resultado y un grupo para cada tipo con › para ver todo.
+- 69. **Ajustes más rápidos:** tu cuenta y la suscripción arriba, y Sin conexión, Ahorro de datos, Alto rendimiento y la calidad a un toque.
+- 70. **Ajustes en grupos abiertos:** iconos de color y todo a la vista, sin menús que desplegar.

@@ -1,5 +1,8 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.ime
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -58,6 +61,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -190,6 +194,13 @@ fun AuraSearchScreen(
     val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
     // Row 1110 (owner 2026-12-12, «C · Dial»): the phone's Buscar with the new design — icon dials, groups, small capitals.
     val dialPhone = rememberAuraSearchDialPhone()
+    // Row 976 (review 2026-12-12): while the keyboard is up, «Buscar en» and the RECIENTES group would push the genres under it;
+    // then the source is the tag in the field and the history the one chip row above the content, as before «C · Dial».
+    val imeInsets = WindowInsets.ime
+    val imeDensity = LocalDensity.current
+    // Only the up/down flip recomposes, not every frame of the keyboard's slide.
+    val imeUp by remember(imeInsets, imeDensity) { derivedStateOf { imeInsets.getBottom(imeDensity) > 0 } }
+    val dialPlates = dialPhone && !imeUp
 
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
@@ -293,7 +304,8 @@ fun AuraSearchScreen(
             offlineMode = offlineMode,
             sourceIsLocal = effectiveSource == SearchSource.LOCAL,
             onSource = { local -> searchSource = if (local) SearchSource.LOCAL else SearchSource.ONLINE },
-            showRecents = query.text.isEmpty() && !pauseSearchHistory,
+            showSource = !imeUp,
+            showRecents = query.text.isEmpty() && !pauseSearchHistory && !imeUp,
             viewModel = linkSuggestionViewModel,
             onSearch = { picked ->
                 query = TextFieldValue(picked, TextRange(picked.length))
@@ -386,7 +398,7 @@ fun AuraSearchScreen(
                 focusRequester = focusRequester,
                 onFieldTap = { searchActive = true },
                 solid = rememberAuraNewHomeScale() != null,
-                showSource = !dialPhone || query.text.isNotEmpty(),
+                showSource = !dialPlates || query.text.isNotEmpty(),
                 sourceTag = dialPhone,
             )
 
@@ -402,7 +414,7 @@ fun AuraSearchScreen(
                     onSearch(picked)
                     if (!offlineMode) closePanel()
                 },
-                inContent = dialPhone,
+                inContent = dialPlates,
             )
 
             AnimatedVisibility(
@@ -643,12 +655,19 @@ internal fun AuraSearchIconDial(
 ) {
     val shape = RoundedCornerShape(AuraGlassCorner)
     val cellShape = RoundedCornerShape(AuraGlassCorner - 5.dp)
+    // Review 2026-12-12: equal cells while each keeps room for its label; otherwise (six types on a narrow phone, a large
+    // font) every cell takes that room and the dial slides sideways, so no label is cut and every cell stays 48 dp or wider.
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+    val minCell = 66.dp * LocalDensity.current.fontScale
+    val share = (maxWidth - 10.dp - 6.dp * (cells.size - 1)) / cells.size
+    val equal = share >= minCell
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(AuraSearchSolidFill)
+            .then(if (equal) Modifier else Modifier.horizontalScroll(rememberScrollState()))
             .padding(5.dp)
             .selectableGroup(),
     ) {
@@ -659,7 +678,7 @@ internal fun AuraSearchIconDial(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
                 modifier = Modifier
-                    .weight(1f)
+                    .then(if (equal) Modifier.weight(1f) else Modifier.width(minCell))
                     .heightIn(min = AuraSpacing.MinTouchTarget)
                     .clip(cellShape)
                     .then(
@@ -690,6 +709,7 @@ internal fun AuraSearchIconDial(
                 )
             }
         }
+    }
     }
 }
 
@@ -777,13 +797,15 @@ private fun AuraSearchDialHeader(
     offlineMode: Boolean,
     sourceIsLocal: Boolean,
     onSource: (Boolean) -> Unit,
+    showSource: Boolean,
     showRecents: Boolean,
     viewModel: OnlineSearchSuggestionViewModel,
     onSearch: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (!showSource && !showRecents) return
     Column(modifier.fillMaxWidth().padding(top = 6.dp)) {
-        AuraSearchSourceRow(offlineMode = offlineMode, sourceIsLocal = sourceIsLocal, onSource = onSource)
+        if (showSource) AuraSearchSourceRow(offlineMode = offlineMode, sourceIsLocal = sourceIsLocal, onSource = onSource)
         if (showRecents) AuraRecentSearchesGroup(viewModel = viewModel, onSearch = onSearch)
     }
 }
@@ -799,57 +821,9 @@ private fun AuraSearchSourceRow(
     onSource: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(AuraGlassCorner))
-            .background(AuraSearchSolidFill)
-            .heightIn(min = AuraGlassRowMinHeight)
-            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(32.dp)
-                .clip(AuraShapes.Card)
-                .background(AuraSearchDialOn),
-        ) {
-            AuraIconGlyph(
-                icon = when {
-                    offlineMode -> AuraIcons.CloudOff
-                    sourceIsLocal -> AuraIcons.Library
-                    else -> AuraIcons.Cloud
-                },
-                contentDescription = null,
-                size = 18.dp,
-                tint = Color.White,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.search_scope_title),
-                style = AuraType.RowTitle,
-                color = AuraPalette.OnGround,
-                maxLines = 1,
-                overflow = AuraDefaultOverflow,
-            )
-            Text(
-                text = stringResource(
-                    when {
-                        offlineMode -> R.string.offline_search_only_offline
-                        sourceIsLocal -> R.string.search_scope_library_hint
-                        else -> R.string.search_scope_online_hint
-                    },
-                ),
-                style = AuraType.RowSubtitle,
-                color = AuraPalette.OnGroundMuted,
-                maxLines = 2,
-                overflow = AuraDefaultOverflow,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
+    // Review 2026-12-12: from a 130 % font the choice goes under the title, so neither «Buscar en» nor «Biblioteca» is cut.
+    val stacked = LocalDensity.current.fontScale >= 1.3f
+    val choice: @Composable () -> Unit = {
         if (offlineMode) {
             Text(
                 text = stringResource(R.string.offline_home_title),
@@ -894,7 +868,7 @@ private fun AuraSearchSourceRow(
                             maxLines = 1,
                             overflow = AuraDefaultOverflow,
                             modifier = Modifier
-                                .widthIn(max = 104.dp)
+                                .widthIn(max = if (stacked) 200.dp else 104.dp)
                                 .clip(AuraShapes.Pill)
                                 .then(if (on) Modifier.background(AuraSearchDialOn) else Modifier)
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -902,6 +876,108 @@ private fun AuraSearchSourceRow(
                     }
                 }
             }
+        }
+    }
+    val plate = modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(AuraGlassCorner))
+        .background(AuraSearchSolidFill)
+        .heightIn(min = AuraGlassRowMinHeight)
+        .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+    if (stacked) {
+        Column(plate) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(32.dp)
+                .clip(AuraShapes.Card)
+                .background(AuraSearchDialOn),
+        ) {
+            AuraIconGlyph(
+                icon = when {
+                    offlineMode -> AuraIcons.CloudOff
+                    sourceIsLocal -> AuraIcons.Library
+                    else -> AuraIcons.Cloud
+                },
+                contentDescription = null,
+                size = 18.dp,
+                tint = Color.White,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.search_scope_title),
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGround,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+            Text(
+                text = stringResource(
+                    when {
+                        offlineMode -> R.string.offline_search_only_offline
+                        sourceIsLocal -> R.string.search_scope_library_hint
+                        else -> R.string.search_scope_online_hint
+                    },
+                ),
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+            }
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.CenterEnd) { choice() }
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = plate) {
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(32.dp)
+                .clip(AuraShapes.Card)
+                .background(AuraSearchDialOn),
+        ) {
+            AuraIconGlyph(
+                icon = when {
+                    offlineMode -> AuraIcons.CloudOff
+                    sourceIsLocal -> AuraIcons.Library
+                    else -> AuraIcons.Cloud
+                },
+                contentDescription = null,
+                size = 18.dp,
+                tint = Color.White,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.search_scope_title),
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGround,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+            Text(
+                text = stringResource(
+                    when {
+                        offlineMode -> R.string.offline_search_only_offline
+                        sourceIsLocal -> R.string.search_scope_library_hint
+                        else -> R.string.search_scope_online_hint
+                    },
+                ),
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+            Spacer(Modifier.width(8.dp))
+            choice()
         }
     }
 }

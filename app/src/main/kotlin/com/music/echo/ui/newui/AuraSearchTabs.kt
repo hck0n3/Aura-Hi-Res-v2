@@ -1,5 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -257,7 +259,9 @@ fun AuraExploreTab(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val columns = if (dial) 3 else auraExploreColumns(maxWidth, wideTabs)
+    // Review 2026-12-12: three tiles a row only while each keeps room for a long word at the user's font size (row 1072).
+    val dialColumns = if ((maxWidth - 32.dp) / 3 >= 96.dp * LocalDensity.current.fontScale) 3 else 2
+    val columns = if (dial) dialColumns else auraExploreColumns(maxWidth, wideTabs)
     // The categories arrive above the moods: when the list is still at its top, it stays at the top (they come into view) instead
     // of keeping the moods' header first. Any other position is kept as it is.
     val categoryItems = categories?.takeIf { it.isNotEmpty() }?.let { 1 + (it.size + columns - 1) / columns } ?: 0
@@ -416,7 +420,7 @@ internal fun AuraGenreTile(
             val solidStyle = (if (compact) AuraType.Chip.copy(fontSize = 13.sp, lineHeight = 16.sp) else AuraType.RowTitle).copy(fontWeight = FontWeight.Bold)
             val solidMeasurer = rememberTextMeasurer()
             val solidDensity = LocalDensity.current
-            val solidLongestWordDp = remember(label, solidMeasurer, solidDensity) {
+            val solidLongestWordDp = remember(label, solidMeasurer, solidDensity, solidStyle) {
                 val px = label.split(Regex("""\s+""")).filter { it.isNotEmpty() }
                     .maxOfOrNull { solidMeasurer.measure(it, solidStyle, softWrap = false).size.width } ?: 0
                 with(solidDensity) { px.toDp().value }
@@ -900,18 +904,27 @@ fun AuraNewAlbumsTab(
     // isNullOrEmpty (not == null): after a successful-but-empty load the page is non-null with an
     // empty album list — Reintentar must show the loading line again, not freeze on the empty state.
     when {
+        // Review 2026-12-12: with the dial header (an expanded history can be taller than the screen) these states scroll.
         isLoading && albums.isNullOrEmpty() -> Column(
-            Modifier.fillMaxSize(),
+            Modifier
+                .fillMaxSize()
+                .then(if (dialHeader != null) Modifier.verticalScroll(rememberScrollState()) else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             dialHeader?.invoke(Modifier.padding(horizontal = AuraSpacing.Gutter))
             AuraLoadingLine()
         }
 
-        albums.isNullOrEmpty() -> Column(Modifier.fillMaxSize()) {
+        albums.isNullOrEmpty() -> Column(
+            Modifier
+                .fillMaxSize()
+                .then(if (dialHeader != null) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+        ) {
             dialHeader?.invoke(Modifier.padding(horizontal = AuraSpacing.Gutter))
             Box(
-                Modifier.fillMaxWidth().weight(1f),
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (dialHeader != null) Modifier.padding(vertical = 48.dp) else Modifier.weight(1f)),
                 contentAlignment = Alignment.Center,
             ) {
                 AuraStateWithAction(
