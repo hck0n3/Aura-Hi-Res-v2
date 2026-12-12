@@ -1704,6 +1704,27 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | **«Tus hábitos»** *(NUEVO 2026-11-27, fila 909)*: «N días con música», «Racha actual: N días», «Racha más larga: N días», «N artistas nuevos», «La que más veces pusiste: … · N veces», barras **«Por hora del día»** (0 · 6 · 12 · 18) y **«Por día de la semana»** (iniciales del idioma del móvil), **«Géneros más escuchados»** con su tiempo; sin nada en el periodo, «Aún no has escuchado nada en este periodo.» | Estadísticas (interfaz Aura) > al final, tras los álbumes | `ui/newui/AuraStatsHabits.kt` (`AuraStatsHabits`) · cálculo `stats/ListeningStats.kt` | informativo | ocasional | para el periodo de los chips; aparece cuando termina el cálculo. «Racha actual» es la racha real de hoy (o hasta ayer), contada sobre todos los días con música, sea cual sea el chip; solo si es > 0, «artistas nuevos» solo si hay, «Géneros» solo con géneros que el móvil ya conoce (no se busca nada). Barras estáticas, sin animación |
 | **N Artistas / N Canciones / N Álbumes** y los números de la hoja «Resumen de escucha» *(cambio 2026-11-27, fila 909)* | Estadísticas | `viewmodels/StatsViewModel.kt` · `ui/newui/AuraStatsScreen.kt` | — | — | **Cambia lo que cuentan, nada se quita:** los artistas del móvil y de la nube ya salen (antes solo los de YouTube); una canción, artista o álbum que está en el móvil, la nube y en línea cuenta una vez (sus veces y su tiempo se suman). Tocar una canción del móvil o de la nube la reproduce (antes intentaba una radio de YouTube con un id que no lo es). Los chips de semana, mes y año empiezan a medianoche |
 
+> **Estadísticas «B · Panel de cifras» (fila 1119, dueño 2026-12-12) — solo en el teléfono con el diseño nuevo**
+> (`rememberAuraSearchDialPhone()`, la regla de Buscar «C · Dial»: diseño nuevo, ventana `Compact` no apaisada; tableta, ventana
+> ancha, TV —también «Gestionar»—, coche y diseño anterior siguen con los estantes de siempre). Nada se quita; esto es lo que
+> cambia de sitio (`ui/newui/AuraStatsScreen.kt`):
+> - **Cabecera**: ‹, el título grande «Estadísticas» y el reloj **«Resumen de escucha»** en una línea (la hoja sigue igual).
+> - **Menú «Continuo ▾»** → pestañas de texto subrayadas **Continuo · Semanas · Meses · Años** (`AuraStatsModeTabs`, `Role.Tab`,
+>   `STATS_PERIOD_PICK`; los mismos valores; con letra grande se deslizan de lado). Los **chips de periodo**, igual.
+> - **Baldosa «TIEMPO TOTAL DE ESCUCHA»**: el total del periodo («41h 12m», el formato de la hoja), «N canciones · N artistas ·
+>   N álbumes» (los números de la hoja) y las barras **«Por hora del día»** con la hora pico en verde (salen de «Tus hábitos»).
+> - **Baldosas** (dos por fila; una por fila con letra grande): **DÍAS CON MÚSICA**, **RACHA ACTUAL** con «Racha más larga: N días»
+>   debajo (sin racha actual, la baldosa es **RACHA MÁS LARGA**), **ARTISTAS NUEVOS** y **DESCUBRIDOR N/100** · Popularidad. Una
+>   baldosa sin dato no sale: los hábitos solo con escuchas en el periodo, los artistas nuevos solo si hay, el descubridor solo
+>   cuando «Popularidad» tiene nota (no en TV ni sin conexión).
+> - **«Tu año en Aura AAAA» y «Tu mes»** → dos botones anchos con icono (`AuraStatsWrappedEntries(wide = true)`), misma acción.
+> - **N Canciones / N Artistas / N Álbumes** → listas numeradas (número grande en verde, portada, «N veces • 2:31:04»; tocar,
+>   pulsación larga y las barras de «sonando» como en las tarjetas). Se ven **10 filas** y debajo **«Mostrar más» / «Mostrar
+>   menos»** (`STATS_LIST_EXPAND`), porque las listas no tienen tope. **Popularidad** va entre artistas y álbumes, con
+>   «Descubridor: N/100» a la derecha, la explicación y «TUS ARTISTAS MENOS CONOCIDOS» como filas.
+> - **«Tus hábitos»** al final, sin lo que ya está en las baldosas: «La que más veces pusiste…», «Por día de la semana» y
+>   «Géneros más escuchados»; sin escuchas, «Aún no has escuchado nada en este periodo.». El botón aleatorio, igual.
+
 ### Hoja «Resumen de escucha»
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |

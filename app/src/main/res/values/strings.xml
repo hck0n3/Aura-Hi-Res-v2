@@ -1118,6 +1118,16 @@
         <item quantity="one">%d new artist</item>
         <item quantity="other">%d new artists</item>
     </plurals>
+    <!-- Registry row 1119: the figure tiles of Estadísticas «B · Panel de cifras» -->
+    <string name="stats_tile_listening_days">Days with music</string>
+    <string name="stats_tile_current_streak">Current streak</string>
+    <string name="stats_tile_longest_streak">Longest streak</string>
+    <string name="stats_tile_new_artists">New artists</string>
+    <string name="stats_tile_discoverer">Discoverer</string>
+    <plurals name="stats_tile_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
     <!-- Registry row 910: «Tu año en Aura» / «Tu mes» -->
     <string name="wrapped_year_title">Your year in Aura</string>
     <string name="wrapped_month_title">Your month</string>

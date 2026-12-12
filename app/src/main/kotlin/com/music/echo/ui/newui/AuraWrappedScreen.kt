@@ -38,6 +38,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -59,6 +61,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1629,13 +1632,45 @@ private fun AuraWrappedHomeFigure(text: String, caption: String? = null) {
     }
 }
 
-/** The two doors of Estadísticas: this year's summary and this month's ([WrappedBuilder.wrappedYear] / [wrappedMonth]). */
+/**
+ * The two doors of Estadísticas: this year's summary and this month's ([WrappedBuilder.wrappedYear] / [wrappedMonth]).
+ * [wide] (row 1119, Estadísticas «B · Panel de cifras» on a phone): the same two doors as two wide buttons with their icon.
+ */
 @Composable
-internal fun AuraStatsWrappedEntries(navController: NavController, modifier: Modifier = Modifier) {
+internal fun AuraStatsWrappedEntries(navController: NavController, modifier: Modifier = Modifier, wide: Boolean = false) {
     val isTvOrCar = rememberIsTvOrCar()
     val today = remember { LocalDate.now() }
     val year = WrappedBuilder.yearArg(WrappedBuilder.wrappedYear(today))
     val month = WrappedBuilder.monthArg(WrappedBuilder.wrappedMonth(today))
+    if (wide) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = AuraSpacing.Gutter)
+                .padding(top = 10.dp),
+        ) {
+            AuraStatsWrappedWideButton(
+                icon = Icons.Rounded.StarBorder,
+                text = stringResource(R.string.wrapped_year_title) + " " + year,
+                onClick = {
+                    ActionLog.tap(ActionId.STATS_WRAPPED_YEAR)
+                    navController.navigateOnce("wrapped/$year")
+                },
+                modifier = Modifier.weight(1f),
+            )
+            AuraStatsWrappedWideButton(
+                icon = Icons.Rounded.DateRange,
+                text = stringResource(R.string.wrapped_month_title),
+                onClick = {
+                    ActionLog.tap(ActionId.STATS_WRAPPED_MONTH)
+                    navController.navigateOnce("wrapped/$month")
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        return
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
@@ -1660,6 +1695,38 @@ internal fun AuraStatsWrappedEntries(navController: NavController, modifier: Mod
                 navController.navigateOnce("wrapped/$month")
             },
             modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f),
+        )
+    }
+}
+
+/** Row 1119: one of the two wide doors of Estadísticas «B · Panel de cifras» — a solid pill (no glass), its icon and its words. */
+@Composable
+private fun AuraStatsWrappedWideButton(
+    icon: ImageVector,
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        modifier = modifier
+            .heightIn(min = AuraSpacing.MinTouchTarget)
+            .clip(AuraShapes.Pill)
+            .background(AuraPalette.OnGround.copy(alpha = 0.12f))
+            .auraClickableInternal(onClick = onClick, contentDescription = text)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        AuraIconGlyph(icon = icon, contentDescription = null, size = 16.dp, tint = AuraPalette.OnGround)
+        // Large fonts: the words wrap to a second line instead of being cut.
+        Text(
+            text = text,
+            style = AuraType.Chip.copy(fontWeight = FontWeight.Bold),
+            color = AuraPalette.OnGround,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier.weight(1f, fill = false),
         )
     }
 }

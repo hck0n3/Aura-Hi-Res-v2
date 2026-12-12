@@ -76,6 +76,34 @@ import iad1tya.echo.music.viewmodels.StatsViewModel
 import java.time.LocalDateTime
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
+import iad1tya.echo.music.stats.ListeningStats
+import iad1tya.echo.music.stats.StatsFormat
+import java.util.Locale
 
 /**
  * # Estadísticas — "Interfaz nueva"
@@ -148,6 +176,14 @@ fun AuraStatsScreen(
 
     var showHistorySheet by rememberSaveable { mutableStateOf(false) }
 
+    // Row 1119 (owner 2026-12-12, «B · Panel de cifras»): on a phone with the new design the figures come first as tiles and the
+    // three tops are numbered lists, ten rows each until «Mostrar más». Tablet, wide windows, TV, car and the previous design keep
+    // the shelves below — the same rule as Buscar «C · Dial» ([rememberAuraSearchDialPhone]).
+    val panelPhone = rememberAuraSearchDialPhone()
+    var songsExpanded by rememberSaveable { mutableStateOf(false) }
+    var artistsExpanded by rememberSaveable { mutableStateOf(false) }
+    var albumsExpanded by rememberSaveable { mutableStateOf(false) }
+
     val currentDate = LocalDateTime.now()
     val periodChips = statsPeriodChips(
         option = selectedOption,
@@ -191,6 +227,241 @@ fun AuraStatsScreen(
                 bottom = bottomClearance + 96.dp,
             ),
         ) {
+            if (panelPhone) {
+                item(key = "aura_stats_panel_header", contentType = "aura_stats_panel_header") {
+                    AuraStatsPanelHeader(
+                        onBack = navController::navigateUp,
+                        onHistory = { ActionLog.tap(ActionId.STATS_HISTORY); showHistorySheet = true },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+
+                item(key = "aura_stats_panel_period", contentType = "aura_stats_panel_period") {
+                    Column(Modifier.animateItem()) {
+                        AuraStatsModeTabs(
+                            option = selectedOption,
+                            onOptionChange = {
+                                // The classic handler: switching the mode resets the index.
+                                viewModel.selectedOption.value = it
+                                viewModel.indexChips.value = 0
+                            },
+                        )
+                        AuraStatsPeriodChips(
+                            option = selectedOption,
+                            chips = periodChips,
+                            selectedIndex = indexChips,
+                            onIndexChange = { viewModel.indexChips.value = it },
+                            start = AuraSpacing.Gutter,
+                        )
+                    }
+                }
+
+                item(key = "aura_stats_panel_figures", contentType = "aura_stats_panel_figures") {
+                    // The Resumen sheet's own numbers (the same expressions it is handed below) and «Tus hábitos»' figures.
+                    AuraStatsFigures(
+                        totalPlayTimeMs = totalPlayTime,
+                        songs = insights?.songs ?: uniqueSongsCount,
+                        artists = insights?.artists ?: uniqueArtistsCount,
+                        albums = insights?.albums ?: uniqueAlbumsCount,
+                        summary = insights,
+                        discovererScore = popularity?.score,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+
+                item(key = "aura_stats_panel_wrapped", contentType = "aura_stats_panel_wrapped") {
+                    AuraStatsWrappedEntries(navController = navController, modifier = Modifier.animateItem(), wide = true)
+                }
+
+                item(key = "aura_stats_panel_songs", contentType = "aura_stats_panel_heading") {
+                    AuraStatsPanelHeading(title = "${mostPlayedSongsStats.size} $songsLabel", modifier = Modifier.animateItem())
+                }
+                itemsIndexed(
+                    items = if (songsExpanded) mostPlayedSongsStats else mostPlayedSongsStats.take(AURA_STATS_PANEL_ROWS),
+                    key = { _, song -> "panel_song_" + song.id },
+                    contentType = { _, _ -> "aura_stats_panel_row" },
+                ) { index, song ->
+                    val original = songsById[song.id]
+                    AuraStatsRankRow(
+                        rank = index + 1,
+                        title = song.title,
+                        subtitle = joinByBullet(
+                            pluralStringResource(R.plurals.n_time, song.songCountListened, song.songCountListened),
+                            makeTimeString(song.timeListened),
+                        ),
+                        thumbnailUrl = song.thumbnailUrl,
+                        seed = song.id,
+                        isActive = song.id == mediaMetadata?.id,
+                        isPlaying = isPlaying,
+                        onClick = {
+                            ActionLog.tap(ActionId.STATS_SONG)
+                            auraStatsPlaySong(playerConnection, song, original, mediaMetadata?.id, shuffleQueueTitle)
+                        },
+                        onLongClick = if (original == null) null else ({
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menuState.show {
+                                SongMenu(
+                                    originalSong = original,
+                                    navController = navController,
+                                    onDismiss = menuState::dismiss,
+                                )
+                            }
+                        }),
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+                if (mostPlayedSongsStats.size > AURA_STATS_PANEL_ROWS) {
+                    item(key = "aura_stats_panel_songs_more", contentType = "aura_stats_panel_more") {
+                        AuraStatsMoreRow(
+                            expanded = songsExpanded,
+                            onToggle = { ActionLog.tap(ActionId.STATS_LIST_EXPAND); songsExpanded = !songsExpanded },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+
+                item(key = "aura_stats_panel_artists", contentType = "aura_stats_panel_heading") {
+                    AuraStatsPanelHeading(title = "${mostPlayedArtists.size} $artistsLabel", modifier = Modifier.animateItem())
+                }
+                itemsIndexed(
+                    items = if (artistsExpanded) mostPlayedArtists else mostPlayedArtists.take(AURA_STATS_PANEL_ROWS),
+                    key = { _, artist -> "panel_artist_" + artist.id },
+                    contentType = { _, _ -> "aura_stats_panel_row" },
+                ) { index, artist ->
+                    AuraStatsRankRow(
+                        rank = index + 1,
+                        title = artist.artist.name,
+                        subtitle = joinByBullet(
+                            pluralStringResource(R.plurals.n_time, artist.songCount, artist.songCount),
+                            makeTimeString(artist.timeListened?.toLong()),
+                        ),
+                        thumbnailUrl = artist.artist.thumbnailUrl,
+                        seed = artist.id,
+                        shape = CircleShape,
+                        onClick = { ActionLog.tap(ActionId.STATS_ARTIST); navController.navigateOnce("artist/${artist.id}") },
+                        onLongClick = {
+                            ActionLog.tap(ActionId.STATS_ARTIST_MENU)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menuState.show {
+                                ArtistMenu(
+                                    originalArtist = artist,
+                                    coroutineScope = coroutineScope,
+                                    onDismiss = menuState::dismiss,
+                                )
+                            }
+                        },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+                if (mostPlayedArtists.size > AURA_STATS_PANEL_ROWS) {
+                    item(key = "aura_stats_panel_artists_more", contentType = "aura_stats_panel_more") {
+                        AuraStatsMoreRow(
+                            expanded = artistsExpanded,
+                            onToggle = { ActionLog.tap(ActionId.STATS_LIST_EXPAND); artistsExpanded = !artistsExpanded },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+
+                popularity?.let { pop ->
+                    item(key = "aura_stats_panel_popularity", contentType = "aura_stats_panel_popularity") {
+                        Column(Modifier.animateItem()) {
+                            AuraStatsPanelHeading(
+                                title = stringResource(R.string.discovery_popularity),
+                                score = stringResource(R.string.discovery_popularity_score, pop.score),
+                            )
+                            Text(
+                                text = stringResource(R.string.discovery_popularity_hint),
+                                style = AuraType.RowSubtitle,
+                                color = AuraPalette.OnGroundMuted,
+                                modifier = Modifier
+                                    .padding(horizontal = AuraSpacing.Gutter)
+                                    .auraReadableWidth(),
+                            )
+                            AuraSectionLabel(
+                                text = stringResource(R.string.discovery_popularity_least_known).uppercase(),
+                                modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 10.dp),
+                            )
+                        }
+                    }
+                    itemsIndexed(
+                        items = pop.artists,
+                        key = { _, row -> "panel_pop_" + row.artistId },
+                        contentType = { _, _ -> "aura_stats_panel_row" },
+                    ) { _, row ->
+                        AuraStatsRankRow(
+                            rank = null,
+                            title = row.name,
+                            subtitle = stringResource(
+                                R.string.artist_spotify_monthly_listeners,
+                                iad1tya.echo.music.spotify.SpotifyArtistInfo.formatListeners(row.monthlyListeners, listenersLocale),
+                            ),
+                            thumbnailUrl = row.thumbnailUrl,
+                            seed = row.artistId,
+                            shape = CircleShape,
+                            onClick = {
+                                ActionLog.tap(ActionId.STATS_POPULARITY_ARTIST)
+                                navController.navigateOnce("artist/${row.artistId}")
+                            },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+
+                item(key = "aura_stats_panel_albums", contentType = "aura_stats_panel_heading") {
+                    AuraStatsPanelHeading(title = "${mostPlayedAlbums.size} $albumsLabel", modifier = Modifier.animateItem())
+                }
+                itemsIndexed(
+                    items = if (albumsExpanded) mostPlayedAlbums else mostPlayedAlbums.take(AURA_STATS_PANEL_ROWS),
+                    key = { _, album -> "panel_album_" + album.id },
+                    contentType = { _, _ -> "aura_stats_panel_row" },
+                ) { index, album ->
+                    val played = album.songCountListened ?: 0
+                    AuraStatsRankRow(
+                        rank = index + 1,
+                        title = album.album.title,
+                        subtitle = joinByBullet(
+                            pluralStringResource(R.plurals.n_time, played, played),
+                            makeTimeString(album.timeListened),
+                        ),
+                        thumbnailUrl = album.album.thumbnailUrl,
+                        seed = album.id,
+                        isActive = album.id == mediaMetadata?.album?.id,
+                        isPlaying = isPlaying,
+                        onClick = { ActionLog.tap(ActionId.STATS_ALBUM); navController.navigateOnce("album/${album.id}") },
+                        onLongClick = {
+                            ActionLog.tap(ActionId.STATS_ALBUM_MENU)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menuState.show {
+                                AlbumMenu(
+                                    originalAlbum = album,
+                                    navController = navController,
+                                    onDismiss = menuState::dismiss,
+                                )
+                            }
+                        },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+                if (mostPlayedAlbums.size > AURA_STATS_PANEL_ROWS) {
+                    item(key = "aura_stats_panel_albums_more", contentType = "aura_stats_panel_more") {
+                        AuraStatsMoreRow(
+                            expanded = albumsExpanded,
+                            onToggle = { ActionLog.tap(ActionId.STATS_LIST_EXPAND); albumsExpanded = !albumsExpanded },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+
+                // «Tus hábitos» without what the tiles above already show (days, streaks, new artists, the hours).
+                insights?.let { summary ->
+                    item(key = "aura_stats_panel_habits", contentType = "aura_stats_habits") {
+                        AuraStatsHabits(summary = summary, modifier = Modifier.animateItem(), panel = true)
+                    }
+                }
+                return@LazyColumn
+            }
+
             item(key = "aura_stats_header", contentType = "aura_stats_header") {
                 AuraDetailHeader(
                     title = stringResource(R.string.stats),
@@ -575,27 +846,46 @@ private fun AuraStatsRangeSelector(
             }
         }
 
-        LazyRow(
-            contentPadding = PaddingValues(start = 10.dp, end = AuraSpacing.Gutter),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .weight(1f)
-                .tvFocusRestorer(),
-        ) {
-            items(
-                count = chips.size,
-                key = { position -> "${option.name}_${chips[position].first}" },
-            ) { position ->
-                val (value, label) = chips[position]
-                AuraChip(
-                    text = label,
-                    selected = value == selectedIndex,
-                    onClick = { ActionLog.tap(ActionId.STATS_PERIOD_CHIP); onIndexChange(value) },
-                    modifier = Modifier
-                        .tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f)
-                        .animateItem(),
-                )
-            }
+        AuraStatsPeriodChips(
+            option = option,
+            chips = chips,
+            selectedIndex = selectedIndex,
+            onIndexChange = onIndexChange,
+            start = 10.dp,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** The ranges of the mode as [AuraChip]s (both selectors): `first` is the index written to `indexChips`. */
+@Composable
+private fun AuraStatsPeriodChips(
+    option: OptionStats,
+    chips: List<Pair<Int, String>>,
+    selectedIndex: Int,
+    onIndexChange: (Int) -> Unit,
+    start: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val isTvOrCar = rememberIsTvOrCar()
+    LazyRow(
+        contentPadding = PaddingValues(start = start, end = AuraSpacing.Gutter),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.tvFocusRestorer(),
+    ) {
+        items(
+            count = chips.size,
+            key = { position -> "${option.name}_${chips[position].first}" },
+        ) { position ->
+            val (value, label) = chips[position]
+            AuraChip(
+                text = label,
+                selected = value == selectedIndex,
+                onClick = { ActionLog.tap(ActionId.STATS_PERIOD_CHIP); onIndexChange(value) },
+                modifier = Modifier
+                    .tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f)
+                    .animateItem(),
+            )
         }
     }
 }
@@ -665,6 +955,405 @@ private fun AuraStatsShuffleButton(
             contentDescription = null,
             size = 24.dp,
             tint = AuraPalette.Teal,
+        )
+    }
+}
+
+// ── Row 1119: «B · Panel de cifras» (phone, new design) ─────────────────────────────────────────────────
+
+/** Rows a numbered list shows before «Mostrar más» (the lists have no limit: a year can hold hundreds of songs). */
+private const val AURA_STATS_PANEL_ROWS = 10
+
+private val AuraStatsTileShape = RoundedCornerShape(14.dp)
+
+/** ‹, the big «Estadísticas» and the Resumen clock on one line; the title shrinks rather than being cut with large fonts. */
+@Composable
+private fun AuraStatsPanelHeader(
+    onBack: () -> Unit,
+    onHistory: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = AuraSpacing.Gutter - 14.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
+    ) {
+        AuraDetailBackButton(onClick = onBack)
+        Text(
+            text = stringResource(R.string.stats),
+            style = AuraType.ScreenTitle,
+            color = AuraPalette.OnGround,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+            autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = AuraType.ScreenTitle.fontSize),
+            modifier = Modifier.weight(1f),
+        )
+        AuraIconButton(
+            icon = AuraIcons.History,
+            contentDescription = stringResource(R.string.activity_history),
+            onClick = onHistory,
+            size = 20.dp,
+            tint = AuraPalette.OnGroundMuted,
+        )
+    }
+}
+
+/**
+ * Continuo · Semanas · Meses · Años as underlined text tabs (the classic menu's four modes, the same values). With large
+ * fonts the row slides sideways instead of cutting a word. The chosen tab does nothing when tapped again: it would reset
+ * the range chip the user picked.
+ */
+@Composable
+private fun AuraStatsModeTabs(
+    option: OptionStats,
+    onOptionChange: (OptionStats) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val modes = listOf(
+        OptionStats.CONTINUOUS to stringResource(R.string.continuous),
+        OptionStats.WEEKS to stringResource(R.string.weeks),
+        OptionStats.MONTHS to stringResource(R.string.months),
+        OptionStats.YEARS to stringResource(R.string.years),
+    )
+    val underline = AuraPalette.Teal
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup()
+            .padding(horizontal = AuraSpacing.Gutter),
+    ) {
+        modes.forEach { (mode, label) ->
+            val on = mode == option
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .heightIn(min = AuraSpacing.MinTouchTarget)
+                    .selectable(
+                        selected = on,
+                        role = Role.Tab,
+                        onClick = {
+                            ActionLog.tap(ActionId.STATS_PERIOD_PICK)
+                            if (!on) onOptionChange(mode)
+                        },
+                    ),
+            ) {
+                Text(
+                    text = label,
+                    style = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold),
+                    color = if (on) AuraPalette.OnGround else AuraPalette.OnGround.copy(alpha = 0.5f),
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier
+                        .drawBehind {
+                            if (on) {
+                                val line = 2.5.dp.toPx()
+                                drawRect(color = underline, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
+                            }
+                        }
+                        .padding(bottom = 5.dp),
+                )
+            }
+        }
+    }
+}
+
+/** One figure tile: its label, the figure (a «6 días» keeps its word smaller, as the mock) and an optional line under it. */
+private class AuraStatsFigure(val label: String, val value: String, val sub: String? = null)
+
+/**
+ * «TIEMPO TOTAL DE ESCUCHA» (the Resumen sheet's total and counts, and «Por hora del día» with its peak in teal), then the
+ * tiles of «Tus hábitos» and the Descubridor score, two per row (one with large fonts). A tile with no figure is not drawn:
+ * the habits only once the period has listens, the current streak only above 0 (else the longest, if any), new artists only
+ * if there are, the score only when Popularidad has one.
+ */
+@Composable
+private fun AuraStatsFigures(
+    totalPlayTimeMs: Long,
+    songs: Int,
+    artists: Int,
+    albums: Int,
+    summary: ListeningStats.Summary?,
+    discovererScore: Int?,
+    modifier: Modifier = Modifier,
+) {
+    val played = summary?.takeIf { it.plays > 0 }
+    val tiles = buildList<AuraStatsFigure> {
+        if (played != null) {
+            add(AuraStatsFigure(stringResource(R.string.stats_tile_listening_days), played.listeningDays.toString()))
+            val longest = played.longestStreak?.days
+            if (played.currentStreak > 0) {
+                add(
+                    AuraStatsFigure(
+                        label = stringResource(R.string.stats_tile_current_streak),
+                        value = pluralStringResource(R.plurals.stats_tile_days, played.currentStreak, played.currentStreak),
+                        sub = longest?.let { pluralStringResource(R.plurals.stats_streak_longest, it, it) },
+                    ),
+                )
+            } else if (longest != null) {
+                add(
+                    AuraStatsFigure(
+                        label = stringResource(R.string.stats_tile_longest_streak),
+                        value = pluralStringResource(R.plurals.stats_tile_days, longest, longest),
+                    ),
+                )
+            }
+            if (played.newArtists.isNotEmpty()) {
+                add(AuraStatsFigure(stringResource(R.string.stats_tile_new_artists), played.newArtists.size.toString()))
+            }
+        }
+        if (discovererScore != null) {
+            add(
+                AuraStatsFigure(
+                    label = stringResource(R.string.stats_tile_discoverer),
+                    value = "$discovererScore/100",
+                    sub = stringResource(R.string.discovery_popularity),
+                ),
+            )
+        }
+    }
+    val perRow = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = AuraSpacing.Gutter)
+            .padding(top = 12.dp),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(AuraStatsTileShape)
+                .background(AuraPalette.SurfaceFill)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                AuraStatsTileLabel(stringResource(R.string.total_listening_time))
+                // «41h 12m», the sheet's format; it shrinks rather than being cut.
+                Text(
+                    text = StatsFormat.hoursMinutes(totalPlayTimeMs),
+                    style = AuraType.ScreenTitle,
+                    color = AuraPalette.Teal,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = AuraType.ScreenTitle.fontSize),
+                )
+                Text(
+                    text = listOf(
+                        pluralStringResource(R.plurals.n_song, songs, songs),
+                        pluralStringResource(R.plurals.n_artist, artists, artists),
+                        pluralStringResource(R.plurals.n_album, albums, albums),
+                    ).joinToString(" · "),
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.OnGroundMuted,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+            if (played != null) {
+                AuraStatsTileLabel(stringResource(R.string.stats_habits_by_hour), Modifier.padding(top = 8.dp))
+                AuraStatsHourChart(values = played.playTimeByHour, height = 44.dp, highlightPeak = true)
+            }
+        }
+        tiles.chunked(perRow).forEach { line ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+            ) {
+                line.forEach { tile ->
+                    AuraStatsFigureTile(
+                        figure = tile,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                }
+                if (line.size < perRow) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuraStatsFigureTile(figure: AuraStatsFigure, modifier: Modifier = Modifier) {
+    // «6 días» → «6» big and «días» small, as [StatsFormat.figure] splits a headline; a figure it cannot split is drawn whole.
+    val split = remember(figure.value) { StatsFormat.figure(figure.value) }
+    val gap = split != null && figure.value.trim().getOrNull(split.first.length)?.isWhitespace() == true
+    Column(
+        modifier = modifier
+            .clip(AuraStatsTileShape)
+            .background(AuraPalette.SurfaceFill)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        AuraStatsTileLabel(figure.label)
+        if (split != null && split.second.isNotEmpty()) {
+            Row {
+                Text(
+                    text = split.first,
+                    style = AuraType.ScreenTitle,
+                    color = AuraPalette.OnGround,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.alignByBaseline(),
+                )
+                Text(
+                    text = split.second,
+                    style = AuraType.RowTitle,
+                    color = AuraPalette.OnGroundMuted,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier
+                        .alignByBaseline()
+                        .padding(start = if (gap) 4.dp else 0.dp),
+                )
+            }
+        } else {
+            Text(
+                text = figure.value,
+                style = AuraType.ScreenTitle,
+                color = AuraPalette.OnGround,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+        figure.sub?.let {
+            Text(
+                text = it,
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+    }
+}
+
+/** A tile's small capitals: up to two lines, so a long label wraps instead of being cut. */
+@Composable
+private fun AuraStatsTileLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text.uppercase(Locale.ROOT),
+        style = AuraType.RowSubtitle.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp),
+        color = AuraPalette.OnGroundMuted,
+        maxLines = 2,
+        overflow = AuraDefaultOverflow,
+        modifier = modifier,
+    )
+}
+
+/** A list's heading under a hairline: «5 Canciones», or «Popularidad» with the Descubridor score in teal on the right. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AuraStatsPanelHeading(title: String, modifier: Modifier = Modifier, score: String? = null) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = AuraSpacing.Gutter)
+            .padding(top = 18.dp, bottom = 4.dp),
+    ) {
+        AuraDivider()
+        // With large fonts the score wraps under the title instead of squeezing it.
+        FlowRow(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp),
+        ) {
+            Text(
+                text = title,
+                style = AuraType.ContentSection,
+                color = AuraPalette.OnGround,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier.padding(end = 10.dp),
+            )
+            if (score != null) {
+                Text(
+                    text = score,
+                    style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.ExtraBold),
+                    color = AuraPalette.Teal,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.align(Alignment.Bottom),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A numbered row: the place in teal, the cover (round for an artist), the title and «N veces • 2:31:04», and the now-playing
+ * bars on the right while it sounds. [rank] null leaves the place blank (Popularidad's least-known artists have none).
+ */
+@Composable
+private fun AuraStatsRankRow(
+    rank: Int?,
+    title: String,
+    subtitle: String,
+    thumbnailUrl: String?,
+    seed: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = AuraShapes.Artwork,
+    onLongClick: (() -> Unit)? = null,
+    isActive: Boolean = false,
+    isPlaying: Boolean = false,
+) {
+    AuraRow(
+        title = title,
+        subtitle = subtitle,
+        highlighted = isActive,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        leading = {
+            Text(
+                text = rank?.toString().orEmpty(),
+                style = AuraType.RowTitle.copy(fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold),
+                color = AuraPalette.Teal,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier.widthIn(min = 28.dp),
+            )
+        },
+        artwork = { AuraCover(thumbnailUrl = thumbnailUrl, size = 40.dp, seed = seed, shape = shape) },
+        trailing = if (isActive) ({
+            if (isPlaying) {
+                AuraPlayingBars()
+            } else {
+                AuraIconGlyph(icon = AuraIcons.Pause, contentDescription = null, size = 14.dp, tint = AuraPalette.Teal)
+            }
+        }) else null,
+        modifier = modifier.padding(horizontal = AuraSpacing.Gutter),
+    )
+}
+
+/** «Mostrar más» / «Mostrar menos» under a numbered list longer than [AURA_STATS_PANEL_ROWS]: nothing is left unreachable. */
+@Composable
+private fun AuraStatsMoreRow(expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val label = stringResource(if (expanded) R.string.show_less else R.string.show_more)
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = AuraSpacing.Gutter)
+            .heightIn(min = AuraSpacing.MinTouchTarget)
+            .clip(AuraShapes.Highlight)
+            .auraClickableInternal(onClick = onToggle, contentDescription = label),
+    ) {
+        Text(
+            text = label,
+            style = AuraType.RowTitle,
+            color = AuraPalette.Teal,
+            maxLines = 2,
+            overflow = AuraDefaultOverflow,
         )
     }
 }

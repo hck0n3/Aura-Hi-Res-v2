@@ -35,6 +35,8 @@ import java.util.Locale
 internal fun AuraStatsHabits(
     summary: ListeningStats.Summary,
     modifier: Modifier = Modifier,
+    /** Row 1119 (Estadísticas «B · Panel de cifras» on a phone): days, streaks, new artists and the hours are tiles above. */
+    panel: Boolean = false,
 ) {
     Column(modifier) {
         AuraSectionHeader(title = stringResource(R.string.stats_habits_title))
@@ -48,7 +50,7 @@ internal fun AuraStatsHabits(
             if (summary.plays == 0) {
                 AuraHabitsLine(stringResource(R.string.stats_habits_empty))
             } else {
-                AuraStatsHabitsBody(summary)
+                AuraStatsHabitsBody(summary, panel)
             }
         }
     }
@@ -56,22 +58,24 @@ internal fun AuraStatsHabits(
 
 /** The lines and charts, in the caller's column. */
 @Composable
-private fun AuraStatsHabitsBody(summary: ListeningStats.Summary) {
-    AuraHabitsLine(
-        pluralStringResource(R.plurals.stats_listening_days, summary.listeningDays, summary.listeningDays),
-    )
-    if (summary.currentStreak > 0) {
+private fun AuraStatsHabitsBody(summary: ListeningStats.Summary, panel: Boolean) {
+    if (!panel) {
         AuraHabitsLine(
-            pluralStringResource(R.plurals.stats_streak_current, summary.currentStreak, summary.currentStreak),
+            pluralStringResource(R.plurals.stats_listening_days, summary.listeningDays, summary.listeningDays),
         )
-    }
-    summary.longestStreak?.let { streak ->
-        AuraHabitsLine(pluralStringResource(R.plurals.stats_streak_longest, streak.days, streak.days))
-    }
-    if (summary.newArtists.isNotEmpty()) {
-        AuraHabitsLine(
-            pluralStringResource(R.plurals.stats_new_artists, summary.newArtists.size, summary.newArtists.size),
-        )
+        if (summary.currentStreak > 0) {
+            AuraHabitsLine(
+                pluralStringResource(R.plurals.stats_streak_current, summary.currentStreak, summary.currentStreak),
+            )
+        }
+        summary.longestStreak?.let { streak ->
+            AuraHabitsLine(pluralStringResource(R.plurals.stats_streak_longest, streak.days, streak.days))
+        }
+        if (summary.newArtists.isNotEmpty()) {
+            AuraHabitsLine(
+                pluralStringResource(R.plurals.stats_new_artists, summary.newArtists.size, summary.newArtists.size),
+            )
+        }
     }
     summary.topSongsByPlays.firstOrNull()?.let { song ->
         AuraHabitsLine(
@@ -83,20 +87,9 @@ private fun AuraStatsHabitsBody(summary: ListeningStats.Summary) {
         )
     }
 
-    AuraHabitsLabel(stringResource(R.string.stats_habits_by_hour))
-    AuraStatsBars(values = summary.playTimeByHour, height = 56.dp)
-    Row(Modifier.fillMaxWidth()) {
-        // One label per six hours, each over its own quarter of the bars.
-        listOf("0", "6", "12", "18").forEach { hour ->
-            Text(
-                text = hour,
-                style = AuraType.RowSubtitle,
-                color = AuraPalette.OnGroundFaint,
-                maxLines = 1,
-                overflow = AuraDefaultOverflow,
-                modifier = Modifier.weight(1f),
-            )
-        }
+    if (!panel) {
+        AuraHabitsLabel(stringResource(R.string.stats_habits_by_hour))
+        AuraStatsHourChart(values = summary.playTimeByHour, height = 56.dp)
     }
 
     AuraHabitsLabel(stringResource(R.string.stats_habits_by_weekday))
@@ -121,6 +114,25 @@ private fun AuraStatsHabitsBody(summary: ListeningStats.Summary) {
         AuraHabitsLabel(stringResource(R.string.stats_habits_top_genres))
         summary.topGenres.forEachIndexed { index, genre ->
             AuraHabitsLine("${index + 1}. ${genre.name} · ${StatsFormat.hoursMinutes(genre.playTimeMs)}")
+        }
+    }
+}
+
+/** The hour-of-day bars and their 0 · 6 · 12 · 18 axis, in the caller's column (also the total tile of row 1119). */
+@Composable
+internal fun AuraStatsHourChart(values: List<Long>, height: Dp, highlightPeak: Boolean = false) {
+    AuraStatsBars(values = values, height = height, highlightPeak = highlightPeak)
+    Row(Modifier.fillMaxWidth()) {
+        // One label per six hours, each over its own quarter of the bars.
+        listOf("0", "6", "12", "18").forEach { hour ->
+            Text(
+                text = hour,
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundFaint,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

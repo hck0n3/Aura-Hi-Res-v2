@@ -898,6 +898,8 @@ enum class ActionId(val code: String) {
     SEARCHTAB_CATEGORY("UI.SEARCHTAB.CATEGORY"),
     SEARCHTAB_CATEGORY_PLAYLIST("UI.SEARCHTAB.CATEGORY_PLAYLIST"),
     STATS_POPULARITY_ARTIST("UI.STATS.POPULARITY_ARTIST"),
+    // Row 1119: «Mostrar más» / «Mostrar menos» under a numbered list of Estadísticas «B · Panel de cifras».
+    STATS_LIST_EXPAND("UI.STATS.LIST_EXPAND"),
     // Owner 2026-12-03: the hub page and the stories.
     WRAPPED_START("UI.WRAPPED.START"),
     WRAPPED_TILE("UI.WRAPPED.TILE"),

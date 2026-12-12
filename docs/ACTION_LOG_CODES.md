@@ -1162,6 +1162,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SEARCH.TRENDING` | *(retirado 2026-12-03: el dueño no quiere las tendencias en Buscar)* Buscar (campo vacío) ▸ «Tendencias de búsqueda»: buscar esa tendencia |
 | `UI.SEARCH.TRENDING_FILL` | *(retirado 2026-12-03: ver `UI.SEARCH.TRENDING`)* Buscar ▸ «Tendencias de búsqueda»: copiar la tendencia al campo (flecha) |
 | `UI.STATS.POPULARITY_ARTIST` | Estadísticas ▸ «Popularidad»: abrir uno de tus artistas menos conocidos |
+| `UI.STATS.LIST_EXPAND` | Estadísticas (teléfono, «B · Panel de cifras»): «Mostrar más» / «Mostrar menos» bajo la lista de canciones, artistas o álbumes |
 | `UI.WRAPPED.START` | Resumen (página): «¡Vamos allá!» (abre las historias desde el principio) |
 | `UI.WRAPPED.TILE` | Resumen (página): acceso directo (abre las historias en su tarjeta) |
 | `UI.WRAPPED.STORY_CLOSE` | Historias del resumen: cerrar (vuelve a la página) |
