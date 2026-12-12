@@ -113,6 +113,16 @@ fun auraSettingsPaneSelectionOf(route: String?): String? {
     }
 }
 
+/**
+ * Pure (row 1113, «C · Dial» for the Ajustes pages): is this route a page that wears the Dial template? Every `settings/…`
+ * page except the equalizer's two screens (AGENTS.md rule 6: the equalizer is only touched when the owner asks). The index
+ * itself (`settings`) draws its own Dial (row 1111).
+ */
+fun auraSettingsDialRoute(route: String?): Boolean {
+    val base = auraSettingsRouteBase(route) ?: return false
+    return base.startsWith("settings/") && base != "settings/equalizer" && base != "settings/sound/autoeq"
+}
+
 /** Pure: is this route drawn as part of the two-pane Ajustes (the index itself, or a page in the right pane)? */
 fun auraSettingsIsPaneRoute(route: String?): Boolean =
     auraSettingsRouteBase(route) == AURA_SETTINGS_ROUTE || auraSettingsPaneSelectionOf(route) != null

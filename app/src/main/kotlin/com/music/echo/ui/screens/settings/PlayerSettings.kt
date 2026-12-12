@@ -76,6 +76,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.EnumDialog
 import iad1tya.echo.music.ui.component.IconButton
+import iad1tya.echo.music.ui.component.Material3SettingsChoices
 import iad1tya.echo.music.ui.component.Material3SettingsGroup
 import iad1tya.echo.music.ui.component.Material3SettingsItem
 import iad1tya.echo.music.utils.rememberEnumPreference
@@ -268,6 +269,26 @@ fun PlayerSettings(
     val streamQualityName: (iad1tya.echo.music.playback.NetworkStreamQuality.Level) -> String = {
         if (it == iad1tya.echo.music.playback.NetworkStreamQuality.Level.SAVER) streamQualitySaver else streamQualityHigh
     }
+    // Row 1113 («C · Dial»): the page's rows are the Dial template; the two levels are then an «Alta | Ahorro» control in the
+    // row (the index's words) instead of the window, same keys and same setters.
+    val dialOn = iad1tya.echo.music.ui.component.auraSettingsDialOn()
+    val streamQualityHighShort = stringResource(R.string.stream_quality_high_short)
+    val streamQualitySaverShort = stringResource(R.string.stream_quality_saver_short)
+    val streamQualityChoices: (
+        iad1tya.echo.music.playback.NetworkStreamQuality.Level,
+        (iad1tya.echo.music.playback.NetworkStreamQuality.Level) -> Unit,
+    ) -> Material3SettingsChoices = { level, onLevel ->
+        Material3SettingsChoices(
+            options = listOf(streamQualityHighShort, streamQualitySaverShort),
+            selected = if (level == iad1tya.echo.music.playback.NetworkStreamQuality.Level.SAVER) 1 else 0,
+            onSelect = {
+                onLevel(
+                    if (it == 1) iad1tya.echo.music.playback.NetworkStreamQuality.Level.SAVER
+                    else iad1tya.echo.music.playback.NetworkStreamQuality.Level.HIGH
+                )
+            },
+        )
+    }
 
     val (fadeOnManualChange, onFadeOnManualChangeChange) = rememberPreference(
         key = iad1tya.echo.music.constants.FadeOnManualChangeKey,
@@ -450,6 +471,7 @@ fun PlayerSettings(
 
         Material3SettingsGroup(
             title = "Ahorro de datos",
+            dialLabel = "Datos",
             items = buildList {
                 add(Material3SettingsItem(
                     icon = painterResource(R.drawable.offline),
@@ -475,14 +497,17 @@ fun PlayerSettings(
                 add(Material3SettingsItem(
                     icon = painterResource(R.drawable.network_node),
                     title = { Text(stringResource(R.string.stream_quality_wifi)) },
-                    description = { Text(if (dataSaverEnabled) streamQualityForced else streamQualityName(wifiStreamQuality)) },
-                    onClick = { ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_WIFI); streamQualityDialogFor = "wifi" }
+                    // «C · Dial»: the control shows the level; the line stays only to say data saver fixes it.
+                    description = if (dialOn && !dataSaverEnabled) null else ({ Text(if (dataSaverEnabled) streamQualityForced else streamQualityName(wifiStreamQuality)) }),
+                    choices = if (dialOn) streamQualityChoices(wifiStreamQuality) { ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_WIFI); onWifiStreamQualityChange(it) } else null,
+                    onClick = if (dialOn) null else ({ ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_WIFI); streamQualityDialogFor = "wifi" })
                 ))
                 add(Material3SettingsItem(
                     icon = painterResource(R.drawable.network_node),
                     title = { Text(stringResource(R.string.stream_quality_mobile)) },
-                    description = { Text(if (dataSaverEnabled) streamQualityForced else streamQualityName(mobileStreamQuality)) },
-                    onClick = { ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_MOBILE); streamQualityDialogFor = "mobile" }
+                    description = if (dialOn && !dataSaverEnabled) null else ({ Text(if (dataSaverEnabled) streamQualityForced else streamQualityName(mobileStreamQuality)) }),
+                    choices = if (dialOn) streamQualityChoices(mobileStreamQuality) { ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_MOBILE); onMobileStreamQualityChange(it) } else null,
+                    onClick = if (dialOn) null else ({ ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_MOBILE); streamQualityDialogFor = "mobile" })
                 ))
             }
         )
@@ -536,7 +561,8 @@ fun PlayerSettings(
                         title = { Text(stringResource(R.string.crossfade_duration)) },
                         description = {
                             Column {
-                                Text(pluralStringResource(R.plurals.seconds, crossfadeDuration.toInt(), crossfadeDuration.toInt()))
+                                // «C · Dial»: the value goes on the right of the row, as the other sliders'.
+                                if (!dialOn) Text(pluralStringResource(R.plurals.seconds, crossfadeDuration.toInt(), crossfadeDuration.toInt()))
                                 Slider(
                                     value = crossfadeDuration,
                                     onValueChange = onCrossfadeDurationChange,
@@ -544,7 +570,10 @@ fun PlayerSettings(
                                     steps = 14
                                 )
                             }
-                        }
+                        },
+                        trailingContent = if (dialOn) ({
+                            Text(pluralStringResource(R.plurals.seconds, crossfadeDuration.toInt(), crossfadeDuration.toInt()))
+                        }) else null
                     ))
                     add(Material3SettingsItem(
                         icon = painterResource(R.drawable.graphic_eq),

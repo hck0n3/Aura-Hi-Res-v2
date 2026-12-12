@@ -1096,6 +1096,7 @@ fun AppearanceSettings(
 
         Material3SettingsGroup(
             title = stringResource(id = R.string.mini_player),
+            dialLabel = stringResource(R.string.settings_dial_mini_player),
             items = buildList {
                 add(
                     Material3SettingsItem(
@@ -1992,6 +1993,7 @@ fun AppearanceSettings(
 
         Material3SettingsGroup(
             title = stringResource(R.string.auto_playlists),
+            dialLabel = stringResource(R.string.settings_dial_auto_playlists),
             items = listOf(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.favorite),

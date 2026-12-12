@@ -8,7 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
+import iad1tya.echo.music.ui.component.AuraSettingsDialScope
 import iad1tya.echo.music.ui.screens.welcome.WELCOME_CONNECT_ROUTE
+import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 
 /*
  * The Compose side of the two-pane Ajustes (registry row 873). The decisions are pure, in AuraSettingsPanes.kt; the index
@@ -101,9 +103,17 @@ fun AuraSettingsPaneFrame(
     // popped it is no longer there to be looked up.
     val welcome = remember(entry) { navController.isWelcomeStep(entry) }
     val selection = remember(entry) { auraSettingsPaneSelectionOf(route, navController.openedFromSettings(entry)) }
+    // Row 1113 («C · Dial»): the Ajustes pages wear the Dial template, never on the TV or the car nor in welcome mode; the jump
+    // dial only on an upright phone with the page alone on screen.
+    val dialRoute = remember(entry) { auraSettingsDialRoute(route) }
+    val tvOrCar = rememberIsTvOrCar()
+    val window = auraWindowInfo()
+    val uprightPhone = window.widthClass == AuraWidthClass.Compact && !window.isCompactHeight
+    AuraSettingsDialScope(enabled = dialRoute && !welcome && !tvOrCar, jumpAllowed = uprightPhone && !twoPanes) {
     if (selection == null || !twoPanes || welcome) {
         page()
     } else {
         AuraSettingsIndexHost(navController = navController, hostRoute = route.orEmpty(), page = page, selection = selection)
+    }
     }
 }

@@ -2752,6 +2752,11 @@ Archivo: `app/src/main/kotlin/com/music/echo/license/LicenseScreens.kt` (invocad
 
 Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AppearanceSettings.kt`
 
+> **Fila 1113 (2026-12-12, «C · Dial»):** en el diseño nuevo las listas de esta página (tema, estilo, posición, etc.) se
+> abren en baldosas dentro de su placa en vez de en una ventana; los deslizadores en ventana siguen en ventana. En el
+> selector de saltos «Minirreproductor» se llama «Mini» y «Listas de reproducción automáticas» «Listas»; el grupo de enlaces «Más ajustes de
+> letras» no sale en el selector. Ninguna fila se quita.
+
 ### Grupo «Tema»
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
@@ -2904,6 +2909,12 @@ Botones dentro de cada diálogo de slider (Viveza / Radio / Altura lente / Canti
 ## 18.5 Ajustes > Ajustes del reproductor — `settings/player`
 
 Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/PlayerSettings.kt`
+
+> **Fila 1113 (2026-12-12, «C · Dial»):** en el diseño nuevo «Calidad con Wi-Fi» y «Calidad con datos móviles» se eligen con
+> un control «Alta | Ahorro» dentro de su fila (antes, una ventana; mismas claves y valores; con el ahorro de datos encendido
+> sigue la línea que dice que la calidad está forzada); la duración de la transición muestra los segundos a la derecha de la
+> fila; la curva de transición y demás listas se abren dentro de la placa. En el selector de saltos el grupo «Ahorro de datos»
+> se llama «Datos». Ninguna fila se quita.
 
 > **Revisado contra el código (2026-11-23, P19):** líneas al día. Cuatro filas ya NO están en esta pantalla y se
 > conservan tachadas como histórico: «Calidad de sonido» y «Calidad de descarga» (los selectores se quitaron y
@@ -3805,11 +3816,24 @@ Vive en `ui/screens/settings/` pero **no dibuja ninguna pantalla de ajustes**. S
 
 **No expone `onLongClick`.** Ninguna fila de ajustes tiene pulsación larga; la única pulsación larga de todo el árbol es la flecha Atrás.
 
+> **Fila 1113 (2026-12-12, «C · Dial» en las páginas de Ajustes):** en toda página `settings/…` del diseño nuevo (menos el
+> ecualizador y AutoEQ; nunca en TV/coche ni en modo bienvenida) este archivo dibuja el grupo como rótulo pequeño en
+> mayúsculas + placa opaca (`AuraSettingsDialGroup`) y cada fila con un cuadrado de color, la descripción gris y su control
+> a la derecha (`AuraSettingsDialRow`). Campos nuevos, opcionales: `Material3SettingsGroup(dialLabel, inDial)` (nombre corto
+> del grupo en el selector de saltos / quedarse fuera de él) y `Material3SettingsItem.choices` (`Material3SettingsChoices`:
+> una elección dibujada en la fila). En el teléfono vertical, con 3 grupos o más, un **selector de saltos** con iconos bajo la
+> barra (`AuraSettingsJumpDial`, pintado por `AuraTopAppBar`) lleva a cada grupo; el atrás va en un círculo de cristal.
+> `EnumDialog` (§30.2) abierto desde una fila de esas páginas abre sus opciones **dentro de la placa** (baldosas; la elegida
+> en turquesa) en vez de en una ventana; mismas opciones y misma selección. **Nada se quita:** mismas filas, claves,
+> valores por defecto, condicionales y avisos; el buscador de Ajustes sigue saltando a la fila (fila 735).
+
 ### 30.2 `ui/component/EnumDialog.kt`
 
 | Elemento | archivo:línea | Interacción | Notas |
 |---|---|---|---|
 | `EnumDialog(title, values, valueText, onValueSelected, onDismiss)` | EnumDialog.kt:20 | tap en una fila = selección | fila con radio (`onClick = null` en el radio, EnumDialog.kt:46; el tap va en la fila) |
+
+Fila 1113: abierto por el toque de una fila de una página de Ajustes en «C · Dial», las mismas opciones salen en baldosas dentro de esa fila (`rememberAuraSettingsInlineRow` / `AuraSettingsInlineChoiceHost`, `Material3SettingsGroup.kt`); atrás o volver a tocar la fila las cierra. En cualquier otro sitio, la ventana.
 
 ### 30.3 `ui/component/ColorPicker.kt`
 

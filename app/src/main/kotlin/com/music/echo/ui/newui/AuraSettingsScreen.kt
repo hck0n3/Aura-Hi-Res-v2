@@ -895,9 +895,15 @@ private val AuraDialPurple = Color(0xFF7C3AED)
 private val AuraDialPink = Color(0xFFE0245E)
 internal val AuraDialGrey = Color(0xFF8E8E93)
 
+/** Row 1113: the squares of the Ajustes pages' rows (`Material3SettingsGroup.kt`), the same colours, grey left out. */
+internal val AuraDialSquareColors: List<Color> = listOf(
+    AuraDialRed, AuraDialOrange, AuraDialYellow, AuraDialGreen, AuraDialTeal,
+    AuraDialCyan, AuraDialBlue, AuraDialIndigo, AuraDialPurple, AuraDialPink,
+)
+
 /** The chosen quality: a white pill with dark ink, as the Historial dial. */
-private val AuraDialOnFill = Color.White.copy(alpha = 0.92f)
-private val AuraDialOnInk = Color(0xFF111111)
+internal val AuraDialOnFill = Color.White.copy(alpha = 0.92f)
+internal val AuraDialOnInk = Color(0xFF111111)
 
 /** The account's initial and «Suscripción Pro»'s crown, the mock's gradients. */
 private val AuraDialAvatarBrush = Brush.linearGradient(listOf(Color(0xFFF59E7A), Color(0xFFB4456A)))

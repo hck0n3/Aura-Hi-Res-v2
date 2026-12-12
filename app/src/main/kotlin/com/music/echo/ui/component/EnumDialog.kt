@@ -28,6 +28,23 @@ fun <T> EnumDialog(
     valueText: @Composable (T) -> String,
     valueDescription: (@Composable (T) -> String)? = null,
 ) {
+    // Row 1113 («C · Dial»): opened by tapping a row of an Ajustes page, the options open inside that row's plate instead of
+    // a window — same values, same current one, same onSelect and onDismiss. Anywhere else, the window as before.
+    val inlineRow = rememberAuraSettingsInlineRow()
+    if (inlineRow != null) {
+        AuraSettingsInlineChoiceHost(
+            row = inlineRow,
+            labels = values.map { valueText(it) },
+            descriptions = valueDescription?.let { description -> values.map { description(it) } },
+            selected = values.indexOf(current),
+            onSelect = { index ->
+                ActionLog.tap(ActionId.ENUMDLG_SELECT)
+                onSelect(values[index])
+            },
+            onDismiss = onDismiss,
+        )
+        return
+    }
     ListDialog(
         onDismiss = onDismiss,
     ) {

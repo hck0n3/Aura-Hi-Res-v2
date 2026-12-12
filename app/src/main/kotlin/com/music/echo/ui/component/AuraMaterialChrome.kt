@@ -6,6 +6,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import iad1tya.echo.music.ui.newui.AuraSpacing
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -56,12 +66,15 @@ private fun auraTopBarColors(perFrame: Boolean): TopAppBarColors = TopAppBarDefa
     actionIconContentColor = AuraPalette.OnGroundMuted,
 )
 
+/** The bar with no back button (the default): «C · Dial» draws its glass circle only around a real one. */
+private val AuraNoNavigationIcon: @Composable () -> Unit = {}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AuraTopAppBar(
     title: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    navigationIcon: @Composable () -> Unit = {},
+    navigationIcon: @Composable () -> Unit = AuraNoNavigationIcon,
     actions: @Composable RowScope.() -> Unit = {},
     windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
     colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
@@ -69,19 +82,57 @@ fun AuraTopAppBar(
 ) {
     val premium = auraPremium()
     val perFrame = premium && AuraPalette.GroundDrawnPerFrame
-    TopAppBar(
-        title = if (premium) {
-            { ProvideTextStyle(AuraType.SheetTitle) { title() } }
-        } else {
-            title
-        },
-        modifier = if (perFrame) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) } else modifier,
-        navigationIcon = navigationIcon,
-        actions = actions,
-        windowInsets = windowInsets,
-        colors = if (premium) auraTopBarColors(perFrame) else colors,
-        scrollBehavior = scrollBehavior,
-    )
+    // Row 1113 («C · Dial», owner 2026-12-12): on an Ajustes page the back button sits in a glass circle, as on the index,
+    // and the page's jump dial hangs under the bar (on the phone, three groups or more). Every other screen: the bar alone.
+    val dialPage = if (premium) LocalAuraSettingsDialPage.current else null
+    val bar: @Composable () -> Unit = {
+        TopAppBar(
+            title = if (premium) {
+                { ProvideTextStyle(AuraType.SheetTitle) { title() } }
+            } else {
+                title
+            },
+            modifier = if (perFrame) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) } else modifier,
+            navigationIcon = if (dialPage != null && navigationIcon !== AuraNoNavigationIcon) {
+                { AuraGlassBackCircle(navigationIcon) }
+            } else {
+                navigationIcon
+            },
+            actions = actions,
+            windowInsets = windowInsets,
+            colors = if (premium) auraTopBarColors(perFrame) else colors,
+            scrollBehavior = scrollBehavior,
+        )
+    }
+    if (dialPage == null) {
+        bar()
+    } else {
+        Column {
+            bar()
+            AuraSettingsJumpDial(
+                modifier = Modifier
+                    // The bar's own ground continues behind the dial, so the page scrolls under both alike.
+                    .drawBehind { drawRect((if (perFrame) AuraPalette.GroundDrawn else AuraPalette.Ground).copy(alpha = 0.94f)) }
+                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            )
+        }
+    }
+}
+
+/** «C · Dial»: the index's glass circle ([AuraPalette.SurfaceFill] + hairline) around the page's own back button. */
+@Composable
+private fun AuraGlassBackCircle(content: @Composable () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .padding(start = 4.dp)
+            .size(AuraSpacing.MinTouchTarget)
+            .clip(CircleShape)
+            .background(AuraPalette.SurfaceFill)
+            .border(1.dp, AuraPalette.SurfaceLine, CircleShape),
+    ) {
+        content()
+    }
 }
 
 /**

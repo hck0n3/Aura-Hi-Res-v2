@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -654,6 +656,19 @@ internal fun AuraSearchIconDial(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+) = AuraIconDial(cells.map { (icon, label) -> painterResource(icon) to label }, selected, onSelect, modifier)
+
+/**
+ * The same dial for any [Painter] icon: Buscar's above, and the jump dial of the Ajustes pages (row 1113, `Material3SettingsGroup.kt`),
+ * whose group names may take [labelLines] lines instead of being cut.
+ */
+@Composable
+internal fun AuraIconDial(
+    cells: List<Pair<Painter, String>>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    labelLines: Int = 1,
 ) {
     val shape = RoundedCornerShape(AuraGlassCorner)
     val cellShape = RoundedCornerShape(AuraGlassCorner - 5.dp)
@@ -696,7 +711,7 @@ internal fun AuraSearchIconDial(
                     .padding(horizontal = 2.dp, vertical = 6.dp),
             ) {
                 Icon(
-                    painter = painterResource(icon),
+                    painter = icon,
                     contentDescription = null,
                     tint = ink,
                     modifier = Modifier.size(20.dp),
@@ -705,7 +720,8 @@ internal fun AuraSearchIconDial(
                     text = label,
                     style = AuraType.RowSubtitle.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold),
                     color = ink,
-                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    maxLines = labelLines,
                     overflow = TextOverflow.Ellipsis,
                     autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp),
                 )
