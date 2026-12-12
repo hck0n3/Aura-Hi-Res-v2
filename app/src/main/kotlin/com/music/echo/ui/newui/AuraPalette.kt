@@ -1154,12 +1154,9 @@ fun AuraPaletteSync() {
     // black. 2nd review: the PALETTE (ink, accents, timeline, raised step) is the song's whenever the player is on screen —
     // sheet not collapsed, or the split pane — so the player, its queue, its menu and its lyrics always wear the song, from
     // the first frame, also beside a page.
-    // Row 1065 (owner 2026-12-10, «en pausa sigue la canción»): while a song is loaded (playing or paused) its tone rules the whole
-    // app, inside a page too; a page wears its own cover's tone only with nothing loaded — or (review) when the song has no colour
-    // to give: no cover, or its extraction gave up.
-    val songCover = if (playingId.isNullOrEmpty() || playingUrl.isNullOrEmpty()) null else "$playingId\n$playingUrl"
-    val songHasNoColour = songCover == null || AuraFlatHold.gaveUpOn(AURA_FLAT_SONG, songCover)
-    val pageCover = if (flatNewDesign && songHasNoColour) AuraCoverFocus.screen?.takeIf { it.page } else null
+    // Owner 2026-12-11: browsing an album / playlist / EP / artist keeps THAT page's colours even while something else plays;
+    // Inicio and the fullscreen player keep the playing song's. (Row 1065 had made a loaded song paint every screen.)
+    val pageCover = if (flatNewDesign) AuraCoverFocus.screen?.takeIf { it.page } else null
     val flatKey = pageCover?.key ?: playingId
     val flatUrl = pageCover?.url ?: playingUrl
     val flatEntry = rememberAuraFlatEntry(AURA_FLAT_PAGE, flatKey, flatUrl, flatNewDesign)

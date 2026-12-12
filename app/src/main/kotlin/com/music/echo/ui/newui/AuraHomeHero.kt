@@ -253,16 +253,16 @@ private object AuraHomeHeroArtistSongs {
 }
 
 /**
- * The hero for the new design's Inicio on a phone held upright, or null: off ([enabled] false — the previous design, TV and
- * car), on a wide or short window (tablet, unfolded foldable, landscape: their Inicio is unchanged), or with nothing to show
- * ([auraHomeHeroPlan]). The saved day's artist is drawn at once — also on a new day's first start, until that day's is read
- * (once) — and the faces shown are saved back for the next start. The day turns at midnight (one wait, no polling) and is
- * read again whenever Inicio resumes.
+ * The hero for the new design's Inicio, or null: off ([enabled] false — the previous design, TV and car), on a short window
+ * (landscape phone: not enough height), or with nothing to show ([auraHomeHeroPlan]). Owner 2026-12-11: also on an unfolded
+ * foldable / tablet (not only Compact), so «Tu sonido de hoy» stays premium when desplegado. The saved day's artist is drawn
+ * at once — also on a new day's first start, until that day's is read (once) — and the faces shown are saved back for the next
+ * start. The day turns at midnight (one wait, no polling) and is read again whenever Inicio resumes.
  */
 @Composable
 internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): AuraHomeHeroPlan? {
     val window = auraWindowInfo()
-    if (!enabled || window.widthClass != AuraWidthClass.Compact || window.isCompactHeight) return null
+    if (!enabled || window.isCompactHeight) return null
     val database = LocalDatabase.current
     var day by remember { mutableLongStateOf(LocalDate.now().toEpochDay()) }
     LaunchedEffect(day) {
@@ -309,6 +309,9 @@ internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): Aur
 
 /** How much of the window's height the hero takes on a phone (owner: «~45-50 %»). */
 private const val AURA_HERO_SCREEN_SHARE = 0.48f
+
+/** Wide / foldable: same share, but capped so a tall tablet does not open on a half-screen billboard. */
+private val AURA_HERO_WIDE_MAX = 380.dp
 
 /** The ▶ (DefaultSoundtrackCard.kt `SoundtrackPlaySize`, `SoundtrackPlayClearance`, `SoundtrackPlayOverhang`). */
 private val AURA_HERO_PLAY = 72.dp
@@ -363,7 +366,8 @@ internal fun AuraHomeHero(
     modifier: Modifier = Modifier,
 ) {
     val window = auraWindowInfo()
-    val heroHeight = (window.heightDp * AURA_HERO_SCREEN_SHARE).dp
+    val wide = window.widthClass != AuraWidthClass.Compact
+    val heroHeight = (window.heightDp * AURA_HERO_SCREEN_SHARE).dp.let { if (wide) it.coerceAtMost(AURA_HERO_WIDE_MAX) else it }
     val pullUp = auraTopBarContentPadding()
     val statusBar = auraTopBarHeight() - AuraTopBarContentHeight
     val statusBarPx = with(LocalDensity.current) { statusBar.roundToPx() }

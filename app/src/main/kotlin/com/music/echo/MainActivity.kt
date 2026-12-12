@@ -1109,6 +1109,7 @@ class MainActivity : ComponentActivity() {
                     listOf(
                         Screens.Home.route,
                         Screens.Novedades.route,
+                        Screens.Radio.route,
                         Screens.Library.route,
                         Screens.Search.route,
                         Screens.ListenTogether.route,
@@ -1196,6 +1197,7 @@ class MainActivity : ComponentActivity() {
                     (
                         currentRoute == Screens.Home.route ||
                             currentRoute == Screens.Novedades.route ||
+                            currentRoute == Screens.Radio.route ||
                             currentRoute == Screens.Library.route ||
                             currentRoute == Screens.Search.route ||
                             currentRoute == "settings"

@@ -156,6 +156,7 @@ class SearchContentVisibleGuardTest {
         val chip = main("ui/newui/AuraSearchSuggestions.kt").substringAfter("private fun AuraRecentSearchChip(").substringBefore("\n}\n")
         assertTrue(chip.contains("maxLines = 1,"))
         assertTrue(chip.contains(".widthIn(max = 220.dp)"))
+        assertTrue(chip.contains("Modifier.auraTopControlGlass(AuraShapes.Pill)"))
     }
 
     @Test

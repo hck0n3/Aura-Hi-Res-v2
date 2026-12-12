@@ -29,11 +29,14 @@ data class LiveRadioUiState(
     val favorites: List<RadioStation> = emptyList(),
     val recent: List<RadioStation> = emptyList(),
     val category: RadioCategory = RadioCategory.Popular,
+    val worldwideCountryCode: String? = null,
     val query: String = "",
     val loading: Boolean = false,
     val loadingMore: Boolean = false,
     val canLoadMore: Boolean = true,
     val error: Boolean = false,
+    /** uuid → cover URL. Apple artwork when the name matches, otherwise the station's own https icon. */
+    val covers: Map<String, String> = emptyMap(),
 ) {
     val favoriteIds: Set<String> get() = favorites.mapTo(hashSetOf()) { it.uuid.lowercase(Locale.ROOT) }
 }
@@ -43,6 +46,7 @@ class LiveRadioViewModel @Inject constructor(
     @ApplicationContext context: Context,
 ) : ViewModel() {
     private val repository = RadioRepository(context.applicationContext)
+    private val artwork = RadioArtworkResolver(context.applicationContext)
     private val _state = MutableStateFlow(LiveRadioUiState())
     val state: StateFlow<LiveRadioUiState> = _state.asStateFlow()
     private var browseJob: Job? = null
@@ -50,16 +54,19 @@ class LiveRadioViewModel @Inject constructor(
     private var activated = false
     private val favoritesMutex = Mutex()
     private var searchCursor: List<RadioSearchRequest>? = null
+    private var coverJob: Job? = null
 
     init {
         viewModelScope.launch {
             repository.observeFavorites().collect { favorites ->
                 _state.update { it.copy(favorites = favorites) }
+                refreshCovers()
             }
         }
         viewModelScope.launch {
             repository.observeRecent().collect { recent ->
                 _state.update { it.copy(recent = recent) }
+                refreshCovers()
             }
         }
     }
@@ -82,7 +89,14 @@ class LiveRadioViewModel @Inject constructor(
         viewModelScope.launch {
             favoritesMutex.withLock {
                 val favorites = repository.favorites()
-                _state.update { it.copy(favorites = favorites, recent = repository.recent()) }
+                val worldwide = repository.worldwideCountry()
+                _state.update {
+                    it.copy(
+                        favorites = favorites,
+                        recent = repository.recent(),
+                        worldwideCountryCode = worldwide,
+                    )
+                }
             }
             loadFirstPage(localeBoost = true)
         }
@@ -122,7 +136,44 @@ class LiveRadioViewModel @Inject constructor(
         if (_state.value.category == category && _state.value.query.isBlank()) return
         searchJob?.cancel()
         _state.update { it.copy(category = category, query = "") }
-        loadFirstPage(localeBoost = category == RadioCategory.Popular)
+        if (category == RadioCategory.Worldwide) {
+            viewModelScope.launch {
+                val code = repository.worldwideCountry()
+                _state.update { it.copy(worldwideCountryCode = code) }
+                if (!code.isNullOrBlank()) {
+                    loadFirstPage(localeBoost = false)
+                } else {
+                    _state.update {
+                        it.copy(
+                            stations = emptyList(),
+                            loading = false,
+                            loadingMore = false,
+                            canLoadMore = false,
+                            error = false,
+                        )
+                    }
+                }
+            }
+        } else {
+            loadFirstPage(localeBoost = category == RadioCategory.Popular)
+        }
+    }
+
+    fun setWorldwideCountry(countryCode: String) {
+        val normalized = countryCode.trim().uppercase(Locale.ROOT).take(2)
+        if (normalized.length != 2) return
+        searchJob?.cancel()
+        viewModelScope.launch {
+            repository.setWorldwideCountry(normalized)
+            _state.update {
+                it.copy(
+                    category = RadioCategory.Worldwide,
+                    worldwideCountryCode = normalized,
+                    query = "",
+                )
+            }
+            loadFirstPage(localeBoost = false)
+        }
     }
 
     fun retry() {
@@ -143,6 +194,7 @@ class LiveRadioViewModel @Inject constructor(
         browseJob = viewModelScope.launch {
             runCatching { repository.discover(snapshot.preference, filter, localeBoost = false) }
                 .onSuccess { additions ->
+                    var changed = false
                     _state.update { current ->
                         if (current.query.isNotBlank() || current.category != filter.category) {
                             return@update current.copy(loadingMore = false)
@@ -150,6 +202,7 @@ class LiveRadioViewModel @Inject constructor(
                         val merged = filterAndRankRadioStations(current.stations + additions)
                             .take(MAX_VISIBLE_STATIONS)
                         val grew = merged.size > current.stations.size
+                        changed = true
                         current.copy(
                             stations = merged,
                             loadingMore = false,
@@ -157,6 +210,7 @@ class LiveRadioViewModel @Inject constructor(
                             error = false,
                         )
                     }
+                    if (changed) refreshCovers()
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
@@ -202,6 +256,7 @@ class LiveRadioViewModel @Inject constructor(
                     error = page.partialFailure,
                 )
             }
+            refreshCovers()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -226,6 +281,7 @@ class LiveRadioViewModel @Inject constructor(
                             error = false,
                         )
                     }
+                    refreshCovers()
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
@@ -234,11 +290,33 @@ class LiveRadioViewModel @Inject constructor(
         }
     }
 
+    private fun refreshCovers() {
+        coverJob?.cancel()
+        coverJob = viewModelScope.launch {
+            val snapshot = _state.value
+            val stations = (snapshot.favorites + snapshot.recent + snapshot.stations)
+                .distinctBy { it.uuid }
+            val known = stations.mapNotNull { station ->
+                artwork.cached(station.uuid)?.takeIf { it.isNotBlank() }?.let { station.uuid to it }
+            }.toMap()
+            if (known.isNotEmpty()) {
+                _state.update { it.copy(covers = it.covers + known) }
+            }
+            val pending = stations.filter { artwork.cached(it.uuid) == null }.take(MAX_COVER_LOOKUPS)
+            for (station in pending) {
+                val url = artwork.resolve(station) ?: continue
+                _state.update { it.copy(covers = it.covers + (station.uuid to url)) }
+                if (artwork.limited) break
+            }
+        }
+    }
+
     private fun currentFilter(offset: Int = 0): RadioFilter {
         val snapshot = _state.value
         // Popular: bias to the device locale. Genre chips: tag-only (worldwide). Worldwide: clicks.
         val country = when (snapshot.category) {
             RadioCategory.Popular -> snapshot.preference.primaryCountry
+            RadioCategory.Worldwide -> snapshot.worldwideCountryCode?.takeIf { it.isNotBlank() }
             else -> null
         }
         return RadioFilter(
@@ -256,6 +334,7 @@ class LiveRadioViewModel @Inject constructor(
         private const val MAX_SEARCH_STATIONS = 256
         private const val MAX_QUERY_LENGTH = 80
         private const val SEARCH_DEBOUNCE_MS = 450L
+        private const val MAX_COVER_LOOKUPS = 24
 
         fun factory(context: Context): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")

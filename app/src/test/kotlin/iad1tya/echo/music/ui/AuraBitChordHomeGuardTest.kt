@@ -243,10 +243,9 @@ class AuraBitChordHomeGuardTest {
     @Test
     fun `row 1055 - BitChord's order, lead shelf, cards and type, on the new Inicio on a phone only`() {
         val home = main("ui/newui/AuraHomeScreen.kt")
-        // Review of row 1055: all of it on the phone only (compact width, not landscape), the hero's gate; a tablet, an unfolded
-        // foldable or a landscape phone keeps the new Inicio it had.
+        // Review of row 1055: BitChord's shelf order stays phone-only; owner 2026-12-11: the hero also opens on wide Inicio.
         assertTrue(home.contains("val phoneBitChord = newHome && homeWindow.widthClass == AuraWidthClass.Compact && !homeWindow.isCompactHeight"))
-        assertTrue(main("ui/newui/AuraHomeHero.kt").contains("if (!enabled || window.widthClass != AuraWidthClass.Compact || window.isCompactHeight) return null"))
+        assertTrue(main("ui/newui/AuraHomeHero.kt").contains("if (!enabled || window.isCompactHeight) return null"))
         val local = main("ui/newui/AuraBitChordHome.kt")
         assertTrue(local.contains("internal val LocalAuraBitChordHomePhone = staticCompositionLocalOf { false }"))
         assertTrue(local.contains("internal fun auraBitChordHomePhone(): Boolean = LocalAuraBitChordHome.current && LocalAuraBitChordHomePhone.current"))

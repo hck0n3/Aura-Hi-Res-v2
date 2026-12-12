@@ -1842,16 +1842,34 @@ private fun AuraArtistHero(
 
             // El desenfoque progresivo. 200 dp y radio 32 dp, los valores del original.
             // Row 1050: with [topBlur], the band of BitChord's top blur (the bar's height + FadeRun), hardest along the top edge.
+            // Owner 2026-12-11: that top band stays off until the cover scrolls; the foot crystal (topBlur false) stays.
+            val coverBlurOn by remember(listState, topBlur) {
+                derivedStateOf {
+                    !topBlur || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+                }
+            }
+            val topBlurStripPx = with(LocalDensity.current) { (auraTopBarHeight() + FadeRun).toPx() }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(if (topBlur) auraTopBarHeight() + FadeRun else 200.dp)
                     .align(if (topBlur) Alignment.TopCenter else Alignment.BottomCenter)
+                    .graphicsLayer {
+                        if (!topBlur) return@graphicsLayer
+                        val scrolled = if (listState.firstVisibleItemIndex == 0) {
+                            listState.firstVisibleItemScrollOffset.toFloat()
+                        } else {
+                            topBlurStripPx
+                        }
+                        alpha = (scrolled / topBlurStripPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    }
                     .then(
                         if (lean) {
                             Modifier
                         } else if (!blurMovingMedia && backgroundVideoUrl != null && showBackgroundVideo) {
                             // Row 876: a hero that never scrolls away must not re-blur every video frame (rule 7).
+                            Modifier
+                        } else if (topBlur && !coverBlurOn) {
                             Modifier
                         } else {
                             Modifier.hazeEffect(heroHaze) {

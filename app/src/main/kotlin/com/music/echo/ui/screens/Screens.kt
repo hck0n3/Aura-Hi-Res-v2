@@ -50,8 +50,16 @@ sealed class Screens(
         route = "novedades"
     )
 
+    /** New UI only — live internet radio (RadioBrowser). On the bar like Apple Music; not on the mini pill. */
+    object Radio : Screens(
+        titleId = R.string.live_radio,
+        iconIdInactive = R.drawable.radio,
+        iconIdActive = R.drawable.radio,
+        route = "live_radio"
+    )
+
     companion object {
         val MainScreens = listOf(Home, Search, ListenTogether, Library)
-        val NewUiMainScreens = listOf(Home, Novedades, Library, Search)
+        val NewUiMainScreens = listOf(Home, Novedades, Radio, Library, Search)
     }
 }

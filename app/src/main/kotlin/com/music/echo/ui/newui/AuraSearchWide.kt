@@ -596,8 +596,15 @@ internal fun AuraSearchDetailCard(
         modifier = modifier
             .fillMaxSize()
             .clip(shape)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, shape),
+            .then(
+                if (auraBitChordGlass()) {
+                    Modifier.auraTopControlGlass(shape)
+                } else {
+                    Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, shape)
+                },
+            ),
         content = content,
     )
 }

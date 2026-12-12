@@ -961,6 +961,7 @@ internal fun auraNavIcon(screen: Screens): ImageVector = when (screen) {
     Screens.Library -> AuraIcons.Library
     Screens.ListenTogether -> AuraIcons.People
     Screens.Novedades -> AuraIcons.Novedades
+    Screens.Radio -> AuraIcons.Radio
 }
 
 // ── Mini player ───────────────────────────────────────────────────────────────────────────────────
@@ -1173,7 +1174,14 @@ fun AuraMiniPlayer(
             // Row 1045: the new design's phone mini (glass bar or not) fills the whole 64 dp slot.
             .then(
                 if (fixedGlass) {
-                    Modifier.padding(horizontal = miniGutter, vertical = if (bitChordTransport) AURA_MINI_TALL_INSET else AURA_MINI_BAR_INSET)
+                    // Wide row with the nav capsule (owner 2026-12-11): fill the same 64 dp glass — no vertical inset that
+                    // left the mini shorter than the capsule beside it.
+                    val vertical = when {
+                        bitChordTransport -> AURA_MINI_TALL_INSET
+                        widePillMode != null -> 0.dp
+                        else -> AURA_MINI_BAR_INSET
+                    }
+                    Modifier.padding(horizontal = miniGutter, vertical = vertical)
                 } else {
                     Modifier
                 },
@@ -1724,30 +1732,7 @@ fun AuraMiniPlayer(
                     }
                 }
 
-                // Live internet radio (RadioBrowser) — always on the glass pill; not YouTube song radio.
-                val liveRadioShortcut = LocalAuraLiveRadioShortcut.current
-                AuraIconButton(
-                    icon = AuraIcons.Radio,
-                    contentDescription = stringResource(R.string.live_radio),
-                    onClick = {
-                        ActionLog.tap(ActionId.MINI_RADIO)
-                        liveRadioShortcut?.invoke()
-                    },
-                    interactive = gesturesEnabled,
-                    firstTap = true,
-                    size = 20.dp,
-                    tint = AuraPalette.OnGround.copy(alpha = 0.85f),
-                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape).then(
-                        if (gesturesEnabled && liveRadioShortcut != null) {
-                            Modifier.unstealableClick {
-                                ActionLog.tap(ActionId.MINI_RADIO)
-                                liveRadioShortcut.invoke()
-                            }
-                        } else {
-                            Modifier
-                        },
-                    ),
-                )
+                // Owner 2026-12-11: live radio stays reachable from Radio / navigation — not on the mini pill.
 
                 // 🔴 INICIO, al final de los controles y solo donde la barra de abajo no está (punto 1
                 // del dueño, 2026-09-17). Ver [LocalAuraHomeShortcut] para por qué llega por un local.
@@ -1897,6 +1882,7 @@ internal fun auraNavTap(screen: Screens) {
     when (screen) {
         Screens.Home -> ActionLog.tap(ActionId.NAV_HOME)
         Screens.Novedades -> ActionLog.tap(ActionId.NAV_NOVEDADES)
+        Screens.Radio -> ActionLog.tap(ActionId.NAV_RADIO)
         Screens.Library -> ActionLog.tap(ActionId.NAV_LIBRARY)
         Screens.Search -> ActionLog.tap(ActionId.NAV_SEARCH)
         Screens.ListenTogether -> ActionLog.tap(ActionId.NAV_TOGETHER)

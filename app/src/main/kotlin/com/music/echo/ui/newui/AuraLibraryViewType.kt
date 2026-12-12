@@ -36,6 +36,7 @@ internal fun AuraViewTypeToggle(viewType: LibraryViewType, onChange: (LibraryVie
             .minimumInteractiveComponentSize()
             .auraTvRing(CircleShape, scaleFocused = 1.06f)
             .clip(CircleShape)
+            .then(if (auraBitChordGlass()) Modifier.auraTopControlGlass(CircleShape) else Modifier)
             .auraClickableInternal(
                 onClick = { ActionLog.tap(ActionId.LIBVIEW_TOGGLE); onChange(next) },
                 contentDescription = viewTypeLabel,

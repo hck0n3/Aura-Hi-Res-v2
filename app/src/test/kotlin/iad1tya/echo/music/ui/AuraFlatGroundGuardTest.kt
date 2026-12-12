@@ -56,9 +56,10 @@ class AuraFlatGroundGuardTest {
         // under and beside the player; what follows the song from the first frame the player shows (sheet not collapsed, or the
         // split pane) is the PALETTE — ink, accents, timeline, raised step — and that switch is cut in one write, never eased
         // (no whole-app 16-step recolour during the sheet's drag, no page accents on the open player).
-        // Row 1065 (owner 2026-12-10, «en pausa sigue la canción», replacing «suene lo que suene»): a loaded song (playing or
-        // paused) rules inside a page too; the page's own cover only with nothing loaded (review: or a song with no colour to give).
-        assertTrue(sync.contains("val pageCover = if (flatNewDesign && songHasNoColour) AuraCoverFocus.screen?.takeIf { it.page } else null"))
+        // Owner 2026-12-11: browsing an album/playlist/EP/artist keeps that page's cover colours even while another song
+        // plays; Inicio and the fullscreen player still follow the song ([LoadedSongGroundGuardTest]).
+        assertTrue(sync.contains("val pageCover = if (flatNewDesign) AuraCoverFocus.screen?.takeIf { it.page } else null"))
+        assertFalse(sync.contains("songHasNoColour"))
         assertTrue(sync.contains("val playerShown = flatInForce && (AuraCoverFocus.playerCoversPage || AuraCoverFocus.playerBesidePage)"))
         assertTrue(sync.contains("playerShown = playerShown,"))
         assertTrue(palette.contains("val switched = Snapshot.withoutReadObservation { playerShownNow } != playerShown"))
@@ -122,7 +123,7 @@ class AuraFlatGroundGuardTest {
         assertTrue(main("ui/newui/AuraAlbumScreen.kt").contains(".drawBehind { drawRect(AuraPalette.PageGroundDrawn.copy(alpha = plateAlpha)) }"))
         // Release pages (row 1030) are drawn by their own top chrome: its strip and the type chip keep the page's tone too.
         val release = main("ui/newui/AuraBitChordRelease.kt")
-        assertTrue(release.contains("pageColor = { AuraPalette.PageGroundDrawn }, topFadeAlpha = { 1f }, phoneDetail = auraDetailTopFadeOn())"))
+        assertTrue(release.contains("pageColor = { AuraPalette.PageGroundDrawn }, topFadeAlpha = topFadeAlpha, phoneDetail = auraDetailTopFadeOn())"))
         assertTrue(release.contains(".drawBehind { drawRect(AuraPalette.PageGroundDrawn.copy(alpha = 0.78f)) }"))
         assertFalse(release.contains("pageColor = { AuraPalette.GroundDrawn },"))
         assertTrue(sync.contains("flatTone != null -> AuraAccent.fromFlatTone(flatTone, ground)"))

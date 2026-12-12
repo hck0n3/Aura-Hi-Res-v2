@@ -596,6 +596,8 @@ private fun AuraWrappedShelf(content: LazyListScope.() -> Unit) {
  * The hero: the top artists' faces, «Tu año en Aura 2026», one line, and «¡Vamos allá!». A fixed gradient, no motion: the
  * three Aura accents on Inicio, and in the hub (owner 2026-12-05: «no lo siento pro») the colours of [artUrl]'s artwork
  * over that artwork's own dark ground, once they are in, with a larger [titleStyle].
+ * Owner 2026-12-11: never a pale / white card — opaque [AuraPalette.Ground] (or the artwork ground) under the wash so
+ * [AuraPalette.OnGround] title and body keep contrast (FlatGround accents alone were washing the Inicio card white).
  */
 @Composable
 private fun AuraWrappedHero(
@@ -610,15 +612,19 @@ private fun AuraWrappedHero(
     titleStyle: TextStyle = AuraType.ScreenTitle,
 ) {
     val isTvOrCar = rememberIsTvOrCar()
-    val brand = listOf(AuraPalette.Violet, AuraPalette.Blue.copy(alpha = 0.85f), AuraPalette.Teal.copy(alpha = 0.70f))
-    // Inicio (no artwork) keeps the fixed gradient and nothing else runs there.
-    val (ground, wash) = if (artUrl == null) Color.Transparent to brand else auraWrappedHeroColors(artUrl, brand)
+    // Soft wash over a dark plate — not opaque pastels that become a white card under FlatGround.
+    val brand = listOf(
+        AuraPalette.Violet.copy(alpha = 0.45f),
+        AuraPalette.Blue.copy(alpha = 0.35f),
+        AuraPalette.Teal.copy(alpha = 0.28f),
+    )
+    val (ground, wash) = if (artUrl == null) AuraPalette.Ground to brand else auraWrappedHeroColors(artUrl, brand)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .clip(AuraShapes.Card)
-            .then(if (artUrl == null) Modifier else Modifier.background(ground))
+            .background(ground)
             .background(Brush.linearGradient(wash))
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .padding(horizontal = 20.dp, vertical = 24.dp),
@@ -630,7 +636,7 @@ private fun AuraWrappedHero(
             color = AuraPalette.OnGround,
             textAlign = TextAlign.Center,
         )
-        Text(text = body, style = AuraType.CalloutSubtitle, color = AuraPalette.OnGround, textAlign = TextAlign.Center)
+        Text(text = body, style = AuraType.CalloutSubtitle, color = AuraPalette.OnGroundMuted, textAlign = TextAlign.Center)
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier

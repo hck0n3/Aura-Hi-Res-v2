@@ -372,6 +372,7 @@ fun AuraSearchScreen(
                 ) {
                     auraSearchTabs().forEachIndexed { index, labelRes ->
                         AuraChip(
+                            glass = true,
                             text = stringResource(labelRes),
                             selected = selectedTabIndex == index,
                             onClick = {
@@ -589,8 +590,15 @@ internal fun AuraSearchInputBar(
             .fillMaxWidth()
             .padding(horizontal = AuraSpacing.Gutter, vertical = 12.dp)
             .clip(AuraShapes.Card)
-            .background(if (solid) AuraSearchSolidFill else AuraPalette.SurfaceFill)
-            .then(if (solid) Modifier else Modifier.border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card))
+            .then(
+                when {
+                    solid -> Modifier.background(AuraSearchSolidFill)
+                    auraBitChordGlass() -> Modifier.auraTopControlGlass(AuraShapes.Card)
+                    else -> Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+                },
+            )
             .padding(start = 4.dp, end = 4.dp),
     ) {
         AuraIconButton(

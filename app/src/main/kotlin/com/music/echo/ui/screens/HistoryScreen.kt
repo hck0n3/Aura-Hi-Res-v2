@@ -9,6 +9,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -88,10 +90,12 @@ import iad1tya.echo.music.ui.newui.AuraAppleCoverDividerInset
 import iad1tya.echo.music.ui.newui.AuraAppleListRowFrame
 import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.ui.newui.AuraCoverThemeScope
+import iad1tya.echo.music.ui.newui.AuraEmpty
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraSectionHeader
 import iad1tya.echo.music.ui.newui.AuraSongRow
 import iad1tya.echo.music.ui.newui.AuraSpacing
+import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.LocalShellHazeState
 import iad1tya.echo.music.ui.newui.auraAppleDurationLabel
 import iad1tya.echo.music.ui.newui.auraScreenBackground
@@ -229,6 +233,10 @@ fun HistoryScreen(
     }
 
     val lazyListState = rememberLazyListState()
+    val remoteHasSongs = filteredRemoteContent?.any { it.songs.isNotEmpty() } == true
+    val remoteHistorySettled by viewModel.remoteHistorySettled.collectAsState()
+    val showRemoteLoading = historySource == HistorySource.REMOTE && isLoggedIn &&
+        historyPage == null && !remoteHistorySettled && query.text.isEmpty()
 
     val onHistorySourceChange: (HistorySource) -> Unit = {
         viewModel.historySource.value = it
@@ -270,19 +278,38 @@ fun HistoryScreen(
                     listOf(HistorySource.LOCAL to stringResource(R.string.local_history))
                 }
                 if (auraDark) {
-                    // The same filter chip as Biblioteca / Cola / Buscar.
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    // The same filter chip as Biblioteca / Cola / Buscar; summary line under them (owner 2026-12-11).
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
+                            .padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp),
                     ) {
-                        sourceChips.forEach { (source, label) ->
-                            AuraChip(
-                                text = label,
-                                selected = historySource == source,
-                                onClick = { ActionLog.tap(ActionId.HISTORY_SOURCE); onHistorySourceChange(source) },
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            sourceChips.forEach { (source, label) ->
+                                AuraChip(
+                                    text = label,
+                                    selected = historySource == source,
+                                    glass = true,
+                                    onClick = { ActionLog.tap(ActionId.HISTORY_SOURCE); onHistorySourceChange(source) },
+                                )
+                            }
+                        }
+                        val visibleCount = if (historySource == HistorySource.REMOTE && isLoggedIn) {
+                            filteredRemoteContent?.sumOf { it.songs.size } ?: 0
+                        } else {
+                            allEvents.size
+                        }
+                        if (!showRemoteLoading && (visibleCount > 0 || query.text.isNotEmpty())) {
+                            Text(
+                                text = pluralStringResource(R.plurals.n_song, visibleCount, visibleCount),
+                                style = AuraType.SectionLabel,
+                                color = AuraPalette.OnGroundFaint,
+                                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
                             )
                         }
                     }
@@ -296,6 +323,42 @@ fun HistoryScreen(
             }
 
             if (historySource == HistorySource.REMOTE && isLoggedIn) {
+                when {
+                    showRemoteLoading -> {
+                        item(key = "history_remote_loading") {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 48.dp)
+                                    .animateItem(),
+                                contentAlignment = androidx.compose.ui.Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    color = if (auraDark) AuraPalette.Teal else MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                    query.text.isNotEmpty() && !remoteHasSongs -> {
+                        item(key = "history_remote_search_empty") {
+                            HistoryEmptyPlaceholder(
+                                text = stringResource(R.string.history_empty_search),
+                                auraDark = auraDark,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                    query.text.isEmpty() && remoteHistorySettled && !remoteHasSongs -> {
+                        item(key = "history_remote_empty") {
+                            HistoryEmptyPlaceholder(
+                                text = stringResource(R.string.history_empty_remote),
+                                auraDark = auraDark,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                }
+                if (remoteHasSongs) {
                 filteredRemoteContent?.forEach { section ->
                     stickyHeader {
                         HistoryDateHeader(
@@ -369,7 +432,29 @@ fun HistoryScreen(
                         )
                     }
                 }
+                }
             } else {
+                when {
+                    query.text.isNotEmpty() && allEvents.isEmpty() -> {
+                        item(key = "history_local_search_empty") {
+                            HistoryEmptyPlaceholder(
+                                text = stringResource(R.string.history_empty_search),
+                                auraDark = auraDark,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                    query.text.isEmpty() && allEvents.isEmpty() -> {
+                        item(key = "history_local_empty") {
+                            HistoryEmptyPlaceholder(
+                                text = stringResource(R.string.history_empty_local),
+                                auraDark = auraDark,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                }
+                if (allEvents.isNotEmpty()) {
                 filteredEvents.forEach { (dateAgo, dateEvents) ->
                     stickyHeader {
                         HistoryDateHeader(
@@ -455,6 +540,7 @@ fun HistoryScreen(
                         }
                     }
                 }
+                }
             }
 
             item(key = "bottom_spacer_history") {
@@ -524,7 +610,11 @@ fun HistoryScreen(
                         .focusRequester(focusRequester)
                 )
             } else {
-                Text(stringResource(R.string.history))
+                Text(
+                    stringResource(R.string.history),
+                    style = if (auraDark) AuraType.ScreenTitle else MaterialTheme.typography.titleLarge,
+                    color = if (auraDark) AuraPalette.OnGround else MaterialTheme.colorScheme.onSurface,
+                )
             }
         },
         navigationIcon = {
@@ -610,9 +700,32 @@ fun HistoryScreen(
  * light ground: the Material one. Opaque by construction (rows scroll under it) — the caller supplies the ground.
  */
 @Composable
+private fun HistoryEmptyPlaceholder(
+    text: String,
+    auraDark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (auraDark) {
+        AuraEmpty(text = text, modifier = modifier)
+    } else {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = AuraSpacing.Gutter, vertical = 48.dp),
+        )
+    }
+}
+
+@Composable
 private fun HistoryDateHeader(title: String, auraDark: Boolean, modifier: Modifier = Modifier) {
     if (auraDark) {
-        AuraSectionHeader(title = title, modifier = modifier)
+        AuraSectionHeader(
+            title = title,
+            modifier = modifier.padding(top = 6.dp, bottom = 2.dp),
+        )
     } else {
         NavigationTitle(title = title, modifier = modifier)
     }

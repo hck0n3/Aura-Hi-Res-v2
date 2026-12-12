@@ -194,6 +194,7 @@ private fun <T : Enum<T>> AuraSortControl(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val currentLabelRes = options.firstOrNull { it.first == sortType }?.second
+    val crystal = auraBitChordGlass()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -212,9 +213,16 @@ private fun <T : Enum<T>> AuraSortControl(
                     .minimumInteractiveComponentSize()
                     .auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)
                     .clip(AuraShapes.Pill)
-                    .background(AuraPalette.SurfaceFill)
-                    // Row 567: the same hairline as the other Biblioteca buttons (the sort pill was the one without it).
-                    .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+                    .then(
+                        if (crystal) {
+                            Modifier.auraTopControlGlass(AuraShapes.Pill)
+                        } else {
+                            // Row 567: SurfaceFill + hairline when BitChord glass is off.
+                            Modifier
+                                .background(AuraPalette.SurfaceFill)
+                                .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+                        },
+                    )
                     .auraClickableInternal(
                         onClick = { ActionLog.tap(ActionId.LIB_SORT_OPEN); expanded = true },
                         contentDescription = stringResource(R.string.cd_change_sort_order),
@@ -253,16 +261,24 @@ private fun <T : Enum<T>> AuraSortControl(
             }
         }
         if (showDirection) {
-            AuraIconButton(
-                icon = AuraIcons.ChevronDown,
-                // The classic header hardcodes "Toggle sort order" in English; the new UI owns this string
-                // and the app's user-facing language is Spanish.
-                contentDescription = stringResource(R.string.cd_reverse_sort_order),
-                onClick = { onSortDescendingChange(!sortDescending) },
-                size = 16.dp,
-                tint = AuraPalette.OnGroundMuted,
-                modifier = Modifier.graphicsLayer { rotationZ = if (sortDescending) 0f else 180f },
-            )
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .then(if (crystal) Modifier.auraTopControlGlass(CircleShape) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                AuraIconButton(
+                    icon = AuraIcons.ChevronDown,
+                    // The classic header hardcodes "Toggle sort order" in English; the new UI owns this string
+                    // and the app's user-facing language is Spanish.
+                    contentDescription = stringResource(R.string.cd_reverse_sort_order),
+                    onClick = { onSortDescendingChange(!sortDescending) },
+                    size = 16.dp,
+                    tint = AuraPalette.OnGroundMuted,
+                    modifier = Modifier.graphicsLayer { rotationZ = if (sortDescending) 0f else 180f },
+                )
+            }
         }
         // Grouped with the two controls it belongs with, and BEFORE the weighted spacer, so the 48 dp
         // touch target this costs is taken out of the trailing count — the only shrinkable thing in the
@@ -271,13 +287,21 @@ private fun <T : Enum<T>> AuraSortControl(
         // there is slack for the whole count on a 393 dp phone; on the longest label ("Tiempo de
         // reproducción") the count ellipsises, which it already did before this glyph arrived.
         if (onToggleSearch != null && searchLabel != null) {
-            AuraIconButton(
-                icon = AuraIcons.Search,
-                contentDescription = searchLabel,
-                onClick = { ActionLog.tap(ActionId.LIB_SEARCH); onToggleSearch() },
-                size = 16.dp,
-                tint = if (searchOpen) AuraPalette.Teal else AuraPalette.OnGroundFaint,
-            )
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .then(if (crystal) Modifier.auraTopControlGlass(CircleShape) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                AuraIconButton(
+                    icon = AuraIcons.Search,
+                    contentDescription = searchLabel,
+                    onClick = { ActionLog.tap(ActionId.LIB_SEARCH); onToggleSearch() },
+                    size = 16.dp,
+                    tint = if (searchOpen) AuraPalette.Teal else AuraPalette.OnGroundFaint,
+                )
+            }
         }
         Box(Modifier.weight(1f))
         trailing?.invoke()
@@ -323,8 +347,15 @@ private fun AuraSearchField(
             .fillMaxWidth()
             .padding(horizontal = auraLibraryGutter(), vertical = 10.dp)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+            .then(
+                if (auraBitChordGlass()) {
+                    Modifier.auraTopControlGlass(AuraShapes.Card)
+                } else {
+                    Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+                },
+            )
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         AuraIconGlyph(

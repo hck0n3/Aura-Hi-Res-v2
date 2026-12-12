@@ -43,6 +43,8 @@ constructor(
     private val lastMonday = thisMonday.minusDays(7)
 
     val historyPage = MutableStateFlow<HistoryPage?>(null)
+    /** False until the first remote fetch finishes (success or failure) — History stops the spinner either way. */
+    val remoteHistorySettled = MutableStateFlow(false)
 
     val events =
         context.dataStore.data
@@ -86,11 +88,13 @@ constructor(
 
     fun fetchRemoteHistory() {
         viewModelScope.launch(Dispatchers.IO) {
+            remoteHistorySettled.value = false
             YouTube.musicHistory().onSuccess {
                 historyPage.value = it
             }.onFailure {
                 reportException(it)
             }
+            remoteHistorySettled.value = true
         }
     }
 }

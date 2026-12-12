@@ -422,6 +422,7 @@ private fun tvTabIcon(screen: Screens): ImageVector = when (screen) {
     Screens.Home -> AuraIcons.Home
     Screens.Search -> AuraIcons.Search
     Screens.Novedades -> AuraIcons.Novedades
+    Screens.Radio -> AuraIcons.Radio
     Screens.Library -> AuraIcons.Library
     Screens.ListenTogether -> AuraIcons.People
 }

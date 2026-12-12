@@ -1343,6 +1343,8 @@ object ArtistExtraSources {
             albumKey(it.title) !in shownGuests && it.id !in ownIds && !onOwnShelf(it)
         }
         if (appearsOn.isNotEmpty()) {
+            // Prefer a guest shelf that is not playlist-only (YTM «Featured on»). When every guest shelf is
+            // playlist-only, [unionInto] creates [appearsOnTitle] so collaborations still land in Aparece en.
             out = unionInto(out, appearsOn, appearsOnTitle) { section ->
                 isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem && !ArtistLists.isListTile(it) }
             }

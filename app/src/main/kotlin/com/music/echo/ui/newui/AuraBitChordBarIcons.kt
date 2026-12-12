@@ -138,6 +138,7 @@ internal object AuraBitChordBarIcons {
 internal fun auraNewDesignNavIcon(screen: Screens): ImageVector = when (screen) {
     Screens.Home -> AuraBitChordBarIcons.Home
     Screens.Novedades -> AuraBitChordBarIcons.Explore
+    Screens.Radio -> AuraIcons.Radio
     Screens.Library -> AuraBitChordBarIcons.Library
     Screens.Search -> AuraBitChordBarIcons.Search
     Screens.ListenTogether -> Icons.Rounded.Groups

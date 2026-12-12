@@ -83,11 +83,11 @@ fun AuraCoverFocusEffect(coverUrl: String?, detailPage: Boolean = true) {
 }
 
 /**
- * Row 1028 (owner 2026-12-09): a page with its own cover wears that cover's flat TIDAL tone in the new design — since row 1065
- * only with nothing loaded, or when the loaded song has no colour to give (no cover, or its extraction gave up); a song with one
- * rules the page — [AuraCoverFocusEffect] for the new design only (not on TV / car), so a page that never declared its cover with row 360
- * leaves the previous design exactly as it was. One call at the top of the page's content; it clears itself when the page goes.
- * The tone is the same [AuraFlatGround] extraction as the song playing's (once per cover, cached) and eases in like it.
+ * Row 1028 (owner 2026-12-09): a page with its own cover wears that cover's flat TIDAL tone in the new design.
+ * Owner 2026-12-11: that page tone stays while browsing even if another song is playing; Inicio and the open player keep the
+ * playing song. [AuraCoverFocusEffect] for the new design only (not on TV / car). One call at the top of the page's content;
+ * it clears itself when the page goes. The tone is the same [AuraFlatGround] extraction as the song playing's (once per cover,
+ * cached) and eases in like it.
  */
 @Composable
 fun AuraPageGround(coverUrl: String?) {
