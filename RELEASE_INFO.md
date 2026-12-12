@@ -1,10 +1,10 @@
-# Aura Hi-Res v2.0.72-beta10 — Diseño nuevo en casi toda la app, Biblioteca destacada y más estable
+# Aura Hi-Res v2.0.72-beta11 — Diseño nuevo en casi toda la app, Biblioteca destacada y más estable
 
 Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
 ## Actualización
 
-- 1. **Se instala encima de la beta12 y de las betas 5 a 9:** sin desinstalar nada.
+- 1. **Se instala encima de la beta12 y de las betas 5 a 10:** sin desinstalar nada.
 
 ## Barra y mini
 
@@ -101,3 +101,11 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 - 68. **Resultados por grupos:** al escribir, un selector por tipo, el mejor resultado y un grupo para cada tipo con › para ver todo.
 - 69. **Ajustes más rápidos:** tu cuenta y la suscripción arriba, y Sin conexión, Ahorro de datos, Alto rendimiento y la calidad a un toque.
 - 70. **Ajustes en grupos abiertos:** iconos de color y todo a la vista, sin menús que desplegar.
+- 71. **Hoja de tu cuenta renovada:** tu foto y tu correo arriba, las opciones a un toque y la sincronización en su grupo.
+- 72. **Páginas de Ajustes en grupos:** iconos de color, un selector para saltar a cada grupo y las opciones que se abren dentro de la misma fila.
+- 73. **Explorar, Estado de ánimo y Podcasts con selector de iconos:** categorías y temporadas arriba para saltar a ellas.
+- 74. **Reconocer música como en el iPhone:** un botón grande que late y el historial agrupado por día.
+- 75. **Novedades con selector de filtros:** el radar, el lanzamiento destacado y lo que viene, cada uno en su grupo.
+- 76. **Escuchar juntos más fácil:** eliges crear o unirte, escribes el código en casillas y compartes la sala con un QR grande.
+- 77. **Página de artista más editorial:** foto más grande, el nombre en grande, cifras y botones debajo, canciones numeradas y la biografía al final.
+- 78. **Estadísticas en un panel de cifras:** pestañas por periodo, tus números en baldosas y listas de 10 con «Mostrar más».
