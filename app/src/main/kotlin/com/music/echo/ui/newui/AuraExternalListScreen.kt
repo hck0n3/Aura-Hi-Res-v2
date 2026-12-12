@@ -537,6 +537,18 @@ internal fun AuraExternalListScreen(
                             )
                         }
                     }
+                    // Owner 2026-12-12 («siempre tiene que haber abajo contenido sugerido»): the foot always ends with suggestions.
+                    if (bitChordRelease && !isSearching && page.continuation == null && songs.isNotEmpty()) {
+                        item(key = "aura_xl_suggested", contentType = "aura_xl_suggested") {
+                            AuraSuggestedFooter(
+                                seedSongId = songs.first().id,
+                                withOnline = footer == null || footerState.ownLists.isEmpty() && footerState.otherLists.isEmpty(),
+                                excludeIds = emptySet(),
+                                navController = navController,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
                     item(key = "aura_xl_tail", contentType = "aura_xl_tail") { Spacer(Modifier.height(50.dp)) }
                 }
             }

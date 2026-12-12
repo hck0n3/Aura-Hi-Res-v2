@@ -709,6 +709,18 @@ fun AuraOnlinePlaylistScreen(
                         )
                     }
                 }
+                // Owner 2026-12-12 («siempre tiene que haber abajo contenido sugerido»): the foot always ends with suggestions.
+                if (bitChordRelease && !isSearching && !isLoading && !hasMorePages && songs.isNotEmpty()) {
+                    item(key = "aura_op_suggested", contentType = "aura_op_suggested") {
+                        AuraSuggestedFooter(
+                            seedSongId = songs.first().id,
+                            withOnline = shelfItems.isEmpty(),
+                            excludeIds = setOf(currentPlaylist.id),
+                            navController = navController,
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
 
                 item(key = "aura_op_tail", contentType = "aura_op_tail") { Spacer(Modifier.height(50.dp)) }
             }

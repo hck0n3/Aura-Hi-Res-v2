@@ -240,6 +240,7 @@ fun AuraAutoPlaylistScreen(
         songs = currentSongs,
         contextId = contextId,
         aboutTitleRes = R.string.about_album,
+        navController = navController,
         aboutText = stringResource(R.string.aura_auto_playlist_about, playlist),
         onBack = { navController.navigateUp() },
         emptyText = emptyText,

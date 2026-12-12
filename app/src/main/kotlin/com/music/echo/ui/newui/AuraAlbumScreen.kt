@@ -717,6 +717,19 @@ fun AuraAlbumScreen(
                         isPlaying = isPlaying,
                     )
                 }
+                // Owner 2026-12-12 («siempre tiene que haber abajo contenido sugerido»): the foot always ends with suggestions.
+                if (bitChordRelease && album.songs.isNotEmpty()) {
+                    item(key = "aura_album_suggested", contentType = "aura_album_suggested") {
+                        AuraSuggestedFooter(
+                            seedSongId = album.songs.first().id,
+                            withOnline = versions.isEmpty() && releases.isEmpty() && related.isEmpty() && featuredOn.isEmpty() &&
+                                fromArtist.isEmpty(),
+                            excludeIds = setOf(album.album.id),
+                            navController = navController,
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
             } else if (notFound) {
                 // Terminal NOT_FOUND: the album is gone from YouTube. Deliberately NO retry — the
                 // classic screen makes the same distinction, because retrying a deleted album can only

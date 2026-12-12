@@ -192,6 +192,8 @@ internal fun AuraSongCollectionScaffold(
     useVideoCount: Boolean = false,
     /** 16:9 header cover; rows open in video mode, long press = the menu (exported videos). */
     videoPosterLayout: Boolean = false,
+    /** Owner 2026-12-12: the suggestions at the foot (none without it). */
+    navController: NavController? = null,
 ) {
     // Row 1080 (owner 2026-12-12, «las portadas de las playlist… tienen que salir con el mismo estilo de las portadas de los
     // álbumes», «Todas las listas»), reversing row 1044 here: the new design draws these lists (Me gusta, Descargadas, Más escuchadas, Caché, automatic lists), as his own lists, so going from one to the other never changes design, as the album's release page
@@ -222,6 +224,7 @@ internal fun AuraSongCollectionScaffold(
                 onEmptyAction = onEmptyAction,
                 useVideoCount = useVideoCount,
                 videoPosterLayout = videoPosterLayout,
+                navController = navController,
             )
         }
         return
@@ -584,6 +587,19 @@ internal fun AuraSongCollectionScaffold(
                     )
                     }
                     }
+            }
+            // Owner 2026-12-12 («siempre tiene que haber abajo contenido sugerido»): the foot always ends with suggestions.
+            val footSongs = songs
+            if (bitChordRelease && navController != null && !isSearching && !inSelectMode && !footSongs.isNullOrEmpty()) {
+                item(key = "aura_coll_suggested", contentType = "aura_coll_suggested") {
+                    AuraSuggestedFooter(
+                        seedSongId = footSongs.first().id,
+                        withOnline = true,
+                        excludeIds = setOfNotNull(contextId),
+                        navController = navController,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
             }
 
             item(key = "aura_coll_tail", contentType = "aura_coll_tail") { Spacer(Modifier.height(50.dp)) }
@@ -1469,6 +1485,7 @@ fun AuraCachePlaylistScreen(
         songs = sortedSongs,
         contextId = contextId,
         aboutTitleRes = R.string.about_album,
+        navController = navController,
         aboutText = stringResource(R.string.aura_auto_playlist_about, name),
         onBack = { navController.navigateUp() },
         onHeaderMenu = {
@@ -1618,6 +1635,7 @@ fun AuraTopPlaylistScreen(
         songs = currentSongs,
         contextId = contextId,
         aboutTitleRes = R.string.about_album,
+        navController = navController,
         aboutText = stringResource(R.string.aura_auto_playlist_about, name),
         onBack = { navController.navigateUp() },
         onHeaderMenu = {

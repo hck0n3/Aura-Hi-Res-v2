@@ -1,0 +1,124 @@
+package iad1tya.echo.music.ui.newui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.navigation.NavController
+import com.music.innertube.YouTube
+import com.music.innertube.models.PlaylistItem
+import com.music.innertube.models.WatchEndpoint
+import com.music.innertube.models.YTItem
+import iad1tya.echo.music.LocalDatabase
+import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.DataSaverEnabledKey
+import iad1tya.echo.music.db.entities.Playlist
+import iad1tya.echo.music.utils.rememberOfflineState
+import iad1tya.echo.music.utils.rememberPreference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * Owner 2026-12-12: «al final de las listas, álbumes, EP, sencillos siempre tiene que haber abajo contenido sugerido, ya sea de
+ * listas propias o externas»; chosen «Mezcla de todo». YouTube Music's related lists and albums for the page's first song
+ * (only where the page has no suggestion shelf of its own), then the user's own lists, «Seguir escuchando», which need no
+ * network. Read once per song and session, only when the foot of the page is reached; never offline or with data saver.
+ */
+internal object AuraFooterSuggestions {
+    private const val MAX_SEEDS = 64
+    private const val MAX_ITEMS = 16
+    private val mutex = Mutex()
+    private val bySeed = object : LinkedHashMap<String, List<YTItem>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<YTItem>>?) = size > MAX_SEEDS
+    }
+
+    /** Related lists, albums and artists of [seedVideoId]; a failure is not kept, so a later visit can try again. */
+    suspend fun related(seedVideoId: String): List<YTItem> = mutex.withLock {
+        bySeed[seedVideoId]?.let { return@withLock it }
+        val endpoint = YouTube.next(WatchEndpoint(videoId = seedVideoId)).getOrNull()?.relatedEndpoint ?: return@withLock emptyList()
+        val page = YouTube.related(endpoint).getOrNull() ?: return@withLock emptyList()
+        val items = (page.playlists + page.albums + page.artists).distinctBy { it.id }.take(MAX_ITEMS)
+        bySeed[seedVideoId] = items
+        items
+    }
+}
+
+/** A YouTube video id: a song of this device (local file) has none to ask about. */
+private val FOOTER_SEED = Regex("^[A-Za-z0-9_-]{11}$")
+
+/** The user's own list as a card of the shelf (opened as a list of this device). */
+private fun Playlist.asFooterItem() = PlaylistItem(
+    id = id,
+    title = playlist.name,
+    author = null,
+    songCountText = null,
+    thumbnail = thumbnails.firstOrNull(),
+    playEndpoint = null,
+    shuffleEndpoint = null,
+    radioEndpoint = null,
+)
+
+/**
+ * The foot of an album / list page in the new design. [seedSongId]: the page's first song (null: no online shelf).
+ * [withOnline]: false where the page already shows suggestions of its own. [excludeIds]: the page's own ids.
+ */
+@Composable
+internal fun AuraSuggestedFooter(
+    seedSongId: String?,
+    withOnline: Boolean,
+    excludeIds: Set<String>,
+    navController: NavController,
+    modifier: Modifier = Modifier,
+) {
+    val database = LocalDatabase.current
+    val offline = rememberOfflineState().offline
+    val dataSaver by rememberPreference(DataSaverEnabledKey, false)
+    var online by remember(seedSongId) { mutableStateOf<List<YTItem>>(emptyList()) }
+    val fetch = withOnline && seedSongId != null && FOOTER_SEED.matches(seedSongId) && !offline && !dataSaver
+    LaunchedEffect(seedSongId, fetch) {
+        if (!fetch || seedSongId == null) return@LaunchedEffect
+        online = try {
+            withContext(Dispatchers.IO) { AuraFooterSuggestions.related(seedSongId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+    val playlists by remember(database) { database.playlistsByNameAsc() }.collectAsState(initial = emptyList())
+    val own = remember(playlists, excludeIds) {
+        playlists.filter { it.id !in excludeIds && it.playlist.browseId !in excludeIds && it.songCount > 0 }
+            .sortedByDescending { it.playlist.lastUpdateTime }
+            .take(12)
+            .map { it.asFooterItem() }
+    }
+    val ownIds = remember(own) { own.mapTo(HashSet()) { it.id } }
+    Column(modifier) {
+        if (withOnline) {
+            AuraRelatedShelf(
+                items = online.filterNot { it.id in excludeIds },
+                navController = navController,
+            )
+        }
+        AuraRelatedShelf(
+            items = own,
+            navController = navController,
+            title = stringResource(R.string.keep_listening),
+            onOpen = { item ->
+                if (item.id in ownIds) {
+                    navController.navigateOnce("local_playlist/${item.id}")
+                    true
+                } else false
+            },
+        )
+    }
+}

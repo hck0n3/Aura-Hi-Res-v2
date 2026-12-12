@@ -1259,6 +1259,18 @@ fun AuraLocalPlaylistScreen(
                     )
                 }
             }
+            // Owner 2026-12-12 («siempre tiene que haber abajo contenido sugerido»): the foot always ends with suggestions.
+            if (bitChordRelease && current != null && !isSearching && !inSelectMode && songs.isNotEmpty()) {
+                item(key = "aura_lp_suggested", contentType = "aura_lp_suggested") {
+                    AuraSuggestedFooter(
+                        seedSongId = songs.first().song.id,
+                        withOnline = editable || relatedItems.isEmpty(),
+                        excludeIds = setOfNotNull(current.id, current.playlist.browseId),
+                        navController = navController,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
 
             // Only once the playlist is there. This footer used to be emitted while the playlist was still loading, when it was
             // the ONLY item: the list state then followed it to the bottom when the header and the songs were inserted above

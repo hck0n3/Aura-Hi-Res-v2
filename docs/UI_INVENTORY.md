@@ -6776,3 +6776,14 @@ Dueño (beta9): «Cuando entre a un artista quiero ese orden y esos tamaños de 
 | **Álbumes imprescindibles** (nuevo) | — | filas con portada de 102 dp, título, la nota de Apple en una línea y «›», tras Top canciones; solo los álbumes que la página ya muestra (sin búsquedas ni filas que no abran nada); sin datos de Apple, no sale | `AppleMusicArtistPage.kt`, `ArtistExtraSources.kt` `essentialItems`, `AuraArtistAppleLayout.kt` | tocar abre el álbum, pulsación larga su menú |
 | «Más para escuchar» de Apple | — | no se añade: Apple solo pone ahí emisoras de radio de Apple Music, que Aura no puede abrir | — | — |
 | Canvas, «Acerca de», oyentes / suscriptores, radio, aleatorio, seguir, «Tu biblioteca», «Último lanzamiento», lo añadido de Deezer / Spotify / Apple | — | sin cambios, en su sitio | `AuraArtistScreen.kt` | sí |
+
+## Anexo 2026-12-12 (fila 1082): contenido sugerido siempre al final de álbumes, EP, sencillos, listas y colecciones — se añade, no se quitó ni se ocultó nada
+
+Dueño (2026-12-12): «Al final de las listas, álbumes, EP, sencillos siempre tiene que haber abajo de ellos contenido sugerido, ya sea de
+listas propias o externas»; elegido «Mezcla de todo». Solo con el diseño nuevo en el teléfono; diseño anterior, TV y coche sin cambios.
+Los estantes que cada página ya tenía siguen en su sitio y en su orden.
+
+| Pantalla | Qué se añade al final |
+|---|---|
+| Álbum, EP, sencillo; lista de YouTube Music; lista tuya o seguida; lista de Spotify / Apple Music | Si la página no trae ya sugerencias propias: «También te puede gustar» de YouTube Music (listas, álbumes y artistas parecidos a su primera canción; no sin conexión ni con Ahorro de datos). Siempre: «Seguir escuchando», tus listas con canciones, las últimas cambiadas primero; tocar una abre tu lista |
+| Me gusta, Descargadas, Más escuchadas, Caché, listas automáticas | Los dos estantes de arriba («También te puede gustar» y «Seguir escuchando») |
