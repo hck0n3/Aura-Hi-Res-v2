@@ -69,6 +69,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
@@ -1358,8 +1361,13 @@ private fun AuraLiveRadioArt(station: RadioStation, coverUrl: String?, size: Dp,
     }
     var tried by remember(sources) { mutableIntStateOf(0) }
     val url = sources.getOrNull(tried)
-    var loaded by remember(url) { mutableStateOf(false) }
+    var ink by remember(url) { mutableStateOf<RadioLogoInk?>(null) }
+    val loaded = ink != null
     val fullBleed = radioCoverIsFullBleed(url)
+    val context = LocalContext.current
+    val model = remember(url, fullBleed) {
+        if (url == null || fullBleed) url else ImageRequest.Builder(context).data(url).allowHardware(false).build()
+    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -1375,15 +1383,18 @@ private fun AuraLiveRadioArt(station: RadioStation, coverUrl: String?, size: Dp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        } else if (!fullBleed) {
+        } else if (!fullBleed && ink == RadioLogoInk.DARK) {
             Box(Modifier.fillMaxSize().background(AURA_RADIO_LOGO_PLATE))
         }
-        if (url != null) {
+        if (model != null) {
             AsyncImage(
-                model = url,
+                model = model,
                 contentDescription = null,
                 contentScale = if (fullBleed) ContentScale.Crop else ContentScale.Fit,
-                onSuccess = { loaded = true },
+                onSuccess = { state ->
+                    val read = if (fullBleed) RadioLogoInk.DARK else radioLogoInkOf(state.result.image)
+                    if (read == RadioLogoInk.EMPTY) tried++ else ink = read
+                },
                 onError = { tried++ },
                 modifier = if (fullBleed) {
                     Modifier.fillMaxSize()
@@ -1394,6 +1405,38 @@ private fun AuraLiveRadioArt(station: RadioStation, coverUrl: String?, size: Dp,
                 },
             )
         }
+    }
+}
+
+/** What a loaded station logo shows: dark ink (it goes on the light plate), only light ink (it stays on its colour), or nothing. */
+internal enum class RadioLogoInk { DARK, LIGHT, EMPTY }
+
+/** Reads a loaded logo once, on a 24×24 grid, so a blank or white-on-clear favicon never leaves an empty square. */
+private fun radioLogoInkOf(image: coil3.Image): RadioLogoInk = runCatching {
+    val source = image.toBitmap()
+    val bitmap = if (source.config == android.graphics.Bitmap.Config.HARDWARE) source.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else source
+    val grid = 24
+    val pixels = IntArray(grid * grid) { i ->
+        bitmap.getPixel((i % grid) * (bitmap.width - 1) / (grid - 1), (i / grid) * (bitmap.height - 1) / (grid - 1))
+    }
+    radioLogoInk(pixels)
+}.getOrDefault(RadioLogoInk.DARK)
+
+/** [RadioLogoInk] of ARGB pixels: visible pixels that are not near-white are ink; a picture that is all near-white or all clear is empty. */
+internal fun radioLogoInk(pixels: IntArray): RadioLogoInk {
+    if (pixels.isEmpty()) return RadioLogoInk.EMPTY
+    var dark = 0
+    var light = 0
+    for (p in pixels) {
+        if ((p ushr 24) < 64) continue
+        val nearWhite = (p shr 16 and 0xFF) >= 230 && (p shr 8 and 0xFF) >= 230 && (p and 0xFF) >= 230
+        if (nearWhite) light++ else dark++
+    }
+    val min = maxOf(1, pixels.size * 3 / 200)
+    return when {
+        dark >= min -> RadioLogoInk.DARK
+        light >= min && light < pixels.size * 9 / 10 -> RadioLogoInk.LIGHT
+        else -> RadioLogoInk.EMPTY
     }
 }
 
