@@ -29,4 +29,15 @@
     <string name="aura_trending_loading_item">Cargando %1$s...</string>
     <!-- Buscar while typing (row 977): the top-result artist card's radio button. -->
     <string name="aura_live_search_mix">Mix</string>
+    <!-- Buscar «C · Dial» (fila 1110): el selector, la fila «Buscar en» y el grupo de búsquedas recientes. -->
+    <string name="search_dial_new_albums">Álbumes nuevos</string>
+    <string name="search_dial_playlists">Listas</string>
+    <string name="search_scope_title">Buscar en</string>
+    <string name="search_scope_aura">Aura</string>
+    <string name="search_scope_online_hint">En línea, en todo Aura</string>
+    <string name="search_scope_library_hint">Solo en tu biblioteca</string>
+    <string name="search_recent_title">Recientes</string>
+    <string name="search_history_show_all">Ver las %1$d búsquedas</string>
+    <string name="search_history_show_less">Ver menos</string>
+    <string name="search_group_see_all">Ver todo: %1$s</string>
 </resources>

@@ -1511,6 +1511,23 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | **«No se pudieron cargar los nuevos lanzamientos…»** / **«No hay nuevos lanzamientos por ahora.»** + **Reintentar** | Búsqueda > Álbum > vacío | `ui/screens/search/SearchScreen.kt:728-736` | acción primaria | rara | según el motivo |
 | Tarjeta de álbum → `album/{id}` *(pulsación larga → menú)* | Búsqueda > Álbum | `ui/screens/search/SearchScreen.kt:762-774` | navegación | diaria | por álbum |
 
+> **Buscar «C · Dial» (fila 1110, dueño 2026-12-12) — solo en el teléfono con el diseño nuevo** (`rememberAuraSearchDialPhone()`
+> en `ui/newui/AuraSearchScreen.kt`: diseño nuevo, ventana `Compact` no apaisada; tableta, ventana ancha, TV, coche y diseño
+> anterior siguen como antes). Nada se quita; esto es lo que cambia de sitio:
+> - **Pestañas** Explorar / Tendencias / Álbum → selector con iconos **Explorar · Tendencias · Álbumes nuevos** (`AuraSearchIconDial`,
+>   mismas pestañas, mismos `SEARCH_TAB_*`).
+> - **Conmutar fuente Online / Local** → con el campo vacío, fila **«Buscar en [Aura | Biblioteca]»** al principio de cada pestaña
+>   (`AuraSearchSourceRow`, `SEARCH_SOURCE_TOGGLE`); al escribir, etiqueta **«Aura» / «Biblioteca»** dentro del campo (tocarla la
+>   cambia) o **«Sin conexión»** fija (`AuraSearchSourceTag`).
+> - **Búsquedas recientes** (la tira de chips de la fila 976) → grupo **«RECIENTES»** bajo «Buscar en», con ✕ por fila, **«Borrar
+>   todo»** (pregunta antes), **«Ver las N búsquedas ›» / «Ver menos»** y la misma pulsación larga (Quitar / Borrar todo)
+>   (`AuraRecentSearchesGroup`, `SEARCH_HISTORY_EXPAND`).
+> - **Explorar**: categorías y géneros en 3 columnas, baldosas compactas, bajo rótulos en versalitas (`AuraSearchGroupLabel`).
+> - **Mientras se escribe** (`AuraLiveSearchResults`): los chips de tipo → selector con iconos **Todo · Canciones · Artistas · Álbumes
+>   · Listas · Vídeos** (solo los tipos que trae la respuesta, como los chips); dentro de «Listas», dos chips para **Listas de la
+>   comunidad / Listas destacadas**; el indicador de carga, a la derecha del selector. Historial, **«MEJOR RESULTADO»**, **«DE TU
+>   BIBLIOTECA»** y cada tipo en su grupo con rótulo; el **›** del rótulo de cada tipo hace lo mismo que su chip.
+
 ## 11.1 Panel de sugerencias e historial de búsqueda
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |

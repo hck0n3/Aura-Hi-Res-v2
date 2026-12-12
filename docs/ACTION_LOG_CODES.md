@@ -2247,6 +2247,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SEARCH.LIVE_ITEM_PICK` | Elegir un resultado mientras se escribe (pantalla ancha: abre su detalle) |
 | `UI.SEARCH.LIVE_LIBRARY` | Tocar un resultado «De tu biblioteca» mientras se escribe |
 | `UI.SEARCH.LIVE_LIBRARY_MENU` | Pulsación larga en un resultado «De tu biblioteca» mientras se escribe |
+| `UI.SEARCH.HISTORY_EXPAND` | «Ver las N búsquedas» / «Ver menos» del grupo «Recientes» (Buscar «C · Dial») |
 
 ### Barra de navegación y botones de la cabecera
 

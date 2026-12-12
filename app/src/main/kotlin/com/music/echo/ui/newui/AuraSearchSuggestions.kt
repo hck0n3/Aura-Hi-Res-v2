@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -391,6 +392,8 @@ internal fun AuraQueryRow(
     first: Boolean = true,
     last: Boolean = true,
     art: YTItem? = null,
+    /** Row 1110 (Buscar «C · Dial» on the phone): the history rows as one solid group, as the other groups of the dial. */
+    grouped: Boolean = false,
 ) {
     // Fila 498 (dueño 2026-10-21: «el historial de Buscar con el estilo de las opciones del menú ⋯»): las filas del historial
     // (y las sugerencias) son una losa de cristal continua — el mismo material, el texto grande y los separadores finos del
@@ -406,7 +409,9 @@ internal fun AuraQueryRow(
         modifier = modifier
             .padding(horizontal = AuraSpacing.Gutter)
             .then(
-                if (fromHistory && searchSolid) {
+                if (grouped) {
+                    Modifier.auraSearchSolidSegment(first = first, last = last, dividerInset = 56.dp)
+                } else if (fromHistory && searchSolid) {
                     Modifier
                         .padding(bottom = 6.dp)
                         .clip(AuraShapes.Card)
@@ -487,6 +492,8 @@ internal fun AuraYtItemRow(
     onLongClick: () -> Unit,
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Row 1110: the row inside a Buscar «C · Dial» plate keeps its content [AuraSearchPlateInset] from the plate's edge. */
+    inset: Dp = AuraSpacing.Gutter,
 ) {
     val database = LocalDatabase.current
     val songFlow = remember(item.id) {
@@ -516,7 +523,7 @@ internal fun AuraYtItemRow(
         onLongClick = onLongClick,
         onMenuClick = onMenuClick,
         menuContentDescription = item.title,
-        modifier = modifier.padding(horizontal = AuraSpacing.Gutter),
+        modifier = modifier.padding(horizontal = inset),
     )
 }
 
@@ -918,7 +925,12 @@ private fun auraLocalFilterLabel(filter: LocalFilter): Int = when (filter) {
  * the whole list had no way out short of Ajustes ▸ Privacidad. Asks first, with the same words the Privacidad screen uses.
  */
 @Composable
-internal fun AuraSearchHistoryHeader(onClearAll: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AuraSearchHistoryHeader(
+    onClearAll: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Row 1110 (Buscar «C · Dial» on the phone): «RECIENTES» in small capitals with «Borrar todo», as the dial's other groups. */
+    grouped: Boolean = false,
+) {
     var confirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     if (confirm) {
         AuraClearSearchHistoryDialog(
@@ -928,6 +940,15 @@ internal fun AuraSearchHistoryHeader(onClearAll: () -> Unit, modifier: Modifier 
                 onClearAll()
             },
         )
+    }
+    if (grouped) {
+        AuraSearchGroupLabel(
+            text = stringResource(R.string.search_recent_title),
+            modifier = modifier.padding(horizontal = AuraSpacing.Gutter),
+            actionLabel = stringResource(R.string.search_history_clear_all),
+            onAction = { ActionLog.tap(ActionId.SEARCH_HISTORY_CLEAR_ASK); confirm = true },
+        )
+        return
     }
     androidx.compose.foundation.layout.Row(
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -986,7 +1007,10 @@ internal fun AuraRecentSearchesStrip(
     visible: Boolean,
     viewModel: OnlineSearchSuggestionViewModel,
     onSearch: (String) -> Unit,
+    /** Row 1110 (Buscar «C · Dial» on the phone): the history is the «RECIENTES» group of the content ([AuraRecentSearchesGroup]). */
+    inContent: Boolean = false,
 ) {
+    if (inContent) return
     val database = LocalDatabase.current
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
@@ -1087,6 +1111,160 @@ private fun AuraRecentSearchChip(text: String, onClick: () -> Unit, onLongClick:
     }
 }
 
+/** How many recent searches the «RECIENTES» group shows before «Ver las N búsquedas». */
+private const val AURA_RECENT_GROUP_ROWS = 3
+
+/**
+ * Row 1110 (owner 2026-12-12, Buscar «C · Dial» on the phone): the recent searches of [AuraRecentSearchesStrip] as ONE solid
+ * group under «RECIENTES» with «Borrar todo» (asking first), the newest three as rows with ✕ and «Ver las N búsquedas ›» for
+ * the rest. Tap = run that search; long press = the chips' menu («Quitar del historial» / «Borrar todo»).
+ */
+@Composable
+internal fun AuraRecentSearchesGroup(
+    viewModel: OnlineSearchSuggestionViewModel,
+    onSearch: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val database = LocalDatabase.current
+    val menuState = LocalMenuState.current
+    val haptic = LocalHapticFeedback.current
+    val viewState by viewModel.viewState.collectAsState()
+    val history = viewState.history
+    var confirmClear by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    if (confirmClear) {
+        AuraClearSearchHistoryDialog(
+            onDismiss = { confirmClear = false },
+            onConfirm = {
+                confirmClear = false
+                database.query { clearSearchHistory() }
+            },
+        )
+    }
+    if (history.isEmpty()) return
+    val more = history.size > AURA_RECENT_GROUP_ROWS
+    val shown = if (expanded) history else history.take(AURA_RECENT_GROUP_ROWS)
+    Column(modifier.fillMaxWidth()) {
+        AuraSearchGroupLabel(
+            text = stringResource(R.string.search_recent_title),
+            actionLabel = stringResource(R.string.search_history_clear_all),
+            onAction = { ActionLog.tap(ActionId.SEARCH_HISTORY_CLEAR_ASK); confirmClear = true },
+        )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(AuraGlassCorner))
+                .background(AuraSearchSolidFill),
+        ) {
+            shown.forEachIndexed { index, entry ->
+                if (index > 0) AuraGlassDivider(inset = 46.dp)
+                AuraRecentSearchRow(
+                    text = entry.query,
+                    onClick = { ActionLog.tap(ActionId.SEARCH_HISTORY); onSearch(entry.query) },
+                    onRemove = { ActionLog.tap(ActionId.SEARCH_HISTORY_REMOVE); database.query { delete(entry) } },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuState.show {
+                            AuraRecentSearchMenu(
+                                query = entry.query,
+                                onRemove = {
+                                    ActionLog.tap(ActionId.SEARCH_HISTORY_REMOVE)
+                                    menuState.dismiss()
+                                    database.query { delete(entry) }
+                                },
+                                onClearAll = {
+                                    ActionLog.tap(ActionId.SEARCH_HISTORY_CLEAR_ASK)
+                                    menuState.dismiss()
+                                    confirmClear = true
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+            if (more) {
+                val label = if (expanded) {
+                    stringResource(R.string.search_history_show_less)
+                } else {
+                    stringResource(R.string.search_history_show_all, history.size)
+                }
+                AuraGlassDivider(inset = 14.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .auraClickableInternal(
+                            onClick = { ActionLog.tap(ActionId.SEARCH_HISTORY_EXPAND); expanded = !expanded },
+                            contentDescription = label,
+                        )
+                        .heightIn(min = AuraSpacing.MinTouchTarget)
+                        .padding(horizontal = 14.dp),
+                ) {
+                    Text(
+                        text = label,
+                        style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.SemiBold),
+                        color = AuraPalette.Teal,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = AuraIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = AuraPalette.Teal,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .graphicsLayer { rotationZ = if (expanded) -90f else 0f },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** One row of the «RECIENTES» group: the history glyph, the query on one line and its ✕. */
+@Composable
+private fun AuraRecentSearchRow(text: String, onClick: () -> Unit, onLongClick: () -> Unit, onRemove: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClickLabel = text,
+                role = Role.Button,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
+            .heightIn(min = AuraSpacing.MinTouchTarget)
+            .padding(start = 14.dp, end = 2.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.history),
+            contentDescription = null,
+            tint = AuraPalette.OnGroundMuted,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = text,
+            style = AuraType.RowTitle.copy(fontWeight = FontWeight.Normal),
+            color = AuraPalette.OnGround,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier.weight(1f),
+        )
+        AuraIconButton(
+            // The render's close glyph is a "+" turned 45°, as the history row's ✕.
+            icon = AuraIcons.Plus,
+            contentDescription = stringResource(R.string.search_history_remove),
+            onClick = onRemove,
+            size = 15.dp,
+            tint = AuraPalette.OnGroundMuted,
+            modifier = Modifier.graphicsLayer { rotationZ = 45f },
+        )
+    }
+}
+
 /** The long-press menu of a recent search: remove it, or clear the whole history. */
 @Composable
 private fun AuraRecentSearchMenu(query: String, onRemove: () -> Unit, onClearAll: () -> Unit) {
@@ -1121,7 +1299,7 @@ private fun AuraRecentSearchMenu(query: String, onRemove: () -> Unit, onClearAll
  * [auraGlassSegment] — rounded only at the ends of the run — filled solid, without the glass hairline.
  */
 @Composable
-private fun Modifier.auraSearchSolidSegment(first: Boolean, last: Boolean, dividerInset: Dp): Modifier {
+internal fun Modifier.auraSearchSolidSegment(first: Boolean, last: Boolean, dividerInset: Dp): Modifier {
     val divider = AuraPalette.Divider
     val corners = RoundedCornerShape(
         topStart = if (first) AuraGlassCorner else 0.dp,

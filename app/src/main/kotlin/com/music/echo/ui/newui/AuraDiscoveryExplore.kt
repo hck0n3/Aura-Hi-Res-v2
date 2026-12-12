@@ -45,10 +45,19 @@ internal fun LazyListScope.auraDiscoveryCategoryItems(
     minHeight: androidx.compose.ui.unit.Dp,
     onCategory: (DiscoveryParsers.SpotifyCategory) -> Unit,
     solid: Boolean = false,
+    /** Row 1110 (Buscar «C · Dial» on the phone): a small-capitals title and compact tiles. */
+    dial: Boolean = false,
 ) {
     val list = categories?.takeIf { it.isNotEmpty() } ?: return
     item(key = "aura_explore_categories_header", contentType = "aura_explore_header") {
-        AuraSectionHeader(title = stringResource(R.string.discovery_categories), modifier = Modifier.animateItem())
+        if (dial) {
+            AuraSearchGroupLabel(
+                text = stringResource(R.string.discovery_categories),
+                modifier = Modifier.animateItem().padding(horizontal = AuraSpacing.Gutter),
+            )
+        } else {
+            AuraSectionHeader(title = stringResource(R.string.discovery_categories), modifier = Modifier.animateItem())
+        }
     }
     itemsIndexed(
         items = list.chunked(columns),
@@ -70,6 +79,7 @@ internal fun LazyListScope.auraDiscoveryCategoryItems(
                     minHeight = minHeight,
                     imageUrl = category.imageUrl,
                     solid = solid,
+                    compact = dial,
                 )
             }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
