@@ -1,10 +1,10 @@
-# Aura Hi-Res v2.0.72-beta9 — Historial con estadísticas y listas como álbumes
+# Aura Hi-Res v2.0.72-beta10 — Biblioteca destacada, marcos nuevos y más estable
 
 Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
 ## Actualización
 
-- 1. **Se instala encima de la beta12 y de las betas 5 a 8:** sin desinstalar nada.
+- 1. **Se instala encima de la beta12 y de las betas 5 a 9:** sin desinstalar nada.
 
 ## Barra y mini
 
@@ -64,3 +64,17 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 - 37. **Tus números en el Historial:** tiempo escuchado, reproducciones, canciones, artistas y álbumes, lo más escuchado y un gráfico.
 - 38. **Historial sin tapar:** el título ya no tapa los botones Local / YouTube.
 - 39. **Portadas nítidas al abrir:** el desenfoque de artista, álbum y lista aparece al bajar, no al entrar.
+
+## Novedades de la beta 10
+
+- 40. **Sugeridos al final:** álbumes, EP, sencillos y listas terminan siempre con contenido sugerido.
+- 41. **Elegir país con el mismo cristal:** el selector de país de la Radio se abre con el desenfoque de los menús.
+- 42. **Próximamente más claro:** «Guardar» e «Ir al artista» como botones pequeños bajo cada estreno.
+- 43. **Estrenos que ya salieron, fuera:** el día que se estrena, deja de salir en Próximamente.
+- 44. **Paleta con más color:** los fondos toman más color de la portada; los amarillos y dorados siguen viéndose bien.
+- 45. **Búsqueda por voz igual que escrita:** los mismos resultados y el mismo diseño, sin teclado encima.
+- 46. **Menos avisos de «Aura no responde»:** un fallo raro al arrancar la reproducción ya no deja la app congelada.
+- 47. **Listas más fluidas:** las filas de canciones ya no repiten consultas al desplazarte.
+- 48. **Biblioteca en cuadrícula destacada:** arriba, «La que más escuchas» con su botón Reproducir; debajo, tres columnas.
+- 49. **Biblioteca en lista con grupos de cristal:** accesos y listas en dos bloques con separadores.
+- 50. **Marcos nuevos para las listas:** la portada de la lista sobre una pila, su nombre abajo y la marca de Aura arriba.
