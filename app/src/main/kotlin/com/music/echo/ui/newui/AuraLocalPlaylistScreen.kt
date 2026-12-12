@@ -73,6 +73,7 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.abs
@@ -204,8 +205,15 @@ fun AuraLocalPlaylistScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: LocalPlaylistViewModel = hiltViewModel(),
 ) {
-    // Row 1044 (owner 2026-12-09, «estos estilos me gustan más»): the new design no longer draws this page as BitChord's release
-    // page (row 1030); it keeps the page's own layout with BitChord's glass on its buttons.
+    // Row 1080 (owner 2026-12-12, «las portadas de las playlist… tienen que salir con el mismo estilo de las portadas de los
+    // álbumes», «Todas las listas»), reversing row 1044 here: the new design draws this page as the album's release page
+    // (row 1030, LocalAuraBitChordRelease) — the framed, centred sleeve, never the full-screen cover.
+    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+            AuraLocalPlaylistScreen(navController, scrollBehavior, viewModel)
+        }
+        return
+    }
     val bitChordRelease = LocalAuraBitChordRelease.current
     val context = LocalContext.current
     val menuState = LocalMenuState.current
@@ -690,7 +698,7 @@ fun AuraLocalPlaylistScreen(
     val heroListState = if (headerWidth != null) headerListState else lazyListState
     // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
     val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && playlist != null && !isSearching
-    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn || bitChordRelease && auraDetailTopFadeOn()) else null
     if (bitChordRelease) {
         // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
         val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
@@ -1486,6 +1494,8 @@ private fun AuraLocalPlaylistHeader(
     // Row 1049 (review): with the new design no list header draws the frame, the wide one included — its plain cover or mosaic.
     val headerFrame = if (auraBitChordChrome()) null else generated
     val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize ->
+                // Row 1080: inside the album's sleeve, the sleeve's square corners (it clips at 12 dp) and its sharpness.
+                val sleeve = LocalAuraBitChordRelease.current
                 when {
                     headerFrame != null -> AuraCover(
                         thumbnailUrl = coverEditor.displayThumbnail,
@@ -1500,7 +1510,7 @@ private fun AuraLocalPlaylistHeader(
                         thumbnailUrl = null,
                         size = coverSize,
                         seed = contextId,
-                        shape = AuraShapes.Artwork,
+                        shape = if (sleeve) RectangleShape else AuraShapes.Artwork,
                     )
 
                     // BitChord / Apple Music: single first sleeve (not a 2×2 mosaic).
@@ -1511,8 +1521,8 @@ private fun AuraLocalPlaylistHeader(
                             ?: playlist.thumbnails.firstOrNull(),
                         size = coverSize,
                         seed = contextId,
-                        shape = AuraShapes.Artwork,
-                        decodeTo = 512,
+                        shape = if (sleeve) RectangleShape else AuraShapes.Artwork,
+                        decodeTo = if (sleeve) auraReleaseSleeveDecode() else 512,
                     )
                 }
                 if (editable) {

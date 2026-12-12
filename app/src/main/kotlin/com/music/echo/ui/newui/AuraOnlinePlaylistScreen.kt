@@ -149,8 +149,15 @@ fun AuraOnlinePlaylistScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: OnlinePlaylistViewModel = hiltViewModel(),
 ) {
-    // Row 1044 (owner 2026-12-09, «estos estilos me gustan más»): the new design no longer draws this page as BitChord's release
-    // page (row 1030); it keeps the page's own layout with BitChord's glass on its buttons.
+    // Row 1080 (owner 2026-12-12, «las portadas de las playlist… tienen que salir con el mismo estilo de las portadas de los
+    // álbumes», «Todas las listas»), reversing row 1044 here: the new design draws this page as the album's release page
+    // (row 1030, LocalAuraBitChordRelease) — the framed, centred sleeve, never the full-screen cover.
+    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+            AuraOnlinePlaylistScreen(navController, scrollBehavior, viewModel)
+        }
+        return
+    }
     val bitChordRelease = LocalAuraBitChordRelease.current
     val context = LocalContext.current
     val menuState = LocalMenuState.current
@@ -303,7 +310,7 @@ fun AuraOnlinePlaylistScreen(
     val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { currentPlaylist != null && !isSearching }
     // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
     val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && currentPlaylist != null && !isSearching
-    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn || bitChordRelease && auraDetailTopFadeOn()) else null
     if (bitChordRelease) {
         // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
         val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
@@ -1034,7 +1041,8 @@ private fun AuraOnlinePlaylistHeader(
     }
 
     if (LocalAuraBitChordRelease.current) {
-        // Row 1030: BitChord's release header. The cover a list wears framed (row 1002) is drawn framed in the sleeve.
+        // Row 1030: BitChord's release header. Row 1080 (row 1049(2): the owner disliked the whole frame as a preview): the
+        // sleeve shows the list's own cover, never the frame.
         val onShuffleClick = rememberAuraOnlinePlaylistShuffle(
             playlist = playlist,
             songs = songs,
@@ -1064,7 +1072,6 @@ private fun AuraOnlinePlaylistHeader(
                     thumbnailUrl = playlist.thumbnail,
                     side = side,
                     seed = playlist.id,
-                    generated = auraGeneratedCoverFor(playlist),
                 )
             },
             extras = if (hasExplicitContent) {

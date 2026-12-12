@@ -85,7 +85,9 @@ class AuraGeneratedCoverGuardTest {
         assertTrue(main("ui/newui/AuraSearchSuggestions.kt").contains("generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },"))
         assertTrue(main("ui/newui/AuraSearchSuggestions.kt").contains("generated = auraGeneratedCoverFor(item.playlist),"))
         val online = main("ui/newui/AuraOnlinePlaylistScreen.kt")
-        assertTrue(online.contains("generated = auraGeneratedCoverFor(playlist),"))
+        // Row 1080: the release page's sleeve never draws the frame (row 1049(2)); the previous design's covers keep it.
+        assertTrue(online.contains("generated = if (auraBitChordChrome()) null else auraGeneratedCoverFor(playlist),"))
+        assertFalse(online.substringAfter("AuraReleaseSleeveCover(").substringBefore(")").contains("generated"))
         // Row 1002: the phone's list pages draw it whole (name and mark) as a card, no longer under the full-bleed hero.
         assertTrue(online.contains("val generated = auraGeneratedCoverFor(playlist)") && online.contains("AuraFramedHeaderCard(statusBarInset = false) { side ->"))
         val local = main("ui/newui/AuraLocalPlaylistScreen.kt")

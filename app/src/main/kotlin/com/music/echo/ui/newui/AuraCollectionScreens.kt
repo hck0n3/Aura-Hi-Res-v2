@@ -193,10 +193,39 @@ internal fun AuraSongCollectionScaffold(
     /** 16:9 header cover; rows open in video mode, long press = the menu (exported videos). */
     videoPosterLayout: Boolean = false,
 ) {
-    // Row 1044 (owner 2026-12-09: «Mismo diseño, botones de cristal» / «Portada grande arriba»; review: going from one of his
-    // lists to «Me gusta» must not change design): the new design no longer draws these lists as BitChord's release page
-    // (row 1030). They keep the page's own layout — the big cover at the top, fading into the page, the name, the count and
-    // the duration centred, then the buttons — with BitChord's glass on the buttons and on «Aleatorio mejorado».
+    // Row 1080 (owner 2026-12-12, «las portadas de las playlist… tienen que salir con el mismo estilo de las portadas de los
+    // álbumes», «Todas las listas»), reversing row 1044 here: the new design draws these lists (Me gusta, Descargadas, Más escuchadas, Caché, automatic lists), as his own lists, so going from one to the other never changes design, as the album's release page
+    // (row 1030, LocalAuraBitChordRelease) — the framed, centred sleeve, never the full-screen cover.
+    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+            AuraSongCollectionScaffold(
+                title = title,
+                songs = songs,
+                contextId = contextId,
+                aboutTitleRes = aboutTitleRes,
+                aboutText = aboutText,
+                onBack = onBack,
+                onHeaderMenu = onHeaderMenu,
+                onSongMenu = onSongMenu,
+                modifier = modifier,
+                queueTitle = queueTitle,
+                coverUrl = coverUrl,
+                showDownloadTick = showDownloadTick,
+                canRefresh = canRefresh,
+                isRefreshing = isRefreshing,
+                onRefresh = onRefresh,
+                sortItem = sortItem,
+                extraItemsPresent = extraItemsPresent,
+                extraItems = extraItems,
+                emptyText = emptyText,
+                emptyActionLabel = emptyActionLabel,
+                onEmptyAction = onEmptyAction,
+                useVideoCount = useVideoCount,
+                videoPosterLayout = videoPosterLayout,
+            )
+        }
+        return
+    }
     val bitChordRelease = LocalAuraBitChordRelease.current
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
@@ -285,7 +314,7 @@ internal fun AuraSongCollectionScaffold(
     val heroListState = if (headerWidth != null) headerListState else listState
     // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
     val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && songs != null && !isSearching
-    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn || bitChordRelease && auraDetailTopFadeOn()) else null
     if (bitChordRelease) {
         // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
         val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
@@ -990,14 +1019,17 @@ internal fun AuraCollectionHeader(
  */
 @Composable
 internal fun AuraCollectionCover(covers: List<String>, coverSize: Dp, seed: String) {
+    // Row 1080: inside the album's sleeve, the sleeve's square corners (it clips at 12 dp) and its sharpness.
+    val sleeve = LocalAuraBitChordRelease.current
+    val decode = if (sleeve) auraReleaseSleeveDecode() else 512
     when (covers.size) {
-        0 -> AuraCover(thumbnailUrl = null, size = coverSize, seed = seed, shape = AuraShapes.Artwork)
+        0 -> AuraCover(thumbnailUrl = null, size = coverSize, seed = seed, shape = if (sleeve) RectangleShape else AuraShapes.Artwork)
         1 -> AuraCover(
             thumbnailUrl = covers[0],
             size = coverSize,
             seed = seed,
-            shape = AuraShapes.Artwork,
-            decodeTo = 512,
+            shape = if (sleeve) RectangleShape else AuraShapes.Artwork,
+            decodeTo = decode,
         )
         // The 2×2 mosaic of the first covers, as in the own lists.
         else -> Column(Modifier.fillMaxSize()) {
@@ -1010,7 +1042,7 @@ internal fun AuraCollectionCover(covers: List<String>, coverSize: Dp, seed: Stri
                             size = coverSize / 2,
                             seed = "$seed#$index",
                             shape = RectangleShape,
-                            decodeTo = 256,
+                            decodeTo = decode / 2,
                         )
                     }
                 }

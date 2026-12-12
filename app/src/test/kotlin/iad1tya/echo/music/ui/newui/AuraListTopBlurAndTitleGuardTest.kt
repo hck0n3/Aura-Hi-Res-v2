@@ -75,7 +75,7 @@ class AuraListTopBlurAndTitleGuardTest {
         for ((page, loaded) in lists) {
             val src = main(page)
             assertTrue(page, src.contains("val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && $loaded && !isSearching"))
-            assertTrue(page, src.contains("val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null"))
+            assertTrue(page, src.contains("val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn || bitChordRelease && auraDetailTopFadeOn()) else null"))
             assertTrue(page, src.contains(".auraTopFadeSource(fadeHaze)"))
             val listState = if (page.endsWith("AuraCollectionScreens.kt")) "listState" else "lazyListState"
             val strip ="if (topFadeOn) {\n            AuraListTopFade(hazeState = fadeHaze, listState = $listState, modifier = Modifier.align(Alignment.TopCenter))\n        }"

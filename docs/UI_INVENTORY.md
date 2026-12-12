@@ -6682,6 +6682,8 @@ Completa la tabla de la fila 1023 de arriba. Las cinco pestañas, sus textos, su
 > **Sustituida por la fila 1044 (2026-12-09)** con el diseño nuevo: álbum, EP, single, listas de YouTube Music, tus listas y las de Spotify / Apple Music vuelven a su propia distribución (la de las capturas del dueño: la misma que con el interruptor apagado) con los botones y los chips de cristal de BitChord. El código de esta fila sigue en el repositorio, sin usarse. Ver el anexo de la fila 1044 al final. Desde la revisión de la fila 1044, también Me gusta, Descargadas, Más escuchadas, Caché y las listas automáticas (`AuraCollectionScreens.kt`).
 >
 > **Fila 1049 (2026-12-09, beta8):** el **álbum, EP y single** vuelven a ser esta página de BitChord con el diseño nuevo (las filas «Álbum…» de esta tabla vuelven a valer); las listas y las colecciones siguen con la fila 1044.
+>
+> **Fila 1080 (2026-12-12):** las **listas** (YouTube Music, tuyas, Spotify / Apple) y las **colecciones** (Me gusta, Descargadas, Más escuchadas, Caché, automáticas) vuelven también a esta página con el diseño nuevo, con la portada en su funda como la del álbum y nunca el marco entero. No se quita ni se oculta ninguna función.
 
 Con el diseño nuevo en teléfono, tableta y plegable (siempre que el diseño nuevo esté activo, fuera del reproductor y de Buscar). Arriba de todas: la barra flotante de la fila 1026 (atrás en su círculo, las acciones juntas en una píldora; sin título al desplazarse, fila 1037, salvo «N seleccionadas» en selección y el nombre mientras una lista carga) sobre el desenfoque de arriba. Debajo: portada grande centrada, título, autor (pulsable), una línea «tipo · año · N canciones · duración», la fila de botones, «Acerca de», las canciones con las filas de BitChord y las baldas.
 
@@ -6715,6 +6717,8 @@ Con el diseño nuevo en teléfono, tableta y plegable (siempre que el diseño nu
 | «Acerca de» del álbum: ya no se pide la descripción a la API de Apple con el token de su reproductor web (último paso) | — | `AlbumViewModel.kt` | — | el orden YouTube ▸ Wikipedia ▸ notas públicas de Apple no cambia |
 
 ## Anexo 2026-12-09 (fila 1044): artista, álbum y listas con su propia distribución y botones de cristal; listas de YouTube Music y tuyas con la portada grande de las de Spotify — orden del dueño (no se quitó ni se ocultó nada)
+
+> **Fila 1080 (2026-12-12):** con el diseño nuevo, las listas y colecciones ya no usan la portada grande de este anexo: usan la página del álbum (portada en funda). El artista sigue como aquí.
 
 Dueño (2026-12-09), con capturas: «Estos estilos me gustan más… adapta esos diseños al nuevo estilo con el cristal líquido que ya tienes. Y así como muestra los marcos de Spotify en pantalla completa de sus playlists, así mismo las quiero para las de YouTube Music»; preguntado: «Mismo diseño, botones de cristal» y «Portada grande arriba» (también en sus listas de Aura). Solo con el diseño nuevo; el interruptor apagado, la TV, el coche, el reproductor y Buscar, sin cambios. Sustituye, con el diseño nuevo, la página del artista de las filas 1025 / 1029 y todas las páginas de la fila 1030 (las colecciones, desde la revisión).
 

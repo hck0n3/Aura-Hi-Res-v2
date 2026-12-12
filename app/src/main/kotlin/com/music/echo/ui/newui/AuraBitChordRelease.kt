@@ -258,6 +258,10 @@ internal fun AuraBitChordReleaseHeader(
     }
 }
 
+/** Row 1080: what a list's own cover decodes to inside the sleeve — the album sleeve's size (Modo ligero: smaller). */
+@Composable
+internal fun auraReleaseSleeveDecode(): Int = if (iad1tya.echo.music.utils.rememberLeanMode()) 640 else 1080
+
 /** The release's cover in its sleeve: [AuraCover] filling the frame (the frame clips and rims it), optional [overlay]. */
 @Composable
 internal fun AuraReleaseSleeveCover(

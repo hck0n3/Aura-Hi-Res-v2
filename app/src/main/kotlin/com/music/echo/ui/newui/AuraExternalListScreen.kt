@@ -96,8 +96,15 @@ internal fun AuraExternalListScreen(
     navController: NavController,
     viewModel: ArtistItemsViewModel,
 ) {
-    // Row 1044 (owner 2026-12-09, «estos estilos me gustan más»): the new design no longer draws this page as BitChord's release
-    // page (row 1030); it keeps the page's own layout with BitChord's glass on its buttons.
+    // Row 1080 (owner 2026-12-12, «las portadas de las playlist… tienen que salir con el mismo estilo de las portadas de los
+    // álbumes», «Todas las listas»), reversing row 1044 here: the new design draws this page as the album's release page
+    // (row 1030, LocalAuraBitChordRelease) — the framed, centred sleeve, never the full-screen cover.
+    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+            AuraExternalListScreen(navController, viewModel)
+        }
+        return
+    }
     val bitChordRelease = LocalAuraBitChordRelease.current
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
@@ -186,7 +193,7 @@ internal fun AuraExternalListScreen(
     val heroListState = if (headerWidth != null) headerListState else lazyListState
     // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
     val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && page != null && !isSearching
-    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn || bitChordRelease && auraDetailTopFadeOn()) else null
     // The release page's download button is in the top bar, so its sheet lives here (the header may be scrolled away).
     var releaseSheetSongs by remember { mutableStateOf<List<SongItem>?>(null) }
     if (bitChordRelease) {
@@ -709,14 +716,17 @@ private fun AuraExternalListHeader(
     }
 
     val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize ->
+        // Row 1080: inside the album's sleeve, the sleeve's square corners (it clips at 12 dp) and its sharpness.
+        val sleeve = LocalAuraBitChordRelease.current
+        val decode = if (sleeve) auraReleaseSleeveDecode() else 512
         when (covers.size) {
-            0 -> AuraCover(thumbnailUrl = null, size = coverSize, seed = title, shape = AuraShapes.Artwork)
+            0 -> AuraCover(thumbnailUrl = null, size = coverSize, seed = title, shape = if (sleeve) RectangleShape else AuraShapes.Artwork)
             1 -> AuraCover(
                 thumbnailUrl = covers[0],
                 size = coverSize,
                 seed = title,
-                shape = AuraShapes.Artwork,
-                decodeTo = 512,
+                shape = if (sleeve) RectangleShape else AuraShapes.Artwork,
+                decodeTo = decode,
             )
             else -> Column(Modifier.fillMaxSize()) {
                 repeat(2) { rowIndex ->
@@ -728,7 +738,7 @@ private fun AuraExternalListHeader(
                                 size = coverSize / 2,
                                 seed = "$title#$index",
                                 shape = RectangleShape,
-                                decodeTo = 256,
+                                decodeTo = decode / 2,
                             )
                         }
                     }
