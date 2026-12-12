@@ -221,6 +221,7 @@ fun AuraSearchScreen(
         )
     }
 
+    var voiceFilled by remember { mutableStateOf(false) }
     val voice = rememberAuraVoiceSearch(
         onPartial = { spoken ->
             query = TextFieldValue(spoken, TextRange(spoken.length))
@@ -229,8 +230,14 @@ fun AuraSearchScreen(
         // diseño». The spoken text lands in the field like typed text, so the same live panel answers it (row 977).
         onResult = { spoken ->
             query = TextFieldValue(spoken, TextRange(spoken.length))
-            searchActive = true
-            keyboardController?.hide()
+            if (searchActive) {
+                keyboardController?.hide()
+            } else {
+                // Review of row 1085: opening the field asks for its focus (row 204), which would bring the keyboard back over
+                // what was just dictated; the effect below drops that focus once.
+                voiceFilled = true
+                searchActive = true
+            }
         },
     )
 
@@ -243,6 +250,10 @@ fun AuraSearchScreen(
 
     LaunchedEffect(searchActive) {
         if (searchActive) runCatching { focusRequester.requestFocus() }
+        if (voiceFilled) {
+            voiceFilled = false
+            focusManager.clearFocus()
+        }
     }
 
     // Owner directive 2026-09-04: tapping the Buscar tab of the bottom bar must land with the
