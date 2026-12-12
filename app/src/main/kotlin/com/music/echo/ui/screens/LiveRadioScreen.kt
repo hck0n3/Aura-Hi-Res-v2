@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -56,7 +55,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -85,7 +83,6 @@ import iad1tya.echo.music.feature.radio.toMediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.ui.component.AuraModalBottomSheet
 import iad1tya.echo.music.ui.newui.AURA_BITCHORD_GUTTER
-import iad1tya.echo.music.ui.newui.AURA_BITCHORD_ROW_ART
 import iad1tya.echo.music.ui.newui.AuraBitChordHomeScope
 import iad1tya.echo.music.ui.newui.AuraBitChordPageTitle
 import iad1tya.echo.music.ui.newui.AuraBitChordTopActions
@@ -101,7 +98,6 @@ import iad1tya.echo.music.ui.newui.AuraScreenHeader
 import iad1tya.echo.music.ui.newui.AuraScrollToTopOnReselect
 import iad1tya.echo.music.ui.newui.AuraSectionHeader
 import iad1tya.echo.music.ui.newui.AuraShapes
-import iad1tya.echo.music.ui.newui.AuraShelf
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.AuraTopActions
 import iad1tya.echo.music.ui.newui.AuraTopBarContentGap
@@ -109,10 +105,8 @@ import iad1tya.echo.music.ui.newui.AuraTopFadeBlur
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.AuraWidthClass
 import iad1tya.echo.music.ui.newui.ScrollStateBusReporter
-import iad1tya.echo.music.ui.newui.auraBitChordCardShape
 import iad1tya.echo.music.ui.newui.auraBitChordContentPadding
 import iad1tya.echo.music.ui.newui.auraBitChordGlass
-import iad1tya.echo.music.ui.newui.auraBitChordRowArtShape
 import iad1tya.echo.music.ui.newui.auraClickableInternal
 import iad1tya.echo.music.ui.newui.auraHasTopActions
 import iad1tya.echo.music.ui.newui.auraScreenBackground
@@ -132,7 +126,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import iad1tya.echo.music.ui.newui.AuraGlassRowMinHeight
 import iad1tya.echo.music.ui.newui.auraGlassSegment
@@ -145,6 +138,13 @@ import iad1tya.echo.music.ui.newui.LocalOverlayHazeState
 import iad1tya.echo.music.ui.newui.LocalAuraOverlayHost
 import iad1tya.echo.music.ui.newui.LocalInsideDialogWindow
 import iad1tya.echo.music.ui.utils.rememberIsTvShell
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import iad1tya.echo.music.ui.newui.AuraGlassCorner
+import iad1tya.echo.music.ui.newui.passVerticalToParent
+import iad1tya.echo.music.ui.newui.rememberAuraShelfFlingBehavior
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -996,8 +996,9 @@ private fun LiveRadioStationRow(
 /**
  * Owner 2026-12-12 («radio está básica y simple… bonito y premium como la página de inicio»): the same stations, search,
  * categories, favourites, recent stations, paging, retry and guest rule as [LiveRadioScreen], on Inicio's page — the cover's
- * ground, BitChord's big title and frosted bar, the request bar's look for the search, the favourites and the recent stations as
- * Inicio's large-cover shelves, the categories as colour tiles and the station playing marked with the «sonando» bars.
+ * ground, BitChord's big title and frosted bar, the request bar's look for the search and the station playing marked with the
+ * «sonando» bars. Owner 2026-12-12 chose «C · Dial» for its content: the categories as one glass segmented control, the country
+ * of «Mundial» as a glass row, the favourites and the stations as glass groups of rows, the recent stations as a strip of logos.
  */
 @Composable
 private fun AuraLiveRadioPage(
@@ -1013,7 +1014,6 @@ private fun AuraLiveRadioPage(
     val bloom = rememberAuraBloom(mediaMetadata?.id)
     val window = auraWindowInfo()
     val phone = window.widthClass == AuraWidthClass.Compact && !window.isCompactHeight
-    val cardWidth = AURA_RADIO_CARD * (rememberAuraNewHomeScale() ?: 1f)
     val title = stringResource(R.string.live_radio)
 
     LaunchedEffect(Unit) { viewModel.activate() }
@@ -1068,6 +1068,18 @@ private fun AuraLiveRadioPage(
             if (category == RadioCategory.Worldwide) showCountryPicker = true
         }
     }
+    val context = LocalContext.current
+    val worldwideCountry = remember(state.category, state.worldwideCountryCode, context) {
+        state.worldwideCountryCode?.takeIf { state.category == RadioCategory.Worldwide && it.isNotBlank() }?.let { code ->
+            Locale("", code).getDisplayCountry(context.resources.configuration.locales[0])
+        }
+    }
+    // Owner 2026-12-12 («C · Dial»): the stations' group is headed by the country of «Mundial» or the chosen category.
+    val stationsTitle = if (state.query.isNotBlank()) {
+        stringResource(R.string.live_radio_stations)
+    } else {
+        stringResource(R.string.live_radio_stations_of, worldwideCountry ?: categoryLabel(state.category))
+    }
 
     val topFadeHaze = rememberAuraTopFadeHazeState()
     AuraCoverThemeScope(enabled = true) {
@@ -1098,39 +1110,20 @@ private fun AuraLiveRadioPage(
                 }
                 if (state.query.isBlank()) {
                     item(key = "radio_categories", contentType = "radio_categories") {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 14.dp, bottom = 4.dp),
-                        ) {
-                            items(RadioCategory.entries, key = { it.name }) { category ->
-                                AuraLiveRadioCategoryTile(
-                                    label = categoryLabel(category),
-                                    category = category,
-                                    selected = category == state.category,
-                                    onClick = { onCategorySelect(category) },
-                                )
-                            }
-                        }
+                        AuraLiveRadioCategoryDial(
+                            selected = state.category,
+                            onSelect = onCategorySelect,
+                            modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 12.dp),
+                        )
                     }
                     // Beta5: the chosen country of «Mundial», tap to change it.
-                    if (state.category == RadioCategory.Worldwide && !state.worldwideCountryCode.isNullOrBlank()) {
+                    if (worldwideCountry != null) {
                         item(key = "radio_country", contentType = "radio_country") {
-                            val context = LocalContext.current
-                            val countryLabel = remember(state.worldwideCountryCode, context) {
-                                Locale("", state.worldwideCountryCode!!).getDisplayCountry(
-                                    context.resources.configuration.locales[0],
-                                )
-                            }
-                            Row(Modifier.padding(horizontal = AURA_BITCHORD_GUTTER, vertical = 6.dp)) {
-                                AuraChip(
-                                    text = stringResource(R.string.live_radio_worldwide_country, countryLabel),
-                                    selected = true,
-                                    onClick = { showCountryPicker = true },
-                                )
-                            }
+                            AuraLiveRadioCountryRow(
+                                country = worldwideCountry,
+                                onClick = { showCountryPicker = true },
+                                modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 12.dp),
+                            )
                         }
                     }
                 }
@@ -1179,37 +1172,44 @@ private fun AuraLiveRadioPage(
                     }
                     else -> {
                         if (state.query.isBlank() && state.favorites.isNotEmpty()) {
-                            item(key = "radio_favorites", contentType = "radio_shelf") {
-                                Column {
-                                    AuraSectionHeader(title = stringResource(R.string.live_radio_favorites))
-                                    AuraShelf {
-                                        items(state.favorites, key = { "fav-${it.uuid}" }) { station ->
-                                            AuraLiveRadioCard(
-                                                station = station,
-                                                coverUrl = state.covers[station.uuid],
-                                                width = cardWidth,
-                                                favorited = true,
-                                                enabled = !isGuest,
-                                                active = isActive(station),
-                                                isPlaying = isPlaying,
-                                                onPlay = { play(station) },
-                                                onToggleFavorite = { toggleFavorite(station) },
-                                            )
-                                        }
-                                    }
-                                }
+                            item(key = "radio_favorites_header", contentType = "radio_header") {
+                                AuraLiveRadioGroupLabel(stringResource(R.string.live_radio_favorites))
+                            }
+                            itemsIndexed(state.favorites, key = { _, station -> "fav-${station.uuid}" }, contentType = { _, _ -> "radio_station" }) { index, station ->
+                                AuraLiveRadioRow(
+                                    station = station,
+                                    coverUrl = state.covers[station.uuid],
+                                    favorited = true,
+                                    enabled = !isGuest,
+                                    active = isActive(station),
+                                    isPlaying = isPlaying,
+                                    first = index == 0,
+                                    last = index == state.favorites.lastIndex,
+                                    onPlay = { play(station) },
+                                    onToggleFavorite = { toggleFavorite(station) },
+                                )
                             }
                         }
-                        if (state.query.isBlank() && state.recent.isNotEmpty() && state.favorites.isEmpty()) {
+                        // Owner 2026-12-12 chose «C · Dial», which shows the recent stations with the favourites too.
+                        if (state.query.isBlank() && state.recent.isNotEmpty()) {
                             item(key = "radio_recent", contentType = "radio_shelf") {
                                 Column {
-                                    AuraSectionHeader(title = stringResource(R.string.live_radio_recent))
-                                    AuraShelf {
+                                    AuraLiveRadioGroupLabel(stringResource(R.string.live_radio_recent))
+                                    val (recentState, recentFling) = rememberAuraShelfFlingBehavior()
+                                    LazyRow(
+                                        state = recentState,
+                                        flingBehavior = recentFling,
+                                        contentPadding = PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .passVerticalToParent(recentState)
+                                            .tvFocusRestorer(),
+                                    ) {
                                         items(state.recent.take(8), key = { "recent-${it.uuid}" }) { station ->
-                                            AuraLiveRadioCard(
+                                            AuraLiveRadioRecentTile(
                                                 station = station,
                                                 coverUrl = state.covers[station.uuid],
-                                                width = cardWidth,
                                                 favorited = station.uuid.lowercase() in state.favoriteIds,
                                                 enabled = !isGuest,
                                                 active = isActive(station),
@@ -1223,7 +1223,7 @@ private fun AuraLiveRadioPage(
                             }
                         }
                         item(key = "radio_stations_header", contentType = "radio_header") {
-                            AuraSectionHeader(title = stringResource(R.string.live_radio_stations))
+                            AuraLiveRadioGroupLabel(stationsTitle)
                         }
                         if (state.stations.isEmpty() && !state.loading) {
                             item(key = "radio_empty", contentType = "radio_state") {
@@ -1235,7 +1235,7 @@ private fun AuraLiveRadioPage(
                                 )
                             }
                         }
-                        items(state.stations, key = { it.uuid }, contentType = { "radio_station" }) { station ->
+                        itemsIndexed(state.stations, key = { _, station -> station.uuid }, contentType = { _, _ -> "radio_station" }) { index, station ->
                             AuraLiveRadioRow(
                                 station = station,
                                 coverUrl = state.covers[station.uuid],
@@ -1243,6 +1243,8 @@ private fun AuraLiveRadioPage(
                                 enabled = !isGuest,
                                 active = isActive(station),
                                 isPlaying = isPlaying,
+                                first = index == 0,
+                                last = index == state.stations.lastIndex,
                                 onPlay = { play(station) },
                                 onToggleFavorite = { toggleFavorite(station) },
                             )
@@ -1279,9 +1281,6 @@ private fun AuraLiveRadioPage(
     }
     }
 }
-
-/** A shelf card's width at Inicio's regular size (its 150 dp cover card), times the user's Inicio scale. */
-private val AURA_RADIO_CARD = 150.dp
 
 /** The search, drawn as Inicio's «Pedir música» bar (AuraBitChordRequestBar): the same pill, plate, fill and edge. */
 @Composable
@@ -1333,48 +1332,137 @@ private fun AuraLiveRadioSearchBar(
     )
 }
 
-/** A category as a colour tile (Buscar's browse tiles): the label in white over its colour; the chosen one is outlined. */
+/**
+ * Owner 2026-12-12 («C · Dial»): the six categories as ONE glass segmented control, each an icon over its label; the chosen
+ * one filled with the mock's green and a white edge.
+ */
 @Composable
-private fun AuraLiveRadioCategoryTile(
-    label: String,
-    category: RadioCategory,
-    selected: Boolean,
-    onClick: () -> Unit,
+private fun AuraLiveRadioCategoryDial(
+    selected: RadioCategory,
+    onSelect: (RadioCategory) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    // Owner 2026-12-12 («el diseño del contenido de radio… puedes hacerlo mejor»): Apple Music's browse tile — a colour of its
-    // own per category (it used to take the playing cover's, so a white cover left grey tiles), its own glyph tilted at the corner.
-    val base = RadioCoverBases[category.ordinal % RadioCoverBases.size]
-    Box(
-        modifier = Modifier
-            .width(156.dp)
-            .height(92.dp)
-            .clip(AuraShapes.Card)
-            .background(Brush.linearGradient(listOf(base, lerp(base, Color.Black, 0.45f))))
-            .then(if (selected) Modifier.border(2.dp, Color.White, AuraShapes.Card) else Modifier)
-            .auraClickableInternal(onClick = onClick, contentDescription = label)
-            .semantics { this.selected = selected },
+    val shape = RoundedCornerShape(AuraGlassCorner)
+    val cellShape = RoundedCornerShape(AuraGlassCorner - 5.dp)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(AuraPalette.SurfaceFill)
+            .border(1.dp, AuraPalette.SurfaceLine, shape)
+            .padding(5.dp),
     ) {
+        RadioCategory.entries.forEach { category ->
+            val on = category == selected
+            val label = categoryLabel(category)
+            val ink = if (on) Color.White else AuraPalette.OnGround.copy(alpha = 0.85f)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(cellShape)
+                    .then(
+                        if (on) {
+                            Modifier
+                                .background(AURA_RADIO_DIAL_ON)
+                                .border(1.5.dp, Color.White.copy(alpha = 0.85f), cellShape)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .auraClickableInternal(onClick = { onSelect(category) }, contentDescription = label)
+                    .semantics { this.selected = on }
+                    .padding(horizontal = 2.dp, vertical = 6.dp),
+            ) {
+                Icon(
+                    painter = painterResource(radioCategoryGlyph(category)),
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = label,
+                    style = AuraType.RowSubtitle.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold),
+                    color = ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp),
+                )
+            }
+        }
+    }
+}
+
+/** The chosen category's fill in «C · Dial»: the mock's green, beta5's fourth station ground. */
+private val AURA_RADIO_DIAL_ON = RadioCoverBases[3]
+
+/** «País: España» under the dial while «Mundial» is chosen: one glass row with the globe and a chevron; it opens the picker. */
+@Composable
+private fun AuraLiveRadioCountryRow(country: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val title = stringResource(R.string.live_radio_worldwide_country, country)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .auraGlassSegment(first = true, last = true)
+            .auraClickableInternal(onClick = onClick, contentDescription = title)
+            .heightIn(min = AuraGlassRowMinHeight)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = 0.16f)),
+        ) {
+            Icon(
+                painter = painterResource(radioCategoryGlyph(RadioCategory.Worldwide)),
+                contentDescription = null,
+                tint = AuraPalette.OnGround,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGround,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(R.string.live_radio_worldwide_country_hint),
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
         Icon(
-            painter = painterResource(radioCategoryGlyph(category)),
+            imageVector = AuraIcons.ChevronRight,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.30f),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 12.dp, y = 12.dp)
-                .size(64.dp)
-                .graphicsLayer { rotationZ = 22f },
-        )
-        Text(
-            text = label,
-            style = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold),
-            color = Color.White,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 12.dp, top = 10.dp, end = 36.dp, bottom = 10.dp),
+            tint = AuraPalette.OnGroundMuted,
+            modifier = Modifier.size(20.dp),
         )
     }
+}
+
+/** A group's heading in «C · Dial»: small capitals in grey, just inside the glass group under it. */
+@Composable
+private fun AuraLiveRadioGroupLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+        color = AuraPalette.OnGroundMuted,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER + 6.dp, end = AURA_BITCHORD_GUTTER + 6.dp, top = 14.dp, bottom = 7.dp),
+    )
 }
 
 private fun radioCategoryGlyph(category: RadioCategory): Int = when (category) {
@@ -1498,12 +1586,14 @@ private fun AuraLiveRadioHeart(favorited: Boolean, onToggleFavorite: () -> Unit,
     )
 }
 
-/** A favourite / recent station on a shelf: Inicio's cover card — the artwork, the name and its line, the heart beside them. */
+/**
+ * A recent station in «C · Dial»'s strip: the rounded-square logo with the name under it. The «sonando» bars and the heart
+ * the shelf card had stay, as small badges on the logo's corners.
+ */
 @Composable
-private fun AuraLiveRadioCard(
+private fun AuraLiveRadioRecentTile(
     station: RadioStation,
     coverUrl: String?,
-    width: Dp,
     favorited: Boolean,
     enabled: Boolean,
     active: Boolean,
@@ -1511,20 +1601,22 @@ private fun AuraLiveRadioCard(
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
+    val heartLabel = stringResource(if (favorited) R.string.action_remove_like else R.string.action_like)
     Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(width)
+            .width(64.dp)
             .clip(AuraShapes.Highlight)
             .auraClickableInternal(onClick = onPlay, enabled = enabled, contentDescription = station.name),
     ) {
         Box {
-            AuraLiveRadioArt(station = station, coverUrl = coverUrl, size = width, shape = auraBitChordCardShape())
+            AuraLiveRadioArt(station = station, coverUrl = coverUrl, size = 56.dp, shape = RoundedCornerShape(12.dp))
             if (active) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(7.dp)
+                        .padding(3.dp)
                         .size(24.dp)
                         .clip(CircleShape)
                         .background(AuraPalette.Ground.copy(alpha = 0.72f)),
@@ -1532,34 +1624,40 @@ private fun AuraLiveRadioCard(
                     AuraPlayingBars(isPlaying = isPlaying)
                 }
             }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = station.name,
-                    style = AuraType.RowTitle,
-                    color = if (active) AuraPalette.Teal else AuraPalette.OnGround,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(3.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(AuraPalette.Ground.copy(alpha = 0.72f))
+                    .auraClickableInternal(onClick = onToggleFavorite, contentDescription = heartLabel),
+            ) {
+                Icon(
+                    imageVector = if (favorited) AuraIcons.HeartFilled else AuraIcons.Heart,
+                    contentDescription = heartLabel,
+                    tint = if (favorited) AuraPalette.Teal else AuraPalette.OnGround,
+                    modifier = Modifier.size(14.dp),
                 )
-                val subtitle = remember(station) { station.auraSubtitle() }
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = AuraType.RowSubtitle,
-                        color = AuraPalette.OnGroundMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
-            AuraLiveRadioHeart(favorited = favorited, onToggleFavorite = onToggleFavorite)
         }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = station.name,
+            style = AuraType.RowSubtitle.copy(fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold),
+            color = if (active) AuraPalette.Teal else AuraPalette.OnGround,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
-/** A station of the list: Inicio's song row (48 dp artwork, name over its line), the «sonando» bars and the heart at its end. */
+/**
+ * A station of a glass group (favourites, the list): a 40 dp logo, the name over «país · códec / kbps», the «sonando» bars and
+ * the heart at its end; [first] / [last] round the group's ends, a hairline separates the rest.
+ */
 @Composable
 private fun AuraLiveRadioRow(
     station: RadioStation,
@@ -1568,17 +1666,22 @@ private fun AuraLiveRadioRow(
     enabled: Boolean,
     active: Boolean,
     isPlaying: Boolean,
+    first: Boolean,
+    last: Boolean,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
+            .padding(horizontal = AURA_BITCHORD_GUTTER)
             .fillMaxWidth()
+            .auraGlassSegment(first = first, last = last, dividerInset = 12.dp)
             .auraClickableInternal(onClick = onPlay, enabled = enabled, contentDescription = station.name)
-            .padding(start = AURA_BITCHORD_GUTTER, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            .heightIn(min = AuraGlassRowMinHeight)
+            .padding(start = 12.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
     ) {
-        AuraLiveRadioArt(station = station, coverUrl = coverUrl, size = AURA_BITCHORD_ROW_ART, shape = auraBitChordRowArtShape())
+        AuraLiveRadioArt(station = station, coverUrl = coverUrl, size = 40.dp, shape = RoundedCornerShape(8.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(

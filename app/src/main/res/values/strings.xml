@@ -98,6 +98,8 @@
     <string name="live_radio_country_picker_title">Choose a country</string>
     <string name="live_radio_country_search_hint">Search countries</string>
     <string name="live_radio_worldwide_country">Country: %1$s</string>
+    <string name="live_radio_worldwide_country_hint">Worldwide by country · tap to change it</string>
+    <string name="live_radio_stations_of">Stations · %1$s</string>
     <string name="update_signature_different">The installed app is signed differently from the official one and cannot update from here. Download Aura Hi-Res v2 from its GitHub Releases page.</string>
     <string name="update_signature_mismatch">Could not verify the update signature. Install cancelled for safety.</string>
     <string name="update_version_mismatch">The downloaded file is not the version of this update. It has been deleted; tap update again to download it.</string>

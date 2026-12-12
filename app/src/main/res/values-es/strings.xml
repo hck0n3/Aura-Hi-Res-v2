@@ -21,6 +21,8 @@
     <string name="live_radio_country_picker_title">Elige un país</string>
     <string name="live_radio_country_search_hint">Buscar países</string>
     <string name="live_radio_worldwide_country">País: %1$s</string>
+    <string name="live_radio_worldwide_country_hint">Mundial por país · toca para cambiarlo</string>
+    <string name="live_radio_stations_of">Estaciones · %1$s</string>
     <plurals name="n_selected">
         <item quantity="one">%d seleccionada</item>
         <item quantity="many">%d de seleccionadas</item>

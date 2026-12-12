@@ -6803,3 +6803,13 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > **Fila 1091 (2026-12-12), marcos de las listas de YouTube Music y de Aura («A · Pila»):** el color de la lista en degradado, su
 > portada centrada arriba sobre dos copias giradas, el nombre abajo a la izquierda y la marca de Aura arriba a la derecha. Las
 > mismas listas llevan el marco que antes; nada se quita (nombre, marca y ✎ siguen).
+
+> **Fila 1105 (2026-12-12), Radio con el diseño nuevo — el dueño eligió «C · Dial»:** de arriba abajo, «Radio» y la píldora de
+> cuenta, «Buscar estaciones», las seis categorías (Popular, Música, Rock, Jazz, Noticias, Mundial) en UN selector de cristal
+> (icono sobre el nombre, la elegida en verde) en lugar de los mosaicos de color; con «Mundial», la fila «País: …» («Mundial por
+> país · toca para cambiarlo», «›») abre la misma hoja «Elige un país» (con «Buscar países») que el chip de antes;
+> «ESTACIONES FAVORITAS» y «ESTACIONES · <país o categoría>» como grupos de cristal con separadores (logo, nombre,
+> «país · códec / kbps», la que suena en acento con las barras, corazón); «ESCUCHADAS RECIENTEMENTE» como tira de logos con el
+> nombre debajo, **ahora también cuando hay favoritas** (elección del dueño), con el corazón y las barras como insignias en el
+> logo. No se quita nada: buscar oculta lo de arriba como antes, cargando, error con «Reintentar», «No se encontraron
+> resultados», más emisoras al final, el invitado sin reproducir. Diseño anterior, TV y coche sin cambios.
