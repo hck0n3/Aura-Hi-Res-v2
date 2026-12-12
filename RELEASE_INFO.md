@@ -1,10 +1,10 @@
-# Aura Hi-Res v2.0.72-beta8 — Radio y Listas renovadas
+# Aura Hi-Res v2.0.72-beta9 — Historial con estadísticas y listas como álbumes
 
 Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
 ## Actualización
 
-- 1. **Se instala encima de la beta12 y de las betas 5, 6 y 7:** sin desinstalar nada.
+- 1. **Se instala encima de la beta12 y de las betas 5 a 8:** sin desinstalar nada.
 
 ## Barra y mini
 
@@ -38,24 +38,29 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 - 20. **Categorías con color propio:** cada una con su color y su icono, aunque suene una canción de portada blanca.
 - 21. **Ninguna emisora en blanco:** si no hay logo, salen sus iniciales sobre su color.
 - 22. **Elegir país como los demás menús:** la lista de países en un solo bloque con separadores.
+- 23. **Ningún logo en blanco:** si el logo de una emisora carga vacío o blanco, salen sus iniciales sobre su color.
 
 ## Biblioteca y Novedades
 
-- 23. **Biblioteca abre con tus portadas:** en el móvil, arriba se ven las últimas portadas que guardaste, como la foto de Inicio.
-- 24. **Cristal en Biblioteca:** filtros, atajos, búsqueda y controles con el mismo cristal.
-- 25. **Novedades con las letras de Inicio:** filtros y estreno destacado con la misma tipografía.
-- 26. **Listas de reproducción como Apple Music:** título grande, «Crear lista» arriba y una fila por lista con su portada.
-- 27. **Me gusta, MP3 y Vídeos exportados como filas:** al principio de tus listas.
-- 28. **Botón lista / cuadrícula visible:** antes quedaba oculto detrás del contador.
+- 24. **Biblioteca abre con tus portadas:** en el móvil, arriba se ven las últimas portadas que guardaste, como la foto de Inicio.
+- 25. **Cristal en Biblioteca:** filtros, atajos, búsqueda y controles con el mismo cristal.
+- 26. **Novedades con las letras de Inicio:** filtros y estreno destacado con la misma tipografía.
+- 27. **Listas de reproducción como Apple Music:** título grande, «Crear lista» arriba y una fila por lista con su portada.
+- 28. **Me gusta, MP3 y Vídeos exportados como filas:** al principio de tus listas.
+- 29. **Botón lista / cuadrícula visible:** antes quedaba oculto detrás del contador.
+- 30. **Listas con la portada como los álbumes:** tus listas, las de YouTube Music, Spotify y Apple Music, Me gusta y Descargadas muestran la portada centrada, ya no a pantalla completa.
 
 ## Buscar
 
-- 29. **Menos cristal en Buscar:** el campo de búsqueda, los botones y el resultado principal son sólidos.
-- 30. **Géneros como en Apple Music:** mosaicos de color con su portada inclinada en la esquina; los nombres largos se ajustan sin cortarse.
-- 31. **Historial de búsqueda sólido:** las búsquedas recientes, el historial y las sugerencias, sin cristal, como el resto de Buscar.
+- 31. **Menos cristal en Buscar:** el campo de búsqueda, los botones y el resultado principal son sólidos.
+- 32. **Géneros como en Apple Music:** mosaicos de color con su portada inclinada en la esquina; los nombres largos se ajustan sin cortarse.
+- 33. **Historial de búsqueda sólido:** las búsquedas recientes, el historial y las sugerencias, sin cristal, como el resto de Buscar.
 
 ## Artistas e historial
 
-- 32. **«Aparece en» más completo:** rellena con Apple Music, YouTube Music y Spotify sin repetir.
-- 33. **Historial más claro:** chips de cristal, contador de canciones y tipografía del diseño nuevo.
-- 34. **Portadas nítidas al abrir:** el desenfoque de artista, álbum y lista aparece al bajar, no al entrar.
+- 34. **«Aparece en» más completo:** rellena con Apple Music, YouTube Music y Spotify sin repetir.
+- 35. **Historial más claro:** chips de cristal, contador de canciones y tipografía del diseño nuevo.
+- 36. **Historial por día, semana, mes y año:** con flechas para ir hacia atrás.
+- 37. **Tus números en el Historial:** tiempo escuchado, reproducciones, canciones, artistas y álbumes, lo más escuchado y un gráfico.
+- 38. **Historial sin tapar:** el título ya no tapa los botones Local / YouTube.
+- 39. **Portadas nítidas al abrir:** el desenfoque de artista, álbum y lista aparece al bajar, no al entrar.
