@@ -137,6 +137,14 @@ import androidx.compose.ui.res.painterResource
 import iad1tya.echo.music.ui.newui.AuraGlassRowMinHeight
 import iad1tya.echo.music.ui.newui.auraGlassSegment
 import iad1tya.echo.music.ui.newui.auraMenuRowLabel
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.flow.first
+import iad1tya.echo.music.ui.component.LocalBottomSheetPageState
+import iad1tya.echo.music.ui.newui.LocalOverlayHazeState
+import iad1tya.echo.music.ui.newui.LocalAuraOverlayHost
+import iad1tya.echo.music.ui.newui.LocalInsideDialogWindow
+import iad1tya.echo.music.ui.utils.rememberIsTvShell
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -539,9 +547,43 @@ private fun LiveRadioCountryPickerSheet(
     onDismiss: () -> Unit,
     onCountrySelected: (String) -> Unit,
 ) {
+    // Owner 2026-12-12 («El menú de la radio tiene el estilo pero no tiene el mismo blur del cristal de las demás»): a Material
+    // sheet is a window, where One UI's window blur is compiled out; the ⋯ menus' in-window page samples the screen and blurs it.
+    val pageState = LocalBottomSheetPageState.current
+    val inWindowGlass = rememberAuraPanelSkin().darkGround && LocalOverlayHazeState.current != null &&
+        LocalAuraOverlayHost.current != null && !LocalInsideDialogWindow.current && !rememberIsTvShell()
+    if (inWindowGlass) {
+        val body by rememberUpdatedState<@Composable () -> Unit> {
+            LiveRadioCountryPickerBody(selectedCountryCode, 0.dp, onCountrySelected)
+        }
+        DisposableEffect(pageState) {
+            pageState.show { body() }
+            onDispose { pageState.dismiss() }
+        }
+        val dismiss by rememberUpdatedState(onDismiss)
+        LaunchedEffect(pageState) {
+            snapshotFlow { pageState.isVisible }.first { !it }
+            dismiss()
+        }
+        return
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    AuraModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        LiveRadioCountryPickerBody(selectedCountryCode, AuraSpacing.Gutter, onCountrySelected)
+    }
+}
+
+@Composable
+private fun LiveRadioCountryPickerBody(
+    selectedCountryCode: String?,
+    gutter: Dp,
+    onCountrySelected: (String) -> Unit,
+) {
     val context = LocalContext.current
     val locale = context.resources.configuration.locales[0]
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by rememberSaveable { mutableStateOf("") }
     val countries = remember(locale) {
         Locale.getISOCountries()
@@ -559,65 +601,60 @@ private fun LiveRadioCountryPickerSheet(
             }
         }
     }
-    AuraModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    Text(
+        text = stringResource(R.string.live_radio_country_picker_title),
+        style = AuraType.SheetTitle,
+        modifier = Modifier.padding(horizontal = gutter, vertical = 8.dp),
+    )
+    LiveRadioSearchField(
+        query = query,
+        onQueryChange = { query = it },
+        auraDark = rememberAuraPanelSkin().darkGround,
+        hint = stringResource(R.string.live_radio_country_search_hint),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = gutter, vertical = 4.dp),
+    )
+    // Owner 2026-12-12 («el sub menú que aparece en Mundial tiene que ser de los mismos estilos de los otros menús
+    // flotantes»): the countries in ONE slab with its separators, as «Añadir a lista» (AddToPlaylistDialog), not a pill each.
+    val crystal = auraBitChordGlass()
+    LazyColumn(
+        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+        modifier = Modifier.height(420.dp),
     ) {
-        Text(
-            text = stringResource(R.string.live_radio_country_picker_title),
-            style = AuraType.SheetTitle,
-            modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp),
-        )
-        LiveRadioSearchField(
-            query = query,
-            onQueryChange = { query = it },
-            auraDark = rememberAuraPanelSkin().darkGround,
-            hint = stringResource(R.string.live_radio_country_search_hint),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
-        )
-        // Owner 2026-12-12 («el sub menú que aparece en Mundial tiene que ser de los mismos estilos de los otros menús
-        // flotantes»): the countries in ONE slab with its separators, as «Añadir a lista» (AddToPlaylistDialog), not a pill each.
-        val crystal = auraBitChordGlass()
-        LazyColumn(
-            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
-            modifier = Modifier.height(420.dp),
-        ) {
-            itemsIndexed(filtered, key = { _, country -> country.first }) { index, (code, name) ->
-                val selected = code.equals(selectedCountryCode, ignoreCase = true)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = if (crystal) {
-                        Modifier
-                            .padding(horizontal = AuraSpacing.Gutter)
-                            .fillMaxWidth()
-                            .auraGlassSegment(first = index == 0, last = index == filtered.lastIndex)
-                            .clickable { onCountrySelected(code) }
-                            .heightIn(min = AuraGlassRowMinHeight)
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    } else {
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp)
-                            .clickable { onCountrySelected(code) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    },
-                ) {
-                    Text(
-                        text = name,
-                        style = if (crystal) auraMenuRowLabel() else AuraType.RowTitle,
-                        color = if (selected) AuraPalette.Teal else AuraPalette.OnGround,
-                        modifier = Modifier.weight(1f),
+        itemsIndexed(filtered, key = { _, country -> country.first }) { index, (code, name) ->
+            val selected = code.equals(selectedCountryCode, ignoreCase = true)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = if (crystal) {
+                    Modifier
+                        .padding(horizontal = gutter)
+                        .fillMaxWidth()
+                        .auraGlassSegment(first = index == 0, last = index == filtered.lastIndex)
+                        .clickable { onCountrySelected(code) }
+                        .heightIn(min = AuraGlassRowMinHeight)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = gutter, vertical = 4.dp)
+                        .clickable { onCountrySelected(code) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                },
+            ) {
+                Text(
+                    text = name,
+                    style = if (crystal) auraMenuRowLabel() else AuraType.RowTitle,
+                    color = if (selected) AuraPalette.Teal else AuraPalette.OnGround,
+                    modifier = Modifier.weight(1f),
+                )
+                if (selected) {
+                    Icon(
+                        imageVector = AuraIcons.Check,
+                        contentDescription = null,
+                        tint = AuraPalette.Teal,
+                        modifier = Modifier.size(20.dp),
                     )
-                    if (selected) {
-                        Icon(
-                            imageVector = AuraIcons.Check,
-                            contentDescription = null,
-                            tint = AuraPalette.Teal,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
                 }
             }
         }
