@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -724,6 +726,8 @@ internal fun AuraSearchGroupLabel(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     onMore: (() -> Unit)? = null,
+    actionDescription: String? = null,
+    maxLines: Int = 1,
 ) {
     val style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
     Row(
@@ -737,7 +741,7 @@ internal fun AuraSearchGroupLabel(
             text = text.uppercase(),
             style = style,
             color = AuraPalette.OnGroundMuted,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = AuraDefaultOverflow,
             modifier = Modifier.weight(1f),
         )
@@ -747,6 +751,7 @@ internal fun AuraSearchGroupLabel(
                 modifier = Modifier
                     .heightIn(min = AuraSpacing.MinTouchTarget)
                     .auraClickableInternal(onClick = onAction)
+                    .then(if (actionDescription != null) Modifier.semantics { contentDescription = actionDescription } else Modifier)
                     .padding(start = 8.dp),
             ) {
                 Text(

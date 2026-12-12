@@ -979,6 +979,7 @@ private fun LazyListScope.novedadesShelf(
                 text = title,
                 actionLabel = action?.first,
                 onAction = action?.second,
+                actionDescription = action?.first?.let { "$it · $title" },
                 modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER),
             )
         } else if (layout.bitChord) {
@@ -1235,6 +1236,8 @@ private fun BoxScope.NovedadesCoverBadges(age: ReleaseAge?, explicit: Boolean) {
                 color = AuraPalette.Teal,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
+                // Dial tiles are ~86 dp wide: «Esta semana» shrinks to fit instead of being cut.
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = AuraType.QualityBadge.fontSize),
             )
         }
     }
@@ -2173,6 +2176,7 @@ private fun LazyListScope.novedadesDialUpcoming(
             text = title,
             actionLabel = action?.first,
             onAction = action?.second,
+            actionDescription = action?.first?.let { "$it · $title" },
             modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER),
         )
     }

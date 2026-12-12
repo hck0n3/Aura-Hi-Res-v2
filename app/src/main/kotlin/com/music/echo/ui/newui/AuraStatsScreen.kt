@@ -1032,6 +1032,7 @@ private fun AuraStatsModeTabs(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .heightIn(min = AuraSpacing.MinTouchTarget)
+                    .widthIn(min = AuraSpacing.MinTouchTarget)
                     .selectable(
                         selected = on,
                         role = Role.Tab,

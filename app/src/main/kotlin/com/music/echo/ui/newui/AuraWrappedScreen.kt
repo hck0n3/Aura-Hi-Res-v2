@@ -1724,7 +1724,7 @@ private fun AuraStatsWrappedWideButton(
             style = AuraType.Chip.copy(fontWeight = FontWeight.Bold),
             color = AuraPalette.OnGround,
             textAlign = TextAlign.Center,
-            maxLines = 2,
+            maxLines = 3,
             overflow = AuraDefaultOverflow,
             modifier = Modifier.weight(1f, fill = false),
         )
