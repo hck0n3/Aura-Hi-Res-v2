@@ -587,7 +587,7 @@ object YouTube {
         val editable = base?.musicEditablePlaylistDetailHeaderRenderer != null
         val secondarySectionList = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
 
-        // Aura row 1210: the related shelves of the continuation are no longer read here (the list shows first): [playlistRelated].
+        // Aura row 1093: the related shelves of the continuation are no longer read here (the list shows first): [playlistRelated].
         val related = secondarySectionList?.contents?.let { parseRelatedItems(it.drop(1)) }
 
         PlaylistPage(
@@ -649,7 +649,7 @@ object YouTube {
         }.flatten()
     }
 
-    /** Aura row 1210: the related shelves of a [playlist] page that had none in its first answer, read from its [PlaylistPage.continuation]. */
+    /** Aura row 1093: the related shelves of a [playlist] page that had none in its first answer, read from its [PlaylistPage.continuation]. */
     suspend fun playlistRelated(continuation: String): Result<List<YTItem>> = runCatching {
         val continuationResponse = innerTube.browse(
             client = WEB_REMIX,
