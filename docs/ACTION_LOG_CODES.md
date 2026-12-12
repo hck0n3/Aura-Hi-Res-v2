@@ -1240,6 +1240,11 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.HISTORY.BACK` | Atrás / cerrar la búsqueda (historial) |
 | `UI.HISTORY.SELECT_MENU` | ⋮ de la selección (historial) |
 | `UI.HISTORY.SEARCH` | Buscar en el historial (lo escrito no se registra) |
+| `UI.HISTORY.PERIOD` | Elegir Día / Semana / Mes / Año en el historial (diseño nuevo) |
+| `UI.HISTORY.PERIOD_PREVIOUS` | ‹ Ir al día / semana / mes / año anterior en el historial |
+| `UI.HISTORY.PERIOD_NEXT` | › Ir al periodo siguiente en el historial |
+| `UI.HISTORY.TOP_SONG` | Tocar la canción más escuchada del periodo (la reproduce) |
+| `UI.HISTORY.TOP_ARTIST` | Tocar el artista más escuchado del periodo (abre su página) |
 
 ### Inicio: listas de la comunidad
 

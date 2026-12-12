@@ -142,7 +142,7 @@ private fun AuraHabitsLine(text: String) {
 
 /** One rounded bar per value, the tallest filling the height. Static: drawn when the summary changes, never per frame. */
 @Composable
-private fun AuraStatsBars(values: List<Long>, height: Dp) {
+internal fun AuraStatsBars(values: List<Long>, height: Dp) {
     val fractions = remember(values) { StatsFormat.fractions(values) }
     val bar = AuraPalette.Teal
     val track = AuraPalette.TrackEmpty

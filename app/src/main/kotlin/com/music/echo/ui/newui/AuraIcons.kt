@@ -384,6 +384,13 @@ object AuraIcons {
         }
     }
 
+    /** [ChevronRight] mirrored — Historial's previous day / week / month / year. */
+    val ChevronLeft: ImageVector by lazy {
+        stroked("ChevronLeft", width = 2f) {
+            moveTo(14.5f, 6f); lineToRelative(-6f, 6f); lineToRelative(6f, 6f)
+        }
+    }
+
     /** `#i-more` — opens the merged player menu. */
     val More: ImageVector by lazy {
         filled("More") {
