@@ -884,16 +884,16 @@ private class AuraSettingsGroup(
 
 /** The icon squares' colours, the mock's (fixed: they name a destination, never the cover). */
 private val AuraDialRed = Color(0xFFE5484D)
-private val AuraDialOrange = Color(0xFFFF9F1C)
+internal val AuraDialOrange = Color(0xFFFF9F1C)
 private val AuraDialYellow = Color(0xFFE8A800)
-private val AuraDialGreen = Color(0xFF22A55B)
-private val AuraDialTeal = Color(0xFF14B8A6)
-private val AuraDialCyan = Color(0xFF0EA5E9)
-private val AuraDialBlue = Color(0xFF2563EB)
-private val AuraDialIndigo = Color(0xFF5B5BD6)
+internal val AuraDialGreen = Color(0xFF22A55B)
+internal val AuraDialTeal = Color(0xFF14B8A6)
+internal val AuraDialCyan = Color(0xFF0EA5E9)
+internal val AuraDialBlue = Color(0xFF2563EB)
+internal val AuraDialIndigo = Color(0xFF5B5BD6)
 private val AuraDialPurple = Color(0xFF7C3AED)
 private val AuraDialPink = Color(0xFFE0245E)
-private val AuraDialGrey = Color(0xFF8E8E93)
+internal val AuraDialGrey = Color(0xFF8E8E93)
 
 /** The chosen quality: a white pill with dark ink, as the Historial dial. */
 private val AuraDialOnFill = Color.White.copy(alpha = 0.92f)
@@ -905,7 +905,7 @@ private val AuraDialCrownBrush = Brush.linearGradient(listOf(Color(0xFFFFD76A), 
 private val AuraDialCrownInk = Color(0xFF1B1405)
 
 /** Where a row's hairline starts: after the icon square (12 + 30 + 12). */
-private val AuraDialDividerInset = 54.dp
+internal val AuraDialDividerInset = 54.dp
 
 /** «Hace un momento / 5 min / 3 h / 2 días», as the sync screen writes the last sync (no ticking here: read when drawn). */
 private fun settingsSyncAgo(elapsedMs: Long): String {
@@ -923,7 +923,7 @@ private fun settingsSyncAgo(elapsedMs: Long): String {
 
 /** A group's heading in «C · Dial»: small capitals in grey over its glass group, as Radio, Historial and Sin conexión. */
 @Composable
-private fun AuraSettingsDialLabel(text: String) {
+internal fun AuraSettingsDialLabel(text: String) {
     Text(
         text = text.uppercase(),
         style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
@@ -938,7 +938,7 @@ private fun AuraSettingsDialLabel(text: String) {
 
 /** A destination's coloured square with its white icon. */
 @Composable
-private fun AuraSettingsDialSquare(@DrawableRes icon: Int, fill: Color) {
+internal fun AuraSettingsDialSquare(@DrawableRes icon: Int, fill: Color) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -1175,7 +1175,7 @@ private fun AuraSettingsAccountCard(
  */
 /** The quick tiles or pickers side by side (equal widths) or, when they would cut their words, one under another. */
 @Composable
-private fun AuraSettingsQuickFlow(sideBySide: Boolean, content: @Composable (Modifier) -> Unit) {
+internal fun AuraSettingsQuickFlow(sideBySide: Boolean, content: @Composable (Modifier) -> Unit) {
     if (sideBySide) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content(Modifier.weight(1f)) }
     } else {
@@ -1184,7 +1184,7 @@ private fun AuraSettingsQuickFlow(sideBySide: Boolean, content: @Composable (Mod
 }
 
 @Composable
-private fun AuraSettingsQuickTile(
+internal fun AuraSettingsQuickTile(
     @DrawableRes icon: Int,
     label: String,
     on: Boolean,
@@ -1367,7 +1367,7 @@ private fun AuraSettingsIndexRow(
  */
 @Composable
 /** The corners of a row inside a glass group ([auraGlassSegment]): the selected wash and the ripple stay inside them. */
-private fun auraSettingsSegmentShape(first: Boolean, last: Boolean): RoundedCornerShape = RoundedCornerShape(
+internal fun auraSettingsSegmentShape(first: Boolean, last: Boolean): RoundedCornerShape = RoundedCornerShape(
     topStart = if (first) AuraGlassCorner else 0.dp,
     topEnd = if (first) AuraGlassCorner else 0.dp,
     bottomStart = if (last) AuraGlassCorner else 0.dp,

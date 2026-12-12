@@ -285,6 +285,20 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 | **«Ajustes»** *(hardcoded)* → `settings` | Hoja de cuenta | `ui/screens/SettingDialoge.kt:171-175` | navegación | diaria | siempre |
 | **«Acerca de»** *(hardcoded)* + número de versión → `settings/about` | Hoja de cuenta | `ui/screens/SettingDialoge.kt:176-181` | navegación | rara | siempre |
 
+> **Hoja de cuenta «C · Dial» (fila 1112, dueño 2026-12-12) — solo en el teléfono con el diseño nuevo**
+> (`rememberAuraSearchDialPhone()`; tableta, ventana ancha, TV, coche y diseño anterior siguen con la tabla de arriba).
+> No se quita ni se oculta nada; qué se movió y adónde (`SettingDialogeDialBody`):
+> - La hoja es **opaca con placas** (antes cristal); sigue con su barrita, atrás y toque fuera para cerrar, y además
+>   gana la **✕ en círculo** de la cabecera («Cerrar»), la misma acción que la ✕ de la ventana clásica.
+> - **Cabecera** en placa: foto, nombre (o «Cuenta») y correo; sin sesión, «Aura Hi-Res Player · Cuenta» y el botón
+>   turquesa **«Iniciar sesión»** (sustituye al grupo «Cuenta» con su fila; mismo destino `login`).
+> - **PREFERENCIAS** (con sesión): «Usar la cuenta para explorar» y «Sincronización con tu cuenta de Google» pasan de
+>   filas con interruptor a **baldosas** que se encienden y apagan con un toque (mismo ajuste).
+> - **SINCRONIZACIÓN** (con sesión): «Sincronizar biblioteca ahora» (píldora «Ahora») y «Estado y programación de la
+>   sincronización» ya **no se despliegan**: están siempre a la vista; la segunda dice a la derecha la frecuencia guardada
+>   en su página (Desactivada / Cada día / Cada 3 días / Cada semana). La flecha de desplegar desaparece (ya no hace falta).
+> - **APP**: las mismas 7 filas, en el mismo orden y con el mismo destino, con cuadrado de color; «Acerca de» con la versión.
+
 ## 1.9 Diálogos del esqueleto (arranque)
 
 ### `WelcomeDialog` — bienvenida y novedades

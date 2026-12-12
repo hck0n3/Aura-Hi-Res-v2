@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
@@ -82,16 +83,18 @@ fun AuraInWindowDialog(
     fullHeight: Boolean = true,
     // TV remote (row 897): where the focus lands when the panel opens; null = its first control.
     tvInitialFocus: FocusRequester? = null,
+    // Row 1112: an opaque sheet of this colour instead of the window glass (the account sheet's «C · Dial» on the phone).
+    solidFill: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val skin = rememberAuraPanelSkin()
     if (!skin.darkGround) return
 
     val ported = rememberAuraOverlayPortal {
-        AuraInWindowDialogPanel(visible, onDismiss, modifier, center, dismissOnOutsideTap, fullHeight, ported = true, tvInitialFocus, content)
+        AuraInWindowDialogPanel(visible, onDismiss, modifier, center, dismissOnOutsideTap, fullHeight, ported = true, tvInitialFocus, solidFill, content)
     }
     if (!ported) {
-        AuraInWindowDialogPanel(visible, onDismiss, modifier, center, dismissOnOutsideTap, fullHeight, ported = false, tvInitialFocus, content)
+        AuraInWindowDialogPanel(visible, onDismiss, modifier, center, dismissOnOutsideTap, fullHeight, ported = false, tvInitialFocus, solidFill, content)
     }
 }
 
@@ -105,6 +108,7 @@ private fun AuraInWindowDialogPanel(
     fullHeight: Boolean,
     ported: Boolean,
     tvInitialFocus: FocusRequester?,
+    solidFill: Color?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
@@ -264,6 +268,7 @@ private fun AuraInWindowDialogPanel(
                         .then(if (visible) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier)
                         .then(
                             when {
+                                solidFill != null -> Modifier.background(solidFill)
                                 // PORTED: a sibling of the haze source — the glass renders, so this is
                                 // the mini pill's exact material (shellGlass film + hairline). The one
                                 // plate underneath only shows during the first frame before sampling.
