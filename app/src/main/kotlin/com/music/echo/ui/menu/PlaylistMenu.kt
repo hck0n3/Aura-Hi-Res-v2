@@ -74,6 +74,7 @@ import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
+import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.constants.EnableExportAsMp3Key
 import iad1tya.echo.music.constants.ExportDirectoryUriKey
 import iad1tya.echo.music.constants.ExportingSongIdsKey
@@ -616,14 +617,16 @@ fun PlaylistMenu(
                         onClick = {
                             ActionLog.tap(ActionId.PLMENU_DELETE_ALSO_YOUTUBE)
                             deletePlaylistLocally(true)
-                            coroutineScope.launch(Dispatchers.IO) {
+                            // Owner 2026-12-12: «le doy que sí y no lo elimina». The caller's scope can die with the menu
+                            // or the row it belongs to, cancelling the request; the next sync then brought the list back.
+                            context.applicationScope.launch(Dispatchers.IO) {
                                 // Surface a remote failure: this used to be fire-and-forget, so YouTube
                                 // rejecting the delete looked like success (the row vanished locally).
                                 YouTube.deletePlaylist(ytBrowseId).onFailure { e ->
                                     reportException(e)
                                     withContext(Dispatchers.Main) {
                                         Toast.makeText(
-                                            context,
+                                            context.applicationContext,
                                             context.getString(R.string.delete_playlist_youtube_failed),
                                             Toast.LENGTH_LONG
                                         ).show()

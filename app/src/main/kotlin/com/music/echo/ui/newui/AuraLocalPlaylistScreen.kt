@@ -106,6 +106,7 @@ import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
+import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.constants.AiPlaylistEnabledKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.PlaylistEditLockKey
@@ -521,14 +522,16 @@ fun AuraLocalPlaylistScreen(
                         onClick = {
                             ActionLog.tap(ActionId.LPL_DELETE_ALSO_YOUTUBE)
                             deletePlaylistLocally(true)
-                            viewModel.viewModelScope.launch(Dispatchers.IO) {
+                            // Owner 2026-12-12: «le doy que sí y no lo elimina». popBackStack below clears this screen's view
+                            // model, cancelling the request; the next sync then brought the list back.
+                            context.applicationScope.launch(Dispatchers.IO) {
                                 // Surface a remote failure: fire-and-forget made a YouTube rejection
                                 // look like success (the playlist vanished locally either way).
                                 YouTube.deletePlaylist(ytBrowseId).onFailure { e ->
                                     reportException(e)
                                     withContext(Dispatchers.Main) {
                                         Toast.makeText(
-                                            context,
+                                            context.applicationContext,
                                             context.getString(R.string.delete_playlist_youtube_failed),
                                             Toast.LENGTH_LONG,
                                         ).show()
