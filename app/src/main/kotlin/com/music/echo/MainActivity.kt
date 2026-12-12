@@ -2277,7 +2277,11 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                val auraCropAlbumArt = rememberPreference(iad1tya.echo.music.constants.CropAlbumArtKey, false)
+                val auraSwipeToSong = rememberPreference(iad1tya.echo.music.constants.SwipeToSongKey, defaultValue = false)
                 CompositionLocalProvider(
+                    iad1tya.echo.music.ui.newui.LocalAuraCropAlbumArt provides auraCropAlbumArt,
+                    iad1tya.echo.music.ui.newui.LocalAuraSwipeToSong provides auraSwipeToSong,
                     LocalAuraHomeShortcut provides auraHomeShortcut,
                     LocalAuraLiveRadioShortcut provides auraLiveRadioShortcut,
                     LocalRingtoneViewModel provides ringtoneViewModel,

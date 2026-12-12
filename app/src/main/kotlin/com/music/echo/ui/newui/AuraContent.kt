@@ -454,6 +454,10 @@ fun youtubeCoverOrFallback(videoId: String?, thumbnailUrl: String?): String? {
 
 private val AURA_PLAUSIBLE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
 
+/** Row 1222: «Recortar las portadas» and «Deslizar canción» read once by MainActivity, not by every cover and song row. */
+val LocalAuraCropAlbumArt = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>?> { null }
+val LocalAuraSwipeToSong = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>?> { null }
+
 @Composable
 fun AuraCover(
     thumbnailUrl: String?,
@@ -478,7 +482,7 @@ fun AuraCover(
     // Exploration cards ([fillBleed], videos, non-square frames) must Crop — Fit + sddefault 4:3
     // inside a 16:9 poster is exactly the purple side bars in the owner's screenshots.
     // Player / queue / hero keep [CropAlbumArtKey] when fillBleed is false and ratio is 1:1.
-    val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
+    val cropAlbumArt = (LocalAuraCropAlbumArt.current ?: rememberPreference(CropAlbumArtKey, false)).value
     val contentScale = when {
         fillBleed || ratio != 1f -> ContentScale.Crop
         cropAlbumArt -> ContentScale.Crop
@@ -1811,7 +1815,7 @@ fun AuraSwipeSongBox(
     enabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val swipeEnabled by rememberPreference(SwipeToSongKey, defaultValue = false)
+    val swipeEnabled = (LocalAuraSwipeToSong.current ?: rememberPreference(SwipeToSongKey, defaultValue = false)).value
     if (!enabled || !swipeEnabled) {
         Box(modifier = modifier.fillMaxWidth(), content = content)
         return
