@@ -6822,3 +6822,12 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > Cada una solo si antes salía. Debajo, los mismos estantes con los mismos toques y menús; las cabeceras de artistas, álbumes y
 > géneros llevan «›» (abren las historias en su tarjeta). Sin cambios: «Aún no hay suficiente música», las historias, la lista,
 > la tarjeta de Inicio y la página de la TV. Nada se quita ni se oculta.
+> **Fila 1104 (2026-12-12), «Tu año en Aura» ▸ historias en el estilo «B · Tipografía gigante» (orden del dueño; no se quitó
+> ni se ocultó nada):** cada historia es un color plano y fuerte (una paleta fija que se repite) con letras negras o blancas,
+> la cifra, el nombre del nº 1 y los títulos en letras gigantes, la etiqueta arriba en mayúsculas espaciadas y la palabra de la
+> historia repetida en contorno al fondo; tablas con reglas gruesas y números grandes; en «Tus artistas más escuchados» el
+> podio pasa a ser el nº 1 en grande con el bloque **«Nº 1»**, su tiempo y su foto inclinada, y del 2 al 5 en la tabla (siguen
+> los cinco). Siguen las 19 historias con los mismos datos, la barra de segmentos, **Silenciar / Activar el sonido**,
+> **Compartir esta tarjeta**, **✕**, la canción que suena, tocar / deslizar / mantener, el mando de la TV y, en el resumen,
+> **«Compartir como imagen»** con su nota (la imagen compartida no cambia). Ya no se pinta la portada de fondo de cada
+> historia ni sus colores (cambio de aspecto pedido); las portadas y fotos siguen dentro de cada historia.

@@ -204,7 +204,7 @@ class WrappedRedesignGuardTest {
         }
         assertTrue(card.contains("WrappedBuilder.Card.Intro -> {"))
         for (picture in listOf(
-            "AuraWrappedCollage(", "AuraWrappedPodium(", "AuraWrappedSongBar(", "AuraWrappedAlbumCollage(", "AuraWrappedSegments(",
+            "AuraWrappedCollage(", "AuraWrappedTopArtist(", "AuraWrappedSongBar(", "AuraWrappedAlbumCollage(", "AuraWrappedSegments(",
             "AuraWrappedBars(", "AuraWrappedClock(", "AuraWrappedRing(", "AuraWrappedCalendar(", "AuraWrappedDaySheet(",
             "AuraWrappedFaceGrid(", "AuraWrappedEmblem(", "AuraWrappedFinal(", "AuraWrappedStats(",
         )) {
@@ -230,12 +230,19 @@ class WrappedRedesignGuardTest {
         // The progress is handed down as a function, never as a value: a composable never reads it while composing.
         assertFalse(charts.contains("progress: Float"))
         assertTrue(Regex("""progress: \(\) -> Float""").findAll(charts).count() >= 6)
-        assertTrue("the podium's steps fill while drawn", stories.contains(".drawBehind {\n                                val h = size.height * progress().coerceIn(0f, 1f)"))
+        // Row 1104 (owner 2026-12-12, style B): the podium gave way to the #1 in giant type with its tilted photo; the songs'
+        // thick rules are the bar that grows while drawn.
+        assertTrue("the songs' rules fill while drawn", stories.contains("AuraWrappedMeter(fraction, ink, progress)"))
         assertTrue(stories.contains("val twoColumns = storyWidth >= AURA_WRAPPED_TWO_COLUMNS_MIN && maxHeight < storyWidth"))
         assertTrue(stories.contains("private val AURA_WRAPPED_TWO_COLUMNS_MIN = 720.dp"))
         assertTrue("wide enough for the two columns", stories.contains("internal val AURA_WRAPPED_STORY_MAX_WIDTH = 960.dp"))
         assertTrue("one column keeps a readable width", stories.contains(".widthIn(max = if (twoColumns) Dp.Unspecified else AURA_WRAPPED_COLUMN_MAX),"))
-        assertTrue("the charts' ink is readable on the ground", stories.contains("ensureLegibleOn(colors?.accentSeed ?: auraWrappedTint(page), ground)"))
+        // Row 1104: a flat colour per card (no longer the artwork's), its ink black or white by contrast.
+        assertTrue(
+            "the cards' ink is readable on their colour",
+            stories.contains("val ink: Color = if (contrastRatio(Color.White, ground) >= contrastRatio(AURA_WRAPPED_BLACK, ground)) Color.White else AURA_WRAPPED_BLACK"),
+        )
+        assertTrue("one colour per card, in turn", stories.contains("AURA_WRAPPED_SWATCHES[page.mod(AURA_WRAPPED_SWATCHES.size)]"))
     }
 
     @Test

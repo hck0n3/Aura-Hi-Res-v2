@@ -1287,7 +1287,13 @@ internal data class AuraWrappedShareSpec(
  * shows (read through the image cache); the picture is kept in the app's private cache, never in the gallery.
  */
 @Composable
-internal fun AuraWrappedShareButton(spec: AuraWrappedShareSpec, pill: Boolean) {
+internal fun AuraWrappedShareButton(
+    spec: AuraWrappedShareSpec,
+    pill: Boolean,
+    tint: Color = AuraPalette.OnGround,
+    pillFill: Color = AuraPalette.Teal,
+    pillInk: Color = AuraPalette.OnAccent,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isTvOrCar = rememberIsTvOrCar()
@@ -1326,6 +1332,7 @@ internal fun AuraWrappedShareButton(spec: AuraWrappedShareSpec, pill: Boolean) {
             icon = AuraIcons.Share,
             contentDescription = stringResource(R.string.wrapped_story_share),
             onClick = share,
+            tint = tint,
             enabled = !sharing,
             modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
         )
@@ -1337,7 +1344,7 @@ internal fun AuraWrappedShareButton(spec: AuraWrappedShareSpec, pill: Boolean) {
         modifier = Modifier
             .padding(top = 12.dp)
             .clip(AuraShapes.Pill)
-            .background(AuraPalette.Teal)
+            .background(pillFill)
             .tvFocusable(isTvOrCar, AuraShapes.Pill)
             .auraClickableInternal(enabled = !sharing, onClick = share)
             .padding(horizontal = 18.dp, vertical = 12.dp),
@@ -1345,13 +1352,13 @@ internal fun AuraWrappedShareButton(spec: AuraWrappedShareSpec, pill: Boolean) {
         Icon(
             painter = painterResource(R.drawable.share),
             contentDescription = null,
-            tint = AuraPalette.OnAccent,
+            tint = pillInk,
             modifier = Modifier.size(18.dp),
         )
         Text(
             text = stringResource(R.string.wrapped_share),
             style = AuraType.Chip,
-            color = AuraPalette.OnAccent,
+            color = pillInk,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
         )
