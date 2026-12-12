@@ -78,3 +78,12 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 - 48. **Biblioteca en cuadrícula destacada:** arriba, «La que más escuchas» con su botón Reproducir; debajo, tres columnas.
 - 49. **Biblioteca en lista con grupos de cristal:** accesos y listas en dos bloques con separadores.
 - 50. **Marcos nuevos para las listas:** la portada de la lista sobre una pila, su nombre abajo y la marca de Aura arriba.
+- 51. **Borrar una lista también de YouTube funciona:** al decir que sí, se borra de tu cuenta de Google y ya no vuelve.
+- 52. **Listas que abren antes:** la lista sale enseguida y las sugerencias llegan después; al volver a una lista ya vista, aparece al instante.
+- 53. **Listas de Spotify y Apple Music al instante:** su nombre y portada salen al abrir, mientras se buscan las canciones.
+- 54. **Desplazamiento más fluido:** la pantalla mantiene la tasa de refresco alta mientras una lista sigue deslizándose.
+- 55. **Modo alto rendimiento sin límite de 60 Hz:** en el móvil ya no baja la tasa de refresco.
+- 56. **Menos avisos de «Aura no responde» desde el widget y los auriculares:** «me gusta», siguiente y play ya no dejan la app colgada.
+- 57. **Próximamente revisa a todos tus artistas de Spotify:** por turnos, no solo a los 12 primeros.
+- 58. **Novedades cambia de día a medianoche:** «Hoy» y los estrenos se actualizan aunque tengas la pantalla abierta.
+- 59. **Novedades de Apple Music más completas:** si Apple frena las consultas, Aura espera y sigue por los artistas pendientes.
