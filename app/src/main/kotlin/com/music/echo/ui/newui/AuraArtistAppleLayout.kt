@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.newui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -250,20 +251,17 @@ internal fun AuraArtistEditorialFigures(figures: List<AuraArtistEditorialFigure>
     if (LocalDensity.current.fontScale >= AURA_ARTIST_EDITORIAL_STACK_SCALE) {
         Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (figure in figures) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.semantics(mergeDescendants = true) {},
-                ) {
-                    Text(text = figure.value, style = valueStyle, color = AuraPalette.OnGround, maxLines = 1, overflow = AuraDefaultOverflow)
+                // The label under its figure: beside a long one («103.456.789») it lost «Spotify» at large fonts.
+                Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
                     Text(
-                        text = figure.label,
-                        style = labelStyle,
-                        color = AuraPalette.OnGroundMuted,
-                        maxLines = 2,
+                        text = figure.value,
+                        style = valueStyle,
+                        color = AuraPalette.OnGround,
+                        maxLines = 1,
                         overflow = AuraDefaultOverflow,
-                        modifier = Modifier.weight(1f),
+                        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 22.sp),
                     )
+                    Text(text = figure.label, style = labelStyle, color = AuraPalette.OnGroundMuted, maxLines = 3, overflow = AuraDefaultOverflow)
                 }
             }
         }
@@ -281,7 +279,7 @@ internal fun AuraArtistEditorialFigures(figures: List<AuraArtistEditorialFigure>
                         color = AuraPalette.OnGround,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
-                        autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 22.sp),
+                        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 22.sp),
                     )
                     Text(text = figure.label, style = labelStyle, color = AuraPalette.OnGroundMuted, maxLines = 3, overflow = AuraDefaultOverflow)
                 }
@@ -319,11 +317,17 @@ internal fun AuraArtistEditorialActions(
             AuraArtistEditorialButton(star, subscribeLabel, false, onSubscribe, Modifier.fillMaxWidth(), checked = subscribed)
         }
     } else {
-        Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (action in actions) {
-                AuraArtistEditorialButton(action.icon, action.label, action.accent, action.onClick, Modifier.weight(1f))
+        BoxWithConstraints(modifier.fillMaxWidth()) {
+            // A narrow button (a 360 dp phone) drops its icon, so «Suscribirme» keeps the whole word.
+            val count = actions.size + 1
+            val buttonWidth = (maxWidth - 8.dp * (count - 1)) / count
+            val showIcon = buttonWidth >= 112.dp * LocalDensity.current.fontScale
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (action in actions) {
+                    AuraArtistEditorialButton(action.icon, action.label, action.accent, action.onClick, Modifier.weight(1f), showIcon = showIcon)
+                }
+                AuraArtistEditorialButton(star, subscribeLabel, false, onSubscribe, Modifier.weight(1f), checked = subscribed, showIcon = showIcon)
             }
-            AuraArtistEditorialButton(star, subscribeLabel, false, onSubscribe, Modifier.weight(1f), checked = subscribed)
         }
     }
 }
@@ -337,6 +341,7 @@ private fun AuraArtistEditorialButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     checked: Boolean? = null,
+    showIcon: Boolean = true,
 ) {
     val ink = if (accent) AuraPalette.OnAccent else AuraPalette.OnGround
     Row(
@@ -355,8 +360,10 @@ private fun AuraArtistEditorialButton(
             )
             .padding(horizontal = 10.dp),
     ) {
-        AuraIconGlyph(icon = icon, contentDescription = null, size = 18.dp, tint = ink)
-        Spacer(Modifier.width(6.dp))
+        if (showIcon) {
+            AuraIconGlyph(icon = icon, contentDescription = null, size = 18.dp, tint = ink)
+            Spacer(Modifier.width(6.dp))
+        }
         Text(
             text = label,
             style = AuraType.Chip.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
