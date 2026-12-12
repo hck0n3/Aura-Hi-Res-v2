@@ -2076,7 +2076,7 @@ private fun AuraArtistYtSongRow(
     bitChord: Boolean = false,
 ) {
     val database = LocalDatabase.current
-    val dbSong by database.song(song.id).collectAsState(initial = null)
+    val dbSong by remember(song.id) { database.song(song.id) }.collectAsState(initial = null)
     AuraSongRow(
         title = song.title,
         subtitle = song.artists.joinToString { it.name },

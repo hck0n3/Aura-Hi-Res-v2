@@ -458,7 +458,7 @@ fun AuraOnlinePlaylistScreen(
                     }
                     val isActive = mediaMetadata?.id == songItem.id
                     val blocked = hideExplicit && songItem.explicit
-                    val dbSong by database.song(songItem.id).collectAsState(initial = null)
+                    val dbSong by remember(songItem.id) { database.song(songItem.id) }.collectAsState(initial = null)
                     val alreadyPlayed = (
                         songItem.id in shufflePlayedSet ||
                             songItem.id in heardIds ||

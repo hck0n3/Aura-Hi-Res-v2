@@ -952,7 +952,7 @@ fun AuraHomeScreen(
                                     val songRows = sectionSongs.distinctBy { it.id }.take(8)
                                     val songRow: @Composable (Int) -> Unit = { index ->
                                         val song = songRows[index]
-                                        val dbSong by database.song(song.id).collectAsState(initial = null)
+                                        val dbSong by remember(song.id) { database.song(song.id) }.collectAsState(initial = null)
                                         AuraSongRow(
                                             title = song.title,
                                             subtitle = song.artists.joinToString { it.name },
@@ -1800,7 +1800,7 @@ fun AuraHomeScreen(
                                             val songRows = sectionSongs.distinctBy { it.id }.take(8)
                                             val songRow: @Composable (Int) -> Unit = { index ->
                                                 val song = songRows[index]
-                                                val dbSong by database.song(song.id).collectAsState(initial = null)
+                                                val dbSong by remember(song.id) { database.song(song.id) }.collectAsState(initial = null)
                                                 AuraSongRow(
                                                     title = song.title,
                                                     subtitle = song.artists.joinToString { it.name },
@@ -2601,7 +2601,7 @@ private fun AuraHeroCarouselCard(
     modifier: Modifier = Modifier,
 ) {
     val database = LocalDatabase.current
-    val song by database.song(originalSong.id).collectAsState(initial = originalSong)
+    val song by remember(originalSong.id) { database.song(originalSong.id) }.collectAsState(initial = originalSong)
     val current = song ?: originalSong
     val isActive = current.id == activeId
     val placeholder = remember(current.id) { AuraPalette.coverPlaceholder(current.id) }

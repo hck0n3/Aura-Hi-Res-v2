@@ -833,7 +833,7 @@ private fun AuraTopPickSongCard(
     modifier: Modifier,
 ) {
     val database = LocalDatabase.current
-    val song by database.song(originalSong.id).collectAsState(initial = originalSong)
+    val song by remember(originalSong.id) { database.song(originalSong.id) }.collectAsState(initial = originalSong)
     val current = song ?: originalSong
     AuraTopPickFrame(
         seed = current.id,
