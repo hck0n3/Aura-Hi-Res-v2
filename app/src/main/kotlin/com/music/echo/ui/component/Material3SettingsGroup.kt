@@ -549,11 +549,17 @@ class Material3SettingsChoices(
 /** The Ajustes page a group sits on in «C · Dial», or null (everything that is not such a page). */
 internal val LocalAuraSettingsDialPage = staticCompositionLocalOf<AuraSettingsDialPage?> { null }
 
+/** Row 1113: an [EnumDialog] with more options than this keeps its window instead of opening in its row. */
+internal const val AURA_SETTINGS_INLINE_MAX_OPTIONS = 12
+
 /** Semantics tag of a group's label, so a jump finds the label and the scroller it is in. Not an accessibility property. */
 private val AuraSettingsDialGroupKey = SemanticsPropertyKey<Any>("AuraSettingsDialGroup")
 
 /** One titled group of a page, as its cell in the jump dial. */
-internal class AuraSettingsDialGroupEntry(val label: String, val icon: Painter?) {
+internal class AuraSettingsDialGroupEntry(val label: String, icon: Painter?) {
+    /** The icon of the group's first row: it may change (an account picture loading) without moving the group's cell. */
+    var icon by mutableStateOf(icon)
+
     /** Top of the group's label in the window, px; written by the layout callback while the dial is shown. */
     var top: Float = Float.NaN
 }
@@ -604,6 +610,14 @@ internal class AuraSettingsDialPage {
     /** Lights the cell of the group at the top of the page. [linePx] below the dial still counts as the top. */
     internal fun follow(linePx: Float) {
         if (SystemClock.uptimeMillis() < holdUntil) return
+        // The cells in the page's order: a group composed late (a conditional one) is put back where it is drawn.
+        if (groups.none { it.top.isNaN() }) {
+            val byTop = groups.sortedBy { it.top }
+            if (byTop != groups.toList()) {
+                groups.clear()
+                groups.addAll(byTop)
+            }
+        }
         val line = dialBottom + linePx
         var index = 0
         groups.forEachIndexed { i, group -> if (!group.top.isNaN() && group.top <= line) index = i }
@@ -730,7 +744,7 @@ private fun AuraSettingsDialGroup(
     // The group's cell in the jump dial: its name and the icon of its first row.
     val icon = items.firstOrNull { it.icon != null && it.tintIcon }?.icon
     val entry = if (title != null && inDial) {
-        remember(title, dialLabel, icon) { AuraSettingsDialGroupEntry(dialLabel ?: title, icon) }
+        remember(title, dialLabel) { AuraSettingsDialGroupEntry(dialLabel ?: title, icon) }.also { it.icon = icon }
     } else {
         null
     }
@@ -778,7 +792,7 @@ private fun AuraSettingsDialGroup(
                     text = it.uppercase(),
                     style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
                     color = skin.inkMuted,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = AuraDefaultOverflow,
                 )
             }
@@ -847,15 +861,22 @@ private fun AuraSettingsDialRow(
                 // Settings-search jump target (P22D): identity unless a search result was just tapped.
                 .then(rememberSettingsJumpAnchor(settingsJumpWash(skin)))
                 .fillMaxWidth()
-                .clickable(
-                    enabled = item.enabled && (item.onClick != null || open != null),
-                    onClick = {
-                        if (open != null) {
-                            open.onDismiss()
-                        } else {
-                            page.arm(token)
-                            item.onClick?.invoke()
-                        }
+                // A row without its own action (its control is inside it, «Alta | Ahorro») is not a disabled button for TalkBack.
+                .then(
+                    if (item.onClick != null || open != null) {
+                        Modifier.clickable(
+                            enabled = item.enabled,
+                            onClick = {
+                                if (open != null) {
+                                    open.onDismiss()
+                                } else {
+                                    page.arm(token)
+                                    item.onClick?.invoke()
+                                }
+                            }
+                        )
+                    } else {
+                        Modifier
                     }
                 )
                 .then(if (scrollState != null) Modifier.scrollToOnHighlight(scrollState, item.isHighlighted) else Modifier)

@@ -109,7 +109,9 @@ fun AuraSettingsPaneFrame(
     val tvOrCar = rememberIsTvOrCar()
     val window = auraWindowInfo()
     val uprightPhone = window.widthClass == AuraWidthClass.Compact && !window.isCompactHeight
-    AuraSettingsDialScope(enabled = dialRoute && !welcome && !tvOrCar, jumpAllowed = uprightPhone && !twoPanes) {
+    // Row 1113: the template only in the new design on an upright phone (tablet, fold, landscape and the old design as before).
+    val dialPhone = rememberAuraSearchDialPhone()
+    AuraSettingsDialScope(enabled = dialRoute && !welcome && !tvOrCar && dialPhone, jumpAllowed = uprightPhone && !twoPanes) {
     if (selection == null || !twoPanes || welcome) {
         page()
     } else {
