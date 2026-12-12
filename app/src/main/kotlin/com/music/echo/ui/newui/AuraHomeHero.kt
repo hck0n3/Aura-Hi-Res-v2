@@ -445,9 +445,11 @@ private fun AuraHomeHeroPhoto(plan: AuraHomeHeroPlan, px: Int, modifier: Modifie
     val lean = rememberLeanMode()
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
     var failed by remember(plan.photo) { mutableStateOf(false) }
+    // Review 2026-12-12: an avatar the server refuses at the hero's size is tried at its own size before the song's cover.
+    var avatarAsIs by remember(plan.photo) { mutableStateOf(false) }
     val source = (if (failed) plan.fallbackPhoto else plan.photo) ?: return
-    val url = remember(source, dataSaver, lean, px) {
-        if (dataSaver || lean) playerCoverUrl(source, dataSaver, lean, px.toFloat()) else source.resizePlayerCover(px).auraHeroSizedAvatar(px)
+    val url = remember(source, dataSaver, lean, px, avatarAsIs) {
+        if (dataSaver || lean) playerCoverUrl(source, dataSaver, lean, px.toFloat()) else source.resizePlayerCover(px).let { if (avatarAsIs) it else it.auraHeroSizedAvatar(px) }
     }
     val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(true).build() }
     AsyncImage(
@@ -455,7 +457,13 @@ private fun AuraHomeHeroPhoto(plan: AuraHomeHeroPlan, px: Int, modifier: Modifie
         contentDescription = null,
         contentScale = ContentScale.Crop,
         alignment = BiasAlignment(0f, -0.35f),
-        onError = { if (!failed && plan.fallbackPhoto != null && plan.fallbackPhoto != plan.photo) failed = true },
+        onError = {
+            when {
+                !failed && !avatarAsIs && !dataSaver && !lean && source.resizePlayerCover(px).auraHeroSizedAvatar(px) != source.resizePlayerCover(px) ->
+                    avatarAsIs = true
+                !failed && plan.fallbackPhoto != null && plan.fallbackPhoto != plan.photo -> failed = true
+            }
+        },
         modifier = modifier,
     )
 }

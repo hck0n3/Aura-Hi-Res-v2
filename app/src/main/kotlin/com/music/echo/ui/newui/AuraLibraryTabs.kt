@@ -156,6 +156,7 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalDensity
 
 /**
  * The five tabs of the new Biblioteca.
@@ -1782,11 +1783,17 @@ fun AuraLibraryPlaylistsTab(
     // Row 875: on a wide pane the list view lays its rows out in two or three columns (one on a phone, as always).
     val listColumns = rememberAuraLibraryListColumns()
     // Row 349: list/grid switch, same key as the classic tab.
-    // Owner 2026-12-12 («Lista como Apple Music»): this tab opens as the list unless the switch was set; the switch keeps both.
-    var viewType by rememberEnumPreference(iad1tya.echo.music.constants.PlaylistViewTypeKey, iad1tya.echo.music.constants.LibraryViewType.LIST)
+    // Owner 2026-12-12 («Lista como Apple Music»): with the new design this tab opens as the list unless the switch was set
+    // (the switch keeps both); the previous design, TV and car keep the grid (row 1032).
+    val appleList = bitChordTitle != null
+    var viewType by rememberEnumPreference(
+        iad1tya.echo.music.constants.PlaylistViewTypeKey,
+        if (appleList) iad1tya.echo.music.constants.LibraryViewType.LIST else iad1tya.echo.music.constants.LibraryViewType.GRID,
+    )
 
     Column(Modifier.fillMaxSize()) {
-        if (searchOpen) {
+        // With the big title the field goes under it and the chips, as on the other tabs (title → chips → search).
+        if (searchOpen && !appleList) {
             AuraSearchField(
                 value = playlistSearchQuery,
                 onValueChange = { playlistSearchQuery = it },
@@ -1811,20 +1818,36 @@ fun AuraLibraryPlaylistsTab(
         if (bitChordTitle != null) {
             item(key = "aura_playlists_title", contentType = "aura_playlists_title", span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.auraBleedHorizontal(auraLibraryGridGutter(viewType))) {
-                    // AuraBitChordPageTitle's type and margins; «Listas de reproducción» is long, so it shrinks to fit one line.
+                    // AuraBitChordPageTitle's type and margins; «Listas de reproducción» is long, so it shrinks to fit one line —
+                    // with a large system font (where shrinking 30 % is not enough) it takes a second line instead of «…».
+                    val largeFont = LocalDensity.current.fontScale > 1.15f
                     Text(
                         text = bitChordTitle,
                         style = AuraType.ScreenTitle,
                         color = AuraPalette.OnGround,
-                        maxLines = 1,
+                        maxLines = if (largeFont) 2 else 1,
                         overflow = AuraDefaultOverflow,
-                        autoSize = TextAutoSize.StepBased(
-                            minFontSize = AuraType.ScreenTitle.fontSize * 0.7f,
-                            maxFontSize = AuraType.ScreenTitle.fontSize,
-                        ),
+                        autoSize = if (largeFont) {
+                            null
+                        } else {
+                            TextAutoSize.StepBased(
+                                minFontSize = AuraType.ScreenTitle.fontSize * 0.7f,
+                                maxFontSize = AuraType.ScreenTitle.fontSize,
+                            )
+                        },
                         modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 8.dp, bottom = 8.dp),
                     )
                     bitChordChips?.invoke()
+                }
+            }
+            if (searchOpen) {
+                item(key = "aura_playlists_search", contentType = "aura_playlists_search", span = { GridItemSpan(maxLineSpan) }) {
+                    AuraSearchField(
+                        value = playlistSearchQuery,
+                        onValueChange = { playlistSearchQuery = it },
+                        placeholder = stringResource(R.string.search_playlists),
+                        modifier = Modifier.auraBleedHorizontal(auraLibraryGridGutter(viewType)),
+                    )
                 }
             }
         }
@@ -1860,24 +1883,27 @@ fun AuraLibraryPlaylistsTab(
             )
         }
         item(key = "aura_playlists_auto", contentType = "aura_playlists_auto", span = { GridItemSpan(maxLineSpan) }) {
-            if (viewType == LibraryViewType.LIST) {
+            if (appleList && viewType == LibraryViewType.LIST) {
                 // Owner 2026-12-12 («Lista como Apple Music»): «Nueva lista» first, then the fixed lists, as rows like the lists'.
+                val bleed = listColumns == 1
+                // With no list at all the empty state below already offers «Crear lista»: not twice.
+                val emptyOffersCreate = filteredPlaylists.isEmpty() && shownExternal.isEmpty() && playlistSearchQuery.isBlank()
                 Column(Modifier.padding(top = 6.dp, bottom = 6.dp)) {
-                    if (onCreatePlaylist != null) {
-                        AuraPlaylistsShortcutRow(AuraIcons.Plus, stringResource(R.string.create_playlist), accent = true, onClick = onCreatePlaylist)
+                    if (onCreatePlaylist != null && !emptyOffersCreate) {
+                        AuraPlaylistsShortcutRow(AuraIcons.Plus, stringResource(R.string.create_playlist), bleed, accent = true, onClick = onCreatePlaylist)
                     }
                     if (showLiked) {
-                        AuraPlaylistsShortcutRow(AuraIcons.HeartFilled, stringResource(R.string.liked)) {
+                        AuraPlaylistsShortcutRow(AuraIcons.HeartFilled, stringResource(R.string.liked), bleed) {
                             navController.navigate("auto_playlist/liked")
                         }
                     }
                     if (showExported) {
-                        AuraPlaylistsShortcutRow(AuraIcons.Export, stringResource(R.string.action_exported)) {
+                        AuraPlaylistsShortcutRow(AuraIcons.Export, stringResource(R.string.action_exported), bleed) {
                             navController.navigate("auto_playlist/exported")
                         }
                     }
                     if (showExportedVideos) {
-                        AuraPlaylistsShortcutRow(AuraIcons.Video, stringResource(R.string.exported_videos_playlist)) {
+                        AuraPlaylistsShortcutRow(AuraIcons.Video, stringResource(R.string.exported_videos_playlist), bleed) {
                             navController.navigate("auto_playlist/exported_videos")
                         }
                     }
@@ -1907,8 +1933,8 @@ fun AuraLibraryPlaylistsTab(
                     }
             }
         }
-        // With the big title, the list needs no second «Listas de reproducción» (Apple Music's list goes straight on).
-        if (bitChordTitle == null || viewType != LibraryViewType.LIST) {
+        // With the big title, no second «Listas de reproducción» under it (Apple Music's list goes straight on).
+        if (!appleList) {
             item(key = "aura_playlists_header", contentType = "aura_playlists_header", span = { GridItemSpan(maxLineSpan) }) {
                 AuraSectionHeader(
                     title = stringResource(R.string.filter_playlists),
@@ -1959,7 +1985,7 @@ fun AuraLibraryPlaylistsTab(
                 thumbnailUrl = playlist.thumbnails.firstOrNull(),
                 seed = playlist.id,
                 // Owner 2026-12-12 («Portada limpia solo en la lista»): rows show the list's own cover; the grid keeps row 979's frame.
-                generated = if (viewType == LibraryViewType.LIST) null else auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),
+                generated = if (appleList && viewType == LibraryViewType.LIST) null else auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),
                 // The card must be the cell, or "Pequeño" would re-column the grid and keep drawing
                 // 150 dp cards inside 104 dp cells.
                 width = gridCellSize,
@@ -2067,7 +2093,7 @@ fun AuraLibraryPlaylistsTab(
 
 /** A fixed entry of the Listas list (Nueva lista, Me gusta, Exportadas…): a list row with its glyph where the cover goes. */
 @Composable
-private fun AuraPlaylistsShortcutRow(icon: ImageVector, label: String, accent: Boolean = false, onClick: () -> Unit) {
+private fun AuraPlaylistsShortcutRow(icon: ImageVector, label: String, bleed: Boolean, accent: Boolean = false, onClick: () -> Unit) {
     AuraRow(
         title = label,
         onClick = onClick,
@@ -2083,7 +2109,8 @@ private fun AuraPlaylistsShortcutRow(icon: ImageVector, label: String, accent: B
             }
         },
         highlighted = accent,
-        modifier = Modifier.auraBleedHorizontal(AuraSpacing.Gutter),
+        // As the lists' rows (AuraLibraryCell): edge to edge with one column, inside its own cell with two or three (row 875).
+        modifier = if (bleed) Modifier.auraBleedHorizontal(AuraSpacing.Gutter) else Modifier,
     )
 }
 

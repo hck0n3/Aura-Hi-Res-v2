@@ -1348,8 +1348,8 @@ private fun radioCategoryGlyph(category: RadioCategory): Int = when (category) {
 
 /**
  * A station's artwork: beta5's fetched cover filling the square, else its logo whole and centred on a light plate (a favicon is
- * a small logo, not a cover — stretched it would blur). Owner 2026-12-12: never an empty square — with no picture, or when it
- * does not load, the station's initials on its own colour ([LiveRadioCoverGround]'s), never the playing cover's.
+ * a small logo, not a cover — stretched it would blur). Owner 2026-12-12: never an empty square — the station's initials on its
+ * own colour ([LiveRadioCoverGround]'s, never the playing cover's) until a picture has loaded, and for good when none does.
  */
 @Composable
 private fun AuraLiveRadioArt(station: RadioStation, coverUrl: String?, size: Dp, shape: Shape, modifier: Modifier = Modifier) {
@@ -1358,19 +1358,32 @@ private fun AuraLiveRadioArt(station: RadioStation, coverUrl: String?, size: Dp,
     }
     var tried by remember(sources) { mutableIntStateOf(0) }
     val url = sources.getOrNull(tried)
+    var loaded by remember(url) { mutableStateOf(false) }
     val fullBleed = radioCoverIsFullBleed(url)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
             .clip(shape)
-            .then(if (url != null && !fullBleed) Modifier.background(AURA_RADIO_LOGO_PLATE) else Modifier.background(radioCoverBrush(station.name))),
+            .background(radioCoverBrush(station.name)),
     ) {
+        if (!loaded) {
+            Text(
+                text = radioCoverMark(station.name),
+                style = if (size < 96.dp) AuraType.RowTitle.copy(fontWeight = FontWeight.Bold) else AuraType.ScreenTitle,
+                color = Color.White.copy(alpha = 0.92f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else if (!fullBleed) {
+            Box(Modifier.fillMaxSize().background(AURA_RADIO_LOGO_PLATE))
+        }
         if (url != null) {
             AsyncImage(
                 model = url,
                 contentDescription = null,
                 contentScale = if (fullBleed) ContentScale.Crop else ContentScale.Fit,
+                onSuccess = { loaded = true },
                 onError = { tried++ },
                 modifier = if (fullBleed) {
                     Modifier.fillMaxSize()
@@ -1379,14 +1392,6 @@ private fun AuraLiveRadioArt(station: RadioStation, coverUrl: String?, size: Dp,
                         .size(size * 0.62f)
                         .clip(RoundedCornerShape(size * 0.12f))
                 },
-            )
-        } else {
-            Text(
-                text = radioCoverMark(station.name),
-                style = if (size < 96.dp) AuraType.RowTitle.copy(fontWeight = FontWeight.Bold) else AuraType.ScreenTitle,
-                color = Color.White.copy(alpha = 0.92f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

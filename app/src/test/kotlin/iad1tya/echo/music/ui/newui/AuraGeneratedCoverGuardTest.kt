@@ -92,8 +92,8 @@ class AuraGeneratedCoverGuardTest {
         assertTrue(local.contains("val generated = auraGeneratedCoverFor(playlist.playlist)"))
         assertTrue(local.contains("AuraFramedHeaderCard(\n") && local.contains("content = cover,"))
         assertFalse(online.contains("lettering = false") || local.contains("lettering = false"))
-        // Owner 2026-12-12 («Portada limpia solo en la lista»): Listas' rows show the list's own cover; its grid keeps the frame.
-        assertTrue(main("ui/newui/AuraLibraryTabs.kt").contains("generated = if (viewType == LibraryViewType.LIST) null else auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),"))
+        // Owner 2026-12-12 («Portada limpia solo en la lista»): Listas' rows in the new design show the list's own cover; the grid, the previous design, TV and car keep the frame.
+        assertTrue(main("ui/newui/AuraLibraryTabs.kt").contains("generated = if (appleList && viewType == LibraryViewType.LIST) null else auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),"))
         assertTrue(main("ui/newui/AuraLibraryPins.kt").contains("generated = auraGeneratedCoverFor(resolved),"))
         val tiles = main("ui/tv/TvTiles.kt")
         assertTrue(tiles.contains("generated = auraGeneratedCoverFor(this),"))

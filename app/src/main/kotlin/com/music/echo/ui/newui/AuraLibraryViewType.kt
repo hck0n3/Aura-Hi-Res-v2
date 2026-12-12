@@ -139,7 +139,7 @@ internal fun AuraLibraryCell(
      * of bleeding over the gutter into its neighbour.
      */
     bleed: Boolean = true,
-    /** A list YouTube Music or Aura made: its generated cover in both views (registry 961). */
+    /** A list YouTube Music or Aura made: its generated cover in both views (registry 961); Listas' new-design rows pass null (row 1079). */
     generated: AuraGeneratedCover? = null,
 ) {
     if (viewType == LibraryViewType.LIST) {
