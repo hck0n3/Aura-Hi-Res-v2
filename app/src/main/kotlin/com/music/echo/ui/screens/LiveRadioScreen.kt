@@ -1403,10 +1403,18 @@ private fun AuraLiveRadioCategoryDial(
 /** The chosen category's fill in «C · Dial»: the mock's green, beta5's fourth station ground. */
 private val AURA_RADIO_DIAL_ON = RadioCoverBases[3]
 
-/** «País: España» under the dial while «Mundial» is chosen: one glass row with the globe and a chevron; it opens the picker. */
+/**
+ * «País: España» under the dial while «Mundial» is chosen: one glass row with the globe and a chevron; it opens the picker.
+ * Row 1114: Podcasts «C · Dial» draws its «Lo más escuchado en: País» with it ([title] and [hint] its own).
+ */
 @Composable
-private fun AuraLiveRadioCountryRow(country: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val title = stringResource(R.string.live_radio_worldwide_country, country)
+internal fun AuraLiveRadioCountryRow(
+    country: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String = stringResource(R.string.live_radio_worldwide_country, country),
+    hint: String = stringResource(R.string.live_radio_worldwide_country_hint),
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -1440,7 +1448,7 @@ private fun AuraLiveRadioCountryRow(country: String, onClick: () -> Unit, modifi
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stringResource(R.string.live_radio_worldwide_country_hint),
+                text = hint,
                 style = AuraType.RowSubtitle,
                 color = AuraPalette.OnGroundMuted,
                 maxLines = 1,

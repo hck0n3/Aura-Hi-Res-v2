@@ -1368,6 +1368,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.PODCAST.SHOW_EPISODE` | Reproducir un episodio (página del podcast) |
 | `UI.PODCAST.REGION_DIALOG_CLOSE` | «Cerrar» el diálogo de regiones |
 | `UI.PODCAST.REGION_DIALOG_PICK` | Elegir una región (diálogo) |
+| `UI.PODCAST.CATEGORY_JUMP` | Saltar a una categoría (selector con iconos) |
+| `UI.PODCAST.SEASON_JUMP` | Saltar a una temporada (página del podcast) |
 
 ### Radio en vivo
 

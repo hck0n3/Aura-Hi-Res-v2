@@ -1048,6 +1048,9 @@ enum class ActionId(val code: String) {
     PODCAST_SHOW_EPISODE("UI.PODCAST.SHOW_EPISODE"),
     PODCAST_REGION_DIALOG_CLOSE("UI.PODCAST.REGION_DIALOG_CLOSE"),
     PODCAST_REGION_DIALOG_PICK("UI.PODCAST.REGION_DIALOG_PICK"),
+    // Registry row 1114 (Podcasts «C · Dial»): the category and season selectors jump to their row.
+    PODCAST_CATEGORY_JUMP("UI.PODCAST.CATEGORY_JUMP"),
+    PODCAST_SEASON_JUMP("UI.PODCAST.SEASON_JUMP"),
 
     // ── Live internet radio (RadioBrowser) ──
     RADIO_PLAY("UI.RADIO.PLAY"),

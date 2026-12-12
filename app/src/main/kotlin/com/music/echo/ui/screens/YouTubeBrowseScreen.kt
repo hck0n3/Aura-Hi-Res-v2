@@ -6,8 +6,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -36,6 +38,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.music.innertube.models.AlbumItem
@@ -60,6 +64,8 @@ import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.newui.AURA_WIDE_HERO_MIN_WIDTH
 import iad1tya.echo.music.ui.newui.AuraAlbumHero
+import iad1tya.echo.music.ui.newui.AuraBitChordHomeScope
+import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraCoverFocusEffect
 import iad1tya.echo.music.ui.newui.AuraDefaultOverflow
 import iad1tya.echo.music.ui.newui.AuraDetailBackButton
@@ -68,16 +74,19 @@ import iad1tya.echo.music.ui.newui.AuraGroupedYtItemShelves
 import iad1tya.echo.music.ui.newui.AuraHomeShelfSkeleton
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraSectionHeader
+import iad1tya.echo.music.ui.newui.AURA_BITCHORD_GUTTER
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.AuraWideTop
 import iad1tya.echo.music.ui.newui.ScrollStateBusReporter
 import iad1tya.echo.music.ui.newui.auraGenreArtLarge
+import iad1tya.echo.music.ui.newui.auraGlassSegment
 import iad1tya.echo.music.ui.newui.auraOpenDiscoveryList
 import iad1tya.echo.music.ui.newui.auraScreenBackground
 import iad1tya.echo.music.ui.newui.auraStatusBarPadding
 import iad1tya.echo.music.ui.newui.novedadesPlayRelease
 import iad1tya.echo.music.ui.newui.rememberAuraBloomForCover
 import iad1tya.echo.music.ui.newui.rememberAuraNewHomeScale
+import iad1tya.echo.music.ui.newui.rememberAuraSearchDialPhone
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
@@ -113,6 +122,10 @@ fun YouTubeBrowseScreen(
     // Owner 2026-12-09 («ese estilo y distribución para cuando entro en un género»): in the new design the new Inicio's card sizes,
     // one row per shelf and songs in pages of four ([AuraGroupedYtItemShelves.newHomeScale]). Null = the previous design.
     val newHomeScale = rememberAuraNewHomeScale()
+    // Row 1114 (owner 2026-12-12, «C · Dial» on the phone): a header plate with the cover and the big title, small-capital shelf
+    // titles and the songs in a plate (the new Inicio's phone look, [AuraBitChordHomeScope]). Tablet, wide, TV, car and the
+    // previous design keep the page as it was.
+    val dial = rememberAuraSearchDialPhone()
 
     val listState = rememberLazyListState()
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
@@ -247,7 +260,52 @@ fun YouTubeBrowseScreen(
                             }
                         }
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            if (heroUrl == null) {
+                            if (dial && (heroUrl != null || !result.title.isNullOrBlank())) {
+                                // Row 1114: below the floating back button, the cover and the title in one plate.
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .padding(
+                                            start = AURA_BITCHORD_GUTTER,
+                                            end = AURA_BITCHORD_GUTTER,
+                                            top = auraStatusBarPadding() + 56.dp,
+                                            bottom = 8.dp,
+                                        )
+                                        .fillMaxWidth()
+                                        .auraGlassSegment(first = true, last = true)
+                                        .padding(12.dp),
+                                ) {
+                                    if (heroUrl != null) {
+                                        AuraCover(thumbnailUrl = heroUrl, size = 96.dp, seed = heroUrl)
+                                        Spacer(Modifier.width(16.dp))
+                                    }
+                                    val title = result.title
+                                    if (!title.isNullOrBlank()) {
+                                        BoxWithConstraints(Modifier.weight(1f)) {
+                                            // A word wider than the plate (a large font) shrinks just enough to stay whole, never
+                                            // below half, instead of breaking in the middle; scaled in pixels as AuraGenreTile does.
+                                            val style = AuraType.ScreenTitle
+                                            val measurer = rememberTextMeasurer()
+                                            val density = LocalDensity.current
+                                            val longestWordPx = remember(title, measurer, style) {
+                                                title.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+                                                    .maxOfOrNull { measurer.measure(it, style, softWrap = false).size.width } ?: 0
+                                            }
+                                            val roomPx = constraints.maxWidth - 1
+                                            val fit = if (constraints.hasBoundedWidth && longestWordPx > roomPx && longestWordPx > 0) {
+                                                (roomPx.toFloat() / longestWordPx).coerceIn(0.5f, 1f)
+                                            } else 1f
+                                            Text(
+                                                text = title,
+                                                style = if (fit < 1f) style.copy(fontSize = with(density) { (style.fontSize.toPx() * fit).toSp() }) else style,
+                                                color = AuraPalette.OnGround,
+                                                maxLines = 3,
+                                                overflow = AuraDefaultOverflow,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (heroUrl == null) {
                                 // No image: the title alone, below the floating back button.
                                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Spacer(Modifier.height(auraStatusBarPadding() + 56.dp))
@@ -286,6 +344,7 @@ fun YouTubeBrowseScreen(
 
                     sections.forEachIndexed { index, (title, sectionItems) ->
                         item(key = "ytbrowse_section_$index", contentType = "ytbrowse_section") {
+                            AuraBitChordHomeScope(enabled = dial, phone = dial) {
                             Column(Modifier.animateItem()) {
                                 if (!title.isNullOrBlank()) AuraSectionHeader(title = title)
                                 AuraGroupedYtItemShelves(
@@ -303,6 +362,7 @@ fun YouTubeBrowseScreen(
                                     },
                                 )
                             }
+                            }
                         }
                     }
 
@@ -312,6 +372,7 @@ fun YouTubeBrowseScreen(
                         appleLists?.let { Triple("apple", R.string.discovery_genre_apple, it) },
                     ).forEach { (source, titleRes, lists) ->
                         item(key = "ytbrowse_editorial_$source", contentType = "ytbrowse_section") {
+                            AuraBitChordHomeScope(enabled = dial, phone = dial) {
                             Column(Modifier.animateItem()) {
                                 AuraSectionHeader(title = stringResource(titleRes))
                                 AuraGroupedYtItemShelves(
@@ -325,6 +386,7 @@ fun YouTubeBrowseScreen(
                                     onLongClick = {},
                                 )
                             }
+                            }
                         }
                     }
                 }
@@ -333,9 +395,11 @@ fun YouTubeBrowseScreen(
             // Back only, floating over the image, as the playlist pages: no bar over the list (row 518).
             AuraDetailBackButton(
                 onClick = { ActionLog.tap(ActionId.YTBROWSE_BACK); navController.navigateUp() },
+                glass = dial,
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    // Row 1114: on the dial phone the glass circle's edge on the plates' 16 dp edge.
+                    .padding(horizontal = if (dial) AURA_BITCHORD_GUTTER - 2.dp else 6.dp, vertical = 4.dp),
             )
         }
     }

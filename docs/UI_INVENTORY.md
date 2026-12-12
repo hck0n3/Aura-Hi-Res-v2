@@ -1633,6 +1633,8 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | Tarjeta de álbum / artista / lista → su pantalla | Explorar YT > rejilla | `ui/screens/YouTubeBrowseScreen.kt:109-111` | navegación | constante | según el tipo |
 | Pulsación larga *(con háptica)* → menú | Explorar YT > rejilla | `ui/screens/YouTubeBrowseScreen.kt:114-143` | acción secundaria | diaria | siempre |
 
+> **Fila 1114 (2026-12-12, «C · Dial», solo teléfono con el diseño nuevo):** el ‹ flotante pasa a círculo de cristal; la portada y el título van en una placa bajo él; los títulos de las secciones salen en versalitas, las canciones en columnas de 4 dentro de una placa con su ⋯ y las listas como portadas (`AuraBitChordHomeScope`). Mismas pulsaciones, menú largo, ▶ de álbum, listas de Spotify / Apple Music al final y estados de carga / error. Tableta, ancha, TV y diseño anterior sin cambios.
+
 ## 12.3 Estado de ánimo y géneros
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
@@ -1640,6 +1642,8 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | **Estado de ánimo y géneros** + flecha atrás *(long-press = inicio)* | Géneros > cabecera | `ui/screens/MoodAndGenresScreen.kt:108-118` | navegación | constante | siempre |
 | Título de bloque *(dinámico)* | Géneros | `ui/screens/MoodAndGenresScreen.kt:79-81` | informativo | constante | siempre |
 | Botón de género/mood → `youtube_browse/…` | Géneros > cuadrícula | `ui/screens/MoodAndGenresScreen.kt:85-94` (clic real `:136`) | navegación | constante | 3 columnas en horizontal |
+
+> **Fila 1114 (2026-12-12, «C · Dial», solo teléfono con el diseño nuevo):** ‹ en círculo de cristal con el título grande (`AuraDetailHeader(big)`), títulos de bloque en versalitas (`AuraSearchGroupLabel`) y baldosas compactas de Buscar a 3 columnas (2 con letra grande). Cargando igual; el error con «Reintentar» en una placa.
 
 ## 12.4 Podcasts
 
@@ -1660,6 +1664,8 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | **«Temporada N»** / **«Ep. N · N min»** / **«✓ Finalizado»** / **«▶ Continuar (min N)»** | Podcasts > episodio | `ui/screens/PodcastScreen.kt:208`, `:241-247` | informativo | constante | según el feed y el progreso |
 | Fila de episodio → reproducir desde ahí reanudando el minuto | Podcasts > lista | `ui/screens/PodcastScreen.kt:217-230` | acción primaria | diaria | siempre |
 | **«Región de los podcasts»** + fila de país + **«Cerrar»** | Podcasts > diálogo de región | `ui/screens/PodcastScreen.kt:272-291` | acción primaria | rara | con el diálogo abierto |
+
+> **Fila 1114 (2026-12-12, «C · Dial», solo teléfono con el diseño nuevo):** ‹ y «Guardar» (corazón) en círculos de cristal; campo redondeado (sigue buscando solo con la tecla del teclado); NUEVO selector con iconos de las categorías que salta a su estante (todas siguen listadas debajo); «Lo más escuchado en: País» es una fila como «País» de Radio que abre la misma lista de regiones; «Continuar escuchando» en placa con barra de avance (solo si hay minuto y duración guardados); «Tus podcasts» (antes «Guardados» en el diseño clásico) y categorías bajo versalitas; resultados en placa. Programa abierto: placa con portada, título y autor; NUEVO selector de temporadas (con 2 o más) que salta a cada una; episodios en placas por temporada con los mismos textos y el ▶ dibujado; «No se pudieron cargar los episodios.» en una placa. Diálogo de región igual.
 
 ---
 
