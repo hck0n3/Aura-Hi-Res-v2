@@ -1,11 +1,46 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.music.innertube.models.YTItem
+import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import iad1tya.echo.music.utils.AppleMusicArtistPage
 
@@ -82,10 +117,16 @@ internal fun LazyListScope.auraArtistAppleEssentialItems(
     title: String,
     onClick: (YTItem) -> Unit,
     onLongClick: (YTItem) -> Unit,
+    /** Row 1118 («B · Editorial», phone): the big heading, and Apple's note in larger type under the title. */
+    editorial: Boolean = false,
 ) {
     if (essentials.isEmpty()) return
     item(key = "aura_artist_essentials_label", contentType = "aura_artist_section__label") {
-        AuraSectionHeader(title = title, modifier = Modifier.animateItem(), detailPage = true)
+        if (editorial) {
+            AuraArtistEditorialHeading(title = title, onShowAll = null, modifier = Modifier.animateItem())
+        } else {
+            AuraSectionHeader(title = title, modifier = Modifier.animateItem(), detailPage = true)
+        }
     }
     items(
         count = essentials.size,
@@ -104,9 +145,308 @@ internal fun LazyListScope.auraArtistAppleEssentialItems(
             trailing = {
                 AuraIconGlyph(icon = AuraIcons.ChevronRight, contentDescription = null, size = 18.dp, tint = AuraPalette.OnGroundMuted)
             },
+            columns = if (editorial) {
+                { titleColor, subtitleColor ->
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = item.title,
+                            style = AuraType.RowTitle,
+                            color = titleColor,
+                            maxLines = 2,
+                            overflow = AuraDefaultOverflow,
+                        )
+                        essential.description?.let { note ->
+                            Text(
+                                text = note,
+                                style = AuraType.RowSubtitle.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                                color = subtitleColor,
+                                maxLines = 3,
+                                overflow = AuraDefaultOverflow,
+                            )
+                        }
+                    }
+                }
+            } else null,
             modifier = Modifier
                 .animateItem()
                 .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
         )
+    }
+}
+
+/*
+ * Row 1118 (owner 2026-12-12): of three mockups of the artist page he chose «B · Editorial (nombre enorme y cifras arriba)» — a lower
+ * photo, the name huge under it, the subscribers / monthly listeners / Spotify listeners as big figures right under the name, three
+ * labelled buttons (Radio, Aleatorio, Suscribirme), the popular songs numbered, a big heading over every shelf with «Ver todo» at its
+ * end, and «Acerca de» last in larger type. Phone only (the new design, a compact window that is not landscape); the pieces below
+ * draw it, every tap stays the caller's (AuraArtistScreen.kt).
+ */
+
+/** The editorial photo: lower than the square hero — 390 × 300 in the mockup. */
+internal const val AURA_ARTIST_EDITORIAL_PHOTO_RATIO = 1.3f
+
+/** How far the huge name sits up on the photo's dissolved foot (36 px of the mockup's 390 px phone). */
+internal val AURA_ARTIST_EDITORIAL_NAME_LIFT = 36.dp
+
+/** From this font scale the figures and the buttons stack instead of sharing a line (Buscar's own threshold). */
+private const val AURA_ARTIST_EDITORIAL_STACK_SCALE = 1.3f
+
+/** Places the header [lift] higher, over the foot of the photo above it, and gives that height back to the list. */
+internal fun Modifier.auraArtistEditorialLift(lift: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val up = lift.roundToPx().coerceIn(0, placeable.height)
+    layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
+}
+
+/** The huge name with whatever goes before it (the small artist video, as today). It shrinks before it would be cut. */
+@Composable
+internal fun AuraArtistEditorialName(
+    name: String,
+    leading: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        leading()
+        Text(
+            text = name,
+            style = AuraType.ScreenTitle.copy(
+                fontSize = 42.sp,
+                lineHeight = 1.05.em,
+                letterSpacing = (-0.03).em,
+                fontWeight = FontWeight.ExtraBold,
+            ),
+            color = AuraPalette.OnGround,
+            maxLines = 2,
+            overflow = AuraDefaultOverflow,
+            autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = 42.sp),
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
+        )
+    }
+}
+
+/** One count under the name: [value] as the page has always written it, and what it counts. */
+internal class AuraArtistEditorialFigure(val value: String, val label: String)
+
+/** What a count's own text says besides its number: «3,4 M oyentes mensuales» → «oyentes mensuales», in any language. Pure. */
+internal fun auraArtistEditorialFigureLabel(text: String, value: String): String = text.replace(value, "").trim()
+
+/** The counts as big figures in one line (stacked with large fonts); only the ones there are, nothing when none. */
+@Composable
+internal fun AuraArtistEditorialFigures(figures: List<AuraArtistEditorialFigure>, modifier: Modifier = Modifier) {
+    if (figures.isEmpty()) return
+    val valueStyle = AuraType.ScreenTitle.copy(
+        fontSize = 22.sp,
+        lineHeight = 1.2.em,
+        letterSpacing = (-0.02).em,
+        fontWeight = FontWeight.ExtraBold,
+    )
+    val labelStyle = AuraType.RowSubtitle.copy(fontSize = 11.5.sp, lineHeight = 14.sp)
+    if (LocalDensity.current.fontScale >= AURA_ARTIST_EDITORIAL_STACK_SCALE) {
+        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (figure in figures) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.semantics(mergeDescendants = true) {},
+                ) {
+                    Text(text = figure.value, style = valueStyle, color = AuraPalette.OnGround, maxLines = 1, overflow = AuraDefaultOverflow)
+                    Text(
+                        text = figure.label,
+                        style = labelStyle,
+                        color = AuraPalette.OnGroundMuted,
+                        maxLines = 2,
+                        overflow = AuraDefaultOverflow,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    } else {
+        Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (figure in figures) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .semantics(mergeDescendants = true) {},
+                ) {
+                    Text(
+                        text = figure.value,
+                        style = valueStyle,
+                        color = AuraPalette.OnGround,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 22.sp),
+                    )
+                    Text(text = figure.label, style = labelStyle, color = AuraPalette.OnGroundMuted, maxLines = 3, overflow = AuraDefaultOverflow)
+                }
+            }
+        }
+    }
+}
+
+/** A labelled button of the page: [onClick] is the caller's own action (its tap is logged there). */
+internal class AuraArtistEditorialAction(
+    val icon: ImageVector,
+    val label: String,
+    val accent: Boolean,
+    val onClick: () -> Unit,
+)
+
+/**
+ * The page's buttons with their names — [actions] (Radio / Reproducir first, then Aleatorio) and Suscribirme / Suscrito last —
+ * sharing one line, or stacked with large fonts. Solid fills, no glass; the main one in the accent colour.
+ */
+@Composable
+internal fun AuraArtistEditorialActions(
+    actions: List<AuraArtistEditorialAction>,
+    subscribed: Boolean,
+    onSubscribe: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val star = if (subscribed) Icons.Rounded.Star else Icons.Rounded.StarBorder
+    val subscribeLabel = stringResource(if (subscribed) R.string.subscribed else R.string.subscribe)
+    if (LocalDensity.current.fontScale >= AURA_ARTIST_EDITORIAL_STACK_SCALE) {
+        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (action in actions) {
+                AuraArtistEditorialButton(action.icon, action.label, action.accent, action.onClick, Modifier.fillMaxWidth())
+            }
+            AuraArtistEditorialButton(star, subscribeLabel, false, onSubscribe, Modifier.fillMaxWidth(), checked = subscribed)
+        }
+    } else {
+        Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (action in actions) {
+                AuraArtistEditorialButton(action.icon, action.label, action.accent, action.onClick, Modifier.weight(1f))
+            }
+            AuraArtistEditorialButton(star, subscribeLabel, false, onSubscribe, Modifier.weight(1f), checked = subscribed)
+        }
+    }
+}
+
+/** One labelled pill, 48 dp high; with [checked] it is a switch (Suscribirme / Suscrito), otherwise a button. */
+@Composable
+private fun AuraArtistEditorialButton(
+    icon: ImageVector,
+    label: String,
+    accent: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    checked: Boolean? = null,
+) {
+    val ink = if (accent) AuraPalette.OnAccent else AuraPalette.OnGround
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
+            .clip(AuraShapes.Pill)
+            .background(if (accent) AuraPalette.Teal else AuraSearchSolidFill)
+            .then(
+                if (checked != null) {
+                    Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = { onClick() })
+                } else {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                },
+            )
+            .padding(horizontal = 10.dp),
+    ) {
+        AuraIconGlyph(icon = icon, contentDescription = null, size = 18.dp, tint = ink)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = AuraType.Chip.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+            color = ink,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
+        )
+    }
+}
+
+/**
+ * A shelf's big heading: a hairline above, the title large, «Ver todo» at its end in the accent colour. The whole line opens the
+ * shelf's list ([onShowAll], the caller's), as the heading it replaces did; null = a heading with nothing behind it.
+ */
+@Composable
+internal fun AuraArtistEditorialHeading(
+    title: String,
+    onShowAll: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    gutter: Dp = AuraSpacing.Gutter,
+) {
+    val rule = AuraPalette.OnGround.copy(alpha = 0.14f)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = gutter, end = gutter, top = 18.dp)
+            .drawBehind { drawLine(rule, Offset.Zero, Offset(size.width, 0f), strokeWidth = 1.dp.toPx()) }
+            .then(
+                if (onShowAll != null) {
+                    Modifier
+                        .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
+                        .clip(AuraShapes.Highlight)
+                        .clickable(onClickLabel = stringResource(R.string.novedades_see_all), role = Role.Button, onClick = onShowAll)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(top = 10.dp, bottom = 6.dp),
+    ) {
+        Text(
+            text = title,
+            style = AuraType.ContentSection.copy(
+                fontSize = 22.sp,
+                lineHeight = 1.2.em,
+                letterSpacing = (-0.02).em,
+                fontWeight = FontWeight.ExtraBold,
+            ),
+            color = AuraPalette.OnGround,
+            maxLines = 2,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
+        )
+        if (onShowAll != null) {
+            Text(
+                text = stringResource(R.string.novedades_see_all),
+                style = AuraType.RowTitle.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+                color = AuraPalette.Teal,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+    }
+}
+
+/** A song of a ranked list with its place before it, large and in the accent colour; the place is drawn, not read out. */
+@Composable
+internal fun AuraArtistEditorialNumbered(number: Int, content: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = number.toString(),
+            style = AuraType.ScreenTitle.copy(
+                fontSize = 22.sp,
+                lineHeight = 1.2.em,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+            ),
+            color = AuraPalette.Teal,
+            maxLines = 1,
+            softWrap = false,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier
+                .widthIn(min = 28.dp)
+                .clearAndSetSemantics {},
+        )
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f)) { content() }
     }
 }

@@ -2180,6 +2180,26 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 | (copiar enlace → Toast "Enlace copiado al portapapeles") (solo icono, cD = null) | Artista > barra superior | app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistScreen.kt:1236-1250 (toast :1242) | acción secundaria | ocasional | siempre visible; solo actúa si hay `shareLink` |
 | Título de la barra (nombre) | Artista > barra superior | app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistScreen.kt:1223 | informativo | constante | solo tras desplazar > 100 px |
 
+> **Página del artista en el teléfono con el diseño nuevo, «B · Editorial» (dueño 2026-12-12, fila 1118,
+> `ui/newui/AuraArtistScreen.kt` `artistEditorial` + `ui/newui/AuraArtistAppleLayout.kt` `AuraArtistEditorial*`) — qué se movió
+> y adónde.** Solo en una ventana estrecha que no esté apaisada; tableta, ventana ancha, TV y coche no cambian. No se quita ni se
+> oculta nada:
+> - **Foto y vídeo de fondo**: los mismos, más bajos (proporción 1,3 en vez de cuadrada). Atrás y compartir siguen encima.
+> - **Nombre**: debajo de la foto, muy grande (se encoge antes de cortarse, hasta 2 líneas), con el vídeo pequeño delante.
+> - **Suscriptores, oyentes mensuales y oyentes en Spotify**: salen como cifras grandes justo bajo el nombre, con los mismos
+>   ajustes que los muestran u ocultan; solo las que tiene el artista. Ya no se repiten en «Acerca de».
+> - **Botones**: Radio · Aleatorio · Suscribirme/Suscrito, con su nombre (antes Suscrito · Radio · Aleatorio). Las mismas
+>   acciones; el invitado de «Escuchar juntos» sigue sin Radio ni Aleatorio. En la página local: Reproducir · Aleatorio ·
+>   Suscribirme.
+> - **«Canciones populares»** y **«Tu biblioteca»**: cada fila lleva delante su número grande; siguen en páginas de cuatro que
+>   se deslizan, así que están todas.
+> - **Títulos de sección**: más grandes, con una línea fina encima y «Ver todo» a la derecha; tocar la línea abre la misma lista
+>   de siempre.
+> - **«Álbumes imprescindibles»**: la nota de Apple, más grande y hasta 3 líneas.
+> - **«Acerca de»**: deja la cabecera y pasa al final de la página, con letra más grande; «Mostrar más», «Fuente» y «Traducido…
+>   Ver original» igual.
+> - Al bajar no se fija ningún título arriba, como hasta ahora (fila 1037).
+
 ### 17.2.2 Artista > lista completa de sección — `ArtistItemsScreen` (ruta `artist/{artistId}/items?browseId=…&params=…`)
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
