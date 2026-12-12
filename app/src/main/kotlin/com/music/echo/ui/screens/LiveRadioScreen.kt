@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +59,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -1075,7 +1078,8 @@ private fun AuraLiveRadioPage(
         }
     }
     // Owner 2026-12-12 («C · Dial»): the stations' group is headed by the country of «Mundial» or the chosen category.
-    val stationsTitle = if (state.query.isNotBlank()) {
+    // Fresh review: while the chosen category's first page loads (or failed), the list is still the previous one's — plain heading.
+    val stationsTitle = if (state.query.isNotBlank() || state.loading || state.error) {
         stringResource(R.string.live_radio_stations)
     } else {
         stringResource(R.string.live_radio_stations_of, worldwideCountry ?: categoryLabel(state.category))
@@ -1373,7 +1377,10 @@ private fun AuraLiveRadioCategoryDial(
                         },
                     )
                     .auraClickableInternal(onClick = { onSelect(category) }, contentDescription = label)
-                    .semantics { this.selected = on }
+                    .semantics {
+                        this.selected = on
+                        role = Role.Tab
+                    }
                     .padding(horizontal = 2.dp, vertical = 6.dp),
             ) {
                 Icon(
@@ -1624,22 +1631,30 @@ private fun AuraLiveRadioRecentTile(
                     AuraPlayingBars(isPlaying = isPlaying)
                 }
             }
+            // Fresh review: a 36 dp touch box (the old card's heart was a full icon button) around the 24 dp badge.
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(3.dp)
-                    .size(24.dp)
+                    .offset(x = 3.dp, y = 3.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
-                    .background(AuraPalette.Ground.copy(alpha = 0.72f))
                     .auraClickableInternal(onClick = onToggleFavorite, contentDescription = heartLabel),
             ) {
-                Icon(
-                    imageVector = if (favorited) AuraIcons.HeartFilled else AuraIcons.Heart,
-                    contentDescription = heartLabel,
-                    tint = if (favorited) AuraPalette.Teal else AuraPalette.OnGround,
-                    modifier = Modifier.size(14.dp),
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(AuraPalette.Ground.copy(alpha = 0.72f)),
+                ) {
+                    Icon(
+                        imageVector = if (favorited) AuraIcons.HeartFilled else AuraIcons.Heart,
+                        contentDescription = heartLabel,
+                        tint = if (favorited) AuraPalette.Teal else AuraPalette.OnGround,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -1651,6 +1666,18 @@ private fun AuraLiveRadioRecentTile(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        // Fresh review: the old recents card showed «país · códec / kbps»; hiding it would lose it.
+        val subtitle = remember(station) { station.auraSubtitle() }
+        if (subtitle.isNotBlank()) {
+            Text(
+                text = subtitle,
+                style = AuraType.RowSubtitle.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                color = AuraPalette.OnGroundMuted,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
