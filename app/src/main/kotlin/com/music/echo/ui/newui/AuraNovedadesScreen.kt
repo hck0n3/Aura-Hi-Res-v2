@@ -127,6 +127,7 @@ import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.minimumInteractiveComponentSize
 
 /**
  * Novedades — the «New» tab of the new interface.
@@ -1192,24 +1193,34 @@ private fun UpcomingCard(
         // tick) and the artist as a round button. The full action stays in what a screen reader announces.
         val presaveAction = stringResource(if (item.presaved) R.string.action_presaved else R.string.action_presave)
         val ink = if (item.presaved) Color.Black else AuraPalette.OnGround
+        // The new design's glass veil; the previous design's plain fill and line (as the album page's buttons).
+        val glass = auraBitChordChrome()
+        val veil = if (glass) {
+            Modifier.auraRimButton(CircleShape)
+        } else {
+            Modifier.background(AuraPalette.SurfaceFill).border(1.dp, AuraPalette.SurfaceLine, CircleShape)
+        }
+        // A narrow card (small grid, Inicio without its scale) keeps the icon alone: the full action is what is announced.
+        val labelFits = width - (if (onArtist != null) UPCOMING_TOUCH_SIZE + 8.dp else 0.dp) >= UPCOMING_LABEL_MIN_WIDTH
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .width(width)
-                .padding(top = 10.dp),
+                .padding(top = 6.dp),
         ) {
             Row(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .weight(1f)
+                    .minimumInteractiveComponentSize()
                     .height(UPCOMING_BUTTON_SIZE)
                     .clip(CircleShape)
-                    .then(if (item.presaved) Modifier.background(Color.White) else Modifier.auraRimButton(CircleShape))
+                    .then(if (item.presaved) Modifier.background(Color.White) else veil)
                     .clickable(onClickLabel = presaveAction, role = Role.Button) { ActionLog.tap(ActionId.NOV_PRESAVE); onPresave() }
                     .semantics { contentDescription = presaveAction }
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 10.dp),
             ) {
                 Icon(
                     imageVector = if (item.presaved) AuraIcons.Check else AuraIcons.Plus,
@@ -1217,14 +1228,16 @@ private fun UpcomingCard(
                     tint = ink,
                     modifier = Modifier.size(16.dp),
                 )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(if (item.presaved) R.string.saved else R.string.save),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = ink,
-                    maxLines = 1,
-                    overflow = AuraDefaultOverflow,
-                )
+                if (labelFits) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(if (item.presaved) R.string.saved else R.string.save),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ink,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                    )
+                }
             }
             // Owner 2026-12-08 («contenido generado por Apple Music no puedo ir al artista desde allí»): the card stays no button
             // (row 969), the artist is reachable from under it.
@@ -1233,9 +1246,10 @@ private fun UpcomingCard(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(UPCOMING_BUTTON_SIZE)
                         .clip(CircleShape)
-                        .auraRimButton(CircleShape)
+                        .then(veil)
                         .clickable(onClickLabel = artistAction, role = Role.Button) {
                             ActionLog.tap(ActionId.NOV_UPCOMING_ARTIST)
                             onArtist()
@@ -1245,7 +1259,7 @@ private fun UpcomingCard(
                         imageVector = AuraIcons.Artist,
                         contentDescription = artistAction,
                         tint = AuraPalette.OnGround,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -1253,8 +1267,12 @@ private fun UpcomingCard(
     }
 }
 
-/** The «Próximamente» card's buttons: compact, so the two sit side by side under a 150 dp card. */
-private val UPCOMING_BUTTON_SIZE = 34.dp
+/** The «Próximamente» card's buttons: 40 dp to the eye, each still a 48 dp touch target. */
+private val UPCOMING_BUTTON_SIZE = 40.dp
+private val UPCOMING_TOUCH_SIZE = 48.dp
+
+/** The narrowest «Guardar» button that still shows its word next to the icon (a 150 dp card; narrower, the icon alone). */
+private val UPCOMING_LABEL_MIN_WIDTH = 94.dp
 
 /**
  * Where «Ir al artista» of a «Próximamente» card goes: an Apple card carries the Aura (YouTube Music) artist it was found for, so its
