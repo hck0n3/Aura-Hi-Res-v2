@@ -926,10 +926,11 @@ fun AppearanceSettings(
         .then(Modifier.fillMaxSize().auraScreenBackground(bloom, intensity = 0.32f))
         .windowInsetsPadding(
             LocalPlayerAwareWindowInsets.current.only(
-                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                WindowInsetsSides.Horizontal
             )
         )
         .verticalScroll(rememberScrollState())
+        .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
         .padding(horizontal = 16.dp)
 
     Column(contentModifier) {

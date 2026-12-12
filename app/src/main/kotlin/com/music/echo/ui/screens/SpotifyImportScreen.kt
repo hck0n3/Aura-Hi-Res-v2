@@ -158,11 +158,11 @@ fun SpotifyImportScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(
-                    LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                    LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)
                 ),
             contentPadding = PaddingValues(
                 top = innerPadding.calculateTopPadding(),
-                bottom = innerPadding.calculateBottomPadding() + 32.dp,
+                bottom = innerPadding.calculateBottomPadding() + 32.dp + LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(),
                 start = 16.dp,
                 end = 16.dp
             ),

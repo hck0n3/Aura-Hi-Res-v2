@@ -6831,3 +6831,11 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > **Compartir esta tarjeta**, **✕**, la canción que suena, tocar / deslizar / mantener, el mando de la TV y, en el resumen,
 > **«Compartir como imagen»** con su nota (la imagen compartida no cambia). Ya no se pinta la portada de fondo de cada
 > historia ni sus colores (cambio de aspecto pedido); las portadas y fotos siguen dentro de cada historia.
+> **Fila 1106 (2026-12-12), el contenido pasa bajo la barra y el mini de cristal:** en Ajustes (Apariencia, Reproductor,
+> Sonido, Contenido, Privacidad, Almacenamiento, IA, Last.fm, Rendimiento, Actualizaciones, Romanización, Ocultos, Cuentas,
+> Nube, Copia de seguridad, Opiniones, Acerca de, Estado de servicios, Tu gusto, Limpiar suscripciones, Sincronizar con YouTube
+> Music, Vincular TV, Servicios de Aura, Sincronizar dispositivos, Eliminaciones retenidas, Escuchar juntos, Descifrado de
+> YouTube), Novedades de la versión, Importar de Spotify y Radar de novedades, la página ya no se corta encima de la barra y el mini:
+> se desplaza por debajo de su cristal y, al final, la última fila queda entera encima, como antes. No se quita, oculta ni mueve
+> ningún elemento. Sin cambio: el índice de Ajustes (pendiente de decisión), Registros, Términos y privacidad, Wrapped y el
+> ecualizador.
