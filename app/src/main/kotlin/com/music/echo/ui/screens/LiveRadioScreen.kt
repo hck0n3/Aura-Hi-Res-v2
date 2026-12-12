@@ -1444,7 +1444,8 @@ internal fun AuraLiveRadioCountryRow(
                 text = title,
                 style = AuraType.RowTitle,
                 color = AuraPalette.OnGround,
-                maxLines = 1,
+                // Two lines: the country is the row's information and goes last («Lo más escuchado en: Estados Unidos»).
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(

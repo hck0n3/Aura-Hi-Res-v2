@@ -45,6 +45,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1281,9 +1283,14 @@ private fun PodcastDialCatalogue(
         (if (continueList.isNotEmpty()) 1 + continueList.size else 0) +
         (if (savedShows.isNotEmpty()) 2 else 0)
     val lastCategory = (categoryRows.size - 1).coerceAtLeast(0)
+    // While the selector (row 0) is on screen the scroll cannot tell which category was jumped to: the tapped one stays marked.
+    var tappedCategory by rememberSaveable { mutableIntStateOf(0) }
     // The category in view (the first one above it): read only when the first visible row changes.
     val selectedCategory by remember(firstCategoryIndex, lastCategory) {
-        derivedStateOf { ((listState.firstVisibleItemIndex - firstCategoryIndex) / 2).coerceIn(0, lastCategory) }
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex == 0) tappedCategory.coerceIn(0, lastCategory)
+            else ((listState.firstVisibleItemIndex - firstCategoryIndex) / 2).coerceIn(0, lastCategory)
+        }
     }
     val countryName = CountryCodeToName[region.uppercase()] ?: region.uppercase()
 
@@ -1311,6 +1318,7 @@ private fun PodcastDialCatalogue(
                         selected = selectedCategory,
                         onSelect = { index ->
                             ActionLog.tap(ActionId.PODCAST_CATEGORY_JUMP)
+                            tappedCategory = index
                             scope.launch { listState.animateScrollToItem(firstCategoryIndex + 2 * index) }
                         },
                         modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
@@ -1542,9 +1550,14 @@ private fun PodcastDialEpisodes(
         groups.map { (season, eps) -> next.also { next += (if (season != null) 1 else 0) + eps.size } }
     }
     val seasonStarts = remember(groups, groupStarts) { groups.indices.filter { groups[it].key != null }.map { groupStarts[it] } }
+    // While the selector (row 1) is on screen the scroll cannot tell which season was jumped to: the tapped one stays marked.
+    var tappedSeason by remember(seasonStarts) { mutableIntStateOf(0) }
     // The season in view (the last one whose heading is at or above the top): read only when the first visible row changes.
     val selectedSeason by remember(seasonStarts) {
-        derivedStateOf { seasonStarts.indexOfLast { it <= listState.firstVisibleItemIndex }.coerceAtLeast(0) }
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex <= 1) tappedSeason.coerceIn(0, (seasonStarts.size - 1).coerceAtLeast(0))
+            else seasonStarts.indexOfLast { it <= listState.firstVisibleItemIndex }.coerceAtLeast(0)
+        }
     }
 
     LazyColumn(
@@ -1592,6 +1605,7 @@ private fun PodcastDialEpisodes(
                     selected = selectedSeason,
                     onSelect = { index ->
                         ActionLog.tap(ActionId.PODCAST_SEASON_JUMP)
+                        tappedSeason = index
                         seasonStarts.getOrNull(index)?.let { target -> scope.launch { listState.animateScrollToItem(target) } }
                     },
                     modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 12.dp),

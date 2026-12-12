@@ -1790,7 +1790,7 @@ private fun ClearFieldButton(onClick: () -> Unit, skin: AuraPanelSkin, isTvOrCar
                 .clip(CircleShape)
                 .background(skin.ink.copy(alpha = 0.22f))
         ) {
-            Icon(painterResource(R.drawable.close), null, tint = skin.ink, modifier = Modifier.size(14.dp))
+            Icon(painterResource(R.drawable.close), stringResource(R.string.clear), tint = skin.ink, modifier = Modifier.size(14.dp))
         }
     }
 }
@@ -2226,7 +2226,8 @@ private fun RoomMemberBubbles(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
-                        .width(104.dp)
+                        // Grows with the font so «Desconectado» and «Eres el anfitrión» keep whole words.
+                        .width(112.dp * LocalDensity.current.fontScale.coerceIn(1f, 2f))
                         .then(
                             if (clickable) {
                                 Modifier
