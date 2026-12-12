@@ -101,6 +101,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -704,7 +705,7 @@ private fun AuraWrappedGiant(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val room = constraints.maxWidth
         val size = remember(fitTo, room, maxSize) {
-            val probe = measurer.measure(text = fitTo, style = AuraWrappedGiantStyle.copy(fontSize = 100.sp), softWrap = false, maxLines = 1).size.width
+            val probe = measurer.measure(text = fitTo, style = AuraWrappedGiantStyle.copy(fontSize = 100.sp), softWrap = false, maxLines = 1, overflow = TextOverflow.Clip).size.width
             // A hair under the room, so rounding never pushes the last letter past the edge.
             if (probe <= 0 || room == Constraints.Infinity) maxSize else (100f * room * 0.97f / probe).coerceAtMost(maxSize.value).sp
         }
@@ -714,6 +715,7 @@ private fun AuraWrappedGiant(
             color = color,
             textAlign = align,
             maxLines = 1,
+            overflow = AuraDefaultOverflow,
             softWrap = false,
             modifier = (if (tall != 1f) Modifier.auraWrappedTall(tall) else Modifier).fillMaxWidth(),
         )
@@ -722,13 +724,13 @@ private fun AuraWrappedGiant(
 
 /** Words in the giant type over up to [maxLines] lines, as large as they fit (a name, a title). */
 @Composable
-private fun AuraWrappedGiantLines(text: String, color: Color, maxSize: TextUnit = 64.sp, maxLines: Int = 3, align: TextAlign = TextAlign.Start) {
+private fun AuraWrappedGiantLines(text: String, color: Color, maxSize: TextUnit = 64.sp, lines: Int = 3, align: TextAlign = TextAlign.Start) {
     Text(
         text = text.uppercase(Locale.getDefault()),
         style = AuraWrappedGiantStyle.copy(fontSize = maxSize),
         color = color,
         textAlign = align,
-        maxLines = maxLines,
+        maxLines = lines,
         overflow = AuraDefaultOverflow,
         autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = maxSize, stepSize = 2.sp),
         modifier = Modifier.fillMaxWidth(),
@@ -781,6 +783,7 @@ private fun AuraWrappedEcho(word: String, ink: Color) {
                     style = AuraWrappedGiantStyle.copy(fontSize = 64.sp, lineHeight = 64.sp, drawStyle = outline),
                     color = ink.copy(alpha = 0.26f),
                     maxLines = 1,
+                    overflow = TextOverflow.Visible,
                     softWrap = false,
                     modifier = Modifier
                         .wrapContentWidth(Alignment.Start, unbounded = true)
@@ -821,6 +824,7 @@ private fun AuraWrappedNumberOne() {
         style = AuraWrappedGiantStyle.copy(fontSize = 30.sp, lineHeight = 34.sp),
         color = swatch.ground,
         maxLines = 1,
+        overflow = AuraDefaultOverflow,
         modifier = Modifier
             .background(swatch.ink)
             .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -1205,7 +1209,7 @@ private fun AuraWrappedStoryCard(
                         }
                     },
                     words = {
-                        AuraWrappedIn(3, settled, reducedMotion) { AuraWrappedGiantLines(texts.headline, ink, maxSize = 36.sp, maxLines = 2, align = align) }
+                        AuraWrappedIn(3, settled, reducedMotion) { AuraWrappedGiantLines(texts.headline, ink, maxSize = 36.sp, lines = 2, align = align) }
                         texts.details.drop(1).forEachIndexed { i, detail ->
                             AuraWrappedIn(4 + i, settled, reducedMotion) { AuraWrappedStoryDetail(detail, align) }
                         }
@@ -1533,7 +1537,7 @@ private fun AuraWrappedStoryCard(
                     twoColumns,
                     header = {
                         AuraWrappedIn(2, settled, reducedMotion) { AuraWrappedStoryLabel(texts.label, align) }
-                        AuraWrappedIn(3, settled, reducedMotion) { AuraWrappedGiantLines(texts.headline, ink, maxSize = 44.sp, maxLines = 3, align = align) }
+                        AuraWrappedIn(3, settled, reducedMotion) { AuraWrappedGiantLines(texts.headline, ink, maxSize = 44.sp, lines = 3, align = align) }
                         texts.details.forEachIndexed { i, detail ->
                             AuraWrappedIn(4 + i, settled, reducedMotion) { AuraWrappedStoryDetail(detail, align) }
                         }
@@ -1850,7 +1854,7 @@ private fun AuraWrappedTopArtist(
     if (top == null) return
     val ink = LocalAuraWrappedSwatch.current.ink
     Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
-        AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedGiantLines(top.name, ink, maxSize = 88.sp, maxLines = 2) }
+        AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedGiantLines(top.name, ink, maxSize = 88.sp, lines = 2) }
         AuraWrappedIn(2, settled, reducedMotion) {
             Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
                 Column(
@@ -1865,6 +1869,7 @@ private fun AuraWrappedTopArtist(
                         style = AuraWrappedMonoStyle.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.W800),
                         color = ink,
                         maxLines = 1,
+                        overflow = AuraDefaultOverflow,
                     )
                 }
                 AuraWrappedTilted(7f, artSize * 0.8f) { inner ->
@@ -1903,6 +1908,7 @@ private fun AuraWrappedSongBar(
                 style = AuraWrappedGiantStyle.copy(fontSize = 44.sp, lineHeight = 44.sp),
                 color = if (rank == 1) accent else ink,
                 maxLines = 1,
+                overflow = AuraDefaultOverflow,
                 modifier = Modifier.width(36.dp),
             )
             AuraCover(thumbnailUrl = entry.thumbnailUrl, size = if (big) 64.dp else 50.dp, seed = entry.id, shape = RectangleShape)
@@ -2005,6 +2011,7 @@ private fun AuraWrappedRankLine(rank: Int, text: String, detail: String?, time: 
             style = AuraWrappedGiantStyle.copy(fontSize = 30.sp, lineHeight = 30.sp),
             color = accent,
             maxLines = 1,
+            overflow = AuraDefaultOverflow,
             modifier = Modifier.width(28.dp),
         )
         Text(
@@ -2270,6 +2277,7 @@ private fun AuraWrappedStoryRow(
             style = AuraWrappedGiantStyle.copy(fontSize = 30.sp, lineHeight = 30.sp),
             color = ink,
             maxLines = 1,
+            overflow = AuraDefaultOverflow,
             modifier = Modifier.width(28.dp),
         )
         if (genre) {
@@ -2417,7 +2425,7 @@ private fun AuraWrappedPosterList(title: String, names: List<String>, accent: Co
                         .auraWrappedRuled(ink)
                         .padding(vertical = 6.dp),
                 ) {
-                    Text("${i + 1}", style = AuraWrappedGiantStyle.copy(fontSize = 22.sp, lineHeight = 24.sp), color = if (i == 0) accent else ink, maxLines = 1)
+                    Text("${i + 1}", style = AuraWrappedGiantStyle.copy(fontSize = 22.sp, lineHeight = 24.sp), color = if (i == 0) accent else ink, maxLines = 1, overflow = AuraDefaultOverflow)
                     Text(name, style = AuraWrappedRowStyle.copy(fontSize = 14.sp, lineHeight = 18.sp), color = ink, maxLines = 1, overflow = AuraDefaultOverflow)
                 }
             }
