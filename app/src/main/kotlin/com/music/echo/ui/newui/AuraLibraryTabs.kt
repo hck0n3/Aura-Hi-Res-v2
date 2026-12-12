@@ -531,9 +531,15 @@ fun AuraLibraryHub(
     ScrollStateBusReporter { listState.isScrollInProgress }
     // Row 1032: BitChord's top chrome — the blur over what passes under it (row 1037: no bar title, so no scroll read).
     val topFadeHaze = if (bitChordTitle != null) rememberAuraTopFadeHazeState() else null
-    val heroCovers = remember(albums, playlists) {
-        if (bitChordTitle != null) auraLibraryHeroCovers(albums, playlists) else emptyList()
+    // Owner 2026-12-12: the covers' heading only on a phone held upright, as Inicio's hero (rememberAuraHomeHeroPlan).
+    val heroWindow = auraWindowInfo()
+    val heroPhone = heroWindow.widthClass == AuraWidthClass.Compact && !heroWindow.isCompactHeight
+    val heroCovers = remember(albums, playlists, heroPhone) {
+        if (bitChordTitle != null && heroPhone) auraLibraryHeroCovers(albums, playlists) else emptyList()
     }
+    // Inicio's top blur over its hero: none while the covers show, full once the list has scrolled a bar's height.
+    val heroTopFadeChrome = remember { AuraHomeHeroChrome() }
+    val hubTopFade = rememberAuraHomeHeroTopFade(listState, heroCovers.isNotEmpty(), heroTopFadeChrome) { 1f }
     val editKeys = remember { mutableStateListOf<String>() }
     var dragDirty by remember { mutableStateOf(false) }
     val reorderInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
@@ -903,7 +909,7 @@ fun AuraLibraryHub(
                 AuraTopFadeBlur(
                     hazeState = topFadeHaze,
                     pageColor = { AuraPalette.GroundDrawn },
-                    topFadeAlpha = { 1f },
+                    topFadeAlpha = hubTopFade,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
                 AuraFrostedTopBar(

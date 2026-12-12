@@ -1,7 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,8 +35,8 @@ import iad1tya.echo.music.db.entities.Playlist
 /** The most covers the mosaic shows (three across, two down). */
 private const val AURA_LIBRARY_HERO_COVERS = 6
 
-/** The picture's height under the bar, as a share of the pane's width. */
-private const val AURA_LIBRARY_HERO_SHARE = 0.62f
+/** The picture's height, from the screen's top, as a share of the window's height: Inicio's hero's (AuraHomeHero.kt). */
+private const val AURA_LIBRARY_HERO_SCREEN_SHARE = 0.48f
 
 /**
  * The covers of the albums and playlists saved last (newest first by the date they were saved, the order of the library's own
@@ -69,7 +68,7 @@ internal fun AuraLibraryHero(
     pullUp: Dp,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .layout { measurable, constraints ->
@@ -78,7 +77,7 @@ internal fun AuraLibraryHero(
                 layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
             },
     ) {
-        val height = pullUp + maxWidth * AURA_LIBRARY_HERO_SHARE
+        val height = maxOf((auraWindowInfo().heightDp * AURA_LIBRARY_HERO_SCREEN_SHARE).dp, pullUp + 120.dp)
         Box(
             Modifier
                 .fillMaxWidth()

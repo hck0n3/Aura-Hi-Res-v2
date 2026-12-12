@@ -383,16 +383,26 @@ internal fun AuraGenreTile(
                     .offset(x = 14.dp, y = 12.dp)
                     .graphicsLayer { rotationZ = 22f },
             )
-            Text(
-                text = label,
-                style = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                maxLines = 2,
-                overflow = AuraDefaultOverflow,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 12.dp, top = 10.dp, end = 44.dp, bottom = 10.dp),
-            )
+            // Review 2026-12-12: the name keeps clear of the cover's corner unless its longest word would then be cut in the middle.
+            val solidStyle = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold)
+            val solidMeasurer = rememberTextMeasurer()
+            val solidDensity = LocalDensity.current
+            val solidLongestWordDp = remember(label, solidMeasurer, solidDensity) {
+                val px = label.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+                    .maxOfOrNull { solidMeasurer.measure(it, solidStyle, softWrap = false).size.width } ?: 0
+                with(solidDensity) { px.toDp().value }
+            }
+            BoxWithConstraints(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+                val clearEnd = !constraints.hasBoundedWidth || solidLongestWordDp <= maxWidth.value - 12f - 44f
+                Text(
+                    text = label,
+                    style = solidStyle,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.padding(start = 12.dp, top = 10.dp, end = if (clearEnd) 44.dp else 12.dp, bottom = 10.dp),
+                )
+            }
         }
         return
     }

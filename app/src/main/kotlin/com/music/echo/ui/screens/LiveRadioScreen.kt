@@ -886,11 +886,7 @@ private fun AuraLiveRadioCard(
                         .clip(CircleShape)
                         .background(AuraPalette.Ground.copy(alpha = 0.72f)),
                 ) {
-                    if (isPlaying) {
-                        AuraPlayingBars()
-                    } else {
-                        AuraIconGlyph(icon = AuraIcons.Pause, contentDescription = null, size = 14.dp, tint = AuraPalette.Teal)
-                    }
+                    AuraPlayingBars(isPlaying = isPlaying)
                 }
             }
         }
@@ -961,11 +957,7 @@ private fun AuraLiveRadioRow(
         }
         if (active) {
             Spacer(Modifier.width(8.dp))
-            if (isPlaying) {
-                AuraPlayingBars()
-            } else {
-                AuraIconGlyph(icon = AuraIcons.Pause, contentDescription = null, size = 14.dp, tint = AuraPalette.Teal)
-            }
+            AuraPlayingBars(isPlaying = isPlaying)
         }
         AuraLiveRadioHeart(favorited = favorited, onToggleFavorite = onToggleFavorite)
     }

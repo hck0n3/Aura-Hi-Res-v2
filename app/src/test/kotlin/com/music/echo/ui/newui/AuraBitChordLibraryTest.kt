@@ -81,7 +81,13 @@ class AuraBitChordLibraryTest {
         for (path in listOf("ui/newui/AuraLibraryTabs.kt", "ui/newui/AuraNovedadesScreen.kt")) {
             val src = main(path)
             assertTrue(path, src.contains(".auraTopFadeSource(topFadeHaze)"))
-            assertTrue(path, src.contains("topFadeAlpha = { 1f },"))
+            if (path.endsWith("AuraLibraryTabs.kt")) {
+                // Owner 2026-12-12 («arregla todo»): full blur everywhere but over the covers' heading, as over Inicio's hero.
+                assertTrue(path, src.contains("topFadeAlpha = hubTopFade,"))
+                assertTrue(path, src.contains("rememberAuraHomeHeroTopFade(listState, heroCovers.isNotEmpty(), heroTopFadeChrome) { 1f }"))
+            } else {
+                assertTrue(path, src.contains("topFadeAlpha = { 1f },"))
+            }
             assertTrue(path, src.contains("auraTopBarContentPadding()"))
             // The blur and the bar come after the list in the same box: drawn over it, never under.
             assertTrue(path, src.indexOf("AuraTopFadeBlur(") > src.indexOf(".auraTopFadeSource(topFadeHaze)"))
