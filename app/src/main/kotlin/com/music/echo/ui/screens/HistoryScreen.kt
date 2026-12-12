@@ -115,6 +115,8 @@ import iad1tya.echo.music.ui.newui.AuraHistoryPeriodPanel
 import iad1tya.echo.music.ui.newui.HistoryPeriod
 import iad1tya.echo.music.ui.newui.auraBitChordChrome
 import iad1tya.echo.music.ui.newui.historyDateLabel
+import iad1tya.echo.music.ui.newui.navigateOnce
+import iad1tya.echo.music.constants.AppBarHeight
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 
@@ -231,22 +233,21 @@ fun HistoryScreen(
     // Owner 2026-12-12 («apartados de historial por día, semana, mes y año… estadístico, no solo una simple lista»): in the
     // new design the local history is one period at a time — its figures above, its listens by day below.
     val periodView = auraBitChordChrome() && !(historySource == HistorySource.REMOTE && isLoggedIn)
+    LaunchedEffect(periodView) { viewModel.periodActive.value = periodView }
+    // Review: a search looks through the whole history, as before; the period's list is shown while nothing is typed.
+    val periodList = periodView && query.text.isEmpty()
     val period by viewModel.period.collectAsState()
     val periodOffset by viewModel.periodOffset.collectAsState()
     val periodDays by viewModel.periodDays.collectAsState()
     val periodSummary by viewModel.periodSummary.collectAsState()
-    val today = remember(periodDays) { LocalDate.now() }
+    val today = remember(periodDays, period, periodOffset) { LocalDate.now() }
     val locale = Locale.getDefault()
     val todayLabel = stringResource(R.string.today)
     val yesterdayLabel = stringResource(R.string.yesterday)
     /** (key, header, listens) of each group the local list draws. */
-    val shownGroups = remember(periodView, filteredEvents, periodDays, query, todayLabel, yesterdayLabel, locale) {
-        if (periodView) {
-            periodDays.mapNotNull { (day, dayEvents) ->
-                val shown = if (query.text.isEmpty()) dayEvents else dayEvents.filter { event ->
-                    event.song.song.title.contains(query.text, ignoreCase = true) ||
-                        event.song.artists.any { it.name.contains(query.text, ignoreCase = true) }
-                }
+    val shownGroups = remember(periodList, filteredEvents, periodDays, today, todayLabel, yesterdayLabel, locale) {
+        if (periodList) {
+            periodDays.mapNotNull { (day, shown) ->
                 val title = when (day) {
                     today -> todayLabel
                     today.minusDays(1) -> yesterdayLabel
@@ -302,7 +303,7 @@ fun HistoryScreen(
             // The top bar below is drawn over this list and «history» reserves no bar height (MainActivity: not a top-level
             // route): its 64 dp go here, or the first row (the Local / YouTube chips) sits under the title.
             contentPadding = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                .add(WindowInsets(top = 64.dp))
+                .add(WindowInsets(top = AppBarHeight))
                 .asPaddingValues(),
             modifier = Modifier
                 .then(if (fabGlass) Modifier.hazeSource(fabHaze) else Modifier)
@@ -343,6 +344,9 @@ fun HistoryScreen(
                         }
                         val visibleCount = if (historySource == HistorySource.REMOTE && isLoggedIn) {
                             filteredRemoteContent?.sumOf { it.songs.size } ?: 0
+                        } else if (periodList) {
+                            // The same count as the period's «Canciones»: each song once.
+                            allEvents.distinctBy { it.song.id }.size
                         } else {
                             allEvents.size
                         }
@@ -364,20 +368,21 @@ fun HistoryScreen(
                 }
             }
 
-            if (periodView) {
+            if (periodList) {
                 item(key = "history_period") {
                     AuraHistoryPeriodPanel(
                         period = period,
                         offset = periodOffset,
                         today = today,
                         summary = periodSummary,
+                        listEmpty = allEvents.isEmpty(),
                         onPeriod = {
                             viewModel.period.value = it
                             viewModel.periodOffset.value = 0
                         },
                         onOffset = { viewModel.periodOffset.value = it.coerceAtLeast(0) },
                         onTopSong = { entry ->
-                            allEvents.firstOrNull { it.song.id == entry.id }?.let { event ->
+                            periodDays.firstNotNullOfOrNull { (_, day) -> day.firstOrNull { it.song.id == entry.id } }?.let { event ->
                                 if (event.song.id == mediaMetadata?.id) {
                                     playerConnection.togglePlayPause()
                                 } else {
@@ -387,7 +392,7 @@ fun HistoryScreen(
                                 }
                             }
                         },
-                        onTopArtist = { entry -> navController.navigate("artist/${entry.id}") },
+                        onTopArtist = { entry -> navController.navigateOnce("artist/${entry.id}") },
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
@@ -516,7 +521,7 @@ fun HistoryScreen(
                         }
                     }
                     // The period's panel says «nothing in this period» itself.
-                    query.text.isEmpty() && allEvents.isEmpty() && !periodView -> {
+                    query.text.isEmpty() && allEvents.isEmpty() && !periodList -> {
                         item(key = "history_local_empty") {
                             HistoryEmptyPlaceholder(
                                 text = stringResource(R.string.history_empty_local),

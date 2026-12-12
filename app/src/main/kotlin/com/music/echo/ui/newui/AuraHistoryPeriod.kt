@@ -22,6 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import iad1tya.echo.music.R
 import iad1tya.echo.music.stats.ListeningStats
 import iad1tya.echo.music.stats.StatsFormat
@@ -70,6 +72,8 @@ internal fun AuraHistoryPeriodPanel(
     offset: Int,
     today: LocalDate,
     summary: ListeningStats.Summary?,
+    /** No listen to show below: with no figures (still loading, or they failed), the panel says the period is empty. */
+    listEmpty: Boolean,
     onPeriod: (HistoryPeriod) -> Unit,
     onOffset: (Int) -> Unit,
     onTopSong: ((ListeningStats.Entry) -> Unit)?,
@@ -112,7 +116,17 @@ internal fun AuraHistoryPeriodPanel(
                 enabled = offset > 0,
             )
         }
-        if (summary == null) return@Column
+        if (summary == null) {
+            if (listEmpty) {
+                Text(
+                    text = stringResource(R.string.stats_habits_empty),
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.OnGroundMuted,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+            }
+            return@Column
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
             AuraHistoryFigure(StatsFormat.hoursMinutes(summary.playTimeMs), stringResource(R.string.history_listened), Modifier.weight(1f))
             AuraHistoryFigure(summary.plays.toString(), stringResource(R.string.history_plays), Modifier.weight(1f))
@@ -177,8 +191,10 @@ internal fun AuraHistoryPeriodPanel(
                 HistoryPeriod.YEAR -> Month.values().map { it.getDisplayName(TextStyle.NARROW, locale) }
             }
         }
+        // Each label over the bars it names: a month's «22» starts over day 22, whatever the month's length.
+        val spans = if (period == HistoryPeriod.MONTH) listOf(7, 7, 7, (bars.size - 21).coerceAtLeast(1)) else List(labels.size) { 1 }
         Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-            labels.forEach { label ->
+            labels.forEachIndexed { index, label ->
                 Text(
                     text = label,
                     style = AuraType.RowSubtitle,
@@ -186,7 +202,7 @@ internal fun AuraHistoryPeriodPanel(
                     textAlign = if (labels.size > 4) TextAlign.Center else TextAlign.Start,
                     maxLines = 1,
                     overflow = AuraDefaultOverflow,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(spans[index].toFloat()),
                 )
             }
         }
@@ -202,8 +218,16 @@ private fun AuraHistoryFigure(value: String, label: String, modifier: Modifier =
             .background(AuraPalette.SurfaceFill)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Text(text = value, style = AuraType.ScreenTitle.copy(fontSize = AuraType.RowTitle.fontSize * 1.35f), color = AuraPalette.OnGround, maxLines = 1, overflow = AuraDefaultOverflow)
-        Text(text = label, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 1, overflow = AuraDefaultOverflow)
+        // A figure is never cut to «12…»: it shrinks to fit its tile instead.
+        Text(
+            text = value,
+            style = AuraType.ScreenTitle.copy(fontSize = AuraType.RowTitle.fontSize * 1.35f),
+            color = AuraPalette.OnGround,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = AuraType.RowTitle.fontSize * 1.35f),
+        )
+        Text(text = label, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 2, overflow = AuraDefaultOverflow)
     }
 }
 

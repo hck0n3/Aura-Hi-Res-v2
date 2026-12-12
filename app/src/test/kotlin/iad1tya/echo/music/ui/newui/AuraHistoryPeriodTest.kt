@@ -65,11 +65,13 @@ class AuraHistoryPeriodTest {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         val src = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/HistoryScreen.kt").readText()
         assertTrue(src.contains("val periodView = auraBitChordChrome() && !(historySource == HistorySource.REMOTE && isLoggedIn)"))
-        assertTrue(src.contains("if (periodView) {\n                item(key = \"history_period\") {\n                    AuraHistoryPeriodPanel("))
+        assertTrue(src.contains("if (periodList) {\n                item(key = \"history_period\") {\n                    AuraHistoryPeriodPanel("))
+        assertTrue("a search looks through the whole history", src.contains("val periodList = periodView && query.text.isEmpty()"))
+        assertTrue("nothing computed outside the new design", src.contains("LaunchedEffect(periodView) { viewModel.periodActive.value = periodView }"))
         assertTrue(src.contains("shownGroups.forEach { (groupKey, groupTitle, dateEvents) ->"))
-        assertTrue(src.contains(".add(WindowInsets(top = 64.dp))"))
+        assertTrue(src.contains(".add(WindowInsets(top = AppBarHeight))"))
         val vm = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/HistoryViewModel.kt").readText()
-        assertTrue("figures from the stats engine", vm.contains("ListeningStats.summarize(range = range, plays = plays, songs = songs, today = today)"))
-        assertTrue("never on a timer", vm.contains("combine(period, periodOffset, database.statsEventCount())"))
+        assertTrue("figures from the stats engine, counting what the list shows", vm.contains("ListeningStats.summarize(range = range, plays = plays.filter { it.songId in shownIds }, songs = songs, today = today)"))
+        assertTrue("never on a timer", vm.contains("database.statsEventCount(),") && !vm.contains("delay("))
     }
 }

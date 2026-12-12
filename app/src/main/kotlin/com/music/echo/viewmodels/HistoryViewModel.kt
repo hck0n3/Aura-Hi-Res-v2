@@ -103,10 +103,13 @@ constructor(
     // Owner 2026-12-12 («apartados de historial por día, semana, mes y año… estadístico, no solo una simple lista»).
     val period = MutableStateFlow(HistoryPeriod.DAY)
     val periodOffset = MutableStateFlow(0)
+    /** True only while the period panel is drawn (new design, local history): otherwise nothing below is computed. */
+    val periodActive = MutableStateFlow(false)
 
     /** The period's listens by day, newest day first, each song once a day. */
     val periodDays: StateFlow<List<Pair<LocalDate, List<EventWithSong>>>> =
-        combine(shownEvents, period, periodOffset) { events, p, offset ->
+        combine(shownEvents, period, periodOffset, periodActive) { events, p, offset, active ->
+            if (!active) return@combine emptyList()
             val range = historyPeriodRange(p, offset, LocalDate.now())
             events.filter { it.event.timestamp in range }
                 .groupBy { it.event.timestamp.toLocalDate() }
@@ -118,8 +121,16 @@ constructor(
      * added or removed ([MusicDatabase.statsEventCount]), never on a timer; nothing leaves the phone.
      */
     val periodSummary: StateFlow<ListeningStats.Summary?> =
-        combine(period, periodOffset, database.statsEventCount()) { p, offset, _ -> p to offset }
-            .mapLatest { (p, offset) ->
+        combine(
+            period,
+            periodOffset,
+            periodActive,
+            database.statsEventCount(),
+            // The songs Historial lists (videos left out when the user hides them), so the figures count what the list shows.
+            shownEvents.map { events -> events.mapTo(HashSet()) { it.song.id } }.distinctUntilChanged(),
+        ) { p, offset, active, _, shownIds -> Triple(p, offset, shownIds.takeIf { active }) }
+            .mapLatest { (p, offset, shownIds) ->
+                if (shownIds == null) return@mapLatest null
                 withContext(Dispatchers.IO) {
                     try {
                         val today = LocalDate.now()
@@ -131,7 +142,7 @@ constructor(
                             database.statsSongsInRange(from, to),
                             database.statsSongArtistsInRange(from, to),
                         )
-                        ListeningStats.summarize(range = range, plays = plays, songs = songs, today = today)
+                        ListeningStats.summarize(range = range, plays = plays.filter { it.songId in shownIds }, songs = songs, today = today)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
