@@ -56,6 +56,27 @@ class NovedadesRefreshGuardTest {
     }
 
     @Test
+    fun `the Proximamente scan pages through every followed artist, a page per scan`() {
+        // 30 followed artists, 12 a scan: 0 → 12 → 24 → back to 0.
+        assertEquals(12, ReleaseRadarRetention.nextPageOffset(0, 12, 30))
+        assertEquals(24, ReleaseRadarRetention.nextPageOffset(12, 12, 30))
+        assertEquals(0, ReleaseRadarRetention.nextPageOffset(24, 6, 30))
+        // Past a shrunk list (unfollows) the page is empty: the next scan starts again at 0.
+        assertEquals(0, ReleaseRadarRetention.nextPageOffset(36, 0, 20))
+        // No total from Spotify: it goes on until a page comes back empty.
+        assertEquals(24, ReleaseRadarRetention.nextPageOffset(12, 12, 0))
+        assertEquals(0, ReleaseRadarRetention.nextPageOffset(24, 0, 0))
+
+        // Wiring: one page of 12 from the stored offset (no longer always the first 12), advanced only when a discography answered.
+        val scan = kt("viewmodels/NovedadesViewModel.kt").substringAfter("private suspend fun scanUpcoming()")
+        assertFalse("the first 12 only", scan.contains("take(12)") || scan.contains("offset = 0)"))
+        assertTrue(scan.contains("Spotify.myArtists(limit = UPCOMING_SCAN_ARTISTS, offset = offset)"))
+        assertTrue(scan.contains("ReleaseRadarRetention.nextPageOffset(offset, page.rawCount, page.total)"))
+        assertTrue(scan.contains("if (scanned.any { it != null }) prefs.edit().putInt(UPCOMING_SCAN_OFFSET_KEY, next).apply()"))
+        assertTrue(scan.contains("const val UPCOMING_SCAN_ARTISTS = 12"))
+    }
+
+    @Test
     fun `the three artist lists rotate, persisted, and nothing else trims them to the first 80`() {
         for (key in listOf("SCAN_OFFSET_SPOTIFY_KEY", "SCAN_OFFSET_ITUNES_KEY", "SCAN_OFFSET_APPLE_KEY")) {
             assertTrue(key, worker.contains(".let { scanShare(it, $key) }"))

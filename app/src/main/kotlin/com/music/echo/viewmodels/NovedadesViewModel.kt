@@ -29,6 +29,7 @@ import iad1tya.echo.music.releaseradar.RadarPlaylist
 import iad1tya.echo.music.releaseradar.RadarView
 import iad1tya.echo.music.releaseradar.ReleaseRadarFeed
 import iad1tya.echo.music.releaseradar.ReleaseRadarMatching
+import iad1tya.echo.music.releaseradar.ReleaseRadarRetention
 import iad1tya.echo.music.releaseradar.ReleaseRadarWorker
 import iad1tya.echo.music.spotify.Spotify
 import iad1tya.echo.music.utils.filterSongsToTasteArtists
@@ -218,17 +219,23 @@ constructor(
         val today = LocalDate.now()
         val existing = database.upcomingReleases().first().associateBy { it.id }
         val semaphore = Semaphore(4)
-        val followed = runCatching {
-            val page = Spotify.myArtists(limit = 20, offset = 0).getOrThrow()
-            page.items
-        }.getOrDefault(emptyList())
-        if (followed.isEmpty()) return
-        val rows = coroutineScope {
-            followed.take(12).map { artist ->
+        // Only the first 12 followed artists were ever scanned. Each scan now asks the next page of [UPCOMING_SCAN_ARTISTS]
+        // (the same cost per scan as before) from where the last one ended, so every followed artist comes round in turn.
+        val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+        val offset = prefs.getInt(UPCOMING_SCAN_OFFSET_KEY, 0)
+        val page = runCatching { Spotify.myArtists(limit = UPCOMING_SCAN_ARTISTS, offset = offset).getOrThrow() }.getOrNull() ?: return
+        val next = ReleaseRadarRetention.nextPageOffset(offset, page.rawCount, page.total)
+        val followed = page.items
+        if (followed.isEmpty()) {
+            prefs.edit().putInt(UPCOMING_SCAN_OFFSET_KEY, next).apply()
+            return
+        }
+        val scanned = coroutineScope {
+            followed.map { artist ->
                 async {
                     semaphore.withPermit {
                         val disco = runCatching { Spotify.artistDiscography(artist.id).getOrThrow() }
-                            .getOrDefault(emptyList())
+                            .getOrNull() ?: return@withPermit null
                         disco.mapNotNull { album ->
                             val date = runCatching {
                                 album.releaseDate?.take(10)?.let { LocalDate.parse(it) }
@@ -249,8 +256,19 @@ constructor(
                         }
                     }
                 }
-            }.awaitAll().flatten()
+            }.awaitAll()
         }
+        val rows = scanned.filterNotNull().flatten()
         if (rows.isNotEmpty()) database.upsertUpcomingReleases(rows)
+        // A page no discography answered (Spotify's rate limit, no network) is asked again next time instead of being skipped.
+        if (scanned.any { it != null }) prefs.edit().putInt(UPCOMING_SCAN_OFFSET_KEY, next).apply()
+    }
+
+    private companion object {
+        /** Followed artists per «Próximamente» scan (the 12 the scan always took, now a different 12 each time). */
+        const val UPCOMING_SCAN_ARTISTS = 12
+
+        /** `app_prefs`: where the next scan's page of followed Spotify artists starts. */
+        const val UPCOMING_SCAN_OFFSET_KEY = "novedades_upcoming_scan_offset"
     }
 }

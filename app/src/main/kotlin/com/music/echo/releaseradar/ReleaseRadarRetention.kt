@@ -132,4 +132,12 @@ object ReleaseRadarRetention {
     }
 
     fun nextScanOffset(size: Int, cap: Int, offset: Int): Int = if (size <= cap) 0 else Math.floorMod(offset + cap, size)
+
+    /**
+     * Novedades' «Próximamente» scan pages the followed Spotify artists one page a scan: the next page starts after this one
+     * ([rawCount] = the rows Spotify sent, before filtering), and back at 0 once it reaches [total] (when Spotify gave one) or
+     * the page came back empty.
+     */
+    fun nextPageOffset(offset: Int, rawCount: Int, total: Int): Int =
+        if (rawCount <= 0 || (total > 0 && offset + rawCount >= total)) 0 else offset + rawCount
 }
