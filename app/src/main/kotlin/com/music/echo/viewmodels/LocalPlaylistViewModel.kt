@@ -204,7 +204,10 @@ constructor(
         if (relatedRequestedFor == browseId) return
         relatedRequestedFor = browseId
         viewModelScope.launch(Dispatchers.IO) {
-            YouTube.playlist(browseId).onSuccess { page -> _relatedItems.value = page.related.orEmpty() }
+            YouTube.playlist(browseId).onSuccess { page ->
+                // Row 1210: YouTube.playlist no longer reads the continuation's related shelves itself.
+                _relatedItems.value = page.related ?: page.continuation?.let { YouTube.playlistRelated(it).getOrNull() }.orEmpty()
+            }
         }
     }
 

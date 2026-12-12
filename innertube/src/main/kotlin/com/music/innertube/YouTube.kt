@@ -587,24 +587,8 @@ object YouTube {
         val editable = base?.musicEditablePlaylistDetailHeaderRenderer != null
         val secondarySectionList = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
 
-        var related = secondarySectionList?.contents?.let { parseRelatedItems(it.drop(1)) }
-
-        if (related.isNullOrEmpty()) {
-            secondarySectionList?.continuations?.getContinuation()?.let { continuationToken ->
-                val continuationResponse = innerTube.browse(
-                    client = WEB_REMIX,
-                    continuation = continuationToken,
-                    setLogin = true
-                ).body<BrowseResponse>()
-
-                continuationResponse.continuationContents?.sectionListContinuation?.contents?.let {
-                    val parsed = parseRelatedItems(it)
-                    if (parsed.isNotEmpty()) {
-                        related = parsed
-                    }
-                }
-            }
-        }
+        // Aura row 1210: the related shelves of the continuation are no longer read here (the list shows first): [playlistRelated].
+        val related = secondarySectionList?.contents?.let { parseRelatedItems(it.drop(1)) }
 
         PlaylistPage(
             playlist = PlaylistItem(
@@ -663,6 +647,16 @@ object YouTube {
                 renderer.contents?.getItems()?.mapNotNull { SearchSummaryPage.fromMusicResponsiveListItemRenderer(it) }
             }
         }.flatten()
+    }
+
+    /** Aura row 1210: the related shelves of a [playlist] page that had none in its first answer, read from its [PlaylistPage.continuation]. */
+    suspend fun playlistRelated(continuation: String): Result<List<YTItem>> = runCatching {
+        val continuationResponse = innerTube.browse(
+            client = WEB_REMIX,
+            continuation = continuation,
+            setLogin = true
+        ).body<BrowseResponse>()
+        continuationResponse.continuationContents?.sectionListContinuation?.contents?.let { parseRelatedItems(it) }.orEmpty()
     }
 
     suspend fun playlistContinuation(continuation: String): Result<PlaylistContinuationPage> = runCatching {
