@@ -496,13 +496,8 @@ fun AuraLiveSearchResults(
                         val plate: (@Composable (YTItem, Boolean, Boolean) -> Unit)? = if (dial) ytPlate else null
                         auraLiveSection("artists", R.string.filter_artists, sections.artists, ytRow, plate) { showType(FILTER_ARTIST) }
                         auraLiveSection("albums", R.string.filter_albums, sections.albums, ytRow, plate) { showType(FILTER_ALBUM) }
-                        auraLiveSection(
-                            "playlists",
-                            if (dial) R.string.search_dial_playlists else R.string.filter_playlists,
-                            sections.playlists,
-                            ytRow,
-                            plate,
-                        ) { showType(FILTER_COMMUNITY_PLAYLIST) }
+                        val playlistsTitle = if (dial) R.string.search_dial_playlists else R.string.filter_playlists
+                        auraLiveSection("playlists", playlistsTitle, sections.playlists, ytRow, plate) { showType(FILTER_COMMUNITY_PLAYLIST) }
                         auraLiveSection("songs", R.string.filter_songs, sections.songs, ytRow, plate) { showType(FILTER_SONG) }
                         auraLiveSection("videos", R.string.filter_videos, sections.videos, ytRow, plate) { showType(FILTER_VIDEO) }
 
