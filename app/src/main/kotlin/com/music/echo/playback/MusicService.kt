@@ -13117,7 +13117,7 @@ class MusicService :
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession
 
     /**
-     * Registry 1200: the widget buttons and the media buttons start this service with startForegroundService(), which
+     * Registry 1099: the widget buttons and the media buttons start this service with startForegroundService(), which
      * obliges a startForeground() within seconds or the system shows «Aura no responde». media3 only calls it when local
      * playback really starts, so a like, a next/previous while paused, remote mode or nothing to resume never did. Go
      * foreground with the notification already shown (or a bare one) and let media3 take it over at its next update;

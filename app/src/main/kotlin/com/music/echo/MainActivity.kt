@@ -887,7 +887,7 @@ class MainActivity : ComponentActivity() {
         val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
         val enableHighRefreshRateRaw by rememberPreference(EnableHighRefreshRateKey, defaultValue = true)
         // High-Performance Mode keeps TV/car panels at 60 Hz (skip forcing the highest refresh mode); on a phone or tablet
-        // it no longer caps the rate (row 1221, owner 2026-12-12: «tiene que adaptarse a la tasa de refresco de los celulares»).
+        // it no longer caps the rate (row 1097, owner 2026-12-12: «tiene que adaptarse a la tasa de refresco de los celulares»).
         // Read reactively (NOT the blocking PerformanceMode.isOn) so it never blocks the main thread on recompose.
         val highPerfMode by rememberPreference(iad1tya.echo.music.constants.HighPerformanceModeKey, defaultValue = false)
         val context = LocalContext.current

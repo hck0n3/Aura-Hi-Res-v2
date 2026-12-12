@@ -454,7 +454,7 @@ fun youtubeCoverOrFallback(videoId: String?, thumbnailUrl: String?): String? {
 
 private val AURA_PLAUSIBLE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
 
-/** Row 1222: «Recortar las portadas» and «Deslizar canción» read once by MainActivity, not by every cover and song row. */
+/** Row 1098: «Recortar las portadas» and «Deslizar canción» read once by MainActivity, not by every cover and song row. */
 val LocalAuraCropAlbumArt = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>?> { null }
 val LocalAuraSwipeToSong = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>?> { null }
 
