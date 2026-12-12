@@ -70,9 +70,9 @@ private fun auraWrappedChartRest(): Color = LocalAuraWrappedSwatch.current.ink
 @Composable
 private fun auraWrappedChartTrack(): Color = LocalAuraWrappedSwatch.current.ink.copy(alpha = 0.12f)
 
-/** The labels round a chart: the card's ink, a step quieter than the highlight's. */
+/** The labels round a chart: the card's ink, a step quieter than the highlight's (85 %, fresh review: at 70 % the 11 sp labels fell under 4.5:1 on some swatches). */
 @Composable
-private fun auraWrappedChartLabelInk(): Color = LocalAuraWrappedSwatch.current.ink.copy(alpha = 0.7f)
+private fun auraWrappedChartLabelInk(): Color = LocalAuraWrappedSwatch.current.ink.copy(alpha = 0.85f)
 
 /**
  * One solid block per value, the tallest filling [height]; the block at [highlight] (the peak) in [accent], the others in

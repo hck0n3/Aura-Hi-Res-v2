@@ -93,12 +93,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -355,7 +357,11 @@ internal fun AuraWrappedStories(
                 .width(storyWidth)
                 .fillMaxHeight()
                 .align(Alignment.TopCenter)
-                .drawBehind { drawRect(chromeGround) },
+                .drawBehind {
+                    // Fresh review (row 963): on a TV the card's colour runs up under its top bar too, no cut.
+                    val bar = if (underTvTopBar) TvTopBarHeight.toPx() else 0f
+                    drawRect(chromeGround, topLeft = Offset(0f, -bar), size = Size(size.width, size.height + bar))
+                },
         ) {
             val progress = stringResource(R.string.wrapped_progress, pagerState.currentPage + 1, cards.size)
             Row(
@@ -704,11 +710,7 @@ private fun AuraWrappedGiant(
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val room = constraints.maxWidth
-        val size = remember(fitTo, room, maxSize) {
-            val probe = measurer.measure(text = fitTo, style = AuraWrappedGiantStyle.copy(fontSize = 100.sp), softWrap = false, maxLines = 1, overflow = TextOverflow.Clip).size.width
-            // A hair under the room, so rounding never pushes the last letter past the edge.
-            if (probe <= 0 || room == Constraints.Infinity) maxSize else (100f * room * 0.97f / probe).coerceAtMost(maxSize.value).sp
-        }
+        val size = remember(fitTo, room, maxSize) { auraWrappedFitSize(measurer, fitTo, room, maxSize) }
         Text(
             text = text,
             style = AuraWrappedGiantStyle.copy(fontSize = size),
@@ -722,19 +724,62 @@ private fun AuraWrappedGiant(
     }
 }
 
-/** Words in the giant type over up to [maxLines] lines, as large as they fit (a name, a title). */
+/**
+ * The size [fitTo] fills [room] px at, in the giant type, at most [maxSize]. Measured, then measured again at that size and
+ * corrected: on Android 14+ a large system font scales the sp non-linearly, so the 100 sp probe alone is not proportional
+ * (fresh review). Called from a `remember`: once per text and width, never per frame.
+ */
+private fun auraWrappedFitSize(measurer: TextMeasurer, fitTo: String, room: Int, maxSize: TextUnit): TextUnit {
+    if (room == Constraints.Infinity || room <= 0 || fitTo.isEmpty()) return maxSize
+    fun width(size: Float) = measurer.measure(
+        text = fitTo,
+        style = AuraWrappedGiantStyle.copy(fontSize = size.sp),
+        softWrap = false,
+        maxLines = 1,
+        overflow = TextOverflow.Clip,
+    ).size.width
+    // A hair under the room, so rounding never pushes the last letter past the edge.
+    val target = room * 0.97f
+    var size = 100f
+    repeat(3) {
+        val w = width(size)
+        if (w <= 0) return maxSize
+        if (w <= target && (size >= maxSize.value || w >= target * 0.98f)) return size.coerceAtMost(maxSize.value).sp
+        size = (size * target / w).coerceAtMost(maxSize.value)
+    }
+    // Still over after three rounds (a very uneven scale): shrink by the last overshoot, never past the room.
+    val last = width(size)
+    return (if (last > target) size * target / last else size).coerceAtMost(maxSize.value).sp
+}
+
+/** Words in the giant type over up to [lines] lines, as large as they fit (a name, a title), never splitting a word. */
 @Composable
 private fun AuraWrappedGiantLines(text: String, color: Color, maxSize: TextUnit = 64.sp, lines: Int = 3, align: TextAlign = TextAlign.Start) {
-    Text(
-        text = text.uppercase(Locale.getDefault()),
-        style = AuraWrappedGiantStyle.copy(fontSize = maxSize),
-        color = color,
-        textAlign = align,
-        maxLines = lines,
-        overflow = AuraDefaultOverflow,
-        autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = maxSize, stepSize = 2.sp),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    val upper = text.uppercase(Locale.getDefault())
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val room = constraints.maxWidth
+        // Fresh review: the autosize only shrinks on an overflow, and a word wider than the line is broken, not overflowed
+        // («METALL / ICA»): the ceiling is the size the longest word fits one line at.
+        val ceiling = remember(upper, room, maxSize) {
+            val longest = upper.split(' ').maxByOrNull { it.length }.orEmpty()
+            auraWrappedFitSize(measurer, longest, room, maxSize)
+        }
+        Text(
+            text = upper,
+            style = AuraWrappedGiantStyle.copy(fontSize = ceiling),
+            color = color,
+            textAlign = align,
+            maxLines = lines,
+            overflow = AuraDefaultOverflow,
+            autoSize = TextAutoSize.StepBased(
+                minFontSize = if (ceiling.value < 22f) ceiling else 22.sp,
+                maxFontSize = ceiling,
+                stepSize = 2.sp,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /** Drawn [factor] times taller, from its top, and laid out at that height: the poster's stretched figure. */
@@ -766,7 +811,9 @@ private fun AuraWrappedEcho(word: String, ink: Color) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .clipToBounds(),
+            .clipToBounds()
+            // Fresh review: decoration — TalkBack must not read the repeated word before the story.
+            .clearAndSetSemantics {},
     ) {
         // Taller than the card (centred on it), so the slant leaves no corner bare.
         val span = maxHeight + 240.dp
