@@ -78,6 +78,10 @@ import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraWidthClass
 import iad1tya.echo.music.ui.newui.auraGlassSegment
+import iad1tya.echo.music.ui.newui.AuraDefaultOverflow
+import iad1tya.echo.music.ui.newui.AuraScreenTitleAutoSize
+import iad1tya.echo.music.ui.newui.auraInterInForce
+import iad1tya.echo.music.ui.newui.auraSettingsSegmentShape
 import iad1tya.echo.music.ui.newui.auraWindowInfo
 import iad1tya.echo.music.ui.newui.rememberAuraNewHomeScale
 import kotlinx.coroutines.Dispatchers
@@ -588,6 +592,9 @@ private fun RecognitionHistoryPhone(
                     text = stringResource(R.string.recognition_history),
                     style = AuraType.ScreenTitle,
                     color = skin.ink,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    autoSize = if (auraInterInForce()) AuraScreenTitleAutoSize else null,
                     modifier = Modifier.padding(start = 18.dp, end = 16.dp, bottom = 10.dp),
                 )
             }
@@ -759,6 +766,7 @@ private fun RecognitionHistoryPhoneRow(
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .auraGlassSegment(first = first, last = last, dividerInset = 76.dp)
+            .clip(auraSettingsSegmentShape(first, last))
             .clickable { onClick() }
             .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically

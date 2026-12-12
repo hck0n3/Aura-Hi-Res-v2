@@ -908,6 +908,10 @@ private fun SettingDialogeDialRow(
             if (description != null) {
                 ProvideTextStyle(AuraType.RowSubtitle.copy(color = AuraPalette.OnGroundMuted)) { description() }
             }
+            if (trailing != null && valueBelow) {
+                Spacer(Modifier.height(6.dp))
+                trailing()
+            }
         }
         if (value != null && !valueBelow) {
             Spacer(Modifier.width(8.dp))
@@ -920,7 +924,7 @@ private fun SettingDialogeDialRow(
                 modifier = Modifier.widthIn(max = 120.dp),
             )
         }
-        if (trailing != null) {
+        if (trailing != null && !valueBelow) {
             Spacer(Modifier.width(8.dp))
             trailing()
         } else {
