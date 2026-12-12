@@ -226,7 +226,8 @@ fun AuraLibraryScreen(navController: NavController) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val barWidth = maxWidth
                     AuraFrostedTopBar(
-                        title = auraBitChordBarTitle(tabTitle),
+                        // Owner 2026-12-12 («Lista como Apple Music»): Listas carries Inicio's big title in its list instead.
+                        title = if (filterType == LibraryFilter.PLAYLISTS) null else auraBitChordBarTitle(tabTitle),
                         scrolled = { true },
                         onBack = { filterType = LibraryFilter.LIBRARY },
                         actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = barWidth, withBack = true) }) else null,
@@ -265,7 +266,8 @@ fun AuraLibraryScreen(navController: NavController) {
             }
             }
             // Row 1032: on BitChord's hub the chips scroll with the page, under its big title (AuraLibraryHub).
-            if (!bitChord || filterType != LibraryFilter.LIBRARY) chipRow()
+            // Owner 2026-12-12: Listas too, under its big title (AuraLibraryPlaylistsTab).
+            if (!bitChord || (filterType != LibraryFilter.LIBRARY && filterType != LibraryFilter.PLAYLISTS)) chipRow()
 
             CompositionLocalProvider(
                 LocalPlayerAwareWindowInsets provides tabInsets,
@@ -288,6 +290,8 @@ fun AuraLibraryScreen(navController: NavController) {
                                 searchOpen,
                                 toggleSearch,
                                 onCreatePlaylist = { showCreatePlaylistDialog = true },
+                                bitChordTitle = if (bitChord) stringResource(R.string.filter_playlists) else null,
+                                bitChordChips = if (bitChord) chipRow else null,
                             )
 
                         LibraryFilter.SONGS ->

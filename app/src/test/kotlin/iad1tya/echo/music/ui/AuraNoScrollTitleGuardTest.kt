@@ -65,8 +65,10 @@ class AuraNoScrollTitleGuardTest {
     @Test
     fun `Biblioteca's full lists keep their fixed bar title, their only title`() {
         val library = main("ui/newui/AuraLibraryScreen.kt")
-        assertTrue(library.contains("title = auraBitChordBarTitle(tabTitle),"))
+        // Owner 2026-12-12 («Lista como Apple Music»): Listas alone has Inicio's big title in its list instead (it scrolls away).
+        assertTrue(library.contains("title = if (filterType == LibraryFilter.PLAYLISTS) null else auraBitChordBarTitle(tabTitle),"))
         assertTrue(library.contains("scrolled = { true },"))
+        assertTrue(library.contains("bitChordTitle = if (bitChord) stringResource(R.string.filter_playlists) else null,"))
     }
 
     @Test

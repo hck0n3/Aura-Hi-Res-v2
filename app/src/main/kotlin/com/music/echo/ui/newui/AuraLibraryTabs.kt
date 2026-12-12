@@ -152,6 +152,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
 
 /**
  * The five tabs of the new Biblioteca.
@@ -1699,6 +1703,12 @@ fun AuraLibraryPlaylistsTab(
     onToggleSearch: () -> Unit,
     /** Opens the screen's «Crear lista» dialog (the floating «+» menu's own action). Null: the empty state has no button. */
     onCreatePlaylist: (() -> Unit)? = null,
+    /**
+     * Owner 2026-12-12 («Lista como Apple Music»), new design: Inicio's big title and the tabs' chips, scrolling as the list's
+     * first item (the hub's pattern, row 1032); the bar then has no title (row 1037: a title that scrolls away).
+     */
+    bitChordTitle: String? = null,
+    bitChordChips: (@Composable () -> Unit)? = null,
     viewModel: LibraryPlaylistsViewModel = hiltViewModel(),
 ) {
     val menuState = LocalMenuState.current
@@ -1772,7 +1782,8 @@ fun AuraLibraryPlaylistsTab(
     // Row 875: on a wide pane the list view lays its rows out in two or three columns (one on a phone, as always).
     val listColumns = rememberAuraLibraryListColumns()
     // Row 349: list/grid switch, same key as the classic tab.
-    var viewType by rememberEnumPreference(iad1tya.echo.music.constants.PlaylistViewTypeKey, iad1tya.echo.music.constants.LibraryViewType.GRID)
+    // Owner 2026-12-12 («Lista como Apple Music»): this tab opens as the list unless the switch was set; the switch keeps both.
+    var viewType by rememberEnumPreference(iad1tya.echo.music.constants.PlaylistViewTypeKey, iad1tya.echo.music.constants.LibraryViewType.LIST)
 
     Column(Modifier.fillMaxSize()) {
         if (searchOpen) {
@@ -1797,6 +1808,26 @@ fun AuraLibraryPlaylistsTab(
             .padding(horizontal = auraLibraryGridGutter(viewType))
             .tvFocusRestorer(),
     ) {
+        if (bitChordTitle != null) {
+            item(key = "aura_playlists_title", contentType = "aura_playlists_title", span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.auraBleedHorizontal(auraLibraryGridGutter(viewType))) {
+                    // AuraBitChordPageTitle's type and margins; «Listas de reproducción» is long, so it shrinks to fit one line.
+                    Text(
+                        text = bitChordTitle,
+                        style = AuraType.ScreenTitle,
+                        color = AuraPalette.OnGround,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                        autoSize = TextAutoSize.StepBased(
+                            minFontSize = AuraType.ScreenTitle.fontSize * 0.7f,
+                            maxFontSize = AuraType.ScreenTitle.fontSize,
+                        ),
+                        modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 8.dp, bottom = 8.dp),
+                    )
+                    bitChordChips?.invoke()
+                }
+            }
+        }
         item(key = "aura_playlists_sort", contentType = "aura_playlists_sort", span = { GridItemSpan(maxLineSpan) }) {
             AuraSortControl(
                 sortType = sortType,
@@ -1816,6 +1847,8 @@ fun AuraLibraryPlaylistsTab(
                 searchOpen = searchOpen,
                 onToggleSearch = onToggleSearch,
                 trailing = {
+                    // Owner 2026-12-12: the switch first — after a long count it got no room and was not drawn at all.
+                    AuraViewTypeToggle(viewType) { viewType = it }
                     AuraCount(
                         pluralStringResource(
                             R.plurals.n_playlist,
@@ -1823,11 +1856,34 @@ fun AuraLibraryPlaylistsTab(
                             filteredPlaylists.size + shownExternal.size,
                         ),
                     )
-                    AuraViewTypeToggle(viewType) { viewType = it }
                 },
             )
         }
         item(key = "aura_playlists_auto", contentType = "aura_playlists_auto", span = { GridItemSpan(maxLineSpan) }) {
+            if (viewType == LibraryViewType.LIST) {
+                // Owner 2026-12-12 («Lista como Apple Music»): «Nueva lista» first, then the fixed lists, as rows like the lists'.
+                Column(Modifier.padding(top = 6.dp, bottom = 6.dp)) {
+                    if (onCreatePlaylist != null) {
+                        AuraPlaylistsShortcutRow(AuraIcons.Plus, stringResource(R.string.create_playlist), accent = true, onClick = onCreatePlaylist)
+                    }
+                    if (showLiked) {
+                        AuraPlaylistsShortcutRow(AuraIcons.HeartFilled, stringResource(R.string.liked)) {
+                            navController.navigate("auto_playlist/liked")
+                        }
+                    }
+                    if (showExported) {
+                        AuraPlaylistsShortcutRow(AuraIcons.Export, stringResource(R.string.action_exported)) {
+                            navController.navigate("auto_playlist/exported")
+                        }
+                    }
+                    if (showExportedVideos) {
+                        AuraPlaylistsShortcutRow(AuraIcons.Video, stringResource(R.string.exported_videos_playlist)) {
+                            navController.navigate("auto_playlist/exported_videos")
+                        }
+                    }
+                }
+                return@item
+            }
             FlowRow(
                 maxItemsInEachRow = 2,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1851,11 +1907,14 @@ fun AuraLibraryPlaylistsTab(
                     }
             }
         }
-        item(key = "aura_playlists_header", contentType = "aura_playlists_header", span = { GridItemSpan(maxLineSpan) }) {
-            AuraSectionHeader(
-                title = stringResource(R.string.filter_playlists),
-                modifier = Modifier.padding(start = 0.dp),
-            )
+        // With the big title, the list needs no second «Listas de reproducción» (Apple Music's list goes straight on).
+        if (bitChordTitle == null || viewType != LibraryViewType.LIST) {
+            item(key = "aura_playlists_header", contentType = "aura_playlists_header", span = { GridItemSpan(maxLineSpan) }) {
+                AuraSectionHeader(
+                    title = stringResource(R.string.filter_playlists),
+                    modifier = Modifier.padding(start = 0.dp),
+                )
+            }
         }
 
         // Esta pestaña no tenía NINGÚN hueco vacío: con la lista vacía dibujaba una cuadrícula en
@@ -1899,7 +1958,8 @@ fun AuraLibraryPlaylistsTab(
                 ),
                 thumbnailUrl = playlist.thumbnails.firstOrNull(),
                 seed = playlist.id,
-                generated = auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),
+                // Owner 2026-12-12 («Portada limpia solo en la lista»): rows show the list's own cover; the grid keeps row 979's frame.
+                generated = if (viewType == LibraryViewType.LIST) null else auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),
                 // The card must be the cell, or "Pequeño" would re-column the grid and keep drawing
                 // 150 dp cards inside 104 dp cells.
                 width = gridCellSize,
@@ -2003,6 +2063,28 @@ fun AuraLibraryPlaylistsTab(
         }
     }
     }
+}
+
+/** A fixed entry of the Listas list (Nueva lista, Me gusta, Exportadas…): a list row with its glyph where the cover goes. */
+@Composable
+private fun AuraPlaylistsShortcutRow(icon: ImageVector, label: String, accent: Boolean = false, onClick: () -> Unit) {
+    AuraRow(
+        title = label,
+        onClick = onClick,
+        artwork = {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(if (LocalAuraBitChordHome.current) AURA_BITCHORD_ROW_ART else 50.dp)
+                    .clip(AuraShapes.Artwork)
+                    .background(AuraPalette.SurfaceFill),
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = AuraPalette.Teal, modifier = Modifier.size(24.dp))
+            }
+        },
+        highlighted = accent,
+        modifier = Modifier.auraBleedHorizontal(AuraSpacing.Gutter),
+    )
 }
 
 // ── Sub-filter chips (Me gusta / Biblioteca / Subido / Descargado / Exportado) ─────────────────────
