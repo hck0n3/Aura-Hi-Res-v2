@@ -435,7 +435,7 @@ internal fun LazyListScope.auraGenreReleasesItems(
             if (dial) {
                 AuraSearchGroupLabel(
                     text = listOfNotNull(stringResource(R.string.discovery_genre_releases), countryName.ifBlank { null }).joinToString(" · "),
-                    maxLines = 2,
+                    labelLines = 2,
                     modifier = Modifier.padding(horizontal = gutter),
                 )
             } else if (bitChord) {

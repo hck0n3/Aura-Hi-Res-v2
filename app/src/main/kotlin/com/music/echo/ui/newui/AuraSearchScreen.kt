@@ -743,7 +743,7 @@ internal fun AuraSearchGroupLabel(
     onAction: (() -> Unit)? = null,
     onMore: (() -> Unit)? = null,
     actionDescription: String? = null,
-    maxLines: Int = 1,
+    labelLines: Int = 1,
 ) {
     val style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
     Row(
@@ -757,7 +757,7 @@ internal fun AuraSearchGroupLabel(
             text = text.uppercase(),
             style = style,
             color = AuraPalette.OnGroundMuted,
-            maxLines = maxLines,
+            maxLines = labelLines,
             overflow = AuraDefaultOverflow,
             modifier = Modifier.weight(1f),
         )
