@@ -1225,6 +1225,8 @@
     <string name="wrapped_hub_tile_songs">SONGS</string>
     <string name="wrapped_hub_tile_albums">ALBUMS</string>
     <string name="wrapped_hub_number_one">No. 1</string>
+    <string name="home_wrapped_genre">your genre</string>
+    <string name="home_wrapped_personality">your personality</string>
     <string name="wrapped_list_save">Save to your library</string>
     <string name="wrapped_list_saved">Saved to your library</string>
     <string name="wrapped_story_mute">Mute the preview</string>

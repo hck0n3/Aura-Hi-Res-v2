@@ -343,6 +343,8 @@ internal fun AuraBitChordTopReleaseCard(
 internal fun AuraBitChordSongColumns(
     itemCount: Int,
     modifier: Modifier = Modifier,
+    /** Row 1107 (Inicio «C · Revista», phone): each column as a glass group (Radio's [auraGlassSegment] rows), a hairline between rows. */
+    glass: Boolean = false,
     itemContent: @Composable (index: Int) -> Unit,
 ) {
     if (itemCount <= 0) return
@@ -363,7 +365,16 @@ internal fun AuraBitChordSongColumns(
             items(count = columns, key = { column -> "aura_bitchord_song_column_$column" }) { column ->
                 val start = column * AURA_BITCHORD_SONGS_PER_COLUMN
                 Column(Modifier.width(columnWidth)) {
-                    for (i in start until minOf(start + AURA_BITCHORD_SONGS_PER_COLUMN, itemCount)) itemContent(i)
+                    val end = minOf(start + AURA_BITCHORD_SONGS_PER_COLUMN, itemCount)
+                    for (i in start until end) {
+                        if (glass) {
+                            Box(
+                                Modifier
+                                    .auraGlassSegment(first = i == start, last = i == end - 1, dividerInset = 12.dp)
+                                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                            ) { itemContent(i) }
+                        } else itemContent(i)
+                    }
                 }
             }
         }

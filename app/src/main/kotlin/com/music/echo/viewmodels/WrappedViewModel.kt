@@ -245,35 +245,7 @@ constructor(
         }
     }
 
-    private suspend fun summarize(p: WrappedBuilder.Period): ListeningStats.Summary {
-        val range = p.range
-        val from = range.startStored
-        val to = range.endStored
-        val (plays, songs) = statsInput(
-            database.statsPlaysInRange(from, to),
-            database.statsSongsInRange(from, to),
-            database.statsSongArtistsInRange(from, to),
-        )
-        val firstPlays = ListeningStats.artistFirstPlays(
-            database.statsArtistFirstPlays().map { Triple(it.artistId, it.name, ListeningStats.fromStored(it.firstPlayed)) },
-        )
-        return ListeningStats.summarize(
-            range = range,
-            plays = plays,
-            songs = songs,
-            genreByArtistName = GenreCache.snapshot(context),
-            artistFirstPlayed = firstPlays,
-            today = LocalDate.now(),
-            limit = WrappedHub.LIST_LIMIT,
-            sourceOf = { id ->
-                when (BestSourcePolicy.sourceOf(id)) {
-                    BestSourcePolicy.Source.PHONE -> ListeningStats.SOURCE_PHONE
-                    BestSourcePolicy.Source.CLOUD -> ListeningStats.SOURCE_CLOUD
-                    BestSourcePolicy.Source.ONLINE -> ListeningStats.SOURCE_ONLINE
-                }
-            },
-        )
-    }
+    private suspend fun summarize(p: WrappedBuilder.Period): ListeningStats.Summary = wrappedSummary(context, database, p.range)
 
     /**
      * The minutes of the period before (last year, last month; only up to the same point while [p] still runs,
@@ -296,4 +268,37 @@ constructor(
             null
         }
     }
+}
+
+/**
+ * The summary of [range] the hub and its stories read (row 910), from the phone's own history only; also the figures of
+ * Inicio's «Tu año en Aura» panel (row 1107), so both show the same numbers. Call it off the main thread.
+ */
+internal suspend fun wrappedSummary(context: Context, database: MusicDatabase, range: ListeningStats.Range): ListeningStats.Summary {
+    val from = range.startStored
+    val to = range.endStored
+    val (plays, songs) = statsInput(
+        database.statsPlaysInRange(from, to),
+        database.statsSongsInRange(from, to),
+        database.statsSongArtistsInRange(from, to),
+    )
+    val firstPlays = ListeningStats.artistFirstPlays(
+        database.statsArtistFirstPlays().map { Triple(it.artistId, it.name, ListeningStats.fromStored(it.firstPlayed)) },
+    )
+    return ListeningStats.summarize(
+        range = range,
+        plays = plays,
+        songs = songs,
+        genreByArtistName = GenreCache.snapshot(context),
+        artistFirstPlayed = firstPlays,
+        today = LocalDate.now(),
+        limit = WrappedHub.LIST_LIMIT,
+        sourceOf = { id ->
+            when (BestSourcePolicy.sourceOf(id)) {
+                BestSourcePolicy.Source.PHONE -> ListeningStats.SOURCE_PHONE
+                BestSourcePolicy.Source.CLOUD -> ListeningStats.SOURCE_CLOUD
+                BestSourcePolicy.Source.ONLINE -> ListeningStats.SOURCE_ONLINE
+            }
+        },
+    )
 }

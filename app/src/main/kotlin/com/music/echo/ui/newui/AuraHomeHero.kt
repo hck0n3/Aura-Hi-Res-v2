@@ -310,6 +310,9 @@ internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): Aur
 /** How much of the window's height the hero takes on a phone (owner: «~45-50 %»). */
 private const val AURA_HERO_SCREEN_SHARE = 0.48f
 
+/** Row 1107: the phone's share in «C · Revista» (the mock-up's 384 of 844 px). */
+private const val AURA_HERO_PHONE_SHARE = 0.455f
+
 /** Wide / foldable: same share, but capped so a tall tablet does not open on a half-screen billboard. */
 private val AURA_HERO_WIDE_MAX = 380.dp
 
@@ -367,7 +370,9 @@ internal fun AuraHomeHero(
 ) {
     val window = auraWindowInfo()
     val wide = window.widthClass != AuraWidthClass.Compact
-    val heroHeight = (window.heightDp * AURA_HERO_SCREEN_SHARE).dp.let { if (wide) it.coerceAtMost(AURA_HERO_WIDE_MAX) else it }
+    // Row 1107 (owner 2026-12-12, «C · Revista»): on a phone the photo is lower; wide keeps its share and cap.
+    val share = if (wide) AURA_HERO_SCREEN_SHARE else AURA_HERO_PHONE_SHARE
+    val heroHeight = (window.heightDp * share).dp.let { if (wide) it.coerceAtMost(AURA_HERO_WIDE_MAX) else it }
     val pullUp = auraTopBarContentPadding()
     val statusBar = auraTopBarHeight() - AuraTopBarContentHeight
     val statusBarPx = with(LocalDensity.current) { statusBar.roundToPx() }

@@ -1167,6 +1167,8 @@
     <string name="wrapped_hub_tile_songs">CANCIONES</string>
     <string name="wrapped_hub_tile_albums">ÁLBUMES</string>
     <string name="wrapped_hub_number_one">Nº 1</string>
+    <string name="home_wrapped_genre">tu género</string>
+    <string name="home_wrapped_personality">tu personalidad</string>
     <string name="wrapped_list_save">Guardar en tu biblioteca</string>
     <string name="wrapped_list_saved">Guardada en tu biblioteca</string>
     <string name="wrapped_story_mute">Silenciar la vista previa</string>

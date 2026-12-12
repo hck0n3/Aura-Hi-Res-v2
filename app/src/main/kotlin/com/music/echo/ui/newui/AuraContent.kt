@@ -1451,8 +1451,14 @@ fun AuraSongPages(
 ) {
     if (itemCount <= 0) return
     // Row 1031: the new design's Inicio lays its songs out as BitChord's Recents (columns of four, 26 dp under them).
+    // Row 1107 (owner 2026-12-12, «C · Revista»): on a phone each column of four is one glass group.
     if (LocalAuraBitChordHome.current) {
-        AuraBitChordSongColumns(itemCount = itemCount, modifier = modifier.padding(bottom = AURA_BITCHORD_SHELF_BOTTOM), itemContent = itemContent)
+        AuraBitChordSongColumns(
+            itemCount = itemCount,
+            modifier = modifier.padding(bottom = AURA_BITCHORD_SHELF_BOTTOM),
+            glass = auraBitChordHomePhone(),
+            itemContent = itemContent,
+        )
         return
     }
     val pageCount = (itemCount + AuraSongPageSize - 1) / AuraSongPageSize

@@ -11,8 +11,11 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,7 +32,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,11 +54,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalDatabase
@@ -247,6 +255,8 @@ internal fun AuraBitChordQuickPills(
     onPinClick: (YTItem) -> Unit,
     onPinLongClick: (YTItem) -> Unit,
     modifier: Modifier = Modifier,
+    /** Row 1107 (owner 2026-12-12, «C · Revista», phone): the four as one glass selector ([AuraRevistaQuickDial]), the pins under it. */
+    dial: Boolean = false,
 ) {
     val database = LocalDatabase.current
     val likedCount by remember(database) { database.likedSongsCount() }.collectAsState(initial = 0)
@@ -268,48 +278,72 @@ internal fun AuraBitChordQuickPills(
     val topName = stringResource(R.string.my_top)
     val shuffleName = stringResource(R.string.shuffle)
     val pinCovers = rememberAuraPinnedCovers(pins)
-    LazyRow(
+    val likedLabel = stringResource(R.string.home_pill_liked)
+    val downloadsLabel = stringResource(R.string.home_pill_downloads)
+    val topLabel = stringResource(R.string.home_pill_top)
+    val surpriseLabel = stringResource(R.string.home_pill_surprise)
+    val openLiked = { ActionLog.tap(ActionId.HOME_QUICK_LIKED); navController.navigate("auto_playlist/liked") }
+    val openDownloads = { ActionLog.tap(ActionId.HOME_QUICK_DOWNLOADED); navController.navigate("auto_playlist/downloaded") }
+    val openTop = { ActionLog.tap(ActionId.HOME_QUICK_TOP); navController.navigate("top_playlist/$topSize") }
+    Column(modifier.fillMaxWidth()) {
+    if (dial) {
+        // The same four, their counts, labels, actions and logs; a tap on Sorpréndeme while it picks still cancels it.
+        AuraRevistaQuickDial(
+            cells = listOf(
+                AuraRevistaQuickCell(likedLabel, likedCount.toString(), likedName, AuraIcons.HeartFilled, 1, onClick = openLiked),
+                AuraRevistaQuickCell(downloadsLabel, downloadedCount.toString(), downloadedName, AuraIcons.Downloaded, 2, onClick = openDownloads),
+                AuraRevistaQuickCell(topLabel, topCount.toString(), topName, AuraIcons.Music, 3, onClick = openTop),
+                AuraRevistaQuickCell(surpriseLabel, surpriseDetail, shuffleName, AuraIcons.Shuffle, 4, loading = surprising, onClick = onSurprise),
+            ),
+            modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER),
+        )
+    }
+    if (!dial || pins.isNotEmpty()) LazyRow(
         contentPadding = PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
         horizontalArrangement = Arrangement.spacedBy(AURA_BITCHORD_PILL_GAP),
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = if (dial) 6.dp else 0.dp),
     ) {
+        if (!dial) {
         item(key = "aura_home_pill_liked", contentType = "aura_home_pill") {
             AuraBitChordPill(
-                label = stringResource(R.string.home_pill_liked),
+                label = likedLabel,
                 detail = likedCount.toString(),
                 clickLabel = likedName,
                 icon = AuraIcons.HeartFilled,
-                onClick = { ActionLog.tap(ActionId.HOME_QUICK_LIKED); navController.navigate("auto_playlist/liked") },
+                onClick = openLiked,
             )
         }
         item(key = "aura_home_pill_downloads", contentType = "aura_home_pill") {
             AuraBitChordPill(
-                label = stringResource(R.string.home_pill_downloads),
+                label = downloadsLabel,
                 detail = downloadedCount.toString(),
                 clickLabel = downloadedName,
                 icon = AuraIcons.Downloaded,
-                onClick = { ActionLog.tap(ActionId.HOME_QUICK_DOWNLOADED); navController.navigate("auto_playlist/downloaded") },
+                onClick = openDownloads,
             )
         }
         item(key = "aura_home_pill_top", contentType = "aura_home_pill") {
             AuraBitChordPill(
-                label = stringResource(R.string.home_pill_top),
+                label = topLabel,
                 detail = topCount.toString(),
                 clickLabel = topName,
                 icon = AuraIcons.Music,
-                onClick = { ActionLog.tap(ActionId.HOME_QUICK_TOP); navController.navigate("top_playlist/$topSize") },
+                onClick = openTop,
             )
         }
         item(key = "aura_home_pill_surprise", contentType = "aura_home_pill") {
             // A tap while it is picking cancels the pick ([onSurprise], UI_INVENTORY §10).
             AuraBitChordPill(
-                label = stringResource(R.string.home_pill_surprise),
+                label = surpriseLabel,
                 detail = surpriseDetail,
                 clickLabel = shuffleName,
                 icon = AuraIcons.Shuffle,
                 loading = surprising,
                 onClick = onSurprise,
             )
+        }
         }
         items(pins, key = { "aura_home_pill_pin_" + it.id }, contentType = { "aura_home_pill_pin" }) { pin ->
             AuraBitChordPill(
@@ -324,7 +358,87 @@ internal fun AuraBitChordQuickPills(
             )
         }
     }
+    }
 }
+
+/** Row 1107: one cell of [AuraRevistaQuickDial] — what a pill of [AuraBitChordQuickPills] shows and does; [tone] as [rememberAuraTileTone]. */
+internal class AuraRevistaQuickCell(
+    val label: String,
+    val detail: String,
+    val clickLabel: String,
+    val icon: ImageVector,
+    val tone: Int,
+    val loading: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/**
+ * Row 1107 (owner 2026-12-12, Inicio «C · Revista», phone): the four quick buttons as ONE glass selector, like Radio's «C · Dial»
+ * (LiveRadioScreen.kt `AuraLiveRadioCategoryDial`: `SurfaceFill` + `SurfaceLine`, [AuraGlassCorner]); each cell its icon on the
+ * tone the previous design's tile wore ([rememberAuraTileTone]), the name and the count under it. Static: no motion, no blur.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AuraRevistaQuickDial(cells: List<AuraRevistaQuickCell>, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(AuraGlassCorner)
+    val cellShape = RoundedCornerShape(AuraGlassCorner - 5.dp)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(AuraPalette.SurfaceFill)
+            .border(1.dp, AuraPalette.SurfaceLine, shape)
+            .padding(5.dp),
+    ) {
+        cells.forEach { cell ->
+            val tone = rememberAuraTileTone(cell.tone)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(cellShape)
+                    .background(AuraPalette.SurfaceFill)
+                    .combinedClickable(onClick = cell.onClick, onClickLabel = cell.clickLabel)
+                    .padding(horizontal = 2.dp, vertical = 7.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .padding(bottom = 3.dp)
+                        .size(AURA_REVISTA_DIAL_ICON)
+                        .clip(CircleShape)
+                        .background(tone.block),
+                ) {
+                    if (cell.loading) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = AuraPalette.OnAccent)
+                    } else {
+                        AuraIconGlyph(icon = cell.icon, contentDescription = null, size = 17.dp, tint = AuraPalette.OnAccent)
+                    }
+                }
+                Text(
+                    text = cell.label,
+                    style = AuraType.RowSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold),
+                    color = AuraPalette.OnGround,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp),
+                )
+                Text(
+                    text = cell.detail,
+                    style = AuraType.RowSubtitle.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                    color = AuraPalette.OnGroundMuted,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp),
+                )
+            }
+        }
+    }
+}
+
+private val AURA_REVISTA_DIAL_ICON = 30.dp
 
 private val AURA_BITCHORD_PILL_GAP = 8.dp
 private val AURA_BITCHORD_PIN_COVER = 28.dp
@@ -437,7 +551,8 @@ internal fun AuraBitChordShelfHeader(
                 .weight(1f)
                 .padding(vertical = 10.dp),
         ) {
-            Text(
+            // Row 1107 (owner 2026-12-12, «C · Revista»): on a phone, Inicio's shelf titles are small grey capitals.
+            if (auraBitChordHomePhone()) AuraRevistaShelfTitle(title) else Text(
                 text = title,
                 style = AuraType.RowTitle,
                 color = AuraPalette.OnGround,
@@ -476,6 +591,27 @@ internal fun AuraBitChordShelfHeader(
             )
         }
     }
+}
+
+/**
+ * Row 1107 (owner 2026-12-12, Inicio «C · Revista», phone): a shelf's title as Radio's group labels (LiveRadioScreen.kt
+ * `AuraLiveRadioGroupLabel`): small grey capitals, 6 dp further in. Still a heading, and TalkBack reads [title] as written.
+ */
+@Composable
+internal fun AuraRevistaShelfTitle(title: String, modifier: Modifier = Modifier) {
+    Text(
+        text = title.uppercase(java.util.Locale.ROOT),
+        style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+        color = AuraPalette.OnGroundMuted,
+        maxLines = 2,
+        overflow = AuraDefaultOverflow,
+        modifier = modifier
+            .padding(start = 6.dp)
+            .semantics {
+                heading()
+                contentDescription = title
+            },
+    )
 }
 
 /**

@@ -796,7 +796,9 @@ fun AuraHomeScreen(
 
                 // Row 910: «Tu año en Aura» in December and the first days of January, until the user hides it. Owner 2026-12-03
                 // («que lo muestre así como lo muestra Spotify»): the recap banner opens Inicio, right under the greeting.
-                if (selectedChip == null) {
+                // Row 1107 (owner 2026-12-12, «C · Revista»): the new design on a phone shows it as a panel of figures, after
+                // the quick-access selector (the item below that one, same key; never both).
+                if (selectedChip == null && !phoneBitChord) {
                     item(key = "aura_home_wrapped", contentType = "aura_home_wrapped") {
                         AuraWrappedHomeCard(
                             navController = navController,
@@ -873,6 +875,8 @@ fun AuraHomeScreen(
                                 pins = pins,
                                 onPinClick = openYtItem,
                                 onPinLongClick = ytItemMenu,
+                                // Row 1107: on a phone the four buttons are one glass selector, the pins stay pills.
+                                dial = phoneBitChord,
                                 modifier = Modifier
                                     .animateItem()
                                     .padding(top = 4.dp, bottom = 6.dp),
@@ -893,6 +897,20 @@ fun AuraHomeScreen(
                                 .padding(top = AURA_QUICK_TILE_GAP),
                         )
                         }
+                    }
+                }
+
+                // Row 1107 (owner 2026-12-12, «C · Revista»): «Tu año en Aura» as a glass panel of figures under the selector,
+                // with the same window, threshold, actions and ✕ as the banner above (which the phone no longer draws).
+                if (selectedChip == null && phoneBitChord) {
+                    item(key = "aura_home_wrapped", contentType = "aura_home_wrapped") {
+                        AuraWrappedHomeCard(
+                            navController = navController,
+                            modifier = Modifier
+                                .animateItem()
+                                .padding(horizontal = AURA_BITCHORD_GUTTER, vertical = 4.dp),
+                            panel = true,
+                        )
                     }
                 }
 

@@ -6862,3 +6862,16 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > **⋯** (Reproducir, Aleatorio, A continuación, Cola, Lista, Me gusta, Descargar) y el campo **Buscar** (mira todo el
 > historial y oculta el panel). Remoto conserva sus filas, su ⋯ y su pulsación larga. Textos de vacío y cargando, como antes.
 > Tableta / ventana ancha, TV, coche y diseño anterior sin cambios. Nada se quita ni se oculta.
+
+> **Fila 1107 (2026-12-12), Inicio con el diseño nuevo en el teléfono — el dueño eligió «C · Revista»:** arriba sigue la foto
+> «Tu sonido de hoy», ahora algo más baja (45 % del alto), con la píldora de cuenta y sus cuatro acciones, los chips de cristal,
+> la marca y el saludo donde estaban. Debajo, por orden: **«Pedir música»** (la misma barra), los cuatro accesos **Me gusta ·
+> Descargas · Top · Sorpréndeme** con su cuenta en UN selector de cristal como el de la Radio (mismos destinos; Sorpréndeme sigue
+> cancelando mientras elige), las **fijadas en inicio** como píldoras con chincheta debajo (toque y pulsación larga iguales) y
+> **«Tu año en Aura»** como panel de cifras (minutos, artistas, género, personalidad; una cifra que no hay no sale) con
+> **«▶ ¡Vamos allá!»** y **✕** (mismo periodo, mismo umbral, mismo «ocultar este año»). Al bajar, «Destacados para ti» con
+> «Reproducir todo» sigue siendo la primera balda; los títulos de las baldas van en versalitas grises pequeñas (con «Ver todo» /
+> «Ver menos» como antes) y las canciones de Inicio van en grupos de cristal de cuatro filas; el resto de baldas, igual y en el
+> mismo orden. Sin cambios: la página de cada chip de ánimo (toma el mismo estilo de títulos y filas), «Sincronizando», Inicio
+> vacío, esqueleto, sin internet, sin conexión, deslizar para actualizar. Tableta, ventana ancha, TV, coche y diseño anterior
+> no cambian. Nada se quita ni se oculta.

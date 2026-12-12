@@ -170,7 +170,8 @@ internal fun AuraTopPicksShelf(
                 .padding(horizontal = TopPickGutter, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
+            // Row 1107 (owner 2026-12-12, «C · Revista»): on a phone, the small grey capitals of every shelf of Inicio.
+            if (auraBitChordHomePhone()) AuraRevistaShelfTitle(heading ?: title, Modifier.weight(1f)) else Text(
                 text = heading ?: title,
                 style = AuraType.RowTitle,
                 color = AuraPalette.OnGround,
