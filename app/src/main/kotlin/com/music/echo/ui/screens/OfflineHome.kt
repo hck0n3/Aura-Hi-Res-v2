@@ -1134,7 +1134,8 @@ private fun OfflineDialListenGroup(tiles: List<OfflineTile>) {
                         color = AuraPalette.OnGroundMuted,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
-                        modifier = Modifier.widthIn(max = 168.dp),
+                        // Fresh review: the title wins the row — with a large font a 168 dp figure split «Aleatorio» mid-word.
+                        modifier = Modifier.widthIn(max = 110.dp),
                     )
                 }
                 if (tile.opensScreen) {

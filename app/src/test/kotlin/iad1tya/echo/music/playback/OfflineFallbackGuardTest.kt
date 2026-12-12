@@ -183,6 +183,13 @@ class OfflineFallbackGuardTest {
         assertTrue(home.contains("if (automatic && playbackOffline && online) {"))
         assertTrue(home.contains("PlaybackOfflineSession.requestRetryOnline()"))
         assertTrue(home.contains("R.string.offline_retry_online"))
+        // Row 1109: the new design's phone runs the «C · Dial» status group, not the card: its copy of the three cases is pinned
+        // too (fresh review), so a later edit cannot drop the session's end there while the card's test stays green.
+        val dial = home.substringAfter("private fun OfflineDialStatusGroup(").substringBefore("Column(Modifier.fillMaxWidth())")
+        assertTrue(dial.contains("!automatic && showDisable -> OfflineStatusAction(goOnline) { ActionLog.tap(ActionId.OFFHOME_GO_ONLINE); onDisable() }"))
+        assertTrue(dial.contains("automatic && playbackOffline && online -> OfflineStatusAction(retry) {"))
+        assertTrue(dial.contains("if (iad1tya.echo.music.utils.NetworkState.retryInternet()) {\n                iad1tya.echo.music.playback.PlaybackOfflineSession.requestRetryOnline()"))
+        assertTrue(dial.indexOf("automatic && playbackOffline && online") < dial.indexOf("automatic && online -> OfflineStatusAction(retry)"))
         for (values in listOf("values", "values-es")) {
             assertTrue(File(root, "app/src/main/res/$values/strings.xml").readText().contains("name=\"offline_retry_online\""))
         }
