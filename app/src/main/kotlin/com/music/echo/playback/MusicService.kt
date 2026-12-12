@@ -13116,7 +13116,38 @@ class MusicService :
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession
 
+    /**
+     * Registry 1200: the widget buttons and the media buttons start this service with startForegroundService(), which
+     * obliges a startForeground() within seconds or the system shows «Aura no responde». media3 only calls it when local
+     * playback really starts, so a like, a next/previous while paused, remote mode or nothing to resume never did. Go
+     * foreground with the notification already shown (or a bare one) and let media3 take it over at its next update;
+     * with an empty queue media3 never posts one, so that case leaves the foreground at once.
+     */
+    private fun satisfyForegroundStart() {
+        runCatching {
+            val shown = getSystemService(NotificationManager::class.java)?.activeNotifications
+                ?.firstOrNull { it.id == NOTIFICATION_ID }?.notification
+            val notification = shown ?: NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_nobg)
+                .setContentTitle(getString(R.string.music_player))
+                .build()
+            androidx.core.app.ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0,
+            )
+            if (player.currentTimeline.isEmpty) {
+                androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
+            }
+        }.onFailure { Timber.tag(TAG).w(it, "Could not satisfy the foreground start of a widget or media button") }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            MusicWidgetReceiver.ACTION_PLAY_PAUSE, MusicWidgetReceiver.ACTION_LIKE, MusicWidgetReceiver.ACTION_NEXT,
+            MusicWidgetReceiver.ACTION_PREVIOUS, Intent.ACTION_MEDIA_BUTTON -> satisfyForegroundStart()
+        }
         when (intent?.action) {
             MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
                 if (player.isPlaying) {
