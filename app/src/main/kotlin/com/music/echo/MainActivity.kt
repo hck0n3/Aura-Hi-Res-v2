@@ -886,11 +886,13 @@ class MainActivity : ComponentActivity() {
     ) {
         val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
         val enableHighRefreshRateRaw by rememberPreference(EnableHighRefreshRateKey, defaultValue = true)
-        // High-Performance Mode keeps weak/TV/car panels at 60 Hz (skip forcing the highest refresh mode).
+        // High-Performance Mode keeps TV/car panels at 60 Hz (skip forcing the highest refresh mode); on a phone or tablet
+        // it no longer caps the rate (row 1221, owner 2026-12-12: «tiene que adaptarse a la tasa de refresco de los celulares»).
         // Read reactively (NOT the blocking PerformanceMode.isOn) so it never blocks the main thread on recompose.
         val highPerfMode by rememberPreference(iad1tya.echo.music.constants.HighPerformanceModeKey, defaultValue = false)
-        val enableHighRefreshRate = enableHighRefreshRateRaw && !highPerfMode
         val context = LocalContext.current
+        val tvOrCar = remember { iad1tya.echo.music.utils.DeviceForm.isTvOrCar(context) }
+        val enableHighRefreshRate = enableHighRefreshRateRaw && !(highPerfMode && tvOrCar)
         // NOTE: do NOT tear down / early-return the whole app UI when entering PiP — rebuilding the entire
         // NavHost on every app-switch froze the app for seconds (and could pause playback). PiP simply shows
         // the current content (the video player) in the floating window; no special teardown.
