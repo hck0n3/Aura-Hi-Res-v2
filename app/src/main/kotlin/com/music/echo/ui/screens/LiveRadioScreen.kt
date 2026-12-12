@@ -126,6 +126,14 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.painterResource
+import iad1tya.echo.music.ui.newui.AuraGlassRowMinHeight
+import iad1tya.echo.music.ui.newui.auraGlassSegment
+import iad1tya.echo.music.ui.newui.auraMenuRowLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -566,26 +574,36 @@ private fun LiveRadioCountryPickerSheet(
                 .fillMaxWidth()
                 .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
         )
+        // Owner 2026-12-12 («el sub menú que aparece en Mundial tiene que ser de los mismos estilos de los otros menús
+        // flotantes»): the countries in ONE slab with its separators, as «Añadir a lista» (AddToPlaylistDialog), not a pill each.
+        val crystal = auraBitChordGlass()
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 32.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
             modifier = Modifier.height(420.dp),
         ) {
-            items(filtered, key = { it.first }) { (code, name) ->
+            itemsIndexed(filtered, key = { _, country -> country.first }) { index, (code, name) ->
                 val selected = code.equals(selectedCountryCode, ignoreCase = true)
-                val crystal = auraBitChordGlass()
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp)
-                        .clip(if (crystal) AuraShapes.Card else RoundedCornerShape(0.dp))
-                        .then(if (crystal) Modifier.auraTopControlGlass(AuraShapes.Card) else Modifier)
-                        .clickable { onCountrySelected(code) }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = if (crystal) {
+                        Modifier
+                            .padding(horizontal = AuraSpacing.Gutter)
+                            .fillMaxWidth()
+                            .auraGlassSegment(first = index == 0, last = index == filtered.lastIndex)
+                            .clickable { onCountrySelected(code) }
+                            .heightIn(min = AuraGlassRowMinHeight)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp)
+                            .clickable { onCountrySelected(code) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    },
                 ) {
                     Text(
                         text = name,
-                        style = AuraType.RowTitle,
+                        style = if (crystal) auraMenuRowLabel() else AuraType.RowTitle,
                         color = if (selected) AuraPalette.Teal else AuraPalette.OnGround,
                         modifier = Modifier.weight(1f),
                     )
@@ -836,23 +854,22 @@ private fun LiveRadioCoverCard(
     }
 }
 
+/** Beta5's station grounds, also the colours of the new design's category tiles (owner 2026-12-12: never the playing cover's). */
+private val RadioCoverBases = listOf(
+    Color(0xFF5B2A86),
+    Color(0xFF0E4D6C),
+    Color(0xFF8C2F39),
+    Color(0xFF1F6B4A),
+    Color(0xFF3D3A8C),
+    Color(0xFF8A4B12),
+)
+
+private fun radioCoverBrush(name: String): Brush =
+    Brush.linearGradient(listOf(RadioCoverBases[(name.hashCode() and 0x7fffffff) % RadioCoverBases.size], Color(0xFF120814)))
+
 @Composable
 private fun LiveRadioCoverGround(name: String, modifier: Modifier = Modifier) {
-    val bases = listOf(
-        Color(0xFF5B2A86),
-        Color(0xFF0E4D6C),
-        Color(0xFF8C2F39),
-        Color(0xFF1F6B4A),
-        Color(0xFF3D3A8C),
-        Color(0xFF8A4B12),
-    )
-    val index = (name.hashCode() and 0x7fffffff) % bases.size
-    val base = bases[index]
-    Box(
-        modifier.background(
-            Brush.linearGradient(listOf(base, Color(0xFF120814))),
-        ),
-    )
+    Box(modifier.background(radioCoverBrush(name)))
 }
 
 private fun radioCoverMark(name: String): String {
@@ -1051,7 +1068,7 @@ private fun AuraLiveRadioPage(
                             items(RadioCategory.entries, key = { it.name }) { category ->
                                 AuraLiveRadioCategoryTile(
                                     label = categoryLabel(category),
-                                    seed = category.name,
+                                    category = category,
                                     selected = category == state.category,
                                     onClick = { onCategorySelect(category) },
                                 )
@@ -1280,31 +1297,31 @@ private fun AuraLiveRadioSearchBar(
 @Composable
 private fun AuraLiveRadioCategoryTile(
     label: String,
-    seed: String,
+    category: RadioCategory,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    // Owner 2026-12-12 («lo más premium posible»): Buscar's solid tile (AuraGenreTile) — the name at the top, a glyph tilted
-    // past the corner.
+    // Owner 2026-12-12 («el diseño del contenido de radio… puedes hacerlo mejor»): Apple Music's browse tile — a colour of its
+    // own per category (it used to take the playing cover's, so a white cover left grey tiles), its own glyph tilted at the corner.
+    val base = RadioCoverBases[category.ordinal % RadioCoverBases.size]
     Box(
         modifier = Modifier
-            .width(132.dp)
-            .height(72.dp)
+            .width(156.dp)
+            .height(92.dp)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.coverPlaceholder("live-radio-$seed"))
-            .background(Color.Black.copy(alpha = if (selected) 0.05f else 0.22f))
-            .then(if (selected) Modifier.border(2.dp, AuraPalette.OnGround, AuraShapes.Card) else Modifier)
+            .background(Brush.linearGradient(listOf(base, lerp(base, Color.Black, 0.45f))))
+            .then(if (selected) Modifier.border(2.dp, Color.White, AuraShapes.Card) else Modifier)
             .auraClickableInternal(onClick = onClick, contentDescription = label)
             .semantics { this.selected = selected },
     ) {
         Icon(
-            imageVector = AuraIcons.Radio,
+            painter = painterResource(radioCategoryGlyph(category)),
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.32f),
+            tint = Color.White.copy(alpha = 0.30f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .offset(x = 10.dp, y = 10.dp)
-                .size(52.dp)
+                .offset(x = 12.dp, y = 12.dp)
+                .size(64.dp)
                 .graphicsLayer { rotationZ = 22f },
         )
         Text(
@@ -1315,32 +1332,46 @@ private fun AuraLiveRadioCategoryTile(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 12.dp, top = 10.dp, end = 30.dp, bottom = 10.dp),
+                .padding(start = 12.dp, top = 10.dp, end = 36.dp, bottom = 10.dp),
         )
     }
 }
 
+private fun radioCategoryGlyph(category: RadioCategory): Int = when (category) {
+    RadioCategory.Popular -> R.drawable.trending_up
+    RadioCategory.Music -> R.drawable.music_note
+    RadioCategory.Rock -> R.drawable.star
+    RadioCategory.Jazz -> R.drawable.mic
+    RadioCategory.News -> R.drawable.radio
+    RadioCategory.Worldwide -> R.drawable.globe
+}
+
 /**
- * A station's artwork: its logo, whole and centred, on a colour of its own (a station's favicon is a small logo, not a cover —
- * stretched to a whole card it would blur), or the radio glyph when it has none.
+ * A station's artwork: beta5's fetched cover filling the square, else its logo whole and centred on a light plate (a favicon is
+ * a small logo, not a cover — stretched it would blur). Owner 2026-12-12: never an empty square — with no picture, or when it
+ * does not load, the station's initials on its own colour ([LiveRadioCoverGround]'s), never the playing cover's.
  */
 @Composable
 private fun AuraLiveRadioArt(station: RadioStation, coverUrl: String?, size: Dp, shape: Shape, modifier: Modifier = Modifier) {
-    val favicon = station.safeFaviconUrl.takeIf { it.isNotBlank() }
+    val sources = remember(coverUrl, station.safeFaviconUrl) {
+        listOfNotNull(coverUrl?.takeIf { it.isNotBlank() }, station.safeFaviconUrl.takeIf { it.isNotBlank() }).distinct()
+    }
+    var tried by remember(sources) { mutableIntStateOf(0) }
+    val url = sources.getOrNull(tried)
+    val fullBleed = radioCoverIsFullBleed(url)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(AuraPalette.coverPlaceholder(station.uuid)),
+            .then(if (url != null && !fullBleed) Modifier.background(AURA_RADIO_LOGO_PLATE) else Modifier.background(radioCoverBrush(station.name))),
     ) {
-        // Beta5's fetched cover (RadioArtworkResolver): Apple's artwork fills the square; a station's own icon stays whole.
-        if (!coverUrl.isNullOrBlank()) {
-            val fullBleed = radioCoverIsFullBleed(coverUrl)
+        if (url != null) {
             AsyncImage(
-                model = coverUrl,
+                model = url,
                 contentDescription = null,
                 contentScale = if (fullBleed) ContentScale.Crop else ContentScale.Fit,
+                onError = { tried++ },
                 modifier = if (fullBleed) {
                     Modifier.fillMaxSize()
                 } else {
@@ -1349,25 +1380,20 @@ private fun AuraLiveRadioArt(station: RadioStation, coverUrl: String?, size: Dp,
                         .clip(RoundedCornerShape(size * 0.12f))
                 },
             )
-        } else if (favicon != null) {
-            AsyncImage(
-                model = favicon,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .size(size * 0.62f)
-                    .clip(RoundedCornerShape(size * 0.12f)),
-            )
         } else {
-            Icon(
-                imageVector = AuraIcons.Radio,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.size(size * 0.36f),
+            Text(
+                text = radioCoverMark(station.name),
+                style = if (size < 96.dp) AuraType.RowTitle.copy(fontWeight = FontWeight.Bold) else AuraType.ScreenTitle,
+                color = Color.White.copy(alpha = 0.92f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
+
+/** The plate under a station's logo: Apple Music's light card, so a dark logo reads (a logo drawn white is rare in favicons). */
+private val AURA_RADIO_LOGO_PLATE = Color(0xFFF5F5F7)
 
 /** The station's line under its name: country · quality, as the rows of [LiveRadioScreen]. */
 private fun RadioStation.auraSubtitle(): String = listOfNotNull(
