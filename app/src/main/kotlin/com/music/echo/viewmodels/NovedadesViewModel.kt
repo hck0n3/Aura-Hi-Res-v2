@@ -104,7 +104,11 @@ constructor(
     // Owner 2026-12-03: Apple Music's announced releases too; an Apple card another source already shows is not drawn twice.
     private val upcomingOrNull: StateFlow<List<UpcomingReleaseEntity>?> =
         combine(database.upcomingReleases(), database.releasesByDateDesc()) { upcoming, radar ->
-            val released = radar.mapTo(HashSet()) { ReleaseRadarMatching.dedupeKey(it.artist, it.title) }
+            val released = HashMap<String, LocalDate>()
+            for (item in radar) {
+                val day = item.releaseDate.toLocalDate()
+                released.merge(ReleaseRadarMatching.dedupeKey(item.artist, item.title), day) { a, b -> maxOf(a, b) }
+            }
             AppleReleases.visibleUpcoming(upcoming, LocalDate.now(), released)
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

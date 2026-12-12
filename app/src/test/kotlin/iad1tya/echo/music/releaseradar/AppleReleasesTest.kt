@@ -100,12 +100,26 @@ class AppleReleasesTest {
         val spotifyTomorrow = row("7", "X", "Mañana", today.plusDays(1), presaved = true)
         val appleOut = row("apple:4", "Marcos Witt", "Es Navidad", today)
         val appleAhead = row("apple:5", "Marcos Witt", "Navidad 2", today.plusDays(3))
-        val released = setOf(ReleaseRadarMatching.dedupeKey("Marcos Witt", "Es Navidad"))
+        val released = mapOf(ReleaseRadarMatching.dedupeKey("Marcos Witt", "Es Navidad") to today)
         assertEquals(
             listOf(spotifyTomorrow, appleAhead),
             AppleReleases.visibleUpcoming(listOf(spotifyPast, spotifyToday, spotifyTomorrow, appleOut, appleAhead), today, released),
         )
         assertEquals(listOf(appleOut), AppleReleases.visibleUpcoming(listOf(appleOut), today))
+    }
+
+    @Test
+    fun `an earlier single with the album's name, or a title with no Latin letters, does not take an announced card`() {
+        // Review of row 1087: the key folds case and anything outside [a-z0-9], and has no type.
+        val album = row("8", "Bad Bunny", "Debí Tirar", today.plusDays(30))
+        val single = mapOf(ReleaseRadarMatching.dedupeKey("Bad Bunny", "Debí Tirar") to today.minusDays(10))
+        assertEquals(listOf(album), AppleReleases.visibleUpcoming(listOf(album), today, single))
+        val hangul = row("9", "BTS", "봄날", today.plusDays(5))
+        val otherHangul = mapOf(ReleaseRadarMatching.dedupeKey("BTS", "다이너마이트") to today.plusDays(5))
+        assertEquals(listOf(hangul), AppleReleases.visibleUpcoming(listOf(hangul), today, otherHangul))
+        val sameDay = mapOf(ReleaseRadarMatching.dedupeKey("Bad Bunny", "Debí Tirar") to today.plusDays(29))
+        assertEquals("a store a day ahead of the card still counts", emptyList<UpcomingReleaseEntity>(),
+            AppleReleases.visibleUpcoming(listOf(album), today, sameDay))
     }
 
     /** A fake iTunes API: the n-th request gets the n-th answer (the last one repeats); every request is counted. */
