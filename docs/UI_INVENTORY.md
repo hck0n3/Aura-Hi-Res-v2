@@ -1779,6 +1779,27 @@ Pantalla completa sin barra de navegación; todo se calcula en el móvil (sin IA
 | Diálogo **Administrar usuario**: **Expulsar** / **Bloquear permanentemente** / **Transferir propiedad** / **Cancelar** | Juntos > diálogo | `ui/screens/ListenTogetherScreen.kt:1399-1523` | destructiva | ocasional | ⚠️ **las tres acciones destructivas se ejecutan a un solo toque, sin confirmación** |
 | Diálogo **«¿Unirte a la sala X?»** + **Unirme** / **Cancelar** (fila 804, decisión H9) — al abrir un enlace de invitación (`echomusic://listen?code=…` o el enlace https de la sala) ya no entra solo: pregunta antes. El enlace solo lleva el código, así que el diálogo no puede nombrar al anfitrión. Atrás o tocar fuera = Cancelar | Cualquier pantalla > diálogo | `MainActivity.kt` (`pendingListenInvite`, diálogo junto a `OpenLinksDefaultPrompt`) | acción primaria | rara | solo al abrir un enlace de invitación |
 
+> **Escuchar juntos «B · Entrada y tarjeta grande» (fila 1117, dueño 2026-12-12) — solo en el teléfono con el diseño nuevo**
+> (`rememberAuraSearchDialPhone()`, la misma puerta que Buscar y Sin conexión; tableta, ventana ancha, TV, coche y diseño
+> anterior siguen con las tarjetas de antes). Nada se quita; esto es lo que cambia de sitio en `ui/screens/ListenTogetherScreen.kt`:
+> - **Barra:** atrás y «Escuchar juntos» igual; «Desconectar» / «Conectar» pasan a una píldora con borde del acento (el círculo
+>   de «conectando» sigue igual).
+> - **Fuera de una sala, de arriba abajo:** las pestañas Crear / Unirse son dos tarjetas grandes (`RoomChoiceCard`,
+>   `selectable(role = Role.RadioButton)` en un `selectableGroup`; la elegida con borde del acento) → la franja de error (la misma,
+>   `JoinErrorBanner`) → «Nombre de usuario» con su ✕ (`UsernameField`) → «Código de sala» con su ✕ y una casilla por carácter
+>   (`RoomCodeBoxes`: debajo es UN solo campo de texto —pegar, borrar, el teclado y TalkBack lo tratan entero—; tantas casillas
+>   como `RoomCodes.length`: 6 con las salas de Aura) solo en Unirse → el botón ancho «Crear» / «Unirse» (mismas condiciones para
+>   activarse) → «Conéctate primero…» → la nota de desconexión (antes arriba del todo) → «Cómo funciona» con números grandes
+>   (`HowItWorksSteps`; antes debajo de Ajustes) → «Ajustes» como tarjeta con › (`SettingsRow`). La tarjeta «Esperando la
+>   aprobación del anfitrión» y el aviso de «no configurado» no cambian.
+> - **En una sala:** el aviso «Esperando a …» es una franja ámbar (`BufferBarrierStrip`); la tarjeta de la sala es una «entrada»
+>   (`RoomTicketCard`): código grande, «Eres el anfitrión» / «X controla la reproducción» y, solo el anfitrión, «Copiar enlace» y
+>   «Copiar código» en píldoras y el QR (104 dp, oscuro sobre blanco con su margen) en la parte cortada, con su explicación debajo
+>   de la tarjeta; con letra grande la parte del QR baja debajo. Los usuarios son burbujas grandes (`RoomMemberBubbles`) con la
+>   inicial, el nombre, el punto y el texto de estado; el anfitrión toca la burbuja de otro para «Administrar usuario» (el mismo
+>   diálogo). «Solicitudes de conexión» y «Sugerencias pendientes» son tarjetas con ✓ / ✕ (`DecisionCard`); «Salir de la sala» es
+>   un botón con borde rojo; «Ajustes» sigue al final.
+
 ## 14.2 Chat de la sala — **RETIRADO (`CommentTogether.kt` borrado; la ruta `listen_together/chat` ya no existe)**
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
