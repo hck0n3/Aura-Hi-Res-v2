@@ -1,12 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,18 +16,25 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -54,33 +56,54 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.music.innertube.utils.parseCookieString
 import iad1tya.echo.music.BuildConfig
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.navigateAsTab
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.AccountNameKey
+import iad1tya.echo.music.constants.DataSaverEnabledKey
+import iad1tya.echo.music.constants.HighPerformanceModeKey
+import iad1tya.echo.music.constants.InnerTubeCookieKey
+import iad1tya.echo.music.constants.OfflineModeKey
+import iad1tya.echo.music.constants.PerformanceClassChoiceKey
+import iad1tya.echo.music.constants.YtmLastSyncKey
 import iad1tya.echo.music.license.LicenseLogic
 import iad1tya.echo.music.license.LicenseManager
 import iad1tya.echo.music.license.SubscriptionEntryScreen
+import iad1tya.echo.music.playback.NetworkStreamQuality
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.ui.screens.settings.getAllSearchableSettings
+import iad1tya.echo.music.ui.screens.settings.performanceClassLabel
 import iad1tya.echo.music.ui.utils.LocalContentPaneWidth
 import iad1tya.echo.music.ui.utils.SettingsSearchJump
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.DeviceCapabilities
+import iad1tya.echo.music.utils.PerformanceClassChoice
+import iad1tya.echo.music.utils.PerformanceClasses
+import iad1tya.echo.music.utils.rememberEnumPreference
+import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
@@ -107,11 +130,12 @@ import iad1tya.echo.music.ui.utils.AuraTvFocusScope
  *  · **Migrar listas** (`migration`) — previously only reachable from the Library "Importar" menu; it is
  *    what the render's "Copias y migración" group is named after.
  *
- * ## The one deviation from the render, stated out loud
- * The render draws seven groups. Four classic destinations — Apariencia, Estadísticas, Registros and
- * Acerca de — belong to none of those seven, and burying them under an unrelated header would be worse
- * than showing them. They sit in a trailing **MÁS** section, using the render's own section-label
- * vocabulary (the merged player menu groups its leftovers under "MÁS" too). Seven groups, then MÁS.
+ * ## «C · Dial» (owner 2026-12-12, registry row 1111)
+ * A glass card with the account («Cuentas») and «Suscripción Pro» (same gate and same screen as before), «AJUSTES
+ * RÁPIDOS» (offline mode, data saver, high-performance mode and the streaming quality per network — the SAME preference
+ * keys the pages write, with the same defaults), then every destination in glass groups under small headings, each with
+ * its coloured icon and, where the app already knows it cheaply, its value on the right. Nothing folds any more: the
+ * former «MÁS» groups and the six collapsible groups are all open, regrouped as the mock draws them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -167,8 +191,8 @@ internal fun AuraSettingsIndexHost(
         return
     }
 
-    // The search text and the open group belong to Ajustes, not to one route: with two panes every page has its own copy of
-    // the index, so they live in the `settings` entry's saved state and each copy starts from there (see the helper).
+    // The search text belongs to Ajustes, not to one route: with two panes every page has its own copy of the index, so it
+    // lives in the `settings` entry's saved state and each copy starts from there (see the helper).
     val sharedIndexState = remember(navController) {
         runCatching { navController.getBackStackEntry(AURA_SETTINGS_ROUTE).savedStateHandle }.getOrNull()
     }
@@ -210,7 +234,51 @@ internal fun AuraSettingsIndexHost(
     val groupPlayerSound = stringResource(R.string.player_and_audio)
     val groupContentLyrics = "Contenido y letras"
     val groupAccounts = "Cuentas y sincronización"
-    val groupBackupMigration = "Copias y migración"
+    // «C · Dial» (row 1111): the mock's group names for what was «Copias y migración», Privacidad and «MÁS».
+    val groupStorageBackup = "Almacenamiento y copias"
+    val groupLookPrivacy = "Aspecto y privacidad"
+    val groupHelp = "Ayuda e información"
+
+    // ── «C · Dial» values (row 1111): only what the app already holds, read once or from its preference flow ──────────
+    // The account card: the session, the stored account name and the last completed sync (the same three preferences
+    // Ajustes ▸ Cuentas and the sync screen read). No avatar download and no new request: the card draws the initial.
+    val (innerTubeCookie) = rememberPreference(InnerTubeCookieKey, "")
+    val signedIn = remember(innerTubeCookie) { "SAPISID" in parseCookieString(innerTubeCookie) }
+    val (accountName) = rememberPreference(AccountNameKey, "")
+    val (lastSyncMs) = rememberPreference(YtmLastSyncKey, 0L)
+    val accountTitle = if (signedIn) accountName.ifBlank { accountsText } else accountsText
+    val accountLine = if (signedIn) {
+        if (lastSyncMs > 0L) {
+            "Cuenta de Google · sincronizado ${settingsSyncAgo(System.currentTimeMillis() - lastSyncMs)}"
+        } else {
+            "Cuenta de Google"
+        }
+    } else {
+        stringResource(R.string.sync_login_required)
+    }
+    // «Suscripción Pro»'s line: the demo's days left, read-only from the licence's own public reading (nothing in
+    // `license/` changes); any other state keeps the entry's description.
+    val demoDaysLeft = remember(subState) {
+        if (subState == LicenseLogic.AppState.DEMO) LicenseManager.demoDaysLeft(context) else 0
+    }
+    val subscribeLine = when {
+        demoDaysLeft == 1 -> "Prueba gratis · queda 1 día"
+        demoDaysLeft > 1 -> "Prueba gratis · quedan $demoDaysLeft días"
+        else -> "Suscríbete o ingresa tu clave de licencia"
+    }
+    // Rendimiento's value: the class in use, as Ajustes ▸ Rendimiento computes it (cached hardware tier + the pick).
+    val performanceChoice by rememberEnumPreference(PerformanceClassChoiceKey, PerformanceClassChoice.AUTO)
+    val detectedClass = remember { PerformanceClasses.fromTier(DeviceCapabilities.tier(context)) }
+    val performanceValue = performanceClassLabel(PerformanceClasses.effective(detectedClass, performanceChoice))
+    // «AJUSTES RÁPIDOS»: the same keys, defaults and setters as Contenido (offline), Reproductor (data saver, quality per
+    // network) and Rendimiento (high-performance mode). Each switch stays on its page too.
+    val (offlineMode, onOfflineModeChange) = rememberPreference(OfflineModeKey, false)
+    val (dataSaverEnabled, onDataSaverEnabledChange) = rememberPreference(DataSaverEnabledKey, false)
+    val (highPerfMode, onHighPerfModeChange) = rememberPreference(HighPerformanceModeKey, false)
+    val (wifiStreamQuality, onWifiStreamQualityChange) =
+        rememberEnumPreference(NetworkStreamQuality.WifiKey, NetworkStreamQuality.Level.HIGH)
+    val (mobileStreamQuality, onMobileStreamQualityChange) =
+        rememberEnumPreference(NetworkStreamQuality.MobileKey, NetworkStreamQuality.Level.HIGH)
 
     val noResultsText = stringResource(R.string.settings_search_no_results, searchQuery)
     val view = LocalView.current
@@ -239,43 +307,39 @@ internal fun AuraSettingsIndexHost(
     }
 
     // ── The index ─────────────────────────────────────────────────────────────────────────────────
+    // «C · Dial» (row 1111): every destination open under its heading, each with its own icon in a coloured square — the
+    // same entries, labels, routes and lambdas as before; only the grouping follows the mock.
     val groups = buildList {
         add(
             AuraSettingsGroup(
-                icon = AuraIcons.Equalizer,
                 title = groupPlayerSound,
                 entries = listOf(
-                    AuraSettingsEntry(playerText) { navController.navigate("settings/player") }.opensPage("settings/player"),
-                    AuraSettingsEntry(soundText) { navController.navigate("settings/sound") }.opensPage("settings/sound"),
+                    AuraSettingsEntry(playerText) { navController.navigate("settings/player") }.opensPage("settings/player")
+                        .dial(R.drawable.play, AuraDialRed),
+                    AuraSettingsEntry(soundText) { navController.navigate("settings/sound") }.opensPage("settings/sound")
+                        .dial(R.drawable.equalizer, AuraDialOrange),
                     AuraSettingsEntry(performanceText) { navController.navigate("settings/performance") }
-                        .opensPage("settings/performance"),
+                        .opensPage("settings/performance")
+                        .dial(R.drawable.speed, AuraDialYellow, value = performanceValue),
                 ),
             )
         )
         add(
             AuraSettingsGroup(
-                icon = AuraIcons.Lyrics,
                 title = groupContentLyrics,
                 entries = listOf(
-                    AuraSettingsEntry(contentText) { navController.navigate("settings/content") }.opensPage("settings/content"),
-                    AuraSettingsEntry(aiLyricsText) { navController.navigate("settings/ai") }.opensPage("settings/ai"),
+                    AuraSettingsEntry(contentText) { navController.navigate("settings/content") }.opensPage("settings/content")
+                        .dial(R.drawable.language, AuraDialBlue),
+                    AuraSettingsEntry(aiLyricsText) { navController.navigate("settings/ai") }.opensPage("settings/ai")
+                        .dial(R.drawable.auto_awesome, AuraDialPurple),
                 ),
             )
         )
         add(
             AuraSettingsGroup(
-                icon = AuraIcons.Artist,
                 title = groupAccounts,
                 entries = buildList {
-                    if (showSubscribeEntry) {
-                        add(
-                            AuraSettingsEntry(
-                                title = subscribeText,
-                                description = "Suscríbete o ingresa tu clave de licencia",
-                            ) { showSubscribe = true }
-                        )
-                    }
-                    add(AuraSettingsEntry(accountsText) { navController.navigate("settings/accounts") }.opensPage("settings/accounts"))
+                    // «Cuentas» and «Suscripción Pro» are the glass card at the top (see `header`).
                     // Row 858: the sync status/schedule screen had no row in Ajustes (only the account sheet).
                     // Shown signed out too: that screen explains the sign-in and offers it.
                     add(
@@ -284,33 +348,26 @@ internal fun AuraSettingsIndexHost(
                             description = "Cada 3 días por defecto, o elige cuándo",
                         ) { navController.navigate("settings/ytm_sync") }
                             .opensPage("settings/ytm_sync")
+                            .dial(R.drawable.sync, AuraDialGreen)
                     )
                     add(
                         AuraSettingsEntry(scrobblingText, description = "Last.fm & ListenBrainz") {
                             navController.navigate("settings/lastfm")
                         }.opensPage("settings/lastfm")
+                            .dial(R.drawable.graphic_eq, AuraDialRed)
                     )
                     // Row 890: the private cloud (OneDrive and Dropbox).
                     add(
                         AuraSettingsEntry(cloudText, description = cloudDescText) {
                             navController.navigate("settings/cloud")
                         }.opensPage("settings/cloud")
+                            .dial(R.drawable.cloud, AuraDialCyan)
                     )
                 },
             )
         )
         add(
             AuraSettingsGroup(
-                icon = AuraIcons.Download,
-                title = storageText,
-                entries = listOf(
-                    AuraSettingsEntry(storageText) { navController.navigate("settings/storage") }.opensPage("settings/storage"),
-                ),
-            )
-        )
-        add(
-            AuraSettingsGroup(
-                icon = AuraIcons.People,
                 title = listenTogetherText,
                 entries = listOf(
                     // The classic row: opens the Listen Together MAIN screen.
@@ -321,108 +378,98 @@ internal fun AuraSettingsIndexHost(
                     // juntos instead, for the rest of the session.
                     AuraSettingsEntry(listenTogetherText) {
                         navController.navigateAsTab(Screens.ListenTogether.route)
-                    },
+                    }.dial(R.drawable.group, AuraDialPink),
                     // The gap this beta closes: the SETTINGS screen of Listen Together, which 31 entries
-                    // of the search index already point at but which had no index row anywhere.
-                    AuraSettingsEntry(settingsWordText) {
+                    // of the search index already point at but which had no index row anywhere. «C · Dial»: no longer
+                    // under a group row of its own, so it says whose settings it is, as the mock writes it.
+                    AuraSettingsEntry("Ajustes de Escuchar juntos") {
                         navController.navigate("settings/integrations/listen_together")
-                    }.opensPage("settings/integrations/listen_together"),
+                    }.opensPage("settings/integrations/listen_together")
+                        .dial(R.drawable.settings, AuraDialPink),
                     // Row 528: pairs the user's own devices (shuffle, hand-off, lists) through their Worker.
                     AuraSettingsEntry(deviceSyncText) {
                         navController.navigate("settings/device_sync")
-                    }.opensPage("settings/device_sync"),
+                    }.opensPage("settings/device_sync")
+                        .dial(R.drawable.network_node, AuraDialCyan),
                     // Phase A/B of the Worker plan: remote switches, notices and one-tap diagnostics (off until an address is set).
                     AuraSettingsEntry(auraServicesText) {
                         navController.navigate("settings/aura_services")
-                    }.opensPage("settings/aura_services"),
+                    }.opensPage("settings/aura_services")
+                        .dial(R.drawable.integration, AuraDialTeal),
                 ),
             )
         )
         add(
             AuraSettingsGroup(
-                icon = AuraIcons.Album,
-                title = groupBackupMigration,
+                title = groupStorageBackup,
                 entries = listOf(
+                    AuraSettingsEntry(storageText) { navController.navigate("settings/storage") }.opensPage("settings/storage")
+                        .dial(R.drawable.storage, AuraDialGrey),
                     AuraSettingsEntry(backupText) { navController.navigate("settings/backup_restore") }
-                        .opensPage("settings/backup_restore"),
-                    AuraSettingsEntry(migrateText) { navController.navigate("migration") },
+                        .opensPage("settings/backup_restore")
+                        .dial(R.drawable.backup, AuraDialGreen),
+                    AuraSettingsEntry(migrateText) { navController.navigate("migration") }
+                        .dial(R.drawable.file_export, AuraDialIndigo),
                 ),
             )
         )
         add(
             AuraSettingsGroup(
-                icon = AuraIcons.Settings,
-                title = privacyText,
+                title = groupLookPrivacy,
                 entries = listOf(
-                    AuraSettingsEntry(privacyText) { navController.navigate("settings/privacy") }.opensPage("settings/privacy"),
+                    AuraSettingsEntry(appearanceText) { navController.navigate("settings/appearance") }
+                        .opensPage("settings/appearance")
+                        .dial(R.drawable.palette, AuraDialIndigo),
+                    AuraSettingsEntry(privacyText) { navController.navigate("settings/privacy") }.opensPage("settings/privacy")
+                        .dial(R.drawable.security, AuraDialBlue),
+                ),
+            )
+        )
+        add(
+            AuraSettingsGroup(
+                title = groupHelp,
+                entries = listOf(
+                    AuraSettingsEntry(statsText) { navController.navigate("stats") }
+                        .dial(R.drawable.stats, AuraDialOrange),
+                    AuraSettingsEntry(logsText, description = logsDescText) {
+                        navController.navigate("settings/logs")
+                    }.opensPage("settings/logs")
+                        .dial(R.drawable.list, AuraDialGrey),
+                    AuraSettingsEntry(
+                        title = stringResource(R.string.feedback_title),
+                        description = stringResource(
+                            R.string.feedback_settings_desc,
+                            iad1tya.echo.music.utils.SupportContact.EMAIL,
+                        ),
+                    ) { navController.navigate("settings/feedback") }.opensPage("settings/feedback")
+                        .dial(R.drawable.chat_msg, AuraDialGreen),
+                    // Row 348 (C2 audit): «Actualizaciones» was reachable only from the account sheet (avatar);
+                    // the settings index — classic and Aura — had no row for it.
+                    AuraSettingsEntry(
+                        title = "Actualizaciones",
+                        description = "Cambios de esta versión y nuevas actualizaciones",
+                    ) { navController.navigate("settings/update") }.opensPage("settings/update")
+                        .dial(R.drawable.update, AuraDialBlue),
+                    AuraSettingsEntry(aboutText) { navController.navigate("settings/about") }.opensPage("settings/about")
+                        .dial(R.drawable.info, AuraDialGrey),
                 ),
             )
         )
     }
 
-    // Destinations that belong to none of the render's seven groups. See the KDoc.
-    val more = listOf(
-        AuraSettingsGroup(
-            icon = AuraIcons.Settings,
-            title = appearanceText,
-            entries = listOf(
-                AuraSettingsEntry(appearanceText) { navController.navigate("settings/appearance") }
-                    .opensPage("settings/appearance"),
-            ),
-        ),
-        AuraSettingsGroup(
-            icon = AuraIcons.Equalizer,
-            title = statsText,
-            entries = listOf(AuraSettingsEntry(statsText) { navController.navigate("stats") }),
-        ),
-        AuraSettingsGroup(
-            icon = AuraIcons.Lyrics,
-            title = logsText,
-            entries = listOf(
-                AuraSettingsEntry(logsText, description = logsDescText) {
-                    navController.navigate("settings/logs")
-                }.opensPage("settings/logs")
-            ),
-        ),
-        AuraSettingsGroup(
-            icon = AuraIcons.Share,
-            title = stringResource(R.string.feedback_title),
-            entries = listOf(
-                AuraSettingsEntry(
-                    title = stringResource(R.string.feedback_title),
-                    description = stringResource(
-                        R.string.feedback_settings_desc,
-                        iad1tya.echo.music.utils.SupportContact.EMAIL,
-                    ),
-                ) { navController.navigate("settings/feedback") }.opensPage("settings/feedback"),
-            ),
-        ),
-        AuraSettingsGroup(
-            icon = AuraIcons.Album,
-            title = aboutText,
-            entries = listOf(
-                // Row 348 (C2 audit): «Actualizaciones» was reachable only from the account sheet (avatar);
-                // the settings index — classic and Aura — had no row for it.
-                AuraSettingsEntry(
-                    title = "Actualizaciones",
-                    description = "Cambios de esta versión y nuevas actualizaciones",
-                ) { navController.navigate("settings/update") }.opensPage("settings/update"),
-                AuraSettingsEntry(aboutText) { navController.navigate("settings/about") }.opensPage("settings/about"),
-            ),
-        ),
-    )
-
-    // Only one group is open at a time — a settings index that can be fully unfolded is a wall of rows.
-    // Two panes: a page opened straight from elsewhere starts with its own group open, so its row is visible.
-    val selectedGroup = selectedPage?.let { selected ->
-        (groups + more).firstOrNull { group -> group.entries.any { it.route == selected } }?.title
+    // The glass card at the top: the account («Cuentas», drawn with the account's name) and, behind the same gate as
+    // always (row 24), «Suscripción Pro». A group only for the search, which lists these two under «Cuentas y sincronización»
+    // as before.
+    val accountEntry = AuraSettingsEntry(accountsText) { navController.navigate("settings/accounts") }.opensPage("settings/accounts")
+    val subscribeEntry = if (showSubscribeEntry) {
+        AuraSettingsEntry(
+            title = subscribeText,
+            description = "Suscríbete o ingresa tu clave de licencia",
+        ) { showSubscribe = true }
+    } else {
+        null
     }
-    // Owner 2026-12-02 (Fold unfolded: «al tocar el contenido del submenú desplegable se cierra todo el submenú y me abre lo
-    // que toqué»): with two panes, the index next to a page always starts with THAT page's group open and its row marked, so
-    // picking a row of an open submenu never closes it.
-    var expandedGroup by rememberAuraSettingsIndexValue(
-        sharedIndexState, INDEX_KEY_EXPANDED, selectedGroup, prefer = selectedGroup.takeIf { twoPanes },
-    )
+    val header = AuraSettingsGroup(title = groupAccounts, entries = listOfNotNull(accountEntry, subscribeEntry))
 
     val playerConnection = LocalPlayerConnection.current
     val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
@@ -489,68 +536,129 @@ internal fun AuraSettingsIndexHost(
                 )
             )
 
-            // Back arrow. The render does not draw one (it draws the app-wide bottom bar instead, which
-            // this screen does not own), but the inventory records it as a constant control WITH a
-            // long-press that jumps home — so it is carried over rather than dropped.
-            AuraBackButton(
-                onClick = { ActionLog.tap(ActionId.SETIDX_BACK); navController.navigateUp() },
-                modifier = Modifier.padding(start = AuraSpacing.Gutter - 14.dp, top = 4.dp),
-            )
-
-            Text(
-                text = settingsWordText,
-                style = AuraType.ScreenTitle,
-                color = AuraPalette.OnGround,
-                modifier = Modifier.padding(
-                    start = AuraSpacing.Gutter,
-                    end = AuraSpacing.Gutter,
-                    top = 6.dp,
-                ),
-            )
+            // Back arrow and the big title on one line («C · Dial»). The back arrow is carried over as the constant control
+            // the inventory records (no long press: see AuraBackButton). Row 1037: the title stays in the content and leaves
+            // with the scroll; no bar with the title appears at the top.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 4.dp),
+            ) {
+                AuraBackButton(
+                    onClick = { ActionLog.tap(ActionId.SETIDX_BACK); navController.navigateUp() },
+                )
+                Text(
+                    text = settingsWordText,
+                    style = AuraType.ScreenTitle,
+                    color = AuraPalette.OnGround,
+                    modifier = Modifier.weight(1f),
+                )
+            }
 
             AuraSettingsSearchField(
                 query = searchQuery,
                 onQueryChange = { searchQuery = it },
                 modifier = Modifier.padding(
-                    start = AuraSpacing.Gutter,
-                    end = AuraSpacing.Gutter,
-                    top = 15.dp,
+                    start = AURA_BITCHORD_GUTTER,
+                    end = AURA_BITCHORD_GUTTER,
+                    top = 12.dp,
                 ),
             )
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(12.dp))
 
             if (searchQuery.isEmpty()) {
-                // ── The grouped index ─────────────────────────────────────────────────────────────
-                groups.forEach { group ->
-                    AuraSettingsGroupRow(
-                        group = group,
-                        expanded = expandedGroup == group.title,
-                        onToggle = {
-                            expandedGroup = if (expandedGroup == group.title) null else group.title
-                        },
-                        selectedRoute = selectedPage,
+                // ── «C · Dial» (row 1111) ─────────────────────────────────────────────────────────
+                AuraSettingsAccountCard(
+                    title = accountTitle,
+                    line = accountLine,
+                    initial = if (signedIn) accountName.trim().firstOrNull()?.uppercaseChar()?.toString() else null,
+                    accountLabel = accountsText,
+                    selected = selectedPage != null && accountEntry.route == selectedPage,
+                    onAccount = { ActionLog.tap(ActionId.SETIDX_GROUP); accountEntry.onClick() },
+                    subscribeTitle = subscribeText,
+                    subscribeLine = subscribeLine,
+                    onSubscribe = subscribeEntry?.let { entry -> { ActionLog.tap(ActionId.SETIDX_GROUP); entry.onClick() } },
+                    modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER),
+                )
+
+                AuraSettingsDialLabel("Ajustes rápidos")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER),
+                ) {
+                    AuraSettingsQuickTile(
+                        icon = R.drawable.offline,
+                        label = "Sin conexión",
+                        on = offlineMode,
+                        onChange = onOfflineModeChange,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AuraSettingsQuickTile(
+                        icon = R.drawable.automation_slow_connecttion,
+                        label = "Ahorro de datos",
+                        on = dataSaverEnabled,
+                        onChange = onDataSaverEnabledChange,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AuraSettingsQuickTile(
+                        icon = R.drawable.speed,
+                        label = "Alto rendimiento",
+                        on = highPerfMode,
+                        onChange = onHighPerfModeChange,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 8.dp),
+                ) {
+                    AuraSettingsQualityPicker(
+                        label = stringResource(R.string.stream_quality_wifi),
+                        level = wifiStreamQuality,
+                        onLevel = onWifiStreamQualityChange,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AuraSettingsQualityPicker(
+                        label = stringResource(R.string.stream_quality_mobile),
+                        level = mobileStreamQuality,
+                        onLevel = onMobileStreamQualityChange,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                // The same note as Ajustes ▸ Reproductor: with data saver on, both networks get the saver pick whatever
+                // is chosen here, so the choice is not a placebo without saying so.
+                if (dataSaverEnabled) {
+                    Text(
+                        text = stringResource(R.string.stream_quality_forced_by_data_saver),
+                        style = AuraType.RowSubtitle,
+                        color = AuraPalette.OnGroundMuted,
+                        maxLines = 2,
+                        overflow = AuraDefaultOverflow,
+                        modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER + 6.dp, end = AURA_BITCHORD_GUTTER, top = 6.dp),
                     )
                 }
 
-                AuraMenuGroupLabel("MÁS")
-                // Row 857: «Acerca de» holds two rows, so it is not `single` — a no-op toggle here left it shut.
-                more.forEach { group ->
-                    AuraSettingsGroupRow(
-                        group = group,
-                        expanded = expandedGroup == group.title,
-                        onToggle = {
-                            expandedGroup = if (expandedGroup == group.title) null else group.title
-                        },
-                        selectedRoute = selectedPage,
-                    )
+                // ── The grouped index, all open ───────────────────────────────────────────────────
+                groups.forEach { group ->
+                    AuraSettingsDialLabel(group.title)
+                    Column(Modifier.padding(horizontal = AURA_BITCHORD_GUTTER)) {
+                        group.entries.forEachIndexed { index, entry ->
+                            AuraSettingsDialRow(
+                                entry = entry,
+                                first = index == 0,
+                                last = index == group.entries.lastIndex,
+                                selected = selectedPage != null && entry.route == selectedPage,
+                            )
+                        }
+                    }
                 }
             } else {
                 // ── Search ────────────────────────────────────────────────────────────────────────
                 // Same two-tier behaviour as the classic screen: the index rows themselves, then every
                 // individual sub-setting from the SHARED index. `getAllSearchableSettings()` is the one
                 // and only source — this screen does not keep a second copy.
-                val topMatches = (groups + more).flatMap { group ->
+                val topMatches = (listOf(header) + groups).flatMap { group ->
                     group.entries
                         .filter {
                             settingsSearchFold(it.title).contains(searchLower) ||
@@ -709,7 +817,6 @@ private fun AuraSettingsPanePlaceholder() {
 }
 
 private const val INDEX_KEY_QUERY = "aura_settings_index_query"
-private const val INDEX_KEY_EXPANDED = "aura_settings_index_expanded"
 private const val INDEX_KEY_SCROLL = "aura_settings_index_scroll"
 
 /**
@@ -741,84 +848,437 @@ private fun <T> rememberAuraSettingsIndexValue(
 /**
  * One navigable destination. [onClick] is the classic screen's own lambda — never a reimplementation. [route] is set (by
  * `opensPage`) when the entry opens a settings page: the two-pane index highlights the entry while that page is shown.
+ * [icon], [iconFill] and [value] are how «C · Dial» draws it (set by [dial]).
  */
 private class AuraSettingsEntry(
     val title: String,
     val description: String? = null,
     val route: String? = null,
+    @DrawableRes val icon: Int = R.drawable.settings,
+    val iconFill: Color = AuraDialGrey,
+    val value: String? = null,
     val onClick: () -> Unit,
 )
 
-/**
- * One row of the render's grouped index. A group with a single [entries] element navigates straight
- * there (its chevron keeps pointing right, which is what the render draws); a group with several
- * unfolds in place and its chevron rotates down.
- */
+/** «C · Dial»: the entry's icon, the colour of its square and its value on the right. Called after `opensPage`. */
+private fun AuraSettingsEntry.dial(@DrawableRes icon: Int, fill: Color, value: String? = null): AuraSettingsEntry =
+    AuraSettingsEntry(title, description, route, icon, fill, value, onClick)
+
+/** One heading of the index and every destination under it (all shown: nothing folds in «C · Dial»). */
 private class AuraSettingsGroup(
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val title: String,
     val entries: List<AuraSettingsEntry>,
 )
 
+/** The icon squares' colours, the mock's (fixed: they name a destination, never the cover). */
+private val AuraDialRed = Color(0xFFE5484D)
+private val AuraDialOrange = Color(0xFFFF9F1C)
+private val AuraDialYellow = Color(0xFFE8A800)
+private val AuraDialGreen = Color(0xFF22A55B)
+private val AuraDialTeal = Color(0xFF14B8A6)
+private val AuraDialCyan = Color(0xFF0EA5E9)
+private val AuraDialBlue = Color(0xFF2563EB)
+private val AuraDialIndigo = Color(0xFF5B5BD6)
+private val AuraDialPurple = Color(0xFF7C3AED)
+private val AuraDialPink = Color(0xFFE0245E)
+private val AuraDialGrey = Color(0xFF8E8E93)
+
+/** The chosen quality: a white pill with dark ink, as the Historial dial. */
+private val AuraDialOnFill = Color.White.copy(alpha = 0.92f)
+private val AuraDialOnInk = Color(0xFF111111)
+
+/** The account's initial and «Suscripción Pro»'s crown, the mock's gradients. */
+private val AuraDialAvatarBrush = Brush.linearGradient(listOf(Color(0xFFF59E7A), Color(0xFFB4456A)))
+private val AuraDialCrownBrush = Brush.linearGradient(listOf(Color(0xFFFFD76A), Color(0xFFD99A1E)))
+private val AuraDialCrownInk = Color(0xFF1B1405)
+
+/** Where a row's hairline starts: after the icon square (12 + 30 + 12). */
+private val AuraDialDividerInset = 54.dp
+
+/** «Hace un momento / 5 min / 3 h / 2 días», as the sync screen writes the last sync (no ticking here: read when drawn). */
+private fun settingsSyncAgo(elapsedMs: Long): String {
+    val diff = elapsedMs.coerceAtLeast(0L)
+    return when {
+        diff < 60_000L -> "hace un momento"
+        diff < 3_600_000L -> "hace ${diff / 60_000L} min"
+        diff < 86_400_000L -> "hace ${diff / 3_600_000L} h"
+        diff < 2 * 86_400_000L -> "hace 1 día"
+        else -> "hace ${diff / 86_400_000L} días"
+    }
+}
+
 // ── Rows ──────────────────────────────────────────────────────────────────────────────────────────
 
+/** A group's heading in «C · Dial»: small capitals in grey over its glass group, as Radio, Historial and Sin conexión. */
 @Composable
-private fun AuraSettingsGroupRow(
-    group: AuraSettingsGroup,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    selectedRoute: String? = null,
-) {
-    val single = group.entries.size == 1
-    val rotation by animateFloatAsState(
-        targetValue = if (!single && expanded) 90f else 0f,
-        animationSpec = AuraMotion.float,
-        label = "aura-settings-chevron",
+private fun AuraSettingsDialLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+        color = AuraPalette.OnGroundMuted,
+        maxLines = 2,
+        overflow = AuraDefaultOverflow,
+        modifier = Modifier
+            .padding(start = AURA_BITCHORD_GUTTER + 6.dp, end = AURA_BITCHORD_GUTTER + 6.dp, top = 16.dp, bottom = 7.dp)
+            .semantics { heading() },
     )
-    Column {
-        AuraSettingsIndexRow(
-            icon = group.icon,
-            title = group.title,
-            description = if (single) group.entries.first().description else null,
-            iconTint = AuraPalette.Teal,
-            chevronRotation = rotation,
-            selected = single && selectedRoute != null && group.entries.first().route == selectedRoute,
-            onClick = { ActionLog.tap(ActionId.SETIDX_GROUP); if (single) group.entries.first().onClick() else onToggle() },
+}
+
+/** A destination's coloured square with its white icon. */
+@Composable
+private fun AuraSettingsDialSquare(@DrawableRes icon: Int, fill: Color) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(fill),
+    ) {
+        Icon(painter = painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+    }
+}
+
+/**
+ * One destination in its glass group: the coloured square, the label (two lines at most, row 858) with its description,
+ * the value on the right when there is one, and a chevron. The whole row is the 48 dp touch target.
+ */
+@Composable
+private fun AuraSettingsDialRow(
+    entry: AuraSettingsEntry,
+    first: Boolean,
+    last: Boolean,
+    selected: Boolean,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .auraGlassSegment(first = first, last = last, dividerInset = AuraDialDividerInset)
+            .auraSettingsSelected(selected)
+            .auraTvRing(AuraShapes.Highlight)
+            .clickable(onClickLabel = entry.title, role = Role.Button) {
+                ActionLog.tap(ActionId.SETIDX_GROUP)
+                entry.onClick()
+            }
+            .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
+            .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        AuraSettingsDialSquare(entry.icon, entry.iconFill)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = entry.title,
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGround,
+                // Row 858: «Estado y programación de la sincronización» does not fit one line on a ~360 dp cover screen.
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
+            if (entry.description != null) {
+                Text(
+                    text = entry.description,
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.OnGroundMuted,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+        }
+        if (entry.value != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = entry.value,
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier.widthIn(max = 120.dp),
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            imageVector = AuraIcons.ChevronRight,
+            contentDescription = null,
+            tint = AuraPalette.OnGroundDisabled,
+            modifier = Modifier.size(18.dp),
         )
-        AnimatedVisibility(
-            visible = !single && expanded,
-            enter = expandVertically(animationSpec = AuraMotion.intSize) +
-                fadeIn(animationSpec = AuraMotion.float),
-            exit = shrinkVertically(animationSpec = AuraMotion.intSize) +
-                fadeOut(animationSpec = AuraMotion.float),
+    }
+}
+
+/**
+ * The glass card at the top of «C · Dial»: the account row (it opens Ajustes ▸ Cuentas, as the «Cuentas» row did) and,
+ * when [onSubscribe] is set — the same gate as always, row 24 —, «Suscripción Pro» with its «Suscribirme» pill. The pill
+ * is drawn inside the row: the whole row opens the same subscription screen, one touch target and one TalkBack stop.
+ */
+@Composable
+private fun AuraSettingsAccountCard(
+    title: String,
+    line: String,
+    initial: String?,
+    accountLabel: String,
+    selected: Boolean,
+    onAccount: () -> Unit,
+    subscribeTitle: String,
+    subscribeLine: String,
+    onSubscribe: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .auraGlassSegment(first = true, last = onSubscribe == null, dividerInset = 76.dp)
+                .auraSettingsSelected(selected)
+                .auraTvRing(AuraShapes.Highlight)
+                .clickable(onClickLabel = accountLabel, role = Role.Button, onClick = onAccount)
+                .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
+                .padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
         ) {
-            Column {
-                group.entries.forEach { entry ->
-                    AuraSettingsSubRow(
-                        title = entry.title,
-                        description = entry.description,
-                        selected = selectedRoute != null && entry.route == selectedRoute,
-                        onClick = entry.onClick,
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .then(if (initial != null) Modifier.background(AuraDialAvatarBrush) else Modifier.background(AuraDialGrey)),
+            ) {
+                if (initial != null) {
+                    Text(
+                        text = initial,
+                        style = AuraType.RowTitle.copy(fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.person),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp),
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold),
+                    color = AuraPalette.OnGround,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                )
+                Text(
+                    text = line,
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.OnGroundMuted,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                imageVector = AuraIcons.ChevronRight,
+                contentDescription = null,
+                tint = AuraPalette.OnGroundDisabled,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        if (onSubscribe != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .auraGlassSegment(first = false, last = true)
+                    .auraTvRing(AuraShapes.Highlight)
+                    .clickable(onClickLabel = subscribeTitle, role = Role.Button, onClick = onSubscribe)
+                    .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
+                    .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(AuraDialCrownBrush),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.crown),
+                        contentDescription = null,
+                        tint = AuraDialCrownInk,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = subscribeTitle,
+                        style = AuraType.RowTitle,
+                        color = AuraPalette.OnGround,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                    )
+                    Text(
+                        text = subscribeLine,
+                        style = AuraType.RowSubtitle,
+                        color = AuraPalette.OnGroundMuted,
+                        maxLines = 2,
+                        overflow = AuraDefaultOverflow,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Suscribirme",
+                    style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.Bold),
+                    color = AuraDialOnInk,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
             }
         }
     }
 }
 
 /**
- * The render's `.mrow`: a 17 px icon at full opacity in teal, an 11.5 px label, a ghost chevron on the
- * right, 8×15 px padding — scaled ×1.4, with the touch target lifted to the mandatory 48 dp.
+ * One tile of «AJUSTES RÁPIDOS»: a switch (TalkBack reads it as one) over an existing preference; lit with the accent while
+ * on. Two lines and a shrinking label keep «Alto rendimiento» whole on a narrow pane or with a large font.
  */
+@Composable
+private fun AuraSettingsQuickTile(
+    @DrawableRes icon: Int,
+    label: String,
+    on: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = modifier
+            .heightIn(min = 76.dp)
+            .auraTvRing(shape)
+            .clip(shape)
+            .background(if (on) AuraPalette.Teal.copy(alpha = 0.22f) else AuraPalette.SurfaceFill)
+            .border(1.dp, if (on) AuraPalette.Teal.copy(alpha = 0.55f) else AuraPalette.SurfaceLine, shape)
+            .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 9.dp, vertical = 8.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.14f)),
+        ) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = if (on) AuraPalette.Teal else AuraPalette.OnGround,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Text(
+            text = label,
+            style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.Bold),
+            color = AuraPalette.OnGround,
+            // Two lines always, so the three tiles keep one height whichever label wraps.
+            minLines = 2,
+            maxLines = 2,
+            overflow = AuraDefaultOverflow,
+            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = AuraType.RowSubtitle.fontSize),
+        )
+        Text(
+            text = if (on) "Activado" else "Desactivado",
+            style = AuraType.RowSubtitle,
+            color = AuraPalette.OnGroundMuted,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = AuraType.RowSubtitle.fontSize),
+        )
+    }
+}
+
+/**
+ * «Calidad con Wi-Fi» / «… datos móviles»: the two levels the app has ([NetworkStreamQuality.Level], registry row 811) as a
+ * segmented control of radio buttons; the chosen one is the white pill. Each option is a 48 dp target.
+ */
+@Composable
+private fun AuraSettingsQualityPicker(
+    label: String,
+    level: NetworkStreamQuality.Level,
+    onLevel: (NetworkStreamQuality.Level) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val trackShape = RoundedCornerShape(10.dp)
+    val cellShape = RoundedCornerShape(8.dp)
+    val options = listOf(
+        NetworkStreamQuality.Level.HIGH to stringResource(R.string.stream_quality_high_short),
+        NetworkStreamQuality.Level.SAVER to stringResource(R.string.stream_quality_saver_short),
+    )
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(AuraPalette.SurfaceFill)
+            .border(1.dp, AuraPalette.SurfaceLine, shape)
+            .padding(7.dp),
+    ) {
+        Text(
+            text = label,
+            style = AuraType.RowSubtitle,
+            color = AuraPalette.OnGroundMuted,
+            // Two lines always, so both pickers put their control at the same height («… datos móviles» wraps).
+            minLines = 2,
+            maxLines = 2,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier.padding(start = 3.dp, end = 3.dp, bottom = 5.dp),
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(trackShape)
+                .background(Color.Black.copy(alpha = 0.22f))
+                .padding(2.dp)
+                .selectableGroup(),
+        ) {
+            options.forEach { (option, text) ->
+                val chosen = option == level
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .auraTvRing(cellShape)
+                        .clip(cellShape)
+                        .then(if (chosen) Modifier.background(AuraDialOnFill) else Modifier)
+                        .selectable(selected = chosen, role = Role.RadioButton, onClick = { onLevel(option) })
+                        .heightIn(min = AuraSpacing.MinTouchTarget)
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = text,
+                        style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (chosen) AuraDialOnInk else AuraPalette.OnGround.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = AuraType.RowSubtitle.fontSize),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A search result: the index row the search lists (an index entry or a sub-setting of the shared index). */
 @Composable
 private fun AuraSettingsIndexRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     description: String? = null,
-    iconTint: androidx.compose.ui.graphics.Color = AuraPalette.OnGround.copy(alpha = 0.75f),
-    chevronRotation: Float = 0f,
-    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
@@ -827,7 +1287,6 @@ private fun AuraSettingsIndexRow(
         modifier = Modifier
             .fillMaxWidth()
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
-            .auraSettingsSelected(selected)
             .auraTvRing(AuraShapes.Highlight)
             .clickable(onClickLabel = title, role = Role.Button, onClick = onClick)
             .padding(horizontal = AuraSpacing.Gutter, vertical = 11.dp),
@@ -835,7 +1294,7 @@ private fun AuraSettingsIndexRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = iconTint,
+            tint = AuraPalette.OnGround.copy(alpha = 0.75f),
             modifier = Modifier.size(24.dp),
         )
         Column(Modifier.weight(1f)) {
@@ -860,53 +1319,8 @@ private fun AuraSettingsIndexRow(
             imageVector = AuraIcons.ChevronRight,
             contentDescription = null,
             tint = AuraPalette.OnGroundDisabled,
-            modifier = Modifier
-                .size(20.dp)
-                .rotate(chevronRotation),
+            modifier = Modifier.size(20.dp),
         )
-    }
-}
-
-/** A destination inside an unfolded group: no icon, indented to the group label's text column. */
-@Composable
-private fun AuraSettingsSubRow(
-    title: String,
-    description: String?,
-    selected: Boolean = false,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
-            .auraSettingsSelected(selected)
-            .auraTvRing(AuraShapes.Highlight)
-            .clickable(onClickLabel = title, role = Role.Button, onClick = onClick)
-            .padding(
-                start = AuraSpacing.Gutter + 24.dp + 15.dp,
-                end = AuraSpacing.Gutter,
-                top = 9.dp,
-                bottom = 9.dp,
-            ),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = title,
-            style = AuraType.MenuLabel,
-            color = AuraPalette.OnGround.copy(alpha = 0.86f),
-            // Row 858: «Estado y programación de la sincronización» does not fit one line on a ~360 dp cover screen.
-            maxLines = 2,
-            overflow = AuraDefaultOverflow,
-        )
-        if (description != null) {
-            Text(
-                text = description,
-                style = AuraType.CalloutSubtitle,
-                color = AuraPalette.OnGroundMuted,
-                maxLines = 2,
-                overflow = AuraDefaultOverflow,
-            )
-        }
     }
 }
 
@@ -1002,6 +1416,9 @@ private fun AuraBackButton(
             .size(AuraSpacing.MinTouchTarget)
             .auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)
             .clip(AuraShapes.Pill)
+            // «C · Dial»: the glass circle of the mock.
+            .background(AuraPalette.SurfaceFill)
+            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
             .clickable(
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.cd_back),

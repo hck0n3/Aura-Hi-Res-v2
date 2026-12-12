@@ -95,8 +95,9 @@ class SettingsTwoPaneGuardTest {
         assertEquals("every page of the list has its row", AURA_SETTINGS_PANE_ROUTES.toSet(), marked.map { it.groupValues[2] }.toSet())
         assertEquals("no other .opensPage than those", marked.size, Regex("""\.opensPage\("""").findAll(screen).count())
         // The full screens of their own keep their plain navigation.
-        assertTrue(screen.contains("AuraSettingsEntry(migrateText) { navController.navigate(\"migration\") },"))
-        assertTrue(screen.contains("entries = listOf(AuraSettingsEntry(statsText) { navController.navigate(\"stats\") }),"))
+        // Row 1111 («C · Dial»): these rows now share their group with others and carry their icon (`.dial`) after them.
+        assertTrue(screen.contains("AuraSettingsEntry(migrateText) { navController.navigate(\"migration\") }"))
+        assertTrue(screen.contains("AuraSettingsEntry(statsText) { navController.navigate(\"stats\") }"))
         assertTrue(screen.contains("navController.navigateAsTab(Screens.ListenTogether.route)"))
     }
 
@@ -210,7 +211,7 @@ class SettingsTwoPaneGuardTest {
     @Test
     fun `the selected row is highlighted and announced, and the right pane is laid out for its own width`() {
         assertTrue(screen.contains(".semantics { this.selected = true }"))
-        assertEquals("index row and sub row", 2, Regex("""\.auraSettingsSelected\(selected\)""").findAll(screen).count())
+        assertEquals("index row and account row", 2, Regex("""\.auraSettingsSelected\(selected\)""").findAll(screen).count())
         assertTrue(screen.contains("CompositionLocalProvider(LocalContentPaneWidth provides (paneWidthDp.dp - indexWidth - 1.dp))"))
         assertTrue(screen.contains("if (page != null) page() else AuraSettingsPanePlaceholder()"))
         assertTrue(screen.contains("text = stringResource(R.string.settings_pane_pick)"))
@@ -224,7 +225,9 @@ class SettingsTwoPaneGuardTest {
     @Test
     fun thePagesGroupStaysOpenNextToThePage() {
         val screen = java.io.File("src/main/kotlin/com/music/echo/ui/newui/AuraSettingsScreen.kt").readText()
-        org.junit.Assert.assertTrue(screen.contains("sharedIndexState, INDEX_KEY_EXPANDED, selectedGroup, prefer = selectedGroup.takeIf { twoPanes },"))
+        // Row 1111 («C · Dial»): no group folds any more, so the page's row is always visible next to the page.
+        org.junit.Assert.assertFalse(screen.contains("INDEX_KEY_EXPANDED"))
+        org.junit.Assert.assertTrue(screen.contains("group.entries.forEachIndexed { index, entry ->"))
         org.junit.Assert.assertTrue(screen.contains("mutableStateOf(prefer ?: if (shared.contains(key)) shared.get<T>(key) as T else initial)"))
     }
 }

@@ -6,4 +6,7 @@
     <string name="stream_quality_high">Alta (la mejor disponible)</string>
     <string name="stream_quality_saver">Ahorro (gasta menos datos)</string>
     <string name="stream_quality_forced_by_data_saver">Ahorro: lo fija el modo ahorro de datos</string>
+    <!-- Fila 1111: los mismos dos niveles, cortos, para los ajustes rápidos de Ajustes «C · Dial». -->
+    <string name="stream_quality_high_short">Alta</string>
+    <string name="stream_quality_saver_short">Ahorro</string>
 </resources>

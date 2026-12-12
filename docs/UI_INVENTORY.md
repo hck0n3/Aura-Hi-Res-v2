@@ -2600,6 +2600,25 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 | «No se encontraron ajustes para "%1$s"» | Ajustes (búsqueda) | SettingsScreen.kt:340 | informativo | rara | solo si lista vacía y hay consulta |
 | Atrás (flecha barra superior) | Ajustes | SettingsScreen.kt:369 | navegación | constante | siempre |
 
+> **Índice del diseño nuevo, «C · Dial» (dueño 2026-12-12, fila 1111, `ui/newui/AuraSettingsScreen.kt`) — qué se movió y
+> adónde.** No se quita ni se oculta ningún destino: los 24 siguen ahí, con la misma ruta, y ya **nada se pliega** (los
+> desplegables y el rótulo «MÁS» desaparecen; todo se ve abierto bajo su rótulo).
+> - **Atrás** (círculo de cristal) y el título «Ajustes» en la misma línea; el buscador debajo, igual que antes (sin tildes,
+>   ✕, salto a la fila exacta). No hay barra con el título al bajar (fila 1037).
+> - **Cuentas** → es la primera fila de la tarjeta de arriba: dice el nombre de la cuenta (o «Cuentas» sin sesión) y
+>   «Cuenta de Google · sincronizado hace X» (o «Inicia sesión con tu cuenta de Google»); abre `settings/accounts`.
+> - **Suscripción Pro** → segunda fila de esa tarjeta, con la píldora «Suscribirme» y, en la demo, «Prueba gratis · quedan
+>   N días»; misma condición (solo si la app pide suscripción y no está activa) y misma pantalla de clave y planes.
+> - **Nuevo, «AJUSTES RÁPIDOS»**: Sin conexión, Ahorro de datos y Alto rendimiento (interruptores) y Calidad con Wi-Fi /
+>   con datos móviles (Alta | Ahorro). Son atajos: cada uno sigue también en su página (Contenido, Reproductor, Rendimiento).
+> - Grupos: **Reproductor y sonido** (Rendimiento muestra la clase en uso a la derecha) · **Contenido y letras** ·
+>   **Cuentas y sincronización** (Estado y programación de la sincronización, Scrobbling, Nube) · **Escuchar juntos**
+>   (Escuchar juntos, «Ajustes» ahora se llama «Ajustes de Escuchar juntos», Sincronizar dispositivos, Servicios Aura) ·
+>   **Almacenamiento y copias** (Almacenamiento, Copias de seguridad y restauración, Migrar lista; antes «Copias y
+>   migración») · **Aspecto y privacidad** (Apariencia, que estaba en «MÁS», y Privacidad) · **Ayuda e información**
+>   (Estadísticas, Registros, Reporte de errores y sugerencias, Actualizaciones, Acerca de; antes «MÁS»).
+> - Pantalla ancha: lo mismo en el panel izquierdo, con la fila de la página de la derecha marcada (también la de la cuenta).
+
 ### 1.1 Suscripción Pro (sub-pantalla en línea, no es ruta)
 
 Archivo: `app/src/main/kotlin/com/music/echo/license/LicenseScreens.kt` (invocada desde `SettingsScreen.kt:84`)
