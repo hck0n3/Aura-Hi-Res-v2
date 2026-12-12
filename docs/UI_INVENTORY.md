@@ -6813,3 +6813,12 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > nombre debajo, **ahora también cuando hay favoritas** (elección del dueño), con el corazón y las barras como insignias en el
 > logo. No se quita nada: buscar oculta lo de arriba como antes, cargando, error con «Reintentar», «No se encontraron
 > resultados», más emisoras al final, el invitado sin reproducir. Diseño anterior, TV y coche sin cambios.
+> **Fila 1103 (2026-12-12), «Tu año en Aura» / «Tu mes», página en el teléfono («B · Panel de cifras»):** arriba, el título
+> grande «Tu año en Aura AAAA» (o «Tu mes en Aura …») con el **✕** a su lado; la tarjeta grande es ahora una tarjeta cálida con
+> «Descubre la banda sonora de tu año/mes.», las caras de tus artistas, **«▶ ¡Vamos allá!»** (abre las historias desde la primera)
+> y un collage de tus portadas. Los seis accesos siguen, como baldosas que enseñan su dato y abren lo mismo que antes: **Tus
+> minutos** (cifra y barras por mes, o por día en «Tu mes»), **Tus artistas** (foto, nombre y tiempo del nº 1), **Tu
+> personalidad** (nombre e icono), **Tus géneros** (nº 1, su porcentaje y la barra), **Canciones** (abre la lista) y **Álbumes**.
+> Cada una solo si antes salía. Debajo, los mismos estantes con los mismos toques y menús; las cabeceras de artistas, álbumes y
+> géneros llevan «›» (abren las historias en su tarjeta). Sin cambios: «Aún no hay suficiente música», las historias, la lista,
+> la tarjeta de Inicio y la página de la TV. Nada se quita ni se oculta.

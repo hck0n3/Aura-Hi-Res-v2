@@ -1215,6 +1215,13 @@
     <string name="wrapped_hub_top_songs_list">Your top songs of %1$s</string>
     <string name="wrapped_hub_top_songs_list_body">The songs you played the most.</string>
     <string name="wrapped_hub_minutes">Your minutes</string>
+    <string name="wrapped_hub_tile_minutes">YOUR MINUTES</string>
+    <string name="wrapped_hub_tile_artists">YOUR ARTISTS</string>
+    <string name="wrapped_hub_tile_personality">YOUR PERSONALITY</string>
+    <string name="wrapped_hub_tile_genres">YOUR GENRES</string>
+    <string name="wrapped_hub_tile_songs">SONGS</string>
+    <string name="wrapped_hub_tile_albums">ALBUMS</string>
+    <string name="wrapped_hub_number_one">No. 1</string>
     <string name="wrapped_list_save">Save to your library</string>
     <string name="wrapped_list_saved">Saved to your library</string>
     <string name="wrapped_story_mute">Mute the preview</string>

@@ -1850,7 +1850,7 @@ private fun AuraWrappedEmblem(personality: WrappedBuilder.Personality, accent: C
     }
 }
 
-private fun auraPersonalityIcon(p: WrappedBuilder.Personality): Int = when (p) {
+internal fun auraPersonalityIcon(p: WrappedBuilder.Personality): Int = when (p) {
     WrappedBuilder.Personality.NIGHT_OWL -> R.drawable.bedtime
     WrappedBuilder.Personality.EARLY_BIRD -> R.drawable.coffee
     WrappedBuilder.Personality.LOYAL_FAN -> R.drawable.favorite
