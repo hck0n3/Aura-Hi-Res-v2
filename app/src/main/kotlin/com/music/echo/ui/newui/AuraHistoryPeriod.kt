@@ -499,6 +499,7 @@ internal fun AuraHistoryGroupLabel(text: String, modifier: Modifier = Modifier, 
                 style = style.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
                 color = AuraPalette.OnGroundMuted,
                 maxLines = 1,
+                overflow = AuraDefaultOverflow,
             )
         }
     }
@@ -534,7 +535,7 @@ private fun AuraHistoryFigureRow(@DrawableRes icon: Int, iconFill: Color, label:
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(8.dp))
-        Text(text = value, style = AuraType.RowTitle, color = AuraPalette.OnGroundMuted, maxLines = 1)
+        Text(text = value, style = AuraType.RowTitle, color = AuraPalette.OnGroundMuted, maxLines = 1, overflow = AuraDefaultOverflow)
     }
 }
 
@@ -569,7 +570,7 @@ private fun AuraHistoryDialTopRow(
             }
         }
         Spacer(Modifier.width(8.dp))
-        Text(text = StatsFormat.hoursMinutes(playTimeMs), style = AuraType.RowTitle, color = AuraPalette.OnGroundMuted, maxLines = 1)
+        Text(text = StatsFormat.hoursMinutes(playTimeMs), style = AuraType.RowTitle, color = AuraPalette.OnGroundMuted, maxLines = 1, overflow = AuraDefaultOverflow)
         when (trailing) {
             HistoryTopTrailing.Play -> Box(
                 contentAlignment = Alignment.Center,

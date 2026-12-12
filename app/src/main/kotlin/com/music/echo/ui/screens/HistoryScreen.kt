@@ -89,6 +89,7 @@ import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.newui.AuraAppleCoverDividerInset
 import iad1tya.echo.music.ui.newui.AuraAppleListRowFrame
 import iad1tya.echo.music.ui.newui.AuraChip
+import iad1tya.echo.music.ui.newui.AuraDefaultOverflow
 import iad1tya.echo.music.ui.newui.AuraCoverThemeScope
 import iad1tya.echo.music.ui.newui.AuraEmpty
 import iad1tya.echo.music.ui.newui.AuraPalette
@@ -376,6 +377,7 @@ fun HistoryScreen(
                                 style = AuraType.RowSubtitle,
                                 color = AuraPalette.OnGroundMuted,
                                 maxLines = 1,
+                                overflow = AuraDefaultOverflow,
                             )
                         }
                     }
