@@ -225,10 +225,12 @@ fun AuraSearchScreen(
         onPartial = { spoken ->
             query = TextFieldValue(spoken, TextRange(spoken.length))
         },
+        // Owner 2026-12-12: «cuando busco por voz los resultados… no son los mismos que cuando busco por texto ni el mismo
+        // diseño». The spoken text lands in the field like typed text, so the same live panel answers it (row 977).
         onResult = { spoken ->
             query = TextFieldValue(spoken, TextRange(spoken.length))
             searchActive = true
-            onSearch(spoken)
+            keyboardController?.hide()
         },
     )
 
