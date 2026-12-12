@@ -643,7 +643,13 @@ class MainActivity : ComponentActivity() {
 
     private fun noteRefreshTouch(ev: android.view.MotionEvent) {
         when (ev.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> if (refreshIdle.onTouchDown()) reapplyRefreshRate()
+            android.view.MotionEvent.ACTION_DOWN -> {
+                if (refreshIdle.onTouchDown()) reapplyRefreshRate()
+                if (refreshHoldFling) {
+                    refreshHoldFling = false
+                    updateRefreshHold()
+                }
+            }
             android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                 if (refreshIdle.onTouchEnd()) reapplyRefreshRate()
                 armRefreshIdle()
@@ -669,9 +675,28 @@ class MainActivity : ComponentActivity() {
     private var refreshHoldIme = false
     // A playing music video has no input either; at 60 Hz a 24 fps video needs 3:2 pulldown and judders.
     private var refreshHoldVideo = false
+    // A fling keeps moving after the finger lifts and can outlast IDLE_MS: held from its start to its end (a finger
+    // that catches it releases the hold, since a caught fling never reports its end).
+    private var refreshHoldFling = false
+    private val refreshFlingHold = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+            refreshHoldFling = true
+            updateRefreshHold()
+            return androidx.compose.ui.unit.Velocity.Zero
+        }
+
+        override suspend fun onPostFling(
+            consumed: androidx.compose.ui.unit.Velocity,
+            available: androidx.compose.ui.unit.Velocity,
+        ): androidx.compose.ui.unit.Velocity {
+            refreshHoldFling = false
+            updateRefreshHold()
+            return androidx.compose.ui.unit.Velocity.Zero
+        }
+    }
 
     private fun updateRefreshHold() {
-        val held = refreshHoldUnfocused || refreshHoldIme || refreshHoldVideo
+        val held = refreshHoldUnfocused || refreshHoldIme || refreshHoldVideo || refreshHoldFling
         if (refreshIdle.onHeld(held)) reapplyRefreshRate()
         if (!held) armRefreshIdle()
     }
@@ -2699,6 +2724,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .fillMaxSize()
                             .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
+                            .nestedScroll(refreshFlingHold)
                     ) {
                         Row(Modifier.fillMaxSize()) {
                             // TV shell (owner 2026-12-03): the top bar's tabs. The old rail's contract: the open player closes,
