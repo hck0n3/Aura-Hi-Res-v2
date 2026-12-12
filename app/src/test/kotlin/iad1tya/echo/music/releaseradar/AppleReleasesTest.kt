@@ -89,8 +89,23 @@ class AppleReleasesTest {
     fun `a «No disponible aún» card stays while the radar still searches YouTube Music for it`() {
         val fresh = row("apple:2", "Marcos Witt", "Es Navidad", today.minusDays(ReleaseRadarRetention.LOOKUP_RETRY_DAYS))
         val stale = row("apple:3", "Marcos Witt", "Otro", today.minusDays(ReleaseRadarRetention.LOOKUP_RETRY_DAYS + 1))
+        assertEquals(listOf(fresh), AppleReleases.visibleUpcoming(listOf(fresh, stale), today))
+    }
+
+    @Test
+    fun `a release already out leaves «Próximamente»`() {
+        // Owner 2026-12-12: «los estrenos si ya estrenaron no los mantengas allí para siempre en las novedades».
         val spotifyPast = row("5", "X", "Y", today.minusDays(30))
-        assertEquals(listOf(fresh, spotifyPast), AppleReleases.visibleUpcoming(listOf(fresh, stale, spotifyPast), today))
+        val spotifyToday = row("6", "X", "Hoy", today, presaved = true)
+        val spotifyTomorrow = row("7", "X", "Mañana", today.plusDays(1), presaved = true)
+        val appleOut = row("apple:4", "Marcos Witt", "Es Navidad", today)
+        val appleAhead = row("apple:5", "Marcos Witt", "Navidad 2", today.plusDays(3))
+        val released = setOf(ReleaseRadarMatching.dedupeKey("Marcos Witt", "Es Navidad"))
+        assertEquals(
+            listOf(spotifyTomorrow, appleAhead),
+            AppleReleases.visibleUpcoming(listOf(spotifyPast, spotifyToday, spotifyTomorrow, appleOut, appleAhead), today, released),
+        )
+        assertEquals(listOf(appleOut), AppleReleases.visibleUpcoming(listOf(appleOut), today))
     }
 
     /** A fake iTunes API: the n-th request gets the n-th answer (the last one repeats); every request is counted. */

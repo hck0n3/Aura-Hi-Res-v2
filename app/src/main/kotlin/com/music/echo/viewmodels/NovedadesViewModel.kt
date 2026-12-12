@@ -28,6 +28,7 @@ import iad1tya.echo.music.releaseradar.AppleReleases
 import iad1tya.echo.music.releaseradar.RadarPlaylist
 import iad1tya.echo.music.releaseradar.RadarView
 import iad1tya.echo.music.releaseradar.ReleaseRadarFeed
+import iad1tya.echo.music.releaseradar.ReleaseRadarMatching
 import iad1tya.echo.music.releaseradar.ReleaseRadarWorker
 import iad1tya.echo.music.spotify.Spotify
 import iad1tya.echo.music.utils.filterSongsToTasteArtists
@@ -102,8 +103,10 @@ constructor(
 
     // Owner 2026-12-03: Apple Music's announced releases too; an Apple card another source already shows is not drawn twice.
     private val upcomingOrNull: StateFlow<List<UpcomingReleaseEntity>?> =
-        database.upcomingReleases()
-            .map { AppleReleases.visibleUpcoming(it, LocalDate.now()) }
+        combine(database.upcomingReleases(), database.releasesByDateDesc()) { upcoming, radar ->
+            val released = radar.mapTo(HashSet()) { ReleaseRadarMatching.dedupeKey(it.artist, it.title) }
+            AppleReleases.visibleUpcoming(upcoming, LocalDate.now(), released)
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val upcoming: StateFlow<List<UpcomingReleaseEntity>> =
         upcomingOrNull.map { it.orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

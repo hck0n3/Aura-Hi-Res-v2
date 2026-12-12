@@ -149,13 +149,24 @@ object AppleReleases {
     /**
      * The «Próximamente» shelf as drawn: an Apple card for a release another source already announces is left out (the other card
      * stays), and an Apple «No disponible aún» card older than [unavailableKeptSince] is dropped even before the next pass prunes it.
+     * Owner 2026-12-12 («los estrenos si ya estrenaron no los mantengas allí»): any card whose release is already in the radar
+     * ([released], `ReleaseRadarMatching.dedupeKey` of the radar's rows) goes, and another source's card goes on its day, presaved or
+     * not (the radar pass still saves a presaved album from the stored row).
      */
-    fun visibleUpcoming(rows: List<UpcomingReleaseEntity>, today: LocalDate): List<UpcomingReleaseEntity> {
+    fun visibleUpcoming(
+        rows: List<UpcomingReleaseEntity>,
+        today: LocalDate,
+        released: Set<String> = emptySet(),
+    ): List<UpcomingReleaseEntity> {
         val others = rows.filterNot(::isAppleUpcoming).mapTo(HashSet()) { ReleaseRadarMatching.dedupeKey(it.artistName, it.title) }
         val oldest = unavailableKeptSince(today)
         return rows.filter { row ->
-            !isAppleUpcoming(row) ||
-                (ReleaseRadarMatching.dedupeKey(row.artistName, row.title) !in others && !dayOf(row).isBefore(oldest))
+            val key = ReleaseRadarMatching.dedupeKey(row.artistName, row.title)
+            when {
+                key in released -> false
+                isAppleUpcoming(row) -> key !in others && !dayOf(row).isBefore(oldest)
+                else -> dayOf(row).isAfter(today)
+            }
         }
     }
 
