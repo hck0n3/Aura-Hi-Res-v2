@@ -402,11 +402,13 @@ internal fun AuraGenreTile(
             BoxWithConstraints(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
                 val clearEnd = !constraints.hasBoundedWidth || solidLongestWordDp <= maxWidth.value - 12f - 44f
                 // Owner 2026-12-12: a word that does not fit even then shrinks just enough to stay whole (never below 75 %).
-                val roomDp = maxWidth.value - 24f
+                // Review 2026-12-12: 1 dp spare for the padding's rounding to whole pixels.
+                val roomDp = maxWidth.value - 24f - 1f
                 val fit = if (clearEnd || solidLongestWordDp <= roomDp) 1f else (roomDp / solidLongestWordDp).coerceIn(0.75f, 1f)
                 Text(
                     text = label,
-                    style = if (fit < 1f) solidStyle.copy(fontSize = solidStyle.fontSize * fit) else solidStyle,
+                    // Scaled in pixels, not sp: Android 14+'s non-linear font scaling would otherwise leave the word too wide.
+                    style = if (fit < 1f) solidStyle.copy(fontSize = with(solidDensity) { (solidStyle.fontSize.toPx() * fit).toSp() }) else solidStyle,
                     color = Color.White,
                     maxLines = 2,
                     overflow = AuraDefaultOverflow,
