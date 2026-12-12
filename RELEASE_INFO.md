@@ -92,7 +92,7 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
 - 60. **Inicio estilo revista:** la foto más abajo, accesos en un selector de cristal y un panel con tus cifras del año.
 - 61. **Radio con selector de iconos:** categorías arriba, emisoras en grupos y tus recientes con su corazón.
-- 62. **Historial con selector de periodo:** Hoy, Semana, Mes y Año en un selector, con tus cifras en grupos.
+- 62. **Historial con selector de periodo:** Día, Semana, Mes y Año en un selector, con tus cifras en grupos.
 - 63. **Sin conexión más claro:** arriba el estado y el botón para volver a intentarlo; debajo, lo que puedes escuchar.
 - 64. **Tu año en Aura con panel de cifras:** tus números del año en baldosas en la portada.
 - 65. **Historias de Tu año en Aura con letra gigante:** cada cifra a pantalla completa y siempre entera.
