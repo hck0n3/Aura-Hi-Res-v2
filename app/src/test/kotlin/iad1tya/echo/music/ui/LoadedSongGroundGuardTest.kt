@@ -105,7 +105,12 @@ class LoadedSongGroundGuardTest {
         assertTrue(recipe.contains("const val MIN_WHITE_CONTRAST = 4.5f"))
         assertTrue("a dark cover keeps a dark ground", recipe.contains("val darkCeiling = (medianBin + 0.5f) / LIGHTNESS_BINS + MEDIAN_HEADROOM"))
         assertTrue("no colour at the gamut's edge",
-            recipe.contains("minOf(chroma, chromaCap, MAX_RELATIVE_CHROMA * maxChroma(lightness, hue))"))
+            recipe.contains("minOf(chroma, chromaCap, relative * maxChroma(lightness, hue))"))
+        // Review of row 1086: the yellow-to-green weight is read on the cover's own hue, before the amber shift, for all three.
+        assertTrue(recipe.contains("const val TIDAL_RELATIVE_CHROMA = 0.65f"))
+        assertTrue(recipe.contains("val relative = TIDAL_RELATIVE_CHROMA + (MAX_RELATIVE_CHROMA - TIDAL_RELATIVE_CHROMA) * (1f - keep)"))
+        assertTrue(recipe.contains("(MAX_GROUND_CHROMA - TIDAL_MAX_CHROMA) * (1f - keep)"))
+        assertTrue(recipe.indexOf("keep = yellowGreenWeight(hue)") < recipe.indexOf("hue -= AMBER_SHIFT * amber"))
         // Review: TIDAL's own measured maximum chroma (the lips', 0.081), and yellow / gold onto TIDAL's amber, never olive.
         // Owner 2026-12-12 (option B): 0.13, 1.6× the cover's chroma and the vote by area; TIDAL's 0.081 kept on the yellow-to-green hues.
         assertTrue(recipe.contains("const val MAX_GROUND_CHROMA = 0.13f"))

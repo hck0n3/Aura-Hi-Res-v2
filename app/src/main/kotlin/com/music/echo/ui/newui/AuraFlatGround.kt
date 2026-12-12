@@ -25,7 +25,7 @@ import kotlin.math.sin
  *  2. lightness: those pixels' own (chroma-weighted), but never more than [MEDIAN_HEADROOM] above the cover's median — a dark
  *     cover keeps a dark ground — within [GROUND_MIN_LIGHTNESS]..[GROUND_MAX_LIGHTNESS] (TIDAL's darkest and lightest measured);
  *  3. chroma: theirs, at most [MAX_GROUND_CHROMA] and [MAX_RELATIVE_CHROMA] of the most colourful in-gamut colour at that
- *     lightness and hue (TIDAL's highest measured: 0.65) — no colour at the gamut's edge, where a dark yellow turns olive;
+ *     lightness and hue (TIDAL's highest measured: 0.65, [TIDAL_RELATIVE_CHROMA]; option B raised both, row 1086) — no colour at the gamut's edge, where a dark yellow turns olive;
  *  4. then darker in [GROUND_LIGHTNESS_STEP] steps until white text reads at ≥ [MIN_WHITE_CONTRAST]:1.
  * Review of row 1065 (the owner rejected olive): a yellow or gold hue moves towards TIDAL's own answer to «El Baúl», amber;
  * reviews 2 and 3 made it graded and never olive ([amberWeight], [oliveWeight]: the old 85°..115° switch sent `#F2C21B`,
@@ -72,6 +72,7 @@ internal object AuraFlatGround {
     // are tuned there and B's extra colour made them jump between neighbouring covers. B's extra fades in by a raised cosine from
     // [YELLOW_GREEN_FULL_MIN]..[YELLOW_GREEN_FULL_MAX] out to [YELLOW_GREEN_FROM] and [YELLOW_GREEN_TO].
     const val TIDAL_MAX_CHROMA = 0.081f
+    const val TIDAL_RELATIVE_CHROMA = 0.65f
     const val YELLOW_GREEN_FROM = 55f
     const val YELLOW_GREEN_FULL_MIN = 75f
     const val YELLOW_GREEN_FULL_MAX = 125f
@@ -184,13 +185,17 @@ internal object AuraFlatGround {
         var hue = 0f
         var chroma = 0f
         var lightness: Float
+        // Review of row 1086: how far the cover's OWN hue (before the amber shift below) keeps row 1065's recipe, for the boost,
+        // the cap and the gamut share alike — a gold cover shifted towards amber kept TIDAL's boost but lost its cap.
+        var keep = 0f
         if (weight <= 0f) {
             // A black-and-white cover: a neutral ground at the cover's own lightness, never an invented hue.
             lightness = minOf(lightnessSum / count, darkCeiling)
         } else {
             hue = oklabHue(a, b)
             lightness = minOf(weightedLightness / weight, darkCeiling)
-            chroma = weightedChroma / weight * (1f + (CHROMA_BOOST - 1f) * (1f - yellowGreenWeight(hue)))
+            keep = yellowGreenWeight(hue)
+            chroma = weightedChroma / weight * (1f + (CHROMA_BOOST - 1f) * (1f - keep))
         }
         // The cover's own lightness, into TIDAL's warm range: a pastel yellow stays lighter than a dark one.
         val warm = GROUND_MIN_LIGHTNESS + (lightness.coerceIn(GROUND_MIN_LIGHTNESS, 1f) - GROUND_MIN_LIGHTNESS) *
@@ -200,9 +205,10 @@ internal object AuraFlatGround {
         lightness += (warm - lightness) * amber
         hue -= AMBER_SHIFT * amber
         val chromaCap = TIDAL_MAX_CHROMA - (TIDAL_MAX_CHROMA - OLIVE_MAX_CHROMA) * oliveWeight(hue) +
-            (MAX_GROUND_CHROMA - TIDAL_MAX_CHROMA) * (1f - yellowGreenWeight(hue))
+            (MAX_GROUND_CHROMA - TIDAL_MAX_CHROMA) * (1f - keep)
+        val relative = TIDAL_RELATIVE_CHROMA + (MAX_RELATIVE_CHROMA - TIDAL_RELATIVE_CHROMA) * (1f - keep)
         while (true) {
-            val ground = oklchToArgb(lightness, minOf(chroma, chromaCap, MAX_RELATIVE_CHROMA * maxChroma(lightness, hue)), hue)
+            val ground = oklchToArgb(lightness, minOf(chroma, chromaCap, relative * maxChroma(lightness, hue)), hue)
             if (whiteContrast(ground) >= MIN_WHITE_CONTRAST || lightness <= 0f) return ground
             lightness = (lightness - GROUND_LIGHTNESS_STEP).coerceAtLeast(0f)
         }

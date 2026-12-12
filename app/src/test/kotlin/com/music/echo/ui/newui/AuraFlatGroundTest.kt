@@ -92,6 +92,11 @@ class AuraFlatGroundTest {
             assertTrue("#${hex(yellow)} → #${hex(ground)}: hue ${hue(ground)}",
                 hueDistance(hue(ground), TIDAL_AMBER_HUE) <= 10f || chroma(ground) < AuraFlatGround.PIXEL_MIN_CHROMA)
         }
+        // Review of row 1086: option B leaves the yellow-to-green covers exactly where row 1065 put them.
+        for ((cover, ground) in listOf(0xFFF2C21B to 0xFF5C3C22, 0xFFFFD700 to 0xFF56381F, 0xFFFFC107 to 0xFF70502D, 0xFFFFFF00 to 0xFF564022)) {
+            val got = AuraFlatGround.groundArgb(IntArray(200) { cover.toInt() })
+            assertTrue("#${hex(cover.toInt())} → #${hex(got)}, row 1065 gave #${hex(ground.toInt())}", deltaE(got, ground.toInt()) <= 0.5f)
+        }
         // Review 2: they all went to the one #5B4023; a pastel and a dark yellow keep their own lightness now.
         val pastel = AuraFlatGround.groundArgb(IntArray(200) { 0xFFFFF176.toInt() })
         val dark = AuraFlatGround.groundArgb(IntArray(200) { 0xFF808000.toInt() })
