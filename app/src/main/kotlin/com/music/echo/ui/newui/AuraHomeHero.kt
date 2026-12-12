@@ -447,7 +447,7 @@ private fun AuraHomeHeroPhoto(plan: AuraHomeHeroPlan, px: Int, modifier: Modifie
     var failed by remember(plan.photo) { mutableStateOf(false) }
     val source = (if (failed) plan.fallbackPhoto else plan.photo) ?: return
     val url = remember(source, dataSaver, lean, px) {
-        if (dataSaver || lean) playerCoverUrl(source, dataSaver, lean, px.toFloat()) else source.resizePlayerCover(px)
+        if (dataSaver || lean) playerCoverUrl(source, dataSaver, lean, px.toFloat()) else source.resizePlayerCover(px).auraHeroSizedAvatar(px)
     }
     val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(true).build() }
     AsyncImage(
@@ -458,6 +458,18 @@ private fun AuraHomeHeroPhoto(plan: AuraHomeHeroPlan, px: Int, modifier: Modifie
         onError = { if (!failed && plan.fallbackPhoto != null && plan.fallbackPhoto != plan.photo) failed = true },
         modifier = modifier,
     )
+}
+
+/**
+ * Owner 2026-12-12 («Tu sonido de hoy tiene que mostrar las portadas en mejor calidad»): a channel's avatar (`yt3…=s176-c-k…`),
+ * which [resizePlayerCover] leaves at its small fixed size, asked for at the hero's [px] instead — Google's image server sizes
+ * those too (checked 2026-12-12: `=w2048-h2048-p-l95-rj` answers 2048 px). Anything else, unchanged. Pure.
+ */
+internal fun String.auraHeroSizedAvatar(px: Int): String {
+    if (!contains("yt3.ggpht.com/") && !contains("yt3.googleusercontent.com/")) return this
+    val cut = lastIndexOf('=')
+    if (cut < indexOf(".com/") || !Regex("""s\d+(-.*)?""").matches(substring(cut + 1))) return this
+    return substring(0, cut) + "=w$px-h$px-p-l95-rj"
 }
 
 /**
