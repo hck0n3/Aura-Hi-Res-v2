@@ -1,5 +1,14 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.height
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -1779,7 +1788,6 @@ fun AuraLibraryPlaylistsTab(
     // `GridThumbnailHeight ± 24.dp` = 152 / 104 (LibraryAlbumsScreen.kt:259 and the twelve grids beside
     // it), rounded to the 150 this grid already drew so "Grande" is unchanged from what shipped.
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
-    val gridCellSize = auraLibraryCellSize(gridItemSize == GridItemSize.BIG)
     // Row 875: on a wide pane the list view lays its rows out in two or three columns (one on a phone, as always).
     val listColumns = rememberAuraLibraryListColumns()
     // Row 349: list/grid switch, same key as the classic tab.
@@ -1790,6 +1798,30 @@ fun AuraLibraryPlaylistsTab(
         iad1tya.echo.music.constants.PlaylistViewTypeKey,
         if (appleList) iad1tya.echo.music.constants.LibraryViewType.LIST else iad1tya.echo.music.constants.LibraryViewType.GRID,
     )
+    // Row 1090 (owner 2026-12-12, grid «C · Destacada»): the new design's grid has three columns on a phone (four with «Pequeño»).
+    val featuredGrid = appleList && viewType == LibraryViewType.GRID
+    val gridCellSize = if (featuredGrid) {
+        auraLibraryCellSize(false).let { if (gridItemSize == GridItemSize.BIG) it else it * AURA_LIBRARY_DENSE_SMALL }
+    } else {
+        auraLibraryCellSize(gridItemSize == GridItemSize.BIG)
+    }
+    // Row 1090: «La que más escuchas» on top of that grid — the visible list whose songs were played longest these 30 days
+    // (none without such plays: nothing made up), not while the name filter is in use; it stays in the grid below too.
+    val mostPlayedIds by viewModel.mostPlayedIds.collectAsState()
+    val featured = remember(featuredGrid, mostPlayedIds, filteredPlaylists, playlistSearchQuery) {
+        if (!featuredGrid || playlistSearchQuery.isNotBlank()) {
+            null
+        } else {
+            mostPlayedIds.firstNotNullOfOrNull { id -> filteredPlaylists.firstOrNull { it.id == id && it.songCount > 0 } }
+        }
+    }
+    // Row 1090 (owner 2026-12-12, list «B · Grupos de cristal»): with one column the shortcuts and the lists sit in two glass groups.
+    val glassGroups = appleList && viewType == LibraryViewType.LIST && listColumns == 1
+    val groupKeys = remember(filteredPlaylists, shownExternal) {
+        filteredPlaylists.distinctBy { it.id }.map { it.id } + shownExternal.map { "aura_saved_external_${it.key}" }
+    }
+    fun groupOf(key: String): AuraShortcutGroup? =
+        if (glassGroups) AuraShortcutGroup(first = key == groupKeys.firstOrNull(), last = key == groupKeys.lastOrNull()) else null
 
     Column(Modifier.fillMaxSize()) {
         // With the big title the field goes under it and the chips, as on the other tabs (title → chips → search).
@@ -1888,22 +1920,29 @@ fun AuraLibraryPlaylistsTab(
                 val bleed = listColumns == 1
                 // With no list at all the empty state below already offers «Crear lista»: not twice.
                 val emptyOffersCreate = filteredPlaylists.isEmpty() && shownExternal.isEmpty() && playlistSearchQuery.isBlank()
-                Column(Modifier.padding(top = 6.dp, bottom = 6.dp)) {
-                    if (onCreatePlaylist != null && !emptyOffersCreate) {
-                        AuraPlaylistsShortcutRow(AuraIcons.Plus, stringResource(R.string.create_playlist), bleed, accent = true, onClick = onCreatePlaylist)
+                val create = onCreatePlaylist != null && !emptyOffersCreate
+                // Row 1090: one glass group; each shortcut knows whether it opens or closes it.
+                val shown = listOf(create, showLiked, showExported, showExportedVideos)
+                val firstShown = shown.indexOf(true)
+                val lastShown = shown.lastIndexOf(true)
+                fun group(index: Int): AuraShortcutGroup? =
+                    if (glassGroups) AuraShortcutGroup(first = index == firstShown, last = index == lastShown) else null
+                Column(Modifier.padding(top = if (glassGroups) 10.dp else 6.dp, bottom = if (glassGroups) 12.dp else 6.dp)) {
+                    if (create && onCreatePlaylist != null) {
+                        AuraPlaylistsShortcutRow(AuraIcons.Plus, stringResource(R.string.create_playlist), bleed, accent = true, group = group(0), onClick = onCreatePlaylist)
                     }
                     if (showLiked) {
-                        AuraPlaylistsShortcutRow(AuraIcons.HeartFilled, stringResource(R.string.liked), bleed) {
+                        AuraPlaylistsShortcutRow(AuraIcons.HeartFilled, stringResource(R.string.liked), bleed, group = group(1)) {
                             navController.navigate("auto_playlist/liked")
                         }
                     }
                     if (showExported) {
-                        AuraPlaylistsShortcutRow(AuraIcons.Export, stringResource(R.string.action_exported), bleed) {
+                        AuraPlaylistsShortcutRow(AuraIcons.Export, stringResource(R.string.action_exported), bleed, group = group(2)) {
                             navController.navigate("auto_playlist/exported")
                         }
                     }
                     if (showExportedVideos) {
-                        AuraPlaylistsShortcutRow(AuraIcons.Video, stringResource(R.string.exported_videos_playlist), bleed) {
+                        AuraPlaylistsShortcutRow(AuraIcons.Video, stringResource(R.string.exported_videos_playlist), bleed, group = group(3)) {
                             navController.navigate("auto_playlist/exported_videos")
                         }
                     }
@@ -1931,6 +1970,24 @@ fun AuraLibraryPlaylistsTab(
                         AuraTile(AuraIcons.Video, stringResource(R.string.exported_videos_playlist),
                             { navController.navigate("auto_playlist/exported_videos") }, tile)
                     }
+            }
+        }
+        featured?.let { top ->
+            item(key = "aura_playlists_featured", contentType = "aura_playlists_featured", span = { GridItemSpan(maxLineSpan) }) {
+                AuraFeaturedPlaylistCard(
+                    playlist = top,
+                    // It has songs here (that is how it was picked), so it opens and offers its menu as a local list.
+                    onClick = {
+                        ActionLog.tap(ActionId.LIB_PLAYLIST)
+                        navController.navigateOnce("local_playlist/${top.id}")
+                    },
+                    onLongClick = {
+                        ActionLog.tap(ActionId.LIB_PLAYLIST_MENU)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuState.show { PlaylistMenu(playlist = top, coroutineScope = coroutineScope, onDismiss = menuState::dismiss) }
+                    },
+                    modifier = Modifier.padding(bottom = 14.dp).animateItem(),
+                )
             }
         }
         // With the big title, no second «Listas de reproducción» under it (Apple Music's list goes straight on).
@@ -1975,6 +2032,7 @@ fun AuraLibraryPlaylistsTab(
             AuraLibraryCell(
                 viewType = viewType,
                 bleed = listColumns == 1,
+                group = groupOf(playlist.id),
                 title = playlist.playlist.name,
                 fullTitle = true,
                 subtitle = pluralStringResource(
@@ -2064,6 +2122,7 @@ fun AuraLibraryPlaylistsTab(
             AuraLibraryCell(
                 viewType = viewType,
                 bleed = listColumns == 1,
+                group = groupOf("aura_saved_external_${saved.key}"),
                 title = saved.title,
                 fullTitle = true,
                 subtitle = stringResource(
@@ -2091,9 +2150,41 @@ fun AuraLibraryPlaylistsTab(
     }
 }
 
+/** Row 1090: a row's place in one of the glass groups of Listas' list view («B · Grupos de cristal»). */
+internal data class AuraShortcutGroup(val first: Boolean, val last: Boolean)
+
+/** Row 1090: three columns of the grid, four with «Pequeño» (the small cell shrunk by this share). */
+internal const val AURA_LIBRARY_DENSE_SMALL = 0.78f
+
+private val AuraGroupArt = 48.dp
+private val AuraGroupPadding = 12.dp
+
+/** A row inside a glass group: its segment of the slab, inset rows and a separator from the text on. */
+@Composable
+private fun Modifier.auraGroupSegment(group: AuraShortcutGroup): Modifier =
+    auraGlassSegment(group.first, group.last, dividerInset = AuraGroupPadding + AuraGroupArt + AuraSpacing.RowInner)
+        .padding(horizontal = AuraGroupPadding)
+
+@Composable
+private fun AuraGroupChevron() {
+    Icon(
+        imageVector = AuraIcons.ChevronRight,
+        contentDescription = null,
+        tint = AuraPalette.OnGroundGhost,
+        modifier = Modifier.size(18.dp),
+    )
+}
+
 /** A fixed entry of the Listas list (Nueva lista, Me gusta, Exportadas…): a list row with its glyph where the cover goes. */
 @Composable
-private fun AuraPlaylistsShortcutRow(icon: ImageVector, label: String, bleed: Boolean, accent: Boolean = false, onClick: () -> Unit) {
+private fun AuraPlaylistsShortcutRow(
+    icon: ImageVector,
+    label: String,
+    bleed: Boolean,
+    accent: Boolean = false,
+    group: AuraShortcutGroup? = null,
+    onClick: () -> Unit,
+) {
     AuraRow(
         title = label,
         onClick = onClick,
@@ -2101,7 +2192,7 @@ private fun AuraPlaylistsShortcutRow(icon: ImageVector, label: String, bleed: Bo
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(if (LocalAuraBitChordHome.current) AURA_BITCHORD_ROW_ART else 50.dp)
+                    .size(if (group != null) AuraGroupArt else if (LocalAuraBitChordHome.current) AURA_BITCHORD_ROW_ART else 50.dp)
                     .clip(AuraShapes.Artwork)
                     .background(AuraPalette.SurfaceFill),
             ) {
@@ -2109,9 +2200,143 @@ private fun AuraPlaylistsShortcutRow(icon: ImageVector, label: String, bleed: Bo
             }
         },
         highlighted = accent,
+        trailing = if (group != null) ({ AuraGroupChevron() }) else null,
         // As the lists' rows (AuraLibraryCell): edge to edge with one column, inside its own cell with two or three (row 875).
-        modifier = if (bleed) Modifier.auraBleedHorizontal(AuraSpacing.Gutter) else Modifier,
+        modifier = when {
+            group != null -> Modifier.auraGroupSegment(group)
+            bleed -> Modifier.auraBleedHorizontal(AuraSpacing.Gutter)
+            else -> Modifier
+        },
     )
+}
+
+/** Row 1090: a list in the second glass group of Listas' list view — cover, name, count and ›; same taps as the cells. */
+@Composable
+internal fun AuraPlaylistGroupRow(
+    title: String,
+    subtitle: String,
+    thumbnailUrl: String?,
+    seed: String,
+    first: Boolean,
+    last: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AuraRow(
+        title = title,
+        subtitle = subtitle,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        titleMaxLines = Int.MAX_VALUE,
+        artwork = { AuraCover(thumbnailUrl = thumbnailUrl, size = AuraGroupArt, seed = seed) },
+        trailing = { AuraGroupChevron() },
+        modifier = modifier.auraGroupSegment(AuraShortcutGroup(first, last)),
+    )
+}
+
+/**
+ * Row 1090 (owner 2026-12-12, grid «C · Destacada»): «La que más escuchas» — the list's cover over its own cover enlarged and
+ * darkened (decoded tiny, so the enlargement is the blur: no blur effect redrawn while the grid scrolls), its name, its count
+ * and «Reproducir» (its songs in order, as the list menu's Reproducir; hidden for a guest of Escuchar juntos).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AuraFeaturedPlaylistCard(
+    playlist: Playlist,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val database = LocalDatabase.current
+    val playerConnection = LocalPlayerConnection.current
+    val listenTogether = iad1tya.echo.music.LocalListenTogetherManager.current
+    val isGuest = listenTogether?.isInRoom == true && !listenTogether.isHost
+    val scope = rememberCoroutineScope()
+    val cover = playlist.thumbnails.firstOrNull()
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(AuraPalette.SurfaceFill)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, role = Role.Button),
+    ) {
+        AuraStableCoverImage(
+            url = cover,
+            contentScale = ContentScale.Crop,
+            decodeTo = 24,
+            seed = playlist.id,
+            modifier = Modifier.matchParentSize(),
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.6f)))),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(14.dp),
+        ) {
+            AuraCover(
+                thumbnailUrl = cover,
+                size = 116.dp,
+                seed = playlist.id,
+                generated = auraGeneratedCoverFor(playlist.playlist),
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.library_most_played_list).uppercase(),
+                    style = AuraType.SectionLabel,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                )
+                Text(
+                    text = playlist.playlist.name,
+                    style = AuraType.SheetTitle,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+                Text(
+                    text = pluralStringResource(R.plurals.n_song, playlist.songCount, playlist.songCount),
+                    style = AuraType.RowSubtitle,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                )
+                if (playerConnection != null && !isGuest) {
+                    Spacer(Modifier.height(10.dp))
+                    val play = stringResource(R.string.play)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable(onClickLabel = play, role = Role.Button) {
+                                ActionLog.tap(ActionId.LIB_FEATURED_PLAY)
+                                scope.launch {
+                                    val songs = database.playlistSongs(playlist.id).first().map { it.song }
+                                    if (songs.isNotEmpty()) {
+                                        playerConnection.playQueue(
+                                            ListQueue(title = playlist.playlist.name, items = songs.map { it.toMediaItem() }),
+                                        )
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Icon(imageVector = AuraIcons.Play, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(text = play, style = AuraType.Chip, color = Color.Black, maxLines = 1, overflow = AuraDefaultOverflow)
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ── Sub-filter chips (Me gusta / Biblioteca / Subido / Descargado / Exportado) ─────────────────────

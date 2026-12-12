@@ -1094,6 +1094,7 @@
     <string name="history_listened">Listened</string>
     <string name="history_plays">Plays</string>
     <string name="history_top">Most played</string>
+    <string name="library_most_played_list">The one you play most</string>
     <string name="history_by_day">By day of the month</string>
     <string name="history_by_month">By month</string>
     <plurals name="stats_listening_days">

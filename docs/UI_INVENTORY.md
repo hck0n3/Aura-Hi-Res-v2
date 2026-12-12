@@ -6791,3 +6791,11 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > **Filas 1083 y 1084 (2026-12-12):** «Elige un país» de la Radio se abre en la misma hoja de cristal que los menús ⋯ (mismo
 > contenido). En «Próximamente», «Guardar al estrenarse» e «Ir al artista» siguen los dos, ahora en una fila de botones bajo la
 > tarjeta: «＋ Guardar» / «✓ Guardado» y el artista como botón redondo (el lector de pantalla dice la acción completa).
+
+> **Fila 1090 (2026-12-12), Biblioteca ▸ Listas con el diseño nuevo:** en cuadrícula, tres columnas en el teléfono (cuatro con
+> «Pequeño») y, arriba, la tarjeta **«La que más escuchas»** (la lista cuyas canciones más sonaron en 30 días; tocarla abre la
+> lista, la pulsación larga da su menú y **«Reproducir»** la pone en orden; no sale sin escuchas, ni al filtrar por nombre, ni a
+> un invitado de Escuchar juntos el «Reproducir»). Esa lista sigue también en la cuadrícula. En lista (una columna), los accesos
+> («Nueva lista», «Me gusta», «MP3 exportados», «Vídeos exportados») y las listas van en dos grupos de cristal con separadores y
+> «›»; mismos toques y pulsación larga. Nada se quita: los accesos siguen en ambas vistas, y en la tableta (dos o tres columnas de
+> filas) la lista queda como antes.

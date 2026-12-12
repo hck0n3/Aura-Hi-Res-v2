@@ -63,7 +63,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -375,6 +378,16 @@ constructor(
 
     /** Row 627 (offline: only playlists with downloads). Held here so Back finds it filled and the grid keeps its place. */
     val downloadedPlaylistIds = database.playlistIdsWithDownloads().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    /** Row 1090: the lists whose songs were played longest in the last 30 days, most first; read once per visit. */
+    val mostPlayedIds: StateFlow<List<String>> = flow {
+        val since = System.currentTimeMillis() - MOST_PLAYED_WINDOW_MS
+        emit(runCatching { database.mostPlayedPlaylistIds(since, limit = 8) }.getOrDefault(emptyList()))
+    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    private companion object {
+        const val MOST_PLAYED_WINDOW_MS = 30L * 24 * 60 * 60 * 1000
+    }
 
     fun sync() {
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncSavedPlaylists() }

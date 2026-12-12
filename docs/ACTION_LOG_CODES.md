@@ -435,6 +435,7 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.LIB.EXTERNAL_LIST` | Abrir una lista de Spotify o Apple Music guardada en Biblioteca |
 | `UI.LIB.EXTERNAL_LIST_REMOVE` | «Quitar de la biblioteca» una lista de Spotify o Apple Music guardada |
 | `UI.LIB.EXTERNAL_LIST_SPEED_DIAL` | «Fijar playlist al inicio» / «Quitar del inicio» una lista de Spotify o Apple Music guardada |
+| `UI.LIB.FEATURED_PLAY` | «Reproducir» en la tarjeta «La que más escuchas» (Biblioteca ▸ Listas, cuadrícula) |
 | `UI.LIB.SYNC` | Sincronizar (pestaña Artistas) |
 
 ## Búsqueda

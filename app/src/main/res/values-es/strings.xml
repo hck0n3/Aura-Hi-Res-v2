@@ -1029,6 +1029,7 @@
     <string name="history_listened">Escuchado</string>
     <string name="history_plays">Reproducciones</string>
     <string name="history_top">Lo más escuchado</string>
+    <string name="library_most_played_list">La que más escuchas</string>
     <string name="history_by_day">Por día del mes</string>
     <string name="history_by_month">Por mes</string>
     <plurals name="stats_listening_days">

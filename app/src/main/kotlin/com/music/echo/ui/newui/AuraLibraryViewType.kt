@@ -141,8 +141,22 @@ internal fun AuraLibraryCell(
     bleed: Boolean = true,
     /** A list YouTube Music or Aura made: its generated cover in both views (registry 961); Listas' new-design rows pass null (row 1079). */
     generated: AuraGeneratedCover? = null,
+    /** List only, row 1090: this row's place in Listas' glass group («B · Grupos de cristal»); null = the plain row. */
+    group: AuraShortcutGroup? = null,
 ) {
-    if (viewType == LibraryViewType.LIST) {
+    if (viewType == LibraryViewType.LIST && group != null) {
+        AuraPlaylistGroupRow(
+            title = title,
+            subtitle = subtitle.orEmpty(),
+            thumbnailUrl = thumbnailUrl,
+            seed = seed.orEmpty(),
+            first = group.first,
+            last = group.last,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            modifier = modifier,
+        )
+    } else if (viewType == LibraryViewType.LIST) {
         AuraSongRow(
             title = title,
             subtitle = subtitle,
