@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -67,6 +68,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -196,6 +202,9 @@ fun AuraNovedadesScreen(
     // shelf headings, sizes and grids). Null = the previous design, TV or car: exactly as before.
     val newHomeScale = rememberAuraNewHomeScale()
     val bitChord = newHomeScale != null
+    // Row 1116 (owner 2026-12-12, Novedades «C · Dial»): the phone in the new design only (Buscar's gate) — never the TV, the car,
+    // a tablet, a foldable or a phone held sideways, which keep everything as before.
+    val dialPhone = rememberAuraSearchDialPhone()
 
     val radarAlbums = remember(radar) {
         radar.mapNotNull { r ->
@@ -347,6 +356,15 @@ fun AuraNovedadesScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    // Row 1116: on the dial phone the same two lines inside a plate.
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = if (dialPhone) {
+                            Modifier.fillMaxWidth().novedadesDialPlate().padding(horizontal = 16.dp, vertical = 24.dp)
+                        } else {
+                            Modifier
+                        },
+                    ) {
                     Text(
                         text = stringResource(
                             if (offlineState.automatic) R.string.offline_auto_title else R.string.offline_mode,
@@ -361,6 +379,7 @@ fun AuraNovedadesScreen(
                         color = AuraPalette.OnGroundMuted,
                         textAlign = TextAlign.Center,
                     )
+                    }
                 }
             }
         }
@@ -416,6 +435,8 @@ fun AuraNovedadesScreen(
         // Same rule as Inicio's carousel: a wide pane that is not a phone on its side.
         val wide = paneWidth >= AURA_WIDE_HERO_MIN_WIDTH && !window.isCompactHeight
         val shelfScale = if (wide) cardScale * 1.15f else cardScale
+        // Row 1116: «C · Dial» (a compact window under 600 dp can still be «wide» from 560 dp: that one keeps the wide layout).
+        val dial = dialPhone && !wide
         val layout = NovedadesShelfLayout(
             paneWidth = paneWidth,
             // Row 1032: «Ver todo» opens BitChord's library grid (140 dp cards, 2 to 5 across).
@@ -424,6 +445,7 @@ fun AuraNovedadesScreen(
             expandedKey = expandedKey,
             onToggle = { k -> expandedKey = if (expandedKey == k) null else k },
             bitChord = bitChord,
+            dial = dial,
         )
         // Row 1032: BitChord's top chrome over the list.
         val topFadeHaze = if (bitChord) rememberAuraTopFadeHazeState() else null
@@ -442,7 +464,12 @@ fun AuraNovedadesScreen(
         )
         // Row 1052: Apple Music's large release rows — two covers across a phone and the next one peeking (Inicio's 150 dp card is
         // its regular size), at the user's Inicio scale; «Ver todo» lays the same cards out in BitChord's grid.
-        val kindCardWidth = NOVEDADES_ROW_CARD * (newHomeScale ?: 1f)
+        // Row 1116: «C · Dial»'s compact tiles — three and a half across the phone, on the rows' 16 dp gutter and 14 dp gap.
+        val kindCardWidth = if (dial) {
+            (paneWidth - AURA_BITCHORD_GUTTER - AuraBitChordShelfMetrics.gap * 3) / NOVEDADES_DIAL_TILES_ACROSS
+        } else {
+            NOVEDADES_ROW_CARD * (newHomeScale ?: 1f)
+        }
 
         PullToRefreshBox(
             state = pullRefreshState,
@@ -498,6 +525,8 @@ fun AuraNovedadesScreen(
                 // Nothing to show and nothing loading: say so, and offer the retry the pull gesture also gives.
                 if (!isRefreshing && allShelvesEmpty && loaded) {
                     item(key = "aura_novedades_empty", contentType = "aura_novedades_empty") {
+                        // Row 1116: on the dial phone the same message and «Reintentar» inside a plate.
+                        NovedadesDialPlateIf(dial) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.auraReadableWidth()) {
                             // Row 674: every release the radar had is seen and played (or too old) — not "never loaded".
                             if (radarCaughtUp) {
@@ -515,11 +544,27 @@ fun AuraNovedadesScreen(
                                 onClick = { ActionLog.tap(ActionId.NOV_RETRY); viewModel.refreshByUser() },
                             )
                         }
+                        }
                     }
                 }
 
                 if (visibleFilters.size > 1) {
                     item(key = "aura_novedades_filters", contentType = "aura_novedades_filters") {
+                        val selectFilter: (NovedadesFilter) -> Unit = { f ->
+                            ActionLog.tap(ActionId.NOV_FILTER)
+                            selectedFilter = f
+                            expandedKey = null
+                        }
+                        if (dial) {
+                            // Row 1116 («C · Dial»): Buscar's icon dial in place of the chips — the same filters, only those with
+                            // something behind them, the same tap.
+                            AuraSearchIconDial(
+                                cells = visibleFilters.map { it.dialIcon() to stringResource(it.labelRes()) },
+                                selected = visibleFilters.indexOf(filter),
+                                onSelect = { i -> selectFilter(visibleFilters[i]) },
+                                modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 6.dp),
+                            )
+                        } else {
                         // Owner 2026-12-12 («igualar detalles con Inicio»): Inicio's chip label on a phone (AuraChip, row 1055).
                         AuraBitChordHomeScope(enabled = bitChord, phone = !window.isCompactHeight && window.widthClass == AuraWidthClass.Compact) {
                         LazyRow(
@@ -532,13 +577,10 @@ fun AuraNovedadesScreen(
                                 AuraChip(
                                     text = stringResource(f.labelRes()),
                                     selected = f == filter,
-                                    onClick = {
-                                        ActionLog.tap(ActionId.NOV_FILTER)
-                                        selectedFilter = f
-                                        expandedKey = null
-                                    },
+                                    onClick = { selectFilter(f) },
                                 )
                             }
+                        }
                         }
                         }
                     }
@@ -549,6 +591,30 @@ fun AuraNovedadesScreen(
                 if (weekList != null && radarListSongs.isNotEmpty() && !filtered) {
                     item(key = "aura_novedades_radar_list", contentType = "aura_novedades_radar_list") {
                         val listTitle = stringResource(R.string.radar_playlist_title)
+                        if (dial) {
+                            // Row 1116 («C · Dial»): the same list as a plate — its cover, the row opens it, the teal ▶ plays it all.
+                            NovedadesDialRadarRow(
+                                title = listTitle,
+                                subtitle = stringResource(R.string.radar_playlist_subtitle),
+                                onOpen = {
+                                    ActionLog.tap(ActionId.NOV_RADAR_LIST_OPEN)
+                                    navController.navigate("local_playlist/${RadarPlaylist.PLAYLIST_ID}")
+                                },
+                                onPlayAll = {
+                                    ActionLog.tap(ActionId.NOV_RADAR_LIST_PLAY)
+                                    auraPlayAllSongs(playerConnection, listTitle, radarListSongs)
+                                },
+                                cover = {
+                                    AuraCover(
+                                        thumbnailUrl = weekList.thumbnails.firstOrNull(),
+                                        size = 44.dp,
+                                        seed = weekList.id,
+                                        generated = auraGeneratedCoverFor(weekList.playlist),
+                                    )
+                                },
+                                modifier = Modifier.animateItem(),
+                            )
+                        } else {
                         // Row 1031 (review): BitChord's shelf heading in the new design (the one Inicio draws, with its cover,
                         // «Ver todo» and «Reproducir todo»); the previous design keeps Aura's.
                         CompositionLocalProvider(LocalAuraBitChordHome provides bitChord) { AuraSectionHeader(
@@ -572,6 +638,7 @@ fun AuraNovedadesScreen(
                             },
                             modifier = Modifier.animateItem(),
                         ) }
+                        }
                     }
                 }
 
@@ -604,6 +671,7 @@ fun AuraNovedadesScreen(
                                     onOpen = { openYt(hero) },
                                     onArtist = onHeroArtist,
                                     onMenu = { ytMenu(hero) },
+                                    dial = dial,
                                 )
                             } else {
                             NovedadesHero(
@@ -648,6 +716,7 @@ fun AuraNovedadesScreen(
                                     isPlaying = isPlaying,
                                     onOpen = openYt,
                                     onMenu = ytMenu,
+                                    compact = dial,
                                 )
                             }
                         }
@@ -730,6 +799,27 @@ fun AuraNovedadesScreen(
                 // únicamente la sección de novedades"*). Era la única sección de Novedades que no
                 // hablaba de lanzamientos: listas que YouTube marca como "actualizadas" y que ya
                 // aparecen en Inicio, así que en la práctica repetía contenido de otra pestaña.
+                if (dial) {
+                    // Row 1116 («C · Dial»): «Próximamente» as rows in a plate — status, title, artist and date, «Guardar» and the
+                    // artist on the right; the row itself is still no button (row 969).
+                    novedadesDialUpcoming(
+                        layout = layout,
+                        key = "coming_soon",
+                        title = comingSoonTitle,
+                        releases = shown.upcoming,
+                        seeAllLabel = seeAll,
+                        seeLessLabel = seeLess,
+                    ) { item, first, last ->
+                        NovedadesDialUpcomingRow(
+                            item = item,
+                            today = today,
+                            first = first,
+                            last = last,
+                            onPresave = { viewModel.togglePresave(item) },
+                            onArtist = upcomingArtistRoute(item)?.let { route -> { navController.navigate(route) } },
+                        )
+                    }
+                } else {
                 novedadesShelf(
                     layout = layout,
                     key = "coming_soon",
@@ -751,6 +841,7 @@ fun AuraNovedadesScreen(
                         onArtist = upcomingArtistRoute(item)?.let { route -> { navController.navigate(route) } },
                     )
                 }
+                }
 
                 // Owner 2026-12-03: after the followed artists' releases, the country's new releases by genre (the user's first).
                 if (genresOn && !filtered) {
@@ -759,7 +850,8 @@ fun AuraNovedadesScreen(
                         selected = genre,
                         releases = genreShown,
                         countryName = genreCountry,
-                        cardScale = newHomeScale ?: shelfScale, // Row 1032: 150 dp cards in the new design.
+                        // Row 1032: 150 dp cards in the new design; row 1116: «C · Dial»'s compact tiles.
+                        cardScale = if (dial) kindCardWidth / 150.dp else newHomeScale ?: shelfScale,
                         working = discoveryWorking,
                         onGenre = discoveryViewModel::selectGenre,
                         openAlbum = openGenreAlbum,
@@ -767,6 +859,7 @@ fun AuraNovedadesScreen(
                         allShownAbove = NovedadesShelves.allShownAbove(genreReleases, genreShown),
                         failed = genreFailed,
                         bitChord = bitChord, // Row 1031 (review): BitChord's heading and 16 dp gutter in the new design.
+                        dial = dial,
                     )
                 }
             }
@@ -836,6 +929,8 @@ private class NovedadesShelfLayout(
     val onToggle: (String) -> Unit,
     /** Row 1032: the new design's BitChord shelves (SectionHeader, 26 dp foot, 16 dp gutter, 12/20 dp grid). */
     val bitChord: Boolean = false,
+    /** Row 1116: «C · Dial» on the phone — small grey capitals for the headings and a tighter foot under each row. */
+    val dial: Boolean = false,
 )
 
 /**
@@ -878,7 +973,15 @@ private fun LazyListScope.novedadesShelf(
     }
     // Row 1032: BitChord's SectionHeader («Ver todo» in titleSmall, primary) and its 26 dp shelf foot.
     val header: @Composable () -> Unit = {
-        if (layout.bitChord) {
+        if (layout.dial) {
+            // Row 1116: Buscar's group label («ÁLBUMES · Ver todo»), the same action.
+            AuraSearchGroupLabel(
+                text = title,
+                actionLabel = action?.first,
+                onAction = action?.second,
+                modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER),
+            )
+        } else if (layout.bitChord) {
             AuraBitChordShelfHeader(
                 title = title,
                 action = action?.first,
@@ -889,9 +992,10 @@ private fun LazyListScope.novedadesShelf(
             NovedadesShelfHeader(title = title, action = action)
         }
     }
+    val foot = if (layout.dial) NOVEDADES_DIAL_FOOT else AURA_BC_SHELF_FOOT
     if (!asGrid) {
         item(key = headerKey, contentType = "aura_novedades") {
-            Column(if (layout.bitChord) Modifier.padding(bottom = AURA_BC_SHELF_FOOT) else Modifier) {
+            Column(if (layout.bitChord) Modifier.padding(bottom = foot) else Modifier) {
                 header()
                 when {
                     carouselOverride != null -> carouselOverride()
@@ -936,7 +1040,7 @@ private fun LazyListScope.novedadesShelf(
                     start = gutter,
                     end = gutter,
                     top = if (row == 0) (if (layout.bitChord) 4.dp else AuraSpacing.SectionGap) else rowGap,
-                    bottom = if (layout.bitChord && (row + 1) * columns >= count) AURA_BC_SHELF_FOOT else 0.dp,
+                    bottom = if (layout.bitChord && (row + 1) * columns >= count) foot else 0.dp,
                 ),
         ) {
             for (col in 0 until columns) {
@@ -1073,9 +1177,11 @@ private fun NovedadesReleaseCard(
     isPlaying: Boolean,
     onOpen: (YTItem) -> Unit,
     onMenu: (YTItem) -> Unit,
+    /** Row 1116 («C · Dial»): the compact tile — the title may take two lines, as Aura's own cover card. */
+    compact: Boolean = false,
 ) {
     Column(Modifier.width(width)) {
-        CompositionLocalProvider(LocalAuraBitChordHome provides true) {
+        CompositionLocalProvider(LocalAuraBitChordHome provides !compact) {
             AuraCoverCard(
                 title = album.title,
                 subtitle = album.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() },
@@ -1201,77 +1307,104 @@ private fun UpcomingCard(
         // Owner 2026-12-12 («demasiado separado… hazlas como botones o algo más estético que vaya con el diseño de Apple Music»): one
         // row of compact glass buttons under the card, as the release page's (row 1030): «Guardar» (white once saved, with its
         // tick) and the artist as a round button. The full action stays in what a screen reader announces.
-        val presaveAction = stringResource(if (item.presaved) R.string.action_presaved else R.string.action_presave)
-        val ink = if (item.presaved) Color.Black else AuraPalette.OnGround
-        // The new design's glass veil; the previous design's plain fill and line (as the album page's buttons).
-        val glass = auraBitChordChrome()
-        val veil = if (glass) {
-            Modifier.auraRimButton(CircleShape)
-        } else {
-            Modifier.background(AuraPalette.SurfaceFill).border(1.dp, AuraPalette.SurfaceLine, CircleShape)
-        }
         // A narrow card (small grid, Inicio without its scale) keeps the icon alone: the full action is what is announced.
         val labelFits = width - (if (onArtist != null) UPCOMING_TOUCH_SIZE + 8.dp else 0.dp) >= UPCOMING_LABEL_MIN_WIDTH
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        UpcomingButtons(
+            item = item,
+            showLabel = labelFits,
+            onPresave = onPresave,
+            onArtist = onArtist,
             modifier = Modifier
                 .width(width)
                 .padding(top = 6.dp),
+        )
+    }
+}
+
+/**
+ * The «Próximamente» buttons: «Guardar» (white with its tick once saved) and the artist as a round button. Shared by the card and,
+ * row 1116, «C · Dial»'s rows ([solid] fills, a compact «Guardar» that does not stretch, [buttonSize] to the eye, 48 dp to the touch).
+ */
+@Composable
+private fun UpcomingButtons(
+    item: UpcomingReleaseEntity,
+    showLabel: Boolean,
+    onPresave: () -> Unit,
+    onArtist: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    fillPresave: Boolean = true,
+    solid: Boolean = false,
+    buttonSize: Dp = UPCOMING_BUTTON_SIZE,
+) {
+    val presaveAction = stringResource(if (item.presaved) R.string.action_presaved else R.string.action_presave)
+    val ink = if (item.presaved) Color.Black else AuraPalette.OnGround
+    // The new design's glass veil; the previous design's plain fill and line (as the album page's buttons). Row 1116: «C · Dial»
+    // keeps glass for the account pill, the mini player and the bar only — its buttons are solid.
+    val glass = auraBitChordChrome()
+    val veil = if (solid) {
+        Modifier.background(AuraSearchSolidFill)
+    } else if (glass) {
+        Modifier.auraRimButton(CircleShape)
+    } else {
+        Modifier.background(AuraPalette.SurfaceFill).border(1.dp, AuraPalette.SurfaceLine, CircleShape)
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .then(if (fillPresave) Modifier.weight(1f) else Modifier)
+                .minimumInteractiveComponentSize()
+                .height(buttonSize)
+                .clip(CircleShape)
+                .then(if (item.presaved) Modifier.background(Color.White) else veil)
+                .clickable(onClickLabel = presaveAction, role = Role.Button) { ActionLog.tap(ActionId.NOV_PRESAVE); onPresave() }
+                .semantics { contentDescription = presaveAction }
+                .padding(horizontal = 10.dp),
         ) {
-            Row(
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+            Icon(
+                imageVector = if (item.presaved) AuraIcons.Check else AuraIcons.Plus,
+                contentDescription = null,
+                tint = ink,
+                modifier = Modifier.size(16.dp),
+            )
+            if (showLabel) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(if (item.presaved) R.string.saved else R.string.save),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ink,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+        }
+        // Owner 2026-12-08 («contenido generado por Apple Music no puedo ir al artista desde allí»): the card stays no button
+        // (row 969), the artist is reachable from under it.
+        if (onArtist != null) {
+            val artistAction = stringResource(R.string.go_to_artist)
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .weight(1f)
                     .minimumInteractiveComponentSize()
-                    .height(UPCOMING_BUTTON_SIZE)
+                    .size(buttonSize)
                     .clip(CircleShape)
-                    .then(if (item.presaved) Modifier.background(Color.White) else veil)
-                    .clickable(onClickLabel = presaveAction, role = Role.Button) { ActionLog.tap(ActionId.NOV_PRESAVE); onPresave() }
-                    .semantics { contentDescription = presaveAction }
-                    .padding(horizontal = 10.dp),
+                    .then(veil)
+                    .clickable(onClickLabel = artistAction, role = Role.Button) {
+                        ActionLog.tap(ActionId.NOV_UPCOMING_ARTIST)
+                        onArtist()
+                    },
             ) {
                 Icon(
-                    imageVector = if (item.presaved) AuraIcons.Check else AuraIcons.Plus,
-                    contentDescription = null,
-                    tint = ink,
-                    modifier = Modifier.size(16.dp),
+                    imageVector = AuraIcons.Artist,
+                    contentDescription = artistAction,
+                    tint = AuraPalette.OnGround,
+                    modifier = Modifier.size(18.dp),
                 )
-                if (labelFits) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(if (item.presaved) R.string.saved else R.string.save),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ink,
-                        maxLines = 1,
-                        overflow = AuraDefaultOverflow,
-                    )
-                }
-            }
-            // Owner 2026-12-08 («contenido generado por Apple Music no puedo ir al artista desde allí»): the card stays no button
-            // (row 969), the artist is reachable from under it.
-            if (onArtist != null) {
-                val artistAction = stringResource(R.string.go_to_artist)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(UPCOMING_BUTTON_SIZE)
-                        .clip(CircleShape)
-                        .then(veil)
-                        .clickable(onClickLabel = artistAction, role = Role.Button) {
-                            ActionLog.tap(ActionId.NOV_UPCOMING_ARTIST)
-                            onArtist()
-                        },
-                ) {
-                    Icon(
-                        imageVector = AuraIcons.Artist,
-                        contentDescription = artistAction,
-                        tint = AuraPalette.OnGround,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
             }
         }
     }
@@ -1613,7 +1746,23 @@ private fun NovedadesFeatured(
     onOpen: () -> Unit,
     onArtist: (() -> Unit)?,
     onMenu: () -> Unit,
+    /** Row 1116: «C · Dial» on the phone draws [NovedadesDialFeatured] instead. */
+    dial: Boolean = false,
 ) {
+    if (dial) {
+        NovedadesDialFeatured(
+            album = album,
+            age = age,
+            date = date,
+            isActive = isActive,
+            isPlaying = isPlaying,
+            onPlay = onPlay,
+            onOpen = onOpen,
+            onArtist = onArtist,
+            onMenu = onMenu,
+        )
+        return
+    }
     val lean = rememberLeanMode()
     val typeLabel = novedadesTypeLabel(auraContentKind(album)) ?: stringResource(R.string.novedades_type_album)
     val kicker = "${stringResource(R.string.novedades_new_label)} · $typeLabel".uppercase(Locale.ROOT)
@@ -1713,6 +1862,410 @@ private fun NovedadesHeroSkeleton() {
             .clip(NovedadesHeroShape)
             .background(AuraPalette.SurfaceFill),
     )
+}
+
+// ── «C · Dial» (row 1116) ─────────────────────────────────────────────────────────────────────────
+
+/** Row 1116: compact tiles across a phone in «C · Dial» (three and the half of a fourth). */
+private const val NOVEDADES_DIAL_TILES_ACROSS = 3.5f
+
+/** Row 1116: the room under a row or a plate in «C · Dial» (the next small-capitals label brings its own). */
+private val NOVEDADES_DIAL_FOOT = 8.dp
+
+/** Row 1116: «Próximamente» shows this many rows until «Ver todo» (Buscar's «Recientes» group shows three too). */
+private const val NOVEDADES_DIAL_UPCOMING_ROWS = 3
+
+/** Row 1116: the featured release's cover in its plate. */
+private val NOVEDADES_DIAL_FEATURED_COVER = 112.dp
+
+/** Row 1116: the «Próximamente» row's cover; its hairline starts where the text does (12 + 44 + 12 dp). */
+private val NOVEDADES_DIAL_ROW_COVER = 44.dp
+private val NOVEDADES_DIAL_ROW_TEXT_START = 68.dp
+
+/** Row 1116: from this font scale a «Próximamente» row puts its buttons under the text, so no word is cut. */
+private const val NOVEDADES_DIAL_STACK_FONT_SCALE = 1.3f
+
+/** Buscar's solid plate («C · Dial»): no glass, one fill, Buscar's corner. */
+private fun Modifier.novedadesDialPlate(): Modifier = this
+    .clip(RoundedCornerShape(AuraGlassCorner))
+    .background(AuraSearchSolidFill)
+
+/** [content] inside a plate on the dial phone (the empty state); as it was everywhere else. */
+@Composable
+private fun NovedadesDialPlateIf(on: Boolean, content: @Composable () -> Unit) {
+    if (!on) {
+        content()
+        return
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 12.dp)
+            .novedadesDialPlate()
+            .padding(bottom = 16.dp),
+    ) {
+        content()
+    }
+}
+
+/** The type filters as dial cells: Buscar's icons for «Todo», albums, singles and «Próximamente». */
+private fun NovedadesFilter.dialIcon(): Int = when (this) {
+    NovedadesFilter.All -> R.drawable.grid_view
+    NovedadesFilter.Albums -> R.drawable.album
+    NovedadesFilter.SinglesAndEps -> R.drawable.music_note
+    NovedadesFilter.Songs -> R.drawable.music_note
+    NovedadesFilter.Upcoming -> R.drawable.timer
+}
+
+/**
+ * «Radar de novedades · Nueva cada viernes» in «C · Dial»: one plate with the list's cover; the row opens the list, the teal ▶ plays
+ * it all (the same two actions as the shelf heading it replaces), the › says the row opens.
+ */
+@Composable
+private fun NovedadesDialRadarRow(
+    title: String,
+    subtitle: String,
+    onOpen: () -> Unit,
+    onPlayAll: () -> Unit,
+    cover: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val playAll = stringResource(R.string.play_all)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 10.dp)
+            .fillMaxWidth()
+            .auraTvRing(RoundedCornerShape(AuraGlassCorner))
+            .novedadesDialPlate()
+            .auraClickableInternal(onClick = onOpen, contentDescription = title)
+            .heightIn(min = AuraGlassRowMinHeight)
+            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        cover()
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGround,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
+            Text(
+                text = subtitle,
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+        // The 30 dp teal disc of the mock in a 48 dp touch target.
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(AuraSpacing.MinTouchTarget)
+                .auraTvRing(CircleShape)
+                .clip(CircleShape)
+                .auraClickableInternal(onClick = onPlayAll, contentDescription = playAll)
+                .auraButtonName(playAll),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(AuraPalette.Teal),
+            ) {
+                AuraIconGlyph(icon = AuraIcons.Play, contentDescription = null, size = 16.dp, tint = AuraPalette.OnAccent)
+            }
+        }
+        AuraIconGlyph(icon = AuraIcons.ChevronRight, contentDescription = null, size = 18.dp, tint = AuraPalette.OnGroundMuted)
+    }
+}
+
+/**
+ * The featured release in «C · Dial»: a plate with the 112 dp cover, «NUEVO · TIPO», the «E» and the title, «Artista ›», «Hoy · fecha»
+ * and three wide buttons — the same Reproducir / Pausa, Abrir and ⋯ (with «No recomendar») and the same artist link as
+ * [NovedadesFeatured], whose phone layout it replaces on the dial phone.
+ */
+@Composable
+private fun NovedadesDialFeatured(
+    album: AlbumItem,
+    age: ReleaseAge?,
+    date: String?,
+    isActive: Boolean,
+    isPlaying: Boolean,
+    onPlay: () -> Unit,
+    onOpen: () -> Unit,
+    onArtist: (() -> Unit)?,
+    onMenu: () -> Unit,
+) {
+    val typeLabel = novedadesTypeLabel(auraContentKind(album)) ?: stringResource(R.string.novedades_type_album)
+    val kicker = "${stringResource(R.string.novedades_new_label)} · $typeLabel".uppercase(Locale.ROOT)
+    val artistLine = album.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 8.dp, bottom = NOVEDADES_DIAL_FOOT)
+            .novedadesDialPlate()
+            .padding(12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AuraCover(
+                thumbnailUrl = album.thumbnail,
+                size = NOVEDADES_DIAL_FEATURED_COVER,
+                seed = album.id,
+                shape = auraBitChordCardShape(),
+                modifier = Modifier
+                    .auraTvRing(AuraShapes.Artwork)
+                    .auraClickableInternal(onClick = { ActionLog.tap(ActionId.NOV_DETAIL_OPEN); onOpen() }, contentDescription = album.title),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = kicker,
+                    style = AuraType.RowSubtitle.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+                    color = AuraPalette.Teal,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+                AuraBadgedTitle(
+                    text = album.title,
+                    badge = if (album.explicit) ({ AuraExplicitBadge() }) else null,
+                    style = AuraType.RowTitle.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
+                    color = AuraPalette.OnGround,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (artistLine != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = if (onArtist != null) {
+                            Modifier
+                                .heightIn(min = AuraSpacing.MinTouchTarget)
+                                .auraTvRing(AuraShapes.Pill)
+                                .clip(AuraShapes.Pill)
+                                .auraClickableInternal(onClick = onArtist, contentDescription = artistLine)
+                        } else {
+                            Modifier
+                        },
+                    ) {
+                        Text(
+                            text = artistLine,
+                            style = AuraType.RowSubtitle,
+                            color = AuraPalette.OnGroundMuted,
+                            maxLines = 2,
+                            overflow = AuraDefaultOverflow,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (onArtist != null) {
+                            AuraIconGlyph(icon = AuraIcons.ChevronRight, contentDescription = null, size = 14.dp, tint = AuraPalette.OnGroundMuted)
+                        }
+                    }
+                }
+                listOfNotNull(age?.label(), date).joinToString(" · ").takeIf { it.isNotBlank() }?.let { line ->
+                    Text(
+                        text = line,
+                        style = AuraType.RowSubtitle,
+                        color = AuraPalette.OnGroundMuted,
+                        maxLines = 2,
+                        overflow = AuraDefaultOverflow,
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val playLabel = stringResource(if (isActive && isPlaying) R.string.pause else R.string.play)
+            NovedadesDialButton(
+                icon = if (isActive && isPlaying) AuraIcons.Pause else AuraIcons.Play,
+                label = playLabel,
+                description = playLabel,
+                accent = true,
+                onClick = { ActionLog.tap(ActionId.NOV_PLAY); onPlay() },
+                modifier = Modifier.weight(1f),
+            )
+            val openLabel = stringResource(R.string.open)
+            NovedadesDialButton(
+                icon = AuraIcons.Album,
+                label = openLabel,
+                description = openLabel,
+                accent = false,
+                onClick = { ActionLog.tap(ActionId.NOV_DETAIL_OPEN); onOpen() },
+                modifier = Modifier.weight(1f),
+            )
+            NovedadesDialButton(
+                icon = AuraIcons.More,
+                label = null,
+                description = stringResource(R.string.more_options),
+                accent = false,
+                onClick = { ActionLog.tap(ActionId.NOV_DETAIL_MENU); onMenu() },
+                modifier = Modifier.weight(0.45f),
+            )
+        }
+    }
+}
+
+/** A wide solid button of «C · Dial» (teal for the main one); [label] null = the icon alone, named by [description]. */
+@Composable
+private fun NovedadesDialButton(
+    icon: ImageVector,
+    label: String?,
+    description: String,
+    accent: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ink = if (accent) AuraPalette.OnAccent else AuraPalette.OnGround
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .heightIn(min = AuraSpacing.MinTouchTarget)
+            .auraTvRing(AuraShapes.Pill)
+            .clip(AuraShapes.Pill)
+            .background(if (accent) AuraPalette.Teal else AuraSearchSolidFill)
+            .auraClickableInternal(onClick = onClick, contentDescription = description)
+            .then(if (label == null) Modifier.auraButtonName(description) else Modifier)
+            .padding(horizontal = 10.dp),
+    ) {
+        AuraIconGlyph(icon = icon, contentDescription = null, size = 18.dp, tint = ink)
+        if (label != null) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = AuraType.Chip,
+                color = ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = AuraType.Chip.fontSize),
+            )
+        }
+    }
+}
+
+/**
+ * «Próximamente» in «C · Dial»: its small-capitals label and its releases as rows of ONE plate. The first [NOVEDADES_DIAL_UPCOMING_ROWS]
+ * until «Ver todo» (then «Ver menos»), every row under the «Próximamente» filter — as the shelf's carousel and grid before. Each row is
+ * a lazy item.
+ */
+private fun LazyListScope.novedadesDialUpcoming(
+    layout: NovedadesShelfLayout,
+    key: String,
+    title: String,
+    releases: List<UpcomingReleaseEntity>,
+    seeAllLabel: String,
+    seeLessLabel: String,
+    row: @Composable (item: UpcomingReleaseEntity, first: Boolean, last: Boolean) -> Unit,
+) {
+    if (releases.isEmpty()) return
+    val expanded = layout.expandedKey == key
+    val all = layout.filtered || expanded || releases.size <= NOVEDADES_DIAL_UPCOMING_ROWS
+    val shown = if (all) releases else releases.take(NOVEDADES_DIAL_UPCOMING_ROWS)
+    val action: Pair<String, () -> Unit>? = when {
+        expanded -> seeLessLabel to { layout.onToggle(key) }
+        !all -> seeAllLabel to { layout.onToggle(key) }
+        else -> null
+    }
+    val headerKey = "aura_novedades_$key"
+    item(key = headerKey, contentType = "aura_novedades_dial_label") {
+        AuraSearchGroupLabel(
+            text = title,
+            actionLabel = action?.first,
+            onAction = action?.second,
+            modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER),
+        )
+    }
+    items(
+        shown.size,
+        key = { "${headerKey}_${shown[it].id}" },
+        contentType = { "aura_novedades_dial_upcoming" },
+    ) { index ->
+        row(shown[index], index == 0, index == shown.lastIndex)
+    }
+}
+
+/**
+ * One «Próximamente» release in «C · Dial»: cover, the status in green («Próximamente · 19 dic» / «No disponible aún»), title, artist
+ * and date; «Guardar» ↔ «Guardado» and the artist on the right (under the text from a 130 % font). The row is no button (row 969).
+ */
+@Composable
+private fun NovedadesDialUpcomingRow(
+    item: UpcomingReleaseEntity,
+    today: LocalDate,
+    first: Boolean,
+    last: Boolean,
+    onPresave: () -> Unit,
+    onArtist: (() -> Unit)?,
+) {
+    val date = remember(item.releaseEpochMs) {
+        LocalDate.ofInstant(Instant.ofEpochMilli(item.releaseEpochMs), ZoneOffset.UTC)
+            .format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
+    }
+    // Asked again when the day turns, as the card's pill.
+    val status = key(today) { upcomingStatusLabel(item) }
+    val stacked = LocalDensity.current.fontScale >= NOVEDADES_DIAL_STACK_FONT_SCALE
+    val buttons: @Composable (Modifier) -> Unit = { modifier ->
+        UpcomingButtons(
+            item = item,
+            showLabel = true,
+            onPresave = onPresave,
+            onArtist = onArtist,
+            modifier = modifier,
+            fillPresave = false,
+            solid = true,
+            buttonSize = 32.dp,
+        )
+    }
+    Column(
+        Modifier
+            .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, bottom = if (last) NOVEDADES_DIAL_FOOT else 0.dp)
+            .fillMaxWidth()
+            .auraSearchSolidSegment(first = first, last = last, dividerInset = NOVEDADES_DIAL_ROW_TEXT_START)
+            .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AuraCover(thumbnailUrl = item.artworkUri, size = NOVEDADES_DIAL_ROW_COVER, seed = item.id)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = status,
+                    style = AuraType.RowSubtitle.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold),
+                    color = AuraPalette.Teal,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+                Text(
+                    text = item.title,
+                    style = AuraType.RowTitle,
+                    color = AuraPalette.OnGround,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+                if (item.artistName.isNotBlank()) {
+                    Text(
+                        text = item.artistName,
+                        style = AuraType.RowSubtitle,
+                        color = AuraPalette.OnGroundMuted,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                    )
+                }
+                Text(
+                    text = date,
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.OnGroundFaint,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+            if (!stacked) {
+                Spacer(Modifier.width(8.dp))
+                buttons(Modifier)
+            }
+        }
+        if (stacked) buttons(Modifier.align(Alignment.End))
+    }
 }
 
 // ── Wide carousel ─────────────────────────────────────────────────────────────────────────────────

@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +37,7 @@ import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.ui.screens.HomeSection
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
+import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -416,16 +422,28 @@ internal fun LazyListScope.auraGenreReleasesItems(
     failed: Boolean = false,
     /** Row 1031 (review): the new design — BitChord's shelf heading, its 16 dp gutter and its shelf rows. */
     bitChord: Boolean = false,
+    /**
+     * Row 1116 (Novedades «C · Dial» on the phone, with [bitChord]): the small-capitals label «LANZAMIENTOS POR GÉNERO · PAÍS», solid
+     * chips and the songs as rows of one plate (the same tap plays each).
+     */
+    dial: Boolean = false,
 ) {
     if (genres.isNullOrEmpty()) return
     item(key = "aura_genre_releases", contentType = "aura_genre_releases") {
         val gutter = if (bitChord) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter
         Column(Modifier.animateItem()) {
-            if (bitChord) {
+            if (dial) {
+                AuraSearchGroupLabel(
+                    text = listOfNotNull(stringResource(R.string.discovery_genre_releases), countryName.ifBlank { null }).joinToString(" · "),
+                    modifier = Modifier.padding(horizontal = gutter),
+                )
+            } else if (bitChord) {
                 AuraBitChordShelfHeader(title = stringResource(R.string.discovery_genre_releases), subtitle = countryName.ifBlank { null })
             } else {
                 AuraSectionHeader(title = stringResource(R.string.discovery_genre_releases), label = countryName.ifBlank { null })
             }
+            // Row 1116: Buscar's solid chips on the dial phone (glass only on the account pill, the mini player and the bar).
+            CompositionLocalProvider(LocalAuraSearchSolid provides (dial || LocalAuraSearchSolid.current)) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = gutter),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -438,6 +456,7 @@ internal fun LazyListScope.auraGenreReleasesItems(
                         onClick = { ActionLog.tap(ActionId.NOV_GENRE); onGenre(genre) },
                     )
                 }
+            }
             }
             // Row 970 (screen audit #15): while the chosen genre loads, a spinner; when it did not load, say so — a tap asks again
             // (as tapping its chip already did). Both used to show nothing.
@@ -493,6 +512,20 @@ internal fun LazyListScope.auraGenreReleasesItems(
                 } }
             }
             releases?.songs?.takeIf { it.isNotEmpty() }?.let { songs ->
+                if (dial) {
+                    // Row 1116: «CANCIONES» as rows of one plate — cover, title, artist and ▶; a tap plays the song as before.
+                    AuraSearchGroupLabel(text = stringResource(R.string.songs), modifier = Modifier.padding(horizontal = gutter))
+                    songs.forEachIndexed { index, song ->
+                        AuraGenreSongPlateRow(
+                            song = song,
+                            first = index == 0,
+                            last = index == songs.lastIndex,
+                            working = working == AuraDiscoveryTapKeys.genreSong(song),
+                            onPlay = { ActionLog.tap(ActionId.NOV_GENRE_RELEASE); playSong(song) },
+                            modifier = Modifier.padding(horizontal = gutter),
+                        )
+                    }
+                } else {
                 AuraSectionLabel(
                     text = stringResource(R.string.songs).uppercase(),
                     modifier = Modifier.padding(start = gutter, end = gutter, top = 10.dp),
@@ -510,7 +543,55 @@ internal fun LazyListScope.auraGenreReleasesItems(
                         )
                     }
                 } }
+                }
             }
+        }
+    }
+}
+
+/** Row 1116: a song of «Lanzamientos por género» as a row of one plate in Novedades «C · Dial»; the whole row plays it. */
+@Composable
+private fun AuraGenreSongPlateRow(
+    song: DiscoveryRepository.GenreItem,
+    first: Boolean,
+    last: Boolean,
+    working: Boolean,
+    onPlay: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .auraTvRing(AuraShapes.Highlight)
+            .auraSearchSolidSegment(first = first, last = last, dividerInset = 58.dp)
+            .auraClickableInternal(onClick = onPlay, contentDescription = song.title)
+            .heightIn(min = AuraSpacing.MinTouchTarget)
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+    ) {
+        AuraCover(thumbnailUrl = song.artworkUrl, size = 34.dp, seed = song.appleId)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGround,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+            Text(
+                text = song.artist,
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        if (working) {
+            AuraDiscoverySpinner()
+        } else {
+            AuraIconGlyph(icon = AuraIcons.Play, contentDescription = null, size = 16.dp, tint = AuraPalette.OnGroundMuted)
         }
     }
 }
