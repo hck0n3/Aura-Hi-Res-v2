@@ -509,6 +509,8 @@ fun AuraNovedadesScreen(
 
                 if (visibleFilters.size > 1) {
                     item(key = "aura_novedades_filters", contentType = "aura_novedades_filters") {
+                        // Owner 2026-12-12 («igualar detalles con Inicio»): Inicio's chip label on a phone (AuraChip, row 1055).
+                        AuraBitChordHomeScope(enabled = bitChord, phone = !window.isCompactHeight && window.widthClass == AuraWidthClass.Compact) {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = if (bitChord) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -526,6 +528,7 @@ fun AuraNovedadesScreen(
                                     },
                                 )
                             }
+                        }
                         }
                     }
                 }
@@ -1523,7 +1526,8 @@ private fun NovedadesFeatured(
             .fillMaxWidth()
             .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 4.dp, bottom = AURA_BC_SHELF_FOOT),
     ) {
-        AuraSectionLabel(text = kicker, color = AuraPalette.Teal)
+        // Owner 2026-12-12 («igualar detalles con Inicio»): Inicio's strapline over a title (AuraHomeHero, BitChord's bodyMedium).
+        Text(text = kicker, style = AuraType.RowSubtitle, color = AuraPalette.Teal, maxLines = 1, overflow = AuraDefaultOverflow)
         AuraBadgedTitle(
             text = album.title,
             badge = if (album.explicit) ({ AuraExplicitBadge() }) else null,
@@ -1562,7 +1566,8 @@ private fun NovedadesFeatured(
                 .auraClickableInternal(onClick = { ActionLog.tap(ActionId.NOV_DETAIL_OPEN); onOpen() }, contentDescription = album.title),
         )
         listOfNotNull(age?.label(), date).joinToString(" · ").takeIf { it.isNotBlank() }?.let { line ->
-            AuraTechnicalText(text = line, color = AuraPalette.OnGroundMuted, modifier = Modifier.padding(top = 6.dp))
+            // Owner 2026-12-12: the date in Inicio's row type, as the release cards under it, not the monospace line.
+            AuraTechnicalText(text = line, color = AuraPalette.OnGroundMuted, style = AuraType.RowSubtitle, modifier = Modifier.padding(top = 6.dp))
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
