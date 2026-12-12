@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -429,7 +430,9 @@ private fun AuraRevistaQuickDial(cells: List<AuraRevistaQuickCell>, modifier: Mo
                     text = cell.detail,
                     style = AuraType.RowSubtitle.copy(fontSize = 11.sp, lineHeight = 14.sp),
                     color = AuraPalette.OnGroundMuted,
-                    maxLines = 1,
+                    // Fresh review: a second line, so Sorpréndeme's «Tu gusto · 25 nuevas» is not cut in a 360 dp cell.
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
                     overflow = AuraDefaultOverflow,
                     autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp),
                 )
@@ -607,10 +610,8 @@ internal fun AuraRevistaShelfTitle(title: String, modifier: Modifier = Modifier)
         overflow = AuraDefaultOverflow,
         modifier = modifier
             .padding(start = 6.dp)
-            .semantics {
-                heading()
-                contentDescription = title
-            },
+            // Fresh review: no contentDescription — in a clickable header it replaced the merged texts («Ver todo») for TalkBack.
+            .semantics { heading() },
     )
 }
 

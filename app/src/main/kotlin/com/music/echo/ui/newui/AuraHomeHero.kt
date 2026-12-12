@@ -371,7 +371,8 @@ internal fun AuraHomeHero(
     val window = auraWindowInfo()
     val wide = window.widthClass != AuraWidthClass.Compact
     // Row 1107 (owner 2026-12-12, «C · Revista»): on a phone the photo is lower; wide keeps its share and cap.
-    val share = if (wide) AURA_HERO_SCREEN_SHARE else AURA_HERO_PHONE_SHARE
+    // Fresh review: the same phone rule as the rest of «C · Revista» (not a compact-height window).
+    val share = if (wide || window.isCompactHeight) AURA_HERO_SCREEN_SHARE else AURA_HERO_PHONE_SHARE
     val heroHeight = (window.heightDp * share).dp.let { if (wide) it.coerceAtMost(AURA_HERO_WIDE_MAX) else it }
     val pullUp = auraTopBarContentPadding()
     val statusBar = auraTopBarHeight() - AuraTopBarContentHeight

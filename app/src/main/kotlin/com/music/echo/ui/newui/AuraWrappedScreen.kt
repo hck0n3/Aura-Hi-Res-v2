@@ -1545,15 +1545,24 @@ private fun AuraWrappedHomePanel(year: Int, yearText: String, onStart: () -> Uni
             .border(1.dp, AuraPalette.SurfaceLine, shape)
             .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 12.dp),
     ) {
+        // Fresh review: the kicker shares its row with the ✕ only, so «TU AÑO EN AURA 2026» keeps its year on a 360 dp phone.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 AuraWrappedKicker(text = "$title $yearText".uppercase(Locale.ROOT), color = AuraPalette.OnGround.copy(alpha = 0.85f), chevron = false)
             }
+            AuraIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.wrapped_home_dismiss),
+                onClick = onDismiss,
+                size = 18.dp,
+                modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .padding(start = 8.dp)
                     .tvFocusable(isTvOrCar, AuraShapes.Pill)
                     .clip(AuraShapes.Pill)
                     .background(Color.White)
@@ -1569,13 +1578,6 @@ private fun AuraWrappedHomePanel(year: Int, yearText: String, onStart: () -> Uni
                     overflow = AuraDefaultOverflow,
                 )
             }
-            AuraIconButton(
-                icon = Icons.Rounded.Close,
-                contentDescription = stringResource(R.string.wrapped_home_dismiss),
-                onClick = onDismiss,
-                size = 18.dp,
-                modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
-            )
         }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
