@@ -1034,6 +1034,9 @@
     <string name="library_most_played_list">La que más escuchas</string>
     <string name="history_by_day">Por día del mes</string>
     <string name="history_by_month">Por mes</string>
+    <string name="history_summary">Resumen</string>
+    <string name="history_top_kind_song">Canción</string>
+    <string name="history_top_kind_album">Álbum</string>
     <plurals name="stats_listening_days">
         <item quantity="one">%d día con música</item>
         <item quantity="many">%d días con música</item>

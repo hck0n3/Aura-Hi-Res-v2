@@ -117,6 +117,19 @@ import iad1tya.echo.music.ui.newui.auraBitChordChrome
 import iad1tya.echo.music.ui.newui.historyDateLabel
 import iad1tya.echo.music.ui.newui.navigateOnce
 import iad1tya.echo.music.constants.AppBarHeight
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import iad1tya.echo.music.ui.newui.AURA_BITCHORD_GUTTER
+import iad1tya.echo.music.ui.newui.AuraBitChordPageTitle
+import iad1tya.echo.music.ui.newui.AuraFrostedTopBar
+import iad1tya.echo.music.ui.newui.AuraHistoryGroupLabel
+import iad1tya.echo.music.ui.newui.AuraIconButton
+import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.AuraWidthClass
+import iad1tya.echo.music.ui.newui.auraGlassSegment
+import iad1tya.echo.music.ui.newui.auraTopBarHeight
+import iad1tya.echo.music.ui.newui.auraWindowInfo
+import iad1tya.echo.music.ui.newui.rememberAuraTopChromeScroll
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 
@@ -236,6 +249,10 @@ fun HistoryScreen(
     LaunchedEffect(periodView) { viewModel.periodActive.value = periodView }
     // Review: a search looks through the whole history, as before; the period's list is shown while nothing is typed.
     val periodList = periodView && query.text.isEmpty()
+    // Owner 2026-12-12 chose «C · Ajustes / Dial»: the new design on a phone (tablet / wide window, TV, car and the previous
+    // design keep the page above). The remote list keeps its own rows (YouTube items can carry video covers).
+    val window = auraWindowInfo()
+    val dial = auraDark && auraBitChordChrome() && window.widthClass == AuraWidthClass.Compact && !window.isCompactHeight
     val period by viewModel.period.collectAsState()
     val periodOffset by viewModel.periodOffset.collectAsState()
     val periodDays by viewModel.periodDays.collectAsState()
@@ -273,6 +290,7 @@ fun HistoryScreen(
     }
 
     val lazyListState = rememberLazyListState()
+    val topChrome = rememberAuraTopChromeScroll(lazyListState)
     val remoteHasSongs = filteredRemoteContent?.any { it.songs.isNotEmpty() } == true
     val remoteHistorySettled by viewModel.remoteHistorySettled.collectAsState()
     val showRemoteLoading = historySource == HistorySource.REMOTE && isLoggedIn &&
@@ -313,6 +331,11 @@ fun HistoryScreen(
                 )
             )
         ) {
+            if (dial) {
+                item(key = "history_title") {
+                    AuraBitChordPageTitle(stringResource(R.string.history), bottom = 6.dp)
+                }
+            }
             item(key = "chips_row") {
                 val sourceChips = if (isLoggedIn) listOf(
                     HistorySource.LOCAL to stringResource(R.string.local_history),
@@ -320,7 +343,43 @@ fun HistoryScreen(
                 ) else {
                     listOf(HistorySource.LOCAL to stringResource(R.string.local_history))
                 }
-                if (auraDark) {
+                val visibleCount = if (historySource == HistorySource.REMOTE && isLoggedIn) {
+                    filteredRemoteContent?.sumOf { it.songs.size } ?: 0
+                } else if (periodList) {
+                    // The same count as the period's «Canciones»: each song once.
+                    allEvents.distinctBy { it.song.id }.size
+                } else {
+                    allEvents.size
+                }
+                val showCount = !showRemoteLoading && (visibleCount > 0 || query.text.isNotEmpty())
+                if (dial) {
+                    // «C · Dial»: Local / Remoto and «N canciones» on one line.
+                    Row(
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AURA_BITCHORD_GUTTER, vertical = 4.dp),
+                    ) {
+                        sourceChips.forEach { (source, label) ->
+                            AuraChip(
+                                text = label,
+                                selected = historySource == source,
+                                glass = true,
+                                onClick = { ActionLog.tap(ActionId.HISTORY_SOURCE); onHistorySourceChange(source) },
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (showCount) {
+                            Text(
+                                text = pluralStringResource(R.plurals.n_song, visibleCount, visibleCount),
+                                style = AuraType.RowSubtitle,
+                                color = AuraPalette.OnGroundMuted,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                } else if (auraDark) {
                     // The same filter chip as Biblioteca / Cola / Buscar; summary line under them (owner 2026-12-11).
                     Column(
                         modifier = Modifier
@@ -342,15 +401,7 @@ fun HistoryScreen(
                                 )
                             }
                         }
-                        val visibleCount = if (historySource == HistorySource.REMOTE && isLoggedIn) {
-                            filteredRemoteContent?.sumOf { it.songs.size } ?: 0
-                        } else if (periodList) {
-                            // The same count as the period's «Canciones»: each song once.
-                            allEvents.distinctBy { it.song.id }.size
-                        } else {
-                            allEvents.size
-                        }
-                        if (!showRemoteLoading && (visibleCount > 0 || query.text.isNotEmpty())) {
+                        if (showCount) {
                             Text(
                                 text = pluralStringResource(R.plurals.n_song, visibleCount, visibleCount),
                                 style = AuraType.SectionLabel,
@@ -394,6 +445,7 @@ fun HistoryScreen(
                         },
                         onTopArtist = { entry -> navController.navigateOnce("artist/${entry.id}") },
                         modifier = Modifier.padding(bottom = 8.dp),
+                        dial = dial,
                     )
                 }
             }
@@ -534,6 +586,17 @@ fun HistoryScreen(
                 if (allEvents.isNotEmpty()) {
                 shownGroups.forEach { (groupKey, groupTitle, dateEvents) ->
                     stickyHeader {
+                        if (dial) {
+                            // «C · Dial»: the day's label in grey capitals, its songs counted at its end (period view).
+                            AuraHistoryGroupLabel(
+                                text = groupTitle,
+                                trailing = if (periodList) pluralStringResource(R.plurals.n_song, dateEvents.size, dateEvents.size) else null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(localHeaderBg)
+                                    .padding(horizontal = AURA_BITCHORD_GUTTER + 6.dp),
+                            )
+                        } else {
                         HistoryDateHeader(
                             title = groupTitle,
                             auraDark = auraDark,
@@ -541,6 +604,7 @@ fun HistoryScreen(
                                 .fillMaxWidth()
                                 .background(localHeaderBg)
                         )
+                        }
                     }
 
                     itemsIndexed(
@@ -559,11 +623,7 @@ fun HistoryScreen(
                         // list, so it gets the same row design as Local/Downloads. Selection mode
                         // maps onto AuraSongRow's native `selected` checkbox. The REMOTE section
                         // above stays classic on purpose: YouTube items can carry video covers.
-                        AuraAppleListRowFrame(
-                            showDivider = index < dateEvents.lastIndex,
-                            dividerInset = AuraAppleCoverDividerInset,
-                            modifier = Modifier.animateItem(),
-                        ) {
+                        val songRow: @Composable () -> Unit = {
                             AuraSongRow(
                                 title = event.song.song.title,
                                 subtitle = event.song.artists.joinToString { it.name },
@@ -575,6 +635,8 @@ fun HistoryScreen(
                                 explicit = event.song.song.explicit,
                                 inLibrary = event.song.song.inLibrary != null,
                                 format = event.song.format,
+                                artworkSize = if (dial) HistoryDialArt else 50.dp,
+                                quietBadges = dial,
                                 durationLabel = auraAppleDurationLabel(event.song.song.duration.takeIf { it > 0 }),
                                 swipeMediaItem = event.song.toMediaItem(),
                                 selected = if (inSelectMode) event.event.id in selection else null,
@@ -614,6 +676,31 @@ fun HistoryScreen(
                                     }
                                 },
                             )
+                        }
+                        if (dial) {
+                            // «C · Dial»: the day's songs as one glass group (a segment per row, as Radio's stations).
+                            Box(
+                                Modifier
+                                    .animateItem()
+                                    .padding(horizontal = AURA_BITCHORD_GUTTER)
+                                    .fillMaxWidth()
+                                    .auraGlassSegment(
+                                        first = index == 0,
+                                        last = index == dateEvents.lastIndex,
+                                        dividerInset = HistoryDialRowInset + HistoryDialArt + AuraSpacing.RowInner,
+                                    )
+                                    .padding(horizontal = HistoryDialRowInset, vertical = 2.dp),
+                            ) {
+                                songRow()
+                            }
+                        } else {
+                        AuraAppleListRowFrame(
+                            showDivider = index < dateEvents.lastIndex,
+                            dividerInset = AuraAppleCoverDividerInset,
+                            modifier = Modifier.animateItem(),
+                        ) {
+                            songRow()
+                        }
                         }
                     }
                 }
@@ -658,6 +745,29 @@ fun HistoryScreen(
         )
     }
 
+    if (dial && !inSelectMode && !isSearching) {
+        // «C · Dial»: the floating back / search of the new design over a band of the page's ground once the big title has gone
+        // (read while drawing). No title comes in on scroll (row 1037). Selection and search keep the bar below.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(auraTopBarHeight())
+                .graphicsLayer { alpha = topChrome.topFadeAlpha() }
+                .drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) },
+        )
+        AuraFrostedTopBar(
+            title = null,
+            scrolled = { false },
+            onBack = { ActionLog.tap(ActionId.HISTORY_BACK); navController.navigateUp() },
+            actions = {
+                AuraIconButton(
+                    icon = AuraIcons.Search,
+                    contentDescription = stringResource(R.string.search),
+                    onClick = { ActionLog.tap(ActionId.HISTORY_SEARCH); isSearching = true },
+                )
+            },
+        )
+    } else {
     iad1tya.echo.music.ui.component.AuraTopAppBar(
         title = {
             if (inSelectMode) {
@@ -770,7 +880,12 @@ fun HistoryScreen(
     )
     }
     }
+    }
 }
+
+/** «C · Dial»: a day's song cover, and the room between the glass group's edge and the row. */
+private val HistoryDialArt = 42.dp
+private val HistoryDialRowInset = 10.dp
 
 /**
  * A sticky date / section header. Dark ground: the tracked mono section label every Aura screen uses;

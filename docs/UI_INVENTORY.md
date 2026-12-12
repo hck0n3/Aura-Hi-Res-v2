@@ -6849,3 +6849,16 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > su cuenta y ▶, sus canciones en un grupo (mismos toques, menú ⋯ y pulsación larga, corazón, «E», calidad, duración, deslizar a
 > la cola). Nada se quita: buscar sigue igual, el estado vacío con «Volver online para descargar música» también. Diseño anterior,
 > TV, coche y ventana ancha (dos columnas) sin cambios.
+
+> **Fila 1108 (2026-12-12), Historial con el diseño nuevo en el teléfono — el dueño eligió «C · Ajustes / Dial»:** arriba, Atrás
+> y Buscar flotantes y el título grande **«Historial»**; **Local / Remoto** (Remoto solo con sesión) con **«N canciones»** en la
+> misma línea; **Día · Semana · Mes · Año** en un selector de cristal (la elegida en blanco); **‹ Hoy / «Sábado, 12 dic.» ›** en
+> una caja de cristal (› apagado en el periodo actual); **RESUMEN** con las cinco cifras (Escuchado, Reproducciones, Canciones,
+> Artistas, Álbumes) en filas con su icono de color; **LO MÁS ESCUCHADO** (canción ▶ la reproduce, artista › abre su página,
+> álbum; con su tiempo); el gráfico (por hora / día de la semana / día del mes / mes) en una caja de cristal con el pico en
+> acento; cada día con su cabecera fija («HOY · N canciones») y sus canciones en un grupo de cristal: portada, «E», título,
+> artista, ♥, la insignia de calidad (en gris), duración y **⋯** (menú con «Eliminar del historial»); tocar = reproducir,
+> pulsación larga = selección, deslizar a la cola, botón **Aleatorio**. Al bajar, la barra no enseña título (fila 1037). En selección o búsqueda vuelve la barra de siempre: **✕**, **«N seleccionadas»**, **Seleccionar todo**,
+> **⋯** (Reproducir, Aleatorio, A continuación, Cola, Lista, Me gusta, Descargar) y el campo **Buscar** (mira todo el
+> historial y oculta el panel). Remoto conserva sus filas, su ⋯ y su pulsación larga. Textos de vacío y cargando, como antes.
+> Tableta / ventana ancha, TV, coche y diseño anterior sin cambios. Nada se quita ni se oculta.

@@ -717,6 +717,8 @@ fun AuraPlayingBars(
 fun AuraQualityBadge(
     format: FormatEntity?,
     modifier: Modifier = Modifier,
+    /** Historial «C · Dial» (owner 2026-12-12): always grey, hi-res included. */
+    quiet: Boolean = false,
 ) {
     if (format == null) return
     val lossless = format.codecs.contains("flac", ignoreCase = true) ||
@@ -737,7 +739,7 @@ fun AuraQualityBadge(
     AuraTechnicalText(
         text = text,
         modifier = modifier,
-        color = if (hiRes) AuraPalette.Teal else AuraPalette.OnGroundGhost,
+        color = if (hiRes && !quiet) AuraPalette.Teal else AuraPalette.OnGroundGhost,
         style = AuraType.QualityBadge,
     )
 }
@@ -1204,6 +1206,8 @@ fun AuraSongRow(
     showGenreColumn: Boolean = false,
     /** See [AuraCover.generated] (registry 961): a thumbnail, so the artwork alone on its colours. */
     generated: AuraGeneratedCover? = null,
+    /** Historial «C · Dial» (owner 2026-12-12): the marks (♥…) over a grey quality badge, then the duration and the ⋯. */
+    quietBadges: Boolean = false,
 ) {
     val playedCheck = playedInShuffle && !isActive
     val dimmed = dimContent || playedCheck
@@ -1315,7 +1319,7 @@ fun AuraSongRow(
                 }
             },
             trailing = {
-                val state: @Composable RowScope.() -> Unit = {
+                val marks: @Composable RowScope.() -> Unit = {
                     if (playedCheck) {
                         AuraIconGlyph(
                             icon = AuraIcons.Check,
@@ -1343,9 +1347,8 @@ fun AuraSongRow(
                     if (downloadId != null) {
                         AuraDownloadTick(songId = downloadId)
                     }
-                    if (showQualityBadge) {
-                        AuraQualityBadge(format = format)
-                    }
+                }
+                val duration: @Composable () -> Unit = {
                     if (!durationLabel.isNullOrBlank() && !columnsLayout) {
                         AuraTechnicalText(
                             text = durationLabel,
@@ -1353,6 +1356,13 @@ fun AuraSongRow(
                             style = AuraType.RowSubtitle,
                         )
                     }
+                }
+                val state: @Composable RowScope.() -> Unit = {
+                    marks()
+                    if (showQualityBadge) {
+                        AuraQualityBadge(format = format)
+                    }
+                    duration()
                 }
                 val action: @Composable () -> Unit = {
                     if (selected != null) {
@@ -1378,6 +1388,22 @@ fun AuraSongRow(
                 if (columnsLayout) {
                     // Fixed-width slots: what this row shows must never move the columns (AuraTrackTrailingSlots).
                     AuraTrackTrailingSlots(state = state, action = action)
+                } else if (quietBadges) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                marks()
+                            }
+                            if (showQualityBadge) {
+                                AuraQualityBadge(format = format, quiet = true)
+                            }
+                        }
+                        duration()
+                        action()
+                    }
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

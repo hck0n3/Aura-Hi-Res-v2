@@ -1099,6 +1099,9 @@
     <string name="library_most_played_list">The one you play most</string>
     <string name="history_by_day">By day of the month</string>
     <string name="history_by_month">By month</string>
+    <string name="history_summary">Summary</string>
+    <string name="history_top_kind_song">Song</string>
+    <string name="history_top_kind_album">Album</string>
     <plurals name="stats_listening_days">
         <item quantity="one">%d day with music</item>
         <item quantity="other">%d days with music</item>
