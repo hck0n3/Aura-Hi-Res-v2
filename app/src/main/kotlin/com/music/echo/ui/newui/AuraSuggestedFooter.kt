@@ -23,6 +23,7 @@ import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -41,19 +42,30 @@ internal object AuraFooterSuggestions {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<YTItem>>?) = size > MAX_SEEDS
     }
 
-    /** Related lists, albums and artists of [seedVideoId]; a failure is not kept, so a later visit can try again. */
+    /** What [related] already read for [seedVideoId] (null: not read yet), so the foot is drawn at its height at once. */
+    fun cached(seedVideoId: String): List<YTItem>? = synchronized(bySeed) { bySeed[seedVideoId] }
+
+    /**
+     * Related lists, albums and artists of [seedVideoId]. A failed request is not kept, so a later visit can try again; an answer
+     * with nothing related is.
+     */
     suspend fun related(seedVideoId: String): List<YTItem> = mutex.withLock {
-        bySeed[seedVideoId]?.let { return@withLock it }
-        val endpoint = YouTube.next(WatchEndpoint(videoId = seedVideoId)).getOrNull()?.relatedEndpoint ?: return@withLock emptyList()
-        val page = YouTube.related(endpoint).getOrNull() ?: return@withLock emptyList()
-        val items = (page.playlists + page.albums + page.artists).distinctBy { it.id }.take(MAX_ITEMS)
-        bySeed[seedVideoId] = items
+        cached(seedVideoId)?.let { return@withLock it }
+        val next = YouTube.next(WatchEndpoint(videoId = seedVideoId)).getOrNull() ?: return@withLock emptyList()
+        val items = next.relatedEndpoint?.let { endpoint ->
+            val page = YouTube.related(endpoint).getOrNull() ?: return@withLock emptyList()
+            (page.playlists + page.albums + page.artists).distinctBy { it.id }.take(MAX_ITEMS)
+        }.orEmpty()
+        synchronized(bySeed) { bySeed[seedVideoId] = items }
         items
     }
 }
 
 /** A YouTube video id: a song of this device (local file) has none to ask about. */
 private val FOOTER_SEED = Regex("^[A-Za-z0-9_-]{11}$")
+
+/** How long the foot waits for the page's own suggestions before asking YouTube Music for its own. */
+private const val FOOTER_SETTLE_MS = 2_500L
 
 /** The user's own list as a card of the shelf (opened as a list of this device). */
 private fun Playlist.asFooterItem() = PlaylistItem(
@@ -82,10 +94,15 @@ internal fun AuraSuggestedFooter(
     val database = LocalDatabase.current
     val offline = rememberOfflineState().offline
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
-    var online by remember(seedSongId) { mutableStateOf<List<YTItem>>(emptyList()) }
+    var online by remember(seedSongId) {
+        mutableStateOf(seedSongId?.let { AuraFooterSuggestions.cached(it) }.orEmpty())
+    }
     val fetch = withOnline && seedSongId != null && FOOTER_SEED.matches(seedSongId) && !offline && !dataSaver
     LaunchedEffect(seedSongId, fetch) {
         if (!fetch || seedSongId == null) return@LaunchedEffect
+        // The page's own suggestion shelves are still arriving when its foot first shows: a short wait lets them land, and
+        // [withOnline] turning false cancels this before any request (no shelf that appears and then vanishes).
+        if (AuraFooterSuggestions.cached(seedSongId) == null) delay(FOOTER_SETTLE_MS)
         online = try {
             withContext(Dispatchers.IO) { AuraFooterSuggestions.related(seedSongId) }
         } catch (e: CancellationException) {

@@ -1261,7 +1261,7 @@ fun AuraLocalPlaylistScreen(
             }
             // Owner 2026-12-12 («siempre tiene que haber abajo contenido sugerido»): the foot always ends with suggestions.
             if (bitChordRelease && current != null && !isSearching && !inSelectMode && songs.isNotEmpty()) {
-                item(key = "aura_lp_suggested", contentType = "aura_lp_suggested") {
+                item(key = "aura_lp_foot_suggested", contentType = "aura_lp_foot_suggested") {
                     AuraSuggestedFooter(
                         seedSongId = songs.first().song.id,
                         withOnline = editable || relatedItems.isEmpty(),

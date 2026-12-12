@@ -710,7 +710,7 @@ fun AuraOnlinePlaylistScreen(
                     }
                 }
                 // Owner 2026-12-12 («siempre tiene que haber abajo contenido sugerido»): the foot always ends with suggestions.
-                if (bitChordRelease && !isSearching && !isLoading && !hasMorePages && songs.isNotEmpty()) {
+                if (bitChordRelease && !isSearching && !isLoading && !isLoadingMore && !hasMorePages && songs.isNotEmpty()) {
                     item(key = "aura_op_suggested", contentType = "aura_op_suggested") {
                         AuraSuggestedFooter(
                             seedSongId = songs.first().id,

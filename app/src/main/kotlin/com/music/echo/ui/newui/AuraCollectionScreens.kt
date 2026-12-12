@@ -595,7 +595,7 @@ internal fun AuraSongCollectionScaffold(
                     AuraSuggestedFooter(
                         seedSongId = footSongs.first().id,
                         withOnline = true,
-                        excludeIds = setOfNotNull(contextId),
+                        excludeIds = emptySet(),
                         navController = navController,
                         modifier = Modifier.animateItem(),
                     )
