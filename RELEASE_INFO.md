@@ -1,4 +1,4 @@
-# Aura Hi-Res v2.0.72-beta10 — Biblioteca destacada, marcos nuevos y más estable
+# Aura Hi-Res v2.0.72-beta10 — Diseño nuevo en casi toda la app, Biblioteca destacada y más estable
 
 Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
