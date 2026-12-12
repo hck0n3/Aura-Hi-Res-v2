@@ -13204,6 +13204,17 @@ class MusicService :
             }
         }
 
+        // Fresh review (row 1099): a widget tap that leaves nothing playing here (remote mode, Me gusta or a skip in pause)
+        // gets no notification update from media3, so the start's foreground ends now; the notification stays.
+        when (intent?.action) {
+            MusicWidgetReceiver.ACTION_PLAY_PAUSE, MusicWidgetReceiver.ACTION_LIKE, MusicWidgetReceiver.ACTION_NEXT,
+            MusicWidgetReceiver.ACTION_PREVIOUS -> if (!player.playWhenReady) {
+                runCatching {
+                    androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_DETACH)
+                }
+            }
+        }
+
         return super.onStartCommand(intent, flags, startId)
     }
 

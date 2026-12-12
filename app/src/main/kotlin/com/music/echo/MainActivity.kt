@@ -308,6 +308,8 @@ import iad1tya.echo.music.utils.ActionLog
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     companion object {
+        /** Fresh review (row 1096): the longest a fling holds the high refresh rate without reporting its end. */
+        private const val FLING_HOLD_MAX_MS = 8_000L
         private const val ACTION_SEARCH = "iad1tya.echo.music.action.SEARCH"
         private const val ACTION_LIBRARY = "iad1tya.echo.music.action.LIBRARY"
         // Quick Settings recognition tile opens the app straight to the Recognition screen.
@@ -659,6 +661,7 @@ class MainActivity : ComponentActivity() {
 
     private fun noteRefreshInput() {
         if (refreshIdle.onOtherInput()) reapplyRefreshRate()
+        releaseFlingHold()
         armRefreshIdle()
     }
 
@@ -678,10 +681,23 @@ class MainActivity : ComponentActivity() {
     // A fling keeps moving after the finger lifts and can outlast IDLE_MS: held from its start to its end (a finger
     // that catches it releases the hold, since a caught fling never reports its end).
     private var refreshHoldFling = false
+    // Fresh review: a fling cancelled without a touch (Back key, a screen leaving) never reports its end either, so the
+    // hold also ends with any key or remote input, on pause, and at the latest FLING_HOLD_MAX_MS after it began (a
+    // chosen bound, not measured: longer than a fling; one postDelayed per fling, nothing per frame).
+    private val refreshFlingRelease = Runnable { releaseFlingHold() }
+    private fun releaseFlingHold() {
+        refreshIdleHandler.removeCallbacks(refreshFlingRelease)
+        if (refreshHoldFling) {
+            refreshHoldFling = false
+            updateRefreshHold()
+        }
+    }
     private val refreshFlingHold = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
         override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
             refreshHoldFling = true
             updateRefreshHold()
+            refreshIdleHandler.removeCallbacks(refreshFlingRelease)
+            refreshIdleHandler.postDelayed(refreshFlingRelease, FLING_HOLD_MAX_MS)
             return androidx.compose.ui.unit.Velocity.Zero
         }
 
@@ -689,8 +705,7 @@ class MainActivity : ComponentActivity() {
             consumed: androidx.compose.ui.unit.Velocity,
             available: androidx.compose.ui.unit.Velocity,
         ): androidx.compose.ui.unit.Velocity {
-            refreshHoldFling = false
-            updateRefreshHold()
+            releaseFlingHold()
             return androidx.compose.ui.unit.Velocity.Zero
         }
     }
@@ -738,6 +753,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         refreshIdleHandler.removeCallbacks(refreshIdleTimeout)
+        refreshIdleHandler.removeCallbacks(refreshFlingRelease)
+        refreshHoldFling = false
         refreshIdle.onHidden()
         iad1tya.echo.music.utils.JankReport.setTracking(false)
         iad1tya.echo.music.utils.JankReport.flush()
@@ -891,7 +908,8 @@ class MainActivity : ComponentActivity() {
         // Read reactively (NOT the blocking PerformanceMode.isOn) so it never blocks the main thread on recompose.
         val highPerfMode by rememberPreference(iad1tya.echo.music.constants.HighPerformanceModeKey, defaultValue = false)
         val context = LocalContext.current
-        val tvOrCar = remember { iad1tya.echo.music.utils.DeviceForm.isTvOrCar(context) }
+        // Fresh review: the same TV/car reading as the UI (also a box or head unit without touch, and the user's device type).
+        val tvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
         val enableHighRefreshRate = enableHighRefreshRateRaw && !(highPerfMode && tvOrCar)
         // NOTE: do NOT tear down / early-return the whole app UI when entering PiP — rebuilding the entire
         // NavHost on every app-switch froze the app for seconds (and could pause playback). PiP simply shows
