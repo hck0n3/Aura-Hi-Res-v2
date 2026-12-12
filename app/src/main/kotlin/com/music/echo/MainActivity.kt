@@ -2607,10 +2607,11 @@ class MainActivity : ComponentActivity() {
                                         navSlideDistance * (1 - navigationBarHeight.coerceAtMost(shellNavBarHeight) / shellNavBarHeight)
                                     }
 
-                                    // Owner 2026-12-02 («verifica que todas las animaciones sean fluidas»): while the sheet is away
-                                    // from its collapsed rest the bar slides with it (the graphicsLayer below), so its glass is its
-                                    // tint — a sliding glass re-blurs the screen behind it on every frame. Read inside the bar, not here.
-                                    val navGlassPaused = { !navHidden && !splitActive && !playerBottomSheetState.isCollapsed }
+                                    // Owner 2026-12-12 («el efecto cristal del mini reproductor y la barra de abajo nunca se deben perder
+                                    // por ningún gesto»): the bar (and its folded circles) keeps its glass while it slides with the sheet;
+                                    // only once the player is fully open, with the bar slid off the screen, is it its tint — nobody sees
+                                    // it there and nothing re-blurs under the open player. Read inside the bar, not here.
+                                    val navGlassPaused = { !navHidden && !splitActive && playerBottomSheetState.isExpanded }
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
