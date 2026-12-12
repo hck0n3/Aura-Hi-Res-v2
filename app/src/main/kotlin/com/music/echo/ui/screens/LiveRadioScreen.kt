@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -71,6 +72,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -781,25 +783,38 @@ private fun AuraLiveRadioCategoryTile(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    // Owner 2026-12-12 («lo más premium posible»): Buscar's solid tile (AuraGenreTile) — the name at the top, a glyph tilted
+    // past the corner.
     Box(
-        contentAlignment = Alignment.BottomStart,
         modifier = Modifier
             .width(132.dp)
             .height(72.dp)
             .clip(AuraShapes.Card)
             .background(AuraPalette.coverPlaceholder("live-radio-$seed"))
-            .background(Color.Black.copy(alpha = if (selected) 0.05f else 0.28f))
+            .background(Color.Black.copy(alpha = if (selected) 0.05f else 0.22f))
             .then(if (selected) Modifier.border(2.dp, AuraPalette.OnGround, AuraShapes.Card) else Modifier)
             .auraClickableInternal(onClick = onClick, contentDescription = label)
-            .semantics { this.selected = selected }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .semantics { this.selected = selected },
     ) {
+        Icon(
+            imageVector = AuraIcons.Radio,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.32f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 10.dp, y = 10.dp)
+                .size(52.dp)
+                .graphicsLayer { rotationZ = 22f },
+        )
         Text(
             text = label,
             style = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold),
             color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 12.dp, top = 10.dp, end = 30.dp, bottom = 10.dp),
         )
     }
 }
