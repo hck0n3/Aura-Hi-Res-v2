@@ -611,12 +611,18 @@ internal class AuraSettingsDialPage {
     internal fun follow(linePx: Float) {
         if (SystemClock.uptimeMillis() < holdUntil) return
         // The cells in the page's order: a group composed late (a conditional one) is put back where it is drawn.
-        if (groups.none { it.top.isNaN() }) {
+        // Checked without allocating (this runs on every scrolled frame); sorted only when a group is out of place.
+        var outOfOrder = false
+        for (i in 1 until groups.size) {
+            val above = groups[i - 1].top
+            val below = groups[i].top
+            if (above.isNaN() || below.isNaN()) { outOfOrder = false; break }
+            if (above > below) outOfOrder = true
+        }
+        if (outOfOrder) {
             val byTop = groups.sortedBy { it.top }
-            if (byTop != groups.toList()) {
-                groups.clear()
-                groups.addAll(byTop)
-            }
+            groups.clear()
+            groups.addAll(byTop)
         }
         val line = dialBottom + linePx
         var index = 0
@@ -876,7 +882,8 @@ private fun AuraSettingsDialRow(
                             }
                         )
                     } else {
-                        Modifier
+                        // TalkBack still reads the row's name with the control inside it (the control keeps its own node).
+                        Modifier.semantics(mergeDescendants = true) {}
                     }
                 )
                 .then(if (scrollState != null) Modifier.scrollToOnHighlight(scrollState, item.isHighlighted) else Modifier)
