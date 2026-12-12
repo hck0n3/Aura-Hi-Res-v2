@@ -102,9 +102,18 @@ constructor(
     /** Novedades left the screen: a release seen and played meanwhile goes on the next visit, not under the finger. */
     fun endRadarVisit() = radarFeed.endVisit()
 
+    // The day «Próximamente» was last filtered for: today's date was read only when the tables changed, so on a screen left open
+    // past midnight a card whose day came stayed until something else was written. The screens report each new day ([onDayChanged]).
+    private val dayTick = MutableStateFlow(LocalDate.now().toEpochDay())
+
+    /** The screen's date turned (midnight on an open Novedades, or it came back on another day): «Próximamente» is filtered again. */
+    fun onDayChanged(day: LocalDate) {
+        dayTick.value = day.toEpochDay()
+    }
+
     // Owner 2026-12-03: Apple Music's announced releases too; an Apple card another source already shows is not drawn twice.
     private val upcomingOrNull: StateFlow<List<UpcomingReleaseEntity>?> =
-        combine(database.upcomingReleases(), database.releasesByDateDesc()) { upcoming, radar ->
+        combine(database.upcomingReleases(), database.releasesByDateDesc(), dayTick) { upcoming, radar, _ ->
             val released = HashMap<String, LocalDate>()
             for (item in radar) {
                 val day = item.releaseDate.toLocalDate()

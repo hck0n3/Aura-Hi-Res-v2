@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
@@ -111,13 +113,16 @@ import iad1tya.echo.music.utils.discovery.DiscoveryRepository
 import iad1tya.echo.music.viewmodels.DiscoveryViewModel
 import iad1tya.echo.music.viewmodels.NovedadesViewModel
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import iad1tya.echo.music.utils.ActionId
@@ -171,6 +176,9 @@ fun AuraNovedadesScreen(
     val loaded by viewModel.loaded.collectAsState()
     val radarList by viewModel.radarPlaylist.collectAsState()
     val radarListSongs by viewModel.radarPlaylistSongs.collectAsState()
+    // «Hoy» / «Ayer» and «Próximamente» by today's date, which turns at midnight on an open Novedades and on every resume.
+    val today = rememberNovedadesToday()
+    LaunchedEffect(today) { viewModel.onDayChanged(today) }
     // Row 675: a release seen and played during this visit stays on screen until Novedades is left. Owner 2026-12-02 (Back
     // returns exactly where it was): opening an album on top is not leaving — the visit ends only once this entry is off the
     // back stack (Back from Novedades, another tab), so a release heard from its album page is retired on the NEXT visit.
@@ -206,8 +214,7 @@ fun AuraNovedadesScreen(
     // Only the radar rows carry an exact date (Spotify's): the age pill is drawn for those and for nobody else.
     // Row 970 (screen audit #11): the YouTube fallback's date is 1 January of its year, a placeholder — counted from it, the
     // pill said «Hoy» / «Esta semana» / «Este mes» all January. Those rows get no pill (their year is still shown).
-    val ages: Map<String, ReleaseAge> = remember(radar) {
-        val today = LocalDate.now()
+    val ages: Map<String, ReleaseAge> = remember(radar, today) {
         buildMap<String, ReleaseAge> {
             radar.forEach { r ->
                 if (r.playId.isBlank() || r.source == ReleaseRadarRetention.SOURCE_YT) return@forEach
@@ -736,6 +743,7 @@ fun AuraNovedadesScreen(
                     val item = shown.upcoming[index]
                     UpcomingCard(
                         item = item,
+                        today = today,
                         // Row 1032: BitChord's 150 dp card in the new design.
                         width = width ?: newHomeScale?.let { AURA_NEW_HOME_COVER_WIDTH * it }
                             ?: (auraTypeVisual(AuraContentKind.Album).shelfWidth * shelfScale),
@@ -1149,6 +1157,7 @@ private fun BoxScope.NovedadesCoverBadges(age: ReleaseAge?, explicit: Boolean) {
 @Composable
 private fun UpcomingCard(
     item: UpcomingReleaseEntity,
+    today: LocalDate,
     width: Dp,
     onPresave: () -> Unit,
     onArtist: (() -> Unit)? = null,
@@ -1157,7 +1166,8 @@ private fun UpcomingCard(
         LocalDate.ofInstant(Instant.ofEpochMilli(item.releaseEpochMs), ZoneOffset.UTC)
             .format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
     }
-    val status = upcomingStatusLabel(item)
+    // Asked again when the day turns: «Próximamente · 13 dic» becomes «No disponible aún» on its day.
+    val status = key(today) { upcomingStatusLabel(item) }
     Column {
         AuraCoverCard(
             title = item.title,
@@ -1295,6 +1305,30 @@ internal fun upcomingStatusLabel(item: UpcomingReleaseEntity): String {
     val short = remember(day) { day.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())) }
     if (!day.isAfter(LocalDate.now())) return short
     return stringResource(R.string.novedades_upcoming_on, short)
+}
+
+/**
+ * Today's date for the Novedades screens (phone and TV): one wait until the next midnight while the screen is open — if it ends on
+ * the same date (the clock or time zone moved back) it waits again — and a fresh read on every resume (a wait does not count while
+ * the phone sleeps). The same wait as Inicio's hero (`rememberAuraHomeHeroPlan`); never a poll.
+ */
+@Composable
+internal fun rememberNovedadesToday(): LocalDate {
+    var day by remember { mutableLongStateOf(LocalDate.now().toEpochDay()) }
+    LaunchedEffect(day) {
+        var today = LocalDate.now().toEpochDay()
+        while (today == day) {
+            val now = LocalDateTime.now()
+            delay(Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay()).toMillis().coerceAtLeast(1L))
+            today = LocalDate.now().toEpochDay()
+        }
+        day = today
+    }
+    LifecycleResumeEffect(Unit) {
+        day = LocalDate.now().toEpochDay()
+        onPauseOrDispose { }
+    }
+    return LocalDate.ofEpochDay(day)
 }
 
 // ── Hero ──────────────────────────────────────────────────────────────────────────────────────────
