@@ -133,7 +133,9 @@ internal fun AuraExternalListScreen(
         onDispose { viewModel.setListShown(false) }
     }
 
-    val page = itemsPage
+    // Row 1212: the header (the name and cover its opener gave) shows at once, before the first track is matched; the rows fill in under it.
+    val page = itemsPage ?: iad1tya.echo.music.models.ItemsPage(items = emptyList(), continuation = "")
+        .takeIf { viewModel.listKey != null && !hasFailed }
     val rows = remember(page) {
         page?.items.orEmpty().filterIsInstance<SongItem>().distinctBy { it.id }
             .let { auraExternalListVideosFirst(viewModel.listKind, it) }
@@ -364,6 +366,11 @@ internal fun AuraExternalListScreen(
                                 focusPending = searchFocusPending,
                                 onFocusHandled = { searchFocusPending = false },
                             )
+                        }
+                    }
+                    if (itemsPage == null) {
+                        item(key = "aura_xl_opening", contentType = "aura_xl_opening") {
+                            AuraEmpty(text = stringResource(R.string.please_wait))
                         }
                     }
                     if (query.isNotEmpty() && shownRows.isEmpty()) {
