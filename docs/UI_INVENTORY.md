@@ -1831,6 +1831,21 @@ Pantalla completa sin barra de navegación; todo se calcula en el móvil (sin IA
 | Diálogo de borrado total: **Limpiar** / **Cancelar** | Historial recon. > diálogo | `ui/screens/recognition/RecognitionHistoryScreen.kt:124-144` | destructiva | rara | al pulsar borrar |
 | Diálogo de borrado de un elemento: **Eliminar** / **Cancelar** | Historial recon. > diálogo | `ui/screens/recognition/RecognitionHistoryScreen.kt:156-180` | destructiva | ocasional | ⚠️ **usa el texto de confirmación de borrar una LISTA DE REPRODUCCIÓN** |
 
+> **Reconocer música «A · Como el iPhone» (fila 1115, dueño 2026-12-12) — solo en el teléfono con el diseño nuevo y suelo oscuro**
+> (`skin.darkGround && rememberAuraNewHomeScale() != null`, ventana `Compact` no apaisada; la tarjeta ancha, tableta, TV —también
+> «Gestionar»—, coche y suelo claro siguen como antes). Nada se quita; esto es lo que cambia de sitio o de aspecto:
+> - **Ventana:** título en negrita; **Historial** y **✕** en círculos grises (mismos toques, mismo cierre que apaga el micrófono).
+>   **Listo:** círculo grande con degradado (170 dp en un halo de 250 dp) y «Tap para reconocer» en negrita. **Escuchando:** el
+>   mismo círculo con dos anillos que laten (tocarlo cancela) + «Escuchando…» + **Cancelar** en píldora con borde.
+>   **Procesando**, **Sin coincidencia** (+ «Inténtalo de nuevo») y **Error** (+ «Inténtalo de nuevo») sin cambios.
+> - **Resultado:** portada grande, título en negrita, artista en el color de acento, álbum; las cinco acciones siguen en una
+>   lista gris con icono por fila (Reproducir en Aura Hi-Res Player · Me gusta · Añadir a lista de reproducción · Volver a
+>   escuchar · Cerrar). Me gusta y Añadir siguen apagadas hasta encontrar la canción, ahora las dos con su círculo de carga.
+> - **Historial:** la barra solo lleva **‹** y la **papelera** (borrar todo, solo con historial, mismo diálogo); el título grande
+>   y el campo **Buscar** (con su ✕) van al principio de la lista y se van al desplazar. Las cabeceras de fecha (Hoy / Ayer /
+>   Esta semana / mes) siguen fijas al desplazar; cada fecha es un grupo gris. Fila: portada, título, artista, fecha y papelera
+>   (mismo diálogo); tocarla busca la canción. Vacío y «Sin resultados para «…»» en el mismo sitio, bajo el campo.
+
 ---
 
 # 16. MODO AMBIENTE

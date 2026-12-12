@@ -6,6 +6,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.annotation.DrawableRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -69,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -94,6 +97,9 @@ import iad1tya.echo.music.ui.newui.AuraPanelSkin
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.newui.AuraWidthClass
+import iad1tya.echo.music.ui.newui.auraWindowInfo
+import iad1tya.echo.music.ui.newui.rememberAuraNewHomeScale
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.ui.menu.AddToPlaylistDialog
 import iad1tya.echo.music.ui.newui.AuraGlassDivider
@@ -398,6 +404,12 @@ private fun RecognitionWindow(
     // chrome only: ground, glyph colours, type, radii.
     val skin = rememberAuraPanelSkin()
 
+    // Owner 2026-12-12 chose «A · Como el iPhone» (row 1115): on a phone with the new design, the big gradient circle, its
+    // rings while listening and the large cover. A wide card, the TV, the car and a light ground keep the window as before.
+    val window = auraWindowInfo()
+    val iosPhone = skin.darkGround && rememberAuraNewHomeScale() != null &&
+        window.widthClass == AuraWidthClass.Compact && !window.isCompactHeight
+
     // Mirrors YouTubeSongMenu's AddToPlaylistDialog wiring. Remote sync is NOT done here: the dialog
     // itself pushes the returned ids to the synced playlist's browseId (AddToPlaylistDialog) — adding
     // here too sent the song TWICE to the remote playlist.
@@ -430,6 +442,7 @@ private fun RecognitionWindow(
         ) {
             RecognitionWindowHeader(
                 skin = skin,
+                ios = iosPhone,
                 onHistory = {
                     // The history is still a full screen: the window goes first (its teardown also stops a live listen).
                     RecognitionWindowState.close()
@@ -447,11 +460,12 @@ private fun RecognitionWindow(
             ) { status ->
                 when (status) {
                     is RecognitionStatus.Ready -> {
-                        ReadyState(skin = skin, onStartRecognition = ::startRecognition)
+                        ReadyState(skin = skin, ios = iosPhone, onStartRecognition = ::startRecognition)
                     }
                     is RecognitionStatus.Listening -> {
                         ListeningState(
                             skin = skin,
+                            ios = iosPhone,
                             onCancel = ::cancelRecognition
                         )
                     }
@@ -462,6 +476,7 @@ private fun RecognitionWindow(
                         SuccessState(
                             result = status.result,
                             skin = skin,
+                            ios = iosPhone,
                             onPlayOnApp = { result -> playRecognizedSong(result) },
                             isResolving = resolvedSong == null && !resolveFailed,
                             isResolved = resolvedSong != null,
@@ -530,6 +545,7 @@ private fun RecognitionWindow(
 @Composable
 private fun RecognitionWindowHeader(
     skin: AuraPanelSkin,
+    ios: Boolean,
     onHistory: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -541,6 +557,7 @@ private fun RecognitionWindowHeader(
         Text(
             text = stringResource(R.string.recognize_music),
             style = AuraType.RowTitle,
+            fontWeight = if (ios) FontWeight.Bold else null,
             color = ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -549,19 +566,49 @@ private fun RecognitionWindowHeader(
                 .padding(start = 4.dp),
         )
         IconButton(onClick = { ActionLog.tap(ActionId.REC_HISTORY); onHistory() }) {
-            Icon(
-                painter = painterResource(R.drawable.history),
+            RecognitionHeaderIcon(
+                icon = R.drawable.history,
                 contentDescription = stringResource(R.string.recognition_history),
                 tint = ink,
+                circle = ios,
             )
         }
         IconButton(onClick = { ActionLog.tap(ActionId.REC_CLOSE); onClose() }) {
-            Icon(
-                painter = painterResource(R.drawable.close),
+            RecognitionHeaderIcon(
+                icon = R.drawable.close,
                 contentDescription = stringResource(R.string.close),
                 tint = ink,
+                circle = ios,
             )
         }
+    }
+}
+
+/** «A · Como el iPhone» draws each header glyph on a small grey circle; the 48 dp touch target is the IconButton around it. */
+@Composable
+private fun RecognitionHeaderIcon(
+    @DrawableRes icon: Int,
+    contentDescription: String,
+    tint: Color,
+    circle: Boolean,
+) {
+    if (!circle) {
+        Icon(painter = painterResource(icon), contentDescription = contentDescription, tint = tint)
+        return
+    }
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
@@ -603,15 +650,16 @@ private fun micInk(skin: AuraPanelSkin): Color =
 @Composable
 private fun ReadyState(
     skin: AuraPanelSkin,
+    ios: Boolean,
     onStartRecognition: () -> Unit
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+        verticalArrangement = Arrangement.spacedBy(if (ios) 4.dp else 24.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(168.dp)
+                .size(if (ios) RecognitionIosHalo else 168.dp)
                 .clip(CircleShape)
                 .background(micHalo(skin))
                 .clickable { ActionLog.tap(ActionId.REC_START); onStartRecognition() },
@@ -619,7 +667,7 @@ private fun ReadyState(
         ) {
             Box(
                 modifier = Modifier
-                    .size(132.dp)
+                    .size(if (ios) RecognitionIosMic else 132.dp)
                     .clip(CircleShape)
                     .micFill(skin),
                 contentAlignment = Alignment.Center
@@ -627,7 +675,7 @@ private fun ReadyState(
                 Icon(
                     painter = painterResource(R.drawable.mic),
                     contentDescription = null,
-                    modifier = Modifier.size(56.dp),
+                    modifier = Modifier.size(if (ios) 64.dp else 56.dp),
                     tint = micInk(skin)
                 )
             }
@@ -635,15 +683,22 @@ private fun ReadyState(
 
         Text(
             text = stringResource(R.string.tap_to_recognize),
-            style = AuraType.PlayerArtist,
-            color = skin.ink
+            style = if (ios) AuraType.PlayerTitle else AuraType.PlayerArtist,
+            fontWeight = if (ios) FontWeight.Bold else null,
+            color = skin.ink,
+            textAlign = TextAlign.Center,
         )
     }
 }
 
+/** «A · Como el iPhone»: the glow around the mic and the gradient circle itself (the mock's 250 / 170). */
+private val RecognitionIosHalo = 250.dp
+private val RecognitionIosMic = 170.dp
+
 @Composable
 private fun ListeningState(
     skin: AuraPanelSkin,
+    ios: Boolean,
     onCancel: () -> Unit
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
@@ -659,9 +714,53 @@ private fun ListeningState(
     
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+        verticalArrangement = Arrangement.spacedBy(if (ios) 12.dp else 24.dp)
     ) {
-        
+        if (ios) {
+            // «A · Como el iPhone»: the same circle with two concentric rings. The pulse is read only inside graphicsLayer (the
+            // layer phase), so it redraws the two rings and never recomposes; it lives only while this state is shown.
+            Box(
+                modifier = Modifier.size(RecognitionIosHalo),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(CircleShape)
+                        .background(micHalo(skin))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(RecognitionIosHalo - 4.dp)
+                        .graphicsLayer { alpha = 1f - 3f * (scale - 1f) }
+                        .border(2.dp, AuraPalette.Teal.copy(alpha = 0.25f), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(RecognitionIosHalo - 40.dp)
+                        .graphicsLayer {
+                            scaleX = 1f + 0.2f * (scale - 1f)
+                            scaleY = scaleX
+                        }
+                        .border(2.dp, AuraPalette.Teal.copy(alpha = 0.5f), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(RecognitionIosMic)
+                        .clip(CircleShape)
+                        .micFill(skin)
+                        .clickable { ActionLog.tap(ActionId.REC_STOP); onCancel() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.mic),
+                        contentDescription = null,
+                        modifier = Modifier.size(64.dp),
+                        tint = micInk(skin)
+                    )
+                }
+            }
+        } else
         Box(
             modifier = Modifier.size(220.dp),
             contentAlignment = Alignment.Center
@@ -711,12 +810,14 @@ private fun ListeningState(
         Text(
             text = stringResource(R.string.listening),
             // "ESCUCHANDO" is a live status, which the render sets as a tracked technical label.
-            style = AuraType.SectionLabel,
-            color = skin.accent
+            style = if (ios) AuraType.PlayerTitle else AuraType.SectionLabel,
+            fontWeight = if (ios) FontWeight.Bold else null,
+            color = if (ios) skin.ink else skin.accent
         )
 
         iad1tya.echo.music.ui.component.AuraOutlinedButton(
             onClick = { ActionLog.tap(ActionId.REC_CANCEL); onCancel() },
+            modifier = if (ios) Modifier.widthIn(min = 150.dp) else Modifier,
             shape = AuraShapes.Pill,
         ) {
             Text(stringResource(R.string.cancel))
@@ -872,6 +973,7 @@ private fun bestSongMatch(songs: List<SongItem>, result: RecognitionResult): Son
 private fun SuccessState(
     result: RecognitionResult,
     skin: AuraPanelSkin,
+    ios: Boolean,
     onPlayOnApp: (RecognitionResult) -> Unit,
     isResolving: Boolean,
     isResolved: Boolean,
@@ -884,12 +986,13 @@ private fun SuccessState(
     val resultBody: @Composable () -> Unit = {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (ios) 4.dp else 16.dp),
         ) {
             val artworkShape = AuraShapes.PlayerArtwork
             Box(
                 modifier = Modifier
-                    .size(148.dp)
+                    // «A · Como el iPhone»: the large cover, then the title in bold and the artist in the accent.
+                    .size(if (ios) 176.dp else 148.dp)
                     .aspectRatio(1f)
                     .clip(artworkShape)
                     .then(
@@ -909,7 +1012,7 @@ private fun SuccessState(
             Text(
                 text = result.title,
                 style = AuraType.PlayerTitle,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (ios) FontWeight.Bold else FontWeight.SemiBold,
                 color = skin.ink,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
@@ -919,7 +1022,7 @@ private fun SuccessState(
             Text(
                 text = result.artist,
                 style = AuraType.PlayerArtist,
-                color = skin.inkMuted,
+                color = if (ios) skin.accent else skin.inkMuted,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -954,7 +1057,7 @@ private fun SuccessState(
                         onClick = { ActionLog.tap(ActionId.REC_LIKE); onToggleLike() },
                         enabled = isResolved,
                         icon = if (isLiked) R.drawable.favorite else R.drawable.favorite_border,
-                        iconTint = if (isLiked) MaterialTheme.colorScheme.error else AuraPalette.OnGround,
+                        iconTint = if (isLiked) MaterialTheme.colorScheme.error else if (ios) AuraPalette.Teal else AuraPalette.OnGround,
                         trailing = if (isResolving) {
                             { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }
                         } else null,
@@ -965,18 +1068,24 @@ private fun SuccessState(
                         onClick = { ActionLog.tap(ActionId.REC_ADD_TO_PLAYLIST); onAddToPlaylist() },
                         enabled = isResolved,
                         icon = R.drawable.playlist_add,
+                        iconTint = if (ios) AuraPalette.Teal else AuraPalette.OnGround,
+                        trailing = if (ios && isResolving) {
+                            { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }
+                        } else null,
                     )
                     AuraGlassDivider(inset = 56.dp)
                     AuraGlassRow(
                         title = stringResource(R.string.re_listen),
                         onClick = { ActionLog.tap(ActionId.REC_AGAIN); onTryAgain() },
                         icon = R.drawable.mic,
+                        iconTint = if (ios) AuraPalette.Teal else AuraPalette.OnGround,
                     )
                     AuraGlassDivider(inset = 56.dp)
                     AuraGlassRow(
                         title = stringResource(R.string.close),
                         onClick = { ActionLog.tap(ActionId.REC_RESULT_CLOSE); onClose() },
                         icon = R.drawable.close,
+                        iconTint = if (ios) AuraPalette.Teal else AuraPalette.OnGround,
                     )
                 }
             } else Column(
