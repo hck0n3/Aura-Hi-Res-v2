@@ -148,6 +148,45 @@ class AppleReleasesTest {
     }
 
     @Test
+    fun `a rate limit does not cut off the same artists every pass, and a pull right after it asks nothing`() = runBlocking<Unit> {
+        // 25 artists, 10 a lookup; Apple answers the first lookup of each pass and refuses the next one.
+        val ids = (1..25).map { it.toString() }
+        val keep = ids.toSet()
+        var stored = emptySet<String>()
+        val answeredPerPass = (1..3).map { pass ->
+            val order = AppleReleases.oldestAnsweredFirst(ids, AppleReleases.readAnsweredAt(stored))
+            val session = AppleReleases.ItunesSession("mx", FakeItunes(listOf(200 to "{\"results\":[]}", 403 to null))::get)
+            val (_, answered) = AppleReleases.fetchRecent(order, session)
+            assertTrue(session.limited)
+            stored = AppleReleases.writeAnsweredAt(AppleReleases.readAnsweredAt(stored), answered, nowMs = pass * 1_000L, keep = keep)
+            answered
+        }
+        assertEquals((1..10).map { it.toString() }.toSet(), answeredPerPass[0])
+        assertEquals("the ones the limit left unasked go first", (11..20).map { it.toString() }.toSet(), answeredPerPass[1])
+        assertEquals("never asked, then the oldest answer", ((21..25) + (1..5)).map { it.toString() }.toSet(), answeredPerPass[2])
+        // An artist no longer remembered is not kept; an unreadable entry is dropped.
+        assertEquals(setOf("1\t5"), AppleReleases.writeAnsweredAt(emptyMap(), setOf("1", "gone"), 5L, setOf("1")))
+        assertEquals(mapOf("7" to 9L), AppleReleases.readAnsweredAt(setOf("7\t9", "broken", "\t3", "8\tx")))
+
+        // The cooldown after a limit: a minute, never forever (a clock moved back does not hold it).
+        val now = 10_000_000L
+        assertFalse("never limited", AppleReleases.coolingDown(0L, now))
+        assertTrue(AppleReleases.coolingDown(now - 1_000L, now))
+        assertFalse(AppleReleases.coolingDown(now - AppleReleases.RATE_LIMIT_COOLDOWN_MS, now))
+        assertFalse(AppleReleases.coolingDown(now + 5_000L, now))
+
+        // Wiring: the cooldown before any request, the order, the stamps.
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
+        val worker = File(root, "app/src/main/kotlin/com/music/echo/releaseradar/ReleaseRadarWorker.kt").readText()
+        val gather = worker.substringAfter("private suspend fun gatherApple(").substringBefore("/** Pages the user's followed Spotify artists")
+        val cooldown = gather.indexOf("if (AppleReleases.coolingDown(prefs.getLong(APPLE_LIMITED_AT_KEY, 0L), System.currentTimeMillis())) return onlyUnfollowed")
+        assertTrue(cooldown in 0 until gather.indexOf("AppleReleases.ItunesSession(store)"))
+        assertTrue(gather.contains("AppleReleases.fetchRecent(AppleReleases.oldestAnsweredFirst(byAppleId.keys.toList(), answeredAt), session)"))
+        assertEquals("after the id searches and after the lookups", 2, Regex("""\n\s+noteLimit\(\)\n""").findAll(gather).count())
+        assertTrue(gather.contains("AppleReleases.writeAnsweredAt(answeredAt, answered, System.currentTimeMillis(), keep)"))
+    }
+
+    @Test
     fun `a store that does not answer is asked again in us, and the pass goes on`() = runBlocking<Unit> {
         val fake = FakeItunes(listOf(500 to null, 200 to fixture("itunes_search_artist_2chainz_mx.json")))
         val session = AppleReleases.ItunesSession("mx", fake::get)

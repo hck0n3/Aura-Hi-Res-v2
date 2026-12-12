@@ -583,6 +583,8 @@ class ReleaseRadarWorker(
             .let { scanShare(it, SCAN_OFFSET_APPLE_KEY) }
         if (artists.isEmpty()) return onlyUnfollowed
         val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+        // A pass that met the rate limit a moment ago (a pull right after it): nothing is asked, the cards stay as they are.
+        if (AppleReleases.coolingDown(prefs.getLong(APPLE_LIMITED_AT_KEY, 0L), System.currentTimeMillis())) return onlyUnfollowed
         val store = iad1tya.echo.music.utils.systemRegionCode()
         val storedIds = prefs.getStringSet(APPLE_IDS_KEY, null).orEmpty().mapNotNull { entry ->
             val tab = entry.indexOf('\t')
@@ -592,11 +594,20 @@ class ReleaseRadarWorker(
         val session = AppleReleases.ItunesSession(store)
         val appleIds = AppleReleases.resolveArtistIds(artists.map { it.name }, storedIds + itunesAppleIds, session)
         prefs.edit().putStringSet(APPLE_IDS_KEY, appleIds.map { (k, v) -> "$k\t$v" }.toSet()).apply()
+        val noteLimit = { if (session.limited) prefs.edit().putLong(APPLE_LIMITED_AT_KEY, System.currentTimeMillis()).apply() }
+        noteLimit()
         val byAppleId = artists.mapNotNull { artist ->
             appleIds[AppleReleases.nameKey(artist.name)]?.takeIf { it.isNotBlank() }?.let { it to artist }
         }.toMap()
         if (byAppleId.isEmpty()) return onlyUnfollowed
-        val (releases, answered) = AppleReleases.fetchRecent(byAppleId.keys.toList(), session)
+        // The artists Apple answered longest ago go first: a rate limit no longer cuts off the same artists on every pass.
+        val answeredAt = AppleReleases.readAnsweredAt(prefs.getStringSet(APPLE_ANSWERED_AT_KEY, null).orEmpty())
+        val (releases, answered) = AppleReleases.fetchRecent(AppleReleases.oldestAnsweredFirst(byAppleId.keys.toList(), answeredAt), session)
+        noteLimit()
+        if (answered.isNotEmpty()) {
+            val keep = appleIds.values.filterTo(HashSet()) { it.isNotBlank() }
+            prefs.edit().putStringSet(APPLE_ANSWERED_AT_KEY, AppleReleases.writeAnsweredAt(answeredAt, answered, System.currentTimeMillis(), keep)).apply()
+        }
         if (answered.isEmpty()) return onlyUnfollowed
         sourceAnswered = true
         val split = AppleReleases.split(releases, answered, today, windowStart)
@@ -1010,6 +1021,12 @@ class ReleaseRadarWorker(
 
         /** Subscribed-in-Aura artist name (folded) → Apple Music artist id, "" when Apple has none ([AppleReleases.resolveArtistIds]). */
         private const val APPLE_IDS_KEY = "release_radar_apple_ids"
+
+        /** When the Apple step last met the iTunes rate limit ([AppleReleases.coolingDown]). */
+        private const val APPLE_LIMITED_AT_KEY = "release_radar_apple_limited_at"
+
+        /** Apple id → when its lookup was last answered ([AppleReleases.oldestAnsweredFirst]). */
+        private const val APPLE_ANSWERED_AT_KEY = "release_radar_apple_answered_at"
 
         /** The previous pass could not refresh the Spotify token ([ReleaseRadarRetention.skipFallbackOnTokenFailure]). */
         private const val SPOTIFY_TOKEN_FAILED_KEY = "release_radar_spotify_token_failed"

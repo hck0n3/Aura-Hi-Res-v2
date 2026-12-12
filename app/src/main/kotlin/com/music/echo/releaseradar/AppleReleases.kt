@@ -178,6 +178,33 @@ object AppleReleases {
     fun isRateLimited(status: Int): Boolean = status == 403 || status == 429
 
     /**
+     * After a pass met the rate limit, the Apple step asks nothing for this long: Apple documents about 20 calls a minute, so a pull
+     * made right after it would only be refused again and keep the limit on. The next pass after it asks as usual.
+     */
+    const val RATE_LIMIT_COOLDOWN_MS = 60_000L
+
+    fun coolingDown(limitedAtMs: Long, nowMs: Long): Boolean = nowMs - limitedAtMs in 0L until RATE_LIMIT_COOLDOWN_MS
+
+    /**
+     * The order of a pass's lookups: the artists Apple answered longest ago (or never) first. A rate limit stops a pass part-way
+     * through, always after the same first batches, so the artists past that point were never asked; now they go first next pass.
+     * Ties keep their order.
+     */
+    fun oldestAnsweredFirst(appleIds: List<String>, answeredAt: Map<String, Long>): List<String> =
+        appleIds.sortedBy { answeredAt[it] ?: Long.MIN_VALUE }
+
+    /** When Apple last answered each artist's lookup, stored as "appleId\tepochMs"; unreadable entries are dropped. */
+    fun readAnsweredAt(stored: Set<String>): Map<String, Long> = stored.mapNotNull { entry ->
+        val tab = entry.indexOf('\t')
+        if (tab <= 0) return@mapNotNull null
+        entry.substring(tab + 1).toLongOrNull()?.let { entry.substring(0, tab) to it }
+    }.toMap()
+
+    /** [answeredAt] with the [answered] artists stamped [nowMs], kept only for the Apple ids still remembered ([keep]). */
+    fun writeAnsweredAt(answeredAt: Map<String, Long>, answered: Set<String>, nowMs: Long, keep: Set<String>): Set<String> =
+        (answeredAt + answered.associateWith { nowMs }).filterKeys { it in keep }.map { (id, at) -> "$id\t$at" }.toSet()
+
+    /**
      * The Apple id of [name] from album hits already fetched (artist name to artist id, e.g. the radar's iTunes album search): the id
      * most of the albums credited to exactly that name carry; null when none, or on a tie. Saves that artist's id search.
      */
