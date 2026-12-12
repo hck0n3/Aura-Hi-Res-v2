@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.screens
 
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -1376,11 +1377,8 @@ private fun AuraLiveRadioCategoryDial(
                             Modifier
                         },
                     )
-                    .auraClickableInternal(onClick = { onSelect(category) }, contentDescription = label)
-                    .semantics {
-                        this.selected = on
-                        role = Role.Tab
-                    }
+                    // `selectable` carries Role.Tab itself: an outer clickable's Role.Button overrode the semantics' role.
+                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(category) })
                     .padding(horizontal = 2.dp, vertical = 6.dp),
             ) {
                 Icon(

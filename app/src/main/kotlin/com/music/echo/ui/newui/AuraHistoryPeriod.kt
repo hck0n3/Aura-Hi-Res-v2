@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.selection.selectable
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -396,12 +397,9 @@ private fun AuraHistoryPeriodDial(selected: HistoryPeriod, onSelect: (HistoryPer
                     .weight(1f)
                     .clip(cellShape)
                     .then(if (on) Modifier.background(HistoryDialOnFill) else Modifier)
-                    .auraClickableInternal(onClick = { onSelect(p) }, contentDescription = label)
-                    .semantics {
-                        this.selected = on
-                        role = Role.Tab
-                    }
-                    .heightIn(min = 40.dp)
+                    // Fresh review: `selectable` carries Role.Tab itself (an outer clickable's Role.Button overrode it), 48 dp.
+                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(p) })
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = 2.dp, vertical = 6.dp),
             ) {
                 Text(
@@ -410,6 +408,8 @@ private fun AuraHistoryPeriodDial(selected: HistoryPeriod, onSelect: (HistoryPer
                     color = if (on) HistoryDialOnInk else AuraPalette.OnGround.copy(alpha = 0.85f),
                     maxLines = 1,
                     overflow = AuraDefaultOverflow,
+                    // Fresh review: «Semana» shrinks instead of «Sem…» with a large font.
+                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = AuraType.RowSubtitle.fontSize),
                 )
             }
         }
@@ -530,7 +530,8 @@ private fun AuraHistoryFigureRow(@DrawableRes icon: Int, iconFill: Color, label:
             text = label,
             style = AuraType.RowTitle,
             color = AuraPalette.OnGround,
-            maxLines = 1,
+            // Fresh review: two lines with a large font («Reproducciones»), as the old tiles allowed.
+            maxLines = 2,
             overflow = AuraDefaultOverflow,
             modifier = Modifier.weight(1f),
         )
