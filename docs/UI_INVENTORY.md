@@ -6839,3 +6839,13 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > se desplaza por debajo de su cristal y, al final, la última fila queda entera encima, como antes. No se quita, oculta ni mueve
 > ningún elemento. Sin cambio: el índice de Ajustes (pendiente de decisión), Registros, Términos y privacidad, Wrapped y el
 > ecualizador.
+> **Fila 1109 (2026-12-12), «Sin conexión» con el diseño nuevo en el teléfono — el dueño eligió «C · Dial»:** de arriba abajo,
+> «Sin conexión» y «N CANCIONES DISPONIBLES», el buscador de siempre; «ESTADO» como grupo de cristal con «Modo sin conexión» /
+> «Solo descargas…» (o el aviso del modo automático) y debajo la fila **«Volver online ›»** (o **«Reintentar en línea»** en
+> automático con red); «ESCUCHAR» con **Reproducir todo** (N canciones), **Aleatorio** (De todo lo disponible), **Mis descargas**
+> (N canciones ›) y **Almacenamiento** (tamaño ›); «ÁLBUMES DESCARGADOS N» y «LISTAS DESCARGADAS N» como filas (portada, nombre,
+> «N canciones» o «X de Y descargadas» con barra, ▶ que reproduce lo descargado; tocar abre el álbum o la lista); «ESCUCHADO
+> RECIENTEMENTE ▶» con tarjetas pequeñas; «CANCIONES DESCARGADAS», «EN CACHÉ», «MP3 EXPORTADOS» y «VÍDEOS EXPORTADOS», cada uno con
+> su cuenta y ▶, sus canciones en un grupo (mismos toques, menú ⋯ y pulsación larga, corazón, «E», calidad, duración, deslizar a
+> la cola). Nada se quita: buscar sigue igual, el estado vacío con «Volver online para descargar música» también. Diseño anterior,
+> TV, coche y ventana ancha (dos columnas) sin cambios.
