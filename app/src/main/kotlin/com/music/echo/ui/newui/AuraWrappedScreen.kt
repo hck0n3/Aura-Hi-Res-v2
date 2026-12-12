@@ -985,6 +985,7 @@ private fun AuraWrappedArtistTile(summary: ListeningStats.Summary, photos: Map<S
                     style = AuraType.NavLabel.copy(fontWeight = FontWeight.Bold),
                     color = Color.White.copy(alpha = 0.8f),
                     maxLines = 1,
+                    overflow = AuraDefaultOverflow,
                 )
                 Text(
                     text = top.name,
@@ -998,6 +999,7 @@ private fun AuraWrappedArtistTile(summary: ListeningStats.Summary, photos: Map<S
                     style = AuraType.RowSubtitle,
                     color = Color.White.copy(alpha = 0.8f),
                     maxLines = 1,
+                    overflow = AuraDefaultOverflow,
                 )
             }
         }
