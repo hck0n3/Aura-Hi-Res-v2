@@ -531,6 +531,9 @@ fun AuraLibraryHub(
     ScrollStateBusReporter { listState.isScrollInProgress }
     // Row 1032: BitChord's top chrome — the blur over what passes under it (row 1037: no bar title, so no scroll read).
     val topFadeHaze = if (bitChordTitle != null) rememberAuraTopFadeHazeState() else null
+    val heroCovers = remember(albums, playlists) {
+        if (bitChordTitle != null) auraLibraryHeroCovers(albums, playlists) else emptyList()
+    }
     val editKeys = remember { mutableStateListOf<String>() }
     var dragDirty by remember { mutableStateOf(false) }
     val reorderInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
@@ -629,7 +632,16 @@ fun AuraLibraryHub(
                 if (bitChordTitle != null) {
                     item(key = "aura_hub_bitchord_header", contentType = "aura_hub_bitchord_header") {
                         Column {
-                            AuraBitChordPageTitle(bitChordTitle)
+                            // Owner 2026-12-12 («Cabecera como Inicio»): the saved covers under the big title, as Inicio's hero.
+                            if (heroCovers.isNotEmpty()) {
+                                AuraLibraryHero(
+                                    title = bitChordTitle,
+                                    covers = heroCovers,
+                                    pullUp = insetPadding.calculateTopPadding() + auraTopBarContentPadding(),
+                                )
+                            } else {
+                                AuraBitChordPageTitle(bitChordTitle)
+                            }
                             bitChordChips?.invoke()
                         }
                     }
