@@ -112,7 +112,8 @@ class SettingsTwoPaneGuardTest {
         assertTrue("the entry's own lambda still navigates", opens.contains("open()"))
         // The search result replaces too, then jumps to its row as before (P22D).
         val result = screen.substringAfter("ActionLog.tap(ActionId.SETIDX_SEARCH_RESULT)").substringBefore("},")
-        assertTrue(result.contains("replaceShownPage(route)\n                                SettingsSearchJump.navigate(navController, view, route, title)"))
+        // Row 1161: the jump target is the row that opens the hit (`jumpKey = opener ?: title`), still right after the replace.
+        assertTrue(result.contains("replaceShownPage(route)\n                                SettingsSearchJump.navigate(navController, view, route, jumpKey)"))
     }
 
     @Test
