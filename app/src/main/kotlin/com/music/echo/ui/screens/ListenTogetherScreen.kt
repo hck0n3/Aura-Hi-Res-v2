@@ -869,7 +869,10 @@ private fun ConnectedUsersSection(
                                 )
                                 if (member.isHost) {
                                     Text(
-                                        text = stringResource(R.string.listen_together_you_are_host),
+                                        // A guest sees «Anfitrión» on the host's row; only the host reads «Eres el anfitrión».
+                                        text = stringResource(
+                                            if (member.userId == currentUserId) R.string.listen_together_you_are_host else R.string.host_label,
+                                        ),
                                         style = AuraType.QualityBadge,
                                         color = skin.accent,
                                         maxLines = 1,

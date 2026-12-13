@@ -48,7 +48,7 @@ class SettingsFindabilityGuardTest {
     // Row 858: the sync status/schedule screen (settings/ytm_sync) was reachable only from an account-sheet row labelled
     // «Programar sincronización», and from no row of Ajustes ▸ Cuentas y sincronización.
     private val syncLabel = "Estado y programación de la sincronización"
-    private val syncDesc = "Cada 3 días por defecto, o elige cuándo"
+    private val syncDesc = "Elige si se sincroniza y cada cuánto"
 
     @Test
     fun `the account sheet row says it is the sync status`() {

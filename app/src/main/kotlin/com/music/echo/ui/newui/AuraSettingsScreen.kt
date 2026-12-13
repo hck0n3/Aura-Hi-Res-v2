@@ -379,7 +379,7 @@ internal fun AuraSettingsIndexHost(
                     add(
                         AuraSettingsEntry(
                             title = "Estado y programación de la sincronización",
-                            description = "Cada 3 días por defecto, o elige cuándo",
+                            description = "Elige si se sincroniza y cada cuánto",
                         ) { navController.navigate("settings/ytm_sync") }
                             .opensPage("settings/ytm_sync")
                             .dial(R.drawable.sync, AuraDialGreen)

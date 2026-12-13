@@ -434,7 +434,7 @@ private fun SettingDialogeBody(
                             title = { Text("Estado y programación de la sincronización") },
                             description = {
                                 Text(
-                                    "Cada 3 días por defecto, o elige cuándo",
+                                    "Elige si se sincroniza y cada cuánto",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -660,7 +660,7 @@ private fun SettingDialogeDialBody(
                     first = false,
                     last = true,
                     title = { Text("Estado y programación de la sincronización") },
-                    description = { Text("Cada 3 días por defecto, o elige cuándo") },
+                    description = { Text("Elige si se sincroniza y cada cuánto") },
                     value = freqLabel,
                     onClick = { ActionLog.tap(ActionId.SETDLG_SYNC_SCHEDULE); onNavigate("settings/ytm_sync") },
                 )
