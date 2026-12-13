@@ -725,7 +725,7 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.listen_together_unblock), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.force_update_cipher_desc), "Descifrado de reproducción", "settings/youtube_decryption"),
             // ---------------------------------------------------------------------------------------------
-            // Registry row 1160 (owner 2026-12-13, «que todos los ajustes, submenú, todo lo que esté en Ajustes, todo esté
+            // Registry row 1161 (owner 2026-12-13, «que todos los ajustes, submenú, todo lo que esté en Ajustes, todo esté
             // indexado»). Rows the coverage test could not see (their title is not written as `title = { Text(…) }`), the
             // sub-pages that had no entry of their own, and the choices of each picker. A choice's section is the row that
             // opens its picker (see getSearchableSettingSubmenus): the result lands on that row.
@@ -893,7 +893,7 @@ const val LIQUID_GLASS_ROUTE = "settings/appearance/liquidglass"
 const val THEME_ROUTE = "settings/appearance/theme"
 
 /**
- * Registry row 1160 (owner 2026-12-13, «que todos los ajustes, submenú, todo lo que esté en Ajustes, todo esté indexado»): a
+ * Registry row 1161 (owner 2026-12-13, «que todos los ajustes, submenú, todo lo que esté en Ajustes, todo esté indexado»): a
  * submenu inside a page — a picker's dialog, a palette, the «Importar» sub-screen of Copias de seguridad, the «EQ por
  * dispositivo» window. Its [items] are index entries (same title, same [route]) that only show once the submenu is open, so a
  * search result for one of them opens [route] on the row that opens the submenu: [opener], the exact text that row shows.
@@ -901,7 +901,7 @@ const val THEME_ROUTE = "settings/appearance/theme"
 class SettingsSearchSubmenu(val opener: String, val route: String, val items: List<String>)
 
 /**
- * Row 1160: every submenu whose items [getAllSearchableSettings] indexes. Words that are a choice of two submenus of one page
+ * Row 1161: every submenu whose items [getAllSearchableSettings] indexes. Words that are a choice of two submenus of one page
  * («Predeterminado») go to the one their index entry's section names, else to the first.
  */
 @Composable

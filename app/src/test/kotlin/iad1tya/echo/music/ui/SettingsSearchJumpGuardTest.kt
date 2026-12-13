@@ -19,7 +19,7 @@ class SettingsSearchJumpGuardTest {
 
     private fun src(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
 
-    // Row 1160: a picker choice is only on screen inside its picker, so the jump key is the row that opens
+    // Row 1161: a picker choice is only on screen inside its picker, so the jump key is the row that opens
     // it (the opener) when the result is a choice, and the result's own title otherwise.
     private val jumpCall = "SettingsSearchJump.navigate(navController, view, route, jumpKey)"
     private val jumpKey = "val jumpKey = opener ?: title"

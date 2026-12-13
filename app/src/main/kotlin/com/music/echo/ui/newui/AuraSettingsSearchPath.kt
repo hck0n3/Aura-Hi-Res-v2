@@ -3,7 +3,7 @@ package iad1tya.echo.music.ui.newui
 import iad1tya.echo.music.ui.screens.settings.SettingsSearchSubmenu
 
 /*
- * WHERE A SETTINGS-SEARCH RESULT LIVES (registry row 1160).
+ * WHERE A SETTINGS-SEARCH RESULT LIVES (registry row 1161).
  *
  * Owner 2026-12-13: «Que todos los ajustes, submenú, todo lo que esté en Ajustes, todo esté indexado». Each result of the
  * Ajustes search says under its title where it is — «Ajustes ▸ Apariencia ▸ Tipo de aparato» — built from the Ajustes index

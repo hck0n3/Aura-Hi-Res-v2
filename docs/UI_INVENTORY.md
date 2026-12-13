@@ -4071,7 +4071,7 @@ componentes (Tema, Ajustes de Escuchar juntos, Sincronizar dispositivos, Servici
 texto no está en pantalla (cuerpo de un diálogo, fila oculta por un ajuste o fuera de una lista perezosa) la
 pantalla se abre arriba, como antes.
 
-Nota (2026-12-13, fila 1160, «que todos los ajustes, submenú, todo lo que esté en Ajustes, todo esté indexado»): el
+Nota (2026-12-13, fila 1161, «que todos los ajustes, submenú, todo lo que esté en Ajustes, todo esté indexado»): el
 índice pasa a ~720 entradas e incluye también las subpáginas, los interruptores con título como argumento, las
 secciones de «Acerca de», la subpantalla «Importar» y **cada opción de los selectores** (22 submenús en
 `getSearchableSettingSubmenus()`). Cada resultado muestra debajo **dónde está**, «Ajustes ▸ Apariencia ▸ Tema ▸ Paleta

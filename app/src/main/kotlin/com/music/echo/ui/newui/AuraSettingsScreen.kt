@@ -712,7 +712,7 @@ internal fun AuraSettingsIndexHost(
                 }
                 // Owner 2026-12-02: a search for a submenu («ecualizador», «sonido») lists everything inside it too — the
                 // rows whose own title matches first, then the rest of that submenu's rows.
-                // Row 1160: a choice of a picker (or a row of an inner sub-screen) is reached through the row that opens it, and a
+                // Row 1161: a choice of a picker (or a row of an inner sub-screen) is reached through the row that opens it, and a
                 // search for that row lists its choices too.
                 val searchIndex = getAllSearchableSettings()
                 val openers = auraSettingsSearchOpeners(getSearchableSettingSubmenus())
@@ -727,7 +727,7 @@ internal fun AuraSettingsIndexHost(
                             )
                     }
                 }
-                // Row 1160: each result says where it is, «Ajustes ▸ <row of this index> ▸ …».
+                // Row 1161: each result says where it is, «Ajustes ▸ <row of this index> ▸ …».
                 val indexLabels = (listOf(header) + groups).flatMap { it.entries }
                     .mapNotNull { entry -> auraSettingsRouteBase(entry.route)?.let { route -> route to entry.title } }
                     .toMap()
@@ -756,7 +756,7 @@ internal fun AuraSettingsIndexHost(
                     subMatches.forEach { entry ->
                         val (title, parentTitle, route) = entry
                         val opener = openerOf(entry)
-                        // Row 1160: the row the jump looks for — the opener of a choice's submenu, else the result itself.
+                        // Row 1161: the row the jump looks for — the opener of a choice's submenu, else the result itself.
                         val jumpKey = opener ?: title
                         AuraSettingsIndexRow(
                             icon = AuraIcons.Search,

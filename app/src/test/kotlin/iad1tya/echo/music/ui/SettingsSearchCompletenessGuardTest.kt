@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 1160. Owner 2026-12-13, literal: «Que todos los ajustes, submenú, todo lo que esté en Ajustes, todo esté
+ * Registry row 1161. Owner 2026-12-13, literal: «Que todos los ajustes, submenú, todo lo que esté en Ajustes, todo esté
  * indexado.» [SettingsSearchCoverageTest] only sees rows written as `title = { Text(…) }`; this one covers what it missed:
  * every settings page and sub-page, the rows whose title is a plain argument (`title = stringResource(…)`, `title = "…"`),
  * and the choices of every picker/submenu, which must be index entries of the page that holds the picker.
@@ -137,10 +137,10 @@ class SettingsSearchCompletenessGuardTest {
         assertTrue(eq.contains("\"EQ por dispositivo\"") && eq.contains("\"Aplicar automáticamente\""))
     }
 
-    // ── Pins of the entries added by row 1160 ──────────────────────────────────────────────────
+    // ── Pins of the entries added by row 1161 ──────────────────────────────────────────────────
 
     @Test
-    fun `row 1160 entries stay indexed`() {
+    fun `row 1161 entries stay indexed`() {
         listOf(
             """Triple(stringResource(R.string.device_sync_auto), "Sincronizar dispositivos", "settings/device_sync")""",
             """Triple(stringResource(R.string.device_sync_library), "Sincronizar dispositivos", "settings/device_sync")""",
