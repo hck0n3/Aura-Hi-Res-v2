@@ -554,6 +554,11 @@ private fun AuraPlayerShape(
         iad1tya.echo.music.constants.AuraNewDesignKey,
         iad1tya.echo.music.constants.AuraNewDesignDefault,
     )
+    // Row 1196 (owner 2026-12-13): «Letra bajo la portada», the SimpMusic-style lyrics card under the new design's controls.
+    val (lyricsUnderCover) = rememberPreference(
+        iad1tya.echo.music.constants.LyricsUnderCoverKey,
+        iad1tya.echo.music.constants.LyricsUnderCoverDefault,
+    )
     // «Comentarios» (the queue bar's switch of the same name): in the new design its row moves into the ⋯ menu.
     val (showCommentButton) = rememberPreference(iad1tya.echo.music.constants.ShowCommentButtonKey, defaultValue = false)
 
@@ -934,6 +939,13 @@ private fun AuraPlayerShape(
     // Hoisted for the same reason: the wide arrangements' controls column scrolls when the window is
     // too short, and its position must not be a state that only exists while rotated.
     val wideControlsScroll = rememberScrollState()
+    // Row 1196: the portrait page's scroll down to the lyrics card, hoisted for the same reason (the full-screen lyrics take the
+    // branch away and must give the card back where it was), and whether those full-screen lyrics were opened from the card.
+    val lyricsCardScroll = rememberScrollState()
+    var lyricsFullFromCard by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showInlineLyrics) {
+        if (!showInlineLyrics) lyricsFullFromCard = false
+    }
 
     val keepScreenOnView = LocalView.current
     DisposableEffect(videoMode, isPlaying) {
@@ -3756,18 +3768,64 @@ private fun AuraPlayerShape(
                         )
                     } else null
                     if (tidalLayout != null) {
+                        // Row 1196 (owner 2026-12-13, «letra por letra abajo de la portada… tal cual como lo hace SimpMusic»): with
+                        // «Letra bajo la portada» the page scrolls on past the controls into the lyrics card, as SimpMusic's does. The
+                        // page keeps this box's height, so the cover and the controls sit exactly where they did. Not while the lyrics
+                        // already hold the cover's slot (one lyrics clock, row 369) nor while a video plays there (one surface).
+                        val lyricsCardShown = lyricsUnderCover && !showInlineLyrics && !showVideoSurface
+                        val lyricsCardPageHeight = maxHeight
+                        // The card's lyrics (and their clock) only while it is scrolled into view, the sheet is open and the queue
+                        // is at rest: they go the moment the queue starts to open (or warms up for a tap), so the queue's LETRA tab
+                        // never runs beside them and their leaving cannot cancel its translation (LyricsTranslationHelper's one flag).
+                        val lyricsCardLive by remember(state, queueSheetState) {
+                            derivedStateOf {
+                                lyricsCardScroll.value > 0 && !state.isCollapsed &&
+                                    queueSheetState.isCollapsed && !queueSheetState.contentWarm
+                            }
+                        }
+                        val lyricsCardScrollConnection = remember(state, queueSheetState) {
+                            AuraPlayerScrollConnection(state.preUpPostDownNestedScrollConnection, queueSheetState) {
+                                state.isExpanded && !queueSheetState.isExpanded
+                            }
+                        }
                         Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = if (lyricsCardShown) {
+                                Modifier.fillMaxSize().nestedScroll(lyricsCardScrollConnection).verticalScroll(lyricsCardScroll)
+                            } else Modifier.fillMaxSize(),
                         ) {
-                            Spacer(Modifier.height(tidalLayout.slotTop))
-                            // The one part that gives way (review 2026-12-09): the cover slot takes at most Tidal's height and
-                            // only what the controls leave, so the read-out the centre label opens or a large font shrinks the
-                            // cover instead of pushing the transport under the docked bar.
-                            artworkContent(Modifier.weight(1f, fill = false).heightIn(max = tidalLayout.slotHeight).fillMaxWidth())
-                            Spacer(Modifier.height(tidalLayout.coverToTitle))
-                            CompositionLocalProvider(LocalAuraTidalLayout provides tidalLayout) {
-                                controlsContent(denseControls)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = if (lyricsCardShown) {
+                                    Modifier.fillMaxWidth().height(lyricsCardPageHeight)
+                                } else Modifier.fillMaxSize(),
+                            ) {
+                                Spacer(Modifier.height(tidalLayout.slotTop))
+                                // The one part that gives way (review 2026-12-09): the cover slot takes at most Tidal's height and
+                                // only what the controls leave, so the read-out the centre label opens or a large font shrinks the
+                                // cover instead of pushing the transport under the docked bar.
+                                artworkContent(Modifier.weight(1f, fill = false).heightIn(max = tidalLayout.slotHeight).fillMaxWidth())
+                                Spacer(Modifier.height(tidalLayout.coverToTitle))
+                                CompositionLocalProvider(LocalAuraTidalLayout provides tidalLayout) {
+                                    controlsContent(denseControls)
+                                }
+                            }
+                            if (lyricsCardShown) {
+                                AuraPlayerLyricsCard(
+                                    live = lyricsCardLive,
+                                    mediaMetadata = mediaMetadata,
+                                    positionProvider = { sliderPosition ?: if (isCasting) castPosition else null },
+                                    onOpenFullScreen = {
+                                        lyricsFullFromCard = true
+                                        showInlineLyrics = true
+                                        isFullScreen = true
+                                    },
+                                    modifier = Modifier.padding(
+                                        start = TidalPlayerMetrics.SideMargin,
+                                        end = TidalPlayerMetrics.SideMargin,
+                                        top = 8.dp,
+                                        bottom = 24.dp,
+                                    ),
+                                )
                             }
                         }
                     }
@@ -3813,7 +3871,14 @@ private fun AuraPlayerShape(
         if (isFullScreen && showInlineLyrics && !immersiveVideo) {
             AuraLyricsScreen(
                 navController = navController,
-                onClose = { isFullScreen = false },
+                // Row 1196: opened from the lyrics card, closing goes back to the card, not to the lyrics in the cover's slot.
+                onClose = {
+                    isFullScreen = false
+                    if (lyricsFullFromCard) {
+                        lyricsFullFromCard = false
+                        showInlineLyrics = false
+                    }
+                },
                 // Consumes taps on empty areas so they never fall through to the player drawn underneath.
                 modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } },
                 positionProvider = { sliderPosition ?: if (isCasting) castPosition else null },

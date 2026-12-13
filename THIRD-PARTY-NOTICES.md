@@ -545,10 +545,11 @@ Kyant0/backdrop.
 
 ---
 
-## SimpMusic letter-by-letter lyrics — GPL-3.0 (registry row 1195)
+## SimpMusic letter-by-letter lyrics and the lyrics card — GPL-3.0 (registry rows 1195, 1196)
 
 | Path | Contents |
 | --- | --- |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraPlayerLyricsCard.kt` | The lyrics card under the new design's phone player (registry row 1196): the now-playing page scrolls on below the controls into a card with «Letra» and a full-screen button in its header and the lyrics in a 300 dp box (`NowPlayingContentSpotify.kt`, `composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/player/content/`) |
 | `app/src/main/kotlin/com/music/echo/ui/component/SimpMusicLyrics.kt` | The «SimpMusic» lyrics style: the words of a line laid out in a row that wraps, each letter going from the pending colour to the ink as the playback position crosses it, a line without word timings lit whole (`RichSyncLyricsLineItem`, `AnimatedWord`, `LyricsLineItem`) |
 
 Source: <https://github.com/maxrave-dev/SimpMusic> (GPL-3.0), commit `0659635`,

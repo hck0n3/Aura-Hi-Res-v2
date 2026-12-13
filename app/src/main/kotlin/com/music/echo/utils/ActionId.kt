@@ -1729,6 +1729,8 @@ enum class ActionId(val code: String) {
     PLR_COVER_STAR("UI.PLR.COVER_STAR"),
     PLR_UNSUBSCRIBE_CONFIRM("UI.PLR.UNSUBSCRIBE_CONFIRM"),
     PLR_UNSUBSCRIBE_CANCEL("UI.PLR.UNSUBSCRIBE_CANCEL"),
+    // Row 1196 (owner 2026-12-13): the full-screen button of the lyrics card under the new design's controls.
+    PLR_LYRICS_CARD_FULL("UI.PLR.LYRICS_CARD_FULL"),
 
     // ── Player menu (more) ──
     PMENU_ARTIST_PICK("UI.PMENU.ARTIST_PICK"),

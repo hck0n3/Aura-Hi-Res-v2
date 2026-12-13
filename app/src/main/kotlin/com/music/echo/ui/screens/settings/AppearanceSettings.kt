@@ -77,6 +77,8 @@ import iad1tya.echo.music.constants.LibraryFilter
 import iad1tya.echo.music.constants.ListenTogetherInTopBarKey
 import iad1tya.echo.music.constants.LyricsAnimationStyle
 import iad1tya.echo.music.constants.LyricsAnimationStyleKey
+import iad1tya.echo.music.constants.LyricsUnderCoverDefault
+import iad1tya.echo.music.constants.LyricsUnderCoverKey
 import iad1tya.echo.music.constants.LyricsStandardBlurKey
 import iad1tya.echo.music.constants.LyricsTextPositionKey
 import iad1tya.echo.music.constants.LyricsTextSizeKey
@@ -220,6 +222,7 @@ fun AppearanceSettings(
         LyricsAnimationStyleKey,
         defaultValue = LyricsAnimationStyle.echomusic_1
     )
+    val (lyricsUnderCover, onLyricsUnderCoverChange) = rememberPreference(LyricsUnderCoverKey, defaultValue = LyricsUnderCoverDefault)
     val (lyricsTextSize, onLyricsTextSizeChange) = rememberPreference(LyricsTextSizeKey, defaultValue = 24f)
     val (lyricsLineSpacing, onLyricsLineSpacingChange) = rememberPreference(LyricsLineSpacingKey, defaultValue = 1.3f)
     val (lyricsGlowEffect, onLyricsGlowEffectChange) = rememberPreference(LyricsGlowEffectKey, defaultValue = false)
@@ -1676,6 +1679,28 @@ fun AppearanceSettings(
                         )
                     },
                     onClick = { ActionLog.tap(ActionId.SETAPP_LYRICS_ANIMATION_STYLE); showLyricsAnimationStyleDialog = true }
+                ),
+                // Row 1196 (owner 2026-12-13): the SimpMusic-style lyrics card under the new design's phone player.
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
+                    title = { Text(stringResource(R.string.lyrics_under_cover)) },
+                    description = { Text(stringResource(R.string.lyrics_under_cover_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = lyricsUnderCover,
+                            onCheckedChange = onLyricsUnderCoverChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (lyricsUnderCover) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onLyricsUnderCoverChange(!lyricsUnderCover) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.lyrics),

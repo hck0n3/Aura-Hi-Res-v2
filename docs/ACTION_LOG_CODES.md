@@ -2198,6 +2198,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.PLR.INFO_ALBUM_NOTES` | «Sobre el álbum» bajo la letra: despliega o pliega las notas de Apple Music del álbum |
 | `UI.PLR.SOURCE_LIST` | Línea «Reproduciendo desde <lista>» de la cabecera: abre la lista de la que salió la cola (mía o no) |
 | `UI.PLR.COVER_LYRICS` | Diseño nuevo (fila 1035): botón «Letra» abajo a la izquierda de la portada (abre la letra, como «Letra» del ⋯) |
+| `UI.PLR.LYRICS_CARD_FULL` | Diseño nuevo (fila 1196): botón de pantalla completa de la tarjeta «Letra» bajo los controles del reproductor |
 | `UI.PLR.COVER_STAR` | Diseño nuevo (fila 1035): ⭐ abajo a la derecha de la portada. Un artista sin seguir: le sigue el `UI.PLR.SUBSCRIBE`; seguido: abre «¿Dejar de seguir a …?»; varios: abre el diálogo de artistas del chip |
 | `UI.PLR.UNSUBSCRIBE_CONFIRM` | «Dejar de seguir» en «¿Dejar de seguir a …?» (le sigue el `UI.PLR.SUBSCRIBE`, que deja de seguirle) |
 | `UI.PLR.UNSUBSCRIBE_CANCEL` | «Cancelar» en «¿Dejar de seguir a …?» |

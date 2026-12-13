@@ -954,6 +954,13 @@ enum class LyricsAnimationStyle {
     SIMPMUSIC,
 }
 
+/**
+ * Owner 2026-12-13 (registry row 1196): «Letra bajo la portada» — in the new design's phone player the page scrolls on below
+ * the controls into a lyrics card, as SimpMusic's does. On by default: the owner asked for it.
+ */
+val LyricsUnderCoverKey = booleanPreferencesKey("lyricsUnderCover")
+const val LyricsUnderCoverDefault = true
+
 val LyricsTextSizeKey = floatPreferencesKey("lyricsTextSize")
 val LyricsLineSpacingKey = floatPreferencesKey("lyricsLineSpacing")
 
