@@ -92,6 +92,12 @@ jobs:
         # fallos; un exit code != 0 de Gradle es lo que tumba este paso.
         run: ./gradlew testUniversalFossDebugUnitTest --console=plain
 
+      - name: Free the Kotlin compiler's memory before the release build
+        # 2026-12-13 (beta 11): with -Xmx3g the Kotlin daemon kept what the debug/test compilation left
+        # behind and the release compilation ran out of heap (reproduced locally with the same caps; a
+        # fresh daemon compiles the release in ~5 min). The next Gradle call starts a fresh daemon.
+        run: pkill -f KotlinCompileDaemon || true
+
       - name: Create google-services.json
         # 2026-08-19: TEMPORARILY disabled. applicationId just changed (iad1tya.echo.music ->
         # iad1tya.aura.music) as part of the package-identity change to recover from what looks like
@@ -290,6 +296,7 @@ jobs:
           SUPERPOWERED_LICENSE_KEY: ${{ secrets.SUPERPOWERED_LICENSE_KEY }}
         run: |
           rm -f app/google-services.json
+          pkill -f KotlinCompileDaemon || true
           ./gradlew assembleArm64FossRelease -Pnosub=true
           VERSION_NAME=$(grep "versionName =" app/build.gradle.kts | head -n 1 | awk -F '"' '{print $2}')
           mkdir -p app/build/outputs/apk/nosub-artifacts
