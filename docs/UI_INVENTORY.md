@@ -7073,6 +7073,18 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > **Compartir esta tarjeta**, **✕**, la canción que suena, tocar / deslizar / mantener, el mando de la TV y, en el resumen,
 > **«Compartir como imagen»** con su nota (la imagen compartida no cambia). Ya no se pinta la portada de fondo de cada
 > historia ni sus colores (cambio de aspecto pedido); las portadas y fotos siguen dentro de cada historia.
+> **Fila 1129 (2026-12-13), «Tu año en Aura» / «Tu mes», página en el teléfono — el dueño eligió «A · Foto del Nº 1» (no se quitó ni se ocultó nada):** arriba, la foto de tu artista Nº 1 (la misma de su estante; sin foto, la portada de su
+> canción más escuchada; sin ninguna, el degradado violeta de antes) a todo el ancho desde el borde de arriba, fundida a negro;
+> encima «Tu año en Aura» (o «Tu mes en Aura»), el año (o el mes) enorme en degradado, «Descubre la banda sonora de tu año/mes.»,
+> las caras de tus artistas, **«▶ ¡Vamos allá!»** (abre las historias) y el mosaico inclinado de tus portadas. El **✕** es ahora
+> el botón redondo de cristal y se queda flotando al bajar. Los seis accesos pasan de baldosas a **filas con separadores**
+> sobre el negro (insignia, rótulo, cifra y ›), con el mismo dato y el mismo destino: **Tus minutos** (cifra y barras),
+> **Tus artistas** (foto, «Nº 1 · nombre», tiempo), **Tu personalidad**, **Tus géneros** (nº 1, % y barra), **Canciones** (abre
+> la lista) y **Álbumes**. Debajo, los cinco estantes como antes (las baldosas de géneros, sólidas). La **lista** de canciones
+> (y la de cada género) abre con su portada a todo el ancho fundida a negro y el **←** de cristal; Reproducir, aleatorio,
+> «Guardar en tu biblioteca» ↔ «Guardada…» y las filas siguen igual. «Aún no hay suficiente música» y Cargando, igual, sobre el
+> negro. Sin cambios: las historias, la tarjeta de Inicio, la tableta, el plegable abierto, la TV, el coche y el diseño anterior.
+
 > **Fila 1106 (2026-12-12), el contenido pasa bajo la barra y el mini de cristal:** en Ajustes (Apariencia, Reproductor,
 > Sonido, Contenido, Privacidad, Almacenamiento, IA, Last.fm, Rendimiento, Actualizaciones, Romanización, Ocultos, Cuentas,
 > Nube, Copia de seguridad, Opiniones, Acerca de, Estado de servicios, Tu gusto, Limpiar suscripciones, Sincronizar con YouTube

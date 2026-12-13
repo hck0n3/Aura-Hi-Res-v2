@@ -391,6 +391,8 @@ internal fun AuraGenreTile(
     solid: Boolean = false,
     /** Row 1110 (Buscar «C · Dial» on the phone): the solid tile at three per row — a smaller cover and label. */
     compact: Boolean = false,
+    /** Row 1129 («Tu año en Aura» on the phone): false = the plate without the glass, on the black ground. */
+    glass: Boolean = true,
 ) {
     if (solid) {
         val art = remember(covers, imageUrl, label) { GenreArt.pick(covers, imageUrl, label) }
@@ -450,7 +452,7 @@ internal fun AuraGenreTile(
             .auraTvRing(AuraShapes.Card)
             .clip(AuraShapes.Card)
             .then(
-                if (auraBitChordGlass()) {
+                if (glass && auraBitChordGlass()) {
                     Modifier.auraTopControlGlass(AuraShapes.Card)
                 } else {
                     Modifier

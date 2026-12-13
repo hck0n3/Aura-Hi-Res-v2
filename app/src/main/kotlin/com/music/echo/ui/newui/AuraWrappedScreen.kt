@@ -25,6 +25,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -32,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,12 +62,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -160,17 +168,26 @@ fun AuraWrappedScreen(
     var openGenre by rememberSaveable { mutableStateOf<String?>(null) }
     // Kept here so the hub comes back where it was after the stories or the list.
     val hubListState = rememberLazyListState()
+    // Row 1129 (owner 2026-12-13, «Tu año en Aura» «A · Foto del Nº 1»): the phone with the new design (Buscar's gate) draws the page
+    // on the black ground, and the hub and its lists from the top edge (the photo / the list's cover under the status bar).
+    // Tablet, foldable, landscape, TV and car keep today's page.
+    val dialPhone = rememberAuraSearchDialPhone()
+    val portada = dialPhone && storyStart < 0 &&
+        (state as? WrappedViewModel.State.Done)?.let { it.story is WrappedBuilder.Story.Ready && it.summary != null } == true
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(AuraPalette.Ground)
-            .background(background),
+            // The stories keep today's ground behind them (not part of row 1129).
+            .then(if (dialPhone && storyStart < 0) Modifier else Modifier.background(background)),
     ) {
         Box(
             Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current),
+                .windowInsetsPadding(
+                    if (portada) LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal) else LocalPlayerAwareWindowInsets.current,
+                ),
         ) {
             val done = state as? WrappedViewModel.State.Done
             val ready = done?.story as? WrappedBuilder.Story.Ready
@@ -208,6 +225,7 @@ fun AuraWrappedScreen(
                                 ActionLog.tap(ActionId.WRAPPED_LIST_CLOSE)
                                 showList = false
                             },
+                            portada = portada,
                         )
                     } else if (genreList != null) {
                         BackHandler {
@@ -228,6 +246,7 @@ fun AuraWrappedScreen(
                                 openGenre = null
                             },
                             art = { size -> AuraWrappedGenreListArt(summary, genreList.genre, size) },
+                            portada = portada,
                         )
                     } else if (storyStart < 0) {
                         // Not composed under the stories: nothing behind them can take a tap or the remote's focus.
@@ -249,6 +268,7 @@ fun AuraWrappedScreen(
                                 ActionLog.tap(ActionId.WRAPPED_LIST_OPEN)
                                 openGenre = it
                             },
+                            portada = portada,
                         )
                     } else {
                         Unit
@@ -257,19 +277,26 @@ fun AuraWrappedScreen(
             }
 
             if ((storyStart < 0 || ready == null || summary == null) && !((showList || genreList != null) && ready != null)) {
-                AuraIconButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.close),
-                    onClick = {
-                        ActionLog.tap(ActionId.WRAPPED_CLOSE)
-                        navController.navigateUp()
-                    },
-                    size = 22.dp,
+                // Row 1129: on the phone the ✕ is the floating round glass control (it stays while the page scrolls under it).
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 12.dp, end = 12.dp)
-                        .tvFocusable(isTvOrCar, CircleShape),
-                )
+                        .then(if (portada) Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)) else Modifier)
+                        .padding(top = 12.dp, end = 12.dp),
+                ) {
+                    if (dialPhone) Box(Modifier.size(AuraTopControlSize).auraTopControlGlass(CircleShape))
+                    AuraIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.close),
+                        onClick = {
+                            ActionLog.tap(ActionId.WRAPPED_CLOSE)
+                            navController.navigateUp()
+                        },
+                        size = 22.dp,
+                        modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+                    )
+                }
             }
 
             if (done != null && ready != null && summary != null && storyStart >= 0) {
@@ -373,6 +400,8 @@ private fun AuraWrappedHub(
     onOpenList: () -> Unit,
     genreLists: List<WrappedHub.GenreList>,
     onOpenGenreList: (String) -> Unit,
+    /** Row 1129 (owner 2026-12-13, «A · Foto del Nº 1», phone): the nº 1's photo on top and the six figures as rows on the ground. */
+    portada: Boolean = false,
 ) {
     // Side by side only on a wide window by the wide shell's own rule: never a phone on its side.
     val window = auraWindowInfo()
@@ -419,17 +448,49 @@ private fun AuraWrappedHub(
         )
     }
 
+    // Row 1129: from the top edge, and the mini's room inside the list so the page scrolls under it (row 1106).
+    val bottomInset = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
+        contentPadding = if (portada) PaddingValues(bottom = 32.dp + bottomInset) else PaddingValues(top = 12.dp, bottom = 32.dp),
         modifier = Modifier
             .fillMaxSize()
             .tvFocusRestorer(),
     ) {
-        item(key = "wrapped_hub_title", contentType = "wrapped_hub_title") {
+        if (portada) {
+            item(key = "wrapped_hub_portada", contentType = "wrapped_hub_portada") {
+                AuraWrappedPortada(
+                    eyebrow = periodTitle,
+                    label = periodLabel,
+                    body = stringResource(
+                        if (period.kind == WrappedBuilder.Kind.YEAR) R.string.wrapped_hub_hero_body_year else R.string.wrapped_hub_hero_body_month,
+                    ),
+                    artists = summary.topArtists.take(WrappedBuilder.CARD_TOP),
+                    photos = photos,
+                    covers = summary.topSongs.take(AURA_WRAPPED_COLLAGE).map { (songs[it.id]?.song?.thumbnailUrl ?: it.thumbnailUrl) to it.id },
+                    onStart = {
+                        ActionLog.tap(ActionId.WRAPPED_START)
+                        onStories(0)
+                    },
+                    contentDescription = "$periodTitle $periodLabel",
+                )
+            }
+            item(key = "wrapped_hub_figures", contentType = "wrapped_hub_figures") {
+                AuraWrappedFigureRows(
+                    tiles = tiles,
+                    period = period,
+                    cards = cards,
+                    summary = summary,
+                    photos = photos,
+                    songs = songs,
+                    onTile = openTile,
+                )
+            }
+        }
+        if (!portada) item(key = "wrapped_hub_title", contentType = "wrapped_hub_title") {
             AuraWrappedHubTitle(title = periodTitle, label = periodLabel)
         }
-        item(key = "wrapped_hub_top", contentType = "wrapped_hub_top") {
+        if (!portada) item(key = "wrapped_hub_top", contentType = "wrapped_hub_top") {
             if (wide) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -579,6 +640,8 @@ private fun AuraWrappedHub(
                                     label = genre.name,
                                     covers = summary.genreCovers[genre.key].orEmpty(),
                                     showInitial = true,
+                                    // Row 1129: solid on the phone's black ground (glass only on what floats).
+                                    glass = !portada,
                                     onClick = {
                                         ActionLog.tap(ActionId.WRAPPED_GENRE)
                                         onStories(WrappedHub.storyIndex(cards, WrappedHub.Tile.TOP_GENRES))
@@ -593,6 +656,7 @@ private fun AuraWrappedHub(
             } }
         }
     }
+    if (portada) AuraWrappedTopScrim(listState)
 }
 
 @Composable
@@ -779,6 +843,515 @@ private fun AuraWrappedEntryCard(
             }
         }
     }
+}
+
+// ── The hub's top on the phone (row 1129, owner 2026-12-13, option «A · Foto del Nº 1», mock17 `tu-ano.png`) ─────────────
+
+/** The photo's share of the window (mock17: 500 of 780 px), as Inicio's «Tu sonido de hoy» on the phone. */
+private const val AURA_WRAPPED_PORTADA_SHARE = 500f / 780f
+private val AURA_WRAPPED_PORTADA_COVER = 32.dp
+private val AURA_WRAPPED_PORTADA_COVER_GAP = 3.dp
+
+/** The end of the caption kept clear of the tilted collage (3 covers and 2 gaps, turned 10°). */
+private val AURA_WRAPPED_PORTADA_ROOM = 118.dp
+private val AuraWrappedPortadaYearInk = arrayOf(0.3f to Color(0xFFFFB347), 0.7f to Color(0xFFFF3D7F), 1f to Color(0xFF9B5CFF))
+private val AuraWrappedFigureBadge = RoundedCornerShape(12.dp)
+private val AURA_WRAPPED_FIGURE_BADGE = 44.dp
+private val AURA_WRAPPED_FIGURE_CHART = 96.dp
+
+/** How far the page scrolls before the fade under the status bar is fully there ([AuraWrappedTopScrim]). */
+private val AURA_WRAPPED_SCRIM_FADE = 240.dp
+
+/**
+ * The top of the phone's hub: the nº 1 artist's picture ([photos], the one the hub already draws for that artist: its photo or,
+ * without one, the cover of its most listened song) from the top edge, fading into the ground as Inicio's «Tu sonido de hoy»;
+ * over it «Tu año en Aura» ([eyebrow]), the period big in the warm gradient, [body], the faces, «▶ ¡Vamos allá!» ([onStart]) and
+ * the tilted collage of the user's [covers]. With no picture at all, today's violet wash instead. Static: no motion, no blur, and
+ * the same requests as the artists shelf, the faces and the songs shelf (nothing more is fetched).
+ */
+@Composable
+private fun AuraWrappedPortada(
+    eyebrow: String,
+    label: String,
+    body: String,
+    artists: List<ListeningStats.Entry>,
+    photos: Map<String, String>,
+    covers: List<Pair<String?, String>>,
+    onStart: () -> Unit,
+    contentDescription: String,
+) {
+    val isTvOrCar = rememberIsTvOrCar()
+    val heroHeight = (auraWindowInfo().heightDp * AURA_WRAPPED_PORTADA_SHARE).dp
+    val top = artists.firstOrNull()
+    val photo = top?.let { photos[it.id] }
+    val ground = AuraPalette.Ground
+    val year = remember(label) {
+        buildAnnotatedString { withStyle(SpanStyle(brush = Brush.horizontalGradient(*AuraWrappedPortadaYearInk))) { append(label) } }
+    }
+    Box(Modifier.fillMaxWidth()) {
+        if (top != null && photo != null) {
+            // The artists shelf's own request (same picture, same size): nothing more is fetched.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(AuraPalette.coverPlaceholder(top.id)),
+            ) {
+                AuraStableCoverImage(
+                    url = youtubeCoverOrFallback(top.id, photo),
+                    contentScale = ContentScale.Crop,
+                    decodeTo = 512,
+                    seed = top.id,
+                    modifier = Modifier.fillMaxSize(),
+                    fallbackUrl = youtubeCoverOrFallback(top.id, null),
+                )
+            }
+            // Inicio's ground fade (AuraHomeHero): darker under the status bar, clear in the middle, the ground at the foot.
+            val fade = remember(ground) {
+                Brush.verticalGradient(
+                    0f to ground.copy(alpha = 0.5f),
+                    0.18f to Color.Transparent,
+                    0.46f to Color.Transparent,
+                    0.66f to ground.copy(alpha = 0.3f),
+                    0.84f to ground.copy(alpha = 0.68f),
+                    1f to ground,
+                )
+            }
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(fade),
+            )
+        } else {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(Brush.verticalGradient(listOf(AuraPalette.Violet.copy(alpha = 0.55f), ground))),
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = heroHeight)
+                .padding(horizontal = AuraSpacing.Gutter),
+        ) {
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.fillMaxWidth()) {
+                if (covers.isNotEmpty()) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(AURA_WRAPPED_PORTADA_COVER_GAP),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 4.dp, y = (-2).dp)
+                            .rotate(-10f),
+                    ) {
+                        covers.chunked(3).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(AURA_WRAPPED_PORTADA_COVER_GAP)) {
+                                // The songs shelf's own covers (same picture, same size): nothing more is fetched.
+                                row.forEach { (url, id) -> AuraCover(thumbnailUrl = url, size = AURA_WRAPPED_PORTADA_COVER, seed = id, decodeTo = 512) }
+                            }
+                        }
+                    }
+                }
+                Column(Modifier.padding(end = if (covers.isNotEmpty()) AURA_WRAPPED_PORTADA_ROOM else 0.dp)) {
+                    Text(
+                        text = eyebrow,
+                        style = AuraType.RowTitle.copy(fontWeight = FontWeight.SemiBold),
+                        color = AuraPalette.OnGround,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    // «2026» (or «noviembre 2026») as big as the mock-up, smaller before it is cut (large font, a month's name).
+                    Text(
+                        text = year,
+                        style = AuraType.ScreenTitle.copy(fontSize = 66.sp, lineHeight = 1.em, fontWeight = FontWeight.Black, letterSpacing = (-0.045).em),
+                        color = AuraPalette.OnGround,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 66.sp),
+                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                    )
+                    Text(
+                        text = body,
+                        style = AuraType.CalloutTitle.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                    )
+                    if (artists.isNotEmpty()) {
+                        Box(Modifier.padding(top = 10.dp)) { AuraWrappedFaces(artists, photos, size = 30.dp) }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        modifier = Modifier
+                            .padding(top = 12.dp, bottom = 4.dp)
+                            .tvFocusable(isTvOrCar, AuraShapes.Pill)
+                            .clip(AuraShapes.Pill)
+                            .background(Color.White)
+                            .auraClickableInternal(onClick = onStart, contentDescription = contentDescription)
+                            .padding(start = 14.dp, end = 18.dp, top = 9.dp, bottom = 9.dp),
+                    ) {
+                        AuraIconGlyph(icon = AuraIcons.Play, contentDescription = null, size = 16.dp, tint = AuraWrappedStartInk)
+                        Text(
+                            text = stringResource(R.string.wrapped_hub_start),
+                            style = AuraType.Chip.copy(fontWeight = FontWeight.ExtraBold),
+                            color = AuraWrappedStartInk,
+                            maxLines = 2,
+                            overflow = AuraDefaultOverflow,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The six figures of the phone's hub as rows on the ground between separators (row 1129): a badge, the small capitals, the
+ * figure and ›; each row only when [tiles] has it ([WrappedHub.tiles]) and goes where its tile went ([onTile]). Same data as
+ * the panel ([AuraWrappedPanel]): «Tus minutos» with the bars, «Tus artistas» with the nº 1's photo, name and time, «Tu
+ * personalidad» with its emblem, «Tus géneros» with the nº 1, its share and the bar, «Canciones» and «Álbumes» with their nº 1.
+ */
+@Composable
+private fun AuraWrappedFigureRows(
+    tiles: List<WrappedHub.Tile>,
+    period: WrappedBuilder.Period,
+    cards: List<WrappedBuilder.Card>,
+    summary: ListeningStats.Summary,
+    photos: Map<String, String>,
+    songs: Map<String, Song>,
+    onTile: (WrappedHub.Tile) -> Unit,
+) {
+    val order = listOf(
+        WrappedHub.Tile.MINUTES, WrappedHub.Tile.TOP_ARTISTS, WrappedHub.Tile.PERSONALITY,
+        WrappedHub.Tile.TOP_GENRES, WrappedHub.Tile.TOP_SONGS, WrappedHub.Tile.TOP_ALBUMS,
+    ).filter { it in tiles }
+    if (order.isEmpty()) return
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AuraSpacing.Gutter)
+            .padding(top = 22.dp),
+    ) {
+        AuraDivider()
+        order.forEach { tile ->
+            when (tile) {
+                WrappedHub.Tile.MINUTES -> AuraWrappedMinutesRow(period, summary) { onTile(tile) }
+                WrappedHub.Tile.TOP_ARTISTS -> AuraWrappedArtistRow(summary, photos) { onTile(tile) }
+                WrappedHub.Tile.PERSONALITY -> AuraWrappedPersonalityRow(cards) { onTile(tile) }
+                WrappedHub.Tile.TOP_GENRES -> AuraWrappedGenresRow(summary) { onTile(tile) }
+                WrappedHub.Tile.TOP_SONGS -> AuraWrappedSongsRow(summary, songs) { onTile(tile) }
+                WrappedHub.Tile.TOP_ALBUMS -> AuraWrappedAlbumsRow(summary) { onTile(tile) }
+            }
+            AuraDivider()
+        }
+    }
+}
+
+/**
+ * One figure row: the [badge] (44 dp), the [kicker] over the [value], the [chart] beside them (under them with a large font,
+ * so neither is squeezed) and ›. The whole row is the button, named [name] as its tile was.
+ */
+@Composable
+private fun AuraWrappedFigureRow(
+    name: String,
+    kicker: String,
+    onClick: () -> Unit,
+    badge: @Composable () -> Unit,
+    chart: (@Composable () -> Unit)? = null,
+    value: @Composable () -> Unit,
+) {
+    val isTvOrCar = rememberIsTvOrCar()
+    val stack = LocalDensity.current.fontScale > 1.3f
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f)
+            .auraClickableInternal(onClick = onClick, contentDescription = name)
+            .padding(vertical = 11.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(AURA_WRAPPED_FIGURE_BADGE)) { badge() }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = kicker,
+                style = AuraType.Chip.copy(fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp),
+                color = AuraPalette.OnGround.copy(alpha = 0.6f),
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
+            Box(Modifier.padding(top = 2.dp)) { value() }
+            if (stack && chart != null) Box(Modifier.padding(top = 6.dp)) { chart() }
+        }
+        if (!stack && chart != null) chart()
+        AuraIconGlyph(icon = AuraIcons.ChevronRight, contentDescription = null, size = 16.dp, tint = AuraPalette.OnGroundMuted)
+    }
+}
+
+/** A figure row's value line (a name, «Pop · 34 %»): bold, up to two lines. */
+@Composable
+private fun AuraWrappedFigureValue(text: String) {
+    Text(
+        text = text,
+        style = AuraType.RowTitle.copy(fontWeight = FontWeight.ExtraBold),
+        color = AuraPalette.OnGround,
+        maxLines = 2,
+        overflow = AuraDefaultOverflow,
+    )
+}
+
+/** A 44 dp rounded badge on [fill] with [content] in the middle. */
+@Composable
+private fun AuraWrappedFigureBadgeBox(fill: Brush, content: @Composable () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(AURA_WRAPPED_FIGURE_BADGE)
+            .clip(AuraWrappedFigureBadge)
+            .background(fill),
+    ) { content() }
+}
+
+/** «Tus minutos»: the timer on the minutes' purple, the figure (big) with its unit, and the bars, the top one lit. */
+@Composable
+private fun AuraWrappedMinutesRow(period: WrappedBuilder.Period, summary: ListeningStats.Summary, onClick: () -> Unit) {
+    val minutes = summary.minutes.toInt()
+    val text = pluralStringResource(R.plurals.wrapped_minutes, minutes, minutes)
+    val parts = remember(text) { StatsFormat.figure(text) { NumberFormat.getIntegerInstance().format(it) } }
+    val timeline = remember(period, summary) { WrappedBuilder.timeline(period, summary) }
+    val peak = remember(timeline) { timeline.withIndex().maxByOrNull { it.value }?.takeIf { it.value > 0L }?.index ?: -1 }
+    AuraWrappedFigureRow(
+        name = stringResource(R.string.wrapped_hub_minutes),
+        kicker = stringResource(R.string.wrapped_hub_tile_minutes),
+        onClick = onClick,
+        badge = {
+            AuraWrappedFigureBadgeBox(Brush.linearGradient(AuraWrappedMinutesFill)) {
+                Icon(painter = painterResource(R.drawable.timer), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+        },
+        chart = if (timeline.isEmpty()) null else ({
+            AuraWrappedBars(
+                values = timeline,
+                highlight = peak,
+                accent = AuraWrappedPeak,
+                height = 34.dp,
+                progress = { 1f },
+                modifier = Modifier.width(AURA_WRAPPED_FIGURE_CHART),
+            )
+        }),
+    ) {
+        if (parts == null) {
+            AuraWrappedFigureValue(text)
+        } else {
+            val figure = remember(parts) {
+                buildAnnotatedString {
+                    append(parts.first)
+                    if (parts.second.isNotEmpty()) {
+                        withStyle(SpanStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)) { append(" " + parts.second) }
+                    }
+                }
+            }
+            Text(
+                text = figure,
+                style = AuraType.ScreenTitle.copy(fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Black),
+                color = AuraPalette.OnGround,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+    }
+}
+
+/** «Tus artistas»: the nº 1's round photo (the artists shelf's request), «Nº 1 · name» and the time. */
+@Composable
+private fun AuraWrappedArtistRow(summary: ListeningStats.Summary, photos: Map<String, String>, onClick: () -> Unit) {
+    val top = summary.topArtists.firstOrNull()
+    val numberOne = stringResource(R.string.wrapped_hub_number_one)
+    AuraWrappedFigureRow(
+        name = stringResource(R.string.wrapped_top_artists),
+        kicker = stringResource(R.string.wrapped_hub_tile_artists),
+        onClick = onClick,
+        badge = {
+            if (top != null) {
+                Box(
+                    Modifier
+                        .size(AURA_WRAPPED_FIGURE_BADGE)
+                        .clip(CircleShape)
+                        .background(AuraPalette.coverPlaceholder(top.id)),
+                ) {
+                    AuraStableCoverImage(
+                        url = youtubeCoverOrFallback(top.id, photos[top.id]),
+                        contentScale = ContentScale.Crop,
+                        decodeTo = 512,
+                        seed = top.id,
+                        modifier = Modifier.fillMaxSize(),
+                        fallbackUrl = youtubeCoverOrFallback(top.id, null),
+                    )
+                }
+            }
+        },
+        chart = if (top == null) null else ({
+            Text(
+                text = StatsFormat.hoursMinutes(top.playTimeMs),
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+        }),
+    ) {
+        if (top != null) {
+            val line = remember(numberOne, top.name) {
+                buildAnnotatedString {
+                    append("$numberOne · ")
+                    withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) { append(top.name) }
+                }
+            }
+            Text(
+                text = line,
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGround,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+    }
+}
+
+/** «Tu personalidad»: its emblem (the stories' icon) in the night square, and its name. */
+@Composable
+private fun AuraWrappedPersonalityRow(cards: List<WrappedBuilder.Card>, onClick: () -> Unit) {
+    val personality = remember(cards) { cards.firstNotNullOfOrNull { (it as? WrappedBuilder.Card.PersonalityLine)?.personality } }
+    AuraWrappedFigureRow(
+        name = stringResource(R.string.wrapped_personality_title),
+        kicker = stringResource(R.string.wrapped_hub_tile_personality),
+        onClick = onClick,
+        badge = {
+            AuraWrappedFigureBadgeBox(Brush.linearGradient(AuraWrappedNight)) {
+                if (personality != null) {
+                    Icon(
+                        painter = painterResource(auraPersonalityIcon(personality)),
+                        contentDescription = null,
+                        tint = AuraWrappedEmblemInk,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        },
+    ) {
+        if (personality != null) AuraWrappedFigureValue(stringResource(auraPersonalityName(personality)))
+    }
+}
+
+/** «Tus géneros»: the nº 1's covers, «name · N %» (of all the period's listening) and the bar of the top genres. */
+@Composable
+private fun AuraWrappedGenresRow(summary: ListeningStats.Summary, onClick: () -> Unit) {
+    val genres = summary.topGenres.take(WrappedBuilder.CARD_TOP)
+    val total = genres.sumOf { it.playTimeMs }.coerceAtLeast(1L)
+    val first = summary.topGenres.firstOrNull()
+    AuraWrappedFigureRow(
+        name = stringResource(R.string.wrapped_top_genres),
+        kicker = stringResource(R.string.wrapped_hub_tile_genres),
+        onClick = onClick,
+        badge = {
+            AuraWrappedFigureBadgeBox(SolidColor(AuraSearchSolidFill)) {
+                if (first != null) {
+                    AuraGenreArt(
+                        art = GenreArt.pick(summary.genreCovers[first.key].orEmpty(), null, first.name),
+                        size = 24.dp,
+                        seed = first.key,
+                        shape = CircleShape,
+                        decodeTo = 128,
+                    )
+                }
+            }
+        },
+        chart = if (first == null) null else ({
+            Box(Modifier.width(AURA_WRAPPED_FIGURE_CHART)) {
+                AuraWrappedSegments(
+                    segments = genres.mapIndexed { i, e -> e.playTimeMs.toFloat() / total to AuraWrappedGenreInks[i % AuraWrappedGenreInks.size] },
+                    height = 7.dp,
+                    progress = { 1f },
+                )
+            }
+        }),
+    ) {
+        if (first != null) {
+            AuraWrappedFigureValue(
+                first.name + " · " + stringResource(
+                    R.string.wrapped_artist_share_percent,
+                    (first.playTimeMs * 100 / summary.playTimeMs.coerceAtLeast(1L)).coerceIn(0L, 100L).toInt(),
+                ),
+            )
+        }
+    }
+}
+
+/** «Canciones»: the list's cover (its first four covers) and the nº 1 song; opens the list. */
+@Composable
+private fun AuraWrappedSongsRow(summary: ListeningStats.Summary, songs: Map<String, Song>, onClick: () -> Unit) {
+    val top = summary.topSongs.firstOrNull()
+    val covers = summary.topSongs.take(4)
+    AuraWrappedFigureRow(
+        name = stringResource(R.string.wrapped_top_songs),
+        kicker = stringResource(R.string.wrapped_hub_tile_songs),
+        onClick = onClick,
+        badge = {
+            Box(
+                Modifier
+                    .size(AURA_WRAPPED_FIGURE_BADGE)
+                    .clip(AuraShapes.Artwork),
+            ) {
+                if (covers.size == 4) {
+                    Column {
+                        covers.chunked(2).forEach { pair ->
+                            Row { pair.forEach { AuraCover(thumbnailUrl = it.thumbnailUrl, size = AURA_WRAPPED_FIGURE_BADGE / 2, seed = it.id, shape = RectangleShape) } }
+                        }
+                    }
+                } else {
+                    covers.firstOrNull()?.let { AuraCover(thumbnailUrl = it.thumbnailUrl, size = AURA_WRAPPED_FIGURE_BADGE, seed = it.id, shape = RectangleShape) }
+                }
+            }
+        },
+    ) {
+        if (top != null) AuraWrappedFigureValue(songs[top.id]?.song?.title ?: top.name)
+    }
+}
+
+/** «Álbumes»: the nº 1 album's cover (the albums shelf's request) and its name. */
+@Composable
+private fun AuraWrappedAlbumsRow(summary: ListeningStats.Summary, onClick: () -> Unit) {
+    val top = summary.topAlbums.firstOrNull()
+    AuraWrappedFigureRow(
+        name = stringResource(R.string.wrapped_top_albums),
+        kicker = stringResource(R.string.wrapped_hub_tile_albums),
+        onClick = onClick,
+        badge = {
+            if (top != null) AuraCover(thumbnailUrl = top.thumbnailUrl, size = AURA_WRAPPED_FIGURE_BADGE, seed = top.id, decodeTo = 512)
+        },
+    ) {
+        if (top != null) AuraWrappedFigureValue(top.name)
+    }
+}
+
+/**
+ * Row 1129: the solid fade under the status bar once the phone's hub (or its list) scrolls under it — no blur, nothing per
+ * frame: its alpha is read from [listState] while drawing, and it takes no touch.
+ */
+@Composable
+internal fun AuraWrappedTopScrim(listState: LazyListState) {
+    val ground = AuraPalette.Ground
+    val fadePx = with(LocalDensity.current) { AURA_WRAPPED_SCRIM_FADE.toPx() }
+    val fill = remember(ground) { Brush.verticalGradient(0f to ground, 0.45f to ground, 1f to ground.copy(alpha = 0f)) }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                alpha = if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / fadePx).coerceIn(0f, 1f)
+            }
+            .background(fill)
+            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top))
+            .height(64.dp),
+    )
 }
 
 /**
