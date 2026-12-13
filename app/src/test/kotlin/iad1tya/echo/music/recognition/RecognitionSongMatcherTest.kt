@@ -1,0 +1,83 @@
+package iad1tya.echo.music.recognition
+
+import iad1tya.echo.music.recognition.RecognitionSongMatcher.TitleMatch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Owner 2026-12-13 (row 1125): «cuando reconoce algunas canciones dice que no las encontró para reproducir; sí reconoce el
+ * título pero cuando yo las busco manualmente sí existen». The recognised title/artist must meet the YouTube Music result
+ * through accents, punctuation and decorations, and must still never meet another song (rows 312/434).
+ */
+class RecognitionSongMatcherTest {
+
+    @Test
+    fun `accents and inverted punctuation do not block an exact match`() {
+        assertEquals(TitleMatch.EXACT, RecognitionSongMatcher.titleMatch("Sumergeme", "Sumérgeme"))
+        assertTrue(RecognitionSongMatcher.artistsAgree(listOf("Jesus Adrian Romero"), "Jesús Adrián Romero"))
+        assertEquals(TitleMatch.EXACT, RecognitionSongMatcher.titleMatch("Que Sera", "¿Qué Será?"))
+        assertEquals(TitleMatch.EXACT, RecognitionSongMatcher.titleMatch("Don’t Stop Me Now", "Don't Stop Me Now"))
+    }
+
+    @Test
+    fun `decorations differing on each side meet at the loose level`() {
+        assertEquals(TitleMatch.LOOSE, RecognitionSongMatcher.titleMatch("Renuévame (Live)", "Renuévame (En Vivo)"))
+        assertEquals(TitleMatch.LOOSE, RecognitionSongMatcher.titleMatch("Renuevame", "Renuévame (En Vivo)"))
+        assertEquals(TitleMatch.LOOSE, RecognitionSongMatcher.titleMatch("Renuevame En Vivo", "Renuévame"))
+        assertEquals(
+            TitleMatch.LOOSE,
+            RecognitionSongMatcher.titleMatch("Bohemian Rhapsody", "Bohemian Rhapsody (Remastered 2011)"),
+        )
+        assertEquals(
+            TitleMatch.LOOSE,
+            RecognitionSongMatcher.titleMatch("Jesús Adrián Romero - Sumérgeme (Video Oficial)", "Sumérgeme"),
+        )
+        assertEquals(TitleMatch.LOOSE, RecognitionSongMatcher.titleMatch("Hello (Official Music Video)", "Hello"))
+    }
+
+    @Test
+    fun `the same decorations on both sides are an exact match, and feat credits are ignored`() {
+        assertEquals(TitleMatch.EXACT, RecognitionSongMatcher.titleMatch("Renuevame (En Vivo)", "Renuévame (En Vivo)"))
+        assertEquals(TitleMatch.EXACT, RecognitionSongMatcher.titleMatch("Pepas", "Pepas (feat. Someone)"))
+        // «- Remastered 2011» and «(Remastered 2011)» are the same words once the punctuation is gone.
+        assertEquals(
+            TitleMatch.EXACT,
+            RecognitionSongMatcher.titleMatch("Bohemian Rhapsody - Remastered 2011", "Bohemian Rhapsody (Remastered 2011)"),
+        )
+    }
+
+    @Test
+    fun `a different song by the same artist never matches`() {
+        // «Ella Baila Sola» CONTAINS «Sola»: containment alone would play the wrong song.
+        assertEquals(TitleMatch.NONE, RecognitionSongMatcher.titleMatch("Ella Baila Sola", "Sola"))
+        assertEquals(TitleMatch.NONE, RecognitionSongMatcher.titleMatch("Sola", "Ella Baila Sola"))
+        assertEquals(TitleMatch.NONE, RecognitionSongMatcher.titleMatch("Sumergeme en tu rio", "Sumérgeme"))
+        assertEquals(TitleMatch.NONE, RecognitionSongMatcher.titleMatch("Renuevame", "Sumérgeme"))
+    }
+
+    @Test
+    fun `the same title by a different artist never agrees on the artist`() {
+        assertFalse(RecognitionSongMatcher.artistsAgree(listOf("Marcos Witt"), "Jesús Adrián Romero"))
+        assertFalse(RecognitionSongMatcher.artistsAgree(listOf("Mariana"), "Ana"))
+        assertFalse(RecognitionSongMatcher.artistsAgree(emptyList(), "Queen"))
+    }
+
+    @Test
+    fun `credits with several artists agree on the main one`() {
+        assertTrue(RecognitionSongMatcher.artistsAgree(listOf("J Balvin"), "Bad Bunny & J Balvin"))
+        assertTrue(RecognitionSongMatcher.artistsAgree(listOf("Bad Bunny", "J Balvin"), "Bad Bunny"))
+        assertTrue(RecognitionSongMatcher.artistsAgree(listOf("Wisin & Yandel"), "Wisin y Yandel"))
+        assertTrue(RecognitionSongMatcher.artistsAgree(listOf("MTZ Manuel Turizo"), "Manuel Turizo"))
+        assertTrue(RecognitionSongMatcher.artistsAgree(listOf("Manuel Turizo"), "MTZ Manuel Turizo"))
+        assertTrue(RecognitionSongMatcher.artistsAgree(listOf("Queen"), "Queen"))
+    }
+
+    @Test
+    fun `the plainer search query drops decorations and credits but keeps the text`() {
+        assertEquals("Renuévame", RecognitionSongMatcher.cleanTitleForSearch("Renuévame (En Vivo)"))
+        assertEquals("Pepas", RecognitionSongMatcher.cleanTitleForSearch("Pepas feat. Someone"))
+        assertEquals("¿Qué Será?", RecognitionSongMatcher.cleanTitleForSearch("¿Qué Será?"))
+    }
+}
