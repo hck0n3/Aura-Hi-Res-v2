@@ -7312,3 +7312,7 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > un tercio de la resolución, sin el grano fino de antes; y el mini reproductor del diseño nuevo en el teléfono, solo mientras
 > se desliza al plegarse o desplegarse la barra, conserva su desenfoque y su tinte pero sin la lente ni la sombra (vuelven al
 > pararse). Nada se mueve de sitio, nada se quita ni se oculta.
+> **Fila 1159 (2026-12-13), fluidez — muelles más rápidos:** el plegado / desplegado de la barra de abajo, el deslizamiento del
+> mini a su sitio y la aparición / desaparición de la barra terminan antes (muelle «medio-bajo» en vez de «bajo», sin rebote); abrir
+> y cerrar el reproductor con un toque o con Atrás va con el mismo muelle que al lanzarlo con el dedo. Mismo recorrido, nada se mueve
+> de sitio, nada se quita ni se oculta.

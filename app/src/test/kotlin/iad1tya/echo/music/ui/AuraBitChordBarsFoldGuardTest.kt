@@ -168,7 +168,9 @@ class AuraBitChordBarsFoldGuardTest {
         assertTrue(entry.contains("SizeTransform(clip = false)"))
         assertTrue(entry.contains("scaleIn(initialScale = if (folding) 0.92f else 1.04f"))
         assertTrue(entry.contains("scaleOut(targetScale = if (folding) 1.04f else 0.92f"))
-        assertTrue(entry.contains("Spring.StiffnessLow"))
+        // Row 1159: still the mini gutter's spring (NavigationBarAnimationSpec), both now StiffnessMediumLow.
+        assertTrue(entry.contains("Spring.StiffnessMediumLow"))
+        assertFalse(entry.contains("Spring.StiffnessLow"))
         val swallow = bars.substringAfter("private fun Modifier.auraSwallowTouches(): Modifier = pointerInput(Unit) {").substringBefore("\n}\n")
         assertTrue(swallow.contains("awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }"))
         val circle = bars.substringAfter("private fun AuraFoldTabCircle(").substringBefore("\n}\n")

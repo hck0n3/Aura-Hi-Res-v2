@@ -108,4 +108,20 @@ class SmoothAnimationsGuardTest {
         assertTrue(ground.contains("val bloom = rememberAuraBloom(trackId())"))
         assertTrue(ground.contains(".auraScreenBackground(bloom, intensity = 1f),"))
     }
+
+    @Test
+    fun `row 1159 - the bar's fold, the mini's slide and the player's tap open and close use the faster springs`() {
+        val dims = File(root, "app/src/main/kotlin/com/music/echo/constants/Dimensions.kt").readText()
+        val nav = dims.substringAfter("val NavigationBarAnimationSpec = spring<Dp>(").substringBefore(")")
+        assertTrue(nav.contains("dampingRatio = Spring.DampingRatioNoBouncy,"))
+        assertTrue(nav.contains("stiffness = Spring.StiffnessMediumLow"))
+        val sheet = main("ui/component/BottomSheet.kt")
+        for (f in listOf("fun collapseSoft() {", "fun expandSoft() {")) {
+            val body = sheet.substringAfter(f).substringBefore("\n    }")
+            assertTrue(f, body.contains("spring(stiffness = Spring.StiffnessMedium, visibilityThreshold = SHEET_VISIBILITY_THRESHOLD)"))
+        }
+        // Owner 2026-12-11: the bar's fold keeps the mini gutter's spring.
+        val bars = main("ui/newui/AuraNewDesignBars.kt").substringAfter("internal fun AuraNewDesignNavigationBar(").substringBefore("private fun AuraNewDesignExpandedBar(")
+        assertEquals(2, Regex("""stiffness = Spring\.StiffnessMediumLow\)""").findAll(bars).count())
+    }
 }

@@ -149,12 +149,13 @@ internal fun AuraNewDesignNavigationBar(
     val inlineTab = selectedScreen?.takeIf { it != Screens.Search } ?: lastInlineTab
     val searchTab = items.firstOrNull { it == Screens.Search }
     // Owner 2026-12-11: same spring as the mini gutter (NavigationBarAnimationSpec) — shrink / grow into place
-    // instead of only cross-fading (ugly when the mini is closed and only Inicio + Buscar remain).
+    // instead of only cross-fading (ugly when the mini is closed and only Inicio + Buscar remain). Row 1159: both on
+    // StiffnessMediumLow now.
     AnimatedContent(
         targetState = folded,
         transitionSpec = {
-            val fade = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
-            val size = spring<IntSize>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
+            val fade = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+            val size = spring<IntSize>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
             val folding = targetState
             (fadeIn(animationSpec = fade) + scaleIn(initialScale = if (folding) 0.92f else 1.04f, animationSpec = fade)) togetherWith
                 (fadeOut(animationSpec = fade) + scaleOut(targetScale = if (folding) 1.04f else 0.92f, animationSpec = fade)) using

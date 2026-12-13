@@ -405,12 +405,14 @@ class BottomSheetState(
         expand(spring(stiffness = Spring.StiffnessMedium, visibilityThreshold = SHEET_VISIBILITY_THRESHOLD))
     }
 
+    // Row 1159 (owner 2026-12-13: «sus animaciones se traban»): the player's tap open / close on StiffnessMedium (was
+    // StiffnessMediumLow), the same spring as the fling.
     fun collapseSoft() {
-        collapse(spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = SHEET_VISIBILITY_THRESHOLD))
+        collapse(spring(stiffness = Spring.StiffnessMedium, visibilityThreshold = SHEET_VISIBILITY_THRESHOLD))
     }
 
     fun expandSoft() {
-        expand(spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = SHEET_VISIBILITY_THRESHOLD))
+        expand(spring(stiffness = Spring.StiffnessMedium, visibilityThreshold = SHEET_VISIBILITY_THRESHOLD))
     }
 
     fun dismiss() {
