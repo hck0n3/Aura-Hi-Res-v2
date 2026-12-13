@@ -125,21 +125,7 @@ class BackupRestoreViewModel @Inject constructor(
                         // 1) song.db — a CONSISTENT snapshot (VACUUM INTO on API 30+, checkpoint(TRUNCATE)+copy
                         //    fallback on API 26-29) so a write racing mid-backup can't produce a torn file.
                         dbSnapshot = snapshotDatabase(context, database)
-                        FileInputStream(dbSnapshot!!.path).use { inputStream ->
-                            outputStream.putNextEntry(ZipEntry(InternalDatabase.DB_NAME))
-                            inputStream.copyTo(outputStream)
-                        }
-                        // 3) EQ / appearance SharedPreferences the classic backup used to drop, so EQ presets
-                        //    survive a restore. NEVER the license (jr_license is not in the whitelist).
-                        val sharedPrefsDir = java.io.File(context.dataDir, "shared_prefs")
-                        EQ_APPEARANCE_PREFS.forEach { name ->
-                            val f = java.io.File(sharedPrefsDir, "$name.xml")
-                            // Row 908: the second lock — no session, licence or credential file, whatever the whitelist says.
-                            if (f.exists() && iad1tya.echo.music.backup.BackupExclusions.allows("shared_prefs/$name.xml")) {
-                                outputStream.putNextEntry(ZipEntry("shared_prefs/$name.xml"))
-                                f.inputStream().use { it.copyTo(outputStream) }
-                            }
-                        }
+                        writeEntries(outputStream, dbSnapshot!!, java.io.File(context.dataDir, "shared_prefs"))
                     }
                 }
             } finally {
@@ -148,6 +134,24 @@ class BackupRestoreViewModel @Inject constructor(
                     s.delete()
                     java.io.File(s.path + "-wal").delete()
                     java.io.File(s.path + "-shm").delete()
+                }
+            }
+        }
+
+        /** The archive's entries, without Android (row 1179: run by BackupRoundTripTest): the DB snapshot, then the whitelisted prefs. */
+        internal fun writeEntries(outputStream: java.util.zip.ZipOutputStream, dbSnapshot: java.io.File, sharedPrefsDir: java.io.File) {
+            FileInputStream(dbSnapshot.path).use { inputStream ->
+                outputStream.putNextEntry(ZipEntry(InternalDatabase.DB_NAME))
+                inputStream.copyTo(outputStream)
+            }
+            // 3) EQ / appearance SharedPreferences the classic backup used to drop, so EQ presets
+            //    survive a restore. NEVER the license (jr_license is not in the whitelist).
+            EQ_APPEARANCE_PREFS.forEach { name ->
+                val f = java.io.File(sharedPrefsDir, "$name.xml")
+                // Row 908: the second lock — no session, licence or credential file, whatever the whitelist says.
+                if (f.exists() && iad1tya.echo.music.backup.BackupExclusions.allows("shared_prefs/$name.xml")) {
+                    outputStream.putNextEntry(ZipEntry("shared_prefs/$name.xml"))
+                    f.inputStream().use { it.copyTo(outputStream) }
                 }
             }
         }
@@ -229,9 +233,9 @@ class BackupRestoreViewModel @Inject constructor(
                             name.startsWith("shared_prefs/") && name.endsWith(".xml") -> {
                                 // Sanitised basename (blocks zip path traversal) + whitelist so we only
                                 // ever write our own EQ/appearance prefs, never arbitrary files.
-                                val base = name.substringAfterLast('/')
-                                val prefName = base.removeSuffix(".xml")
-                                if (prefName in EQ_APPEARANCE_PREFS) {
+                                val base = restorablePrefFile(name)
+                                if (base != null) {
+                                    val prefName = base.removeSuffix(".xml")
                                     prefsTemps[base] = java.io.File(cacheDir, "restore_pref_$prefName.tmp").also { f ->
                                         f.delete()
                                         java.io.FileOutputStream(f).use { inputStream.copyTo(it) }
@@ -832,6 +836,13 @@ class BackupRestoreViewModel @Inject constructor(
 
     companion object {
         const val SETTINGS_FILENAME = "settings.preferences_pb"
+
+        /** The file a `shared_prefs/…` backup entry is restored to (its basename), or null when it is not in the whitelist (row 1179, tested). */
+        internal fun restorablePrefFile(entryName: String): String? {
+            if (!entryName.startsWith("shared_prefs/") || !entryName.endsWith(".xml")) return null
+            val base = entryName.substringAfterLast('/')
+            return base.takeIf { it.removeSuffix(".xml") in EQ_APPEARANCE_PREFS }
+        }
 
         /**
          * EQ / appearance SharedPreferences (by file name) included in the backup ZIP under
