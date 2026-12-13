@@ -118,6 +118,7 @@ fun HeldRemovalsScreen(
         }
 
         iad1tya.echo.music.ui.component.AuraTopAppBar(
+            deepGround = false, // Row 1131 review: this page paints its own flat ground.
             title = { Text(stringResource(R.string.device_sync_held_title)) },
             navigationIcon = {
                 IconButton(

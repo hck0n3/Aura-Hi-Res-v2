@@ -543,6 +543,7 @@ fun ListenTogetherScreen(
         val connectionPillColors = if (bPhone) ButtonDefaults.textButtonColors(contentColor = skin.accent) else ButtonDefaults.textButtonColors()
         val connectionPillBorder = if (bPhone) BorderStroke(1.5.dp, skin.accent.copy(alpha = 0.6f)) else null
         iad1tya.echo.music.ui.component.AuraTopAppBar(
+            deepGround = false, // Row 1131 review: this page paints its own flat ground.
             title = { Text(stringResource(R.string.listen_together)) },
             navigationIcon = {
                 IconButton(

@@ -237,6 +237,7 @@ fun RecognitionHistoryScreen(
         containerColor = ground,
         topBar = {
             iad1tya.echo.music.ui.component.AuraTopAppBar(
+                deepGround = false, // Row 1131 review: this page paints its own flat ground.
                 title = { Text(stringResource(R.string.recognition_history)) },
                 navigationIcon = {
                     IconButton(
@@ -544,6 +545,7 @@ private fun RecognitionHistoryPhone(
         containerColor = ground,
         topBar = {
             iad1tya.echo.music.ui.component.AuraTopAppBar(
+                deepGround = false, // Row 1131 review: this page paints its own flat ground.
                 title = {},
                 navigationIcon = {
                     IconButton(

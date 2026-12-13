@@ -2091,7 +2091,8 @@ private fun NovedadesPortadaFeatured(
                 contentScale = ContentScale.Crop,
                 decodeTo = if (lean) 512 else 720,
                 seed = album.id,
-                modifier = Modifier.matchParentSize(),
+                // Review of row 1131: on the deep ground (darker further down) the photo's foot dissolves into it, as Inicio B's.
+                modifier = Modifier.matchParentSize().then(if (AuraPalette.FlatGround) Modifier.auraHeroDissolve(AURA_HERO_FOOT_DISSOLVE) else Modifier),
             )
         }
         // Darker under the status bar so its icons read over any cover; clear in the middle; the black rising under the text.
@@ -2100,13 +2101,18 @@ private fun NovedadesPortadaFeatured(
                 .matchParentSize()
                 .drawWithCache {
                     val ground = AuraPalette.GroundDrawn
-                    val fade = Brush.verticalGradient(
-                        0f to ground.copy(alpha = 0.45f),
-                        0.26f to Color.Transparent,
-                        0.4f to Color.Transparent,
-                        0.72f to ground.copy(alpha = 0.7f),
-                        1f to ground,
-                    )
+                    // Review of row 1131: on the deep ground only the status bar's stop (the photo's foot dissolves instead).
+                    val fade = if (AuraPalette.FlatGround) {
+                        Brush.verticalGradient(0f to ground.copy(alpha = 0.45f), 0.26f to Color.Transparent)
+                    } else {
+                        Brush.verticalGradient(
+                            0f to ground.copy(alpha = 0.45f),
+                            0.26f to Color.Transparent,
+                            0.4f to Color.Transparent,
+                            0.72f to ground.copy(alpha = 0.7f),
+                            1f to ground,
+                        )
+                    }
                     onDrawBehind { drawRect(fade) }
                 },
         )

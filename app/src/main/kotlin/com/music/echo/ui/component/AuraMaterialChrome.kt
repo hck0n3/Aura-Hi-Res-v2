@@ -80,9 +80,12 @@ fun AuraTopAppBar(
     windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
     colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
     scrollBehavior: TopAppBarScrollBehavior? = null,
+    // Review of row 1131: false on a page that paints its own FLAT ground, so its bar stays flat with it (no depth step).
+    deepGround: Boolean = true,
 ) {
     val premium = auraPremium()
     val perFrame = premium && AuraPalette.GroundDrawnPerFrame
+    val depthPlate = perFrame && deepGround
     // Row 1113 («C · Dial», owner 2026-12-12): on an Ajustes page the back button sits in a glass circle, as on the index,
     // and the page's jump dial hangs under the bar (on the phone, three groups or more). Every other screen: the bar alone.
     val dialPage = if (premium) LocalAuraSettingsDialPage.current else null
@@ -94,7 +97,7 @@ fun AuraTopAppBar(
                 title
             },
             // Row 1131: and the deep ground's depth over that plate, so the bar ends on the ground it covers.
-            modifier = if (perFrame) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) }.auraGroundDepthPlate { AuraPalette.GroundDrawn } else modifier,
+            modifier = if (perFrame) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) }.then(if (depthPlate) Modifier.auraGroundDepthPlate { AuraPalette.GroundDrawn } else Modifier) else modifier,
             navigationIcon = if (dialPage != null && navigationIcon !== AuraNoNavigationIcon) {
                 { AuraGlassBackCircle(navigationIcon) }
             } else {
@@ -115,7 +118,7 @@ fun AuraTopAppBar(
                 modifier = Modifier
                     // The bar's own ground continues behind the dial, so the page scrolls under both alike.
                     .drawBehind { drawRect((if (perFrame) AuraPalette.GroundDrawn else AuraPalette.Ground).copy(alpha = 0.94f)) }
-                    .then(if (perFrame) Modifier.auraGroundDepthPlate { AuraPalette.GroundDrawn } else Modifier)
+                    .then(if (depthPlate) Modifier.auraGroundDepthPlate { AuraPalette.GroundDrawn } else Modifier)
                     .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             )
         }
