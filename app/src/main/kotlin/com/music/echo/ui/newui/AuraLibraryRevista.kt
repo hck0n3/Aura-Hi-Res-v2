@@ -227,8 +227,7 @@ internal fun AuraRevistaHeadline(
                 }
             }
             if (trailing != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
                     modifier = Modifier.align(Alignment.CenterVertically),
                 ) { trailing() }
             }
@@ -463,6 +462,7 @@ internal fun AuraRevistaFeaturedPin(
             shape = AuraRevistaFeaturedShape,
             decodeTo = 720,
             ratio = AURA_REVISTA_FEATURED_RATIO,
+            generated = auraGeneratedCoverFor(resolved),
             modifier = Modifier
                 .clip(AuraRevistaFeaturedShape)
                 .combinedClickable(
