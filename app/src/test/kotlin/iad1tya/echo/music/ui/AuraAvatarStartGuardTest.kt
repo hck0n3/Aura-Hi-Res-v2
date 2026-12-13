@@ -54,6 +54,12 @@ class AuraAvatarStartGuardTest {
     }
 
     @Test
+    fun `Novedades portada title leaves the pill's room at its start`() {
+        val nov = main("ui/newui/AuraNovedadesScreen.kt")
+        assertTrue(nov.contains(".padding(start = reserve, end = AURA_BITCHORD_GUTTER)"))
+    }
+
+    @Test
     fun `Buscar draws the pill before its title`() {
         val search = main("ui/newui/AuraSearchScreen.kt")
         val header = search.substringAfter("private fun AuraBitChordSearchHeader(").substringBefore("\n}\n")

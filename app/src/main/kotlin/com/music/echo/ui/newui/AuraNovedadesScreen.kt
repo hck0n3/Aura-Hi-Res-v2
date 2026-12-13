@@ -1935,7 +1935,7 @@ private fun NovedadesFilter.filterIcon(): Int = when (this) {
 }
 
 /**
- * «Novedades» on the bar's line over the photo, the account pill floating at its end (the frosted bar's own, which stays while the
+ * «Novedades» on the bar's line over the photo, the account pill floating at its START (row 1135; the frosted bar's own, which stays while the
  * list scrolls); the title scrolls away with the photo (row 1037). While the pill is open it runs over this line, so the title fades.
  */
 @Composable
@@ -1956,7 +1956,7 @@ private fun NovedadesPortadaTitle(title: String) {
             // Review of row 1130: the pill's room leaves ~220 dp at a large font on a 360 dp phone; shrink rather than cut.
             autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = AuraType.ScreenTitle.fontSize),
             modifier = Modifier
-                .padding(start = AURA_BITCHORD_GUTTER, end = reserve)
+                .padding(start = reserve, end = AURA_BITCHORD_GUTTER)
                 .alpha(if (AuraHeaderActions.expanded) 0f else 1f)
                 .semantics { heading() },
         )
