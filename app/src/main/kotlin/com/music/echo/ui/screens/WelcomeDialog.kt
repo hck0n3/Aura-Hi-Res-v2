@@ -90,7 +90,7 @@ fun WelcomeDialog(
                 title = "Dónde está todo",
                 body = "Barra inferior: Inicio · Novedades · Radio · Biblioteca · Buscar. Arriba a la derecha (engranaje, Ajustes): " +
                     "cuenta (avatar), historial y atajos. El mini-reproductor flota encima de la barra.",
-                newDesignBody = "Barra inferior: Inicio · Novedades · Radio · Biblioteca · Buscar. Arriba a la izquierda, el " +
+                newDesignBody = "Barra inferior: Inicio · Novedades · Radio · Biblioteca · Buscar. En Inicio, arriba a la izquierda, el " +
                     "avatar (o el engranaje si no has iniciado sesión) abre tu cuenta y Ajustes, y la flecha de al lado muestra " +
                     "Reconocer, Escuchar juntos, Historial y Sin conexión. El mini-reproductor flota encima de la barra.",
             ),

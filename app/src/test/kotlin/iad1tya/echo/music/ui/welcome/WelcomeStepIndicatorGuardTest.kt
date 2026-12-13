@@ -67,7 +67,7 @@ class WelcomeStepIndicatorGuardTest {
         assertEquals("both looks", 2, Regex("""Barra inferior: Inicio · Novedades · Radio · Biblioteca · Buscar\.""").findAll(tour).count())
         // Row 1135: with the new design the account pill sits top LEFT, the other buttons behind its arrow.
         val where = tour.substringAfter("title = \"Dónde está todo\",").substringBefore("WelcomeTourPage(")
-        assertTrue(where.contains("newDesignBody = \"Barra inferior: Inicio · Novedades · Radio · Biblioteca · Buscar. Arriba a la izquierda, el \" +"))
+        assertTrue(where.contains("newDesignBody = \"Barra inferior: Inicio · Novedades · Radio · Biblioteca · Buscar. En Inicio, arriba a la izquierda, el \" +"))
         assertTrue(where.contains("Reconocer, Escuchar juntos, Historial y Sin conexión"))
         // The new player: Cast left the corner for the ⋯ menu (owner 2026-12-09), the speaker is in the header.
         val player = tour.substringAfter("title = \"Reproductor\",").substringBefore("WelcomeTourPage(")
