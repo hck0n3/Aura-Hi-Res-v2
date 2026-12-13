@@ -68,6 +68,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -549,12 +550,15 @@ fun AuraNovedadesScreen(
                                     secondary = stringResource(R.string.novedades_empty_hint),
                                 )
                             }
-                            AuraChip(
-                                text = stringResource(R.string.retry),
-                                selected = false,
-                                // Row 968: the same as the pull — the radar pass too, not only the «Próximamente» scan.
-                                onClick = { ActionLog.tap(ActionId.NOV_RETRY); viewModel.refreshByUser() },
-                            )
+                            // Review of row 1130: solid on the «Portada» phone (glass only on what floats).
+                            CompositionLocalProvider(LocalAuraSearchSolid provides (portada || LocalAuraSearchSolid.current)) {
+                                AuraChip(
+                                    text = stringResource(R.string.retry),
+                                    selected = false,
+                                    // Row 968: the same as the pull — the radar pass too, not only the «Próximamente» scan.
+                                    onClick = { ActionLog.tap(ActionId.NOV_RETRY); viewModel.refreshByUser() },
+                                )
+                            }
                         }
                     }
                 }
@@ -1940,7 +1944,8 @@ private fun NovedadesPortadaTitle(title: String) {
             color = AuraPalette.OnGround,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
-            autoSize = if (auraInterInForce()) AuraScreenTitleAutoSize else null,
+            // Review of row 1130: the pill's room leaves ~220 dp at a large font on a 360 dp phone; shrink rather than cut.
+            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = AuraType.ScreenTitle.fontSize),
             modifier = Modifier
                 .padding(start = AURA_BITCHORD_GUTTER, end = reserve)
                 .alpha(if (AuraHeaderActions.expanded) 0f else 1f)
@@ -2110,7 +2115,9 @@ private fun NovedadesPortadaFeatured(
             Modifier
                 .matchParentSize()
                 .auraClickableInternal(onClick = { ActionLog.tap(ActionId.NOV_DETAIL_OPEN); onOpen() }, contentDescription = album.title)
-                .auraButtonName(album.title),
+                .auraButtonName(album.title)
+                // Review of row 1130: TalkBack reads the title, filters and buttons first, the photo's own tap after them.
+                .semantics { traversalIndex = 1f },
         )
         Column(
             Modifier

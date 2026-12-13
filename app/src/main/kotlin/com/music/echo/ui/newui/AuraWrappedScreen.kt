@@ -128,6 +128,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.heading
 
 /**
@@ -932,6 +934,8 @@ private fun AuraWrappedPortada(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = heroHeight)
+                // Review of row 1129: at a large font the text grows past the photo's top; never under the status bar.
+                .statusBarsPadding()
                 .padding(horizontal = AuraSpacing.Gutter),
         ) {
             Spacer(Modifier.weight(1f))
@@ -982,6 +986,8 @@ private fun AuraWrappedPortada(
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         modifier = Modifier
                             .padding(top = 12.dp, bottom = 4.dp)
+                            // Review of row 1129: the page's main action answers a 48 dp touch around the 36 dp pill.
+                            .minimumInteractiveComponentSize()
                             .tvFocusable(isTvOrCar, AuraShapes.Pill)
                             .clip(AuraShapes.Pill)
                             .background(Color.White)
