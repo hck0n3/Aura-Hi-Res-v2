@@ -22,7 +22,9 @@ import kotlin.math.sqrt
  * Row 1180 («Transición DJ»): the crossfade filter really filters BOTH sample domains Aura plays in — 16-bit PCM
  * (media3's int16 chain) and 32-bit float (the sink's float route for hi-res and «Procesado en 32 bits»). A
  * 16-bit-only filter would be a silent placebo on every non-low-end phone. Outside a fade it hands the input on
- * untouched and uncopied; switched off by its gate it is not in the pipeline at all.
+ * untouched and uncopied; switched off by its gate it is not in the pipeline at all. Switching on or off never
+ * jumps between dry and filtered (review: 100 ms ramps), and a filter set before a stream starts covers it from the
+ * first sample.
  */
 @Suppress("DEPRECATION")
 class CrossfadeDjFilterAudioProcessorTest {
@@ -136,6 +138,70 @@ class CrossfadeDjFilterAudioProcessorTest {
         dj.queueInput(block(C.ENCODING_PCM_FLOAT, DoubleArray(64) { 0.5 }))
         val out = dj.output.order(ByteOrder.nativeOrder())
         assertEquals(0.5f, out.getFloat(0), 1e-5f)
+    }
+
+    /** Left-channel samples of [out]; marks it consumed, as a sink would. */
+    private fun left(encoding: Int, out: ByteBuffer): DoubleArray {
+        val o = out.duplicate().order(ByteOrder.nativeOrder())
+        val bytes = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
+        val start = o.position()
+        return DoubleArray(o.remaining() / (2 * bytes)) { f ->
+            val at = start + f * 2 * bytes
+            if (encoding == C.ENCODING_PCM_FLOAT) o.getFloat(at).toDouble() else o.getShort(at) / 32768.0
+        }.also { out.position(out.limit()) }
+    }
+
+    private fun maxJump(y: List<Double>): Double = (1 until y.size).maxOf { kotlin.math.abs(y[it] - y[it - 1]) }
+
+    @Test
+    fun `the end of a fade ramps back to dry without a click, then returns to the bypass`() {
+        // Review of row 1180: the old stop() switched filtered -> dry in one sample. On a bass-heavy song under the
+        // last high-pass (25 Hz, the DC-like part removed) that was a 0.43 step; dry, the signal moves 0.0026.
+        for (enc in listOf(C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_16BIT)) {
+            val dj = processor(enc)
+            dj.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, 25f)
+            val x = DoubleArray(rate * 3 / 2) { 0.4 + 0.4 * sin(2 * PI * 50 * it / rate) }
+            val y = ArrayList<Double>()
+            var switchedAt = -1
+            var lastAliased = false
+            var t = 0
+            while (t < x.size) {
+                if (t >= rate && switchedAt < 0) {
+                    dj.stop()
+                    switchedAt = t
+                }
+                val input = block(enc, x.copyOfRange(t, minOf(x.size, t + 1024)))
+                dj.queueInput(input)
+                val out = dj.output
+                lastAliased = out === input
+                y += left(enc, out).toList()
+                t += 1024
+            }
+            val before = y.subList(switchedAt - 4_800, switchedAt).average()
+            assertEquals("enc $enc: the high-pass really was on (DC removed)", 0.0, before, 0.01)
+            val around = y.subList(switchedAt - 1024, switchedAt + rate / 5)
+            assertTrue("enc $enc: no step at the switch (${maxJump(around)})", maxJump(around) < 0.01)
+            assertTrue("enc $enc: dry again, zero-copy", lastAliased)
+        }
+    }
+
+    @Test
+    fun `an incoming player armed before it decodes is filtered from its first sample`() {
+        // Review of row 1180: the incoming filter is set before the secondary player prepares, so the audio media3
+        // queues ahead of the swap is already high-passed (a dry start would be a full-band blast, then a dip).
+        for (enc in listOf(C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_16BIT)) {
+            val dj = CrossfadeDjFilterAudioProcessor { true }
+            dj.configure(AudioProcessor.AudioFormat(rate, 2, enc))
+            dj.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
+            dj.flush()
+            val input = block(enc, DoubleArray(1024) { 0.4 + 0.1 * sin(2 * PI * 100 * it / rate) })
+            dj.queueInput(input)
+            val out = dj.output
+            assertFalse("enc $enc: filtered, not the bypass", out === input)
+            val y = left(enc, out)
+            assertEquals("enc $enc: first sample", 0.0, y[0], 1e-3)
+            assertTrue("enc $enc: no dry leak (${y.maxOf { kotlin.math.abs(it) }})", y.all { kotlin.math.abs(it) < 0.01 })
+        }
     }
 
     @Test

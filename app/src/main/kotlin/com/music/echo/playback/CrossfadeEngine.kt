@@ -945,6 +945,11 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
 
     val sec = createExoPlayer(isSecondary = true)
     sec.addListener(secondaryPlayerListener)
+    // Row 1180 (review): the incoming filter is set before the player decodes anything, so it is filtered from its
+    // first sample — the audio media3 queues ahead of the swap included.
+    if (crossfadeDjHint && !fidelityModeHint) {
+        playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
+    }
 
     // QUEUE COPY — the secondary BECOMES the live player at the swap (performCrossfadeSwap does
     // `player = nextPlayer`), so it genuinely needs the WHOLE queue: everything the user can seek back
@@ -1238,9 +1243,14 @@ internal fun MusicService.performCrossfadeSwap() {
         // Each player is behind its true-peak limiter while Safe Volume runs its chain; otherwise assume full scale.
         val xfPeak = if (safeVolumeEnabledHint) CrossfadeMath.LIMITED_PEAK_LINEAR else 1f
         // Row 1180 («Transición DJ»): low-pass on the outgoing song, high-pass on the incoming one, each on its own clock.
-        // A filter left out of its pipeline at configure (switch, crossfade or «Modo Fidelidad» off then) ignores this.
-        val djOut = if (crossfadeDjHint && !fidelityModeHint) fadingPlayer?.let { playerDjFilters[it] } else null
-        val djIn = if (crossfadeDjHint && !fidelityModeHint) playerDjFilters[player] else null
+        // Switched off since the incoming was armed: both go back to dry (each filter ramps, never a jump).
+        val djOn = crossfadeDjHint && !fidelityModeHint
+        val djOut = fadingPlayer?.let { playerDjFilters[it] }
+        val djIn = playerDjFilters[player]
+        if (!djOn) {
+            djOut?.stop()
+            djIn?.stop()
+        }
 
         try {
             // DUAL-CLOCK blend. The old single stepped loop had a `while (!player.isPlaying) delay`
@@ -1277,8 +1287,10 @@ internal fun MusicService.performCrossfadeSwap() {
                     player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain
                     fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain
                 } catch (e: Exception) { break }
-                djOut?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(outP))
-                djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(inP))
+                if (djOn) {
+                    djOut?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(outP))
+                    djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(inP))
+                }
 
                 // Release the lyrics pin on AUDIBILITY, not on ramp progress. Without this the pin
                 // survives until cleanupCrossfade — which waits for BOTH ramps (the incoming one can

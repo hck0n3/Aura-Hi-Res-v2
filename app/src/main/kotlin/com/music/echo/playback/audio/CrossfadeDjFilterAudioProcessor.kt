@@ -17,15 +17,18 @@ import kotlin.math.sin
  *
  *  - Both sample domains Aura plays in: 16-bit PCM (media3's int16 chain) and 32-bit float (the sink's float
  *    takeover for hi-res and «Procesado en 32 bits»). Anything else leaves it inactive.
- *  - [armed] is read once per configure (= per track): with «Transición DJ», crossfade or «Modo Fidelidad» saying
- *    no, the processor is not part of the pipeline at all.
- *  - Armed but outside a fade, the input is handed on as the output itself (same buffer, nothing copied, nothing
- *    computed): the downstream stage consumes it and the upstream one waits for it, as with any output buffer.
+ *  - [armed] is read once per configure (= per track): it is false only under «Modo Fidelidad», and then the
+ *    processor is not part of the pipeline at all. The «Transición DJ» switch is read by the fade loop.
+ *  - Outside a fade the input is handed on as the output itself (same buffer, nothing copied, nothing computed):
+ *    the downstream stage consumes it and the upstream one waits for it, as with any output buffer.
+ *  - Never a jump between filtered and dry (review of row 1180): switching on or off crossfades dry↔filtered over
+ *    [RAMP_SECONDS]; the filter keeps running until the dry side is back at full. A filter already set when a
+ *    stream starts (the incoming player is armed before it decodes) is filtered from its first sample.
  *  - No tempo, pitch or length change: one output frame per input frame.
  *
  * Adapted from maxrave-dev/core@a2fcc46f (GPL-3.0), media/media3/.../audio/CrossfadeFilterAudioProcessor.kt and
  * BiquadFilter.kt: two cascaded RBJ Butterworth biquads (24 dB/octave). Changes: float input, any channel count,
- * zero-copy bypass, and the filter starts from the signal's own level so switching it on does not click.
+ * zero-copy bypass and the dry↔filtered ramps.
  */
 @UnstableApi
 class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAudioProcessor() {
@@ -35,13 +38,13 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     @Volatile private var filterType = FilterType.OFF
     @Volatile private var cutoffHz = CrossfadeDjSweep.LOW_PASS_START_HZ
 
-    /** Fade loop (main thread): filter this player at [cutoff] Hz. */
+    /** Fade loop / incoming-player setup (main thread): filter this player at [cutoff] Hz. */
     fun sweep(type: FilterType, cutoff: Float) {
         cutoffHz = cutoff
         filterType = type
     }
 
-    /** Fade loop (main thread): back to the zero-copy bypass. */
+    /** Fade loop (main thread): ramp back to dry, then to the zero-copy bypass. */
     fun stop() {
         filterType = FilterType.OFF
     }
@@ -49,6 +52,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     // Audio thread only.
     private var passThrough: ByteBuffer? = null
     private var running = false
+    private var wet = 0.0 // share of the filtered signal in the output, 0..1
     private var appliedType = FilterType.OFF
     private var appliedCutoff = -1f
     private var state = DoubleArray(0) // per channel: s1 x1 x2 y1 y2, s2 x1 x2 y1 y2
@@ -69,19 +73,27 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
-        val type = filterType
+        val requested = filterType
         val format = inputAudioFormat
         val isFloat = format.encoding == C.ENCODING_PCM_FLOAT
         val bytesPerSample = if (isFloat) 4 else 2
         val channels = format.channelCount
         val frameBytes = bytesPerSample * channels
         val frames = if (frameBytes > 0) inputBuffer.remaining() / frameBytes else 0
-        if (type == FilterType.OFF || frames == 0 || state.size != channels * STATE_PER_CHANNEL) {
+        val idle = requested == FilterType.OFF && (!running || wet <= 0.0)
+        if (idle) {
             running = false
+            wet = 0.0
             passThrough = inputBuffer
             return
         }
-        val cutoff = cutoffHz
+        if (frames == 0 || state.size != channels * STATE_PER_CHANNEL) {
+            passThrough = inputBuffer
+            return
+        }
+        // While ramping out, the last filter keeps running so the filtered side fades instead of stopping.
+        val type = if (requested == FilterType.OFF) appliedType else requested
+        val cutoff = if (requested == FilterType.OFF) appliedCutoff else cutoffHz
         if (!running || type != appliedType || cutoff != appliedCutoff) {
             design(type, cutoff, format.sampleRate)
             appliedType = type
@@ -93,12 +105,17 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
             for (c in 0 until channels) prime(c, read(inputBuffer, start + c * bytesPerSample, isFloat), type)
             running = true
         }
+        val target = if (requested == FilterType.OFF) 0.0 else 1.0
+        val step = 1.0 / (RAMP_SECONDS * format.sampleRate)
+        var mix = wet
         val size = frames * frameBytes
         val out = replaceOutputBuffer(size)
         var pos = start
         for (f in 0 until frames) {
+            mix = if (mix < target) minOf(target, mix + step) else maxOf(target, mix - step)
             for (c in 0 until channels) {
-                val y = process(c, read(inputBuffer, pos, isFloat))
+                val x = read(inputBuffer, pos, isFloat)
+                val y = x + mix * (process(c, x) - x)
                 if (isFloat) {
                     out.putFloat(y.toFloat())
                 } else {
@@ -107,6 +124,8 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
                 pos += bytesPerSample
             }
         }
+        wet = mix
+        if (requested == FilterType.OFF && mix <= 0.0) running = false
         inputBuffer.position(start + size)
         out.flip()
     }
@@ -125,6 +144,8 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         passThrough = null
         running = false
+        // A new stream (start, seek) with a filter already set starts filtered: nothing dry leaks before it.
+        wet = if (filterType != FilterType.OFF) 1.0 else 0.0
         val size = inputAudioFormat.channelCount.coerceAtLeast(0) * STATE_PER_CHANNEL
         if (state.size != size) state = DoubleArray(size) else state.fill(0.0)
     }
@@ -132,6 +153,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     override fun onReset() {
         passThrough = null
         running = false
+        wet = 0.0
         filterType = FilterType.OFF
         state = DoubleArray(0)
     }
@@ -158,7 +180,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         a2 = (1.0 - alpha) / a0
     }
 
-    /** Start in steady state for a constant [x] so the first filtered sample continues the unfiltered ones. */
+    /** Start in steady state for a constant [x] (the filtered side begins where a held sample would settle). */
     private fun prime(channel: Int, x: Double, type: FilterType) {
         val i = channel * STATE_PER_CHANNEL
         val y = if (type == FilterType.LOW_PASS) x else 0.0
@@ -178,9 +200,11 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         return out
     }
 
-    private companion object {
-        const val STATE_PER_CHANNEL = 8
-        const val BUTTERWORTH_Q = 0.7071067811865476
-        const val PCM16_SCALE = 32768.0
+    companion object {
+        /** Dry↔filtered crossfade when the filter is switched on or off (review of row 1180: 50-100 ms). */
+        const val RAMP_SECONDS = 0.1
+        private const val STATE_PER_CHANNEL = 8
+        private const val BUTTERWORTH_Q = 0.7071067811865476
+        private const val PCM16_SCALE = 32768.0
     }
 }
