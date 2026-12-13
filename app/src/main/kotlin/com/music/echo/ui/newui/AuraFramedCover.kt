@@ -192,22 +192,25 @@ internal object AuraFrameColours {
 
 /** The frame's proportions, as shares of its side. */
 internal object AuraFrameGeometry {
-    const val MARGIN = 0.06f
+    const val MARGIN = 0.05f
 
-    /** The list's own cover, centred near the top; two tilted, dimmed copies of it stand behind it (the «pila»). */
-    const val STACK = 0.58f
-    const val STACK_TOP = 0.09f
+    /**
+     * The list's own cover, centred near the top; two tilted, dimmed copies of it stand behind it (the «pila»). Row 1153: owner
+     * 2026-12-13, the covers inside the frame were too small — about two thirds of the side.
+     */
+    const val STACK = 0.68f
+    const val STACK_TOP = 0.06f
     const val STACK_CORNER = 0.03f
     const val GHOST_TURN = 8f
     const val GHOST_SHIFT = 0.06f
-    const val GAP = 0.04f
+    const val GAP = 0.03f
 
     /** The mark's drawable is the launcher's 108-unit square: at this size its dots end ~4 % from the right, ~6 % from the top. */
-    const val MARK_BOX = 0.19f
+    const val MARK_BOX = 0.15f
 
     /** The name's line height, in ems, and its largest size, as a share of the side. */
     const val LINE_HEIGHT = 1.05f
-    const val NAME_MAX = 0.1f
+    const val NAME_MAX = 0.085f
 
     /** Height left under the stack for the name, two lines at most. */
     fun nameHeight(frame: Dp): Dp = frame * (1f - STACK_TOP - STACK - GAP - MARGIN)

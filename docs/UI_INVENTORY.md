@@ -7263,3 +7263,5 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > portada del álbum. Sin título al bajar y la píldora de la cuenta a la izquierda, como antes. Las páginas completas de
 > Biblioteca (Listas, Canciones, Álbumes, Artistas, Local) no cambian: su barra va encima de la lista y nada pasa por debajo.
 > Diseño anterior, TV y coche sin cambios. Nada se quita ni se oculta.
+
+> **Fila 1153 (2026-12-13), marcos de las listas:** la portada dentro del marco «A · Pila» es más grande (unos dos tercios del lado, antes algo más de la mitad); el nombre, la marca y el ✎ siguen en su sitio. No se quita nada.

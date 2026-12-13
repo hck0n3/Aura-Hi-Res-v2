@@ -161,8 +161,9 @@ class AuraFramedCoverGuardTest {
 
     @Test
     fun `the photo, the name and the mark keep their places`() {
-        // Row 1091, owner 2026-12-12 («A · Pila»): the cover is a little over half the square, centred near the top.
-        assertTrue(AuraFrameGeometry.STACK in 0.54f..0.64f)
+        // Row 1091, owner 2026-12-12 («A · Pila»), centred near the top; row 1153, owner 2026-12-13: «tienen que ser más grandes
+        // dentro del marco», about two thirds of the square.
+        assertTrue(AuraFrameGeometry.STACK in 0.66f..0.72f)
         // The mark's drawable box stays clear of the front cover.
         assertTrue(AuraFrameGeometry.MARK_BOX < (1f - AuraFrameGeometry.STACK) / 2)
         // The tilted copies end above the name: half the turned square's span, from the stack's centre.
