@@ -153,7 +153,6 @@ fun SettingDialoge(
             onDismiss = onDismissRequest,
             center = false,
             fullHeight = false,
-            solidFill = if (dialPhone) AuraPalette.GroundRaised else null,
         ) {
             if (dialPhone) {
                 SettingDialogeDialBody(

@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeSource
 import android.content.res.Configuration
 import android.os.Build
 import android.widget.Toast
@@ -1119,14 +1120,13 @@ private fun AuraPlayerShape(
     } else if (showSelectArtistDialog && chooserIsCurrent) {
         val artists = mediaMetadata?.artists.orEmpty().filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
         val artistSlab = rememberAuraPanelSkin().darkGround
+        // Row 1139 (owner 2026-12-13, «que ese submenú me diga si estoy o no suscrito»): new design, each row also shows the follow
+        // chooser's own chip — the same local follow state (no request per row) and the same tap; a tap on the name still opens it.
+        val followChips = newDesignOn && !isTvOrCar
         ListDialog(onDismiss = { showSelectArtistDialog = false }) {
             itemsIndexed(items = artists, key = { _, it -> "${it.id}_${it.name}" }) { index, artist ->
-                Text(
-                    text = artist.name,
-                    style = auraMenuRowLabel(),
-                    color = AuraPalette.OnGround,
-                    maxLines = 1,
-                    overflow = AuraDefaultOverflow,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .then(
                             if (artistSlab) {
@@ -1160,9 +1160,35 @@ private fun AuraPlayerShape(
                             }
                         }
                         .heightIn(min = AuraGlassRowMinHeight)
-                        .wrapContentHeight(Alignment.CenterVertically)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+                ) {
+                    Text(
+                        text = artist.name,
+                        style = auraMenuRowLabel(),
+                        color = AuraPalette.OnGround,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (followChips) {
+                        val followed by rememberPlayerArtistFollowed(
+                            database,
+                            followChannelIds[PlayerArtistFollow.key(artist)] ?: artist.id?.takeIf { PlayerArtistFollow.isChannelId(it) },
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        AuraChip(
+                            text = stringResource(if (followed) R.string.subscribed else R.string.subscribe),
+                            selected = followed,
+                            onClick = {
+                                val songId = chooserSongId
+                                if (followed && chooserFromStar && songId != null) pendingUnfollow = songId to artist
+                                else followArtistFromPlayer(artist, followed)
+                            },
+                            // Row 836: a plain tap only, as the follow chooser's chip.
+                            firstTap = false,
+                        )
+                    }
+                }
             }
         }
     }
@@ -1172,20 +1198,37 @@ private fun AuraPlayerShape(
         val playlistsSongId = chooserSongId.orEmpty()
         val songPlaylists by remember(playlistsSongId) { database.playlistsContainingSong(playlistsSongId) }
             .collectAsState(initial = emptyList())
+        // Row 1139: the ⋯ menu's glass slab rows, as the artists' chooser (row 1127).
+        val playlistSlab = rememberAuraPanelSkin().darkGround
+        val usersPlaylists = PlayerPlaylistRoute.usersPlaylists(songPlaylists)
         ListDialog(onDismiss = { showSongPlaylistChooser = false }) {
             items(items = PlayerPlaylistRoute.usersPlaylists(songPlaylists), key = { it.id }) { playlist ->
                 Text(
                     text = playlist.name,
-                    style = AuraType.MenuLabel,
+                    style = if (playlistSlab) auraMenuRowLabel() else AuraType.MenuLabel,
                     color = AuraPalette.OnGround,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .then(
+                            if (playlistSlab) {
+                                Modifier
+                                    .padding(horizontal = 20.dp)
+                                    .fillMaxWidth()
+                                    .auraGlassSegment(
+                                        first = playlist.id == usersPlaylists.firstOrNull()?.id,
+                                        last = playlist.id == usersPlaylists.lastOrNull()?.id,
+                                    )
+                                    .heightIn(min = AuraGlassRowMinHeight)
+                            } else {
+                                Modifier.fillMaxWidth()
+                            },
+                        )
                         .clickable {
                             ActionLog.tap(ActionId.PLR_PLAYLIST_PICK)
                             showSongPlaylistChooser = false
                             navController.navigateOnce(PlayerPlaylistRoute.route(playlist.id))
                             state.collapseAfterNavigate()
                         }
+                        .wrapContentHeight(Alignment.CenterVertically)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                 )
             }
@@ -1323,15 +1366,22 @@ private fun AuraPlayerShape(
         state = state,
         modifier = modifier,
         background = {
+            // Row 1139 (owner 2026-12-13, «no se ven de cristal translúcido, son de un color sólido»): a window opened from the
+            // player blurs the player's haze source, which held only what is drawn OVER this ground; where nothing is drawn haze
+            // fills with the glass' opaque background colour, so a short window over the lower half was a solid slab. The ground
+            // is a source of the same state too, under the content (zIndex -1). New design only (not TV / car).
+            val groundHaze = LocalPlayerSheetHazeState.current?.takeIf { newDesignOn && !isTvOrCar }
             AuraGroundLayer(
                 ground,
                 // Split pane: the ground stays inside the player's CARD. Left full-pane it tinted the status-bar strip
                 // above the card while the frame was still translucent — the flash at the top of the flip (owner 2026-10-20).
-                modifier = if (widePlayerMode != null && widePlayerMode.split) {
-                    Modifier.clip(AuraSplitPaneCardShape(widePlayerMode.cardTopInset, widePlayerMode.cardBottomInset))
-                } else {
-                    Modifier
-                },
+                modifier = (if (groundHaze != null) Modifier.hazeSource(groundHaze, zIndex = -1f) else Modifier).then(
+                    if (widePlayerMode != null && widePlayerMode.split) {
+                        Modifier.clip(AuraSplitPaneCardShape(widePlayerMode.cardTopInset, widePlayerMode.cardBottomInset))
+                    } else {
+                        Modifier
+                    },
+                ),
                 // Row 1028: the song playing's own flat tone, also beside a page that wears its own (split pane).
                 base = AuraPalette.PlayerGround,
                 motion = AURA_PLAYER_GROUND_MOTION,

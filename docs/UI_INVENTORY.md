@@ -620,7 +620,7 @@ diálogo pertenece a la canción para la que se abrió: si la canción cambia, s
 | Tocar el nombre del artista → abre / cierra la fila *(mantener pulsado copia el artista)* | Reproductor Aura > bloque de título | `ui/newui/AuraPlayer.kt:1728-1731` (copiar `:1734`) | conmutador | diaria | solo si algún artista tiene nombre (`hasArtists`, `:1574`) |
 | **Ver álbum** (R.string.view_album) | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1780` | navegación | ocasional | solo si se resuelve un álbum (`resolvedAlbum != null`) |
 | **Ver artista** (R.string.view_artist) → página del artista (o búsqueda por nombre si no se resuelve) | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1790` → `goToArtist` `:1609-1630` | navegación | diaria | siempre con la fila abierta |
-| Diálogo **elegir artista** (lista de nombres) → navega a ese artista | Reproductor Aura > Ver artista | `ui/newui/AuraPlayer.kt:993-1027` | navegación | ocasional | solo con más de un artista con nombre |
+| Diálogo **elegir artista** (lista de nombres) → navega a ese artista; **fila 1139:** en el diseño nuevo cada fila lleva el chip «Suscrito / Suscribirme» de ese artista (mismo toque que el selector de seguir) | Reproductor Aura > Ver artista | `ui/newui/AuraPlayer.kt:1120-1194` | navegación | ocasional | solo con más de un artista con nombre |
 | **Suscribirme** / **Suscrito** (R.string.subscribe / subscribed) — un artista | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1808` · `ui/newui/PlayerArtistFollow.kt:128` (`toggleFollowIfStillShown`) | conmutador | ocasional | solo con UN artista con nombre; la fila sigue abierta y el chip cambia a «Suscrito» |
 | **Suscribirme** / **Suscrito a N de M** (R.string.player_artists_some_subscribed) / **Suscrito** — varios artistas → abre el selector | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1826-1845` · `PlayerArtistFollow.kt:93` (`several`) | navegación | ocasional | solo con más de un artista con nombre; el texto dice cuántos sigue ya |
 | Selector de artistas para suscribirse: nombre + chip **Suscribirme / Suscrito** por fila | Reproductor Aura > «Suscribirme» con varios artistas | `ui/newui/AuraPlayer.kt:960-992` (chip `:984`) | conmutador | ocasional | sigue abierto: cada fila cambia en su sitio, así se pueden seguir varios en una visita |
@@ -7265,3 +7265,12 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > Diseño anterior, TV y coche sin cambios. Nada se quita ni se oculta.
 
 > **Fila 1153 (2026-12-13), marcos de las listas:** la portada dentro del marco «A · Pila» es más grande (unos dos tercios del lado, antes algo más de la mitad); el nombre, la marca y el ✎ siguen en su sitio. No se quita nada.
+> **Fila 1139 (2026-12-13), todas las ventanas flotantes con el cristal del menú ⋯ del reproductor — diseño nuevo:** las
+> ventanas que se abren desde el reproductor a pantalla completa (selector de artistas, «Ir a la lista», «Añadir a lista»,
+> Temporizador, Descargas, el propio ⋯…) desenfocan ahora el reproductor entero, fondo incluido, en lugar de pintar una losa
+> del color de la ventana donde no había nada dibujado. La hoja de la cuenta (avatar) deja de ser opaca y lleva el mismo
+> cristal, con su misma cabecera, baldosas y grupos. El selector de artistas bajo el título dice en cada fila si sigues a ese
+> artista (chip «Suscrito» encendido o «Suscribirme», el mismo del selector de seguir y con el mismo toque); tocar el nombre
+> sigue abriendo el artista. «Ir a la lista» con varias listas: filas en la losa del ⋯. Sin cambios: Pedir música (ya era
+> esa ventana y esas losas), las hojas de Material que son ventanas aparte (Comentarios, Actividad, región de sugerencias,
+> escaneo local, importar de Spotify), TV, coche y diseño anterior. Nada se mueve de sitio, nada se quita ni se oculta.
