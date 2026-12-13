@@ -171,6 +171,7 @@ object Shazam {
     suspend fun recognizeWithFallback(
         signature: String,
         sampleDurationMs: Long,
+        onAttempt: ((route: String, outcome: String) -> Unit)? = null,
     ): Result<RecognitionResult> {
         if (!ShazamConfig.enabled) {
             return Result.failure(Exception("El reconocimiento está desactivado temporalmente. Inténtalo más tarde."))
@@ -180,11 +181,13 @@ object Shazam {
         var lastError: Throwable? = null
 
         for (provider in order) {
-            val result = when (provider.trim().lowercase()) {
+            val route = provider.trim().lowercase()
+            val result = when (route) {
                 "direct", "shazam" -> recognize(signature, sampleDurationMs)
                 "relay", "worker", "aura" -> recognizeViaRelay(signature, sampleDurationMs)
                 else -> continue // unknown provider name in a published order → skip, don't fail
             }
+            onAttempt?.invoke(route, describeOutcome(result))
 
             if (result.isSuccess) return result
 
@@ -233,7 +236,7 @@ object Shazam {
             if (!response.status.isSuccess()) {
                 // 404/405 = route not deployed; anything else = relay/backend hiccup. Either way, fail
                 // fast so the cascade doesn't retry a route that isn't serving recognitions.
-                return Result.failure(Exception("Relay unavailable (${response.status.value})"))
+                return Result.failure(HttpStatusException(response.status.value, "Relay unavailable (${response.status.value})"))
             }
 
             val shazamResponse = response.body<ShazamResponseJson>()
@@ -429,10 +432,10 @@ object Shazam {
         if (!response.status.isSuccess()) {
             val statusCode = response.status.value
             when (statusCode) {
-                429 -> throw Exception("Too many requests")
-                404 -> throw Exception("No match found")
-                in 500..599 -> throw Exception("Shazam service temporarily unavailable")
-                else -> throw Exception("Recognition failed (error $statusCode)")
+                429 -> throw HttpStatusException(statusCode, "Too many requests")
+                404 -> throw HttpStatusException(statusCode, "No match found")
+                in 500..599 -> throw HttpStatusException(statusCode, "Shazam service temporarily unavailable")
+                else -> throw HttpStatusException(statusCode, "Recognition failed (error $statusCode)")
             }
         }
 
@@ -563,6 +566,19 @@ object Shazam {
             isrc = track.isrc,
             youtubeVideoId = youtubeVideoId
         )
+    }
+
+    /** A non-2xx answer; [status] only feeds the shared log (the message keeps the text the callers match on). */
+    private class HttpStatusException(val status: Int, message: String) : Exception(message)
+
+    /** One word for the shared log: no title, artist, URL or response body. */
+    private fun describeOutcome(result: Result<RecognitionResult>): String {
+        val error = result.exceptionOrNull() ?: return "match"
+        return when {
+            error is HttpStatusException -> "http ${error.status}"
+            error.message?.contains("No match", ignoreCase = true) == true -> "200 no-match"
+            else -> "error ${error.javaClass.simpleName}"
+        }
     }
 
     /**

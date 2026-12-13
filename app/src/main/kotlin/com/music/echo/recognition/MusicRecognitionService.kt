@@ -29,8 +29,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import java.io.ByteArrayOutputStream
 import java.nio.ByteOrder
+import java.util.Locale
 
 
 object MusicRecognitionService {
@@ -263,6 +265,27 @@ object MusicRecognitionService {
 
     /** Remuestrea, genera la huella y pregunta. Devuelve un estado TERMINAL, nunca lanza por un no-match. */
     private suspend fun queryWindow(audioData: ByteArray): RecognitionStatus {
+        // One line per window in the shared log (rule 4: levels, peak count, routes and HTTP outcome; never a title,
+        // an artist or a URL), so «never recognises anything» shows whether the mic heard sound and what Shazam answered.
+        val level = RecognitionAudioLevel.measure(audioData)
+        var peaks = -1
+        val routes = StringBuilder()
+        fun logged(status: RecognitionStatus): RecognitionStatus {
+            Timber.i(
+                String.format(
+                    Locale.US,
+                    "Recognition window: %.1fs rms=%sdBFS peak=%sdBFS peaks=%d -> %s (%s)",
+                    audioData.size / (RECORDING_SAMPLE_RATE * 2.0),
+                    RecognitionAudioLevel.format(level.rmsDbfs),
+                    RecognitionAudioLevel.format(level.peakDbfs),
+                    peaks,
+                    routes.ifEmpty { "no query" },
+                    status.javaClass.simpleName,
+                )
+            )
+            return status
+        }
+
         val decodedAudio = DecodedAudio(
             data = audioData,
             channelCount = 1,
@@ -270,7 +293,7 @@ object MusicRecognitionService {
             pcmEncoding = AUDIO_FORMAT,
         )
         val resampledAudio = AudioResampler.resample(decodedAudio, VibraSignature.REQUIRED_SAMPLE_RATE)
-            .getOrElse { error -> return RecognitionStatus.Error("Failed to resample audio: ${error.message}") }
+            .getOrElse { error -> return logged(RecognitionStatus.Error("Failed to resample audio: ${error.message}")) }
 
         if (resampledAudio.channelCount != 1 ||
             resampledAudio.sampleRate != VibraSignature.REQUIRED_SAMPLE_RATE ||
@@ -281,18 +304,21 @@ object MusicRecognitionService {
         ) {
             // `require` habría lanzado y matado la sesión entera por una ventana mala; aquí una ventana
             // que no cuadra solo se salta y el punto siguiente sigue teniendo su oportunidad.
-            return RecognitionStatus.Error("Invalid audio format for fingerprint generation")
+            return logged(RecognitionStatus.Error("Invalid audio format for fingerprint generation"))
         }
 
         val signature = try {
-            VibraSignature.fromI16(resampledAudio.data)
+            ShazamSignatureGenerator.fingerprint(resampledAudio.data).also { peaks = it.second }.first
         } catch (e: Exception) {
-            return RecognitionStatus.Error("Failed to generate fingerprint: ${e.message}")
+            return logged(RecognitionStatus.Error("Failed to generate fingerprint: ${e.message}"))
         }
 
         val sampleDurationMs = (resampledAudio.data.size / 2) * 1000L / VibraSignature.REQUIRED_SAMPLE_RATE
 
-        return Shazam.recognizeWithFallback(signature, sampleDurationMs).fold(
+        return logged(Shazam.recognizeWithFallback(signature, sampleDurationMs) { route, outcome ->
+            if (routes.isNotEmpty()) routes.append(", ")
+            routes.append(route).append(' ').append(outcome)
+        }.fold(
             onSuccess = { RecognitionStatus.Success(it) },
             onFailure = { error ->
                 val message = error.message ?: "Unknown error"
@@ -302,7 +328,7 @@ object MusicRecognitionService {
                     RecognitionStatus.Error(message)
                 }
             },
-        )
+        ))
     }
 
     @SuppressLint("MissingPermission")
@@ -332,6 +358,7 @@ object MusicRecognitionService {
         // smears the musical spectrum the Shazam fingerprint relies on. Prefer the cleanest source the
         // device offers, falling back only if construction fails.
         val audioRecord = createCleanAudioRecord(context, bufferSize)
+        Timber.i("Recognition capture: source=%s rate=%d", sourceName(audioRecord.audioSource), audioRecord.sampleRate)
 
         // Belt-and-suspenders: even on VOICE_RECOGNITION/UNPROCESSED, some OEMs attach AGC/NS to the
         // capture session. Disable both if present — we want RAW music, not voice-cleaned audio. The
@@ -395,6 +422,13 @@ object MusicRecognitionService {
         }
         throw lastError
             ?: IllegalStateException("No se pudo inicializar el micrófono (¿lo está usando otra app?)")
+    }
+
+    private fun sourceName(source: Int): String = when (source) {
+        MediaRecorder.AudioSource.UNPROCESSED -> "UNPROCESSED"
+        MediaRecorder.AudioSource.VOICE_RECOGNITION -> "VOICE_RECOGNITION"
+        MediaRecorder.AudioSource.MIC -> "MIC"
+        else -> source.toString()
     }
 
     /** True if the device declares hardware support for the UNPROCESSED (no-DSP) capture source. */
