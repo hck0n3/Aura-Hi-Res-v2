@@ -109,14 +109,17 @@ private val SleeveShadow = 18.dp
 private val ReleaseWideSleeve = 270.dp
 private val ReleaseWideGap = 28.dp
 
+/** Row 1134 review: below ~710 dp the sleeve shrinks to this share of the row, so the buttons beside it keep their labels. */
+private const val RELEASE_WIDE_SLEEVE_SHARE = 0.38f
+
 /**
- * Row 1134: a release header [paneWidth] wide draws its wide form — from [AURA_WIDE_HERO_MIN_WIDTH] of its own width
+ * Row 1134: a release header [paneWidth] wide draws its wide form — from [AURA_MEDIUM_MIN_WIDTH_DP] of its own width
  * (an open foldable, a tablet, the split player's left pane when it is that wide), never on a phone on its side, which
  * keeps the phone page.
  */
 @Composable
 internal fun auraReleaseWide(paneWidth: Dp): Boolean =
-    paneWidth >= AURA_WIDE_HERO_MIN_WIDTH && !auraWindowInfo().isCompactHeight
+    paneWidth >= AURA_MEDIUM_MIN_WIDTH_DP.dp && !auraWindowInfo().isCompactHeight
 
 /** The action row (`RELEASE_SIDE_BUTTON`, `RELEASE_ACTION_GAP`, `RELEASE_ACTIONS_MAX_WIDTH`). */
 internal val AuraReleaseButtonSize = 50.dp
@@ -174,7 +177,7 @@ internal fun auraReleaseHeaderTop(listTop: Dp = 0.dp): Dp = (auraTopBarContentPa
  * Aura adds under the meta: Apple's date and ℗, the audio label, «E», the download state), the action row, then [below].
  *
  * Row 1134 (owner 2026-12-13, «cuando abro un álbum con el cel desplegado no me gusta como sale»): on a wide pane
- * ([auraReleaseWide]: ≥ [AURA_WIDE_HERO_MIN_WIDTH] of its own width and not a phone on its side) it is Apple Music's album
+ * ([auraReleaseWide]: ≥ [AURA_MEDIUM_MIN_WIDTH_DP] of its own width and not a phone on its side) it is Apple Music's album
  * page — the sleeve fixed at [ReleaseWideSleeve] on the left, the same lines, [about] and actions start-aligned on its right;
  * the caller's list continues full width below. Narrow (the phone, the split player's left pane under 560 dp) is unchanged,
  * with [about] right under the header as the pages drew it before.
@@ -202,6 +205,7 @@ internal fun AuraBitChordReleaseHeader(
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val wide = auraReleaseWide(maxWidth)
+        val wideSleeve = min(ReleaseWideSleeve, (maxWidth - ReleaseHeaderGutter * 2) * RELEASE_WIDE_SLEEVE_SHARE)
         val textAlign = if (wide) TextAlign.Start else TextAlign.Center
         val textGutter = if (wide) 0.dp else ReleaseHeaderGutter
         val sleeveBox: @Composable (Dp) -> Unit = { side ->
@@ -285,9 +289,9 @@ internal fun AuraBitChordReleaseHeader(
                     .fillMaxWidth()
                     .padding(start = ReleaseHeaderGutter, end = ReleaseHeaderGutter, top = topPadding, bottom = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(ReleaseWideGap),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
             ) {
-                sleeveBox(ReleaseWideSleeve)
+                sleeveBox(wideSleeve)
                 Column(
                     horizontalAlignment = Alignment.Start,
                     modifier = Modifier.weight(1f),
