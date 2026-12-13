@@ -10,8 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.AudioAttributes
@@ -19,6 +21,8 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -27,13 +31,18 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Uri
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.music.innertube.YouTube
 import com.music.innertube.models.YouTubeClient
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import java.util.Locale
 import android.view.ViewGroup
@@ -114,6 +123,8 @@ fun CanvasArtworkPlayer(
     var currentUrl by remember(initial) { mutableStateOf(initial) }
     var isVideoReady by remember(initial) { mutableStateOf(false) }
     var videoAspectRatio by remember(initial) { mutableStateOf(1f) }
+    // Row 1181: the loop's width on screen, in pixels — the rendition only has to cover it.
+    var viewWidthPx by remember { mutableStateOf(0) }
 
     val okHttpClient =
         remember {
@@ -166,21 +177,24 @@ fun CanvasArtworkPlayer(
                 .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
         }
-    val mediaSourceFactory =
+    // Serve a repeated canvas URL (same animated cover across an album) from disk instead
+    // of re-downloading it every song. Cache is keyed by the media URL by default, so a
+    // genuinely different canvas (different URL) still triggers its own download.
+    // Row 1181: also what the rendition choice reads the master playlist through.
+    val cacheDataSourceFactory =
         remember(okHttpClient) {
             val upstreamFactory =
                 DefaultDataSource.Factory(
                     context,
                     OkHttpDataSource.Factory(okHttpClient),
                 )
-            // Serve a repeated canvas URL (same animated cover across an album) from disk instead
-            // of re-downloading it every song. Cache is keyed by the media URL by default, so a
-            // genuinely different canvas (different URL) still triggers its own download.
-            val cacheDataSourceFactory =
-                CacheDataSource.Factory()
-                    .setCache(CanvasVideoCache.get(context))
-                    .setUpstreamDataSourceFactory(upstreamFactory)
-                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            CacheDataSource.Factory()
+                .setCache(CanvasVideoCache.get(context))
+                .setUpstreamDataSourceFactory(upstreamFactory)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        }
+    val mediaSourceFactory =
+        remember(cacheDataSourceFactory) {
             DefaultMediaSourceFactory(cacheDataSourceFactory)
         }
     val exoPlayer =
@@ -276,9 +290,30 @@ fun CanvasArtworkPlayer(
                 else -> MimeTypes.APPLICATION_M3U8
             }
 
+        // Row 1181 (SimpMusic's choice): play ONE rendition of an HLS ladder — H.264 before HEVC Main 10, the narrowest
+        // that covers the loop's width — instead of letting the player take the top (~2048×2732 10-bit at ~20 Mbps on
+        // Apple's). Weak tiers and metered networks keep their 1280 cap (HALLAZGO-037). Any failure plays the master.
+        val playUrl = if (mimeType == MimeTypes.APPLICATION_M3U8) {
+            val widthPx = withTimeoutOrNull(CANVAS_WIDTH_WAIT_MS) { snapshotFlow { viewWidthPx }.first { it > 0 } }
+                ?: context.resources.displayMetrics.widthPixels
+            val lowTier = deviceTier == iad1tya.echo.music.utils.DeviceTier.LOW ||
+                deviceTier == iad1tya.echo.music.utils.DeviceTier.ULTRA
+            val maxDim = if (canvasCapResolution(lowTier, networkMetered)) CANVAS_CAPPED_MAX_DIM else null
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    readCanvasPlaylist(cacheDataSourceFactory, normalized)
+                        ?.let { parseCanvasHlsVariants(it, normalized) }
+                        ?.pickCanvasRendition(widthPx, maxDim)
+                        ?.uri
+                }.getOrNull()
+            } ?: normalized
+        } else {
+            normalized
+        }
+
         val mediaItem =
             MediaItem.Builder()
-                .setUri(normalized)
+                .setUri(playUrl)
                 .setMimeType(mimeType)
                 .build()
 
@@ -318,8 +353,36 @@ fun CanvasArtworkPlayer(
         update = { view ->
             view.setAspectRatio(videoAspectRatio)
         },
-        modifier = modifier.alpha(alpha),
+        modifier = modifier.alpha(alpha).onSizeChanged { viewWidthPx = it.width },
     )
+}
+
+/** Row 1181: how long the rendition choice waits for the loop's first layout before using the screen width. */
+private const val CANVAS_WIDTH_WAIT_MS = 1_000L
+
+/** Row 1181: the same bound as the `setMaxVideoSize(1280, 1280)` cap of weak tiers and metered networks. */
+private const val CANVAS_CAPPED_MAX_DIM = 1280
+
+/** Row 1181: biggest master playlist read (Apple's are a few KB); anything larger plays the master as before. */
+private const val CANVAS_PLAYLIST_MAX_BYTES = 256 * 1024
+
+/** Row 1181: the master playlist, through the canvas disk cache — a repeat costs no data (rows 523/993). */
+private fun readCanvasPlaylist(factory: DataSource.Factory, url: String): String? {
+    val source = factory.createDataSource()
+    try {
+        source.open(DataSpec(Uri.parse(url)))
+        val out = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(8 * 1024)
+        while (true) {
+            val read = source.read(chunk, 0, chunk.size)
+            if (read == C.RESULT_END_OF_INPUT) break
+            out.write(chunk, 0, read)
+            if (out.size() > CANVAS_PLAYLIST_MAX_BYTES) return null
+        }
+        return out.toString(Charsets.UTF_8.name())
+    } finally {
+        runCatching { source.close() }
+    }
 }
 
 /**
