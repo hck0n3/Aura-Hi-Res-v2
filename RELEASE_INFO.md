@@ -1,10 +1,10 @@
-# Aura Hi-Res v2.0.72-beta11 — Diseño nuevo en casi toda la app, Biblioteca destacada y más estable
+# Aura Hi-Res v2.0.72-beta12 — Diseño nuevo en casi toda la app, Radio, Biblioteca e Inicio como una revista
 
 Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
 ## Actualización
 
-- 1. **Se instala encima de la beta12 y de las betas 5 a 10:** sin desinstalar nada.
+- 1. **Se instala encima de las betas anteriores:** sin desinstalar nada.
 
 ## Barra y mini
 
@@ -109,3 +109,6 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 - 76. **Escuchar juntos más fácil:** eliges crear o unirte, escribes el código en casillas y compartes la sala con un QR grande.
 - 77. **Página de artista más editorial:** foto más grande, el nombre en grande, cifras y botones debajo, canciones numeradas y la biografía al final.
 - 78. **Estadísticas en un panel de cifras:** pestañas por periodo, tus números en baldosas y listas de 10 con «Mostrar más».
+- 79. **Radio como una revista:** título grande, las categorías en baldosas, la última emisora para volver a escucharla y las emisoras por país.
+- 80. **Biblioteca como una revista:** título grande, pestañas de texto, «Tu música» con sus cifras y tus fijados con uno destacado.
+- 81. **La parte de arriba de Inicio como una revista:** saludo grande, estados de ánimo como pestañas, accesos rápidos y «Tu año en Aura» con el mismo estilo.
