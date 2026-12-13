@@ -110,6 +110,7 @@ import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 
 /**
  * # Ajustes — "Interfaz nueva"
@@ -172,6 +173,10 @@ internal fun AuraSettingsIndexHost(
     // The page in the right pane, and the index row it highlights (null on `settings` itself and on a phone).
     val shownPage = if (twoPanes) auraSettingsRouteBase(hostRoute)?.takeIf { it != AURA_SETTINGS_ROUTE } else null
     val selectedPage = if (twoPanes) selection else null
+    // Row 1136 (owner 2026-12-13, «como las MacBook»): with two panes every row opens in the right pane — «Suscripción Pro»,
+    // «Escuchar juntos», «Estadísticas» and «Migrar listas» included. The TV and the car keep what they did.
+    val tvOrCar = rememberIsTvOrCar()
+    val screensInPane = twoPanes && !tvOrCar
 
     // ── Suscripción Pro ───────────────────────────────────────────────────────────────────────────
     // Identical to the classic screen: an inline sub-screen (not a route) that presents the existing,
@@ -185,8 +190,9 @@ internal fun AuraSettingsIndexHost(
     // The phone's index scroll is created BEFORE the sub-screen's early return below: it stays in composition while
     // «Suscripción Pro» is open, so closing it brings the index back where it was (owner 2026-12-02).
     val phoneScroll = rememberScrollState()
-    // Two panes with a page on the right: shown over the panes instead (at the end), so the page is not thrown away.
-    if (showSubscribe && page == null) {
+    // Two panes: shown in the right pane instead (at the end; row 1136), or on the TV and in the car beside a page over the
+    // panes, so the page is not thrown away.
+    if (showSubscribe && page == null && !screensInPane) {
         SubscriptionEntryScreen(
             onActivated = { showSubscribe = false },
             onBack = { showSubscribe = false },
@@ -292,7 +298,7 @@ internal fun AuraSettingsIndexHost(
     // from elsewhere) only the shown page is popped. Off a two-pane page — a phone, or `settings` itself — nothing happens
     // here and the row navigates exactly as it always did. Pages that keep their own full screen are never replaced.
     fun replaceShownPage(target: String) {
-        if (shownPage == null || auraSettingsPaneSelectionOf(target) == null) return
+        if (shownPage == null || (auraSettingsPaneSelectionOf(target) == null && target !in AURA_SETTINGS_INDEX_SCREENS)) return
         if (!navController.popBackStack(AURA_SETTINGS_ROUTE, inclusive = false)) navController.popBackStack()
     }
 
@@ -308,6 +314,10 @@ internal fun AuraSettingsIndexHost(
             }
         }
     }
+
+    // Row 1136: a row that opens a screen of its own (AURA_SETTINGS_INDEX_SCREENS) behaves as a page on a two-pane window;
+    // elsewhere it is left exactly as it was.
+    fun AuraSettingsEntry.opensScreen(route: String): AuraSettingsEntry = if (screensInPane) opensPage(route) else this
 
     // ── The index ─────────────────────────────────────────────────────────────────────────────────
     // «C · Dial» (row 1111): every destination open under its heading, each with its own icon in a coloured square — the
@@ -379,9 +389,12 @@ internal fun AuraSettingsIndexHost(
                     // top-level entries, and the next tab tap pops BOTH as one saved deque keyed by the
                     // deepest — after which tapping Ajustes restores that deque and lands on Escuchar
                     // juntos instead, for the rest of the session.
+                    // Row 1136: with two panes the same screen opens in the right pane instead (not a top-level route).
                     AuraSettingsEntry(listenTogetherText) {
-                        navController.navigateAsTab(Screens.ListenTogether.route)
-                    }.dial(R.drawable.group, AuraDialPink),
+                        if (screensInPane) navController.navigate(AURA_SETTINGS_LISTEN_TOGETHER_PANE)
+                        else navController.navigateAsTab(Screens.ListenTogether.route)
+                    }.opensScreen(AURA_SETTINGS_LISTEN_TOGETHER_PANE)
+                        .dial(R.drawable.group, AuraDialPink),
                     // The gap this beta closes: the SETTINGS screen of Listen Together, which 31 entries
                     // of the search index already point at but which had no index row anywhere. «C · Dial»: no longer
                     // under a group row of its own, so it says whose settings it is, as the mock writes it.
@@ -412,7 +425,7 @@ internal fun AuraSettingsIndexHost(
                     AuraSettingsEntry(backupText) { navController.navigate("settings/backup_restore") }
                         .opensPage("settings/backup_restore")
                         .dial(R.drawable.backup, AuraDialGreen),
-                    AuraSettingsEntry(migrateText) { navController.navigate("migration") }
+                    AuraSettingsEntry(migrateText) { navController.navigate("migration") }.opensScreen("migration")
                         .dial(R.drawable.file_export, AuraDialIndigo),
                 ),
             )
@@ -434,7 +447,7 @@ internal fun AuraSettingsIndexHost(
                 title = groupHelp,
                 formerTitles = listOf(aboutText, "Más"),
                 entries = listOf(
-                    AuraSettingsEntry(statsText) { navController.navigate("stats") }
+                    AuraSettingsEntry(statsText) { navController.navigate("stats") }.opensScreen("stats")
                         .dial(R.drawable.stats, AuraDialOrange),
                     AuraSettingsEntry(logsText, description = logsDescText) {
                         navController.navigate("settings/logs")
@@ -519,7 +532,7 @@ internal fun AuraSettingsIndexHost(
             columnModifier
                 .windowInsetsPadding(
                     LocalPlayerAwareWindowInsets.current.only(
-                        if (twoPanes) WindowInsetsSides.Start + WindowInsetsSides.Bottom
+                        if (twoPanes) WindowInsetsSides.Start
                         else WindowInsetsSides.Horizontal
                     )
                 )
@@ -527,12 +540,10 @@ internal fun AuraSettingsIndexHost(
                 // scroll: a focus restorer only configures the next focus target down the chain (the scroll's group).
                 .tvFocusRestorer()
                 .verticalScroll(scrollState)
-                // Row 1106 (owner 2026-12-12: «ni en los ajustes»): on a phone the bar + mini gap is inside the scroll, so the
-                // rows pass under their glass; the last row still ends above them.
-                .then(
-                    if (twoPanes) Modifier
-                    else Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
-                )
+                // Row 1106 (owner 2026-12-12: «ni en los ajustes»): the bar + mini gap is inside the scroll, so the rows pass
+                // under their glass; the last row still ends above them. Row 1136: the two-pane index too (its last rows
+                // were cut off above the floating bar).
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
         ) {
             Spacer(
                 Modifier.windowInsetsPadding(
@@ -737,6 +748,23 @@ internal fun AuraSettingsIndexHost(
     }
 
     // ── Two panes: the index on the left, the page on the right ──────────────────────────────────────
+    // «Suscripción Pro» beside the index: the same screen, in the right pane (row 1136) or, on the TV and in the car, over
+    // the whole window. The empty pointerInput takes every touch, so nothing underneath can be tapped; the BackHandler here
+    // is composed after the page, so back closes this screen first even if the page has a back handler of its own.
+    val subscribeScreen: @Composable () -> Unit = {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .auraGroundFill()
+                .pointerInput(Unit) {}
+        ) {
+            BackHandler { showSubscribe = false }
+            SubscriptionEntryScreen(
+                onActivated = { showSubscribe = false },
+                onBack = { showSubscribe = false },
+            )
+        }
+    }
     val paneWidthDp = auraPaneWidthDp()
     val indexWidth = auraSettingsIndexWidthDp(paneWidthDp).dp
     Box(Modifier.fillMaxSize()) {
@@ -746,8 +774,8 @@ internal fun AuraSettingsIndexHost(
                 // `settings` paints its own ground, as it always did. A page already stands on the cover ground the shell
                 // paints behind every settings page, so nothing is painted twice.
                 .then(if (page == null) Modifier.auraScreenBackground(bloom, intensity = 0.32f) else Modifier)
-                // Under «Suscripción Pro» (below): still composed, out of TalkBack's reach.
-                .then(if (showSubscribe) Modifier.clearAndSetSemantics {} else Modifier)
+                // Under «Suscripción Pro» over the window (below): still composed, out of TalkBack's reach.
+                .then(if (showSubscribe && !screensInPane) Modifier.clearAndSetSemantics {} else Modifier)
         ) {
             AuraTvFocusScope {
                 indexColumn(
@@ -769,28 +797,17 @@ internal fun AuraSettingsIndexHost(
             ) {
                 // The page lays itself out for the pane it is in, not for the whole window.
                 CompositionLocalProvider(LocalContentPaneWidth provides (paneWidthDp.dp - indexWidth - 1.dp)) {
-                    if (page != null) page() else AuraSettingsPanePlaceholder()
+                    // Row 1136: under «Suscripción Pro» in this pane, the page stays composed, out of TalkBack's reach.
+                    Box(Modifier.fillMaxSize().then(if (showSubscribe && screensInPane) Modifier.clearAndSetSemantics {} else Modifier)) {
+                        if (page != null) page() else AuraSettingsPanePlaceholder()
+                    }
+                    if (showSubscribe && screensInPane) subscribeScreen()
                 }
             }
         }
-        // «Suscripción Pro» picked beside a page: the same full-window screen, drawn OVER the two panes so the page on the
-        // right stays composed and keeps its scroll and state for when the user comes back. The empty pointerInput takes
-        // every touch, so nothing underneath can be tapped; the BackHandler here is composed after the page, so back closes
-        // this screen first even if the page has a back handler of its own.
-        if (showSubscribe) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .auraGroundFill()
-                    .pointerInput(Unit) {}
-            ) {
-                BackHandler { showSubscribe = false }
-                SubscriptionEntryScreen(
-                    onActivated = { showSubscribe = false },
-                    onBack = { showSubscribe = false },
-                )
-            }
-        }
+        // «Suscripción Pro» picked beside a page on the TV or in the car: the same full-window screen, drawn OVER the two
+        // panes so the page on the right stays composed and keeps its scroll and state for when the user comes back.
+        if (showSubscribe && !screensInPane) subscribeScreen()
     }
 }
 

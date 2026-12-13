@@ -104,7 +104,8 @@ class SettingsTwoPaneGuardTest {
     @Test
     fun `a pick replaces the page on the right and is a no-op on a phone`() {
         val replace = screen.substringAfter("fun replaceShownPage(target: String) {").substringBefore("\n    }")
-        assertTrue("off a two-pane page nothing is popped", replace.contains("if (shownPage == null || auraSettingsPaneSelectionOf(target) == null) return"))
+        // Row 1136: the index's own screens (Estadísticas, Migrar listas, Escuchar juntos) replace the page too.
+        assertTrue("off a two-pane page nothing is popped", replace.contains("if (shownPage == null || (auraSettingsPaneSelectionOf(target) == null && target !in AURA_SETTINGS_INDEX_SCREENS)) return"))
         assertTrue(replace.contains("if (!navController.popBackStack(AURA_SETTINGS_ROUTE, inclusive = false)) navController.popBackStack()"))
         assertTrue("shownPage is null on a phone", screen.contains("val shownPage = if (twoPanes) auraSettingsRouteBase(hostRoute)?.takeIf { it != AURA_SETTINGS_ROUTE } else null"))
         val opens = screen.substringAfter("fun AuraSettingsEntry.opensPage(route: String): AuraSettingsEntry {").substringBefore("\n    }")
@@ -123,7 +124,7 @@ class SettingsTwoPaneGuardTest {
         assertTrue("a phone keeps its own saveable scroll", screen.contains("} else {\n        phoneScroll\n    }"))
         // Owner 2026-12-02: created before the «Suscripción Pro» early return, so closing it keeps the index's place.
         assertTrue(screen.contains("val phoneScroll = rememberScrollState()"))
-        assertTrue(screen.indexOf("val phoneScroll = rememberScrollState()") in 0 until screen.indexOf("if (showSubscribe && page == null) {"))
+        assertTrue(screen.indexOf("val phoneScroll = rememberScrollState()") in 0 until screen.indexOf("if (showSubscribe && page == null && !screensInPane) {"))
         assertFalse(screen.contains("rememberScrollState(initial = sharedScroll"))
         assertTrue("stored when the scroll stops, not per frame",
             screen.contains("snapshotFlow { scrollState.isScrollInProgress }.collect { moving ->\n                if (!moving) sharedScroll[INDEX_KEY_SCROLL] = scrollState.value"))
@@ -153,10 +154,12 @@ class SettingsTwoPaneGuardTest {
 
     @Test
     fun `Suscripcion Pro opened beside a page covers the window without throwing the page away`() {
-        // A phone (and `settings` itself) keeps the early return: the same full screen as always.
-        assertTrue(screen.contains("if (showSubscribe && page == null) {\n        SubscriptionEntryScreen("))
-        // Beside a page it is drawn over the two panes, which stay composed.
-        val over = screen.substringAfter("        if (showSubscribe) {\n            Box(").substringBefore("\n        }\n    }\n}")
+        // A phone keeps the early return: the same full screen as always. Row 1136: with two panes (not the TV or the car)
+        // it opens in the right pane, `settings` itself included.
+        assertTrue(screen.contains("if (showSubscribe && page == null && !screensInPane) {\n        SubscriptionEntryScreen("))
+        // Beside a page it is drawn over the page (in the right pane; on the TV and in the car over the two panes), which
+        // stays composed.
+        val over = screen.substringAfter("    val subscribeScreen: @Composable () -> Unit = {\n        Box(").substringBefore("\n    }\n")
         assertTrue(over.contains(".fillMaxSize()"))
         assertTrue("opaque", over.contains(".auraGroundFill()"))
         assertTrue("takes every touch", over.contains(".pointerInput(Unit) {}"))
@@ -164,7 +167,9 @@ class SettingsTwoPaneGuardTest {
         assertTrue(over.contains("onActivated = { showSubscribe = false },"))
         assertTrue(over.contains("onBack = { showSubscribe = false },"))
         assertTrue("the panes underneath are hidden from TalkBack",
-            screen.contains(".then(if (showSubscribe) Modifier.clearAndSetSemantics {} else Modifier)"))
+            screen.contains(".then(if (showSubscribe && !screensInPane) Modifier.clearAndSetSemantics {} else Modifier)"))
+        assertTrue("the page underneath is hidden from TalkBack",
+            screen.contains("Box(Modifier.fillMaxSize().then(if (showSubscribe && screensInPane) Modifier.clearAndSetSemantics {} else Modifier)) {"))
         assertEquals("still one subscription screen per path", 2, Regex("""SubscriptionEntryScreen\(""").findAll(screen).count())
     }
 
@@ -176,7 +181,9 @@ class SettingsTwoPaneGuardTest {
         // Row 1106 (owner 2026-12-12: the bar and mini keep their glass «ni en los ajustes»): the phone's bottom gap moved inside
         // the scroll, so the rows pass under the glass; the sides stay outside.
         assertTrue(screen.contains("else WindowInsetsSides.Horizontal\n"))
-        assertTrue(screen.contains("else Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))"))
+        // Row 1136: the two-pane index too (its last rows were cut off above the floating bar).
+        assertTrue(screen.contains(".verticalScroll(scrollState)\n" + " ".repeat(16) + "// Row 1106"))
+        assertTrue(screen.contains("                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))\n        ) {"))
         assertTrue(screen.contains("else LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)"))
         // A page on a phone (or with the classic interface) is the page itself, nothing around it.
         // Owner 2026-12-02: a screen Ajustes opened also stays in the right pane, so the selection takes that into account.

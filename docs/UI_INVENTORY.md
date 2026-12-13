@@ -2785,6 +2785,19 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 >   migración») · **Aspecto y privacidad** (Apariencia, que estaba en «MÁS», y Privacidad) · **Ayuda e información**
 >   (Estadísticas, Registros, Reporte de errores y sugerencias, Actualizaciones, Acerca de; antes «MÁS»).
 > - Pantalla ancha: lo mismo en el panel izquierdo, con la fila de la página de la derecha marcada (también la de la cuenta).
+>
+> **Pantalla ancha como Ajustes del Mac (dueño 2026-12-13, filas 1136 y 1137).** Con dos paneles (plegable abierto,
+> tableta) **toda** fila del índice abre su contenido en el panel derecho, con su fila marcada a la izquierda; ya no sale
+> nada a pantalla completa: «Escuchar juntos» abre la misma pantalla «Juntos» a la derecha (en el teléfono sigue yendo a su
+> pestaña), «Suscripción Pro» se abre en el panel derecho (atrás la cierra), y «Estadísticas» y «Migrar listas» sustituyen
+> la página de la derecha como cualquier otra. Los submenús de cada página (Actualización del sistema, Ver cambios de esta
+> versión, Ecualizador, Tema, Migrar, Cuenta…) se abren también a la derecha; el ← de la página y el atrás del sistema
+> vuelven a la página anterior del panel. El índice de la izquierda pasa por debajo de la barra flotante y del mini y su
+> última fila sube entera por encima (antes se cortaba). Siguen fuera, por su naturaleza: iniciar sesión (ventana propia),
+> enviar correo, compartir registros, enlaces y ajustes del sistema, diálogos, y las páginas de música que abren
+> Estadísticas y Cuenta. Las páginas con grupos de ajustes llevan el estilo «C · Dial» (placas, cuadrados de color,
+> turquesa) en el diseño nuevo en todos los tamaños, también a la derecha y en el teléfono apaisado; el selector de saltos
+> sigue solo en el teléfono vertical. TV, coche y diseño anterior: como antes. Nada se ha quitado ni ocultado.
 
 ### 1.1 Suscripción Pro (sub-pantalla en línea, no es ruta)
 

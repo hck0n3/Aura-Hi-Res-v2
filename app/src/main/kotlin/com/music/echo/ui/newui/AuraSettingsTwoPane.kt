@@ -53,6 +53,13 @@ private fun NavController.openedFromSettings(entry: NavBackStackEntry): Boolean 
     return false
 }
 
+/** Row 1136: was [entry] opened by the Ajustes index itself (the entry right below it is `settings`)? */
+private fun NavController.openedFromIndex(entry: NavBackStackEntry): Boolean {
+    val stack = currentBackStack.value
+    val index = stack.indexOfFirst { it.id == entry.id }
+    return index > 0 && stack[index - 1].destination.route == AURA_SETTINGS_ROUTE
+}
+
 private fun NavController.isWelcomeStep(entry: NavBackStackEntry): Boolean {
     if (entry.isOnboarding()) return true
     val stack = currentBackStack.value
@@ -107,15 +114,20 @@ fun AuraSettingsPaneFrame(
     // dial only on an upright phone with the page alone on screen.
     val dialRoute = remember(entry) { auraSettingsDialRoute(route) }
     val tvOrCar = rememberIsTvOrCar()
+    // Row 1136: a screen the index itself opened in the right pane highlights its own row (never on the TV or the car).
+    val indexSelection = remember(entry, tvOrCar) {
+        if (tvOrCar) selection else auraSettingsIndexScreenSelection(route, navController.openedFromIndex(entry), selection)
+    }
     val window = auraWindowInfo()
     val uprightPhone = window.widthClass == AuraWidthClass.Compact && !window.isCompactHeight
-    // Row 1113: the template only in the new design on an upright phone (tablet, fold, landscape and the old design as before).
-    val dialPhone = rememberAuraSearchDialPhone()
-    AuraSettingsDialScope(enabled = dialRoute && !welcome && !tvOrCar && dialPhone, jumpAllowed = uprightPhone && !twoPanes) {
+    // Row 1137 (owner 2026-12-13): the template wherever the new design is on — phone, landscape, fold and tablet (the
+    // right pane too); the old design, the TV and the car as before. The jump dial stays on the upright phone only.
+    val newDesign = rememberAuraNewHomeScale() != null
+    AuraSettingsDialScope(enabled = dialRoute && !welcome && !tvOrCar && newDesign, jumpAllowed = uprightPhone && !twoPanes) {
     if (selection == null || !twoPanes || welcome) {
         page()
     } else {
-        AuraSettingsIndexHost(navController = navController, hostRoute = route.orEmpty(), page = page, selection = selection)
+        AuraSettingsIndexHost(navController = navController, hostRoute = route.orEmpty(), page = page, selection = indexSelection)
     }
     }
 }

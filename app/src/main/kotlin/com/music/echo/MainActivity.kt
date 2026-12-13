@@ -1482,6 +1482,8 @@ class MainActivity : ComponentActivity() {
                                 top = when {
                                     auraOwnsHeader -> 0.dp
                                     currentRoute?.startsWith("settings/") == true -> AppBarHeight
+                                    // Row 1136: «Escuchar juntos» opened in the two-pane Ajustes draws its own top bar.
+                                    currentRoute == iad1tya.echo.music.ui.newui.AURA_SETTINGS_LISTEN_TOGETHER_PANE -> AppBarHeight
                                     currentRoute !in topLevelScreens -> 0.dp
                                     // TV shell: no global bar is drawn (its own top bar sits above the screens).
                                     tvShell -> 0.dp

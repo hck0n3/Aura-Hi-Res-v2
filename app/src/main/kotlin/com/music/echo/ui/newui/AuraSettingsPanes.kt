@@ -18,7 +18,7 @@ const val AURA_SETTINGS_ROUTE = "settings"
  * Every page the Ajustes index opens straight away. These are the destinations the index rows of AuraSettingsScreen
  * navigate to; on a wide window each one is shown in the right pane with the index on the left.
  * Not here, on purpose: «Estadísticas» (`stats`), «Migrar listas» (`migration`) and «Escuchar juntos» (`listen_together`)
- * are full screens of their own (the last one a top-level tab), so they keep opening over the whole window.
+ * are screens of their own; on a two-pane window they open in the right pane too ([AURA_SETTINGS_INDEX_SCREENS], row 1136).
  */
 val AURA_SETTINGS_PANE_ROUTES: List<String> = listOf(
     "settings/player",
@@ -67,7 +67,8 @@ val AURA_SETTINGS_PANE_CHILDREN: Map<String, String> = mapOf(
  * ajustes o submenú; todo lo quiero ver en pantalla dividida»): the screens Ajustes opens that also open from elsewhere
  * (the equalizer from the player, Estadísticas from Inicio, the updater from the account sheet…). Opened FROM Ajustes they
  * are shown in the right pane, with the page they came from highlighted; opened from anywhere else they keep their own
- * full screen. «Escuchar juntos» stays a tab of its own (it is opened as a tab, not on top of Ajustes).
+ * full screen. The «Escuchar juntos» tab stays a tab of its own; Ajustes opens the same screen through
+ * [AURA_SETTINGS_LISTEN_TOGETHER_PANE] (row 1136).
  */
 val AURA_SETTINGS_PANE_FROM_SETTINGS: Map<String, String> = mapOf(
     "settings/equalizer" to "settings/sound",
@@ -86,7 +87,28 @@ val AURA_SETTINGS_PANE_FROM_SETTINGS: Map<String, String> = mapOf(
     "onboarding_artists" to "settings/content",
     "onboarding_genres" to "settings/content",
     "stats" to "stats",
+    AURA_SETTINGS_LISTEN_TOGETHER_PANE to AURA_SETTINGS_LISTEN_TOGETHER_PANE,
 )
+
+/**
+ * Owner 2026-12-13 (row 1136, «como las MacBook»): on a two-pane window (never the TV or the car) the «Escuchar juntos» row
+ * of the index opens the Listen Together screen in the right pane through this route (the same screen, with its own top
+ * bar and back), instead of switching to its tab. A phone still switches to the tab.
+ */
+const val AURA_SETTINGS_LISTEN_TOGETHER_PANE = "listen_together_from_topbar"
+
+/**
+ * Row 1136: index rows that open a screen of their own, not a settings page. On a two-pane window (never the TV or the car)
+ * they behave like a page: picked from the index they replace the page in the right pane, and their own row is highlighted.
+ */
+val AURA_SETTINGS_INDEX_SCREENS: List<String> = listOf("stats", "migration", AURA_SETTINGS_LISTEN_TOGETHER_PANE)
+
+/**
+ * Pure (row 1136): the row a screen of [AURA_SETTINGS_INDEX_SCREENS] highlights when the index itself opened it
+ * ([fromIndex]: the entry right below it is `settings`) — its own row; anything else keeps [selection].
+ */
+fun auraSettingsIndexScreenSelection(route: String?, fromIndex: Boolean, selection: String?): String? =
+    auraSettingsRouteBase(route)?.takeIf { fromIndex && it in AURA_SETTINGS_INDEX_SCREENS } ?: selection
 
 /** Pure: the pane selection of [route] when it was opened FROM Ajustes ([fromSettings]): the static one, or the owner's list. */
 fun auraSettingsPaneSelectionOf(route: String?, fromSettings: Boolean): String? =
