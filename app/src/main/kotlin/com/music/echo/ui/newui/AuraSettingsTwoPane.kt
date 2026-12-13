@@ -1,11 +1,15 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import iad1tya.echo.music.ui.component.AuraSettingsDialScope
@@ -94,6 +98,24 @@ fun auraSettingsInstantSwap(navController: NavController, from: NavBackStackEntr
     )
 
 /**
+ * Row 1150 (owner 2026-12-13: «cada sección que toco hace un destello»): was [entry] left by a change of the right pane only
+ * (the instant swap above)? Its successor is the entry now on top. While the predictive back gesture runs the entry is still
+ * on top, so it is not counted as left.
+ */
+private fun NavController.leftByInstantSwap(entry: NavBackStackEntry): Boolean {
+    val current = currentBackStackEntry ?: return false
+    return current.id != entry.id && auraSettingsInstantSwap(this, entry, current)
+}
+
+/**
+ * Row 1150: true while the Ajustes route drawing this two-pane index is being left by an instant swap. Read only when
+ * drawing (AuraSettingsScreen.kt): the instant swap has no exit transition, so the NavHost keeps the copy it leaves on
+ * screen until the swap ends, under the new copy; both copies are drawn on the same ground, so their glass groups and
+ * their pages showed through each other — the flash. Defaults to never left.
+ */
+internal val LocalAuraSettingsFrameLeft = staticCompositionLocalOf<() -> Boolean> { { false } }
+
+/**
  * Wraps the screen of an Ajustes route ([AURA_SETTINGS_ROUTE], or a page of [AURA_SETTINGS_PANE_ROUTES] /
  * [AURA_SETTINGS_PANE_CHILDREN]). The page as it always was — or, on a two-pane window with the new interface and not
  * in welcome mode, the same page in the right pane of the Ajustes index. `settings` itself draws its own two panes.
@@ -102,7 +124,7 @@ fun auraSettingsInstantSwap(navController: NavController, from: NavBackStackEntr
  * instead of building it again.
  */
 @Composable
-fun AuraSettingsPaneFrame(
+fun AnimatedVisibilityScope.AuraSettingsPaneFrame(
     navController: NavController,
     entry: NavBackStackEntry,
     content: @Composable () -> Unit,
@@ -129,11 +151,15 @@ fun AuraSettingsPaneFrame(
     // Row 1137 (owner 2026-12-13): the template wherever the new design is on — phone, landscape, fold and tablet (the
     // right pane too); the old design, the TV and the car as before. The jump dial stays on the upright phone only.
     val newDesign = rememberAuraNewHomeScale() != null
+    // Row 1150: this route's exit (EnterExitState.PostExit, set in the same pass that composes the next route) read when drawing.
+    val left = remember(entry) { { transition.targetState == EnterExitState.PostExit && navController.leftByInstantSwap(entry) } }
+    CompositionLocalProvider(LocalAuraSettingsFrameLeft provides left) {
     AuraSettingsDialScope(enabled = dialRoute && !welcome && !tvOrCar && newDesign, jumpAllowed = uprightPhone && !twoPanes) {
     if (selection == null || !twoPanes || welcome) {
         page()
     } else {
         AuraSettingsIndexHost(navController = navController, hostRoute = route.orEmpty(), page = page, selection = indexSelection)
+    }
     }
     }
 }

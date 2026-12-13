@@ -118,9 +118,10 @@ class SettingsTwoPaneGuardTest {
     @Test
     fun `with two panes every copy of the index keeps the scroll, stored at the end of a gesture, and a phone keeps its own`() {
         assertTrue("only with two panes", screen.contains("val sharedScroll = sharedIndexState?.takeIf { twoPanes }"))
-        // Plain remember with two panes: the entry's own saveable scroll would win on the way back (review of row 873).
+        // Not the entry's own saveable scroll with two panes: it would win on the way back (review of row 873). Row 1150: one
+        // scroll state shared by every copy (SettingsIndexSwapGuardTest), first built from the stored place.
         assertTrue("two panes start from the shared place",
-            screen.contains("remember(sharedScroll) { ScrollState(sharedScroll.get<Int>(INDEX_KEY_SCROLL) ?: 0) }"))
+            screen.contains("rememberAuraSettingsIndexScroll(navController) { sharedScroll?.get<Int>(INDEX_KEY_SCROLL) ?: 0 }"))
         assertTrue("a phone keeps its own saveable scroll", screen.contains("} else {\n        phoneScroll\n    }"))
         // Owner 2026-12-02: created before the «Suscripción Pro» early return, so closing it keeps the index's place.
         assertTrue(screen.contains("val phoneScroll = rememberScrollState()"))

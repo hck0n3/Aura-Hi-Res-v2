@@ -56,6 +56,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -77,6 +78,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import com.music.innertube.utils.parseCookieString
 import iad1tya.echo.music.BuildConfig
@@ -519,10 +524,13 @@ internal fun AuraSettingsIndexHost(
     // starts where the last one was left and stores where it stops (at the end of each gesture or fling, not per frame).
     // A phone keeps its one plain scroll state.
     val sharedScroll = sharedIndexState?.takeIf { twoPanes }
-    // Two panes: plain remember, not the entry's own saveable scroll, so going back to a page restores the shared place
-    // instead of the one that copy had before (registry row 873).
-    val scrollState = if (sharedScroll != null) {
-        remember(sharedScroll) { ScrollState(sharedScroll.get<Int>(INDEX_KEY_SCROLL) ?: 0) }
+    // Two panes: not the entry's own saveable scroll, so going back to a page shows the shared place instead of the one that
+    // copy had before (registry row 873). Row 1150 (owner 2026-12-13: «me desplaza el menú de ajustes al inicio por cada botón
+    // que toco»): every copy uses the SAME scroll state, held by the entry the picks never replace (see the helper), so the
+    // next page's copy opens exactly where this one is, also when no `settings` is under the pages. It starts from the place
+    // stored below, which survives the app being closed by the system.
+    val scrollState = if (twoPanes) {
+        rememberAuraSettingsIndexScroll(navController) { sharedScroll?.get<Int>(INDEX_KEY_SCROLL) ?: 0 }
     } else {
         phoneScroll
     }
@@ -811,7 +819,10 @@ internal fun AuraSettingsIndexHost(
     }
     val paneWidthDp = auraPaneWidthDp()
     val indexWidth = auraSettingsIndexWidthDp(paneWidthDp).dp
-    Box(Modifier.fillMaxSize()) {
+    // Row 1150: the copy a pick leaves stops drawing as soon as the next one is on screen (see LocalAuraSettingsFrameLeft), so
+    // only the right pane changes. Read when drawing: nothing recomposes for it.
+    val left = LocalAuraSettingsFrameLeft.current
+    Box(Modifier.fillMaxSize().drawWithContent { if (!left()) drawContent() }) {
         Row(
             Modifier
                 .fillMaxSize()
@@ -889,6 +900,26 @@ private fun AuraSettingsPanePlaceholder() {
             textAlign = TextAlign.Center,
         )
     }
+}
+
+/** Row 1150: the two-pane index's one scroll state, kept in the view-model store of its owner entry. */
+private class AuraSettingsIndexScroll(initial: Int) : ViewModel() {
+    val state = ScrollState(initial)
+}
+
+/**
+ * Row 1150: the scroll state every two-pane copy of the index shares — the one kept by the entry that
+ * [auraSettingsIndexScrollOwner] names for this copy's entry, created from [initial] the first time. Off a back stack entry
+ * (never in the app) this copy's own.
+ */
+@Composable
+private fun rememberAuraSettingsIndexScroll(navController: NavController, initial: () -> Int): ScrollState {
+    val self = LocalViewModelStoreOwner.current as? NavBackStackEntry
+    val owner = remember(navController, self) {
+        val stack = navController.currentBackStack.value
+        stack.getOrNull(auraSettingsIndexScrollOwner(stack.map { it.destination.route }, stack.indexOfFirst { it.id == self?.id }))
+    } ?: return remember { ScrollState(initial()) }
+    return viewModel(viewModelStoreOwner = owner, key = INDEX_KEY_SCROLL) { AuraSettingsIndexScroll(initial()) }.state
 }
 
 private const val INDEX_KEY_QUERY = "aura_settings_index_query"

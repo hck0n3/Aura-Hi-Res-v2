@@ -2857,6 +2857,11 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 > suscripciones, TV enviar/recibir, Novedades de la versión, Actualización del sistema, Términos, Política de privacidad,
 > Migrar listas (y Tidal, Apple, Amazon) y Cuenta (cada portada sobre su placa). Mismas filas, botones, estados y textos.
 > Con diseño propio aprobado: Estadísticas, artistas/géneros y Juntos; Ecualizador y Auto-EQ sin tocar.
+>
+> **Tocar una fila con dos paneles (dueño 2026-12-13, fila 1150).** El índice de la izquierda se queda quieto: no
+> parpadea, no vuelve al principio y marca la fila nueva; solo cambia el contenido de la derecha (sin fundido). Igual si
+> las páginas se abrieron desde la hoja de cuenta o el reproductor. Atrás vuelve como antes. En el teléfono, al volver de
+> una página el índice sigue donde estaba (como antes). Mismas secciones, mismo orden; nada se ha quitado ni ocultado.
 
 ### 1.1 Suscripción Pro (sub-pantalla en línea, no es ruta)
 

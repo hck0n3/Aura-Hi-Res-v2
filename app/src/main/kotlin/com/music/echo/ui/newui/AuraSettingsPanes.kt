@@ -159,6 +159,25 @@ fun auraSettingsOutsidePops(routes: List<String?>, target: String): Int {
     return pops
 }
 
+/**
+ * Pure (row 1150): which entry of [routes] (the back stack's routes, bottom first) keeps the scroll of the two-pane index
+ * drawn by the entry at [position]. Every pick in the index replaces the page above that entry, never the entry itself:
+ * `settings` when it is on the stack under the page, else the screen the pages were opened from (or the bottom page,
+ * which is never popped). So every copy of the index, one per page, reads the same scroll. -1 when [position] is not on
+ * the stack.
+ */
+fun auraSettingsIndexScrollOwner(routes: List<String?>, position: Int): Int {
+    if (position !in routes.indices) return -1
+    var index = position
+    while (index > 0) {
+        val base = auraSettingsRouteBase(routes[index])
+        if (base == AURA_SETTINGS_ROUTE) return index
+        if (!auraSettingsIsPaneRoute(base) && base !in AURA_SETTINGS_PANE_FROM_SETTINGS) return index
+        index--
+    }
+    return 0
+}
+
 /** Pure: the pane selection of [route] when it was opened FROM Ajustes ([fromSettings]): the static one, or the owner's list. */
 fun auraSettingsPaneSelectionOf(route: String?, fromSettings: Boolean): String? =
     auraSettingsPaneSelectionOf(route)
