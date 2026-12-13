@@ -1,4 +1,4 @@
-# Aura Hi-Res v2.0.72-beta12 — Diseño nuevo en casi toda la app, Radio, Biblioteca e Inicio como una revista
+# Aura Hi-Res v2.0.72-beta13 — Diseño nuevo en casi toda la app, Inicio con la foto a sangre y Biblioteca compacta
 
 Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
@@ -110,5 +110,5 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 - 77. **Página de artista más editorial:** foto más grande, el nombre en grande, cifras y botones debajo, canciones numeradas y la biografía al final.
 - 78. **Estadísticas en un panel de cifras:** pestañas por periodo, tus números en baldosas y listas de 10 con «Mostrar más».
 - 79. **Radio como una revista:** título grande, las categorías en baldosas, la última emisora para volver a escucharla y las emisoras por país.
-- 80. **Biblioteca como una revista:** título grande, pestañas de texto, «Tu música» con sus cifras y tus fijados con uno destacado.
-- 81. **La parte de arriba de Inicio como una revista:** saludo grande, estados de ánimo como pestañas, accesos rápidos y «Tu año en Aura» con el mismo estilo.
+- 80. **Biblioteca más compacta:** una barra con Listas, Canciones, Álbumes, Artistas y «+», tus accesos en baldosas pequeñas con sus cifras y tus fijados en filas.
+- 81. **Inicio con la foto del día a sangre:** la foto arriba fundida en negro, Me gusta, Descargas y Top en baldosas de color, tus fijadas con su portada y «Tu año en Aura» en una tarjeta de color.
