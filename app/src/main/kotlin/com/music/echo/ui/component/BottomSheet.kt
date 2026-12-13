@@ -55,6 +55,7 @@ import iad1tya.echo.music.constants.MiniPlayerHeight
 import iad1tya.echo.music.constants.NavigationBarAnimationSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import timber.log.Timber
@@ -367,8 +368,13 @@ class BottomSheetState(
         // already open: the first caller outside this file (class and line; names are the R8-mapped ones, the mapping file of the
         // build decodes them). No user data.
         if (!isExpanded) {
-            val caller = Throwable().stackTrace.firstOrNull { !it.className.contains("BottomSheet") && !it.className.startsWith("java.") }
-            Timber.tag("BottomSheet").i("SHEET_EXPAND from=%s:%d", caller?.className?.substringAfterLast('.') ?: "?", caller?.lineNumber ?: -1)
+            // Row 1157: the stack is captured here, but turned into class names and line numbers (the costly part) off the
+            // main thread, so the tap that opens the player does not pay for it before the first frame of the flip.
+            val trace = Throwable()
+            coroutineScope.launch(Dispatchers.Default) {
+                val caller = trace.stackTrace.firstOrNull { !it.className.contains("BottomSheet") && !it.className.startsWith("java.") }
+                Timber.tag("BottomSheet").i("SHEET_EXPAND from=%s:%d", caller?.className?.substringAfterLast('.') ?: "?", caller?.lineNumber ?: -1)
+            }
         }
         onAnchorChanged(expandedAnchor)
         coroutineScope.launch {

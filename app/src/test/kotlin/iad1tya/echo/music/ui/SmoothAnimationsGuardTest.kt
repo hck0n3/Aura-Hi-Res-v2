@@ -84,4 +84,16 @@ class SmoothAnimationsGuardTest {
         assertTrue(player.contains("val miniGlassMoving by remember(state) { derivedStateOf { state.slidingToFoldRest } }"))
         assertTrue(player.contains("glassMoving = { miniGlassMoving },"))
     }
+
+    @Test
+    fun `row 1157 - the expand log keeps its caller but resolves the stack off the main thread`() {
+        val sheet = main("ui/component/BottomSheet.kt")
+        val expand = sheet.substringAfter("fun expand(animationSpec: AnimationSpec<Dp>) {").substringBefore("onAnchorChanged(expandedAnchor)")
+        // Row 557: the release log that says who opened the player stays.
+        assertTrue(expand.contains("Timber.tag(\"BottomSheet\").i(\"SHEET_EXPAND from=%s:%d\""))
+        assertFalse("not gated to debug builds (row 557 is for the owner's release logs)", expand.contains("BuildConfig.DEBUG"))
+        assertTrue(expand.contains("val trace = Throwable()"))
+        assertFalse(expand.contains("Throwable().stackTrace"))
+        assertTrue(expand.indexOf("coroutineScope.launch(Dispatchers.Default) {") in 0 until expand.indexOf("trace.stackTrace"))
+    }
 }
