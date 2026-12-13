@@ -172,7 +172,6 @@ internal fun AuraSettingsIndexHost(
     val twoPanes = page != null || windowTwoPanes
     // The page in the right pane, and the index row it highlights (null on `settings` itself and on a phone).
     val shownPage = if (twoPanes) auraSettingsRouteBase(hostRoute)?.takeIf { it != AURA_SETTINGS_ROUTE } else null
-    val selectedPage = if (twoPanes) selection else null
     // Row 1136 (owner 2026-12-13, «como las MacBook»): with two panes every row opens in the right pane — «Suscripción Pro»,
     // «Escuchar juntos», «Estadísticas» and «Migrar listas» included. The TV and the car keep what they did.
     val tvOrCar = rememberIsTvOrCar()
@@ -187,6 +186,9 @@ internal fun AuraSettingsIndexHost(
     val showSubscribeEntry = BuildConfig.REQUIRE_SUBSCRIPTION &&
         subState != LicenseLogic.AppState.SUBSCRIPTION_ACTIVE
     BackHandler(showSubscribe) { showSubscribe = false }
+    // Review of row 1136: «Suscripción Pro» open in the right pane lights its own row, not the page underneath it.
+    val subscribeInPane = showSubscribe && screensInPane
+    val selectedPage = if (twoPanes && !subscribeInPane) selection else null
     // The phone's index scroll is created BEFORE the sub-screen's early return below: it stays in composition while
     // «Suscripción Pro» is open, so closing it brings the index back where it was (owner 2026-12-02).
     val phoneScroll = rememberScrollState()
@@ -299,6 +301,10 @@ internal fun AuraSettingsIndexHost(
     // here and the row navigates exactly as it always did. Pages that keep their own full screen are never replaced.
     fun replaceShownPage(target: String) {
         if (shownPage == null || (auraSettingsPaneSelectionOf(target) == null && target !in AURA_SETTINGS_INDEX_SCREENS)) return
+        // Review of row 1136: a screen of its own is beside the index only while Ajustes is under it. With no `settings`
+        // below (a page opened from the player, Biblioteca, Descargas…) it stacks on the shown page, as before, so the page
+        // it came from keeps it in the right pane.
+        if (target in AURA_SETTINGS_INDEX_SCREENS && !navController.hasSettingsBelow()) return
         if (!navController.popBackStack(AURA_SETTINGS_ROUTE, inclusive = false)) navController.popBackStack()
     }
 
@@ -308,6 +314,9 @@ internal fun AuraSettingsIndexHost(
     fun AuraSettingsEntry.opensPage(route: String): AuraSettingsEntry {
         val open = onClick
         return AuraSettingsEntry(title, description, route) {
+            // Review of row 1136: «Suscripción Pro» in the right pane gives way to the row picked — the page under it
+            // included, which it then shows — and is not brought back when coming back to this page.
+            if (subscribeInPane) showSubscribe = false
             if (shownPage != route) {
                 replaceShownPage(route)
                 open()
@@ -595,6 +604,7 @@ internal fun AuraSettingsIndexHost(
                     subscribeTitle = subscribeText,
                     subscribeLine = subscribeLine,
                     onSubscribe = subscribeEntry?.let { entry -> { ActionLog.tap(ActionId.SETIDX_GROUP); entry.onClick() } },
+                    subscribeSelected = subscribeInPane,
                     modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER),
                 )
 
@@ -723,6 +733,7 @@ internal fun AuraSettingsIndexHost(
                             // Two panes: the result's page replaces the page in the right pane (see replaceShownPage).
                             onClick = {
                                 ActionLog.tap(ActionId.SETIDX_SEARCH_RESULT)
+                                if (subscribeInPane) showSubscribe = false
                                 replaceShownPage(route)
                                 SettingsSearchJump.navigate(navController, view, route, title)
                             },
@@ -810,6 +821,10 @@ internal fun AuraSettingsIndexHost(
         if (showSubscribe && !screensInPane) subscribeScreen()
     }
 }
+
+/** Review of row 1136: is the Ajustes index (`settings`) on the back stack? */
+private fun NavController.hasSettingsBelow(): Boolean =
+    currentBackStack.value.any { it.destination.route == AURA_SETTINGS_ROUTE }
 
 /** Lower case without accents, so a search typed without tildes finds the row that has them. */
 internal fun settingsSearchFold(text: String): String =
@@ -1069,6 +1084,8 @@ private fun AuraSettingsAccountCard(
     subscribeLine: String,
     onSubscribe: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** Review of row 1136: «Suscripción Pro» is open in the right pane. */
+    subscribeSelected: Boolean = false,
 ) {
     Column(modifier.fillMaxWidth()) {
         Row(
@@ -1140,6 +1157,13 @@ private fun AuraSettingsAccountCard(
                     .fillMaxWidth()
                     .auraGlassSegment(first = false, last = true)
                     .auraTvRing(AuraShapes.Highlight)
+                    .then(
+                        if (subscribeSelected) {
+                            Modifier.clip(auraSettingsSegmentShape(first = false, last = true)).auraSettingsSelected(true)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .clickable(onClickLabel = subscribeTitle, role = Role.Button, onClick = onSubscribe)
                     .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
                     .padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),

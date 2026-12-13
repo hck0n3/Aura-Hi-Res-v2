@@ -53,11 +53,13 @@ private fun NavController.openedFromSettings(entry: NavBackStackEntry): Boolean 
     return false
 }
 
-/** Row 1136: was [entry] opened by the Ajustes index itself (the entry right below it is `settings`)? */
-private fun NavController.openedFromIndex(entry: NavBackStackEntry): Boolean {
+/**
+ * Row 1136: was [entry] opened by the Ajustes index itself (the entry right below it is `settings`)? Review: or is it a
+ * sub-screen of a screen the index opened (Migrar listas ▸ Tidal)? Then that screen's route; else null.
+ */
+private fun NavController.indexScreenOf(entry: NavBackStackEntry): String? {
     val stack = currentBackStack.value
-    val index = stack.indexOfFirst { it.id == entry.id }
-    return index > 0 && stack[index - 1].destination.route == AURA_SETTINGS_ROUTE
+    return auraSettingsIndexScreenBelow(stack.map { it.destination.route }, stack.indexOfFirst { it.id == entry.id })
 }
 
 private fun NavController.isWelcomeStep(entry: NavBackStackEntry): Boolean {
@@ -116,7 +118,7 @@ fun AuraSettingsPaneFrame(
     val tvOrCar = rememberIsTvOrCar()
     // Row 1136: a screen the index itself opened in the right pane highlights its own row (never on the TV or the car).
     val indexSelection = remember(entry, tvOrCar) {
-        if (tvOrCar) selection else auraSettingsIndexScreenSelection(route, navController.openedFromIndex(entry), selection)
+        if (tvOrCar) selection else navController.indexScreenOf(entry) ?: selection
     }
     val window = auraWindowInfo()
     val uprightPhone = window.widthClass == AuraWidthClass.Compact && !window.isCompactHeight

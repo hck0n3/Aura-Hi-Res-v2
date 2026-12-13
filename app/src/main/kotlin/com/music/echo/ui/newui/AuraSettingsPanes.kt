@@ -104,11 +104,21 @@ const val AURA_SETTINGS_LISTEN_TOGETHER_PANE = "listen_together_from_topbar"
 val AURA_SETTINGS_INDEX_SCREENS: List<String> = listOf("stats", "migration", AURA_SETTINGS_LISTEN_TOGETHER_PANE)
 
 /**
- * Pure (row 1136): the row a screen of [AURA_SETTINGS_INDEX_SCREENS] highlights when the index itself opened it
- * ([fromIndex]: the entry right below it is `settings`) — its own row; anything else keeps [selection].
+ * Pure (review of row 1136): the screen of [AURA_SETTINGS_INDEX_SCREENS] the index itself opened that the entry at
+ * [position] of [routes] (the back stack's routes, bottom first) belongs to — the entry itself, or the screen its chain of
+ * sub-screens started from (Migrar listas ▸ Tidal) — or null: then the entry keeps the row it highlights anyway (Migrar
+ * listas opened from Copias de seguridad keeps Copias de seguridad).
  */
-fun auraSettingsIndexScreenSelection(route: String?, fromIndex: Boolean, selection: String?): String? =
-    auraSettingsRouteBase(route)?.takeIf { fromIndex && it in AURA_SETTINGS_INDEX_SCREENS } ?: selection
+fun auraSettingsIndexScreenBelow(routes: List<String?>, position: Int): String? {
+    var index = position
+    while (index > 0) {
+        val base = auraSettingsRouteBase(routes[index]) ?: return null
+        if (base in AURA_SETTINGS_INDEX_SCREENS) return base.takeIf { routes[index - 1] == AURA_SETTINGS_ROUTE }
+        if (auraSettingsIsPaneRoute(base) || base !in AURA_SETTINGS_PANE_FROM_SETTINGS) return null
+        index--
+    }
+    return null
+}
 
 /** Pure: the pane selection of [route] when it was opened FROM Ajustes ([fromSettings]): the static one, or the owner's list. */
 fun auraSettingsPaneSelectionOf(route: String?, fromSettings: Boolean): String? =

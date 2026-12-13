@@ -5,7 +5,7 @@ import iad1tya.echo.music.ui.newui.AURA_SETTINGS_INDEX_SCREENS
 import iad1tya.echo.music.ui.newui.AURA_SETTINGS_LISTEN_TOGETHER_PANE
 import iad1tya.echo.music.ui.newui.AURA_SETTINGS_PANE_FROM_SETTINGS
 import iad1tya.echo.music.ui.newui.auraSettingsDialRoute
-import iad1tya.echo.music.ui.newui.auraSettingsIndexScreenSelection
+import iad1tya.echo.music.ui.newui.auraSettingsIndexScreenBelow
 import iad1tya.echo.music.ui.newui.auraSettingsIsPaneRoute
 import iad1tya.echo.music.ui.newui.auraSettingsSwapIsInstant
 import java.io.File
@@ -79,16 +79,27 @@ class SettingsMasterDetailGuardTest {
     fun `picked from the index they replace the page on the right and highlight their own row`() {
         val replace = screen.substringAfter("fun replaceShownPage(target: String) {").substringBefore("\n    }")
         assertTrue(replace.contains("target !in AURA_SETTINGS_INDEX_SCREENS"))
-        assertEquals("migration", auraSettingsIndexScreenSelection("migration", true, "settings/backup_restore"))
-        assertEquals("opened from Copias de seguridad it keeps that row",
-            "settings/backup_restore", auraSettingsIndexScreenSelection("migration", false, "settings/backup_restore"))
-        assertEquals("settings/sound", auraSettingsIndexScreenSelection("settings/sound", true, "settings/sound"))
-        assertEquals("stats", auraSettingsIndexScreenSelection("stats", true, "stats"))
-        val fromIndex = frame.substringAfter("private fun NavController.openedFromIndex(entry: NavBackStackEntry): Boolean {").substringBefore("\n}")
-        assertTrue(fromIndex.contains("return index > 0 && stack[index - 1].destination.route == AURA_SETTINGS_ROUTE"))
-        assertTrue(frame.contains(
-            "if (tvOrCar) selection else auraSettingsIndexScreenSelection(route, navController.openedFromIndex(entry), selection)",
-        ))
+        // Review of 924f6b48: with no `settings` on the stack (a page opened from the player, Biblioteca, Descargas…) a
+        // screen of its own stacks on the shown page, as before, instead of popping it and opening over the whole window.
+        assertTrue(replace.contains("if (target in AURA_SETTINGS_INDEX_SCREENS && !navController.hasSettingsBelow()) return"))
+        assertTrue(replace.indexOf("hasSettingsBelow()") < replace.indexOf("navController.popBackStack(AURA_SETTINGS_ROUTE"))
+        assertTrue(screen.contains("currentBackStack.value.any { it.destination.route == AURA_SETTINGS_ROUTE }"))
+        // Their own row is lit when the index opened them, and stays lit on their sub-screens (Migrar listas ▸ Tidal).
+        assertEquals("migration", auraSettingsIndexScreenBelow(listOf("home", "settings", "migration"), 2))
+        assertEquals("migration", auraSettingsIndexScreenBelow(listOf("home", "settings", "migration", "migration/tidal"), 3))
+        assertEquals("migration", auraSettingsIndexScreenBelow(listOf("settings", "migration", "migration/amazon"), 2))
+        assertEquals("stats", auraSettingsIndexScreenBelow(listOf("settings", "stats"), 1))
+        assertEquals(AURA_SETTINGS_LISTEN_TOGETHER_PANE, auraSettingsIndexScreenBelow(listOf("settings", AURA_SETTINGS_LISTEN_TOGETHER_PANE), 1))
+        // Opened from Copias de seguridad it keeps that row (null: the frame's own selection stays).
+        assertEquals(null, auraSettingsIndexScreenBelow(listOf("settings", "settings/backup_restore", "migration", "migration/tidal"), 3))
+        assertEquals(null, auraSettingsIndexScreenBelow(listOf("settings", "settings/backup_restore", "migration"), 2))
+        // Opened from outside Ajustes, or a page: nothing of its own.
+        assertEquals(null, auraSettingsIndexScreenBelow(listOf("home", "settings/sound", "stats"), 2))
+        assertEquals(null, auraSettingsIndexScreenBelow(listOf("home", "migration", "migration/tidal"), 2))
+        assertEquals(null, auraSettingsIndexScreenBelow(listOf("settings", "settings/sound"), 1))
+        assertEquals(null, auraSettingsIndexScreenBelow(listOf("settings", "migration"), -1))
+        assertTrue(frame.contains("if (tvOrCar) selection else navController.indexScreenOf(entry) ?: selection"))
+        assertTrue(frame.contains("return auraSettingsIndexScreenBelow(stack.map { it.destination.route }, stack.indexOfFirst { it.id == entry.id })"))
         assertTrue(frame.contains("AuraSettingsIndexHost(navController = navController, hostRoute = route.orEmpty(), page = page, selection = indexSelection)"))
     }
 
@@ -100,6 +111,14 @@ class SettingsMasterDetailGuardTest {
         assertEquals(2, Regex("""SubscriptionEntryScreen\(""").findAll(screen).count())
         val licence = main("license/LicenseScreens.kt")
         assertTrue(licence.contains("fun SubscriptionEntryScreen(\n    onActivated: () -> Unit,\n    onBack: () -> Unit,"))
+        // Review of 924f6b48: while it is in the right pane its own row is lit (not the page under it)…
+        assertTrue(screen.contains("val subscribeInPane = showSubscribe && screensInPane\n    val selectedPage = if (twoPanes && !subscribeInPane) selection else null"))
+        assertTrue(screen.contains("subscribeSelected = subscribeInPane,"))
+        assertTrue(screen.contains("Modifier.clip(auraSettingsSegmentShape(first = false, last = true)).auraSettingsSelected(true)"))
+        // …and any row picked — the lit one under it included — closes it and shows its page; it is not saved for later.
+        val opens = screen.substringAfter("fun AuraSettingsEntry.opensPage(route: String): AuraSettingsEntry {").substringBefore("\n    }")
+        assertTrue(opens.indexOf("if (subscribeInPane) showSubscribe = false") in 0 until opens.indexOf("if (shownPage != route) {"))
+        assertTrue(screen.contains("if (subscribeInPane) showSubscribe = false\n                                replaceShownPage(route)"))
     }
 
     @Test
