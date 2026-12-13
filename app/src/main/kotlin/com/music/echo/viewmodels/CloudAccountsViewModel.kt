@@ -8,6 +8,7 @@ import iad1tya.echo.music.cloud.CloudEntry
 import iad1tya.echo.music.cloud.CloudFailure
 import iad1tya.echo.music.cloud.CloudIndexPolicy
 import iad1tya.echo.music.cloud.CloudLibraryIndexer
+import iad1tya.echo.music.cloud.CloudLogLabel
 import iad1tya.echo.music.cloud.CloudLoginEvent
 import iad1tya.echo.music.cloud.CloudLoginMachine
 import iad1tya.echo.music.cloud.CloudLoginPolicy
@@ -113,8 +114,8 @@ class CloudAccountsViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                // Row 1166: the class only (rule 4: never the folder, the account or rclone's text).
-                Timber.tag("Cloud").w("cloud: %s folder listing failed (%s)", browser.provider.label, e.javaClass.simpleName)
+                // Row 1166: a stable label only (rule 4: never the folder, the account or rclone's text).
+                Timber.tag("Cloud").w("cloud: %s folder listing failed (%s)", browser.provider.label, CloudLogLabel.of(e))
                 null
             }
             _ui.update { ui ->
@@ -179,7 +180,7 @@ class CloudAccountsViewModel @Inject constructor(
                 if (work.isCancelled) _ui.update { it.copy(indexing = indexBusy()) }
                 throw e
             } catch (e: Throwable) {
-                Timber.tag("Cloud").w("cloud: index %s failed (%s)", trigger.name, e.javaClass.simpleName)
+                Timber.tag("Cloud").w("cloud: index %s failed (%s)", trigger.name, CloudLogLabel.of(e))
                 _ui.update { it.copy(indexing = indexBusy(), indexFailed = true) }
             }
         }
@@ -199,8 +200,8 @@ class CloudAccountsViewModel @Inject constructor(
                 throw e
             } catch (e: Throwable) {
                 // Owner 2026-12-02: «cuando intento conectar OneDrive y Dropbox me dice algo falló» — this generic error left no
-                // trace in the shared log. The exception class only (rule 4: never a path, account or response).
-                Timber.tag("Cloud").w("cloud: account listing failed (%s)", e.javaClass.simpleName)
+                // trace in the shared log. A stable label only (CloudLogLabel; rule 4: never a path, account or response).
+                Timber.tag("Cloud").w("cloud: account listing failed (%s)", CloudLogLabel.of(e))
                 _ui.update { it.copy(loading = false, problem = CloudFailure.OTHER) }
             }
         }

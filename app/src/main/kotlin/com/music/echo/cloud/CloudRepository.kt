@@ -58,8 +58,10 @@ class CloudRepository @Inject constructor(
     suspend fun disconnect(provider: CloudProvider) {
         try {
             rc { it.call(RcRequests.deleteRemote(provider.remoteName)) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Timber.tag(TAG).w("cloud: %s disconnect failed (%s)", provider.label, e.javaClass.simpleName)
+            Timber.tag(TAG).w("cloud: %s disconnect failed (%s)", provider.label, CloudLogLabel.of(e))
             throw e
         }
         Timber.tag(TAG).i("cloud: %s disconnected", provider.label)
@@ -95,7 +97,7 @@ class CloudRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Timber.tag(TAG).w("cloud: %s sign-in stopped by %s", provider.label, e.javaClass.simpleName)
+            Timber.tag(TAG).w("cloud: %s sign-in stopped by %s", provider.label, CloudLogLabel.of(e))
             on(CloudLoginEvent.Fail(failureOf(e)))
         } finally {
             val outcome = state

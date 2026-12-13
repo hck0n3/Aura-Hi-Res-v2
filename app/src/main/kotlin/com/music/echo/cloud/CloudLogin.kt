@@ -177,3 +177,19 @@ object CloudLoginPolicy {
         "tls handshake timeout", "context deadline exceeded", "temporary failure in name resolution",
     )
 }
+
+/**
+ * Row 1166 (review): what the shared log says about an exception. The release build is shrunk by R8, which renames the
+ * app's own classes and the libraries it bundles (a `javaClass.simpleName` of them reads «b»), so those get a fixed label;
+ * the platform's classes (java., javax., android., org.json.) keep their name: R8 never renames them. Never the message: it can carry a path, an account or rclone's text (rule 4).
+ */
+object CloudLogLabel {
+    private val KEPT_PREFIXES = listOf("java.", "javax.", "android.", "org.json.")
+
+    fun of(e: Throwable): String = when (e) {
+        is RcException -> "rc http=${e.status}"
+        is RcloneDaemon.NoBinaryException -> "no-binary"
+        is RcForbiddenMethodException -> "forbidden-method"
+        else -> if (KEPT_PREFIXES.any { e.javaClass.name.startsWith(it) }) e.javaClass.simpleName else "other"
+    }
+}

@@ -94,7 +94,7 @@ class CloudLibraryIndexer @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Timber.tag(TAG).w("cloud: automatic index not applied (%s)", e.javaClass.simpleName)
+            Timber.tag(TAG).w("cloud: automatic index not applied (%s)", CloudLogLabel.of(e))
         }
     }
 
