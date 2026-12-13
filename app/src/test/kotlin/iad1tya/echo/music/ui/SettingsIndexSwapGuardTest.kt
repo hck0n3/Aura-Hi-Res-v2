@@ -77,4 +77,39 @@ class SettingsIndexSwapGuardTest {
         val activity = main("MainActivity.kt")
         assertEquals(4, Regex(Regex.escape("if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {")).findAll(activity).count())
     }
+
+    @Test
+    fun `nothing of the shell changes between the index and its pages`() {
+        val activity = main("MainActivity.kt")
+        // The cover's ground stays while a settings page is still on screen, and under a screen Ajustes opened in its right pane.
+        assertTrue(activity.contains("val navVisibleEntries by navController.visibleEntries.collectAsState()"))
+        assertTrue(activity.contains("navVisibleEntries.any { iad1tya.echo.music.ui.newui.auraCoverThemeRoute(it.destination.route) }"))
+        assertTrue(activity.contains("settingsPageOnScreen || (settingsScreenInPane && !tvShell),"))
+        val inPane = frame.substringAfter("fun rememberAuraSettingsScreenInPane(").substringBefore("\n}")
+        assertTrue(inPane.contains("auraSettingsRouteBase(route) in AURA_SETTINGS_PANE_FROM_SETTINGS"))
+        assertTrue(inPane.contains("!navController.isWelcomeStep(entry)"))
+        assertTrue(inPane.contains("auraSettingsPaneSelectionOf(route, navController.openedFromSettings(entry)) != null"))
+        assertTrue(frame.contains("SideEffect { auraSettingsTwoPanesShown.value = twoPanes }"))
+        // A page leaving back to the index keeps its top inset; the index clears only the status bar itself.
+        val top = activity.substringAfter("top = when {").substringBefore("auraOwnsHeader -> 0.dp")
+        assertTrue(top.contains("currentRoute == \"settings\" && settingsPageOnScreen -> AppBarHeight"))
+        assertFalse(screen.contains("LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)"))
+        // The cover's scheme follows each screen's own route, not the route on top.
+        assertTrue(frame.contains("val coverScheme = auraCoverThemeRoute(route)"))
+        assertTrue(frame.contains("AuraCoverThemeEntryScope(enabled = coverScheme) {"))
+        val cover = main("ui/newui/AuraCoverTheme.kt")
+        assertTrue(cover.contains("fun auraCoverThemeRoute(route: String?): Boolean = route?.startsWith(\"settings/\") == true || route == \"uptime\""))
+        assertTrue(cover.contains("val app = LocalAuraAppColorScheme.current ?: MaterialTheme.colorScheme"))
+        assertTrue(cover.contains("CompositionLocalProvider(LocalAuraAppColorScheme provides (LocalAuraAppColorScheme.current ?: base)) {"))
+    }
+
+    @Test
+    fun `the cover's routes are the shell's`() {
+        assertTrue(iad1tya.echo.music.ui.newui.auraCoverThemeRoute("settings/sound"))
+        assertTrue(iad1tya.echo.music.ui.newui.auraCoverThemeRoute("settings/ytm_sync?onboarding={onboarding}"))
+        assertTrue(iad1tya.echo.music.ui.newui.auraCoverThemeRoute("uptime"))
+        assertFalse(iad1tya.echo.music.ui.newui.auraCoverThemeRoute("settings"))
+        assertFalse(iad1tya.echo.music.ui.newui.auraCoverThemeRoute("stats"))
+        assertFalse(iad1tya.echo.music.ui.newui.auraCoverThemeRoute(null))
+    }
 }

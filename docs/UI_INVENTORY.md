@@ -2862,6 +2862,9 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 > parpadea, no vuelve al principio y marca la fila nueva; solo cambia el contenido de la derecha (sin fundido). Igual si
 > las páginas se abrieron desde la hoja de cuenta o el reproductor. Atrás vuelve como antes. En el teléfono, al volver de
 > una página el índice sigue donde estaba (como antes). Mismas secciones, mismo orden; nada se ha quitado ni ocultado.
+> **Revisión (fila 1150):** con dos paneles, al abrir a la derecha Estadísticas, Cuenta, Migrar listas o Escuchar juntos el
+> índice conserva el fondo de la portada (antes pasaba al fondo liso del tema). En el teléfono, al abrir una página el
+> índice ya no baja un trozo mientras se desvanece, y al volver la página no sube ni pierde su fondo ni sus colores.
 
 ### 1.1 Suscripción Pro (sub-pantalla en línea, no es ruta)
 

@@ -575,12 +575,10 @@ internal fun AuraSettingsIndexHost(
                 // were cut off above the floating bar).
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
         ) {
-            Spacer(
-                Modifier.windowInsetsPadding(
-                    if (twoPanes) WindowInsets.systemBars.only(WindowInsetsSides.Top)
-                    else LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
-                )
-            )
+            // Row 1150 (review): only the status bar on a phone too — the same height it always had, since `settings` reserves
+            // no top bar in the shared insets. Reading them, this index jumped down by a top bar while it faded out under a page
+            // (they are the page's from the first frame of the move), and `settings` keeps the pages' height while a page leaves.
+            Spacer(Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)))
 
             // Back arrow and the big title on one line («C · Dial»). The back arrow is carried over as the constant control
             // the inventory records (no long press: see AuraBackButton). Row 1037: the title stays in the content and leaves

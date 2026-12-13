@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -131,6 +132,7 @@ fun AnimatedVisibilityScope.AuraSettingsPaneFrame(
 ) {
     val twoPanes = rememberAuraSettingsTwoPanes()
     SideEffect { AuraSettingsPanes.twoPanesNow = twoPanes }
+    SideEffect { auraSettingsTwoPanesShown.value = twoPanes }
     val route = entry.destination.route
     val currentContent by rememberUpdatedState(content)
     val page = remember { movableContentOf { currentContent() } }
@@ -153,7 +155,10 @@ fun AnimatedVisibilityScope.AuraSettingsPaneFrame(
     val newDesign = rememberAuraNewHomeScale() != null
     // Row 1150: this route's exit (EnterExitState.PostExit, set in the same pass that composes the next route) read when drawing.
     val left = remember(entry) { { transition.targetState == EnterExitState.PostExit && navController.leftByInstantSwap(entry) } }
+    // Row 1150 (review): the cover's scheme by this route's own, so it never changes while this route is on screen.
+    val coverScheme = auraCoverThemeRoute(route)
     CompositionLocalProvider(LocalAuraSettingsFrameLeft provides left) {
+    AuraCoverThemeEntryScope(enabled = coverScheme) {
     AuraSettingsDialScope(enabled = dialRoute && !welcome && !tvOrCar && newDesign, jumpAllowed = uprightPhone && !twoPanes) {
     if (selection == null || !twoPanes || welcome) {
         page()
@@ -161,5 +166,31 @@ fun AnimatedVisibilityScope.AuraSettingsPaneFrame(
         AuraSettingsIndexHost(navController = navController, hostRoute = route.orEmpty(), page = page, selection = indexSelection)
     }
     }
+    }
+    }
+}
+
+/**
+ * Row 1150 (review): [AuraSettingsPanes.twoPanesNow] as snapshot state, for the shell to read ([rememberAuraSettingsScreenInPane]).
+ * Written by every Ajustes frame after it composes, only when the window changes between one pane and two.
+ */
+private val auraSettingsTwoPanesShown = mutableStateOf(false)
+
+/**
+ * Row 1150 (review; owner 2026-12-13: «cada sección que toco hace un destello»): is [entry] a screen Ajustes opened in its right
+ * pane that is not a `settings/…` page (Estadísticas, Cuenta, Migrar listas, Escuchar juntos…)? The frame then draws the index
+ * beside it, and the index stands on the ground the shell paints for the Ajustes pages: the shell keeps painting it under these
+ * screens too, or every pick between one of them and a page turned the whole index from the cover's ground to the flat theme
+ * ground and back. Decided once per entry on top (what sits below an entry never changes while it is on top).
+ */
+@Composable
+fun rememberAuraSettingsScreenInPane(navController: NavController, entry: NavBackStackEntry?): Boolean {
+    val twoPanes = auraSettingsTwoPanesShown.value
+    return remember(navController, entry, twoPanes) {
+        if (entry == null || !twoPanes) return@remember false
+        val route = entry.destination.route
+        auraSettingsRouteBase(route) in AURA_SETTINGS_PANE_FROM_SETTINGS &&
+            !navController.isWelcomeStep(entry) &&
+            auraSettingsPaneSelectionOf(route, navController.openedFromSettings(entry)) != null
     }
 }

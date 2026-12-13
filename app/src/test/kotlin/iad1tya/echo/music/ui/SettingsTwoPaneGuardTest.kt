@@ -185,7 +185,9 @@ class SettingsTwoPaneGuardTest {
         // Row 1136: the two-pane index too (its last rows were cut off above the floating bar).
         assertTrue(screen.contains(".verticalScroll(scrollState)\n" + " ".repeat(16) + "// Row 1106"))
         assertTrue(screen.contains("                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))\n        ) {"))
-        assertTrue(screen.contains("else LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)"))
+        // Row 1150 (review): the top clears only the status bar on a phone too — the same height, since `settings` reserves no
+        // top bar in the shared insets (only while a page leaves back to it, and those are the page's from the first frame).
+        assertTrue(screen.contains("Spacer(Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)))"))
         // A page on a phone (or with the classic interface) is the page itself, nothing around it.
         // Owner 2026-12-02: a screen Ajustes opened also stays in the right pane, so the selection takes that into account.
         assertTrue(frame.contains("val selection = remember(entry) { auraSettingsPaneSelectionOf(route, navController.openedFromSettings(entry)) }"))

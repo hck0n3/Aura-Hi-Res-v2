@@ -1248,6 +1248,18 @@ class MainActivity : ComponentActivity() {
                             currentRoute == "settings"
                         )
 
+                // Row 1150 (review; owner 2026-12-13: «cada sección que toco hace un destello»): the shell's state for the Ajustes
+                // routes may not change while a pick or a back swaps them. The cover's ground stays under a settings page for as
+                // long as it is on screen, not only while it is on top (leaving back to the index it lost it for the frames of
+                // the move), and, with two panes, under a screen Ajustes opened in its right pane (the index beside it stands on
+                // that ground). The cover's scheme is decided per screen (AuraSettingsPaneFrame), and `settings` keeps its pages'
+                // top inset while one of them is still on screen (below; the index clears only the status bar).
+                val navVisibleEntries by navController.visibleEntries.collectAsState()
+                val settingsPageOnScreen = remember(navVisibleEntries) {
+                    navVisibleEntries.any { iad1tya.echo.music.ui.newui.auraCoverThemeRoute(it.destination.route) }
+                }
+                val settingsScreenInPane = iad1tya.echo.music.ui.newui.rememberAuraSettingsScreenInPane(navController, navBackStackEntry)
+
                 // #47 — the nav rail is a WIDTH decision, not an orientation one. An unfolded foldable is a
                 // near-square PORTRAIT window (~700x900): it reports ORIENTATION_PORTRAIT, so `isLandscape`
                 // was false and it kept the phone's bottom navigation bar even with room for the rail. Read
@@ -1451,6 +1463,7 @@ class MainActivity : ComponentActivity() {
                     auraOwnsHeader,
                     currentRoute,
                     topLevelScreens,
+                    settingsPageOnScreen,
                 ) {
                     var bottom = bottomInset
                     if (auraWideBottom && navBarShown) {
@@ -1488,8 +1501,13 @@ class MainActivity : ComponentActivity() {
                                 // TopAppBar as a sibling OVERLAY — without this reserve the first group
                                 // title paints UNDER the bar (owner: garbled white under the title).
                                 //
-                                // Settings INDEX (`auraOwnsHeader`) → 0: AuraSettingsScreen owns the header.
+                                // Settings INDEX (`auraOwnsHeader`) → 0: AuraSettingsScreen owns the header (it clears only the
+                                // status bar itself), except while a page is still on screen over it (row 1150).
                                 top = when {
+                                    // Row 1150 (review): while a page is still on screen over the index (leaving back to it),
+                                    // the index keeps the pages' inset, so the page does not jump up under its own top bar. The
+                                    // index itself clears only the status bar; Inicio or Biblioteca leaving for it keep their 0.
+                                    currentRoute == "settings" && settingsPageOnScreen -> AppBarHeight
                                     auraOwnsHeader -> 0.dp
                                     currentRoute?.startsWith("settings/") == true -> AppBarHeight
                                     // Row 1136: «Escuchar juntos» opened in the two-pane Ajustes draws its own top bar.
@@ -2821,7 +2839,8 @@ class MainActivity : ComponentActivity() {
                                     .padding(end = splitContentEnd)
                                     // The classic settings pages have no background of their own: give them the cover's.
                                     .auraShellScreenBackground(
-                                        enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime",
+                                        enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime" ||
+                                            settingsPageOnScreen || (settingsScreenInPane && !tvShell),
                                     )
                                     .then(
                                         // WebView login screens are left out of the haze source: the
