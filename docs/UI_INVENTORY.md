@@ -7253,3 +7253,13 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > fotos de cabecera de Inicio y Biblioteca se funden con el fondo por transparencia. Sin nada sonando, el fondo sigue negro.
 > Cristales flotantes, mini, barra de abajo, menús, hojas, diálogos, TV, coche y diseño anterior: igual que antes. Nada se
 > mueve de sitio, nada se quita ni se oculta.
+
+> **Fila 1140 (2026-12-13), el desenfoque de arriba en Inicio, Novedades, Radio y Biblioteca como en el álbum** — al bajar
+> por estas cuatro pestañas, lo que pasa por debajo de la barra de estado y de la píldora de la cuenta se desenfoca y se tiñe
+> igual que en la página de un álbum o de un artista, aunque Liquid Glass esté apagado (antes, sin Liquid Glass, solo salía el
+> fundido de color). Misma regla que el álbum: en una pantalla o panel ancho (plegable abierto, tableta) lo decide el
+> interruptor de Liquid Glass; con el Modo alto rendimiento o antes de Android 12, el fundido de color de siempre. Sobre la
+> foto de Inicio y de Novedades («Portada») y sobre las portadas de Biblioteca no hay desenfoque en reposo, como sobre la
+> portada del álbum. Sin título al bajar y la píldora de la cuenta a la izquierda, como antes. Las páginas completas de
+> Biblioteca (Listas, Canciones, Álbumes, Artistas, Local) no cambian: su barra va encima de la lista y nada pasa por debajo.
+> Diseño anterior, TV y coche sin cambios. Nada se quita ni se oculta.

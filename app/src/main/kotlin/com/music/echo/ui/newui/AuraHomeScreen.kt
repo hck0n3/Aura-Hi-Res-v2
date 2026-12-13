@@ -297,7 +297,8 @@ fun AuraHomeScreen(
     val listState = rememberLazyListState()
     // Row 1031: the new design's frosted top bar and top blur (row 1026), BitChord's tab thresholds.
     val homeChrome = rememberAuraTopChromeScroll(listState)
-    val fadeHaze = if (newHome) rememberAuraTopFadeHazeState() else null
+    // Row 1140: the album page's gate — a real blur on a narrow pane whatever the Liquid Glass switch says.
+    val fadeHaze = if (newHome) rememberAuraTopFadeHazeState(phoneDetail = auraDetailTopFadeOn()) else null
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
     ScrollStateBusReporter { listState.isScrollInProgress }
     var randomSeed by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
@@ -2012,10 +2013,11 @@ fun AuraHomeScreen(
         if (newHome) {
             AuraTopFadeBlur(
                 hazeState = fadeHaze,
-                pageColor = { AuraPalette.GroundDrawn },
+                pageColor = { AuraPalette.PageGroundDrawn },
                 // Row 1042: with the hero, full once its own row has scrolled away (not over the whole tall photo).
                 topFadeAlpha = rememberAuraHomeHeroTopFade(listState, heroPlan != null, heroChrome, homeChrome.topFadeAlpha),
                 modifier = Modifier.align(Alignment.TopCenter),
+                phoneDetail = auraDetailTopFadeOn(),
             )
             // Row 1042: while the hero shows, the bar (and its account pill) comes in once the hero's own row has scrolled away.
             AuraHomeHeroBarGate(

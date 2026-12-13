@@ -429,6 +429,7 @@ private const val SCRIM_STOPS = 16
  * Row 1064 (review): with [phoneDetail] (the artist and list pages of the new design on the phone) the Liquid Glass switch does
  * not count — the blur samples the page's own haze source, never the shell's — as the bar of row 1051; Modo ligero and
  * Android < 12 still get the page-colour fade.
+ * Row 1140: the tabs (Inicio, Novedades, Radio, the Library hub) pass the album page's own gate, [auraDetailTopFadeOn].
  */
 @Composable
 private fun auraTopFadeGlassOn(phoneDetail: Boolean = false): Boolean =

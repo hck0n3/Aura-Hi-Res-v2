@@ -587,7 +587,8 @@ fun AuraLibraryHub(
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
     ScrollStateBusReporter { listState.isScrollInProgress }
     // Row 1032: BitChord's top chrome — the blur over what passes under it (row 1037: no bar title; the scroll is read only for the fade over the covers, in its draw).
-    val topFadeHaze = if (bitChordTitle != null) rememberAuraTopFadeHazeState() else null
+    // Row 1140: the album page's gate — a real blur on a narrow pane whatever the Liquid Glass switch says.
+    val topFadeHaze = if (bitChordTitle != null) rememberAuraTopFadeHazeState(phoneDetail = auraDetailTopFadeOn()) else null
     // Owner 2026-12-12: the covers' heading only on a phone held upright, as Inicio's hero (rememberAuraHomeHeroPlan).
     val heroWindow = auraWindowInfo()
     val heroPhone = heroWindow.widthClass == AuraWidthClass.Compact && !heroWindow.isCompactHeight
@@ -1049,9 +1050,10 @@ fun AuraLibraryHub(
                 // Row 1032: siblings drawn over the list they sample (AuraFrostedTopBar.kt); BitChord's Library fades from the top.
                 AuraTopFadeBlur(
                     hazeState = topFadeHaze,
-                    pageColor = { AuraPalette.GroundDrawn },
+                    pageColor = { AuraPalette.PageGroundDrawn },
                     topFadeAlpha = hubTopFade,
                     modifier = Modifier.align(Alignment.TopCenter),
+                    phoneDetail = auraDetailTopFadeOn(),
                 )
                 AuraFrostedTopBar(
                     title = null,

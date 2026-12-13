@@ -454,7 +454,8 @@ fun AuraNovedadesScreen(
             portada = portada,
         )
         // Row 1032: BitChord's top chrome over the list.
-        val topFadeHaze = if (bitChord) rememberAuraTopFadeHazeState() else null
+        // Row 1140: the album page's gate — a real blur on a narrow pane whatever the Liquid Glass switch says.
+        val topFadeHaze = if (bitChord) rememberAuraTopFadeHazeState(phoneDetail = auraDetailTopFadeOn()) else null
         // Row 1130: with a featured release the «Portada» phone opens on its photo, from the screen's top edge, with the title and the
         // filters over it; the top blur is off over the photo at rest and full once the title's row has scrolled away (Inicio B's rule).
         val portadaTop = portada && shown.hero.isNotEmpty()
@@ -891,10 +892,11 @@ fun AuraNovedadesScreen(
         if (bitChord) {
             AuraTopFadeBlur(
                 hazeState = topFadeHaze,
-                pageColor = { AuraPalette.GroundDrawn },
+                pageColor = { AuraPalette.PageGroundDrawn },
                 // Row 1130: none over the «Portada» photo at rest; everywhere else always full, as before.
                 topFadeAlpha = novedadesTopFade,
                 modifier = Modifier.align(Alignment.TopCenter),
+                phoneDetail = auraDetailTopFadeOn(),
             )
             AuraFrostedTopBar(
                 title = null,

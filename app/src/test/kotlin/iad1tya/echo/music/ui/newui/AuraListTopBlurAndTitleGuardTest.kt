@@ -37,12 +37,14 @@ class AuraListTopBlurAndTitleGuardTest {
         assertTrue(bar.contains("internal fun auraDetailTopFadeOn(): Boolean = auraBitChordChrome() && auraPaneWidthDp().dp < AURA_WIDE_HERO_MIN_WIDTH"))
         // Review: a real blur on these pages whatever the Liquid Glass switch says (their own page haze, as the bar of row 1051);
         // Modo ligero and Android < 12 keep BitChord's page-colour fade. Every other page still follows the switch.
+        // Row 1140 (owner 2026-12-13): Inicio, Novedades, Radio and the Library hub take the album's gate too
+        // (AuraTabTopBlurGuardTest); the Library's full lists (bar above the list, nothing under it) do not.
         val blur = bar.substringAfter("fun AuraTopFadeBlur(").substringBefore("\n}\n")
         assertTrue(blur.contains("if (auraTopFadeGlassOn(phoneDetail) && hazeState != null) {"))
         assertTrue(bar.contains("(LocalShellHazeState.current != null || phoneDetail) && isGlassSupported() && !rememberLeanMode()"))
         assertTrue(bar.contains("fun rememberAuraTopFadeHazeState(phoneDetail: Boolean = false): HazeState? ="))
         for (other in listOf(
-            "ui/newui/AuraHomeScreen.kt", "ui/newui/AuraNovedadesScreen.kt", "ui/newui/AuraLibraryTabs.kt", "ui/newui/AuraLibraryScreen.kt",
+            "ui/newui/AuraLibraryScreen.kt",
         )) assertFalse(other, main(other).contains("phoneDetail"))
         // The album / EP / single page too (coordinator, owner's «como BitChord» on every detail page): its haze and its strip
         // take the same phone-only gate; the moving-sleeve and loading rules still hand it no haze.

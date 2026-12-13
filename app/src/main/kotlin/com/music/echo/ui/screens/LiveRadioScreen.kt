@@ -120,6 +120,7 @@ import iad1tya.echo.music.ui.newui.ScrollStateBusReporter
 import iad1tya.echo.music.ui.newui.auraBitChordContentPadding
 import iad1tya.echo.music.ui.newui.auraBitChordGlass
 import iad1tya.echo.music.ui.newui.auraClickableInternal
+import iad1tya.echo.music.ui.newui.auraDetailTopFadeOn
 import iad1tya.echo.music.ui.newui.auraHasTopActions
 import iad1tya.echo.music.ui.newui.auraScreenBackground
 import iad1tya.echo.music.ui.newui.auraTopBarContentPadding
@@ -1107,7 +1108,8 @@ private fun AuraLiveRadioPage(
         if (revista) radioCountryGroups(state.stations, context.resources.configuration.locales[0], unknownCountry) else emptyList()
     }
 
-    val topFadeHaze = rememberAuraTopFadeHazeState()
+    // Row 1140: the album page's gate — a real blur on a narrow pane whatever the Liquid Glass switch says.
+    val topFadeHaze = rememberAuraTopFadeHazeState(phoneDetail = auraDetailTopFadeOn())
     AuraCoverThemeScope(enabled = true) {
     BoxWithConstraints(
         modifier = Modifier
@@ -1372,9 +1374,10 @@ private fun AuraLiveRadioPage(
         }
         AuraTopFadeBlur(
             hazeState = topFadeHaze,
-            pageColor = { AuraPalette.GroundDrawn },
+            pageColor = { AuraPalette.PageGroundDrawn },
             topFadeAlpha = { 1f },
             modifier = Modifier.align(Alignment.TopCenter),
+            phoneDetail = auraDetailTopFadeOn(),
         )
         // A tab of the bar since beta5: no back, the account pill as on the other tabs (row 1037: no title comes in on scroll).
         AuraFrostedTopBar(
