@@ -78,4 +78,19 @@ class AuraHomeTasteDefaultGuardTest {
         assertTrue(home.contains("discoveryCharts.takeIf { discoveryTrendsOn }"))
         assertTrue(home.contains("discoveryReleases.takeIf { discoveryTrendsOn }"))
     }
+
+    @Test
+    fun `row 1141 - De la comunidad is fetched only in Todo, and once when the user switches to it`() {
+        val vm = main("viewmodels/HomeViewModel.kt")
+        assertTrue(vm.contains("private suspend fun communityWanted(): Boolean = context.dataStore.data.first()[HomeTasteOnlyKey] == false"))
+        assertTrue(vm.contains("if (!lean && communityWanted()) launch(Dispatchers.IO) { loadCommunityPlaylists() }"))
+        // The only callers of the requests: the gated network phase and the switch to «Todo» (through the one-at-a-time wrapper).
+        assertEquals(2, Regex("""loadCommunityPlaylists\(\)""").findAll(vm).count() - 1)
+        assertEquals(1, Regex("""(?<!fun )getCommunityPlaylists\(\)""").findAll(vm).count())
+        val switch = vm.substringAfter(".map { it[HomeTasteOnlyKey] ?: true }").substringBefore("\n        }\n")
+        assertTrue(switch.contains(".distinctUntilChanged()\n                .drop(1)\n                .filter { !it }"))
+        assertTrue(switch.contains("communityPlaylists.value.isNullOrEmpty() && hasPlayHistory.value"))
+        assertTrue(switch.contains("runCatching { loadCommunityPlaylists() }"))
+        assertTrue(vm.contains("if (!communityLoading.compareAndSet(false, true)) return"))
+    }
 }

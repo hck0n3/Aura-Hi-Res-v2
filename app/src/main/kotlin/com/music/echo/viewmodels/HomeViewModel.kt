@@ -25,6 +25,7 @@ import com.music.innertube.utils.completed
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
+import iad1tya.echo.music.constants.HomeTasteOnlyKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.OnboardingArtistsDoneKey
 import iad1tya.echo.music.constants.QuickPicks
@@ -216,6 +217,8 @@ class HomeViewModel @Inject constructor(
     private val musicVideosLoading = java.util.concurrent.atomic.AtomicBoolean(false)
     // One try per Inicio load, found or not: an empty answer must not repeat the searches on every return to Inicio.
     private val musicVideosTried = java.util.concurrent.atomic.AtomicBoolean(false)
+    // Row 1141: one «De la comunidad» load at a time, whichever asked (the network phase or the switch to «Todo»).
+    private val communityLoading = java.util.concurrent.atomic.AtomicBoolean(false)
     // Owner 2026-12-02: the signed-in home feed's shelves by role (see [planYtmHome]); null when signed out, in lean
     // mode or when the feed failed — Inicio then uses its own local shelves.
     val ytmShelves = MutableStateFlow<YtmHomeShelves?>(null)
@@ -826,6 +829,18 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** Row 1141: «De la comunidad» is drawn only in «Todo» (HomeTasteOnlyKey off); «Solo mi gusto» and «Híbrido» never ask. */
+    private suspend fun communityWanted(): Boolean = context.dataStore.data.first()[HomeTasteOnlyKey] == false
+
+    private suspend fun loadCommunityPlaylists() {
+        if (!communityLoading.compareAndSet(false, true)) return
+        try {
+            getCommunityPlaylists()
+        } finally {
+            communityLoading.set(false)
+        }
+    }
+
     private suspend fun getCommunityPlaylists() {
         val fromTimeStamp = System.currentTimeMillis() - 86400000L * 7 * 4
         // Seed from BOTH most-played AND followed/synced artists, so artists brought in by a YouTube
@@ -1388,7 +1403,7 @@ class HomeViewModel @Inject constructor(
         withTimeoutOrNull(25_000) {
         coroutineScope {
             launch(Dispatchers.IO) { getDailyMixes() }
-            if (!lean) launch(Dispatchers.IO) { getCommunityPlaylists() }
+            if (!lean && communityWanted()) launch(Dispatchers.IO) { loadCommunityPlaylists() }
             if (!lean) launch(Dispatchers.IO) { loadSimilarRecommendations() }
             if (!lean) launch(Dispatchers.IO) { fetchYouTubeHome() }
             if (!lean) launch(Dispatchers.IO) {
@@ -1856,6 +1871,23 @@ class HomeViewModel @Inject constructor(
 
         viewModelScope.launch(Dispatchers.IO) {
             syncUtils.tryAutoSync()
+        }
+
+        // Row 1141: switching Inicio to «Todo» loads «De la comunidad» once when this load has none (the network phase asks
+        // only in «Todo»). Only a change of the key, never the value at start; a cold home (no history) stays without it.
+        viewModelScope.launch(Dispatchers.IO) {
+            context.dataStore.data
+                .map { it[HomeTasteOnlyKey] ?: true }
+                .distinctUntilChanged()
+                .drop(1)
+                .filter { !it }
+                .collect {
+                    if (communityPlaylists.value.isNullOrEmpty() && hasPlayHistory.value &&
+                        !iad1tya.echo.music.utils.LeanMode.isOn()
+                    ) {
+                        runCatching { loadCommunityPlaylists() }.onFailure { reportException(it) }
+                    }
+                }
         }
 
         viewModelScope.launch {
