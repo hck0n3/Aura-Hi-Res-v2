@@ -82,18 +82,29 @@ class AuraTabTopBlurGuardTest {
     }
 
     @Test
-    fun `the photos stay clear at rest, no title comes in and no account pill`() {
+    fun `the photos stay clear at rest, no bar and no title come in, the page starts under the status bar`() {
         val hero = main("ui/newui/AuraHomeHero.kt").substringAfter("internal fun rememberAuraHomeHeroTopFade(").substringBefore("\n}\n")
         assertTrue(hero.contains("return if (hero) heroFade else fallback"))
         assertTrue(main("ui/newui/AuraNovedadesScreen.kt").contains("rememberAuraHomeHeroTopFade(listState, portadaTop, portadaChrome) { 1f }"))
         assertTrue(main("ui/newui/AuraLibraryTabs.kt").contains("rememberAuraHomeHeroTopFade(listState, heroCovers.isNotEmpty(), heroTopFadeChrome) { 1f }"))
+        // Row 1151 (review): no account pill, so no frosted bar over these tabs at all (nor its title); the list starts right
+        // under the status bar (the big title's own 8 dp above it, as Buscar's) and the strip covers the status bar and its run only.
         for (path in listOf("ui/newui/AuraNovedadesScreen.kt", "ui/screens/LiveRadioScreen.kt", "ui/newui/AuraLibraryTabs.kt")) {
             val src = main(path)
-            val bar = call(src, "AuraFrostedTopBar", src.indexOf("AuraTopFadeBlur("))
-            assertTrue(path, bar.contains("title = null,"))
-            assertTrue(path, bar.contains("scrolled = { false },"))
-            assertFalse(path, bar.contains("AuraBitChordTopActions("))
-            assertFalse(path, bar.contains("actionsAtStart"))
+            assertFalse(path, src.contains("AuraFrostedTopBar("))
+            assertFalse(path, src.contains("auraTopBarContentPadding()"))
+            assertTrue(path, src.contains("auraTabContentTop()"))
+            assertTrue(path, call(src, "AuraTopFadeBlur").contains("noBar = true,"))
+            assertTrue(path, src.contains(".auraTopFadeSource(topFadeHaze, noBar = true)"))
         }
+        val bar = main("ui/newui/AuraFrostedTopBar.kt")
+        assertTrue(bar.contains("fun auraTabContentTop(): Dp = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()"))
+        assertTrue(bar.contains(".height(if (noBar) auraTabContentTop() + FadeRun else auraTopBarHeight() + FadeRun)"))
+        assertTrue(bar.contains(".height(inset + if (noBar) FadeRun else ScrimHeight)"))
+        // The «sonando» bars hold still only under the shorter strip (rule 7, AuraTopFadeQuiet.kt).
+        assertTrue(main("ui/newui/AuraTopFadeQuiet.kt").contains("(if (sourceNode?.noBar == true) FadeRun else AuraTopBarContentHeight + FadeRun).toPx()"))
+        // The «Portada» photo and the Library's covers still start at the screen's top edge, pulled up by the list's own top.
+        assertTrue(main("ui/newui/AuraNovedadesScreen.kt").contains(".auraHomeHeroPullUp(auraTabContentTop()),"))
+        assertTrue(main("ui/newui/AuraLibraryTabs.kt").contains("pullUp = insetPadding.calculateTopPadding() + auraTabContentTop(),"))
     }
 }

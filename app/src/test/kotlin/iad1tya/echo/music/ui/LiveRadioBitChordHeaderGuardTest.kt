@@ -25,7 +25,9 @@ class LiveRadioBitChordHeaderGuardTest {
         val radio = main("ui/screens/LiveRadioScreen.kt")
         assertTrue(radio.contains("val bitChord = rememberAuraNewHomeScale() != null"))
         assertFalse(radio.contains("AuraBitChordTopActions("))
-        assertTrue(radio.contains("AuraFrostedTopBar("))
+        // Row 1151 (review): with no pill there is no frosted bar left to draw; the page starts right under the status bar.
+        assertFalse(radio.contains("AuraFrostedTopBar("))
+        assertTrue(radio.contains("Modifier.padding(top = auraTabContentTop())"))
         assertTrue(radio.contains("AuraBitChordPageTitle(stringResource(R.string.live_radio), bottom = 14.dp)"))
         // The vertical AuraScreenHeader collapse stays only for the previous design.
         val bitChordBranch = radio.substringAfter("bitChordChrome -> {").substringBefore("auraDark -> {")

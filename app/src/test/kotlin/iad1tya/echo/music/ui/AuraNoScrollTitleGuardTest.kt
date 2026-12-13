@@ -42,13 +42,12 @@ class AuraNoScrollTitleGuardTest {
         assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("AuraBitChordHomeTitle("))
 
         val novedades = main("ui/newui/AuraNovedadesScreen.kt")
-        val novedadesBar = novedades.substringAfter("// frosted bar (row 1037: no title comes in on scroll; row 1151: no account pill, Inicio alone has it).\n        if (bitChord) {").substringBefore("\n        }\n")
-        assertTrue(novedadesBar.contains("AuraFrostedTopBar(\n                title = null,"))
+        // Row 1151 (review): Novedades and the hub draw no frosted bar at all now (no account pill), so none can carry a title.
+        assertFalse(novedades.contains("AuraFrostedTopBar("))
         assertTrue(novedades.contains("AuraBitChordPageTitle(stringResource(R.string.tab_novedades), bottom = 14.dp)"))
 
         val hub = main("ui/newui/AuraLibraryTabs.kt")
-        val hubBar = hub.substringAfter("            if (bitChordTitle != null) {\n                // Row 1032: siblings drawn over the list").substringBefore("\n            }\n")
-        assertTrue(hubBar.contains("AuraFrostedTopBar(\n                    title = null,"))
+        assertFalse(hub.contains("AuraFrostedTopBar("))
         assertTrue(hub.contains("AuraBitChordPageTitle(bitChordTitle)"))
 
         for ((name, src) in listOf("Inicio" to home, "Novedades" to novedades, "Biblioteca" to hub)) {

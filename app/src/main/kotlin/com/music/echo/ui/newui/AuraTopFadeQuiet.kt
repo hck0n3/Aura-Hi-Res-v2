@@ -34,7 +34,18 @@ internal object AuraTopFadeSourceElement : ModifierNodeElement<AuraTopFadeSource
     override fun equals(other: Any?): Boolean = other === this
 }
 
-internal class AuraTopFadeSourceNode : Modifier.Node(), TraversableNode, LayoutAwareModifierNode {
+/** Row 1151 (review): the same mark on a tab with no frosted bar, whose strip covers the status bar and its run only. */
+internal object AuraTopFadeSourceNoBarElement : ModifierNodeElement<AuraTopFadeSourceNode>() {
+    override fun create(): AuraTopFadeSourceNode = AuraTopFadeSourceNode(noBar = true)
+    override fun update(node: AuraTopFadeSourceNode) = Unit
+    override fun hashCode(): Int = AuraTopFadeSourceKey.hashCode() + 1
+    override fun equals(other: Any?): Boolean = other === this
+}
+
+internal class AuraTopFadeSourceNode(
+    /** Row 1151 (review): the strip over this list has no bar in it ([AuraTopFadeBlur]'s `noBar`). */
+    val noBar: Boolean = false,
+) : Modifier.Node(), TraversableNode, LayoutAwareModifierNode {
     override val traverseKey: Any get() = AuraTopFadeSourceKey
 
     /** The list's own coordinates, read live when a watched animation moves. */
@@ -47,7 +58,8 @@ internal class AuraTopFadeSourceNode : Modifier.Node(), TraversableNode, LayoutA
 }
 
 /**
- * Calls [onCovered] with true when this element's top is under the top blur's strip (status bar + bar + its run), false when it
+ * Calls [onCovered] with true when this element's top is under the top blur's strip (status bar + bar + its run; row 1151: the
+ * status bar and its run alone on a tab with no bar), false when it
  * leaves it or is not on a blurred page. Called only when the answer flips.
  */
 internal fun Modifier.auraTopFadeCoverWatch(onCovered: (Boolean) -> Unit): Modifier =
@@ -68,14 +80,17 @@ private class AuraTopFadeCoverNode(
     private var covered = false
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        val source = (findNearestAncestor(AuraTopFadeSourceKey) as? AuraTopFadeSourceNode)?.coordinates
+        val sourceNode = findNearestAncestor(AuraTopFadeSourceKey) as? AuraTopFadeSourceNode
+        val source = sourceNode?.coordinates
         val now = if (source == null || !source.isAttached || !coordinates.isAttached) {
             false
         } else {
             val view = currentValueOf(LocalView)
             val statusTop = ViewCompat.getRootWindowInsets(view)
                 ?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars())?.top ?: 0
-            val strip = statusTop + with(currentValueOf(LocalDensity)) { (AuraTopBarContentHeight + FadeRun).toPx() }
+            val strip = statusTop + with(currentValueOf(LocalDensity)) {
+                (if (sourceNode?.noBar == true) FadeRun else AuraTopBarContentHeight + FadeRun).toPx()
+            }
             source.localPositionOf(coordinates, Offset.Zero).y < strip
         }
         if (now != covered) {

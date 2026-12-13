@@ -342,11 +342,8 @@ fun AuraNovedadesScreen(
                     .padding(if (bitChord) auraBitChordContentPadding(offlineInsets, 0.dp) else offlineInsets),
             ) {
                 if (bitChord) {
-                    AuraFrostedTopBar(
-                        title = null,
-                        scrolled = { false },
-                    )
-                    Spacer(Modifier.height(AuraTopBarContentGap))
+                    // Row 1151 (review): no bar to clear any more — the title right under the status bar, as Buscar's.
+                    Spacer(Modifier.height(auraTabContentTop()))
                     AuraBitChordPageTitle(stringResource(R.string.tab_novedades), bottom = 14.dp)
                 } else {
                 AuraScreenHeader(
@@ -499,17 +496,16 @@ fun AuraNovedadesScreen(
                 AuraPullRefreshIndicator(
                     state = pullRefreshState,
                     isRefreshing = isRefreshing,
-                    // Row 1032: under BitChord's bar (the insets already hold the status bar).
-                    modifier = if (bitChord) Modifier.padding(top = AuraTopBarContentHeight) else Modifier,
                 )
             },
         ) {
             val insetPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
             LazyColumn(
                 state = listState,
-                contentPadding = if (bitChord) auraBitChordContentPadding(insetPadding, auraTopBarContentPadding()) else insetPadding,
+                // Row 1151 (review): no bar over the list any more — it starts right under the status bar.
+                contentPadding = if (bitChord) auraBitChordContentPadding(insetPadding, auraTabContentTop()) else insetPadding,
                 // Row 897: the remote comes back to the shelf it left.
-                modifier = Modifier.fillMaxSize().auraTopFadeSource(topFadeHaze).tvFocusRestorer(),
+                modifier = Modifier.fillMaxSize().auraTopFadeSource(topFadeHaze, noBar = true).tvFocusRestorer(),
             ) {
                 // Row 1130: over the «Portada» photo the title is part of the featured release's item (below).
                 if (!portadaTop) item(key = "aura_novedades_header", contentType = "aura_novedades_header") {
@@ -885,8 +881,9 @@ fun AuraNovedadesScreen(
                 }
             }
         }
-        // Row 1032: BitChord's top chrome — the blur over the list's top edge (always on, as on its Explore page) and the
-        // frosted bar (row 1037: no title comes in on scroll; row 1151: no account pill, Inicio alone has it).
+        // Row 1032: BitChord's top chrome — the blur over the list's top edge (always on, as on its Explore page). Row 1151: no
+        // frosted bar any more (no account pill, Inicio alone has it; row 1037: no title came in on scroll), so the strip covers the
+        // status bar and its run only.
         if (bitChord) {
             AuraTopFadeBlur(
                 hazeState = topFadeHaze,
@@ -895,11 +892,7 @@ fun AuraNovedadesScreen(
                 topFadeAlpha = novedadesTopFade,
                 modifier = Modifier.align(Alignment.TopCenter),
                 phoneDetail = auraDetailTopFadeOn(),
-            )
-            AuraFrostedTopBar(
-                title = null,
-                scrolled = { false },
-                modifier = Modifier.align(Alignment.TopCenter),
+                noBar = true,
             )
         }
     }
@@ -2086,8 +2079,8 @@ private fun NovedadesPortadaFeatured(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            // Inicio B's pull: the item starts at the screen's top edge, under the status bar and the floating pill.
-            .auraHomeHeroPullUp(auraTopBarContentPadding()),
+            // Inicio B's pull: the item starts at the screen's top edge, under the status bar (row 1151: the list's own top).
+            .auraHomeHeroPullUp(auraTabContentTop()),
     ) {
         if (album.thumbnail.isNotBlank()) {
             AuraStableCoverImage(

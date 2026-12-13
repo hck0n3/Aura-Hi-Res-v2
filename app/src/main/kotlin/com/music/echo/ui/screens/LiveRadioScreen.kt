@@ -100,7 +100,6 @@ import iad1tya.echo.music.ui.newui.AuraBitChordPageTitle
 import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.ui.newui.AuraCoverThemeScope
 import iad1tya.echo.music.ui.newui.AuraEmpty
-import iad1tya.echo.music.ui.newui.AuraFrostedTopBar
 import iad1tya.echo.music.ui.newui.AuraIconButton
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
@@ -111,7 +110,6 @@ import iad1tya.echo.music.ui.newui.AuraSectionHeader
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.AuraTopActions
-import iad1tya.echo.music.ui.newui.AuraTopBarContentGap
 import iad1tya.echo.music.ui.newui.AuraTopFadeBlur
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.AuraWidthClass
@@ -121,8 +119,7 @@ import iad1tya.echo.music.ui.newui.auraBitChordGlass
 import iad1tya.echo.music.ui.newui.auraClickableInternal
 import iad1tya.echo.music.ui.newui.auraDetailTopFadeOn
 import iad1tya.echo.music.ui.newui.auraScreenBackground
-import iad1tya.echo.music.ui.newui.auraTopBarContentPadding
-import iad1tya.echo.music.ui.newui.auraTopBarHeight
+import iad1tya.echo.music.ui.newui.auraTabContentTop
 import iad1tya.echo.music.ui.newui.auraTopControlGlass
 import iad1tya.echo.music.ui.newui.auraTopFadeSource
 import iad1tya.echo.music.ui.newui.auraWindowInfo
@@ -241,8 +238,8 @@ fun LiveRadioScreen(
                     .fillMaxSize()
                     .then(
                         if (bitChordChrome) {
-                            // Frosted bar owns the status bar; page starts under it (same as Novedades).
-                            Modifier.padding(top = auraTopBarHeight() + AuraTopBarContentGap)
+                            // Row 1151 (review): no frosted bar — the page starts right under the status bar (same as Novedades).
+                            Modifier.padding(top = auraTabContentTop())
                         } else {
                             Modifier
                         },
@@ -519,13 +516,6 @@ fun LiveRadioScreen(
                         }
                     }
                 }
-            }
-            if (bitChordChrome) {
-                AuraFrostedTopBar(
-                    title = null,
-                    scrolled = { false },
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
             }
         }
     }
@@ -1111,10 +1101,11 @@ private fun AuraLiveRadioPage(
         AuraBitChordHomeScope(enabled = true, phone = phone) {
             LazyColumn(
                 state = listState,
-                contentPadding = auraBitChordContentPadding(insets, auraTopBarContentPadding()),
+                // Row 1151 (review): no frosted bar over the list any more — it starts right under the status bar.
+                contentPadding = auraBitChordContentPadding(insets, auraTabContentTop()),
                 modifier = Modifier
                     .fillMaxSize()
-                    .auraTopFadeSource(topFadeHaze),
+                    .auraTopFadeSource(topFadeHaze, noBar = true),
             ) {
                 item(key = "radio_title", contentType = "radio_title") {
                     if (revista) AuraLiveRadioRevistaTitle(title) else AuraBitChordPageTitle(title, bottom = 14.dp)
@@ -1368,12 +1359,9 @@ private fun AuraLiveRadioPage(
             topFadeAlpha = { 1f },
             modifier = Modifier.align(Alignment.TopCenter),
             phoneDetail = auraDetailTopFadeOn(),
-        )
-        // A tab of the bar since beta5: no back (row 1037: no title comes in on scroll; row 1151: no account pill, Inicio alone has it).
-        AuraFrostedTopBar(
-            title = null,
-            scrolled = { false },
-            modifier = Modifier.align(Alignment.TopCenter),
+            // Row 1151 (review): a tab with no frosted bar (no account pill, Inicio alone has it): the strip covers the status bar
+            // and its run only.
+            noBar = true,
         )
     }
     }

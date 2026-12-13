@@ -148,6 +148,14 @@ fun auraTopBarHeight(): Dp =
 fun auraTopBarContentPadding(): Dp = auraTopBarHeight() + AuraTopBarContentGap
 
 /**
+ * Row 1151 (review): where a tab with no frosted bar (Novedades, Radio, the Library hub) starts its page — right under the status
+ * bar; its big title brings its own 8 dp, so it lines up with Buscar's (status bar + 8 dp).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun auraTabContentTop(): Dp = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
+
+/**
  * BitChord's top bar on every page: no pane of its own, just floating glass over the page — the back circle at the
  * leading gutter, one pill holding [actions] at the trailing one — and a small centred [title] that fades in once
  * [scrolled] returns true (or while [trailingTitle] is set).
@@ -473,9 +481,13 @@ fun rememberAuraTopFadeHazeState(phoneDetail: Boolean = false): HazeState? =
  * Marks the page content (the list) as what [AuraTopFadeBlur] blurs. Nothing with a null [state].
  * Row 1032 (review): also tells the «sonando» bars inside it to hold still while under the strip ([auraTopFadeCoverWatch]),
  * so music playing never makes the blur redo itself every frame.
+ *
+ * Row 1151 (review): [noBar] on a tab with no frosted bar, the same as its [AuraTopFadeBlur]'s, so the bars hold still only
+ * under its shorter strip.
  */
-fun Modifier.auraTopFadeSource(state: HazeState?): Modifier =
-    (if (state == null) this else this.then(AuraTopFadeSourceElement)).run { if (state == null) this else hazeSource(state) }
+fun Modifier.auraTopFadeSource(state: HazeState?, noBar: Boolean = false): Modifier =
+    (if (state == null) this else if (noBar) this.then(AuraTopFadeSourceNoBarElement) else this.then(AuraTopFadeSourceElement))
+        .run { if (state == null) this else hazeSource(state) }
 
 /**
  * BitChord's scroll edge at the top of the screen: what scrolls up under the status bar and the floating controls is
@@ -498,6 +510,8 @@ fun AuraTopFadeBlur(
     modifier: Modifier = Modifier,
     /** Row 1064 (review): the artist and list pages of the new design on the phone; see [auraTopFadeGlassOn]. */
     phoneDetail: Boolean = false,
+    /** Row 1151 (review): a tab with no frosted bar ([auraTabContentTop]): the strip covers the status bar and its [FadeRun] only. */
+    noBar: Boolean = false,
 ) {
     val currentAlpha by rememberUpdatedState(topFadeAlpha)
     val visible by remember { derivedStateOf { currentAlpha() > 0f } }
@@ -506,7 +520,7 @@ fun AuraTopFadeBlur(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(auraTopBarHeight() + FadeRun)
+                .height(if (noBar) auraTabContentTop() + FadeRun else auraTopBarHeight() + FadeRun)
                 .graphicsLayer {
                     alpha = currentAlpha().coerceIn(0f, 1f)
                     compositingStrategy = CompositingStrategy.Offscreen
@@ -533,7 +547,7 @@ fun AuraTopFadeBlur(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(inset + ScrimHeight)
+                .height(inset + if (noBar) FadeRun else ScrimHeight)
                 .graphicsLayer { alpha = currentAlpha().coerceIn(0f, 1f) }
                 .drawWithCache {
                     val color = pageColor()

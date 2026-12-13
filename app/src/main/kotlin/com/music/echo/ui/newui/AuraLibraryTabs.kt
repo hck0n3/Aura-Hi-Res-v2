@@ -603,10 +603,10 @@ fun AuraLibraryHub(
     val reorderInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     val reorderState = rememberReorderableLazyListState(
         lazyListState = listState,
-        // Row 1032 (review): on BitChord's hub the list starts under the frosted bar — the drag scrolls up from its edge,
-        // not once the row is already hidden under it.
+        // Row 1032 (review): the drag scrolls up from the list's top edge, not once the row is already hidden there.
+        // Row 1151 (review): no frosted bar any more — the hub's list starts right under the status bar.
         scrollThresholdPadding = if (bitChordTitle != null) {
-            auraBitChordContentPadding(reorderInsets, reorderInsets.calculateTopPadding() + auraTopBarContentPadding())
+            auraBitChordContentPadding(reorderInsets, reorderInsets.calculateTopPadding() + auraTabContentTop())
         } else {
             reorderInsets
         },
@@ -694,12 +694,12 @@ fun AuraLibraryHub(
             LazyColumn(
                 state = listState,
                 contentPadding = if (bitChordTitle != null) {
-                    auraBitChordContentPadding(insetPadding, insetPadding.calculateTopPadding() + auraTopBarContentPadding())
+                    auraBitChordContentPadding(insetPadding, insetPadding.calculateTopPadding() + auraTabContentTop())
                 } else {
                     insetPadding
                 },
                 // Row 897: the remote comes back to the row it left instead of the first one.
-                modifier = Modifier.fillMaxSize().auraTopFadeSource(topFadeHaze).tvFocusRestorer(),
+                modifier = Modifier.fillMaxSize().auraTopFadeSource(topFadeHaze, noBar = true).tvFocusRestorer(),
             ) {
                 if (bitChordTitle != null) {
                     item(key = "aura_hub_bitchord_header", contentType = "aura_hub_bitchord_header") {
@@ -709,7 +709,7 @@ fun AuraLibraryHub(
                                 AuraLibraryHero(
                                     title = bitChordTitle,
                                     covers = heroCovers,
-                                    pullUp = insetPadding.calculateTopPadding() + auraTopBarContentPadding(),
+                                    pullUp = insetPadding.calculateTopPadding() + auraTabContentTop(),
                                     compact = compacto,
                                 )
                             } else {
@@ -1056,17 +1056,14 @@ fun AuraLibraryHub(
             }
             if (bitChordTitle != null) {
                 // Row 1032: siblings drawn over the list they sample (AuraFrostedTopBar.kt); BitChord's Library fades from the top.
+                // Row 1151 (review): no frosted bar any more, so the strip covers the status bar and its run only.
                 AuraTopFadeBlur(
                     hazeState = topFadeHaze,
                     pageColor = { AuraPalette.PageGroundDrawn },
                     topFadeAlpha = hubTopFade,
                     modifier = Modifier.align(Alignment.TopCenter),
                     phoneDetail = auraDetailTopFadeOn(),
-                )
-                AuraFrostedTopBar(
-                    title = null,
-                    scrolled = { false },
-                    modifier = Modifier.align(Alignment.TopCenter),
+                    noBar = true,
                 )
             }
         }
@@ -1084,8 +1081,8 @@ fun AuraLibraryHub(
                 AuraPullRefreshIndicator(
                     state = pullRefreshState,
                     isRefreshing = isRefreshing,
-                    // Row 1032: under BitChord's bar, not behind it.
-                    modifier = if (bitChordTitle != null) Modifier.padding(top = auraTopBarHeight()) else Modifier,
+                    // Row 1032: under the status bar, not behind it (row 1151: no frosted bar any more).
+                    modifier = if (bitChordTitle != null) Modifier.padding(top = auraTabContentTop()) else Modifier,
                 )
             },
         ) { body() }

@@ -84,7 +84,9 @@ internal fun AuraLibraryHero(
     ) {
         val height = maxOf(
             if (compact) AURA_LIBRARY_HERO_COMPACT_HEIGHT else (auraWindowInfo().heightDp * AURA_LIBRARY_HERO_SCREEN_SHARE).dp,
-            pullUp + 120.dp,
+            // Row 1151 (review): the list now starts right under the status bar ([pullUp] smaller); the floor stays the one it had
+            // under the frosted bar, so the covers keep their size.
+            auraTopBarContentPadding() + 120.dp,
         )
         Box(
             Modifier
