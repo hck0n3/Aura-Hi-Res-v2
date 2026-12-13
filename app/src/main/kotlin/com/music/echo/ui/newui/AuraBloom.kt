@@ -35,10 +35,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -720,7 +720,8 @@ internal class AuraGroundDepth {
  */
 @Composable
 internal fun Modifier.auraGroundDepthPlate(tone: () -> Color): Modifier {
-    val groundHeight = LocalWindowInfo.current.containerSize.height.toFloat()
+    // The window layer's own measurement (AuraWindowInfoSourceGuardTest: no raw window reads outside it).
+    val groundHeight = with(androidx.compose.ui.platform.LocalDensity.current) { auraWindowInfo().heightDp.dp.toPx() }
     val depth = remember { AuraGroundDepth() }
     val top = remember { floatArrayOf(0f) }
     return this
