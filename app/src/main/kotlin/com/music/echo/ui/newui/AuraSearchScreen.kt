@@ -593,11 +593,13 @@ private fun AuraBitChordSearchHeader(title: String) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = SearchPillEdge),
         ) {
+            // Row 1135: the account pill at the leading side, the title after it.
+            AuraTopBarActionsPill { AuraBitChordTopActions(barWidth = barWidth) }
             Box(
                 Modifier
                     .weight(1f)
                     .heightIn(min = titleLine)
-                    .padding(start = AuraSpacing.Gutter - SearchPillEdge),
+                    .padding(start = AccessoryTitleGap),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 val shown = auraBitChordBarTitle(title)
@@ -612,13 +614,15 @@ private fun AuraBitChordSearchHeader(title: String) {
                     )
                 }
             }
-            AuraTopBarActionsPill { AuraBitChordTopActions(barWidth = barWidth) }
         }
     }
 }
 
 /** The bar's pill edge (AuraFrostedTopBar.kt `BarGutter - TouchSlack`): the pill's outer edge, as on the other tabs. */
 private val SearchPillEdge = 14.dp
+
+/** Row 1135: between the account pill, now at the leading side, and Buscar's title. */
+private val AccessoryTitleGap = 8.dp
 
 /** The three content tabs of Buscar, in the classic order and with the classic labels. */
 private fun auraSearchTabs(): List<Int> = listOf(

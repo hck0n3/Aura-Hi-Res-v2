@@ -53,7 +53,8 @@ class AuraBitChordLibraryTest {
         assertTrue(bar.contains("Modifier.onSizeChanged { actionsWidthPx = it.width }"))
         assertTrue(bar.contains(".padding(horizontal = max(max(if (onBack != null) BackInset else WordmarkInset, ActionsInset), actionsReserve))"))
         // Measured outside the pill's end padding, so the reserve reaches the screen edge.
-        assertTrue(bar.indexOf("onSizeChanged { actionsWidthPx") < bar.indexOf(".padding(end = BarGutter - TouchSlack),"))
+        // Row 1135: the end padding now sits in a branch (the pill can go to the start).
+        assertTrue(bar.indexOf("onSizeChanged { actionsWidthPx") < bar.indexOf("Modifier.padding(end = BarGutter - TouchSlack)"))
     }
 
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }

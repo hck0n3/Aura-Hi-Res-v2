@@ -346,6 +346,7 @@ fun AuraNovedadesScreen(
                         title = null,
                         scrolled = { false },
                         actions = if (auraHasTopActions()) ({ AuraBitChordTopActions() }) else null,
+                        actionsAtStart = true,
                     )
                     Spacer(Modifier.height(AuraTopBarContentGap))
                     AuraBitChordPageTitle(stringResource(R.string.tab_novedades), bottom = 14.dp)
@@ -891,6 +892,7 @@ fun AuraNovedadesScreen(
                 title = null,
                 scrolled = { false },
                 actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = paneWidth) }) else null,
+                actionsAtStart = true,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }

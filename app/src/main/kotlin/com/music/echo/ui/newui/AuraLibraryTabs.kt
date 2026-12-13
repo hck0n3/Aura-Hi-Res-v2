@@ -1057,6 +1057,7 @@ fun AuraLibraryHub(
                     title = null,
                     scrolled = { false },
                     actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = paneWidth) }) else null,
+                    actionsAtStart = true,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }

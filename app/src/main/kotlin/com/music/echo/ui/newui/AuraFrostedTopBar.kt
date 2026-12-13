@@ -169,7 +169,10 @@ fun AuraFrostedTopBar(
     onBack: (() -> Unit)? = null,
     accessory: (@Composable () -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
+    /** Row 1135 (owner 2026-12-13: «en todas las pantallas donde sale el avatar las quiero del lado izquierdo»): the pill at the leading side, after «Atrás». */
+    actionsAtStart: Boolean = false,
 ) {
+    val pillAtStart = actionsAtStart && accessory == null && actions != null
     val showTitle = title != null && (scrolled() || trailingTitle != null)
     val titleAlpha = animateFloatAsState(
         targetValue = if (showTitle) 1f else 0f,
@@ -189,7 +192,10 @@ fun AuraFrostedTopBar(
     // between the back button and the pill instead (asymmetric); everywhere else it stays on the bar's centre, as before.
     var barWidthPx by remember { mutableIntStateOf(0) }
     val leftInset = if (onBack != null) BackInset else WordmarkInset
-    val mirroredInset = max(max(leftInset, ActionsInset), actionsReserve)
+    // Row 1135: with the pill at the start, the title keeps clear of «Atrás» and the pill on the left — the pill's measured width
+    // already spans from the screen edge (its start padding, «Atrás» included), so the reserve is all the room it needs.
+    val startClear = actionsReserve
+    val mirroredInset = if (pillAtStart) max(startClear, ActionsInset) else max(max(leftInset, ActionsInset), actionsReserve)
     val titleFitsCentred = barWidthPx == 0 ||
         with(LocalDensity.current) { barWidthPx.toDp() } - mirroredInset * 2 >= MinCentredTitle
     Box(
@@ -212,7 +218,9 @@ fun AuraFrostedTopBar(
                     // The same room on both sides, so the title stays on the bar's centre (FrostedTopBar.kt) — unless that
                     // leaves it too narrow: then the room between back and the pill (row 1030 review).
                     .then(
-                        if (titleFitsCentred) {
+                        if (pillAtStart) {
+                            if (titleFitsCentred) Modifier.padding(horizontal = mirroredInset) else Modifier.padding(start = startClear, end = BarGutter)
+                        } else if (titleFitsCentred) {
                             Modifier.padding(horizontal = max(max(if (onBack != null) BackInset else WordmarkInset, ActionsInset), actionsReserve))
                         } else {
                             // Beside the pill the title starts past the back circle's 44 dp glass (14 + 2 + 44 = 60 dp), not under it.
@@ -275,11 +283,18 @@ fun AuraFrostedTopBar(
         if (accessory != null || actions != null) {
             Row(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
+                    .align(if (pillAtStart) Alignment.CenterStart else Alignment.CenterEnd)
                     .then(if (accessory != null) Modifier.fillMaxWidth().padding(start = BarGutter) else Modifier)
                     // A filling accessory leaves no title to centre: only the pill alone is measured.
                     .then(if (accessory == null) Modifier.onSizeChanged { actionsWidthPx = it.width } else Modifier)
-                    .padding(end = BarGutter - TouchSlack),
+                    .then(
+                        if (pillAtStart) {
+                            // Row 1135: on the leading gutter, or after «Atrás» (its 48 dp box and the bar's 8 dp gap).
+                            Modifier.padding(start = BarGutter - TouchSlack + (if (onBack != null) AuraSpacing.MinTouchTarget + AccessoryGap else 0.dp))
+                        } else {
+                            Modifier.padding(end = BarGutter - TouchSlack)
+                        },
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (accessory != null) {

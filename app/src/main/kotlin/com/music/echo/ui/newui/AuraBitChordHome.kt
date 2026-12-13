@@ -757,6 +757,7 @@ internal fun AuraBitChordHomeTopBar(
             title = null,
             scrolled = scrolled,
             actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = barWidth) }) else null,
+            actionsAtStart = true,
         )
     }
 }

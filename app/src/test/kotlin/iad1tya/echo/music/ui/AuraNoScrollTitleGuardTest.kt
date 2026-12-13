@@ -84,7 +84,8 @@ class AuraNoScrollTitleGuardTest {
         // the title still 21 dp in, and the row keeps the title line's height while the title is hidden.
         assertTrue(header.contains("val barWidth = maxWidth"))
         assertTrue(header.contains("modifier = Modifier.padding(horizontal = SearchPillEdge),"))
-        assertTrue(header.contains(".padding(start = AuraSpacing.Gutter - SearchPillEdge),"))
+        // Row 1135: the pill now comes first; the title follows it 8 dp after.
+        assertTrue(header.contains(".padding(start = AccessoryTitleGap),"))
         assertTrue(header.contains(".heightIn(min = titleLine)"))
         assertTrue(search.contains("private val SearchPillEdge = 14.dp"))
         // Open, the title gives way, as the tabs' bar title does.

@@ -236,6 +236,7 @@ fun AuraLibraryScreen(navController: NavController) {
                         scrolled = { true },
                         onBack = { filterType = LibraryFilter.LIBRARY },
                         actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = barWidth, withBack = true) }) else null,
+                        actionsAtStart = true,
                     )
                 }
             }
