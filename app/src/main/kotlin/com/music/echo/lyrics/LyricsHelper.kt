@@ -41,7 +41,9 @@ constructor(
         val orderString = preferences[LyricsProviderOrderKey].orEmpty()
 
         if (orderString.isNotBlank()) {
-            return LyricsProviderRegistry.getOrderedProviders(orderString)
+            return LyricsProviderRegistry.getOrderedProviders(orderString) { name ->
+                LyricsProviderRegistry.getProviderByName(name)?.isEnabled(context) == true
+            }
         }
 
         
@@ -378,7 +380,7 @@ constructor(
         private const val PROVIDER_TIMEOUT_MS = 8_000L
 
         /** Providers that, when they end the order, are only asked if everything ahead was empty (see the lazy tail). */
-        private val LAST_RESORT_PROVIDERS = setOf("Netease", "QQMusic", "Paxsenix", "Unison")
+        internal val LAST_RESORT_PROVIDERS = setOf("Netease", "QQMusic", "Paxsenix", "Unison")
         // After the first non-blank (unsynced) result, how long we keep hunting for a SYNCED
         // upgrade before showing the fallback. Short so a plaintext-only song still appears fast;
         // long enough that a concurrent provider's synced result usually lands first.

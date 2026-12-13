@@ -78,6 +78,21 @@ class LrcRedLyricsProviderTest {
     }
 
     @Test
+    fun `remaster marks are ignored on both sides, with the year before or after, a bracket or a dash`() {
+        fun hit(title: String) =
+            """{"results":[{"artist_name":"A","track_name":"$title","duration":200,"lyricsUrl":"https://lrc.red/s/1.ttml","timing_type":"word"}]}"""
+        val url = listOf("https://lrc.red/s/1.ttml")
+        listOf("Song (2011 Remaster)", "Song - Remastered 2011", "Song - 2009 Digital Remaster", "Song [Remastered]", "Song")
+            .forEach { theirs ->
+                assertEquals(theirs, url, LrcRedLyricsProvider.pickLyricsUrls(hit(theirs), "Song (Remastered 2011)", "A", 200))
+                assertEquals(theirs, url, LrcRedLyricsProvider.pickLyricsUrls(hit(theirs), "Song", "A", 200))
+            }
+        // A bracket that says more than the remaster still names another recording.
+        assertEquals(emptyList<String>(), LrcRedLyricsProvider.pickLyricsUrls(hit("Song (Live / Remastered 2011)"), "Song", "A", 200))
+        assertEquals(emptyList<String>(), LrcRedLyricsProvider.pickLyricsUrls(hit("Song - Live"), "Song", "A", 200))
+    }
+
+    @Test
     fun `a length more than 10 seconds off is rejected`() {
         assertEquals(listOf(studioUrl), LrcRedLyricsProvider.pickLyricsUrls(search, "Bohemian Rhapsody", "Queen", 367))
         assertEquals(emptyList<String>(), LrcRedLyricsProvider.pickLyricsUrls(search, "Bohemian Rhapsody", "Queen", 368))
@@ -124,15 +139,44 @@ class LrcRedLyricsProviderTest {
         assertEquals("lrc.red", LyricsProviderRegistry.getProviderByName("LrcRed")?.name)
     }
 
+    /** True when [name] would be eager in LyricsHelper.searchProviders: not in its lazy last-resort tail. */
+    private fun isEagerInHelper(order: List<String>, disabled: Set<String>, name: String): Boolean {
+        val asked = order.filter { it !in disabled }
+        val trailing = asked.asReversed().takeWhile { it in LyricsHelper.LAST_RESORT_PROVIDERS }.size
+        val lazyFrom = asked.size - maxOf(2, trailing).coerceAtMost(asked.size - 1)
+        return asked.indexOf(name) in 0 until lazyFrom
+    }
+
     @Test
-    fun `an order saved before lrc red keeps it eager, after SimpMusic, not behind what the dialog saves last`() {
-        // What the priority dialog writes: the enabled providers in the user's order, then the rest.
+    fun `an order saved before lrc red puts it after SimpMusic and keeps it eager`() {
+        // What the priority dialog writes: the enabled providers in the user's order, then the rest (disabled ones
+        // and the ones it cannot drag). Spotify (off by default) and the subtitles are off; Aura Hi-Res is always on.
         val saved = "BetterLyrics,LrcLib,SimpMusic,YouLyPlus,Kugou,Limusic,Netease,QQMusic,Paxsenix,Unison," +
             "Spotify,YouTubeSubtitle,YouTubeMusic"
-        val order = LyricsProviderRegistry.deserializeProviderOrder(saved)
+        val disabled = setOf("Spotify", "YouTubeSubtitle")
+        val order = LyricsProviderRegistry.deserializeProviderOrder(saved) { it !in disabled }
         assertEquals(order.indexOf("SimpMusic") + 1, order.indexOf("LrcRed"))
+        // The user's own order is otherwise untouched.
         assertEquals(saved.split(","), order.filter { it != "LrcRed" })
-        // Netease and QQ Music stay next to Paxsenix and Unison, so they keep joining LyricsHelper's lazy tail.
-        assertEquals(listOf("Netease", "QQMusic", "Paxsenix", "Unison"), order.subList(order.indexOf("Netease"), order.indexOf("Unison") + 1))
+        assertTrue(isEagerInHelper(order, disabled, "LrcRed"))
+    }
+
+    @Test
+    fun `with SimpMusic disabled, lrc red is anchored on an enabled provider, not after Unison`() {
+        // The dialog saves a disabled SimpMusic after Unison, with the rest.
+        val saved = "LrcLib,BetterLyrics,YouLyPlus,Kugou,Limusic,Netease,QQMusic,Paxsenix,Unison," +
+            "SimpMusic,Spotify,YouTubeSubtitle,YouTubeMusic"
+        val disabled = setOf("SimpMusic", "Spotify", "YouTubeSubtitle")
+        // As LyricsHelper asks (Aura Hi-Res counts as enabled) and as the dialog asks (only its draggable ones).
+        val dialogEnabled = setOf("LrcLib", "BetterLyrics", "YouLyPlus", "Kugou", "Limusic", "Netease", "QQMusic", "Paxsenix", "Unison", "LrcRed")
+        listOf<(String) -> Boolean>({ it !in disabled }, { it in dialogEnabled }).forEach { isEnabled ->
+            val order = LyricsProviderRegistry.deserializeProviderOrder(saved, isEnabled)
+            assertEquals(order.indexOf("YouLyPlus") + 1, order.indexOf("LrcRed"))
+            assertEquals(saved.split(","), order.filter { it != "LrcRed" })
+            assertTrue(isEagerInHelper(order, disabled, "LrcRed"))
+        }
+        // SimpMusic enabled but dragged below Unison: still not into the last two asked.
+        val dragged = LyricsProviderRegistry.deserializeProviderOrder(saved) { it !in setOf("Spotify", "YouTubeSubtitle") }
+        assertTrue(isEagerInHelper(dragged, setOf("Spotify", "YouTubeSubtitle"), "LrcRed"))
     }
 }

@@ -137,7 +137,17 @@ object LrcRedLyricsProvider : LyricsProvider {
     }
 
     private val BRACKETED_VERSION_NOISE =
-        Regex("""[(\[]\s*(?:feat\.?|ft\.?|with|prod\.?|remaster(?:ed)?)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
+        Regex("""[(\[]\s*(?:feat\.?|ft\.?|with|prod\.?)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
+
+    /**
+     * A remaster mark and nothing else, in brackets or after " - ", with its year before or after:
+     * "(Remastered 2011)", "(2011 Remaster)", "[2009 Digital Remaster]", "- Remastered 2011". A bracket that also
+     * says something else ("(Live / Remastered 2011)") stays, so it can still tell a recording apart.
+     */
+    private val REMASTER_MARK = Regex(
+        """(?:[(\[]\s*|\s[-–—]\s+)(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+(?:in\s+)?\d{4})?(?:\s+version)?\s*(?:[)\]]|$)""",
+        RegexOption.IGNORE_CASE,
+    )
     private val TRAILING_FEATURE = Regex("""\s(?:feat\.?|ft\.?)\s.*$""", RegexOption.IGNORE_CASE)
     private val ARTIST_SEPARATOR = Regex("""[,&/]|\b(?:feat\.?|ft\.?|with|x)\b""", RegexOption.IGNORE_CASE)
     private val NON_WORD = Regex("""[^\p{L}\p{N}]+""")
@@ -147,7 +157,7 @@ object LrcRedLyricsProvider : LyricsProvider {
      * not change the recording. "(Live)", "(Acoustic)" or "(Remix)" stay, so another recording never matches.
      */
     private fun titleKey(title: String): String =
-        normalize(title.replace(BRACKETED_VERSION_NOISE, " ").replace(TRAILING_FEATURE, ""))
+        normalize(title.replace(BRACKETED_VERSION_NOISE, " ").replace(REMASTER_MARK, " ").replace(TRAILING_FEATURE, ""))
 
     private fun artistKeys(artist: String): List<String> =
         artist.split(ARTIST_SEPARATOR).map(::normalize).filter { it.isNotEmpty() }

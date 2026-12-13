@@ -624,7 +624,7 @@ fun ContentSettings(
         )
 
         
-        val savedOrder = LyricsProviderRegistry.deserializeProviderOrder(lyricsProviderOrder)
+        val savedOrder = LyricsProviderRegistry.deserializeProviderOrder(lyricsProviderOrder) { it in enabledProviders }
         val normalizedOrder = savedOrder + defaultOrder.filter { it !in savedOrder }
 
         val lyricsIcon = painterResource(R.drawable.lyrics)

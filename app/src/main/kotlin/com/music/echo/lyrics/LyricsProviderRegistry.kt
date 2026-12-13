@@ -27,23 +27,33 @@ object LyricsProviderRegistry {
 
     fun getProviderByName(name: String): LyricsProvider? = providerMap[name]
 
-    fun deserializeProviderOrder(orderString: String): List<String> {
+    /**
+     * [isEnabled] says which providers will actually be asked (LyricsHelper drops the others); it only decides
+     * where a provider missing from the saved order goes.
+     */
+    fun deserializeProviderOrder(orderString: String, isEnabled: (String) -> Boolean = { true }): List<String> {
         if (orderString.isBlank()) return getDefaultProviderOrder()
         val saved = orderString.split(",").map { it.trim() }.filter { it in providerNames }
         // A provider added after the order was saved would otherwise never be asked. It never goes into the
-        // saved order's last two entries, which LyricsHelper treats as its lazy last-resort tail.
+        // last two enabled entries, which LyricsHelper treats as its lazy last-resort tail.
         val defaultOrder = getDefaultProviderOrder()
         val missing = defaultOrder.filter { it !in saved }
         if (missing.isEmpty()) return saved
-        // Row 1190: each goes right after the nearest provider that is ahead of it in the default order, so it
-        // keeps its default rank among the user's choices instead of landing behind the providers the settings
-        // dialog saves last (the disabled ones and Aura Hi-Res), where it would have joined the lazy tail.
+        // Row 1190: each goes right after the nearest ENABLED provider ahead of it in the default order, so it keeps
+        // its default rank among the providers that are asked. The settings dialog saves the disabled ones and Aura
+        // Hi-Res after the enabled ones: anchoring there (a disabled SimpMusic) would have put it in the lazy tail.
+        // Only a last-resort provider may go inside the trailing run of enabled last-resort providers.
+        val enabled = (saved + missing).filter(isEnabled).toSet()
         val order = saved.toMutableList()
         missing.forEach { name ->
-            val tailStart = (order.size - 2).coerceAtLeast(0)
-            val head = order.take(tailStart)
-            val ahead = defaultOrder.take(defaultOrder.indexOf(name)).lastOrNull { it in head }
-            order.add(ahead?.let { head.indexOf(it) + 1 } ?: tailStart, name)
+            val enabledAt = order.indices.filter { order[it] in enabled }
+            val lastTwo = enabledAt.takeLast(2).firstOrNull() ?: order.size
+            val lastResortRun = enabledAt.asReversed()
+                .takeWhile { order[it] in LyricsHelper.LAST_RESORT_PROVIDERS }.lastOrNull() ?: order.size
+            val limit = if (name in LyricsHelper.LAST_RESORT_PROVIDERS) lastTwo else minOf(lastTwo, lastResortRun)
+            val head = order.take(limit)
+            val ahead = defaultOrder.take(defaultOrder.indexOf(name)).lastOrNull { it in head && it in enabled }
+            order.add(ahead?.let { head.indexOf(it) + 1 } ?: limit, name)
         }
         return order
     }
@@ -84,8 +94,8 @@ object LyricsProviderRegistry {
         "Unison",
     )
 
-    fun getOrderedProviders(orderString: String): List<LyricsProvider> =
-        deserializeProviderOrder(orderString).mapNotNull { getProviderByName(it) }
+    fun getOrderedProviders(orderString: String, isEnabled: (String) -> Boolean = { true }): List<LyricsProvider> =
+        deserializeProviderOrder(orderString, isEnabled).mapNotNull { getProviderByName(it) }
 
     
     fun getProviderNameForEnum(enum: PreferredLyricsProvider): String = when (enum) {
