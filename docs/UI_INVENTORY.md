@@ -6993,6 +6993,16 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > nombre debajo, **ahora también cuando hay favoritas** (elección del dueño), con el corazón y las barras como insignias en el
 > logo. No se quita nada: buscar oculta lo de arriba como antes, cargando, error con «Reintentar», «No se encontraron
 > resultados», más emisoras al final, el invitado sin reproducir. Diseño anterior, TV y coche sin cambios.
+> **Fila 1120 (2026-12-13), Radio en el teléfono — el dueño eligió «D · Revista»:** «Radio» enorme; «Buscar estaciones» con
+> esquinas suaves; las seis categorías pasan del selector a una rejilla 3×2 de baldosas de color (la elegida con borde blanco y ✓;
+> «Mundial» con el país elegido debajo; misma acción: Mundial abre «Elige un país», tocarla otra vez lo cambia) y la fila «País: …»
+> sigue debajo; NUEVA franja «ÚLTIMA ESCUCHADA» con la primera de las recientes (logo, nombre, bandera · país · calidad, «▶ Escuchar»,
+> ♥), que pasa a «SONANDO AHORA» con «En directo» y ⏸/▶ si es la que suena (el invitado de Escuchar juntos no puede tocarla);
+> «Favoritas» en placa (país + etiquetas, calidad a la derecha, ♥); «Recientes» como logos redondos con ♥, barras y «país · calidad»
+> (la primera está en la franja; siguen siendo 8 en total); «Estaciones <categoría o país>» agrupadas por país con bandera, nombre del
+> país y número (con Mundial, un solo grupo), cada fila con las etiquetas bajo el nombre, la calidad a la derecha, la que suena en
+> acento con barras y ♥. No se quita nada: búsqueda, cargando, error con «Reintentar», sin resultados, más emisoras al final, hoja de
+> país, píldora de cuenta. Tableta, ventana ancha, plegable abierto, TV, coche y diseño anterior siguen como en la fila 1105.
 > **Fila 1103 (2026-12-12), «Tu año en Aura» / «Tu mes», página en el teléfono («B · Panel de cifras»):** arriba, el título
 > grande «Tu año en Aura AAAA» (o «Tu mes en Aura …») con el **✕** a su lado; la tarjeta grande es ahora una tarjeta cálida con
 > «Descubre la banda sonora de tu año/mes.», las caras de tus artistas, **«▶ ¡Vamos allá!»** (abre las historias desde la primera)

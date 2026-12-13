@@ -23,6 +23,12 @@
     <string name="live_radio_worldwide_country">País: %1$s</string>
     <string name="live_radio_worldwide_country_hint">Mundial por país · toca para cambiarlo</string>
     <string name="live_radio_stations_of">Estaciones · %1$s</string>
+    <string name="live_radio_last_played">Última escuchada</string>
+    <string name="live_radio_now_playing">Sonando ahora</string>
+    <string name="live_radio_live">En directo</string>
+    <string name="live_radio_listen">Escuchar</string>
+    <string name="live_radio_favorites_short">Favoritas</string>
+    <string name="live_radio_recent_short">Recientes</string>
     <plurals name="n_selected">
         <item quantity="one">%d seleccionada</item>
         <item quantity="many">%d de seleccionadas</item>

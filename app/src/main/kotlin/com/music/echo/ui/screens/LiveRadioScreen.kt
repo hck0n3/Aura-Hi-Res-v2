@@ -1,6 +1,14 @@
 package iad1tya.echo.music.ui.screens
 
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -1018,6 +1026,8 @@ private fun AuraLiveRadioPage(
     val bloom = rememberAuraBloom(mediaMetadata?.id)
     val window = auraWindowInfo()
     val phone = window.widthClass == AuraWidthClass.Compact && !window.isCompactHeight
+    // Row 1120 (owner 2026-12-13, «D · Revista»): the phone only; wide, tablet and fold keep «C · Dial» (row 1105).
+    val revista = phone
     val title = stringResource(R.string.live_radio)
 
     LaunchedEffect(Unit) { viewModel.activate() }
@@ -1085,6 +1095,16 @@ private fun AuraLiveRadioPage(
     } else {
         stringResource(R.string.live_radio_stations_of, worldwideCountry ?: categoryLabel(state.category))
     }
+    // «D · Revista»: the big «Estaciones» with the category or country beside it in grey (none while searching, loading or failed).
+    val stationsSub = if (state.query.isNotBlank() || state.loading || state.error) {
+        null
+    } else {
+        worldwideCountry ?: categoryLabel(state.category)
+    }
+    val unknownCountry = stringResource(R.string.unknown)
+    val stationGroups = remember(revista, state.stations, context, unknownCountry) {
+        if (revista) radioCountryGroups(state.stations, context.resources.configuration.locales[0], unknownCountry) else emptyList()
+    }
 
     val topFadeHaze = rememberAuraTopFadeHazeState()
     AuraCoverThemeScope(enabled = true) {
@@ -1104,22 +1124,32 @@ private fun AuraLiveRadioPage(
                     .auraTopFadeSource(topFadeHaze),
             ) {
                 item(key = "radio_title", contentType = "radio_title") {
-                    AuraBitChordPageTitle(title, bottom = 14.dp)
+                    if (revista) AuraLiveRadioRevistaTitle(title) else AuraBitChordPageTitle(title, bottom = 14.dp)
                 }
                 item(key = "radio_search", contentType = "radio_search") {
                     AuraLiveRadioSearchBar(
                         query = state.query,
                         onQueryChange = viewModel::setQuery,
                         modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER, vertical = 4.dp),
+                        shape = if (revista) RoundedCornerShape(14.dp) else AuraShapes.Pill,
                     )
                 }
                 if (state.query.isBlank()) {
                     item(key = "radio_categories", contentType = "radio_categories") {
-                        AuraLiveRadioCategoryDial(
-                            selected = state.category,
-                            onSelect = onCategorySelect,
-                            modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 12.dp),
-                        )
+                        if (revista) {
+                            AuraLiveRadioCategoryTiles(
+                                selected = state.category,
+                                worldwideCountry = worldwideCountry,
+                                onSelect = onCategorySelect,
+                                modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 12.dp),
+                            )
+                        } else {
+                            AuraLiveRadioCategoryDial(
+                                selected = state.category,
+                                onSelect = onCategorySelect,
+                                modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 12.dp),
+                            )
+                        }
                     }
                     // Beta5: the chosen country of «Mundial», tap to change it.
                     if (worldwideCountry != null) {
@@ -1176,9 +1206,37 @@ private fun AuraLiveRadioPage(
                         }
                     }
                     else -> {
+                        // «D · Revista»: the last station heard (recent[0]) as a strip; «Sonando ahora» while it is the one on.
+                        val lastPlayed = state.recent.firstOrNull()
+                        if (revista && state.query.isBlank() && lastPlayed != null) {
+                            item(key = "radio_last_played", contentType = "radio_last_played") {
+                                val active = isActive(lastPlayed)
+                                AuraLiveRadioRevistaStrip(
+                                    station = lastPlayed,
+                                    coverUrl = state.covers[lastPlayed.uuid],
+                                    favorited = lastPlayed.uuid.lowercase() in state.favoriteIds,
+                                    enabled = !isGuest,
+                                    active = active,
+                                    isPlaying = isPlaying,
+                                    onListen = {
+                                        if (active) {
+                                            if (!isGuest) playerConnection?.togglePlayPause()
+                                        } else {
+                                            play(lastPlayed)
+                                        }
+                                    },
+                                    onToggleFavorite = { toggleFavorite(lastPlayed) },
+                                    modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 16.dp),
+                                )
+                            }
+                        }
                         if (state.query.isBlank() && state.favorites.isNotEmpty()) {
                             item(key = "radio_favorites_header", contentType = "radio_header") {
-                                AuraLiveRadioGroupLabel(stringResource(R.string.live_radio_favorites))
+                                if (revista) {
+                                    AuraLiveRadioRevistaHeading(stringResource(R.string.live_radio_favorites_short))
+                                } else {
+                                    AuraLiveRadioGroupLabel(stringResource(R.string.live_radio_favorites))
+                                }
                             }
                             itemsIndexed(state.favorites, key = { _, station -> "fav-${station.uuid}" }, contentType = { _, _ -> "radio_station" }) { index, station ->
                                 AuraLiveRadioRow(
@@ -1192,26 +1250,34 @@ private fun AuraLiveRadioPage(
                                     last = index == state.favorites.lastIndex,
                                     onPlay = { play(station) },
                                     onToggleFavorite = { toggleFavorite(station) },
+                                    revista = revista,
+                                    showCountry = true,
                                 )
                             }
                         }
                         // Owner 2026-12-12 chose «C · Dial», which shows the recent stations with the favourites too.
-                        if (state.query.isBlank() && state.recent.isNotEmpty()) {
+                        // «D · Revista»: the first recent is the strip above, the row goes on with the rest (8 in all, as before).
+                        val recentShelf = if (revista) state.recent.take(8).drop(1) else state.recent.take(8)
+                        if (state.query.isBlank() && recentShelf.isNotEmpty()) {
                             item(key = "radio_recent", contentType = "radio_shelf") {
                                 Column {
-                                    AuraLiveRadioGroupLabel(stringResource(R.string.live_radio_recent))
+                                    if (revista) {
+                                        AuraLiveRadioRevistaHeading(stringResource(R.string.live_radio_recent_short))
+                                    } else {
+                                        AuraLiveRadioGroupLabel(stringResource(R.string.live_radio_recent))
+                                    }
                                     val (recentState, recentFling) = rememberAuraShelfFlingBehavior()
                                     LazyRow(
                                         state = recentState,
                                         flingBehavior = recentFling,
                                         contentPadding = PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(if (revista) 14.dp else 12.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .passVerticalToParent(recentState)
                                             .tvFocusRestorer(),
                                     ) {
-                                        items(state.recent.take(8), key = { "recent-${it.uuid}" }) { station ->
+                                        items(recentShelf, key = { "recent-${it.uuid}" }) { station ->
                                             AuraLiveRadioRecentTile(
                                                 station = station,
                                                 coverUrl = state.covers[station.uuid],
@@ -1221,6 +1287,7 @@ private fun AuraLiveRadioPage(
                                                 isPlaying = isPlaying,
                                                 onPlay = { play(station) },
                                                 onToggleFavorite = { toggleFavorite(station) },
+                                                revista = revista,
                                             )
                                         }
                                     }
@@ -1228,7 +1295,11 @@ private fun AuraLiveRadioPage(
                             }
                         }
                         item(key = "radio_stations_header", contentType = "radio_header") {
-                            AuraLiveRadioGroupLabel(stationsTitle)
+                            if (revista) {
+                                AuraLiveRadioRevistaHeading(stringResource(R.string.live_radio_stations), sub = stationsSub)
+                            } else {
+                                AuraLiveRadioGroupLabel(stationsTitle)
+                            }
                         }
                         if (state.stations.isEmpty() && !state.loading) {
                             item(key = "radio_empty", contentType = "radio_state") {
@@ -1240,19 +1311,47 @@ private fun AuraLiveRadioPage(
                                 )
                             }
                         }
-                        itemsIndexed(state.stations, key = { _, station -> station.uuid }, contentType = { _, _ -> "radio_station" }) { index, station ->
-                            AuraLiveRadioRow(
-                                station = station,
-                                coverUrl = state.covers[station.uuid],
-                                favorited = station.uuid.lowercase() in state.favoriteIds,
-                                enabled = !isGuest,
-                                active = isActive(station),
-                                isPlaying = isPlaying,
-                                first = index == 0,
-                                last = index == state.stations.lastIndex,
-                                onPlay = { play(station) },
-                                onToggleFavorite = { toggleFavorite(station) },
-                            )
+                        // «D · Revista»: grouped by country (flag, name, count), the list's order kept inside each; «Mundial» is one
+                        // country, already in the heading, so it stays a single group.
+                        if (revista && worldwideCountry == null) {
+                            stationGroups.forEach { group ->
+                                item(key = "radio_country_group_${group.key}", contentType = "radio_country_group") {
+                                    AuraLiveRadioCountryGroupLabel(group)
+                                }
+                                itemsIndexed(group.stations, key = { _, station -> station.uuid }, contentType = { _, _ -> "radio_station" }) { index, station ->
+                                    AuraLiveRadioRow(
+                                        station = station,
+                                        coverUrl = state.covers[station.uuid],
+                                        favorited = station.uuid.lowercase() in state.favoriteIds,
+                                        enabled = !isGuest,
+                                        active = isActive(station),
+                                        isPlaying = isPlaying,
+                                        first = index == 0,
+                                        last = index == group.stations.lastIndex,
+                                        onPlay = { play(station) },
+                                        onToggleFavorite = { toggleFavorite(station) },
+                                        revista = true,
+                                        showCountry = false,
+                                    )
+                                }
+                            }
+                        } else {
+                            itemsIndexed(state.stations, key = { _, station -> station.uuid }, contentType = { _, _ -> "radio_station" }) { index, station ->
+                                AuraLiveRadioRow(
+                                    station = station,
+                                    coverUrl = state.covers[station.uuid],
+                                    favorited = station.uuid.lowercase() in state.favoriteIds,
+                                    enabled = !isGuest,
+                                    active = isActive(station),
+                                    isPlaying = isPlaying,
+                                    first = index == 0,
+                                    last = index == state.stations.lastIndex,
+                                    onPlay = { play(station) },
+                                    onToggleFavorite = { toggleFavorite(station) },
+                                    revista = revista,
+                                    showCountry = !revista,
+                                )
+                            }
                         }
                         if (state.loadingMore) {
                             item(key = "radio_loading_more", contentType = "radio_state") {
@@ -1293,6 +1392,7 @@ private fun AuraLiveRadioSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    shape: Shape = AuraShapes.Pill,
 ) {
     BasicTextField(
         value = query,
@@ -1306,10 +1406,10 @@ private fun AuraLiveRadioSearchBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .clip(AuraShapes.Pill)
+                    .clip(shape)
                     .background(AuraPalette.FloatingWindowPlate)
                     .background(AuraPalette.SurfaceFill)
-                    .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+                    .border(1.dp, AuraPalette.SurfaceLine, shape)
                     .padding(horizontal = 16.dp),
             ) {
                 Icon(
@@ -1614,17 +1714,24 @@ private fun AuraLiveRadioRecentTile(
     isPlaying: Boolean,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
+    revista: Boolean = false,
 ) {
     val heartLabel = stringResource(if (favorited) R.string.action_remove_like else R.string.action_like)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(64.dp)
+            // Row 1120 («D · Revista»): round logos of 64 dp.
+            .width(if (revista) 70.dp else 64.dp)
             .clip(AuraShapes.Highlight)
             .auraClickableInternal(onClick = onPlay, enabled = enabled, contentDescription = station.name),
     ) {
         Box {
-            AuraLiveRadioArt(station = station, coverUrl = coverUrl, size = 56.dp, shape = RoundedCornerShape(12.dp))
+            AuraLiveRadioArt(
+                station = station,
+                coverUrl = coverUrl,
+                size = if (revista) 64.dp else 56.dp,
+                shape = if (revista) CircleShape else RoundedCornerShape(12.dp),
+            )
             if (active) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -1704,6 +1811,8 @@ private fun AuraLiveRadioRow(
     last: Boolean,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
+    revista: Boolean = false,
+    showCountry: Boolean = true,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1715,7 +1824,12 @@ private fun AuraLiveRadioRow(
             .heightIn(min = AuraGlassRowMinHeight)
             .padding(start = 12.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
     ) {
-        AuraLiveRadioArt(station = station, coverUrl = coverUrl, size = 40.dp, shape = RoundedCornerShape(8.dp))
+        AuraLiveRadioArt(
+            station = station,
+            coverUrl = coverUrl,
+            size = if (revista) 42.dp else 40.dp,
+            shape = RoundedCornerShape(if (revista) 9.dp else 8.dp),
+        )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -1725,7 +1839,11 @@ private fun AuraLiveRadioRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val subtitle = remember(station) { station.auraSubtitle() }
+            // Row 1120 («D · Revista»): the tags under the name (after the country where the group does not say it); the
+            // quality goes to the right.
+            val subtitle = remember(station, revista, showCountry) {
+                if (revista) station.auraRevistaSubtitle(showCountry) else station.auraSubtitle()
+            }
             if (subtitle.isNotBlank()) {
                 Text(
                     text = subtitle,
@@ -1736,10 +1854,363 @@ private fun AuraLiveRadioRow(
                 )
             }
         }
+        if (revista) AuraLiveRadioQuality(station, Modifier.padding(start = 8.dp))
         if (active) {
             Spacer(Modifier.width(8.dp))
             AuraPlayingBars(isPlaying = isPlaying)
         }
         AuraLiveRadioHeart(favorited = favorited, onToggleFavorite = onToggleFavorite)
     }
+}
+
+/** Row 1120 (owner 2026-12-13, «D · Revista»): «Radio» enormous (46), shrinking before it is cut with a large system font. */
+@Composable
+private fun AuraLiveRadioRevistaTitle(title: String) {
+    Text(
+        text = title,
+        style = AuraType.ScreenTitle.copy(fontSize = 46.sp, lineHeight = 52.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp),
+        color = AuraPalette.OnGround,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = 46.sp),
+        modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 8.dp, bottom = 14.dp),
+    )
+}
+
+/** Row 1120 («D · Revista»): a section's big heading («Favoritas», «Recientes», «Estaciones»), [sub] beside it in grey. */
+@Composable
+private fun AuraLiveRadioRevistaHeading(text: String, sub: String? = null) {
+    val muted = AuraPalette.OnGroundMuted
+    val label = remember(text, sub, muted) {
+        buildAnnotatedString {
+            append(text)
+            if (!sub.isNullOrBlank()) {
+                append("  ")
+                withStyle(SpanStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, color = muted)) { append(sub) }
+            }
+        }
+    }
+    Text(
+        text = label,
+        style = AuraType.ScreenTitle.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp),
+        color = AuraPalette.OnGround,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER + 2.dp, end = AURA_BITCHORD_GUTTER, top = 20.dp, bottom = 9.dp),
+    )
+}
+
+/**
+ * Row 1120 («D · Revista»): the six categories as a 3×2 grid of colour tiles in place of the dial — beta5's [RadioCoverBases]
+ * (fixed, never the playing cover's: row 1078), the glyph at the top end, the name at the bottom; the chosen one with a white
+ * edge and ✓, and «Mundial» with the chosen country under its name. The same choice as the dial: tabs of one group.
+ */
+@Composable
+private fun AuraLiveRadioCategoryTiles(
+    selected: RadioCategory,
+    worldwideCountry: String?,
+    onSelect: (RadioCategory) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Every tile is as tall as the name plus the country line need at the system's font size, so a row stays even.
+    val textBlock = with(LocalDensity.current) { 18.sp.toDp() + 14.sp.toDp() }
+    val tileMin = maxOf(72.dp, 18.dp + 22.dp + textBlock)
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+    ) {
+        RadioCategory.entries.chunked(3).forEach { rowCategories ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                rowCategories.forEach { category ->
+                    AuraLiveRadioCategoryTile(
+                        category = category,
+                        on = category == selected,
+                        country = worldwideCountry?.takeIf { category == RadioCategory.Worldwide },
+                        minHeight = tileMin,
+                        onClick = { onSelect(category) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuraLiveRadioCategoryTile(
+    category: RadioCategory,
+    on: Boolean,
+    country: String?,
+    minHeight: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val base = RadioCoverBases[category.ordinal % RadioCoverBases.size]
+    val ground = remember(base) { Brush.linearGradient(listOf(base, lerp(base, AURA_RADIO_TILE_DEEP, 0.55f))) }
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = modifier
+            .heightIn(min = minHeight)
+            .clip(shape)
+            .background(ground)
+            .then(if (on) Modifier.border(2.dp, Color.White, shape) else Modifier)
+            // `selectable` carries Role.Tab itself (row 1105: an outer clickable's Role.Button overrode the semantics' role).
+            .selectable(selected = on, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+    ) {
+        Icon(
+            painter = painterResource(radioCategoryGlyph(category)),
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.9f),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(22.dp),
+        )
+        if (on) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Color.White),
+            ) {
+                Icon(
+                    imageVector = AuraIcons.Check,
+                    contentDescription = null,
+                    tint = AURA_RADIO_PILL_INK,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+        }
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(top = 22.dp),
+        ) {
+            Text(
+                text = categoryLabel(category),
+                style = AuraType.RowTitle.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp),
+            )
+            if (country != null) {
+                Text(
+                    text = country,
+                    style = AuraType.RowSubtitle.copy(fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Row 1120 («D · Revista»): a country's heading in the list — its flag, its name and how many of its stations are listed. */
+@Composable
+private fun AuraLiveRadioCountryGroupLabel(group: RadioCountryGroup) {
+    val muted = AuraPalette.OnGroundMuted
+    val count = group.stations.size
+    val label = remember(group.flag, group.name, count, muted) {
+        buildAnnotatedString {
+            group.flag?.let { flag ->
+                append(flag)
+                append(" ")
+            }
+            append(group.name)
+            append("  ")
+            withStyle(SpanStyle(color = muted)) { append(count.toString()) }
+        }
+    }
+    Text(
+        text = label,
+        style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold),
+        color = AuraPalette.OnGround,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER + 6.dp, end = AURA_BITCHORD_GUTTER + 6.dp, top = 12.dp, bottom = 6.dp),
+    )
+}
+
+/** The deep end of a «D · Revista» tile's gradient (the mock's 45 % of the category's colour over the night ground). */
+private val AURA_RADIO_TILE_DEEP = Color(0xFF06121A)
+
+/** The ink on white in «D · Revista» (the ✓ of the chosen tile and the «Escuchar» pill): the mock's dark teal. */
+private val AURA_RADIO_PILL_INK = Color(0xFF123A48)
+
+/**
+ * Row 1120 («D · Revista»): the last station heard (the first of the recents) as an editorial strip — its big logo, the name in
+ * large, «flag country · codec / kbps», «▶ Escuchar» and the heart. While it is the one on it says «Sonando ahora» and the pill
+ * «En directo», with ⏸ that pauses it (▶ resumes) as the mini player's button does.
+ */
+@Composable
+private fun AuraLiveRadioRevistaStrip(
+    station: RadioStation,
+    coverUrl: String?,
+    favorited: Boolean,
+    enabled: Boolean,
+    active: Boolean,
+    isPlaying: Boolean,
+    onListen: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val kicker = stringResource(if (active) R.string.live_radio_now_playing else R.string.live_radio_last_played)
+    val pillText = stringResource(if (active) R.string.live_radio_live else R.string.live_radio_listen)
+    val actionLabel = when {
+        !active -> pillText
+        isPlaying -> stringResource(R.string.pause)
+        else -> stringResource(R.string.play)
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(AuraGlassCorner))
+            .auraGlassSegment(first = true, last = true),
+    ) {
+        AuraLiveRadioArt(station = station, coverUrl = coverUrl, size = 118.dp, shape = RectangleShape)
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
+        ) {
+            Text(
+                text = kicker.uppercase(),
+                style = AuraType.RowSubtitle.copy(fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp),
+                color = AuraPalette.Teal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = station.name,
+                style = AuraType.RowTitle.copy(fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Black),
+                color = AuraPalette.OnGround,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+            val line = remember(station) {
+                listOfNotNull(radioFlagEmoji(station.countryCode), station.auraSubtitle().takeIf { it.isNotBlank() }).joinToString(" ")
+            }
+            if (line.isNotBlank()) {
+                Text(
+                    text = line,
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.OnGroundMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                // A 48 dp touch box around the white pill.
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .heightIn(min = 48.dp)
+                        .clip(AuraShapes.Pill)
+                        .auraClickableInternal(onClick = onListen, enabled = enabled, contentDescription = actionLabel),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(AuraShapes.Pill)
+                            .background(Color.White)
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (active && isPlaying) AuraIcons.Pause else AuraIcons.Play,
+                            contentDescription = null,
+                            tint = AURA_RADIO_PILL_INK,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = pillText,
+                            style = AuraType.RowTitle.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold),
+                            color = AURA_RADIO_PILL_INK,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                AuraLiveRadioHeart(favorited = favorited, onToggleFavorite = onToggleFavorite)
+            }
+        }
+    }
+}
+
+/** Row 1120 («D · Revista»): a station's quality at a row's end — the codec over its kbps (the same fields as [RadioStation.qualityLabel]). */
+@Composable
+private fun AuraLiveRadioQuality(station: RadioStation, modifier: Modifier = Modifier) {
+    val codec = station.codec.trim().takeIf { it.isNotBlank() && !it.equals("UNKNOWN", ignoreCase = true) }
+    val kbps = station.bitrateKbps.takeIf { it > 0 }?.let { "$it kbps" }
+    if (codec == null && kbps == null) return
+    Column(
+        horizontalAlignment = Alignment.End,
+        modifier = modifier.widthIn(max = 84.dp),
+    ) {
+        if (codec != null) {
+            Text(
+                text = codec,
+                style = AuraType.RowSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.ExtraBold),
+                color = AuraPalette.OnGround,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (kbps != null) {
+            Text(
+                text = kbps,
+                style = AuraType.RowSubtitle.copy(fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold),
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** The line under a station's name in «D · Revista»: the country where nothing above says it, then its tags as they come. */
+private fun RadioStation.auraRevistaSubtitle(showCountry: Boolean): String = listOfNotNull(
+    country.trim().takeIf { showCountry && it.isNotBlank() },
+    tags.map { it.trim() }.filter { it.isNotBlank() }.joinToString(", ").takeIf { it.isNotBlank() },
+).joinToString(" · ")
+
+/** A country's stations in «D · Revista»'s list: its flag (if its code is ISO), its name in the app's language, in list order. */
+private class RadioCountryGroup(val key: String, val flag: String?, val name: String, val stations: List<RadioStation>)
+
+/** Groups [stations] by country in the order each country first appears, keeping the list's order inside each group. */
+private fun radioCountryGroups(stations: List<RadioStation>, locale: Locale, unknown: String): List<RadioCountryGroup> {
+    val byKey = LinkedHashMap<String, MutableList<RadioStation>>()
+    stations.forEach { station -> byKey.getOrPut(radioCountryKey(station)) { mutableListOf() }.add(station) }
+    return byKey.map { (key, members) ->
+        val first = members.first()
+        val code = radioIsoCountryCode(first.countryCode)
+        val name = code?.let { iso -> Locale("", iso).getDisplayCountry(locale).takeIf { it.isNotBlank() && !it.equals(iso, ignoreCase = true) } }
+            ?: first.country.trim().ifBlank { unknown }
+        RadioCountryGroup(key = key, flag = code?.let(::radioFlagEmoji), name = name, stations = members)
+    }
+}
+
+private fun radioCountryKey(station: RadioStation): String =
+    radioIsoCountryCode(station.countryCode)
+        ?: station.country.trim().lowercase(Locale.ROOT).let { if (it.isBlank()) "-" else "n:$it" }
+
+private fun radioIsoCountryCode(code: String): String? =
+    code.trim().uppercase(Locale.ROOT).takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } }
+
+/** A two-letter ISO country code as its flag: the two regional-indicator symbols (the system's emoji font draws them). */
+private fun radioFlagEmoji(code: String): String? = radioIsoCountryCode(code)?.let { iso ->
+    buildString { iso.forEach { appendCodePoint(0x1F1E6 + (it - 'A')) } }
 }
