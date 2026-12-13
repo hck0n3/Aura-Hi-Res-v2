@@ -911,8 +911,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
     /**
      * Seeds Aura Hi-Res Player's preferred defaults (player look, Spanish language) when the stored
      * seed version is older than [CURRENT_SEED_VERSION]. Version-gated (not per-feature booleans) so
-     * a restored backup — which carries an older seed version — automatically re-applies this
-     * version's defaults. Pre-SeedVersion installs (legacy boolean guard set) are treated as seed v1
+     * an upgrade re-applies this version's defaults once. A restore never re-seeds: it keeps this
+     * device's settings (row 1175). Pre-SeedVersion installs (legacy boolean guard set) are treated as seed v1
      * and simply recorded, so existing users' manual changes are NOT clobbered on upgrade.
      */
     private fun applySeedDefaults(
