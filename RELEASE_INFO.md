@@ -1,4 +1,4 @@
-# Aura Hi-Res v2.0.72-beta13 — Diseño nuevo en casi toda la app, Inicio con la foto a sangre y Biblioteca compacta
+# Aura Hi-Res v2.0.72-beta14 — Diseño nuevo en casi toda la app, Inicio con la foto a sangre, Biblioteca compacta y reconocedor de música mejorado
 
 Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
@@ -112,3 +112,5 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 - 79. **Radio como una revista:** título grande, las categorías en baldosas, la última emisora para volver a escucharla y las emisoras por país.
 - 80. **Biblioteca más compacta:** una barra con Listas, Canciones, Álbumes, Artistas y «+», tus accesos en baldosas pequeñas con sus cifras y tus fijados en filas.
 - 81. **Inicio con la foto del día a sangre:** la foto arriba fundida en negro, Me gusta, Descargas y Top en baldosas de color, tus fijadas con su portada y «Tu año en Aura» en una tarjeta de color.
+- 82. **Reconocer música encuentra la canción para ponerla:** aunque cambien los acentos, diga «En vivo» o solo esté como vídeo.
+- 83. **Reconocer música avisa si el micrófono no capta sonido:** y prueba otra entrada del micrófono y otro servidor antes de rendirse.
