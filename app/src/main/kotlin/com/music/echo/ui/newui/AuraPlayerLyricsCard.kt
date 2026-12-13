@@ -10,19 +10,35 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.R
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.ui.component.BottomSheetState
+import iad1tya.echo.music.ui.component.LocalLyricsPeek
+import iad1tya.echo.music.ui.component.LyricsPeek
 import iad1tya.echo.music.ui.player.InlineLyricsView
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -43,14 +59,28 @@ import iad1tya.echo.music.utils.ActionLog
 internal val AURA_LYRICS_CARD_HEIGHT = 300.dp
 
 /**
- * The card. [live] false keeps its size and draws no lyrics, so nothing ticks while it is scrolled away, the sheet is folded,
- * the queue covers it or the app is paused by the caller's rule.
+ * Review (row 1196): how far the page must have scrolled before the card's lyrics come in — the card's top gap, its header and
+ * half its box, i.e. a good part of the card on screen, not the first pixel.
+ */
+internal val AURA_LYRICS_CARD_REVEAL: Dp = 8.dp + 48.dp + AURA_LYRICS_CARD_HEIGHT / 2
+
+/** The page's first 48 dp of scroll fade the header's scrim in. */
+internal val AURA_LYRICS_CARD_SCRIM_FADE: Dp = 48.dp
+
+/** Whether enough of the card is on screen for its lyrics: [scrollPx] of page scroll against [revealPx]. */
+internal fun auraLyricsCardSeen(scrollPx: Int, revealPx: Int): Boolean = scrollPx >= revealPx
+
+/**
+ * The card. [live] false keeps its size and draws no lyrics, so nothing ticks while it is scrolled away, the sheet is folded or
+ * the queue covers it. Its lyrics only PEEK IN ([peek]): they never keep the screen on and their leaving does not cancel a
+ * translation (see [LyricsPeek]).
  */
 @Composable
 internal fun AuraPlayerLyricsCard(
     live: Boolean,
     mediaMetadata: MediaMetadata?,
     positionProvider: () -> Long?,
+    peek: LyricsPeek,
     onOpenFullScreen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -83,12 +113,14 @@ internal fun AuraPlayerLyricsCard(
         }
         Box(modifier = Modifier.fillMaxWidth().height(AURA_LYRICS_CARD_HEIGHT)) {
             if (live) {
-                AuraLyricsInk(playerFace = true) {
-                    InlineLyricsView(
-                        mediaMetadata = mediaMetadata,
-                        showLyrics = true,
-                        positionProvider = positionProvider,
-                    )
+                CompositionLocalProvider(LocalLyricsPeek provides peek) {
+                    AuraLyricsInk(playerFace = true) {
+                        InlineLyricsView(
+                            mediaMetadata = mediaMetadata,
+                            showLyrics = true,
+                            positionProvider = positionProvider,
+                        )
+                    }
                 }
             }
         }
@@ -96,32 +128,88 @@ internal fun AuraPlayerLyricsCard(
 }
 
 /**
- * The drags the scrolling player cannot use itself. At the top, a pull DOWN still folds the player ([playerSheet], the sheet's
- * own connection, as on the cover); at the bottom, a push UP still opens the queue, the gesture the body had before it scrolled
- * (`openQueueOnSwipeUp` in AuraPlayer.kt, which a scrolling child no longer lets through).
+ * Review (row 1196): the header stays put over the scrolling page (as SimpMusic's top bar does), so once the page moves it
+ * gets the player's ground behind it and a short fade below, read while DRAWING from [scrollPx] (no recomposition per frame).
  */
+internal fun Modifier.auraLyricsCardHeaderScrim(scrollPx: () -> Int): Modifier = drawBehind {
+    val alpha = (scrollPx() / AURA_LYRICS_CARD_SCRIM_FADE.toPx()).coerceIn(0f, 1f)
+    if (alpha <= 0f) return@drawBehind
+    val ground = AuraPalette.PlayerGroundDrawn.copy(alpha = alpha)
+    drawRect(ground)
+    val fade = 24.dp.toPx()
+    drawRect(
+        brush = Brush.verticalGradient(listOf(ground, Color.Transparent), startY = size.height, endY = size.height + fade),
+        topLeft = Offset(0f, size.height),
+        size = Size(size.width, fade),
+    )
+}
+
+/**
+ * The drags the scrolling player cannot use itself, kept exactly as the body had them before it scrolled. At the top, a pull
+ * DOWN still drags the player down — and past the bottom threshold still DISMISSES it with [onDismiss], the sheet's own
+ * destructive gesture (the sheet's [BottomSheetState.preUpPostDownNestedScrollConnection] logic, with that dismiss); at the
+ * bottom, a push UP still opens the queue (`openQueueOnSwipeUp` in AuraPlayer.kt, which a scrolling child no longer lets
+ * through). [pressed] and [queueFollows] are state, so the card stays composed while a gesture it carries is still running.
+ */
+@Stable
 internal class AuraPlayerScrollConnection(
-    private val playerSheet: NestedScrollConnection,
+    private val sheet: BottomSheetState,
     private val queue: BottomSheetState,
+    private val onDismiss: () -> Unit,
     private val queueMayOpen: () -> Boolean,
 ) : NestedScrollConnection {
-    private var queueFollows = false
+    /** A finger is on the page. */
+    var pressed by mutableStateOf(false)
+        private set
+
+    /** The queue is following this gesture (from the first leftover push up to the fling that settles it). */
+    var queueFollows by mutableStateOf(false)
+        private set
+
+    private var sheetFollows = false
+
+    /** A new touch: a queue drag that never got its fling (its carrier left) is settled now instead of following this one. */
+    fun onPress() {
+        pressed = true
+        if (queueFollows) {
+            queueFollows = false
+            queue.performFling(0f, null)
+        }
+    }
+
+    fun onRelease() {
+        pressed = false
+    }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (queueFollows && source == NestedScrollSource.UserInput) {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        if (queueFollows) {
             queue.dispatchRawDelta(available.y)
             return available
         }
-        return playerSheet.onPreScroll(available, source)
+        if (sheet.isExpanded && available.y < 0) sheetFollows = false
+        return if (sheetFollows && available.y < 0) {
+            sheet.dispatchRawDelta(available.y)
+            available
+        } else {
+            Offset.Zero
+        }
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (source == NestedScrollSource.UserInput && available.y < 0f && queueMayOpen()) {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        if (available.y < 0f && !sheetFollows && queueMayOpen()) {
             queueFollows = true
             queue.dispatchRawDelta(available.y)
             return available
         }
-        return playerSheet.onPostScroll(consumed, available, source)
+        if (!sheetFollows) sheetFollows = consumed.y == 0f && available.y > 0
+        return if (sheetFollows) {
+            sheet.dispatchRawDelta(available.y)
+            available
+        } else {
+            Offset.Zero
+        }
     }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
@@ -130,9 +218,30 @@ internal class AuraPlayerScrollConnection(
             queue.performFling(-available.y, null)
             return available
         }
-        return playerSheet.onPreFling(available)
+        if (sheetFollows) {
+            sheet.performFling(-available.y, onDismiss)
+            return available
+        }
+        return Velocity.Zero
     }
 
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-        playerSheet.onPostFling(consumed, available)
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        sheetFollows = false
+        return Velocity.Zero
+    }
+}
+
+/** Tells [connection] when a finger is on the page; only watches (consumes nothing), so every gesture under it is unchanged. */
+internal fun Modifier.auraTrackPagePress(connection: AuraPlayerScrollConnection): Modifier = pointerInput(connection) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        connection.onPress()
+        try {
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Final)
+            } while (event.changes.any { it.pressed })
+        } finally {
+            connection.onRelease()
+        }
+    }
 }

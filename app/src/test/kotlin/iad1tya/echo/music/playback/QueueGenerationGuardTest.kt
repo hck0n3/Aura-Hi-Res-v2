@@ -23,8 +23,12 @@ class QueueGenerationGuardTest {
 
     @Test
     fun `the dismiss gesture ends the queue`() {
-        val dismiss = main("ui/newui/AuraPlayer.kt").substringAfter("DESTRUCTIVE GESTURE, PRESERVED VERBATIM")
-            .substringAfter("onDismiss = {").substringBefore("\n        },")
+        // Row 1196 review: the body is hoisted into one lambda, the sheet's onDismiss and the lyrics card's drag down both use it.
+        val player = main("ui/newui/AuraPlayer.kt")
+        assertTrue(player.contains("        onDismiss = dismissPlayerSheet,\n"))
+        val dismiss = player.substringAfter("DESTRUCTIVE GESTURE, PRESERVED VERBATIM")
+            .substringAfter("val dismissPlayerSheet: () -> Unit = {").substringBefore("\n    }\n")
+        assertTrue(dismiss.contains("ActionLog.tap(ActionId.MINI_DISMISS)"))
         val bump = dismiss.indexOf("playerConnection.service.queueGeneration++")
         assertTrue(bump >= 0 && bump < dismiss.indexOf("playerConnection.player.clearMediaItems()"))
     }

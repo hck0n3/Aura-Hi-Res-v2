@@ -24,7 +24,7 @@ class AuraPlayerLyricsCardGuardTest {
     private val player by lazy { main("ui/newui/AuraPlayer.kt") }
     private val card by lazy { main("ui/newui/AuraPlayerLyricsCard.kt") }
     private val tidalBranch by lazy {
-        player.substringAfter("                    if (tidalLayout != null) {\n")
+        player.substringAfter("                    // Row 1196 (owner 2026-12-13, «letra por letra abajo de la portada")
             .substringBefore("                        if (newDesignPlayer) {\n                            newDesignHeader(")
     }
 
@@ -35,12 +35,12 @@ class AuraPlayerLyricsCardGuardTest {
         // tidalLayout exists only for newDesignPlayer: never the wide, split, TV/car, immersive or full-screen shapes.
         assertTrue(player.contains("val tidalLayout = if (newDesignPlayer) {"))
         assertTrue(player.contains("val newDesignPortrait = newDesignOn && !isTvOrCar && !isWideLayout && !useWideShape && !inSplitPane && !immersiveVideo &&"))
-        assertTrue(tidalBranch.contains("val lyricsCardShown = lyricsUnderCover && !showInlineLyrics && !showVideoSurface"))
+        assertTrue(tidalBranch.contains("val lyricsCardShown = tidalLayout != null && lyricsUnderCover && !showInlineLyrics && !showVideoSurface"))
     }
 
     @Test
     fun `the page keeps its height and scrolls on into the card`() {
-        assertTrue(tidalBranch.contains("Modifier.fillMaxSize().nestedScroll(lyricsCardScrollConnection).verticalScroll(lyricsCardScroll)"))
+        assertTrue(tidalBranch.contains("Modifier.fillMaxSize()\n                                    .auraTrackPagePress(lyricsCardScrollConnection)\n                                    .nestedScroll(lyricsCardScrollConnection)\n                                    .verticalScroll(lyricsCardScroll)"))
         assertTrue(tidalBranch.contains("Modifier.fillMaxWidth().height(lyricsCardPageHeight)"))
         assertTrue(tidalBranch.contains("val lyricsCardPageHeight = maxHeight"))
         // The cover still gives way inside the page (row 1020 review), unchanged.
@@ -49,22 +49,57 @@ class AuraPlayerLyricsCardGuardTest {
     }
 
     @Test
-    fun `the card's lyrics live only while it is on screen, the sheet open and the queue at rest`() {
-        assertTrue(tidalBranch.contains("lyricsCardScroll.value > 0 && !state.isCollapsed &&\n                                    queueSheetState.isCollapsed && !queueSheetState.contentWarm"))
+    fun `the card's lyrics live only with a good part of it on screen, the player open and the queue at rest`() {
+        assertTrue(tidalBranch.contains("auraLyricsCardSeen(lyricsCardScroll.value, lyricsCardRevealPx) && state.isExpanded &&\n                                    queueSheetState.isCollapsed && !queueSheetState.contentWarm"))
+        assertTrue(card.contains("internal val AURA_LYRICS_CARD_REVEAL: Dp = 8.dp + 48.dp + AURA_LYRICS_CARD_HEIGHT / 2"))
+        assertFalse("not the first pixel", auraLyricsCardSeenProbe(1))
         assertTrue(tidalBranch.contains("live = lyricsCardLive,"))
-        val body = card.substringAfter("internal fun AuraPlayerLyricsCard(").substringBefore("internal class AuraPlayerScrollConnection(")
-        assertTrue(body.contains("            if (live) {\n                AuraLyricsInk(playerFace = true) {\n                    InlineLyricsView("))
+        val body = card.substringAfter("internal fun AuraPlayerLyricsCard(").substringBefore("internal fun Modifier.auraLyricsCardHeaderScrim(")
+        assertTrue(body.contains("            if (live) {\n                CompositionLocalProvider(LocalLyricsPeek provides peek) {\n                    AuraLyricsInk(playerFace = true) {\n                        InlineLyricsView("))
         assertFalse("no clock of its own", card.contains("withFrame") || card.contains("LaunchedEffect") || card.contains("delay("))
+        // Review 1: a gesture the card's list carries is never cut by the queue leaving rest or the card leaving the reveal line.
+        assertTrue(tidalBranch.contains("lyricsCardScrollConnection.pressed || lyricsCardScroll.isScrollInProgress ||\n                                    lyricsCardScrollConnection.queueFollows"))
+        assertTrue(tidalBranch.contains("lyricsCardHeld = lyricsCardBusy && (lyricsCardSeen || lyricsCardHeld)"))
+        assertTrue(tidalBranch.contains("val lyricsCardLive = lyricsCardSeen || lyricsCardHeld"))
+        // Review 4: the player opens on its cover again.
+        assertTrue(player.contains("LaunchedEffect(state.isCollapsed) {\n        if (state.isCollapsed) lyricsCardScroll.scrollTo(0)\n    }"))
+    }
+
+    private fun auraLyricsCardSeenProbe(scrollPx: Int) =
+        iad1tya.echo.music.ui.newui.auraLyricsCardSeen(scrollPx, revealPx = 600)
+
+    @Test
+    fun `the card only peeks in - no screen kept on, no translation cancelled by its leaving`() {
+        val lyrics = main("ui/component/Lyrics.kt")
+        assertTrue(lyrics.contains("if (showLyrics && peek == null) {\n            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)"))
+        assertTrue(lyrics.contains("if (peek == null) activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)"))
+        assertTrue(lyrics.contains("            if (peek == null) {\n                LyricsTranslationHelper.setCompositionActive(false)\n                LyricsTranslationHelper.cancelTranslation()"))
+        val auto = lyrics.substringAfter("// Default path: auto-translate").substringBefore("// A failed auto-translate must not poison")
+        assertEquals(2, Regex("""scope = translationScope,""").findAll(auto).count())
+        assertEquals(2, Regex("""peek\?\.autoTranslateSong = songId""").findAll(auto).count())
+        assertTrue(auto.contains("(peek != null && peek.autoTranslateSong == songId &&"))
+        assertTrue(player.contains("iad1tya.echo.music.ui.component.LyricsPeek(coroutineScope)"))
+        assertTrue(tidalBranch.contains("peek = lyricsCardPeek,"))
     }
 
     @Test
-    fun `the sheet still folds from the top and the queue still opens from the bottom`() {
-        assertTrue(tidalBranch.contains("AuraPlayerScrollConnection(state.preUpPostDownNestedScrollConnection, queueSheetState) {\n                                state.isExpanded && !queueSheetState.isExpanded"))
+    fun `the header gets the player's ground over the scrolled page, read in draw`() {
+        assertTrue(player.contains(".then(if (lyricsCardShown) Modifier.auraLyricsCardHeaderScrim { lyricsCardScroll.value } else Modifier)"))
+        assertTrue(card.contains("internal fun Modifier.auraLyricsCardHeaderScrim(scrollPx: () -> Int): Modifier = drawBehind {"))
+    }
+
+    @Test
+    fun `the sheet still folds and still dismisses from the top, and the queue still opens from the bottom`() {
+        assertTrue(tidalBranch.contains("AuraPlayerScrollConnection(state, queueSheetState, onDismiss = { dismissPlayerSheet() }) {\n                                state.isExpanded && !queueSheetState.isExpanded"))
         val connection = card.substringAfter("internal class AuraPlayerScrollConnection(")
-        assertTrue(connection.contains("if (source == NestedScrollSource.UserInput && available.y < 0f && queueMayOpen()) {"))
+        assertTrue(connection.contains("if (available.y < 0f && !sheetFollows && queueMayOpen()) {"))
         assertTrue(connection.contains("queue.performFling(-available.y, null)"))
-        assertTrue(connection.contains("return playerSheet.onPostScroll(consumed, available, source)"))
-        assertTrue(connection.contains("return playerSheet.onPreFling(available)"))
+        // Review 5: the same destructive dismiss as the sheet's own drag (BottomSheet.kt passes its onDismiss too).
+        assertTrue(connection.contains("sheet.performFling(-available.y, onDismiss)"))
+        assertTrue(player.contains("        onDismiss = dismissPlayerSheet,\n"))
+        // Review 1: a queue drag that lost its fling is settled by the next touch instead of following it.
+        assertTrue(connection.contains("fun onPress() {\n        pressed = true\n        if (queueFollows) {\n            queueFollows = false\n            queue.performFling(0f, null)"))
+        assertTrue(card.contains("awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)"))
         // The swipe-up gesture itself is untouched (it still answers wherever the page does not scroll).
         assertTrue(player.contains("val openQueueOnSwipeUp = Modifier.pointerInput(queueSheetState, state) {"))
     }

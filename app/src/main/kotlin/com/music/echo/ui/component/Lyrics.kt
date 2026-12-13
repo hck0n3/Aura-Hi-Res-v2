@@ -623,11 +623,17 @@ fun Lyrics(
     }
     
     
+    // Row 1196 (review): the player's lyrics card only peeks in ([LyricsPeek]). Its leaving does not cancel the translation it
+    // started (that runs in the player's scope and lands in the database), and it never holds the screen on.
+    val peek = LocalLyricsPeek.current
+    val translationScope = peek?.translationScope ?: scope
     DisposableEffect(Unit) {
         LyricsTranslationHelper.setCompositionActive(true)
         onDispose {
-            LyricsTranslationHelper.setCompositionActive(false)
-            LyricsTranslationHelper.cancelTranslation()
+            if (peek == null) {
+                LyricsTranslationHelper.setCompositionActive(false)
+                LyricsTranslationHelper.cancelTranslation()
+            }
         }
     }
     
@@ -736,6 +742,9 @@ fun Lyrics(
             lines.isEmpty() ||
             hasActiveTranslations ||
             songId in autoTranslatedSongs ||
+            // Row 1196 (review): the card came back while the translation it started is still running — let it finish.
+            (peek != null && peek.autoTranslateSong == songId &&
+                translationStatus is LyricsTranslationHelper.TranslationStatus.Translating) ||
             effectiveTranslateTarget.equals("en", ignoreCase = true) ||
             lyricsLookSpanish(lines)
         ) {
@@ -750,6 +759,7 @@ fun Lyrics(
         val effectiveApiKey = if (aiProvider == "DeepL") deeplApiKey else openRouterApiKey
         if (effectiveApiKey.isNotBlank()) {
             autoTranslatedSongs.add(songId)
+            peek?.autoTranslateSong = songId
             LyricsTranslationHelper.translateLyrics(
                 lyrics = lines,
                 targetLanguage = effectiveTranslateTarget,
@@ -757,7 +767,7 @@ fun Lyrics(
                 baseUrl = openRouterBaseUrl,
                 model = openRouterModel,
                 mode = translateMode,
-                scope = scope,
+                scope = translationScope,
                 context = context,
                 provider = aiProvider,
                 deeplApiKey = deeplApiKey,
@@ -768,6 +778,7 @@ fun Lyrics(
             )
         } else if (aiProvider != "DeepL") {
             autoTranslatedSongs.add(songId)
+            peek?.autoTranslateSong = songId
             LyricsTranslationHelper.translateLyrics(
                 lyrics = lines,
                 targetLanguage = effectiveTranslateTarget,
@@ -775,7 +786,7 @@ fun Lyrics(
                 baseUrl = "",
                 model = "",
                 mode = translateMode,
-                scope = scope,
+                scope = translationScope,
                 context = context,
                 provider = "OpenRouter",
                 useStreaming = false,
@@ -920,11 +931,12 @@ fun Lyrics(
     
     DisposableEffect(showLyrics) {
         val activity = context as? Activity
-        if (showLyrics) {
+        // Row 1196 (review): a peeking view (the player's lyrics card) neither keeps the screen on nor clears the flag.
+        if (showLyrics && peek == null) {
             activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         onDispose {
-            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (peek == null) activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 

@@ -946,6 +946,13 @@ private fun AuraPlayerShape(
     LaunchedEffect(showInlineLyrics) {
         if (!showInlineLyrics) lyricsFullFromCard = false
     }
+    // Review: the player opens on its cover again, never on the card it was left scrolled to.
+    LaunchedEffect(state.isCollapsed) {
+        if (state.isCollapsed) lyricsCardScroll.scrollTo(0)
+    }
+    // The card's lyrics only peek in: their automatic translation runs here, in the player's scope, so it is not cancelled
+    // when the card scrolls away (Lyrics.kt, LyricsPeek).
+    val lyricsCardPeek = remember(coroutineScope) { iad1tya.echo.music.ui.component.LyricsPeek(coroutineScope) }
 
     val keepScreenOnView = LocalView.current
     DisposableEffect(videoMode, isPlaying) {
@@ -1379,6 +1386,21 @@ private fun AuraPlayerShape(
     // capture (Visualizer + a per-frame smoothing loop while expanded) fed only that pulse, so it is gone
     // with it; the colours are unchanged and the drift is calmer ([AURA_PLAYER_GROUND_MOTION]).
 
+    // DESTRUCTIVE GESTURE, PRESERVED VERBATIM: dragging the sheet below the dismiss threshold stops
+    // playback and wipes the queue + automix. Identical to the classic player (Player.kt:1550). One body for the sheet's
+    // own drag and for a drag down that the lyrics card's scrolling page hands over (row 1196 review).
+    val dismissPlayerSheet: () -> Unit = {
+        ActionLog.tap(ActionId.MINI_DISMISS)
+        // Row 733 (audit P22B): snapshot the queue BEFORE the wipe so «Cola cerrada · Deshacer» can put it back.
+        // Not offered in remote-control mirror mode nor to a Listen Together guest — see DismissedQueueUndoRule.canOffer.
+        iad1tya.echo.music.playback.DismissedQueueUndo.capture(playerConnection.service)
+        // Audit R1: the queue ends here — a radio seed still in flight must not land in whatever is played next.
+        playerConnection.service.queueGeneration++
+        playerConnection.service.clearAutomix()
+        playerConnection.player.stop()
+        playerConnection.player.clearMediaItems()
+    }
+
     BottomSheet(
         state = state,
         modifier = modifier,
@@ -1408,19 +1430,8 @@ private fun AuraPlayerShape(
                 recipe = auraNewDesignGroundRecipe(newDesignOn && !isTvOrCar, ground.style, ground.recipe),
             )
         },
-        // DESTRUCTIVE GESTURE, PRESERVED VERBATIM: dragging the sheet below the dismiss threshold stops
-        // playback and wipes the queue + automix. Identical to the classic player (Player.kt:1550).
-        onDismiss = {
-            ActionLog.tap(ActionId.MINI_DISMISS)
-            // Row 733 (audit P22B): snapshot the queue BEFORE the wipe so «Cola cerrada · Deshacer» can put it back.
-            // Not offered in remote-control mirror mode nor to a Listen Together guest — see DismissedQueueUndoRule.canOffer.
-            iad1tya.echo.music.playback.DismissedQueueUndo.capture(playerConnection.service)
-            // Audit R1: the queue ends here — a radio seed still in flight must not land in whatever is played next.
-            playerConnection.service.queueGeneration++
-            playerConnection.service.clearAutomix()
-            playerConnection.player.stop()
-            playerConnection.player.clearMediaItems()
-        },
+        // The destructive gesture: [dismissPlayerSheet] above (stops playback, wipes the queue + automix).
+        onDismiss = dismissPlayerSheet,
         collapsedContent = {
             // Was the CLASSIC [MiniPlayer] verbatim — which is why Liquid Glass kept appearing inside
             // the new player: the classic mini reads MiniPlayerBackgroundStyleKey, and the one-time
@@ -3767,30 +3778,46 @@ private fun AuraPlayerShape(
                             timesLineHeight = with(tidalDensity) { AuraType.NewDesignTimecode.lineHeight.toDp() },
                         )
                     } else null
+                    // Row 1196 (owner 2026-12-13, «letra por letra abajo de la portada… tal cual como lo hace SimpMusic»): with
+                    // «Letra bajo la portada» the page scrolls on past the controls into the lyrics card, as SimpMusic's does. The
+                    // page keeps this box's height, so the cover and the controls sit exactly where they did. Not while the lyrics
+                    // already hold the cover's slot (one lyrics clock, row 369) nor while a video plays there (one surface).
+                    val lyricsCardShown = tidalLayout != null && lyricsUnderCover && !showInlineLyrics && !showVideoSurface
                     if (tidalLayout != null) {
-                        // Row 1196 (owner 2026-12-13, «letra por letra abajo de la portada… tal cual como lo hace SimpMusic»): with
-                        // «Letra bajo la portada» the page scrolls on past the controls into the lyrics card, as SimpMusic's does. The
-                        // page keeps this box's height, so the cover and the controls sit exactly where they did. Not while the lyrics
-                        // already hold the cover's slot (one lyrics clock, row 369) nor while a video plays there (one surface).
-                        val lyricsCardShown = lyricsUnderCover && !showInlineLyrics && !showVideoSurface
                         val lyricsCardPageHeight = maxHeight
-                        // The card's lyrics (and their clock) only while it is scrolled into view, the sheet is open and the queue
-                        // is at rest: they go the moment the queue starts to open (or warms up for a tap), so the queue's LETRA tab
-                        // never runs beside them and their leaving cannot cancel its translation (LyricsTranslationHelper's one flag).
-                        val lyricsCardLive by remember(state, queueSheetState) {
-                            derivedStateOf {
-                                lyricsCardScroll.value > 0 && !state.isCollapsed &&
-                                    queueSheetState.isCollapsed && !queueSheetState.contentWarm
-                            }
-                        }
+                        val lyricsCardRevealPx = with(LocalDensity.current) { AURA_LYRICS_CARD_REVEAL.roundToPx() }
                         val lyricsCardScrollConnection = remember(state, queueSheetState) {
-                            AuraPlayerScrollConnection(state.preUpPostDownNestedScrollConnection, queueSheetState) {
+                            AuraPlayerScrollConnection(state, queueSheetState, onDismiss = { dismissPlayerSheet() }) {
                                 state.isExpanded && !queueSheetState.isExpanded
                             }
                         }
+                        // The card's lyrics (and their clock) only once a good part of the card is on screen, the player is fully
+                        // open (not during its opening slide) and the queue is at rest — so the queue's LETRA tab does not run
+                        // beside them. Review: a gesture they carry is never cut — while a finger is on the page, the page is
+                        // scrolling or the queue follows the drag, lyrics that were in stay in (`lyricsCardHeld`).
+                        val lyricsCardSeen by remember(state, queueSheetState, lyricsCardRevealPx) {
+                            derivedStateOf {
+                                auraLyricsCardSeen(lyricsCardScroll.value, lyricsCardRevealPx) && state.isExpanded &&
+                                    queueSheetState.isCollapsed && !queueSheetState.contentWarm
+                            }
+                        }
+                        val lyricsCardBusy by remember(lyricsCardScrollConnection) {
+                            derivedStateOf {
+                                lyricsCardScrollConnection.pressed || lyricsCardScroll.isScrollInProgress ||
+                                    lyricsCardScrollConnection.queueFollows
+                            }
+                        }
+                        var lyricsCardHeld by remember { mutableStateOf(false) }
+                        LaunchedEffect(lyricsCardSeen, lyricsCardBusy) {
+                            lyricsCardHeld = lyricsCardBusy && (lyricsCardSeen || lyricsCardHeld)
+                        }
+                        val lyricsCardLive = lyricsCardSeen || lyricsCardHeld
                         Column(
                             modifier = if (lyricsCardShown) {
-                                Modifier.fillMaxSize().nestedScroll(lyricsCardScrollConnection).verticalScroll(lyricsCardScroll)
+                                Modifier.fillMaxSize()
+                                    .auraTrackPagePress(lyricsCardScrollConnection)
+                                    .nestedScroll(lyricsCardScrollConnection)
+                                    .verticalScroll(lyricsCardScroll)
                             } else Modifier.fillMaxSize(),
                         ) {
                             Column(
@@ -3814,6 +3841,7 @@ private fun AuraPlayerShape(
                                     live = lyricsCardLive,
                                     mediaMetadata = mediaMetadata,
                                     positionProvider = { sliderPosition ?: if (isCasting) castPosition else null },
+                                    peek = lyricsCardPeek,
                                     onOpenFullScreen = {
                                         lyricsFullFromCard = true
                                         showInlineLyrics = true
@@ -3837,6 +3865,8 @@ private fun AuraPlayerShape(
                             newDesignHeader(
                                 Modifier
                                     .fillMaxWidth()
+                                    // Row 1196 review: over the scrolled page the header gets the player's ground (read in draw).
+                                    .then(if (lyricsCardShown) Modifier.auraLyricsCardHeaderScrim { lyricsCardScroll.value } else Modifier)
                                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
                                     .padding(start = TidalPlayerMetrics.SideMargin, end = TidalPlayerMetrics.SideMargin, top = TidalPlayerMetrics.HeaderTop),
                             )
