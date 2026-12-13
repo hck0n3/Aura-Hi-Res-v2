@@ -38,6 +38,9 @@ val HomeTasteOnlyKey = booleanPreferencesKey("homeTasteOnly")
 // «Híbrido»: the taste shelves plus «Lo más escuchado en tu país» and «Lanzamientos de la semana» (YouTube's generic shelves
 // stay out); false = «Solo mi gusto». See AuraHomeMode.
 val HomeHybridKey = booleanPreferencesKey("homeHybrid")
+// Row 1141 (owner 2026-12-13: «En el apartado de Inicio solo tiene que estar el gusto del usuario, a menos que tenga activado gusto
+// más tendencias»): unset = «Solo mi gusto». Only the user turns «Gusto + tendencias» on (Inicio's chip or Ajustes ▸ Contenido).
+const val HomeHybridDefault = false
 // Richer/editorial home layout (bigger artwork cards in the taste rows). On by default; the user
 // can turn it off from Appearance settings to return to the compact card look.
 val HomeRichLayoutKey = booleanPreferencesKey("homeRichLayout")

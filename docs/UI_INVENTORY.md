@@ -5774,6 +5774,11 @@ conexión. Marcado = modo Híbrido. Tocarlo activa Híbrido; volver a tocarlo vu
 Solo mi gusto). Escribe las mismas claves que Ajustes, así que los dos siempre dicen lo mismo. No toca el chip de estado de ánimo
 elegido: los dos pueden estar marcados; mientras hay un estado de ánimo abierto se ve su página, y el modo se nota al cerrarlo.
 
+Nota 2026-12-13 (fila 1141, dueño: «En el apartado de Inicio solo tiene que estar el gusto del usuario, a menos que tenga activado gusto
+más tendencias»): el modo por defecto pasa de **Híbrido** a **Solo mi gusto** (`HomeHybridDefault = false`). El chip «Gusto + tendencias»
+sale **sin marcar** hasta que el usuario lo toca; quien ya eligió Híbrido o Todo lo conserva. No se quita ni se oculta ningún control: los
+tres modos, el chip y la fila de Ajustes siguen igual; solo cambia el punto de partida.
+
 Nota 2026-12-03 (4.ª ronda): al tocar una canción o un álbum de «Lo más escuchado en tu país» o de «Lanzamientos de la semana», la
 tarjeta tocada muestra un círculo de carga mientras se busca en YouTube Music (con «Reproducir todo», junto al título del estante); si no
 se encuentra, sale el aviso «No se encontró en el catálogo de Aura» como antes. Mientras busca, los demás toques se ignoran.

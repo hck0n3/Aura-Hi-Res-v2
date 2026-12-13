@@ -88,6 +88,7 @@ import iad1tya.echo.music.constants.GridItemSize
 import iad1tya.echo.music.constants.GridItemsSizeKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
 import iad1tya.echo.music.constants.HomeRichLayoutKey
+import iad1tya.echo.music.constants.HomeHybridDefault
 import iad1tya.echo.music.constants.HomeHybridKey
 import iad1tya.echo.music.constants.HomeTasteOnlyKey
 import iad1tya.echo.music.constants.OfflineModeKey
@@ -233,7 +234,7 @@ fun AuraHomeScreen(
     val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, false)
     val (showSpeedDial) = rememberPreference(ShowSpeedDialKey, true)
     val (tasteOnlyHome, onTasteOnlyHomeChange) = rememberPreference(HomeTasteOnlyKey, true)
-    val (homeHybrid, onHomeHybridChange) = rememberPreference(HomeHybridKey, true)
+    val (homeHybrid, onHomeHybridChange) = rememberPreference(HomeHybridKey, HomeHybridDefault)
     // «Solo mi gusto» / «Híbrido» / «Todo»: needed before the section list so TASTE can drop YTM Descubre noise.
     val homeMode = AuraHomeMode.of(tasteOnlyHome, homeHybrid)
     // ── "Inicio enriquecido" (HomeRichLayoutKey) ──────────────────────────────────────────────────

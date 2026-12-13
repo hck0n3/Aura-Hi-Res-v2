@@ -263,7 +263,7 @@ fun ContentSettings(
     )
     val (homeHybrid, onHomeHybridChange) = rememberPreference(
         iad1tya.echo.music.constants.HomeHybridKey,
-        defaultValue = true
+        defaultValue = iad1tya.echo.music.constants.HomeHybridDefault
     )
     val homeMode = iad1tya.echo.music.ui.newui.AuraHomeMode.of(tasteOnlyHome, homeHybrid)
     var showHomeModeDialog by rememberSaveable { mutableStateOf(false) }

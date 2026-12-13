@@ -52,6 +52,7 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.AiRecommendedPlaylistKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
+import iad1tya.echo.music.constants.HomeHybridDefault
 import iad1tya.echo.music.constants.HomeHybridKey
 import iad1tya.echo.music.constants.HomeTasteOnlyKey
 import iad1tya.echo.music.constants.RandomizeHomeOrderKey
@@ -129,7 +130,7 @@ internal fun TvHomeScreen(
     val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, false)
     val (showSpeedDial) = rememberPreference(ShowSpeedDialKey, true)
     val (tasteOnlyHome) = rememberPreference(HomeTasteOnlyKey, true)
-    val (homeHybrid) = rememberPreference(HomeHybridKey, true)
+    val (homeHybrid) = rememberPreference(HomeHybridKey, HomeHybridDefault)
     val homeMode = AuraHomeMode.of(tasteOnlyHome, homeHybrid)
     val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, true)
     val topSize by rememberPreference(TopSize, "50")
