@@ -352,11 +352,6 @@ class BackupRestoreViewModel @Inject constructor(
 
             cleanupRestoreTemps(dbTemp, settingsTemp, prefsTemps)
 
-            // Force this version's one-time setup (App.initializeSettings) to re-run on next launch.
-            // The restored settings file carries the old profile's init guards, which would otherwise
-            // suppress newly seeded defaults/features ("new features don't appear after restore").
-            runCatching { java.io.File(context.filesDir, POST_RESTORE_REINIT_FLAG).createNewFile() }
-
             if (dbClosedForRestore) {
                 withContext(kotlinx.coroutines.NonCancellable) {
                     context.dataStore.edit { settings ->
@@ -851,9 +846,8 @@ class BackupRestoreViewModel @Inject constructor(
         )
 
         /**
-         * Marker file written after a successful restore. [iad1tya.echo.music.App.initializeSettings]
-         * detects it on the next launch and clears the restored one-time init guards so this app
-         * version's seeded defaults/features re-apply, then deletes it.
+         * Row 1175: no longer written — a restore keeps this device's own settings, so nothing is re-seeded after it. The app
+         * only deletes a marker an older version left behind.
          */
         const val POST_RESTORE_REINIT_FLAG = "post_restore_reseed.flag"
     }

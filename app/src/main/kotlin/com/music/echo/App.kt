@@ -899,37 +899,13 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
     }
 
     /**
-     * After a backup restore, the restored settings file carries the previous profile's one-time
-     * init guards (e.g. [iad1tya.echo.music.constants.JrDefaultsAppliedKey]); left intact they
-     * suppress this version's seeded defaults, so "new features don't appear" until the backup is
-     * cleared. Signalled by a marker file from [iad1tya.echo.music.viewmodels.BackupRestoreViewModel],
-     * this clears those guards once so the seeds below re-run on the next launch.
+     * Row 1175: a restore never brings settings (row 15: the copy holds song.db and the EQ/appearance prefs, and an old copy's
+     * settings.preferences_pb is never applied), so the settings here are this device's own. Re-seeding them, dropping
+     * visitorData and switching the proxy off after every restore reset the user's crossfade, skip silence, dark mode, grid,
+     * player and lyrics styles and proxy. Only a marker an older version left behind is removed.
      */
-    private suspend fun reseedAfterRestoreIfNeeded() {
-        val flag = java.io.File(
-            filesDir,
-            iad1tya.echo.music.viewmodels.BackupRestoreViewModel.POST_RESTORE_REINIT_FLAG,
-        )
-        if (!flag.exists()) return
-        // A restore happened: drop the seed version so this app version's feature defaults re-apply
-        // on this launch (otherwise the restored old profile suppresses them = "new features missing").
-        Timber.tag("RESTORE").i("Post-restore: re-seed + fresh visitorData + disable restored proxy")
-        runCatching {
-            dataStore.edit { p ->
-                p[iad1tya.echo.music.constants.SeedVersionKey] = 0
-                // The restored backup carries a stale YouTube visitor session token; using it makes
-                // every browse/search/suggestions/album call fail ("as if offline"). Drop it so a fresh
-                // visitorData is fetched on this launch.
-                p.remove(iad1tya.echo.music.constants.VisitorDataKey)
-                // NOTE: keep InnerTubeCookie + DataSyncId + account keys — they ARE the restored login.
-                // (Only visitorData is the stale browse token that must be refreshed.)
-                // A restored proxy (enabled, pointing at a now-dead address) routes ALL YouTube traffic
-                // into a black hole → search/suggestions/albums all fail after a restore. Disable any
-                // restored proxy so online works; the user can re-enable it in Settings if they use one.
-                p[iad1tya.echo.music.constants.ProxyEnabledKey] = false
-            }
-        }
-        flag.delete()
+    private fun reseedAfterRestoreIfNeeded() {
+        java.io.File(filesDir, iad1tya.echo.music.viewmodels.BackupRestoreViewModel.POST_RESTORE_REINIT_FLAG).delete()
     }
 
     /**
