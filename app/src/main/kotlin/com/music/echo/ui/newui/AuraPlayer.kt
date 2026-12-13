@@ -198,6 +198,7 @@ import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.PlayerProgressSlider
 import iad1tya.echo.music.ui.component.rememberBottomSheetState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.clickable
 import iad1tya.echo.music.ui.menu.AddToPlaylistDialog
 import iad1tya.echo.music.ui.player.CanvasArtworkPlaybackCache
@@ -1067,8 +1068,10 @@ private fun AuraPlayerShape(
     if (showSelectArtistDialog && chooserIsCurrent && selectArtistToFollow) {
         val artists = mediaMetadata?.artists.orEmpty().filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
         // Stays open: each row shows its own «Suscrito» and flips in place, so several can be followed in one visit.
+        // Owner 2026-12-13: the ⋯ menu's glass slab (row 498), like every other floating window.
+        val artistSlab = rememberAuraPanelSkin().darkGround
         ListDialog(onDismiss = { showSelectArtistDialog = false; selectArtistToFollow = false; chooserFromStar = false }) {
-            items(items = artists, key = { "${it.id}_${it.name}" }) { artist ->
+            itemsIndexed(items = artists, key = { _, it -> "${it.id}_${it.name}" }) { index, artist ->
                 val followed by rememberPlayerArtistFollowed(
                     database,
                     followChannelIds[PlayerArtistFollow.key(artist)] ?: artist.id?.takeIf { PlayerArtistFollow.isChannelId(it) },
@@ -1076,12 +1079,22 @@ private fun AuraPlayerShape(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .then(
+                            if (artistSlab) {
+                                Modifier
+                                    .padding(horizontal = 20.dp)
+                                    .fillMaxWidth()
+                                    .auraGlassSegment(first = index == 0, last = index == artists.lastIndex)
+                                    .heightIn(min = AuraGlassRowMinHeight)
+                            } else {
+                                Modifier.fillMaxWidth()
+                            },
+                        )
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = artist.name,
-                        style = AuraType.MenuLabel,
+                        style = auraMenuRowLabel(),
                         color = AuraPalette.OnGround,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
@@ -1105,14 +1118,26 @@ private fun AuraPlayerShape(
         }
     } else if (showSelectArtistDialog && chooserIsCurrent) {
         val artists = mediaMetadata?.artists.orEmpty().filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
+        val artistSlab = rememberAuraPanelSkin().darkGround
         ListDialog(onDismiss = { showSelectArtistDialog = false }) {
-            items(items = artists, key = { "${it.id}_${it.name}" }) { artist ->
+            itemsIndexed(items = artists, key = { _, it -> "${it.id}_${it.name}" }) { index, artist ->
                 Text(
                     text = artist.name,
-                    style = AuraType.MenuLabel,
+                    style = auraMenuRowLabel(),
                     color = AuraPalette.OnGround,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .then(
+                            if (artistSlab) {
+                                Modifier
+                                    .padding(horizontal = 20.dp)
+                                    .fillMaxWidth()
+                                    .auraGlassSegment(first = index == 0, last = index == artists.lastIndex)
+                            } else {
+                                Modifier.fillMaxWidth()
+                            },
+                        )
                         .clickable {
                             ActionLog.tap(ActionId.PLR_ARTIST_PICK)
                             showSelectArtistDialog = false
@@ -1134,7 +1159,9 @@ private fun AuraPlayerShape(
                                 state.collapseAfterNavigate()
                             }
                         }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .heightIn(min = AuraGlassRowMinHeight)
+                        .wrapContentHeight(Alignment.CenterVertically)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
         }

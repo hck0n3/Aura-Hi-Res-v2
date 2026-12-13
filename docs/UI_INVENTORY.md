@@ -7117,3 +7117,8 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > mismo orden. Sin cambios: la página de cada chip de ánimo (toma el mismo estilo de títulos y filas), «Sincronizando», Inicio
 > vacío, esqueleto, sin internet, sin conexión, deslizar para actualizar. Tableta, ventana ancha, TV, coche y diseño anterior
 > no cambian. Nada se quita ni se oculta.
+
+> **Fila 1127 (2026-12-13), selector de artista del reproductor** — al tocar los artistas bajo el título (modo «Ver
+> artista» y modo «Suscribirme») y en «Ver artista» del menú ⋯ con varios artistas, las filas van agrupadas en la losa
+> de cristal del menú ⋯ (como «Añadir a lista»), con el texto de las filas del menú. Mismas filas, mismo orden, mismo
+> chip «Suscribirme / Suscrito», misma navegación. Nada se quita ni se oculta.

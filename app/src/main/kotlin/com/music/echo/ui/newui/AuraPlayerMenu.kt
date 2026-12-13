@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -41,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -282,13 +286,26 @@ fun AuraPlayerMenu(
     }
 
     if (showSelectArtistDialog) {
+        // Owner 2026-12-13: the ⋯ menu's glass slab (row 498), like every other floating window.
+        val artistSlab = rememberAuraPanelSkin().darkGround
         ListDialog(onDismiss = { showSelectArtistDialog = false }) {
-            items(artists) { artist ->
+            itemsIndexed(artists) { index, artist ->
                 Box(
                     contentAlignment = Alignment.CenterStart,
                     modifier = Modifier
-                        .fillParentMaxWidth()
-                        .height(ListItemHeight)
+                        .then(
+                            if (artistSlab) {
+                                Modifier
+                                    .padding(horizontal = 20.dp)
+                                    .fillMaxWidth()
+                                    .auraGlassSegment(first = index == 0, last = index == artists.lastIndex)
+                                    .heightIn(min = AuraGlassRowMinHeight)
+                            } else {
+                                Modifier
+                                    .fillParentMaxWidth()
+                                    .height(ListItemHeight)
+                            },
+                        )
                         .auraTvRing(AuraShapes.Highlight)
                         .clickable {
                             ActionLog.tap(ActionId.PMENU_ARTIST_PICK)
@@ -312,12 +329,14 @@ fun AuraPlayerMenu(
                                 onDismiss()
                             }
                         }
-                        .padding(horizontal = 24.dp),
+                        .padding(horizontal = if (artistSlab) 16.dp else 24.dp),
                 ) {
                     Text(
                         text = artist.name,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = if (artistSlab) auraMenuRowLabel() else LocalTextStyle.current,
+                        color = if (artistSlab) AuraPalette.OnGround else Color.Unspecified,
+                        fontSize = if (artistSlab) TextUnit.Unspecified else 18.sp,
+                        fontWeight = if (artistSlab) null else FontWeight.Bold,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
                     )
