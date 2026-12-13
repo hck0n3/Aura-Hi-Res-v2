@@ -158,9 +158,13 @@ Antes de una versión estable, comprueba:
    (`- 1. **Nombre:** una línea.`), agrupadas bajo títulos `##`. Nada de detalles técnicos. Modelo: la
    sección de la 2.0.69-beta41.
    **ORDEN DEL DUEÑO (2026-12-13):** *«cada beta [debe dar] la información a los usuarios resumida en listado
-   en lengua natural que todo mundo pueda entender»*. La **primera sección** de `RELEASE_INFO.md` es siempre
-   `## Lo nuevo en la beta N`, con solo lo que trae ESA beta (pocas viñetas, frases cortas, sin jerga); lo
-   acumulado de betas anteriores va debajo.
+   en lengua natural que todo mundo pueda entender»*, y después: *«en las betas infórmame por separado qué hizo
+   cada beta; solo en las actualizaciones estables quiero el listado más resumido y compacto de cambios, porque
+   cuando actualizo hay tantos que el usuario no se da abasto para leer»*. Por tanto:
+   - **Beta:** una sección `## Beta N` por cada beta desde la última estable, la más nueva arriba
+     (`## Beta N — lo nuevo`), cada una solo con lo que trajo ESA beta, numerada desde 1.
+   - **Estable:** se sustituyen las secciones por beta por **un único listado corto y compacto** (pocos `##`,
+     unas 10–12 viñetas en total, una línea cada una) que fusione todo lo que llega a los usuarios.
 4. El registro de regresiones (regla 1).
 5. Ejecutar `.\scripts\pre-publish-check.ps1 -Build` (Windows) o `./scripts/pre-publish-check.sh --build`
    (Linux/CI). Debe terminar en **READY**; cualquier **FAIL** bloquea la publicación (secretos GitHub,
