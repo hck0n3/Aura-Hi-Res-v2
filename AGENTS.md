@@ -157,6 +157,10 @@ Antes de una versión estable, comprueba:
    resumidas posible, en palabras que entienda cualquier usuario y con todas las novedades enumeradas**
    (`- 1. **Nombre:** una línea.`), agrupadas bajo títulos `##`. Nada de detalles técnicos. Modelo: la
    sección de la 2.0.69-beta41.
+   **ORDEN DEL DUEÑO (2026-12-13):** *«cada beta [debe dar] la información a los usuarios resumida en listado
+   en lengua natural que todo mundo pueda entender»*. La **primera sección** de `RELEASE_INFO.md` es siempre
+   `## Lo nuevo en la beta N`, con solo lo que trae ESA beta (pocas viñetas, frases cortas, sin jerga); lo
+   acumulado de betas anteriores va debajo.
 4. El registro de regresiones (regla 1).
 5. Ejecutar `.\scripts\pre-publish-check.ps1 -Build` (Windows) o `./scripts/pre-publish-check.sh --build`
    (Linux/CI). Debe terminar en **READY**; cualquier **FAIL** bloquea la publicación (secretos GitHub,
