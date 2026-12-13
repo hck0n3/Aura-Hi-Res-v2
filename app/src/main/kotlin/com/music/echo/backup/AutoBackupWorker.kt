@@ -10,6 +10,8 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -106,6 +108,7 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
     companion object {
         private const val TAG = "AutoBackup"
         const val WORK_NAME = "auto_backup"
+        const val NOW_WORK_NAME = "auto_backup_now"
 
         /** On = (re)schedule at [frequency] (UPDATE keeps the cadence in step with the setting); off = cancel. */
         fun schedule(context: Context, enabled: Boolean, frequency: AutoBackupFrequency) {
@@ -122,6 +125,21 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 .setConstraints(constraints)
                 .build()
             wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
+
+        /**
+         * Row 1177: one copy now, with the same constraints. Choosing the folder again (what the «failed» row asks for) only
+         * UPDATEs the periodic work, whose next run can be a week away, so the row kept saying the copy failed.
+         */
+        fun runOnce(context: Context) {
+            val constraints = Constraints.Builder()
+                .setRequiresBatteryNotLow(true)
+                .setRequiresStorageNotLow(true)
+                .build()
+            val request = OneTimeWorkRequestBuilder<AutoBackupWorker>()
+                .setConstraints(constraints)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(NOW_WORK_NAME, ExistingWorkPolicy.REPLACE, request)
         }
     }
 }

@@ -122,7 +122,7 @@ fun BackupAndRestore(
         }
     }
     // Writes the settings first and schedules after, so the first run never reads a stale «off».
-    fun applyAutoBackup(enabled: Boolean, frequency: iad1tya.echo.music.backup.AutoBackupFrequency, folder: String? = null) {
+    fun applyAutoBackup(enabled: Boolean, frequency: iad1tya.echo.music.backup.AutoBackupFrequency, folder: String? = null, runNow: Boolean = false) {
         coroutineScope.launch {
             context.dataStore.edit { p ->
                 p[iad1tya.echo.music.backup.AutoBackupEnabledKey] = enabled
@@ -130,6 +130,8 @@ fun BackupAndRestore(
                 if (folder != null) p[iad1tya.echo.music.backup.AutoBackupFolderKey] = folder
             }
             iad1tya.echo.music.backup.AutoBackupWorker.schedule(context, enabled, frequency)
+            // Row 1177: a folder chosen again while the copy is on gets a copy now (a fresh periodic work already runs at once).
+            if (enabled && runNow) iad1tya.echo.music.backup.AutoBackupWorker.runOnce(context)
         }
     }
     val autoBackupFolderLauncher =
@@ -143,7 +145,7 @@ fun BackupAndRestore(
                     android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                 )
             }
-            applyAutoBackup(enableNow || autoBackupEnabled, autoBackupFrequency, uri.toString())
+            applyAutoBackup(enableNow || autoBackupEnabled, autoBackupFrequency, uri.toString(), runNow = autoBackupEnabled)
         }
     // Some devices (no DocumentsUI: certain TVs, stripped ROMs, Android Go) have no folder picker and would crash with
     // ActivityNotFoundException, as StorageSettings already guards.

@@ -40,4 +40,17 @@ class BackupAuditGuardTest {
         assertTrue("before the file is created", check < worker.indexOf("dir.createFile("))
         assertTrue("and before anything is rotated out", check < worker.indexOf("AutoBackupPolicy.toDelete("))
     }
+
+    @Test
+    fun `row 1177 - choosing the folder again while the copy is on makes a copy now`() {
+        val worker = main("backup/AutoBackupWorker.kt")
+        val once = worker.substringAfter("fun runOnce(context: Context) {").substringBefore("\n        }\n")
+        assertTrue(once.contains("OneTimeWorkRequestBuilder<AutoBackupWorker>()"))
+        assertTrue("same constraints as the periodic copy (rule 7)", once.contains(".setRequiresBatteryNotLow(true)") && once.contains(".setRequiresStorageNotLow(true)"))
+        assertTrue(once.contains("enqueueUniqueWork(NOW_WORK_NAME, ExistingWorkPolicy.REPLACE, request)"))
+        val screen = main("ui/screens/settings/BackupAndRestore.kt")
+        assertTrue(screen.contains("if (enabled && runNow) iad1tya.echo.music.backup.AutoBackupWorker.runOnce(context)"))
+        val picked = screen.substringAfter("rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->").substringBefore("\n        }\n")
+        assertTrue("only a re-pick while it is on: a fresh periodic work already runs at once", picked.contains("runNow = autoBackupEnabled)"))
+    }
 }
