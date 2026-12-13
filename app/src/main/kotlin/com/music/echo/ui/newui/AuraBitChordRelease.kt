@@ -39,6 +39,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.movableContentWithReceiverOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -185,6 +188,10 @@ internal fun auraReleaseHeaderTop(listTop: Dp = 0.dp): Dp = (auraTopBarContentPa
  * page — the sleeve fixed at [ReleaseWideSleeve] on the left, the same lines, [about] and actions start-aligned on its right;
  * the caller's list continues full width below. Narrow (the phone, the split player's left pane under 560 dp) is unchanged,
  * with [about] right under the header as the pages drew it before.
+ *
+ * Row 1147: the sleeve and [about] are each ONE movable piece of content that the wide and narrow arrangements place, so
+ * crossing the threshold (opening or closing the split player on a Fold) moves them instead of composing them anew: the
+ * animated cover keeps playing and «Mostrar más» stays as it was.
  */
 @Composable
 internal fun AuraBitChordReleaseHeader(
@@ -207,24 +214,32 @@ internal fun AuraBitChordReleaseHeader(
     /** Row 1134: the page's «Acerca de» — beside the sleeve on a wide pane (`wide` = true), under the header otherwise. */
     about: (@Composable ColumnScope.(wide: Boolean) -> Unit)? = null,
 ) {
+    val currentSleeve by rememberUpdatedState(sleeve)
+    val currentSleeveModifier by rememberUpdatedState(sleeveModifier)
+    val currentAbout by rememberUpdatedState(about)
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val wide = auraReleaseWide(maxWidth)
         val wideSleeve = min(ReleaseWideSleeve, (maxWidth - ReleaseHeaderGutter * 2) * RELEASE_WIDE_SLEEVE_SHARE)
         val textAlign = if (wide) TextAlign.Start else TextAlign.Center
         val textGutter = if (wide) 0.dp else ReleaseHeaderGutter
-        val sleeveBox: @Composable (Dp) -> Unit = { side ->
-            Box(
-                modifier = sleeveModifier
-                    .size(side)
-                    .shadow(SleeveShadow, SleeveShape)
-                    .clip(SleeveShape)
-                    .background(AuraPalette.GroundRaised),
-            ) {
-                sleeve(side)
-                // BitChord's 1 dp white rim, drawn AFTER the cover: a `.border` on this box would sit under the opaque
-                // cover child and never show (registry 385's lesson).
-                Box(Modifier.matchParentSize().border(1.dp, Color.White.copy(alpha = 0.15f), SleeveShape))
+        val sleeveBox = remember {
+            movableContentOf { side: Dp ->
+                Box(
+                    modifier = currentSleeveModifier
+                        .size(side)
+                        .shadow(SleeveShadow, SleeveShape)
+                        .clip(SleeveShape)
+                        .background(AuraPalette.GroundRaised),
+                ) {
+                    currentSleeve.invoke(this, side)
+                    // BitChord's 1 dp white rim, drawn AFTER the cover: a `.border` on this box would sit under the opaque
+                    // cover child and never show (registry 385's lesson).
+                    Box(Modifier.matchParentSize().border(1.dp, Color.White.copy(alpha = 0.15f), SleeveShape))
+                }
             }
+        }
+        val aboutBlock = remember {
+            movableContentWithReceiverOf<ColumnScope, Boolean> { aboutWide -> currentAbout?.invoke(this, aboutWide) }
         }
         val info: @Composable ColumnScope.() -> Unit = {
             Text(
@@ -273,7 +288,7 @@ internal fun AuraBitChordReleaseHeader(
             extras?.invoke(this)
             if (wide && about != null) {
                 Spacer(Modifier.height(10.dp))
-                about(this, true)
+                aboutBlock(this, true)
             }
             Spacer(Modifier.height(18.dp))
             Row(
@@ -316,7 +331,7 @@ internal fun AuraBitChordReleaseHeader(
                     Spacer(Modifier.height(20.dp))
                     info()
                 }
-                about?.invoke(this, false)
+                if (about != null) aboutBlock(this, false)
             }
         }
     }

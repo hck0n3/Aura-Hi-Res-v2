@@ -62,9 +62,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1841,23 +1843,27 @@ private fun AuraAlbumReleaseHeader(
             // Row 1134: on a wide pane «Acerca de» sits beside the sleeve, under the title (Apple Music's album page).
             about = { wide ->
                 if (!wide) AuraReleaseAboutTitle(stringResource(R.string.about_album))
-                Column(Modifier.fillMaxWidth().padding(horizontal = if (wide) 0.dp else AuraReleaseAboutGutter)) {
-                    AuraDetailDescription(
-                        text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: staticDescription,
-                        runs = descriptionRuns?.takeUnless { translation.showsTranslation }?.map {
-                            LinkSegment(text = it.text, url = it.navigationEndpoint?.urlEndpoint?.url)
-                        },
-                    )
-                    if (descriptionFromApple) {
-                        Text(
-                            text = stringResource(R.string.album_description_source_apple),
-                            style = AuraType.NavLabel,
-                            color = AuraPalette.OnGroundMuted,
-                            modifier = Modifier.padding(top = 2.dp),
+                // Row 1147: beside the sleeve it is never shorter than the loading header's reserved room, so the buttons stay put.
+                Box {
+                    if (wide) AuraReleaseWideAboutRoom()
+                    Column(Modifier.fillMaxWidth().padding(horizontal = if (wide) 0.dp else AuraReleaseAboutGutter)) {
+                        AuraDetailDescription(
+                            text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: staticDescription,
+                            runs = descriptionRuns?.takeUnless { translation.showsTranslation }?.map {
+                                LinkSegment(text = it.text, url = it.navigationEndpoint?.urlEndpoint?.url)
+                            },
                         )
+                        if (descriptionFromApple) {
+                            Text(
+                                text = stringResource(R.string.album_description_source_apple),
+                                style = AuraType.NavLabel,
+                                color = AuraPalette.OnGroundMuted,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        descriptionWikipediaUrl?.let { AlbumWikipediaSourceLine(it) }
+                        AboutTranslationLine(translation)
                     }
-                    descriptionWikipediaUrl?.let { AlbumWikipediaSourceLine(it) }
-                    AboutTranslationLine(translation)
                 }
             },
         )
@@ -2001,7 +2007,35 @@ private fun AuraAlbumPreviewHeader(album: com.music.innertube.models.AlbumItem, 
             )
             AuraReleaseCircle(icon = AuraIcons.Plus, contentDescription = stringResource(R.string.add_to_library), onClick = {}, enabled = false)
         },
+        // Row 1147: on a wide pane «Acerca de» sits between the extras and the buttons; its collapsed room is kept empty here so
+        // Shuffle · Play · Save and the sleeve beside them do not jump when the real header arrives (row 1070).
+        about = { wide -> if (wide) AuraReleaseWideAboutRoom() },
     )
+}
+
+/**
+ * Row 1147: the room the collapsed «Acerca de» takes beside the sleeve — two lines of the release About text and its
+ * «Mostrar más» line, as [AuraDetailDescription] lays them out on a release page — drawn invisibly and silent for TalkBack.
+ * The loading header shows only this; the real one draws its About over it, so it is never shorter.
+ */
+@Composable
+private fun AuraReleaseWideAboutRoom() {
+    Column(Modifier.alpha(0f).clearAndSetSemantics {}) {
+        Text(
+            text = " \n ",
+            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge
+                .copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+            maxLines = 2,
+            overflow = AuraDefaultOverflow,
+        )
+        Text(
+            text = " ",
+            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier.padding(vertical = 4.dp),
+        )
+    }
 }
 
 internal fun albumTypeLabelRes(releaseType: String): Int = when (releaseType) {
