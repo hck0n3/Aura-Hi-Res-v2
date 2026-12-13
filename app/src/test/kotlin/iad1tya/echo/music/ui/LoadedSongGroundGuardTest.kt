@@ -61,7 +61,7 @@ class LoadedSongGroundGuardTest {
         val fill = bloom.substringAfter("fun Modifier.auraGroundFill(): Modifier = ").substringBefore("\n}")
         assertTrue("its own layer", fill.startsWith("this.graphicsLayer().drawWithCache {"))
         assertTrue("read while drawing", fill.contains("onDrawBehind { drawRect(AuraPalette.PageGroundDrawn) }"))
-        assertTrue("the content above in its own layer", bloom.contains("        onDrawBehind { drawRect(brush) }\n    }\n}.graphicsLayer()\n\n/**\n * Row 1028 (2nd review)"))
+        assertTrue("the content above in its own layer", bloom.contains("        onDrawBehind { drawRect(brush) }\n    }\n}.then(AuraDeepGroundElement(AuraPageDeepTone)).graphicsLayer()\n\n/**\n * Row 1028 (2nd review)"))
     }
 
     @Test

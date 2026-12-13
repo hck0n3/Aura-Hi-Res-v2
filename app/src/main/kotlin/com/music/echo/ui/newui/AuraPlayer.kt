@@ -4540,12 +4540,17 @@ internal fun AuraGroundLayer(
         if (base == baseBottom) null else auraGroundBrush(base, baseBottom)
     }
     // Row 1131: the new design's deep ground on the player and its queue (only they pass [drawnBase]; the mini pill does not).
-    val depth = remember { AuraGroundDepth() }
+    // Row 1148: painted from the cached layer of [AuraDeepGroundElement] (the tone still read while drawing); the plain fill under
+    // it is skipped there, so a frame with something animating above costs one blit instead of four passes.
+    val deepTone = remember(drawnBase) { drawnBase?.let { tone -> { if (AuraPalette.FlatGround) tone() else null } } }
     Box(
         modifier.fillMaxSize().then(if (drawnBase != null) Modifier.graphicsLayer() else Modifier).drawBehind {
-            if (baseBrush != null) drawRect(baseBrush) else drawRect(drawnBase?.invoke() ?: base)
-            if (baseBrush == null && drawnBase != null && AuraPalette.FlatGround) depth.draw(this, drawnBase())
-        },
+            if (baseBrush != null) {
+                drawRect(baseBrush)
+            } else if (drawnBase == null || !AuraPalette.FlatGround) {
+                drawRect(drawnBase?.invoke() ?: base)
+            }
+        }.then(if (baseBrush == null && deepTone != null) AuraDeepGroundElement(deepTone) else Modifier),
     ) {
         val cover = ground.coverUrl
         if (recipe.cover > 0f && cover != null) {

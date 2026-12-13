@@ -31,10 +31,17 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -602,39 +609,107 @@ fun Modifier.auraGroundFill(): Modifier = this.graphicsLayer().drawWithCache {
     val bottomColor = AuraPalette.PageGroundBottom
     if (AuraPalette.FlatGround) {
         // Row 1131: the tone on the same per-frame ease, with its depth, light and grain over it ([AuraGroundDepth]).
-        val depth = AuraGroundDepth()
-        onDrawBehind {
-            val tone = AuraPalette.PageGroundDrawn
-            drawRect(tone)
-            depth.draw(this, tone)
-        }
+        // Row 1148: painted by [AuraDeepGroundElement], next in the chain, from its cached layer ([AuraPageDeepTone]).
+        onDrawBehind { }
     } else if (topColor == bottomColor) {
         onDrawBehind { drawRect(AuraPalette.PageGroundDrawn) }
     } else {
         val brush = auraGroundBrush(topColor, bottomColor)
         onDrawBehind { drawRect(brush) }
     }
-}.graphicsLayer()
+}.then(AuraDeepGroundElement(AuraPageDeepTone)).graphicsLayer()
 
 /**
  * Row 1028 (2nd review): the same fill for a screen inside the player — the song playing's ground ([AuraPalette.PlayerGround]);
  * the previous design's two tones whenever that is [AuraPalette.Ground] (as [AuraGroundLayer]'s `baseBottom`).
  */
 fun Modifier.auraPlayerGroundFill(smooth: Boolean = true): Modifier = this.graphicsLayer().drawWithCache {
-    val topColor = if (smooth) AuraPalette.PlayerGroundDrawn else AuraPalette.PlayerGround
+    // Row 1148: the branch on the stepped tone (16 writes per change; the smooth one equals it outside an ease) and the smooth
+    // tone read only while drawing, so this cache is no longer rebuilt — with a new deep ground — on every frame of the 1 s ease.
+    val topColor = AuraPalette.PlayerGround
     val bottomColor = if (topColor == AuraPalette.Ground) AuraPalette.GroundBottom else topColor
     if (topColor == bottomColor) {
-        // Row 1131: the new design's deep ground, as the player's own ([AuraGroundLayer]).
-        val depth = if (AuraPalette.FlatGround) AuraGroundDepth() else null
+        // Row 1131: the new design's deep ground, as the player's own ([AuraGroundLayer]): painted by [AuraDeepGroundElement],
+        // next in the chain, from its cached layer (row 1148).
+        val deep = AuraPalette.FlatGround
         onDrawBehind {
-            drawRect(topColor)
-            depth?.draw(this, topColor)
+            if (!deep) drawRect(if (smooth) AuraPalette.PlayerGroundDrawn else AuraPalette.PlayerGround)
         }
     } else {
         val brush = auraGroundBrush(topColor, bottomColor)
         onDrawBehind { drawRect(brush) }
     }
-}.graphicsLayer()
+}.then(AuraDeepGroundElement(if (smooth) AuraPlayerDeepToneSmooth else AuraPlayerDeepToneStepped)).graphicsLayer()
+
+/** Row 1148: the pages' deep ground ([auraGroundFill]) — the tone on the per-frame ease of row 1065; null off the flat new design. */
+private val AuraPageDeepTone: () -> Color? = { if (AuraPalette.FlatGround) AuraPalette.PageGroundDrawn else null }
+
+/** Row 1148: [auraPlayerGroundFill]'s deep ground on the smooth (row 1047) and on the stepped ease. */
+private val AuraPlayerDeepToneSmooth: () -> Color? = { auraPlayerDeepTone(smooth = true) }
+private val AuraPlayerDeepToneStepped: () -> Color? = { auraPlayerDeepTone(smooth = false) }
+
+/** The song's tone where [auraPlayerGroundFill] paints the deep ground (flat new design, one tone); null elsewhere. */
+private fun auraPlayerDeepTone(smooth: Boolean): Color? {
+    val top = AuraPalette.PlayerGround
+    val bottom = if (top == AuraPalette.Ground) AuraPalette.GroundBottom else top
+    if (!AuraPalette.FlatGround || top != bottom) return null
+    return if (smooth) AuraPalette.PlayerGroundDrawn else top
+}
+
+/**
+ * Row 1148 (review of row 1131, rule 7): the new design's deep ground — the flat tone with [AuraGroundDepth] over it — recorded
+ * into ONE offscreen layer ([CompositingStrategy.Offscreen]: the GPU keeps it as a texture) that is recorded again only when the
+ * tone or the size changes. While something animates above it (a progress bar, a list, a sheet) each frame draws that texture
+ * once, instead of the tone, the depth, the light and the grain again (four full-screen passes). [tone] is read while drawing (the
+ * 1 s colour ease still redraws it on every frame) and is null where the deep ground does not apply: then nothing is drawn. The
+ * node keeps its [AuraGroundDepth] and its layer while attached — nothing is allocated per frame — and releases the layer when
+ * detached.
+ */
+internal class AuraDeepGroundElement(private val tone: () -> Color?) : ModifierNodeElement<AuraDeepGroundNode>() {
+    override fun create(): AuraDeepGroundNode = AuraDeepGroundNode(tone)
+
+    override fun update(node: AuraDeepGroundNode) {
+        node.tone = tone
+    }
+
+    override fun equals(other: Any?): Boolean = other is AuraDeepGroundElement && other.tone === tone
+
+    override fun hashCode(): Int = tone.hashCode()
+}
+
+internal class AuraDeepGroundNode(var tone: () -> Color?) : Modifier.Node(), DrawModifierNode {
+    private val depth = AuraGroundDepth()
+    private var layer: GraphicsLayer? = null
+    private var recordedTone = Color.Unspecified
+    private var recordedSize = Size.Unspecified
+
+    override fun onAttach() {
+        layer = requireGraphicsContext().createGraphicsLayer().apply { compositingStrategy = CompositingStrategy.Offscreen }
+    }
+
+    override fun onDetach() {
+        layer?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        layer = null
+        recordedTone = Color.Unspecified
+    }
+
+    override fun ContentDrawScope.draw() {
+        val ground = tone()
+        val cached = layer
+        if (ground != null && cached != null) {
+            if (ground != recordedTone || size != recordedSize) {
+                recordedTone = ground
+                recordedSize = size
+                cached.record {
+                    drawRect(ground)
+                    depth.draw(this, ground)
+                }
+            }
+            drawLayer(cached)
+        }
+        drawContent()
+    }
+}
 
 /** The two-tone ground's gradient: the top tone holds over the upper third (where the text is). */
 internal fun auraGroundBrush(top: Color, bottom: Color): Brush = Brush.verticalGradient(
@@ -662,8 +737,22 @@ internal class AuraGroundDepth {
     private var grain: Brush? = null
     private var lightTone = Color.Unspecified
     private var light: Brush? = null
+    private var lightWidth = -1f
+    private var lightOffsetX = 0f
 
-    fun draw(scope: DrawScope, tone: Color, groundHeight: Float = scope.size.height, offsetY: Float = 0f, alpha: Float = 1f) {
+    /**
+     * Row 1148: [groundWidth] / [offsetX] place the light like [groundHeight] / [offsetY]: a plate narrower than the ground under
+     * it, or not at its left edge, centres the light on that ground (the window, or the split player's pane), not on itself.
+     */
+    fun draw(
+        scope: DrawScope,
+        tone: Color,
+        groundHeight: Float = scope.size.height,
+        offsetY: Float = 0f,
+        alpha: Float = 1f,
+        groundWidth: Float = scope.size.width,
+        offsetX: Float = 0f,
+    ) {
         val w = scope.size.width
         if (w <= 0f || groundHeight <= 0f || alpha <= 0f) return
         if (w != width || groundHeight != height || offsetY != offset) {
@@ -677,16 +766,24 @@ internal class AuraGroundDepth {
             )
             lightTone = Color.Unspecified
         }
+        if (groundWidth != lightWidth || offsetX != lightOffsetX) {
+            lightWidth = groundWidth
+            lightOffsetX = offsetX
+            lightTone = Color.Unspecified
+        }
         scope.drawRect(depth!!, alpha = alpha)
         // The light: none on black (row 1028), full on any flat tone (all lighter than [AURA_LIGHT_FULL_AT] in some channel).
         val gate = (maxOf(tone.red, tone.green, tone.blue) / AURA_LIGHT_FULL_AT).coerceIn(0f, 1f)
         val ry = AURA_LIGHT_RADIUS_Y * groundHeight
-        val rx = AURA_LIGHT_RADIUS_X * w
-        val cx = w / 2f
+        val rx = AURA_LIGHT_RADIUS_X * groundWidth
+        val cx = groundWidth / 2f - offsetX
         val cy = -AURA_LIGHT_TOP * groundHeight - offsetY
         val top = maxOf(0f, cy - ry * AURA_LIGHT_END)
         val bottom = minOf(scope.size.height, cy + ry * AURA_LIGHT_END)
-        if (gate > 0f && bottom > top) {
+        // The part of this surface the light's ellipse reaches across (all of it on a whole-width ground).
+        val left = maxOf(0f, cx - rx * AURA_LIGHT_END)
+        val right = minOf(w, cx + rx * AURA_LIGHT_END)
+        if (gate > 0f && bottom > top && right > left) {
             if (tone != lightTone || light == null) {
                 lightTone = tone
                 val lit = auraToneLift(tone, AURA_LIGHT_LIFT)
@@ -700,9 +797,15 @@ internal class AuraGroundDepth {
                     radius = ry,
                 )
             }
-            val half = minOf(ry * AURA_LIGHT_END, cx * ry / rx)
+            // Unscaled, so that the horizontal stretch below lands it on [left, right].
+            val squeeze = ry / rx
             scope.scale(scaleX = rx / ry, scaleY = 1f, pivot = Offset(cx, cy)) {
-                drawRect(light!!, topLeft = Offset(cx - half, top), size = Size(half * 2f, bottom - top), alpha = alpha)
+                drawRect(
+                    light!!,
+                    topLeft = Offset(cx - (cx - left) * squeeze, top),
+                    size = Size((right - left) * squeeze, bottom - top),
+                    alpha = alpha,
+                )
             }
         }
         // Multiplied, so it needs an opaque ground under it at full strength: a plate still fading in goes without.
@@ -722,11 +825,19 @@ internal class AuraGroundDepth {
 internal fun Modifier.auraGroundDepthPlate(tone: () -> Color): Modifier {
     // The window layer's own measurement (AuraWindowInfoSourceGuardTest: no raw window reads outside it).
     val groundHeight = with(androidx.compose.ui.platform.LocalDensity.current) { auraWindowInfo().heightDp.dp.toPx() }
+    // Row 1148: and the width of the pane the ground fills (the window, or the split player's left pane, which starts at the
+    // window's left edge), so the plate's light is centred where the ground's is, whatever the plate's own width and place.
+    val groundWidth = with(androidx.compose.ui.platform.LocalDensity.current) { auraPaneWidthDp().dp.toPx() }
     val depth = remember { AuraGroundDepth() }
     val top = remember { floatArrayOf(0f) }
+    val left = remember { floatArrayOf(0f) }
     return this
-        .onGloballyPositioned { top[0] = it.positionInWindow().y }
-        .drawBehind { if (AuraPalette.FlatGround) depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0]) }
+        .onGloballyPositioned { it.positionInWindow().let { p -> top[0] = p.y; left[0] = p.x } }
+        .drawBehind {
+            if (AuraPalette.FlatGround) {
+                depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0], groundWidth = groundWidth, offsetX = left[0])
+            }
+        }
 }
 
 /** Row 1131: black over the tone (y as a share of the ground's height → alpha), mock18 option C fitted on `#2f5f86`. */

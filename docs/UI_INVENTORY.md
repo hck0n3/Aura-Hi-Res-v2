@@ -7288,3 +7288,8 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > sigue abriendo el artista. «Ir a la lista» con varias listas: filas en la losa del ⋯. Sin cambios: Pedir música (ya era
 > esa ventana y esas losas), las hojas de Material que son ventanas aparte (Comentarios, Actividad, región de sugerencias,
 > escaneo local, importar de Spotify), TV, coche y diseño anterior. Nada se mueve de sitio, nada se quita ni se oculta.
+>
+> **Fila 1148 (2026-12-13), el mismo fondo, más barato y centrado:** se ve igual, pero el fondo de las páginas, de la letra y
+> del reproductor y su cola se guarda ya pintado y solo se repinta cuando cambia el color o el tamaño (menos trabajo de la
+> pantalla mientras algo se mueve encima). En pantalla ancha y con el reproductor dividido, la luz tenue de arriba de las
+> barras y paneles opacos queda centrada donde la del fondo de su panel, no en el centro de cada barra. Nada se quita ni se oculta.

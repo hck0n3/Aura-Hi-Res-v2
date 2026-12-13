@@ -38,11 +38,14 @@ class AuraDeepGroundGuardTest {
         assertTrue(bloom.contains("val random = java.util.Random(1131L)"))
         val fill = bloom.substringAfter("fun Modifier.auraGroundFill(): Modifier = ").substringBefore("\n}")
         assertTrue(fill.contains("    if (AuraPalette.FlatGround) {\n        // Row 1131"))
-        assertTrue("the tone on the per-frame ease of row 1065", fill.contains("val tone = AuraPalette.PageGroundDrawn\n            drawRect(tone)\n            depth.draw(this, tone)"))
-        assertTrue(bloom.contains("val depth = if (AuraPalette.FlatGround) AuraGroundDepth() else null"))
-        assertTrue("plates over the ground", bloom.contains(".drawBehind { if (AuraPalette.FlatGround) depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0]) }"))
+        // Row 1148: the tone and its depth are painted by AuraDeepGroundElement from its cached layer (AuraDeepGroundCacheGuardTest).
+        assertTrue("the tone on the per-frame ease of row 1065", bloom.contains("private val AuraPageDeepTone: () -> Color? = { if (AuraPalette.FlatGround) AuraPalette.PageGroundDrawn else null }"))
+        assertTrue(bloom.contains("cached.record {\n                    drawRect(ground)\n                    depth.draw(this, ground)\n                }"))
+        assertTrue(bloom.contains("if (!AuraPalette.FlatGround || top != bottom) return null"))
+        assertTrue("plates over the ground", bloom.contains("if (AuraPalette.FlatGround) {\n                depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0], groundWidth = groundWidth, offsetX = left[0])"))
         // The player and its queue (they alone pass drawnBase; the mini pill does not), the split frame, the classic bar.
-        assertTrue(main("ui/newui/AuraPlayer.kt").contains("if (baseBrush == null && drawnBase != null && AuraPalette.FlatGround) depth.draw(this, drawnBase())"))
+        assertTrue(main("ui/newui/AuraPlayer.kt").contains("val deepTone = remember(drawnBase) { drawnBase?.let { tone -> { if (AuraPalette.FlatGround) tone() else null } } }"))
+        assertTrue(main("ui/newui/AuraPlayer.kt").contains("}.then(if (baseBrush == null && deepTone != null) AuraDeepGroundElement(deepTone) else Modifier),"))
         assertTrue(main("ui/newui/AuraWideChrome.kt").contains("if (AuraPalette.FlatGround) clipPath(frame) { depth.draw(this, ground, alpha = a) }"))
         assertTrue(main("ui/component/AuraMaterialChrome.kt").contains(".then(if (depthPlate) Modifier.auraGroundDepthPlate { AuraPalette.GroundDrawn } else Modifier)"))
         // Review: a page that paints its own FLAT ground keeps a flat bar (no depth step at the bar's foot).
