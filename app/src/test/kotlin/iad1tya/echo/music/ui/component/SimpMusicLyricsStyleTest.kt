@@ -54,6 +54,34 @@ class SimpMusicLyricsStyleTest {
     }
 
     @Test
+    fun `a letter is what the eye counts - an emoji or an accented letter is one`() {
+        assertEquals(listOf(0, 1, 2, 3, 4), simpMusicLetterBounds("hola").toList())
+        // "😀" is two chars (a surrogate pair) but one letter.
+        assertEquals(listOf(0, 2, 3), simpMusicLetterBounds("\uD83D\uDE00a").toList())
+        // "é" written as e + combining acute: one letter.
+        assertEquals(listOf(0, 2), simpMusicLetterBounds("e\u0301").toList())
+        assertEquals(listOf(0), simpMusicLetterBounds("").toList())
+    }
+
+    @Test
+    fun `a right-to-left line is recognised from its first strong letter`() {
+        assertTrue(simpMusicLineIsRtl("\u0633\u0644\u0627\u0645 world")) // Arabic first
+        assertTrue(simpMusicLineIsRtl("\u05E9\u05DC\u05D5\u05DD")) // Hebrew
+        assertFalse(simpMusicLineIsRtl("hello \u0633\u0644\u0627\u0645"))
+        assertFalse(simpMusicLineIsRtl(""))
+        val style = main("ui/component/SimpMusicLyrics.kt")
+        assertTrue(style.contains("CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {"))
+    }
+
+    @Test
+    fun `a word that wraps fills in the letters' order, line by line`() {
+        val style = main("ui/component/SimpMusicLyrics.kt")
+        assertTrue(style.contains("line < reachingLine -> drawText(layout, color = lit)"))
+        assertTrue(style.contains("line > reachingLine -> drawText(layout, color = pending)"))
+        assertTrue(style.contains("val letters = bounds.size - 1"))
+    }
+
+    @Test
     fun `the style is offered in Ajustes and in the search, in English and Spanish`() {
         assertTrue(main("constants/PreferenceKeys.kt").contains("    METRO_LYRICS,\n    // Owner 2026-12-13 (registry row 1195)"))
         val settings = main("ui/screens/settings/AppearanceSettings.kt")
@@ -84,7 +112,7 @@ class SimpMusicLyricsStyleTest {
         assertFalse(style.contains("delay("))
         assertEquals("one read of the clock", 1, Regex("""playheadMs\(\)""").findAll(style).count())
         val sung = style.substringAfter("if (timedWords != null && isActive && isSynced) {").substringBefore("} else {")
-        assertTrue("read inside the word's draw lambda", sung.contains("SimpMusicWordText(word.text, style, measurer) { layout ->\n                        val progress = simpMusicWordProgress(playheadMs(), word)"))
+        assertTrue("read inside the word's draw lambda", sung.contains("SimpMusicWordText(word.text, style, measurer) { layout ->\n                            val progress = simpMusicWordProgress(playheadMs(), word)"))
         assertTrue(style.contains("Modifier.drawBehind { measured[0]?.let { draw(it) } }"))
         // Row 7: word timings come from the source only; a line without them lights up whole.
         assertTrue(style.contains("entry.words?.takeIf { it.isNotEmpty() && !iad1tya.echo.music.lyrics.LyricsUtils.isHindi(entry.text) }"))

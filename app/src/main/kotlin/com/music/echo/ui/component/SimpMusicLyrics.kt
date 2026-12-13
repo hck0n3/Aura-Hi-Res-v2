@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -24,11 +25,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -40,11 +42,14 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.lyrics.LyricsEntry
 import iad1tya.echo.music.lyrics.WordTimestamp
 import iad1tya.echo.music.ui.screens.settings.LyricsPosition
+import java.text.BreakIterator
+import java.text.Bidi
 
 /*
  * «SimpMusic» lyrics style — owner 2026-12-13 (registry row 1195): «que actúe como actúa SimpMusic cuando pone las letras
@@ -103,6 +108,30 @@ internal fun simpMusicWordProgress(nowMs: Long, word: SimpMusicWord): Float = wh
 }
 
 /**
+ * Review (row 1195): the letters of [text] as the eye counts them — grapheme clusters, so an emoji, a flag or a letter with its
+ * combining marks is ONE letter. Returns the cluster boundaries as char offsets, 0 first and `text.length` last.
+ */
+internal fun simpMusicLetterBounds(text: String): IntArray {
+    if (text.isEmpty()) return intArrayOf(0)
+    val iterator = BreakIterator.getCharacterInstance()
+    iterator.setText(text)
+    val bounds = ArrayList<Int>(text.length + 1)
+    var at = iterator.first()
+    while (at != BreakIterator.DONE) {
+        bounds.add(at)
+        at = iterator.next()
+    }
+    return bounds.toIntArray()
+}
+
+/**
+ * Review (row 1195): whether a line reads right to left (Arabic, Hebrew, Persian…), from its first strong character. The app
+ * lays everything out left to right (`supportsRtl` off), so such a line's words are put in a right-to-left row explicitly.
+ */
+internal fun simpMusicLineIsRtl(text: String): Boolean =
+    text.isNotEmpty() && !Bidi(text, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT).baseIsLeftToRight()
+
+/**
  * SimpMusic's letter rule: a word's progress is shared evenly among its [letterCount] letters. The whole part of the result is
  * the number of letters already lit; the fraction is how far the next letter is from pending to lit.
  */
@@ -139,6 +168,8 @@ internal fun SimpMusicLyricsLine(
             ?.let(::simpMusicWords)
     }
     val plainWords = remember(entry.text) { entry.text.split(" ").filter { it.isNotEmpty() } }
+    val letterBounds = remember(timedWords) { timedWords?.map { simpMusicLetterBounds(it.text) } }
+    val rtl = remember(entry.text) { simpMusicLineIsRtl(entry.text) }
 
     val lit = !isSynced || isActive
     // A line lights up whole, and a line that is left dims again, over the same short fade. Read in draw.
@@ -187,32 +218,42 @@ internal fun SimpMusicLyricsLine(
             )
             .padding(horizontal = 24.dp, vertical = (8 * lineSpacing).dp),
     ) {
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = entry.text },
-            horizontalArrangement = Arrangement.spacedBy(with(density) { (size * 0.25f).sp.toDp() }, alignment),
-            verticalArrangement = Arrangement.spacedBy(
-                with(density) { (size * (lineSpacing.coerceAtMost(1.3f) - 1f).coerceAtLeast(0f)).sp.toDp() },
-            ),
-        ) {
-            if (timedWords != null && isActive && isSynced) {
-                // The sung line: every letter follows the playhead, read here in draw only.
-                timedWords.forEach { word ->
-                    SimpMusicWordText(word.text, style, measurer) { layout ->
-                        val progress = simpMusicWordProgress(playheadMs(), word)
-                        when {
-                            progress <= 0f -> drawText(layout, color = pendingColor)
-                            progress >= 1f -> drawText(layout, color = litColor)
-                            else -> drawText(layout, brush = simpMusicLetterBrush(layout, progress, pendingColor, litColor))
+        // A right-to-left line lays its words out from the right (review): the row runs RTL, so the side the user chose is
+        // asked for with the mirrored alignment (Start is the right edge there).
+        val rowAlignment = if (!rtl) alignment else when (alignment) {
+            Alignment.Start -> Alignment.End
+            Alignment.End -> Alignment.Start
+            else -> alignment
+        }
+        CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = entry.text },
+                horizontalArrangement = Arrangement.spacedBy(with(density) { (size * 0.25f).sp.toDp() }, rowAlignment),
+                verticalArrangement = Arrangement.spacedBy(
+                    with(density) { (size * (lineSpacing.coerceAtMost(1.3f) - 1f).coerceAtLeast(0f)).sp.toDp() },
+                ),
+            ) {
+                if (timedWords != null && isActive && isSynced) {
+                    // The sung line: every letter follows the playhead, read here in draw only.
+                    timedWords.forEachIndexed { index, word ->
+                        val bounds = letterBounds!![index]
+                        SimpMusicWordText(word.text, style, measurer) { layout ->
+                            val progress = simpMusicWordProgress(playheadMs(), word)
+                            when {
+                                progress <= 0f -> drawText(layout, color = pendingColor)
+                                progress >= 1f -> drawText(layout, color = litColor)
+                                else -> drawSimpMusicLetters(layout, bounds, progress, pendingColor, litColor)
+                            }
                         }
                     }
-                }
-            } else {
-                // Any other line (and a sung line without word timings): one colour, faded on the line's change only.
-                (timedWords?.map { it.text } ?: plainWords).forEach { text ->
-                    SimpMusicWordText(text, style, measurer) { layout ->
-                        drawText(layout, color = lerp(dimColor, litColor, lineFill.value))
+                } else {
+                    // Any other line (and a sung line without word timings): one colour, faded on the line's change only.
+                    (timedWords?.map { it.text } ?: plainWords).forEach { text ->
+                        SimpMusicWordText(text, style, measurer) { layout ->
+                            drawText(layout, color = lerp(dimColor, litColor, lineFill.value))
+                        }
                     }
                 }
             }
@@ -279,27 +320,72 @@ private fun SimpMusicWordText(
 }
 
 /**
- * The brush of a word being sung: the letters before the one being reached in [lit], that letter blended from [pending] to
- * [lit] by how far the playhead is through it, the rest in [pending]. Hard stops on the letter's own edges, taken from the
- * measured layout; a right-to-left word fills from the right.
+ * A word being sung: the letters before the one being reached in [lit], that letter blended from [pending] to [lit] by how far
+ * the playhead is through it, the rest in [pending]. Letters are grapheme clusters ([bounds], from [simpMusicLetterBounds]), so
+ * an emoji is one letter. Hard stops on the letter's own edges, taken from the measured layout; a right-to-left word fills from
+ * the right. A word too long for the line wraps: each of its lines is drawn on its own, so the fill follows the letters' order
+ * (the lines above the letter being reached lit, the ones below pending), never the horizontal position alone.
  */
-private fun simpMusicLetterBrush(layout: TextLayoutResult, progress: Float, pending: Color, lit: Color): Brush {
-    val letters = layout.layoutInput.text.length
-    if (letters == 0) return SolidColor(lit)
+private fun DrawScope.drawSimpMusicLetters(
+    layout: TextLayoutResult,
+    bounds: IntArray,
+    progress: Float,
+    pending: Color,
+    lit: Color,
+) {
+    val letters = bounds.size - 1
+    if (letters <= 0) {
+        drawText(layout, color = lit)
+        return
+    }
     val filled = simpMusicLitLetters(progress, letters)
     val index = filled.toInt().coerceIn(0, letters - 1)
     val reaching = lerp(pending, lit, (filled - index).coerceIn(0f, 1f))
+    val first = bounds[index]
+    val last = (bounds[index + 1] - 1).coerceAtLeast(first)
+    val reachingLine = layout.getLineForOffset(first)
+    val brush = simpMusicLetterBrush(layout, first, last, reaching, pending, lit)
+    if (layout.lineCount == 1) {
+        drawText(layout, brush = brush)
+        return
+    }
+    for (line in 0 until layout.lineCount) {
+        clipRect(top = layout.getLineTop(line), bottom = layout.getLineBottom(line)) {
+            when {
+                line < reachingLine -> drawText(layout, color = lit)
+                line > reachingLine -> drawText(layout, color = pending)
+                else -> drawText(layout, brush = brush)
+            }
+        }
+    }
+}
+
+/** The brush of the line holding the letter being reached, whose chars run from [first] to [last]. */
+private fun simpMusicLetterBrush(
+    layout: TextLayoutResult,
+    first: Int,
+    last: Int,
+    reaching: Color,
+    pending: Color,
+    lit: Color,
+): Brush {
     val width = layout.size.width.toFloat().coerceAtLeast(1f)
-    val box = layout.getBoundingBox(index)
-    val left = (box.left / width).coerceIn(0f, 1f)
-    val right = (box.right / width).coerceIn(left, 1f)
-    val (before, after) = if (layout.getBidiRunDirection(index) == ResolvedTextDirection.Rtl) pending to lit else lit to pending
+    var left = Float.MAX_VALUE
+    var right = -Float.MAX_VALUE
+    for (offset in first..last) {
+        val box = layout.getBoundingBox(offset)
+        left = minOf(left, box.left)
+        right = maxOf(right, box.right)
+    }
+    val from = (left / width).coerceIn(0f, 1f)
+    val to = (right / width).coerceIn(from, 1f)
+    val (before, after) = if (layout.getBidiRunDirection(first) == ResolvedTextDirection.Rtl) pending to lit else lit to pending
     return Brush.horizontalGradient(
         0f to before,
-        left to before,
-        left to reaching,
-        right to reaching,
-        right to after,
+        from to before,
+        from to reaching,
+        to to reaching,
+        to to after,
         1f to after,
         startX = 0f,
         endX = width,
