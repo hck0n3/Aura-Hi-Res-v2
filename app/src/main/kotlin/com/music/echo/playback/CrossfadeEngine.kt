@@ -177,6 +177,8 @@ import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.MusicService.Companion.CROSSFADE_PRELOAD_LEAD_MS
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.AudioOffloadGate
+import iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor
+import iad1tya.echo.music.playback.audio.CrossfadeDjSweep
 import iad1tya.echo.music.playback.audio.SilenceDetectorAudioProcessor
 import iad1tya.echo.music.playback.queues.EmptyQueue
 import iad1tya.echo.music.playback.queues.ListQueue
@@ -1235,6 +1237,10 @@ internal fun MusicService.performCrossfadeSwap() {
         // (CrossfadeMath.overlapHeadroom) keeps the sum under 0 dBFS; it is 1 at both ends of the fade, so nothing steps.
         // Each player is behind its true-peak limiter while Safe Volume runs its chain; otherwise assume full scale.
         val xfPeak = if (safeVolumeEnabledHint) CrossfadeMath.LIMITED_PEAK_LINEAR else 1f
+        // Row 1180 («Transición DJ»): low-pass on the outgoing song, high-pass on the incoming one, each on its own clock.
+        // A filter left out of its pipeline at configure (switch, crossfade or «Modo Fidelidad» off then) ignores this.
+        val djOut = if (crossfadeDjHint && !fidelityModeHint) fadingPlayer?.let { playerDjFilters[it] } else null
+        val djIn = if (crossfadeDjHint && !fidelityModeHint) playerDjFilters[player] else null
 
         try {
             // DUAL-CLOCK blend. The old single stepped loop had a `while (!player.isPlaying) delay`
@@ -1271,6 +1277,8 @@ internal fun MusicService.performCrossfadeSwap() {
                     player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain
                     fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain
                 } catch (e: Exception) { break }
+                djOut?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.lowPassCutoffHz(outP))
+                djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(inP))
 
                 // Release the lyrics pin on AUDIBILITY, not on ramp progress. Without this the pin
                 // survives until cleanupCrossfade — which waits for BOTH ramps (the incoming one can
@@ -1299,6 +1307,8 @@ internal fun MusicService.performCrossfadeSwap() {
             // ALWAYS end the crossfade cleanly — even if it's cancelled (skip/stop) mid-fade, which
             // throws from delay() and would otherwise skip the restore and leave the surviving player
             // silent for the rest of the session. Restore it to the user's real volume + tear down.
+            djOut?.stop()
+            djIn?.stop()
             runCatching {
                 player.volume = sleepFadeGain * when {
                     !playerVolumeInitialized -> startVolume

@@ -319,7 +319,7 @@ class MusicService :
     var preferredDeviceId: Int? = null 
         private set
 
-    internal var crossfadeEnabled = false
+    @Volatile internal var crossfadeEnabled = false
     internal var crossfadeDuration = 5000f
     internal var crossfadeGapless = true
     internal var crossfadeTriggerJob: Job? = null
@@ -901,6 +901,10 @@ class MusicService :
     internal val playerNormProcessors = HashMap<Player, NormalizationGainAudioProcessor>()
     internal val playerLimiterProcessors = HashMap<Player, TruePeakLimiterAudioProcessor>()
     internal val playerEqProcessors = mutableMapOf<ExoPlayer, CustomEqualizerAudioProcessor>()
+    // Row 1180: «Transición DJ» filter per player (weak keys: a released player needs no teardown). Main thread only.
+    internal val playerDjFilters = java.util.WeakHashMap<Player, iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor>()
+    // Row 1180: the «Transición DJ» switch (default ON); the sinks read it once per track, the fade loop at each fade.
+    @Volatile internal var crossfadeDjHint: Boolean = true
 
 
     private val instantSilenceSkipEnabled = MutableStateFlow(false)
@@ -3782,6 +3786,9 @@ class MusicService :
                 crossfadeDuration = duration * 1000f 
                 crossfadeGapless = gapless
             }
+        dataStore.data.map { it[iad1tya.echo.music.constants.CrossfadeDjTransitionKey] ?: true }
+            .distinctUntilChanged()
+            .collect(scope) { crossfadeDjHint = it } // row 1180
 
 
         loadSongsBeforeFromHistory()
@@ -4052,6 +4059,10 @@ class MusicService :
         }
         val normProcessor = iad1tya.echo.music.eq.audio.NormalizationGainAudioProcessor()
         val limiterProcessor = iad1tya.echo.music.eq.audio.TruePeakLimiterAudioProcessor()
+        // Row 1180: «Transición DJ». Part of the pipeline only when the switch, crossfade and no «Modo Fidelidad» say so.
+        val djFilter = iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor {
+            crossfadeDjHint && crossfadeEnabled && !fidelityModeHint
+        }
 
         // High-Performance Mode trims ONLY the max-buffer + byte ceiling (less RAM on weak/TV/car devices).
         // Min-buffer, rebuffer and prioritizeTimeOverSizeThresholds are left untouched so hi-res/FLAC never
@@ -4111,7 +4122,7 @@ class MusicService :
             .setMediaSourceFactory(createMediaSourceFactory())
             .setTrackSelector(videoTrackSelector)
             .setRenderersFactory(
-                createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor),
+                createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor, djFilter),
             )
             .setLoadControl(
                 DefaultLoadControl.Builder()
@@ -4159,6 +4170,7 @@ class MusicService :
         playerSilenceProcessors[player] = silenceProcessor
         playerNormProcessors[player] = normProcessor
         playerLimiterProcessors[player] = limiterProcessor
+        playerDjFilters[player] = djFilter
         applySpatialFromPrefs()
         applyTidalFromPrefs()
         applyDeEsserFromPrefs()
@@ -11858,6 +11870,7 @@ class MusicService :
         eqProcessor: CustomEqualizerAudioProcessor,
         normProcessor: iad1tya.echo.music.eq.audio.NormalizationGainAudioProcessor,
         limiterProcessor: iad1tya.echo.music.eq.audio.TruePeakLimiterAudioProcessor,
+        djFilter: iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor,
     ) =
         object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -11906,7 +11919,8 @@ class MusicService :
                             silenceProcessor,
                             eqProcessor,
                             normProcessor,
-                            limiterProcessor
+                            limiterProcessor,
+                            djFilter, // row 1180: after the EQ, on the 16-bit chain
                         )
                     ).build()
                 // SINK-LEVEL silence tap: DefaultAudioSink routes the hi-res FLOAT pipeline AROUND the
@@ -12060,6 +12074,7 @@ class MusicService :
                                 com.google.common.collect.ImmutableList.of(
                                     androidx.media3.exoplayer.audio.ToFloatPcmAudioProcessor(),
                                     eqProcessor,
+                                    djFilter, // row 1180: the same filter on the float route
                                 ),
                             )
                             val outFormat = try {

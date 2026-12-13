@@ -122,6 +122,11 @@ fun PlayerSettings(
         CrossfadeGaplessKey,
         defaultValue = false
     )
+    // Row 1180: «Transición DJ» (default ON, same default as MusicService.crossfadeDjHint).
+    val (crossfadeDj, onCrossfadeDjChange) = rememberPreference(
+        iad1tya.echo.music.constants.CrossfadeDjTransitionKey,
+        defaultValue = true
+    )
     // Row 902: «Modo Fidelidad» (Ajustes ▸ Sonido) pauses the crossfade and the soft start; both rows say so.
     val fidelityMode = iad1tya.echo.music.ui.component.rememberFidelityModeOn()
     val (persistentQueue, onPersistentQueueChange) = rememberPreference(
@@ -601,6 +606,27 @@ fun PlayerSettings(
                             )
                         },
                         onClick = { onCrossfadeGaplessChange(!crossfadeGapless) }
+                    ))
+                    add(Material3SettingsItem(
+                        icon = painterResource(R.drawable.graphic_eq),
+                        title = { Text(stringResource(R.string.crossfade_dj_transition)) },
+                        description = { Text(stringResource(R.string.crossfade_dj_transition_desc)) },
+                        trailingContent = {
+                            Switch(
+                                checked = crossfadeDj,
+                                onCheckedChange = onCrossfadeDjChange,
+                                thumbContent = {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = if (crossfadeDj) R.drawable.check else R.drawable.close
+                                        ),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize)
+                                    )
+                                }
+                            )
+                        },
+                        onClick = { onCrossfadeDjChange(!crossfadeDj) }
                     ))
                 }
                 // Smooth entry on MANUAL track changes. Its consumer (MusicService.fadeOnManualChangeHint)

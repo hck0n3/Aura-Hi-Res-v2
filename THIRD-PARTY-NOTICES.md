@@ -556,3 +556,17 @@ Source: <https://github.com/maxrave-dev/SimpMusic> (GPL-3.0), commit `0659635`,
 `composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/component/LyricsView.kt`. Same licence as Aura, so this component
 **is** redistributable with the rest of the repository. Rewritten for Aura's lyrics model and clock: a word is drawn as one text
 layout with one brush instead of one composable per letter, and the position is read while drawing.
+
+---
+
+## SimpMusic crossfade DJ filter and animated-artwork rendition choice — GPL-3.0
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/playback/audio/CrossfadeDjFilterAudioProcessor.kt` | «Transición DJ» filter (registry row 1180): cascaded RBJ Butterworth biquads, adapted from `media/media3/src/main/java/com/maxrave/media3/audio/CrossfadeFilterAudioProcessor.kt` and `BiquadFilter.kt` |
+| `app/src/main/kotlin/com/music/echo/playback/audio/CrossfadeDjSweep.kt` | The sweep (S-curve in time, exponential in frequency, 20 kHz→200 Hz / 2 kHz→20 Hz), adapted from `media/media3/src/main/java/com/maxrave/media3/exoplayer/CrossfadeExoPlayerAdapter.kt` (`sigmoid`, `exponentialInterpolate`, `LPF_*`/`HPF_*`) |
+
+Source: <https://github.com/maxrave-dev/core> (GPL-3.0, the `core` submodule of <https://github.com/maxrave-dev/SimpMusic>), commit
+`a2fcc46f`, by maxrave-dev and contributors. Aura's version also filters 32-bit float PCM, takes any channel count, hands the input on
+without copying outside a fade and starts the filter from the signal's own level. Same licence as Aura, so this component **is**
+redistributable with the rest of the repository.
