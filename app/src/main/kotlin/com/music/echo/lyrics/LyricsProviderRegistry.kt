@@ -20,6 +20,7 @@ object LyricsProviderRegistry {
         "Limusic"         to LimusicLyricsProvider,
         "Netease"         to NeteaseLyricsProvider,
         "QQMusic"         to QQMusicLyricsProvider,
+        "LrcRed"          to LrcRedLyricsProvider,
     )
 
     val providerNames = providerMap.keys.toList()
@@ -29,12 +30,22 @@ object LyricsProviderRegistry {
     fun deserializeProviderOrder(orderString: String): List<String> {
         if (orderString.isBlank()) return getDefaultProviderOrder()
         val saved = orderString.split(",").map { it.trim() }.filter { it in providerNames }
-        // A provider added after the order was saved would otherwise never be asked. It goes in ahead of
-        // the saved order's last two entries, which LyricsHelper treats as its lazy last-resort tail.
-        val missing = getDefaultProviderOrder().filter { it !in saved }
+        // A provider added after the order was saved would otherwise never be asked. It never goes into the
+        // saved order's last two entries, which LyricsHelper treats as its lazy last-resort tail.
+        val defaultOrder = getDefaultProviderOrder()
+        val missing = defaultOrder.filter { it !in saved }
         if (missing.isEmpty()) return saved
-        val at = (saved.size - 2).coerceAtLeast(0)
-        return saved.take(at) + missing + saved.drop(at)
+        // Row 1190: each goes right after the nearest provider that is ahead of it in the default order, so it
+        // keeps its default rank among the user's choices instead of landing behind the providers the settings
+        // dialog saves last (the disabled ones and Aura Hi-Res), where it would have joined the lazy tail.
+        val order = saved.toMutableList()
+        missing.forEach { name ->
+            val tailStart = (order.size - 2).coerceAtLeast(0)
+            val head = order.take(tailStart)
+            val ahead = defaultOrder.take(defaultOrder.indexOf(name)).lastOrNull { it in head }
+            order.add(ahead?.let { head.indexOf(it) + 1 } ?: tailStart, name)
+        }
+        return order
     }
 
     fun serializeProviderOrder(providers: List<String>): String =
@@ -47,6 +58,9 @@ object LyricsProviderRegistry {
         "BetterLyrics",
         "YouLyPlus",
         "SimpMusic",
+        // lrc.red (owner 2026-12-13, row 1190): word-timed TTML for many songs, line-timed for the rest. Right after
+        // the word-synced providers above and ahead of the line-only and plain-text ones below.
+        "LrcRed",
         "Kugou",
         // Spotify needs a logged-in sp_dc session and its search must resolve the track first, so
         // it sits AFTER the anonymous providers — it only fires when those came back empty (or the
@@ -98,6 +112,7 @@ object LyricsProviderRegistry {
         "Limusic"         -> "Limusic"
         "Netease"         -> "Netease Cloud Music"
         "QQMusic"         -> "QQ Music"
+        "LrcRed"          -> "lrc.red"
         else              -> name
     }
 }

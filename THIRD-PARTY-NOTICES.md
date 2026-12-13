@@ -104,6 +104,21 @@ of the repository.
 
 ---
 
+## lrc.red lyrics provider — GPL-3.0
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/lyrics/LrcRedLyricsProvider.kt` | lrc.red provider: the search endpoint, the `results[]` fields, the filter to `word`/`line` hits with lrc.red's own `lyricsUrl`, and the title/artist/length matching |
+
+Sources: <https://github.com/mostafaalagamy/Metrolist> (GPL-3.0),
+`shared/src/commonMain/kotlin/com/metrolist/shared/api/lyrics/LrcredLyricsProvider.kt` at commit
+`ef13c169a7abfe4dc96f364260c33301ac6fa9b8`, and <https://github.com/maxrave-dev/core> (SimpMusic core, GPL-3.0),
+`service/lyricsService/src/commonMain/kotlin/org/simpmusic/lyrics/LyricsSourceSearch.kt` (`lrcRed`) at commit
+`a2fcc46f4ef67830e5c7cd39fc25571b5178288c`. Rewritten on Aura's own `LyricsSourceSupport` client and `TTMLParser`.
+Same licence as Aura, so this component **is** redistributable with the rest of the repository.
+
+---
+
 ## N-Zik smart-shuffle spacing — GPL-3.0
 
 | Path | Contents |

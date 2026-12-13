@@ -88,6 +88,7 @@ import iad1tya.echo.music.constants.EnableYouLyPlusKey
 import iad1tya.echo.music.constants.EnablePaxsenixKey
 import iad1tya.echo.music.constants.UnisonLyricsEnabledKey
 import iad1tya.echo.music.constants.EnableLimusicKey
+import iad1tya.echo.music.constants.EnableLrcRedKey
 import iad1tya.echo.music.constants.EnableNeteaseKey
 import iad1tya.echo.music.constants.EnableQQMusicKey
 import iad1tya.echo.music.constants.EnableYouTubeSubtitleLyricsKey
@@ -232,6 +233,7 @@ fun ContentSettings(
     val (enableLimusic, onEnableLimusicChange) = rememberPreference(key = EnableLimusicKey, defaultValue = true)
     val (enableNetease, onEnableNeteaseChange) = rememberPreference(key = EnableNeteaseKey, defaultValue = true)
     val (enableQQMusic, onEnableQQMusicChange) = rememberPreference(key = EnableQQMusicKey, defaultValue = true)
+    val (enableLrcRed, onEnableLrcRedChange) = rememberPreference(key = EnableLrcRedKey, defaultValue = true)
     val (enableYouTubeSubtitle, onEnableYouTubeSubtitleChange) = rememberPreference(key = EnableYouTubeSubtitleLyricsKey, defaultValue = false)
     // SPOTIFY LYRICS (SimpMusic parity): opt-in, default OFF, login-gated.
     val (enableSpotifyLyrics, onEnableSpotifyLyricsChange) = rememberPreference(
@@ -616,6 +618,7 @@ fun ContentSettings(
             "Limusic".takeIf { enableLimusic },
             "Netease".takeIf { enableNetease },
             "QQMusic".takeIf { enableQQMusic },
+            "LrcRed".takeIf { enableLrcRed },
             // Login-gated provider: only draggable when both the toggle and the sp_dc session exist.
             "Spotify".takeIf { enableSpotifyLyrics && spotifySession },
         )
@@ -1421,6 +1424,27 @@ fun ContentSettings(
                         )
                     },
                     onClick = { onEnableQQMusicChange(!enableQQMusic) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
+                    title = { Text("lrc.red") },
+                    description = { Text("Letras sincronizadas de lrc.red, muchas palabra por palabra") },
+                    trailingContent = {
+                        Switch(
+                            checked = enableLrcRed,
+                            onCheckedChange = onEnableLrcRedChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (enableLrcRed) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onEnableLrcRedChange(!enableLrcRed) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.lyrics),

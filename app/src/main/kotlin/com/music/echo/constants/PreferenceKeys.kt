@@ -419,6 +419,7 @@ val UnisonLyricsEnabledKey = booleanPreferencesKey("unison_lyrics_enabled")
 val EnableLimusicKey = booleanPreferencesKey("enableLimusic")
 val EnableNeteaseKey = booleanPreferencesKey("enableNetease")
 val EnableQQMusicKey = booleanPreferencesKey("enableQQMusic")
+val EnableLrcRedKey = booleanPreferencesKey("enableLrcRed")
 // Row 1062: OFF by default (owner 2026-12-10, «Quitarla del orden por defecto»); the switch in Ajustes > Contenido turns it on.
 val EnableYouTubeSubtitleLyricsKey = booleanPreferencesKey("enableYouTubeSubtitleLyrics")
 // RETIRED (owner 2026-10-20: "que la app pueda mostrar todo el contenido que es para mayores de edad, que no
