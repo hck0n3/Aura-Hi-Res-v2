@@ -205,6 +205,43 @@ class CrossfadeDjFilterAudioProcessorTest {
     }
 
     @Test
+    fun `in 16-bit the high-pass overshoot is soft-limited under the -1 dBTP ceiling, never hard-clipped`() {
+        // Review of row 1180: a bass-heavy song (band-limited 55 Hz square + 110 Hz, peaks 0.85) under the incoming
+        // high-pass overshoots full scale (float peak 1.85); the old int16 clamp hit 1,160 samples (Python port).
+        val raw = DoubleArray(rate) { i ->
+            var v = 0.3 * sin(2 * PI * 110 * i / rate)
+            var h = 1
+            while (h <= 145) {
+                v += sin(2 * PI * 55 * h * i / rate) / h
+                h += 2
+            }
+            v
+        }
+        val peakIn = raw.maxOf { kotlin.math.abs(it) }
+        val x = DoubleArray(raw.size) { (0.85 * raw[it] / peakIn * 32768).roundToInt() / 32768.0 }
+        val peaks = HashMap<Int, Double>()
+        for (enc in listOf(C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_16BIT)) {
+            val dj = CrossfadeDjFilterAudioProcessor { true }
+            dj.configure(AudioProcessor.AudioFormat(rate, 2, enc))
+            dj.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
+            dj.flush()
+            var peak = 0.0
+            var t = 0
+            while (t < x.size) {
+                dj.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(t.toFloat() / x.size))
+                dj.queueInput(block(enc, x.copyOfRange(t, minOf(x.size, t + 1024))))
+                for (v in left(enc, dj.output)) peak = maxOf(peak, kotlin.math.abs(v))
+                t += 1024
+            }
+            peaks[enc] = peak
+        }
+        assertTrue("the filtered side really overshoots full scale (${peaks[C.ENCODING_PCM_FLOAT]})", peaks[C.ENCODING_PCM_FLOAT]!! > 1.0)
+        val ceiling = CrossfadeDjFilterAudioProcessor.CEILING_16
+        assertTrue("16-bit: never past the -1 dBTP ceiling (${peaks[C.ENCODING_PCM_16BIT]})", peaks[C.ENCODING_PCM_16BIT]!! <= ceiling)
+        assertTrue(ceiling <= iad1tya.echo.music.playback.CrossfadeMath.LIMITED_PEAK_LINEAR)
+    }
+
+    @Test
     fun `inside a media3 pipeline after the float converter, bypass and filter both work`() {
         val dj = CrossfadeDjFilterAudioProcessor { true }
         val pipeline = AudioProcessingPipeline(ImmutableList.of<AudioProcessor>(ToFloatPcmAudioProcessor(), dj))
