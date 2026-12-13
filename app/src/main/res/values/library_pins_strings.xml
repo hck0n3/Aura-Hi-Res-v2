@@ -23,4 +23,7 @@
     <string name="library_pins_remove_cd">Remove from pinned</string>
     <string name="library_pins_missing">That playlist no longer exists</string>
     <string name="library_pinned_cd">Pinned</string>
+    <!-- Row 1121: Biblioteca «D · Revista» (phone). -->
+    <string name="library_revista_your_music">Your music</string>
+    <string name="library_revista_new_list">New playlist</string>
 </resources>

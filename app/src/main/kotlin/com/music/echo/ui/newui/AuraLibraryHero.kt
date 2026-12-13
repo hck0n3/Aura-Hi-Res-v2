@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,8 +21,11 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.db.entities.Playlist
 
@@ -67,6 +71,8 @@ internal fun AuraLibraryHero(
     covers: List<Pair<String, String>>,
     pullUp: Dp,
     modifier: Modifier = Modifier,
+    /** Row 1121 (Biblioteca «D · Revista», phone): the title larger, shrinking step by step before it would be cut. */
+    bigTitle: Boolean = false,
 ) {
     Box(
         modifier = modifier
@@ -134,11 +140,21 @@ internal fun AuraLibraryHero(
             )
             Text(
                 text = AnnotatedString(title),
-                style = AuraType.ScreenTitle,
+                style = if (bigTitle) {
+                    AuraType.ScreenTitle.copy(fontSize = 42.sp, lineHeight = 1.1.em, letterSpacing = (-0.03).em, fontWeight = FontWeight.ExtraBold)
+                } else {
+                    AuraType.ScreenTitle
+                },
                 color = AuraPalette.OnGround,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
-                autoSize = if (auraInterInForce()) AuraScreenTitleAutoSize else null,
+                autoSize = if (bigTitle) {
+                    TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = 42.sp)
+                } else if (auraInterInForce()) {
+                    AuraScreenTitleAutoSize
+                } else {
+                    null
+                },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, bottom = 6.dp)

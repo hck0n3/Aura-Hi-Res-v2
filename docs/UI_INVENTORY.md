@@ -6803,6 +6803,15 @@ Solo con el diseño nuevo en un teléfono o tableta (`rememberAuraNewHomeScale()
 | Actualizar tirando | Igual, el indicador bajo la barra | `AuraLibraryTabs.kt` |
 | Pestaña abierta (Listas, Canciones, Álbumes, Artistas, Local) | Página «Ver todo» de BitChord: barra con «Atrás» (vuelve al hub, igual que el atrás del sistema o volver a tocar el chip) y el nombre de la pestaña; orden, búsqueda, subfiltros, vista lista / rejilla, deslizar, menús y FAB sin cambios; orden, filtros y portadas a 16 dp del borde (la vista de lista, como antes) | `AuraLibraryScreen.kt` · `AuraLibraryTabs.kt` (`auraLibraryGutter`) |
 
+> **Fila 1121 (2026-12-13), Biblioteca «D · Revista» (solo teléfono vertical con el diseño nuevo; tableta, plegable, ventana ancha, TV y coche como arriba) — no se quitó ni se ocultó nada, cambian de sitio y de forma:**
+> - Cabecera de portadas y píldora de la cuenta: igual, «Biblioteca» más grande (42 sp; se encoge antes de cortarse). Sin portadas, el título de siempre.
+> - Chips Listas de reproducción · Canciones · Álbumes · Artistas → **pestañas de texto con raya** bajo la cabecera, los mismos destinos (en las páginas de cada lista siguen los chips).
+> - Los 9 atajos → **«Tu música»** (titular con filete blanco): índice de dos columnas con icono de color; «Canciones que me gustan» y «Descargado» llevan a la derecha el mismo número que Inicio. Cada atajo conserva su interruptor de Ajustes y su destino (Local abre la pestaña LOCAL). Se apartan al editar los fijados, como antes.
+> - «Fijados» · «N elementos» · «Editar»/«Listo» → titular «Fijados» con «N elementos» debajo; orden (⇅ «Mi orden», el mismo menú y la flecha salvo en «Mi orden») y cuadrícula/lista junto al titular (con 2 o más); filtro Todo · Listas · Álbumes · Artistas como pestañas de texto (con más de un tipo).
+> - Tarjetas de fijados → el **primero, portada destacada a lo ancho** («FIJADO», nombre, tipo · número; ▶ en álbumes, marca «sonando»); el resto **numerado 02, 03…** con la fila de siempre (⋯, menú largo) o, en cuadrícula, **rejilla de 2**. Tarjeta vacía y modo Editar (asas, ✕, «Arrastra para reordenar…»): igual.
+> - «Ver todo» (chips) → titular **«Ver todo»** al final con **«Listas →» «Álbumes →» «Artistas →»** y la píldora **«+ Nueva lista»**, que abre el MISMO menú del «+» (Crear lista, Lista AI, Importar desde Spotify, Importar desde un enlace de YouTube, Migrar lista). En este hub ya no flota el «+»; en la pestaña Listas sigue.
+> - Actualizar tirando y sin conexión (pantalla de descargas): igual.
+
 **Novedades**
 
 | Elemento (diseño anterior) | Dónde está con el diseño de BitChord | Archivo |
