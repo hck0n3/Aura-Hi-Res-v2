@@ -651,7 +651,14 @@ internal fun AuraRevistaSeeAll(
                 modifier = Modifier
                     .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
                     .clip(AuraShapes.Highlight)
-                    .clickable(role = Role.Button, onClick = { ActionLog.tap(action); onOpenFilter(filter) }),
+                    .clickable(role = Role.Button, onClick = {
+                        when (action) {
+                            ActionId.LIBPIN_JUMP_PLAYLISTS -> ActionLog.tap(ActionId.LIBPIN_JUMP_PLAYLISTS)
+                            ActionId.LIBPIN_JUMP_ALBUMS -> ActionLog.tap(ActionId.LIBPIN_JUMP_ALBUMS)
+                            else -> ActionLog.tap(ActionId.LIBPIN_JUMP_ARTISTS)
+                        }
+                        onOpenFilter(filter)
+                    }),
             ) {
                 Text(
                     text = stringResource(labelRes),
