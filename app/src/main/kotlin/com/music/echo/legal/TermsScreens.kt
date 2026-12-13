@@ -84,6 +84,9 @@ import iad1tya.echo.music.ui.screens.welcome.WelcomePillButton
 import iad1tya.echo.music.ui.screens.welcome.WelcomePortadaArt
 import iad1tya.echo.music.ui.screens.welcome.WelcomePortadaScreen
 import iad1tya.echo.music.ui.screens.welcome.WelcomePortadaTitle
+import iad1tya.echo.music.ui.screens.welcome.WelcomeFlow
+import iad1tya.echo.music.ui.screens.welcome.WelcomeStepIndicator
+import iad1tya.echo.music.ui.screens.welcome.rememberWelcomeOwed
 import iad1tya.echo.music.ui.screens.welcome.rememberWelcomePortada
 import iad1tya.echo.music.ui.screens.welcome.welcomePortadaGroup
 import iad1tya.echo.music.ui.theme.BrandAccent
@@ -344,6 +347,8 @@ private fun TermsPortada(
             )
         },
     ) {
+        // Row 1143: step 1 only on a fresh install's own acceptance, not when a new terms version comes back for everybody.
+        if (rememberWelcomeOwed()) WelcomeStepIndicator(WelcomeFlow.Step.TERMS)
         TermsWordmark(fontSize = 20.sp)
         WelcomePortadaTitle(stringResource(R.string.terms_title))
     }

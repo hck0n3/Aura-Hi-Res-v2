@@ -1339,6 +1339,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.WELCOME.CONNECT_SPOTIFY` | «Spotify» en «Spotify u otro servicio» (abre importar Spotify) |
 | `UI.WELCOME.CONNECT_OTHER` | «Otro servicio» en «Spotify u otro servicio» (abre la migración de listas) |
 | `UI.WELCOME.CONNECT_RESTORE` | «Restaurar una copia» (abre Copia de seguridad y restauración) |
+| `UI.WELCOME.CONNECT_ARTISTS` | «Artistas favoritos» en «Tus gustos» (abre la elección de artistas; vuelve a «Conecta tu música») |
+| `UI.WELCOME.CONNECT_GENRES` | «Géneros que te gustan» en «Tus gustos» (abre la elección de géneros; vuelve a «Conecta tu música») |
 | `UI.WELCOME.CONNECT_NEXT` | «Más tarde» / «Continuar» (va a «Listo») |
 | `UI.WELCOME.DONE_START` | «Empezar a escuchar» (fin de la bienvenida; va a Inicio) |
 

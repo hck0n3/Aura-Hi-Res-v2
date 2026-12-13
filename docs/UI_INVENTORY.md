@@ -316,10 +316,10 @@ cabecera «Aura Hi-Res Player» + versión, un icono, el título de la página y
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | «Aura Hi-Res Player» + versión (`BuildConfig.VERSION_NAME`) + «N / 4» | Recorrido > cabecera y pie | `ui/screens/WelcomeDialog.kt` (`WelcomeTourBody`) | informativo | rara | siempre que se muestre |
-| Página 1 **«Nueva interfaz Aura»** — la apariencia premium (Inicio, Biblioteca, Buscar y reproductor con la misma piel oscura) | Recorrido | `ui/screens/WelcomeDialog.kt:82` | informativo | rara | siempre |
-| Página 2 **«Dónde está todo»** — barra inferior, Ajustes, cuenta, historial, mini-reproductor | Recorrido | `ui/screens/WelcomeDialog.kt:88` | informativo | rara | siempre |
-| Página 3 **«Reproductor»** — expandir el mini, Letras, cola, dispositivos, Más, vídeo, Cast | Recorrido | `ui/screens/WelcomeDialog.kt:94` | informativo | rara | siempre |
-| Página 4 **«Qué puede hacer Aura»** — viñetas agrupadas: Reproducción, Sonido, Descubrir, Biblioteca, Export / offline (con desplazamiento propio) | Recorrido | `ui/screens/WelcomeDialog.kt:101` | informativo | rara | siempre |
+| Página 1 **«Nueva interfaz Aura»** — la apariencia premium (Inicio, Novedades, Radio, Biblioteca, Buscar y reproductor con la misma piel oscura; fila 1143 añadió Novedades y Radio) | Recorrido | `ui/screens/WelcomeDialog.kt:84` | informativo | rara | siempre |
+| Página 2 **«Dónde está todo»** — barra inferior «Inicio · Novedades · Radio · Biblioteca · Buscar» (fila 1143; antes decía «Inicio · Buscar · Biblioteca»), cuenta, historial, mini-reproductor. **Diseño nuevo** (`newDesignBody`, fila 1143): «Arriba a la izquierda, el avatar (o el engranaje si no has iniciado sesión) abre tu cuenta y Ajustes, y la flecha de al lado muestra Reconocer, Escuchar juntos, Historial y Sin conexión» (fila 1135). **Diseño anterior:** sigue «Arriba a la derecha (engranaje, Ajustes)» | Recorrido | `ui/screens/WelcomeDialog.kt:90` | informativo | rara | siempre |
+| Página 3 **«Reproductor»** — expandir el mini, Letras, cola, dispositivos, Más, vídeo, Cast. **Diseño nuevo** (`newDesignBody`, fila 1143): arriba los artistas, «Canción \| Vídeo» y el altavoz; abajo la cola, de dónde viene lo que suena, Compartir y ⋯ (Letras, Cast en la versión con Google, Buscar…) — Cast ya no está arriba a la derecha (2026-12-09) | Recorrido | `ui/screens/WelcomeDialog.kt:99` | informativo | rara | siempre |
+| Página 4 **«Qué puede hacer Aura»** — viñetas agrupadas: Reproducción, Sonido, Descubrir, Biblioteca, Export / offline (con desplazamiento propio). Fila 1143: «Inicio se personaliza con lo que reproduces y con los artistas que sigues» (antes «…(vacío hasta la primera escucha)», falso con artistas seguidos) | Recorrido | `ui/screens/WelcomeDialog.kt:109` | informativo | rara | siempre |
 | Viñeta «Limitador y margen automático opcional; sin «mejoras» inventadas sobre Opus» (grupo «Sonido») — desde la fila 773 es `R.string.welcome_sound_limiter_bullet` (es + en, mismo texto en español) | Recorrido > página 4 | `ui/screens/WelcomeDialog.kt` | informativo | rara | siempre |
 | **«Omitir»** (página 1) / **«Atrás»** (páginas 2-4) | Recorrido > pie | `ui/screens/WelcomeDialog.kt` (`WelcomeTourBody`) | navegación | rara | «Omitir» cierra el recorrido; «Atrás» vuelve una página |
 | **«Siguiente»** / **«Empezar»** (última página: cierra) | Recorrido > pie | ídem · efecto al cerrar `MainActivity.kt` (`showWelcomeDialog = false`, guarda la versión abierta) | acción primaria | rara | siempre |
@@ -327,6 +327,9 @@ cabecera «Aura Hi-Res Player» + versión, un icono, el título de la página y
 **Aspecto (fila 1138, dueño 2026-12-13, «A · Portada y negro»):** con el diseño nuevo en teléfono, plegable o tableta, el
 recorrido es la tarjeta sólida de la maqueta (`if (premium && portada)`: esquinas de 24 dp, `AuraPalette.FloatingWindowFill`,
 ancho máximo 560 dp) en vez de la placa de cristal; mismas 4 páginas, textos y botones. Diseño anterior, TV y coche: como antes.
+**Textos por diseño (fila 1143):** con esa misma puerta (`portada`), las páginas 2 y 3 muestran su `newDesignBody`, que describe
+la barra, la cuenta a la izquierda y el reproductor del diseño nuevo; con el diseño anterior, su texto de siempre (con la barra
+corregida).
 
 ### `BackgroundReliabilityDialog` — batería y arranque automático — **RETIRADO 2026-11-23 (fila 677)**
 **Ya no existe:** el dueño pidió quitar el aviso automático al arrancar (el de una vez y el semanal tras una matanza del fabricante). Las dos acciones siguen en Ajustes ▸ Contenido («Evitar que el sistema cierre la app» y «Ajustes del sistema de la app») y en Ajustes ▸ Sincronizar dispositivos. Tabla conservada como histórico.
@@ -451,6 +454,8 @@ licencia/demo (§1.11) **no cambian**. Permisos: §1.10b. Después de la licenci
 - **Tu cuenta de Google** (antes 4/4) → fila «Inicia sesión con tu cuenta de Google»; sigue en la hoja de cuenta y en
   Ajustes > Copia de seguridad > Importar.
 - **Nuevo:** «Carpeta del móvil» (abre Música local) y «Restaurar una copia» (abre Copia de seguridad y restauración).
+- **Fila 1143:** «Tus gustos» vuelve a ofrecer Artistas y Géneros dentro de «Conecta tu música», como una opción más
+  (nunca un paso obligado); siguen también en Ajustes > Contenido.
 - **Nube privada:** todavía no existe (fase 5 del plan, beta 4); no se añade una fila sin nada detrás.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
@@ -460,13 +465,16 @@ licencia/demo (§1.11) **no cambian**. Permisos: §1.10b. Después de la licenci
 | **«Carpeta del móvil»** — «Añade la música guardada en tu teléfono.» → `local_songs` | Conecta tu música | `WelcomeConnectScreen.kt:119-121` | navegación | rara | igual |
 | **«Spotify u otro servicio»** — «Trae tus listas de Spotify, Tidal, Deezer, Apple Music, Amazon Music o un archivo.» con **«Spotify»** → `settings/spotify_import?onboarding=true` y **«Otro servicio»** → `migration` | Conecta tu música | `WelcomeConnectScreen.kt:125-142` | navegación | rara | igual |
 | **«Restaurar una copia»** — «Recupera tu biblioteca y tus ajustes desde una copia de Aura.» → `settings/backup_restore` | Conecta tu música | `WelcomeConnectScreen.kt:148-150` | navegación | rara | igual |
+| **«Tus gustos»** *(fila 1143)* — «Elige tus artistas y géneros favoritos para afinar Inicio y tus recomendaciones desde el primer día.» con **«Artistas favoritos»** → `onboarding_artists` y **«Géneros que te gustan»** → `onboarding_genres` (las mismas pantallas de Ajustes > Contenido; «Guardar» / «Cancelar» vuelven a «Conecta tu música» y cuenta como opción usada: el pie pasa a «Continuar») | Conecta tu música | `WelcomeConnectScreen.kt` (`tasteButtons`, última fila) | navegación | rara | igual (los dos aspectos) |
 | **«Más tarde»** / **«Continuar»** *(«Continuar» en cuanto se abrió alguna opción)* → «Listo» | Conecta tu música > pie | `WelcomeConnectScreen.kt:86-89` | acción primaria | rara | igual |
 | **«Volver a Conecta tu música»** | Sincronizar con tu cuenta / Importar Spotify > pie | `ui/screens/settings/YtmSyncScreen.kt:121` · `ui/screens/SpotifyImportScreen.kt:152` | navegación | rara | solo abiertos desde la bienvenida (`onboarding=true`); sustituyen a «Comenzar a usar Aura» y «Continuar (siguiente paso)» |
 | «Listo» + «Aura está lista. Todo lo que viste aquí sigue en Ajustes; tus artistas y géneros favoritos están en Ajustes ▸ Contenido.» | Listo | `WelcomeConnectScreen.kt:243`, `:250` | informativo | rara | al llegar (marca la bienvenida como hecha) |
 | **«Empezar a escuchar»** → Inicio (y el recorrido) | Listo > pie | `WelcomeConnectScreen.kt:213-223` | acción primaria | rara | igual |
+| **Indicador de pasos** *(fila 1143)*: una rayita por paso (turquesa hasta el actual) y «Paso N de M» sobre el título | Términos · Permisos · Conecta tu música · Listo | `ui/screens/welcome/WelcomeStepIndicator.kt` (`WelcomeFlow.stepsShown`) | informativo | rara | solo diseño nuevo (ni TV ni coche); en Términos solo dentro de la bienvenida (no cuando vuelven por una versión nueva). Cuenta la licencia (paso 3) en las builds con suscripción —la dibuja `license/`, sin indicador—: 5 pasos; con `-Pnosub`, 4 |
 
 **Aspecto (fila 1138):** con el diseño nuevo (ni TV ni coche), «Conecta tu música» abre con un mosaico de portadas fundido al
-fondo, título de 34 sp e introducción, y las MISMAS cuatro opciones como filas de un grupo sólido en el tono de la portada, con
+fondo, título de 34 sp e introducción, y las MISMAS cuatro opciones (cinco desde la fila 1143, con «Tus gustos» al final y sus
+dos botones dentro de la fila, como «Spotify u otro servicio») como filas de un grupo sólido en el tono de la portada, con
 el cuadrado de color de Ajustes y › en las que abren página (`ConnectPortadaRow`); «Spotify u otro servicio» conserva sus dos
 botones «Spotify» y «Otro servicio» dentro de su fila. «Más tarde» / «Continuar» es la píldora turquesa a todo el ancho.
 «Listo» abre con una portada grande, un círculo turquesa con ✓, el título grande y el texto, y «Empezar a escuchar» en píldora.

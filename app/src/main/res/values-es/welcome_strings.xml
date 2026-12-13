@@ -41,4 +41,8 @@
     <string name="content_favorite_artists_desc">Elige artistas para afinar tu inicio y tus recomendaciones</string>
     <string name="content_favorite_genres">Géneros que te gustan</string>
     <string name="content_favorite_genres_desc">Opcional: ayuda a afinar tus recomendaciones</string>
+    <!-- Fila 1143: el indicador de pasos y la fila «Tus gustos» de «Conecta tu música». -->
+    <string name="welcome_step_of">Paso %1$d de %2$d</string>
+    <string name="welcome_connect_tastes">Tus gustos</string>
+    <string name="welcome_connect_tastes_desc">Elige tus artistas y géneros favoritos para afinar Inicio y tus recomendaciones desde el primer día.</string>
 </resources>

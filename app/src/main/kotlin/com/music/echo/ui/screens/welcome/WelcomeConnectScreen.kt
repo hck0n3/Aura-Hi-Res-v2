@@ -57,6 +57,7 @@ import iad1tya.echo.music.ui.component.AuraOutlinedButton
 import iad1tya.echo.music.ui.component.AuraTopAppBar
 import iad1tya.echo.music.ui.newui.AuraDialCyan
 import iad1tya.echo.music.ui.newui.AuraDialGreen
+import iad1tya.echo.music.ui.newui.AuraDialIndigo
 import iad1tya.echo.music.ui.newui.AuraDialOrange
 import iad1tya.echo.music.ui.newui.AuraDialTeal
 import iad1tya.echo.music.ui.newui.AuraIcons
@@ -98,6 +99,9 @@ fun WelcomeConnectScreen(navController: NavController) {
     val onSpotify: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_SPOTIFY); open("settings/spotify_import?onboarding=true") }
     val onOther: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_OTHER); open("migration") }
     val onRestore: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_RESTORE); open("settings/backup_restore") }
+    // Row 1143 «Tus gustos»: the pickers of Ajustes ▸ Contenido; «Guardar» / «Cancelar» pop back here.
+    val onArtists: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_ARTISTS); open("onboarding_artists") }
+    val onGenres: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_GENRES); open("onboarding_genres") }
     val onNext: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_NEXT); navController.navigate(WELCOME_DONE_ROUTE) }
     // Two existing destinations behind one row: the Spotify import and the playlist migration hub.
     val serviceButtons: @Composable () -> Unit = {
@@ -115,6 +119,20 @@ fun WelcomeConnectScreen(navController: NavController) {
             }
         }
     }
+    // Row 1143: the same two pickers behind one row, as the services row does.
+    val tasteButtons: @Composable () -> Unit = {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AuraOutlinedButton(onClick = onArtists) {
+                Text(stringResource(R.string.content_favorite_artists))
+            }
+            AuraOutlinedButton(onClick = onGenres) {
+                Text(stringResource(R.string.content_favorite_genres))
+            }
+        }
+    }
 
     // Row 1138 (owner 2026-12-13, first-launch «A · Portada y negro»): the new design's look, the same four rows and button.
     if (rememberWelcomePortada()) {
@@ -128,6 +146,7 @@ fun WelcomeConnectScreen(navController: NavController) {
                 )
             },
         ) {
+            WelcomeStepIndicator(WelcomeFlow.Step.CONNECT)
             WelcomePortadaTitle(stringResource(R.string.welcome_connect_title))
             WelcomePortadaIntro(stringResource(R.string.welcome_connect_intro))
             Column(
@@ -149,6 +168,15 @@ fun WelcomeConnectScreen(navController: NavController) {
                 )
                 HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
                 ConnectPortadaRow(R.drawable.restore, AuraDialOrange, R.string.welcome_connect_restore, R.string.welcome_connect_restore_desc, onRestore)
+                HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
+                ConnectPortadaRow(
+                    R.drawable.star,
+                    AuraDialIndigo,
+                    R.string.welcome_connect_tastes,
+                    R.string.welcome_connect_tastes_desc,
+                    onClick = null,
+                    extra = tasteButtons,
+                )
             }
         }
         return
@@ -212,6 +240,13 @@ fun WelcomeConnectScreen(navController: NavController) {
                     title = R.string.welcome_connect_restore,
                     description = R.string.welcome_connect_restore_desc,
                     onClick = onRestore,
+                )
+                ConnectOption(
+                    icon = R.drawable.star,
+                    title = R.string.welcome_connect_tastes,
+                    description = R.string.welcome_connect_tastes_desc,
+                    onClick = null,
+                    extra = tasteButtons,
                 )
                 Spacer(Modifier.height(8.dp))
             }
@@ -328,6 +363,8 @@ fun WelcomeDoneScreen(navController: NavController) {
                 )
             },
         ) {
+            WelcomeStepIndicator(WelcomeFlow.Step.DONE)
+            Spacer(Modifier.height(10.dp))
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.size(64.dp).clip(CircleShape).background(AuraPalette.Teal),

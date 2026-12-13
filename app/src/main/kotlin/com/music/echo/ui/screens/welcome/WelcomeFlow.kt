@@ -86,4 +86,15 @@ object WelcomeFlow {
     /** The cards shown on this Android release, in the order they are listed. */
     fun permissionsFor(sdkInt: Int): List<Permission> =
         Permission.entries.filter { sdkInt >= it.minSdk && sdkInt <= it.maxSdk }
+
+    /** Row 1143: the welcome's steps, in the order a fresh install meets them (MainActivity: TermsGate → permissions → LicenseGate). */
+    enum class Step { TERMS, PERMISSIONS, LICENCE, CONNECT, DONE }
+
+    /**
+     * Row 1143: the steps the step indicator counts on this install. The terms, the permissions, «Conecta tu música» and «Listo»
+     * are part of every welcome: the permissions gate shows its screen to every install the welcome is owed to, and its key is
+     * written only by that screen's «Continuar». The licence ([licenceShown]) only where the build asks for a subscription
+     * (`BuildConfig.REQUIRE_SUBSCRIPTION`; a `-Pnosub` build goes straight in); there a fresh install always meets it.
+     */
+    fun stepsShown(licenceShown: Boolean): List<Step> = Step.entries.filter { it != Step.LICENCE || licenceShown }
 }

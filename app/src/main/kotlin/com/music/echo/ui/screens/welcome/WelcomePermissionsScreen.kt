@@ -177,6 +177,7 @@ private fun WelcomePermissionsScreen() {
                     )
                 },
             ) {
+                WelcomeStepIndicator(WelcomeFlow.Step.PERMISSIONS)
                 WelcomePortadaTitle(stringResource(R.string.welcome_permissions_title))
                 WelcomePortadaIntro(stringResource(R.string.welcome_permissions_intro))
                 Column(
