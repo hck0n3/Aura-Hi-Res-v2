@@ -825,17 +825,15 @@ internal class AuraGroundDepth {
 internal fun Modifier.auraGroundDepthPlate(tone: () -> Color): Modifier {
     // The window layer's own measurement (AuraWindowInfoSourceGuardTest: no raw window reads outside it).
     val groundHeight = with(androidx.compose.ui.platform.LocalDensity.current) { auraWindowInfo().heightDp.dp.toPx() }
-    // Row 1148: and the width of the pane the ground fills (the window, or the split player's left pane, which starts at the
-    // window's left edge), so the plate's light is centred where the ground's is, whatever the plate's own width and place.
-    val groundWidth = with(androidx.compose.ui.platform.LocalDensity.current) { auraPaneWidthDp().dp.toPx() }
+    // Row 1148 review: the light stays centred on the plate itself — the pane width is overridden for inner panes (Ajustes'
+    // right pane, detail columns), so a window-x offset put the light at the plate's edge there.
     val depth = remember { AuraGroundDepth() }
     val top = remember { floatArrayOf(0f) }
-    val left = remember { floatArrayOf(0f) }
     return this
-        .onGloballyPositioned { it.positionInWindow().let { p -> top[0] = p.y; left[0] = p.x } }
+        .onGloballyPositioned { top[0] = it.positionInWindow().y }
         .drawBehind {
             if (AuraPalette.FlatGround) {
-                depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0], groundWidth = groundWidth, offsetX = left[0])
+                depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0])
             }
         }
 }

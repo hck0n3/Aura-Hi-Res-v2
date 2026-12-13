@@ -42,7 +42,7 @@ class AuraDeepGroundGuardTest {
         assertTrue("the tone on the per-frame ease of row 1065", bloom.contains("private val AuraPageDeepTone: () -> Color? = { if (AuraPalette.FlatGround) AuraPalette.PageGroundDrawn else null }"))
         assertTrue(bloom.contains("cached.record {\n                    drawRect(ground)\n                    depth.draw(this, ground)\n                }"))
         assertTrue(bloom.contains("if (!AuraPalette.FlatGround || top != bottom) return null"))
-        assertTrue("plates over the ground", bloom.contains("if (AuraPalette.FlatGround) {\n                depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0], groundWidth = groundWidth, offsetX = left[0])"))
+        assertTrue("plates over the ground", bloom.contains("if (AuraPalette.FlatGround) {\n                depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0])"))
         // The player and its queue (they alone pass drawnBase; the mini pill does not), the split frame, the classic bar.
         assertTrue(main("ui/newui/AuraPlayer.kt").contains("val deepTone = remember(drawnBase) { drawnBase?.let { tone -> { if (AuraPalette.FlatGround) tone() else null } } }"))
         assertTrue(main("ui/newui/AuraPlayer.kt").contains("}.then(if (baseBrush == null && deepTone != null) AuraDeepGroundElement(deepTone) else Modifier),"))

@@ -60,7 +60,7 @@ class AuraDeepGroundCacheGuardTest {
     }
 
     @Test
-    fun `a plate's light is centred on the pane, not on the plate`() {
+    fun `a plate's light is centred on the plate (row 1148 review)`() {
         val depth = bloom.substringAfter("internal class AuraGroundDepth {").substringBefore("\n}\n")
         assertTrue(depth.contains("groundWidth: Float = scope.size.width,"))
         assertTrue(depth.contains("offsetX: Float = 0f,"))
@@ -68,8 +68,9 @@ class AuraDeepGroundCacheGuardTest {
         assertTrue(depth.contains("val cx = groundWidth / 2f - offsetX"))
         assertTrue("the light is rebuilt when its place changes", depth.contains("if (groundWidth != lightWidth || offsetX != lightOffsetX) {"))
         val plate = bloom.substringAfter("internal fun Modifier.auraGroundDepthPlate(").substringBefore("\n}\n")
-        assertTrue(plate.contains("val groundWidth = with(androidx.compose.ui.platform.LocalDensity.current) { auraPaneWidthDp().dp.toPx() }"))
-        assertTrue(plate.contains(".onGloballyPositioned { it.positionInWindow().let { p -> top[0] = p.y; left[0] = p.x } }"))
-        assertTrue(plate.contains("groundWidth = groundWidth, offsetX = left[0])"))
+        // The pane width is overridden for inner panes (Ajustes' right pane), so a window-x offset misplaced the light there.
+        assertTrue(plate.contains(".onGloballyPositioned { top[0] = it.positionInWindow().y }"))
+        assertTrue(plate.contains("depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0])"))
+        assertTrue(!plate.contains("auraPaneWidthDp()"))
     }
 }
