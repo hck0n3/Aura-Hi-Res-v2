@@ -889,6 +889,12 @@ private const val EQ_CURVE_SPAN = 0.85f
 /** Horizontal room at each end of the curve, so the first and last nodes are drawn and grabbed whole. */
 private val EQ_CURVE_NODE_INSET = 14.dp
 
+/** The band labels under the curve grow with the system font up to this scale, no further (row 1144). */
+private const val EQ_CURVE_LABEL_MAX_FONT_SCALE = 1.5f
+
+/** Least room between two band labels under the curve; closer than this, labels are thinned out (row 1144). */
+private val EQ_CURVE_LABEL_GAP = 4.dp
+
 /** How far above or below a node a finger may land and still take it (the parametric graph's 28 dp). */
 private val EQ_CURVE_GRAB_RADIUS = 28.dp
 
@@ -1514,7 +1520,7 @@ private fun EqCurvePanel(
                     selectedBand = selectedBand,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(with(LocalDensity.current) { 16.sp.toDp() }),
+                        .height(with(LocalDensity.current) { minOf(16.sp.toDp(), (16f * EQ_CURVE_LABEL_MAX_FONT_SCALE).dp) }),
                 )
             }
         }
@@ -1709,7 +1715,11 @@ private fun EqCurveEditor(
     }
 }
 
-/** The bands' names under the curve, each under its node; the selected one in the accent. Decorative for TalkBack. */
+/**
+ * The bands' names under the curve, each under its node; the selected one in the accent. Decorative for TalkBack.
+ * Row 1144: the text stops growing at [EQ_CURVE_LABEL_MAX_FONT_SCALE] and, when the labels still do not fit side by side
+ * (large font on a 360 dp phone), [eqCurveLabelsShown] thins them out so none overlap.
+ */
 @Composable
 private fun EqCurveFrequencyLabels(skin: AuraPanelSkin, selectedBand: Int, modifier: Modifier = Modifier) {
     val muted = skin.inkMuted
@@ -1720,18 +1730,39 @@ private fun EqCurveFrequencyLabels(skin: AuraPanelSkin, selectedBand: Int, modif
         val paint = android.graphics.Paint().apply {
             isAntiAlias = true
             textAlign = android.graphics.Paint.Align.CENTER
-            textSize = 10.sp.toPx()
+            textSize = minOf(10.sp.toPx(), (10f * EQ_CURVE_LABEL_MAX_FONT_SCALE).dp.toPx())
         }
+        val xs = FloatArray(n) { eqCurveX(it, n, size.width, inset) }
+        val widths = FloatArray(n) { paint.measureText(EqConstants.FREQUENCY_LABELS[it]) }
+        val shown = eqCurveLabelsShown(xs, widths, EQ_CURVE_LABEL_GAP.toPx(), selectedBand)
         for (i in 0 until n) {
+            if (!shown[i]) continue
             paint.color = (if (i == selectedBand) accent else muted).toArgb()
             drawContext.canvas.nativeCanvas.drawText(
                 EqConstants.FREQUENCY_LABELS[i],
-                eqCurveX(i, n, size.width, inset),
+                xs[i],
                 size.height - 3.dp.toPx(),
                 paint,
             )
         }
     }
+}
+
+/**
+ * Which of the labels centred at [xs], [widths] wide, to draw so that none overlap (row 1144): every stride-th label
+ * from the first, with the smallest stride whose neighbours keep [gap] between them (1 = all of them), plus the [selected]
+ * band, which hides any other shown label it would touch.
+ */
+internal fun eqCurveLabelsShown(xs: FloatArray, widths: FloatArray, gap: Float, selected: Int): BooleanArray {
+    val n = xs.size
+    fun clash(a: Int, b: Int) = abs(xs[a] - xs[b]) < (widths[a] + widths[b]) / 2f + gap
+    val stride = (1 until n).firstOrNull { s -> (0 until n - s step s).none { clash(it, it + s) } } ?: maxOf(n, 1)
+    val shown = BooleanArray(n) { it % stride == 0 }
+    if (selected in 0 until n) {
+        for (i in 0 until n) if (i != selected && shown[i] && clash(i, selected)) shown[i] = false
+        shown[selected] = true
+    }
+    return shown
 }
 
 /**
@@ -2132,7 +2163,11 @@ private fun Modifier.eqGroupSegment(skin: AuraPanelSkin, first: Boolean, last: B
         }
 }
 
-/** A row of the group: icon, title (and its state underneath), what it shows on the right, and › when it opens something. */
+/**
+ * A row of the group: icon, title (and its state underneath), what it shows on the right, and › when it opens something.
+ * Row 1144: with large font the [trailing] control goes under the title instead of beside it, so the title and its state
+ * keep the row's width and wrap to their two lines instead of being cut (Auto-EQ with «Quitar Auto-EQ»).
+ */
 @Composable
 private fun EqGroupRow(
     skin: AuraPanelSkin,
@@ -2145,6 +2180,7 @@ private fun EqGroupRow(
     trailing: (@Composable () -> Unit)? = null,
     chevron: Boolean = true,
 ) {
+    val trailingBelow = trailing != null && LocalDensity.current.fontScale >= 1.3f
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -2174,8 +2210,9 @@ private fun EqGroupRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (trailingBelow) trailing?.invoke()
         }
-        trailing?.invoke()
+        if (!trailingBelow) trailing?.invoke()
         if (chevron) {
             Icon(
                 imageVector = iad1tya.echo.music.ui.newui.AuraIcons.ChevronRight,
