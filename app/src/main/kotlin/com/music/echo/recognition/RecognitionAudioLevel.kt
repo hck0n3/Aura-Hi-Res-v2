@@ -39,6 +39,17 @@ internal object RecognitionAudioLevel {
 
     const val SILENT_PEAK_DBFS = -80.0
 
+    /**
+     * Quiet enough to try another capture source after the first window (review 2026-12-13), but still sent: −60 dBFS is
+     * a peak of ~33 steps (20·log10(33/32768) ≈ −60). UNPROCESSED applies no gain at all, and on some phones its whole
+     * window peaks around −70 dBFS — far below what the gained VOICE_RECOGNITION path delivers for the same music
+     * (row 8 picked it for having no AGC, not for its level). A window that quiet carries few usable spectral peaks, so
+     * the rest of the 12 s goes to the next source.
+     */
+    fun isTooQuiet(level: Level): Boolean = level.peakDbfs < QUIET_PEAK_DBFS
+
+    const val QUIET_PEAK_DBFS = -60.0
+
     fun format(dbfs: Double): String =
         if (dbfs == Double.NEGATIVE_INFINITY) "-inf" else String.format(Locale.US, "%.1f", dbfs)
 

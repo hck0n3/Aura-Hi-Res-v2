@@ -35,6 +35,15 @@ class RecognitionRobustnessGuardTest {
     }
 
     @Test
+    fun `a very quiet window is not silent but is too quiet (review 2026-12-13)`() {
+        // ~-70 dBFS: a peak of 10 steps, what an UNPROCESSED capture can deliver with no gain.
+        val quiet = RecognitionAudioLevel.measure(pcm(0, 10, -10, 0))
+        assertFalse(RecognitionAudioLevel.isSilent(quiet))
+        assertTrue(RecognitionAudioLevel.isTooQuiet(quiet))
+        assertFalse(RecognitionAudioLevel.isTooQuiet(RecognitionAudioLevel.measure(pcm(0, 2000, -2000, 0))))
+    }
+
+    @Test
     fun `a silent first window hands the rest of the same 12 s to the next source`() {
         val afterUnprocessed = ProgressiveRecognition.rebase(ProgressiveRecognition.CHECKPOINTS_MS.drop(1), 3_000L)
         assertEquals(listOf(3_000L, 5_000L, 9_000L), afterUnprocessed)
@@ -59,7 +68,21 @@ class RecognitionRobustnessGuardTest {
         val s = File(root, "shazamkit/src/main/kotlin/com/music/shazamkit/Shazam.kt").readText()
         val line = s.lines().first { it.trim().startsWith("404 ->") }
         assertFalse(line, line.contains("No match", ignoreCase = true))
-        assertTrue(s.contains("\"direct-cdn\", \"cdn\" -> recognize(signature, sampleDurationMs, cdnHost())"))
+        assertTrue(s.contains("\"direct-cdn\", \"cdn\" -> if (rateLimited) continue else recognize(signature, sampleDurationMs, cdnHost())"))
+    }
+
+    @Test
+    fun `after a 429 the other direct route is skipped and a body without matches is unreadable`() {
+        val s = File(root, "shazamkit/src/main/kotlin/com/music/shazamkit/Shazam.kt").readText()
+        assertTrue(s.contains("\"direct\", \"shazam\" -> if (rateLimited) continue else recognize(signature, sampleDurationMs)"))
+        assertTrue(s.contains("?.status == 429"))
+        assertTrue(s.contains("if (parsed.track == null && parsed.matches == null) throw UnreadableResponseException(null)"))
+    }
+
+    @Test
+    fun `only UNPROCESSED moves on when too quiet, any source when silent`() {
+        val s = File(root, "app/src/main/kotlin/com/music/echo/recognition/MusicRecognitionService.kt").readText()
+        assertTrue(s.contains("silent || (capture.source == MediaRecorder.AudioSource.UNPROCESSED && RecognitionAudioLevel.isTooQuiet(level))"))
     }
 
     @Test

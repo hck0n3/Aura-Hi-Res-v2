@@ -193,12 +193,16 @@ object Shazam {
         val order = ShazamConfig.providerOrder.takeIf { it.isNotEmpty() } ?: ShazamConfig.DEFAULT_PROVIDER_ORDER
         var lastError: Throwable? = null
         var serviceAnswered = false
+        // A route that ended rate-limited (429, after its own retries/backoff) means Shazam is throttling this device:
+        // the other direct route would only repeat the same retries (review 2026-12-13), so it is skipped; the relay
+        // leaves from another address and still runs.
+        var rateLimited = false
 
         for (provider in order) {
             val route = provider.trim().lowercase()
             val result = when (route) {
-                "direct", "shazam" -> recognize(signature, sampleDurationMs)
-                "direct-cdn", "cdn" -> recognize(signature, sampleDurationMs, cdnHost())
+                "direct", "shazam" -> if (rateLimited) continue else recognize(signature, sampleDurationMs)
+                "direct-cdn", "cdn" -> if (rateLimited) continue else recognize(signature, sampleDurationMs, cdnHost())
                 "relay", "worker", "aura" -> recognizeViaRelay(signature, sampleDurationMs)
                 else -> continue // unknown provider name in a published order → skip, don't fail
             }
@@ -213,6 +217,9 @@ object Shazam {
             if (message.contains("No match", ignoreCase = true)) return result
             lastError = result.exceptionOrNull()
             if (lastError is HttpStatusException || lastError is UnreadableResponseException) serviceAnswered = true
+            if ((lastError as? HttpStatusException)?.status == 429 && route != "relay" && route != "worker" && route != "aura") {
+                rateLimited = true
+            }
         }
 
         // Every provider failed (relay undeployed and/or direct blocked). Surface a friendly Spanish
@@ -598,10 +605,15 @@ object Shazam {
     private class HttpStatusException(val status: Int, message: String) : Exception(message)
 
     /** A 2xx whose body is not a Shazam answer: the server answered, so it is neither "No match" nor a connection error. */
-    private class UnreadableResponseException(cause: Throwable) : Exception("Unreadable recognition response", cause)
+    private class UnreadableResponseException(cause: Throwable?) : Exception("Unreadable recognition response", cause)
 
-    private suspend fun readResponse(response: HttpResponse): ShazamResponseJson =
-        try {
+    /**
+     * A tag answer always carries `matches` (an empty list when nothing matched) or a `track`. A 200 JSON with neither is
+     * not a tag answer (a different endpoint, an error page in JSON): unreadable, so the next provider runs instead of
+     * reading it as «no match» (review 2026-12-13).
+     */
+    private suspend fun readResponse(response: HttpResponse): ShazamResponseJson {
+        val parsed = try {
             response.body<ShazamResponseJson>()
         } catch (e: CancellationException) {
             throw e
@@ -610,6 +622,9 @@ object Shazam {
         } catch (e: Exception) {
             throw UnreadableResponseException(e)
         }
+        if (parsed.track == null && parsed.matches == null) throw UnreadableResponseException(null)
+        return parsed
+    }
 
     /** One word for the shared log: no title, artist, URL or response body. */
     private fun describeOutcome(result: Result<RecognitionResult>): String {

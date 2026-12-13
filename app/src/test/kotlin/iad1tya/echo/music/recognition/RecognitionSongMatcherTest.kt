@@ -32,7 +32,11 @@ class RecognitionSongMatcherTest {
         )
         assertEquals(
             TitleMatch.LOOSE,
-            RecognitionSongMatcher.titleMatch("Jesús Adrián Romero - Sumérgeme (Video Oficial)", "Sumérgeme"),
+            RecognitionSongMatcher.titleMatch(
+                "Jesús Adrián Romero - Sumérgeme (Video Oficial)",
+                "Sumérgeme",
+                listOf("Jesús Adrián Romero"),
+            ),
         )
         assertEquals(TitleMatch.LOOSE, RecognitionSongMatcher.titleMatch("Hello (Official Music Video)", "Hello"))
     }
@@ -49,6 +53,40 @@ class RecognitionSongMatcherTest {
     }
 
     @Test
+    fun `an artist - title video and a decorated dash tail still meet the title`() {
+        assertEquals(
+            TitleMatch.LOOSE,
+            RecognitionSongMatcher.titleMatch("Queen - Bohemian Rhapsody (Official Video)", "Bohemian Rhapsody", listOf("Queen")),
+        )
+        assertTrue(RecognitionSongMatcher.titleMatch("Renuévame - En Vivo", "Renuévame (En Vivo)") != TitleMatch.NONE)
+        assertEquals(TitleMatch.LOOSE, RecognitionSongMatcher.titleMatch("Renuévame - En Vivo", "Renuévame"))
+        assertEquals(TitleMatch.LOOSE, RecognitionSongMatcher.titleMatch("Song A - Live at Wembley", "Song A"))
+    }
+
+    @Test
+    fun `a decoration on its own is never the title (review 2026-12-13)`() {
+        assertEquals(
+            TitleMatch.NONE,
+            RecognitionSongMatcher.titleMatch("Killer Queen - Remastered 2011", "Bohemian Rhapsody - Remastered 2011", listOf("Queen")),
+        )
+        assertEquals(
+            TitleMatch.NONE,
+            RecognitionSongMatcher.titleMatch("El Tóxico - En Vivo", "Siempre Te Voy A Querer - En Vivo"),
+        )
+        assertEquals(TitleMatch.NONE, RecognitionSongMatcher.titleMatch("Hola - Acústico", "Adiós - Acústico"))
+        assertEquals(
+            TitleMatch.NONE,
+            RecognitionSongMatcher.titleMatch("Song A - Live at Wembley", "Song B - Live at Wembley"),
+        )
+        assertEquals(TitleMatch.NONE, RecognitionSongMatcher.titleMatch("Video Games - Radio Edit", "Radio"))
+        assertEquals(
+            TitleMatch.NONE,
+            RecognitionSongMatcher.titleMatch("Black Sabbath - Paranoid (Official Video)", "Black Sabbath", listOf("Black Sabbath")),
+        )
+        assertEquals(TitleMatch.NONE, RecognitionSongMatcher.titleMatch("En Vivo", "En"))
+    }
+
+    @Test
     fun `a different song by the same artist never matches`() {
         // «Ella Baila Sola» CONTAINS «Sola»: containment alone would play the wrong song.
         assertEquals(TitleMatch.NONE, RecognitionSongMatcher.titleMatch("Ella Baila Sola", "Sola"))
@@ -62,6 +100,19 @@ class RecognitionSongMatcherTest {
         assertFalse(RecognitionSongMatcher.artistsAgree(listOf("Marcos Witt"), "Jesús Adrián Romero"))
         assertFalse(RecognitionSongMatcher.artistsAgree(listOf("Mariana"), "Ana"))
         assertFalse(RecognitionSongMatcher.artistsAgree(emptyList(), "Queen"))
+    }
+
+    @Test
+    fun `a piece of a group name never matches another artist (review 2026-12-13)`() {
+        assertFalse(RecognitionSongMatcher.artistsAgree(listOf("Jesse McCartney"), "Jesse & Joy"))
+        assertFalse(RecognitionSongMatcher.artistsAgree(listOf("Joy Huerta"), "Jesse & Joy"))
+        assertFalse(RecognitionSongMatcher.artistsAgree(listOf("Rage Against The Machine"), "Florence + The Machine"))
+        assertFalse(RecognitionSongMatcher.artistsAgree(listOf("Paul Simon"), "Simon & Garfunkel"))
+        assertFalse(RecognitionSongMatcher.artistsAgree(listOf("Rare Earth"), "Earth, Wind & Fire"))
+        assertFalse(RecognitionSongMatcher.artistsAgree(listOf("Sons of the East"), "Mumford & Sons"))
+        assertTrue(RecognitionSongMatcher.artistsAgree(listOf("Earth, Wind & Fire"), "Earth, Wind & Fire"))
+        assertTrue(RecognitionSongMatcher.artistsAgree(listOf("Florence + The Machine"), "Florence & The Machine"))
+        assertTrue(RecognitionSongMatcher.artistsAgree(listOf("Simon & Garfunkel"), "Simon and Garfunkel"))
     }
 
     @Test

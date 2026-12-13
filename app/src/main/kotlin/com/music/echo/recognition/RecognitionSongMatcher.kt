@@ -13,37 +13,50 @@ import java.text.Normalizer
  *
  * A wrong song is worse than none (rows 312/434), so the loose level is NOT «one title contains the other»: «Ella Baila
  * Sola» contains «Sola» and is another song. The loose level is word-for-word equality once the decorations are taken
- * off: any ()/[] group, the part after « - », and trailing words such as live / en vivo / remastered / version / official
- * video / a year. «Renuévame (En Vivo)» meets «Renuevame», «Bohemian Rhapsody (Remastered 2011)» meets «Bohemian
- * Rhapsody - Remastered 2011».
+ * off: any ()/[] group, a « - » tail that is itself a decoration, and trailing words such as live / en vivo / remastered /
+ * version / official video / a year. «Renuévame (En Vivo)» meets «Renuevame», «Bohemian Rhapsody (Remastered 2011)»
+ * meets «Bohemian Rhapsody».
+ *
+ * Review 2026-12-13: a side of « - » is a title only in two forms — «Title - <decoration>» (the left side) and
+ * «<artist> - Title» (the right side, when the left side IS one of the artists). A decoration is never a title on its
+ * own, so «Killer Queen - Remastered 2011» no longer meets «Bohemian Rhapsody - Remastered 2011» on «remastered».
  */
 internal object RecognitionSongMatcher {
 
     enum class TitleMatch { NONE, LOOSE, EXACT }
 
-    /** [EXACT][TitleMatch.EXACT] when the folded titles are equal decorations included; [LOOSE][TitleMatch.LOOSE] when equal without them. */
-    fun titleMatch(candidate: String, recognized: String): TitleMatch {
+    /**
+     * [EXACT][TitleMatch.EXACT] when the folded titles are equal decorations included; [LOOSE][TitleMatch.LOOSE] when equal
+     * without them. [artists] (both sides' credits) is what lets «Queen - Bohemian Rhapsody (Official Video)» read as the
+     * title «Bohemian Rhapsody».
+     */
+    fun titleMatch(candidate: String, recognized: String, artists: List<String> = emptyList()): TitleMatch {
         val c = fold(candidate)
         val r = fold(recognized)
         val cExact = words(c)
         val rExact = words(r)
         if (cExact.isEmpty() || rExact.isEmpty()) return TitleMatch.NONE
         if (cExact == rExact) return TitleMatch.EXACT
-        val cCores = cores(c)
-        return if (cores(r).any { it in cCores }) TitleMatch.LOOSE else TitleMatch.NONE
+        val cCores = cores(c, artists)
+        return if (cores(r, artists).any { it in cCores }) TitleMatch.LOOSE else TitleMatch.NONE
     }
 
     /**
-     * True when the main artist of one side is among the artists of the other («Bad Bunny & J Balvin» vs «J Balvin»),
-     * accents ignored. A name inside a longer credit counts on whole words («MTZ Manuel Turizo» vs «Manuel Turizo»), never
-     * on a fragment of a word.
+     * True when the artists agree, accents ignored: the whole credits are equal, or the main artist of one side EQUALS
+     * one of the other side's artists («Bad Bunny & J Balvin» vs «J Balvin»). A name inside a longer one counts only
+     * between the two main artists and only for names of two words or more («Manuel Turizo» in «MTZ Manuel Turizo»):
+     * a one-word piece of a group («Jesse» of «Jesse & Joy», «Simon» of «Simon & Garfunkel») never matches inside
+     * another name, and neither does a non-main piece («The Machine» of «Florence + The Machine»).
      */
     fun artistsAgree(candidateArtists: List<String>, recognizedArtist: String): Boolean {
+        val recognizedWhole = words(foldArtist(recognizedArtist)).joinToString(" ")
+        if (recognizedWhole.isEmpty()) return false
+        if (candidateArtists.any { words(foldArtist(it)).joinToString(" ") == recognizedWhole }) return true
         val candidate = candidateArtists.flatMap(::splitArtists).distinct()
         val recognized = splitArtists(recognizedArtist)
         if (candidate.isEmpty() || recognized.isEmpty()) return false
-        return candidate.any { sameArtist(it, recognized.first()) } ||
-            recognized.any { sameArtist(it, candidate.first()) }
+        if (candidate.any { it == recognized.first() } || recognized.any { it == candidate.first() }) return true
+        return phraseInside(candidate.first(), recognized.first()) || phraseInside(recognized.first(), candidate.first())
     }
 
     /** The recognised title without ()/[] groups and «feat.» credits, accents and case kept: a second, plainer search query. */
@@ -72,14 +85,46 @@ internal object RecognitionSongMatcher {
     private fun words(folded: String): List<String> =
         folded.replace(NOT_WORD, " ").trim().split(SPACES).filter { it.isNotEmpty() }
 
-    /** The title without decorations, in every reading: whole, and each side of « - » («Artist - Title» videos). */
-    private fun cores(folded: String): Set<String> {
-        val unbracketed = folded.replace(BRACKETED, " ").replace(OPEN_BRACKET_TAIL, " ")
-        val parts = unbracketed.split(DASH_SEPARATOR)
-        val readings = if (parts.size > 1) listOf(unbracketed) + parts else listOf(unbracketed)
-        return readings.mapNotNull { reading ->
-            trimTrailingDecorations(words(reading)).takeIf { it.isNotEmpty() }?.joinToString(" ")
-        }.toSet()
+    /** The title without decorations; never a decoration alone. */
+    private fun cores(folded: String, artists: List<String>): Set<String> =
+        titleCores(folded.replace(BRACKETED, " ").replace(OPEN_BRACKET_TAIL, " "), artists)
+
+    private fun titleCores(text: String, artists: List<String>): Set<String> {
+        val dash = DASH_SEPARATOR.find(text)
+        if (dash == null) {
+            val tokens = words(text)
+            return if (tokens.isEmpty() || isPureDecoration(tokens)) {
+                emptySet()
+            } else {
+                setOf(trimTrailingDecorations(tokens).joinToString(" "))
+            }
+        }
+        val left = text.substring(0, dash.range.first)
+        val right = text.substring(dash.range.last + 1)
+        val out = HashSet<String>()
+        // «Title - Remastered 2011», «Song - Live at Wembley»: the right side is a decoration, the left side the title.
+        if (startsWithDecoration(words(right))) out += titleCores(left, artists)
+        // «Artist - Title (Official Video)»: the left side is one of the artists, the right side the title.
+        if (artists.any { artistsAgree(listOf(left), it) }) out += titleCores(right, artists)
+        return out
+    }
+
+    private fun isPureDecoration(tokens: List<String>): Boolean {
+        var removed: String? = null
+        for (token in tokens.asReversed()) {
+            val strip = token in DECORATION_WORDS || YEAR.matches(token) ||
+                (removed != null && DECORATION_LEADS[token]?.contains(removed) == true)
+            if (!strip) return false
+            removed = token
+        }
+        return true
+    }
+
+    /** A decoration and anything after it: «live at wembley», «en vivo», «radio edit», «remastered 2011». */
+    private fun startsWithDecoration(tokens: List<String>): Boolean {
+        val first = tokens.firstOrNull() ?: return false
+        return first in DECORATION_WORDS || YEAR.matches(first) ||
+            tokens.getOrNull(1)?.let { DECORATION_LEADS[first]?.contains(it) } == true
     }
 
     private fun trimTrailingDecorations(tokens: List<String>): List<String> {
@@ -95,17 +140,21 @@ internal object RecognitionSongMatcher {
         return out
     }
 
-    private fun splitArtists(s: String): List<String> =
+    private fun foldArtist(s: String): String =
         Normalizer.normalize(s, Normalizer.Form.NFD)
             .replace(MARKS, "")
             .lowercase()
             .replace(APOSTROPHES, "")
+
+    private fun splitArtists(s: String): List<String> =
+        foldArtist(s)
             .split(ARTIST_SEPARATOR)
             .map { words(it).joinToString(" ") }
             .filter { it.isNotEmpty() }
 
-    private fun sameArtist(a: String, b: String): Boolean =
-        a == b || " $a ".contains(" $b ") || " $b ".contains(" $a ")
+    /** [inner] of two words or more, on whole words, inside [outer]. */
+    private fun phraseInside(inner: String, outer: String): Boolean =
+        inner != outer && inner.contains(' ') && " $outer ".contains(" $inner ")
 
     private val MARKS = Regex("\\p{Mn}+")
     private val APOSTROPHES = Regex("['`´]")
@@ -123,7 +172,7 @@ internal object RecognitionSongMatcher {
     private val DECORATION_WORDS = setOf(
         "live", "vivo", "directo", "remastered", "remaster", "remasterizado", "remasterizada", "remasterizacion",
         "version", "official", "oficial", "video", "videoclip", "audio", "lyric", "lyrics", "letra", "visualizer",
-        "visualiser", "hd", "hq", "mv", "remix", "edit", "single", "explicit",
+        "visualiser", "hd", "hq", "mv", "remix", "edit", "single", "explicit", "acustico", "acoustic", "unplugged",
     )
 
     /** A word that is a decoration only before the one already removed: «en vivo», «ao vivo», «music video». */
@@ -131,5 +180,6 @@ internal object RecognitionSongMatcher {
         "en" to setOf("vivo", "directo"),
         "ao" to setOf("vivo"),
         "music" to setOf("video"),
+        "radio" to setOf("edit", "version", "mix"),
     )
 }

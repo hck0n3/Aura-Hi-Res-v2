@@ -86,11 +86,13 @@ import coil3.compose.AsyncImage
 import com.music.innertube.YouTube
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
+import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.recognition.RecognitionResolveLadder
 import iad1tya.echo.music.recognition.RecognitionSongMatcher
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.newui.AuraPalette
@@ -108,7 +110,10 @@ import iad1tya.echo.music.ui.newui.AuraGlassRow
 import iad1tya.echo.music.ui.newui.AuraGlassSlab
 import com.music.shazamkit.models.RecognitionResult
 import com.music.shazamkit.models.RecognitionStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -290,6 +295,8 @@ private fun RecognitionWindow(
     var resolvedSong by remember { mutableStateOf<SongItem?>(null) }
     var resolveFailed by remember { mutableStateOf(false) }
     var resolvedTrackId by remember { mutableStateOf<String?>(null) }
+    // One ladder per recognition, shared by the pre-resolve and the Play tap (review 2026-12-13).
+    val resolveSlot = remember { RecognitionResolveSlot() }
 
     val successResult = (recognitionStatus as? RecognitionStatus.Success)?.result
     LaunchedEffect(successResult?.trackId) {
@@ -303,7 +310,7 @@ private fun RecognitionWindow(
         }
         resolvedSong = null
         resolveFailed = false
-        val resolved = resolveRecognizedSong(result)
+        val resolved = resolveSlot.resolve(result, coroutineScope)
         val match = resolved.getOrNull()
         if (match != null) {
             resolvedSong = match
@@ -325,7 +332,8 @@ private fun RecognitionWindow(
     // agree — see bestSongMatch), so this either plays the recognized track or plays NOTHING; it never
     // falls back to a blind first search result (that was the "plays an unrelated song" bug). The tap
     // does NOT depend on the maybe-null pre-resolved value: if the one-shot resolve hasn't finished (or
-    // resolved a PREVIOUS recognition), it resolves the shown title+artist now, in the coroutine.
+    // resolved a PREVIOUS recognition), it resolves the shown title+artist now, in the coroutine — joining
+    // the pre-resolve if it is still running, and reusing a «not found» already answered for this recognition.
     fun playRecognizedSong(result: RecognitionResult) {
         val connection = playerConnection
         if (connection == null) {
@@ -347,7 +355,7 @@ private fun RecognitionWindow(
             ) {
                 Result.success(cached)
             } else {
-                resolveRecognizedSong(result)
+                resolveSlot.resolve(result, coroutineScope)
             }
             val song = resolved.getOrNull()
             if (song == null) {
@@ -903,42 +911,70 @@ private fun ProcessingState(skin: AuraPanelSkin) {
 // decorations folded on BOTH sides, the displayed text untouched). Never true without the artist check.
 private fun recognizedMatch(song: SongItem, result: RecognitionResult): RecognitionSongMatcher.TitleMatch =
     if (RecognitionSongMatcher.artistsAgree(song.artists.map { it.name }, result.artist)) {
-        RecognitionSongMatcher.titleMatch(song.title, result.title)
+        RecognitionSongMatcher.titleMatch(song.title, result.title, song.artists.map { it.name } + result.artist)
     } else {
         RecognitionSongMatcher.TitleMatch.NONE
     }
 
+/**
+ * The resolve of the recognition on screen, shared: a Play tap while the pre-resolve runs awaits that same search
+ * instead of starting a second ladder, and a «not found» already answered for this recognition is reused (only a
+ * network failure is searched again). Main thread only (the window's LaunchedEffect and its coroutine scope).
+ */
+private class RecognitionResolveSlot {
+    private var trackId: String? = null
+    private var pending: Deferred<Result<SongItem?>>? = null
+
+    suspend fun resolve(result: RecognitionResult, scope: CoroutineScope): Result<SongItem?> {
+        val current = pending?.takeIf { trackId == result.trackId && !it.isCancelled }
+        val reuse = current != null && (!current.isCompleted || current.await().isSuccess)
+        val job = if (reuse && current != null) {
+            current
+        } else {
+            if (trackId != result.trackId) pending?.cancel()
+            scope.async { resolveRecognizedSong(result) }.also {
+                pending = it
+                trackId = result.trackId
+            }
+        }
+        return job.await()
+    }
+}
+
 // The single search + best-match used everywhere in this screen (one-shot pre-resolve AND the Play
-// tap), so Play, Like and Add-to-playlist all target the SAME YouTube Music song. A ladder that stops
-// at the first confident hit (owner 2026-12-13: «que sí o sí la busque y la reproduzca»): songs, then
+// tap), so Play, Like and Add-to-playlist all target the SAME YouTube Music song. A ladder
+// (owner 2026-12-13: «que sí o sí la busque y la reproduzca»; RecognitionResolveLadder): songs, then
 // videos (also playable), then the title without its decorations, then the unfiltered search the
-// search screen shows — at most four requests. success(null) = searched and nothing agreed;
-// failure = a search could not be made (offline), which must not read as «not found».
+// search screen shows — at most four requests, a failed one skipped, an exact hit ends it.
+// success(null) = searched and nothing agreed; failure = no search could be made (offline), which
+// must not read as «not found».
 private suspend fun resolveRecognizedSong(result: RecognitionResult): Result<SongItem?> =
     withContext(Dispatchers.IO) {
         val query = "${result.title} ${result.artist}"
         val songs = ArrayList<SongItem>()
-        for (step in 0 until 4) {
-            val search = when (step) {
-                0 -> YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).map { it.items }
-                1 -> YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO).map { it.items }
-                2 -> YouTube.search(RecognitionSongMatcher.cleanTitleForSearch(result.title), YouTube.SearchFilter.FILTER_SONG)
-                    .map { it.items }
-                else -> YouTube.searchSummary(query).map { page -> page.summaries.flatMap { it.items } }
-            }
-            val found = search.map { items -> items.filterIsInstance<SongItem>() }.getOrElse { e ->
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                Timber.w("Recognition: song search failed (%s)", e.javaClass.simpleName)
-                return@withContext Result.failure(e)
-            }.filterNot { it.unavailable }
-            songs += found
-            bestSongMatch(found, result)?.let { return@withContext Result.success(it) }
+        fun Result<List<YTItem>>.asSongs(): Result<List<SongItem>> =
+            map { items -> items.filterIsInstance<SongItem>().filterNot { it.unavailable } }
+                .onSuccess { songs += it }
+                .onFailure { e ->
+                    Timber.w("Recognition: song search failed (%s)", e.javaClass.simpleName)
+                }
+        val steps = listOf<suspend () -> Result<List<SongItem>>>(
+            { YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).map { it.items }.asSongs() },
+            { YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO).map { it.items }.asSongs() },
+            {
+                YouTube.search(RecognitionSongMatcher.cleanTitleForSearch(result.title), YouTube.SearchFilter.FILTER_SONG)
+                    .map { it.items }.asSongs()
+            },
+            { YouTube.searchSummary(query).map { page -> page.summaries.flatMap { it.items } }.asSongs() },
+        )
+        val resolved = RecognitionResolveLadder.resolve(steps) { found -> bestSongMatch(found, result) }
+        if (resolved.isSuccess && resolved.getOrNull() == null) {
+            Timber.w("Recognition: no confident YouTube Music match (searched %d songs)", songs.size)
         }
-        Timber.w("Recognition: no confident YouTube Music match (searched %d songs)", songs.size)
-        Result.success(null)
+        resolved
     }
 
-private fun bestSongMatch(songs: List<SongItem>, result: RecognitionResult): SongItem? {
+private fun bestSongMatch(songs: List<SongItem>, result: RecognitionResult): RecognitionResolveLadder.Pick<SongItem>? {
     // Resolve the recognized song (the EXACT title + artist shown on screen) to a real YouTube Music
     // song. BOTH the title AND the artist must agree — there is deliberately NO title-only / first-
     // result fallback. The old title-only fallbacks resolved to a same-title (or merely substring-
@@ -949,11 +985,14 @@ private fun bestSongMatch(songs: List<SongItem>, result: RecognitionResult): Son
     // exact id is present among the results AND its title + artist already agree.
     // The loose level is word-for-word equality without decorations, not containment: "ella baila
     // sola" CONTAINS "sola", and a recognition of "Sola" must not resolve to "Ella Baila Sola".
-    return result.youtubeVideoId?.let { id ->
+    // Shazam's confirmed id and an EXACT title end the ladder; a LOOSE one is kept while later steps look for exact.
+    result.youtubeVideoId?.let { id ->
         songs.firstOrNull { s -> s.id == id && recognizedMatch(s, result) != RecognitionSongMatcher.TitleMatch.NONE }
-    }
-        ?: songs.firstOrNull { s -> recognizedMatch(s, result) == RecognitionSongMatcher.TitleMatch.EXACT }
-        ?: songs.firstOrNull { s -> recognizedMatch(s, result) == RecognitionSongMatcher.TitleMatch.LOOSE }
+    }?.let { return RecognitionResolveLadder.Pick(it, exact = true) }
+    songs.firstOrNull { s -> recognizedMatch(s, result) == RecognitionSongMatcher.TitleMatch.EXACT }
+        ?.let { return RecognitionResolveLadder.Pick(it, exact = true) }
+    return songs.firstOrNull { s -> recognizedMatch(s, result) == RecognitionSongMatcher.TitleMatch.LOOSE }
+        ?.let { RecognitionResolveLadder.Pick(it, exact = false) }
 }
 
 @Composable

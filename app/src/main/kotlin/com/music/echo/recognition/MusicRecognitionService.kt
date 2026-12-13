@@ -212,22 +212,10 @@ object MusicRecognitionService {
                 }
 
                 val level = RecognitionAudioLevel.measure(bytes)
-                if (RecognitionAudioLevel.isSilent(level)) {
+                val silent = RecognitionAudioLevel.isSilent(level)
+                if (silent) {
                     silentWindows++
                     logWindow(bytes, level, peaks = -1, routes = "silent, not sent", status = "skipped")
-                    // The FIRST window of a capture is silent: the next source in the cascade (UNPROCESSED →
-                    // VOICE_RECOGNITION → MIC) gets the rest of the same 12 s, on its own clock.
-                    val next = sources.indexOf(capture.source) + 1
-                    if (index == 0 && next in 1 until sources.size && checkpoints.size > 1) {
-                        recorder.cancel()
-                        recorder.join()
-                        Timber.i("Recognition capture: %s is silent, trying the next source", sourceName(capture.source))
-                        checkpoints = ProgressiveRecognition.rebase(checkpoints.drop(1), consumedMs = checkpointMs)
-                        capture = RecordingBuffer()
-                        recorder = launchRecorder(capture, sources.drop(next), checkpoints.last())
-                        index = 0
-                        continue
-                    }
                 } else {
                     heardSound = true
                     when (val outcome = queryWindow(bytes, level)) {
@@ -239,6 +227,23 @@ object MusicRecognitionService {
                         is RecognitionStatus.Error -> lastError = outcome
                         else -> Unit
                     }
+                }
+                // The FIRST window of a capture is silent (or, on UNPROCESSED, which has no gain, too quiet): the next
+                // source in the cascade (UNPROCESSED → VOICE_RECOGNITION → MIC) gets the rest of the same 12 s, on its
+                // own clock. «Too quiet» does not move VOICE_RECOGNITION to MIC: MIC's speech AGC/NS is what row 8 avoids.
+                val next = sources.indexOf(capture.source) + 1
+                val switchSource = index == 0 && next in 1 until sources.size && checkpoints.size > 1 && (
+                    silent || (capture.source == MediaRecorder.AudioSource.UNPROCESSED && RecognitionAudioLevel.isTooQuiet(level))
+                )
+                if (switchSource) {
+                    recorder.cancel()
+                    recorder.join()
+                    Timber.i("Recognition capture: %s is %s, trying the next source", sourceName(capture.source), if (silent) "silent" else "too quiet")
+                    checkpoints = ProgressiveRecognition.rebase(checkpoints.drop(1), consumedMs = checkpointMs)
+                    capture = RecordingBuffer()
+                    recorder = launchRecorder(capture, sources.drop(next), checkpoints.last())
+                    index = 0
+                    continue
                 }
                 if (capture.isFinished() && capture.size() <= bytes.size) break
                 index++
