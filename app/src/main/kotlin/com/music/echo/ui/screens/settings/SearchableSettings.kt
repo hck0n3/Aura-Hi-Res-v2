@@ -3,6 +3,7 @@ package iad1tya.echo.music.ui.screens.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import iad1tya.echo.music.R
+import iad1tya.echo.music.utils.OpenLinkServices
 
 // Central, de-branded settings-search index (adapted from upstream commit e244ac9).
 //
@@ -723,6 +724,143 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.feedback_send), "Reportar y sugerir", "settings/feedback"),
             Triple(stringResource(R.string.listen_together_unblock), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.force_update_cipher_desc), "Descifrado de reproducción", "settings/youtube_decryption"),
+            // ---------------------------------------------------------------------------------------------
+            // Registry row 1160 (owner 2026-12-13, «que todos los ajustes, submenú, todo lo que esté en Ajustes, todo esté
+            // indexado»). Rows the coverage test could not see (their title is not written as `title = { Text(…) }`), the
+            // sub-pages that had no entry of their own, and the choices of each picker. A choice's section is the row that
+            // opens its picker (see getSearchableSettingSubmenus): the result lands on that row.
+            // Sincronizar dispositivos: two switches drawn by switchItem(title = …).
+            Triple(stringResource(R.string.device_sync_auto), "Sincronizar dispositivos", "settings/device_sync"),
+            Triple(stringResource(R.string.device_sync_auto_desc), "Sincronizar dispositivos", "settings/device_sync"),
+            Triple(stringResource(R.string.device_sync_library), "Sincronizar dispositivos", "settings/device_sync"),
+            Triple(stringResource(R.string.device_sync_library_desc), "Sincronizar dispositivos", "settings/device_sync"),
+            // Liquid Glass: two of its group headings.
+            Triple(stringResource(R.string.liquid_glass_per_component), "Liquid Glass", "settings/appearance/liquidglass"),
+            Triple(stringResource(R.string.liquid_glass_effects), "Liquid Glass", "settings/appearance/liquidglass"),
+            // Tema: the two mode cards, the six colour roles and the three intensity cards.
+            Triple("Dark", "Tema", "settings/appearance/theme"),
+            Triple("AMOLED", "Tema", "settings/appearance/theme"),
+            Triple(stringResource(R.string.theme_role_background), "Tema", "settings/appearance/theme"),
+            Triple(stringResource(R.string.theme_role_surface), "Tema", "settings/appearance/theme"),
+            Triple(stringResource(R.string.theme_role_on_background), "Tema", "settings/appearance/theme"),
+            Triple(stringResource(R.string.theme_role_on_surface_variant), "Tema", "settings/appearance/theme"),
+            Triple(stringResource(R.string.theme_role_outline), "Tema", "settings/appearance/theme"),
+            Triple(stringResource(R.string.theme_role_on_primary), "Tema", "settings/appearance/theme"),
+            Triple(stringResource(R.string.accent_intensity_soft), "Tema", "settings/appearance/theme"),
+            Triple(stringResource(R.string.accent_intensity_vivid), "Tema", "settings/appearance/theme"),
+            Triple(stringResource(R.string.accent_intensity_exact), "Tema", "settings/appearance/theme"),
+            // Contenido ▸ Abrir enlaces: one switch per service, with the exact words the row shows.
+            *OpenLinkServices.Service.entries.map { service ->
+                Triple(stringResource(R.string.open_links_service_title, service.displayName), "Contenido", "settings/content")
+            }.toTypedArray(),
+            // Acerca de: its rows and the headings of its blocks.
+            Triple(stringResource(R.string.terms_about_entry), stringResource(R.string.about), "settings/about"),
+            Triple("Motor de audio Superpowered", stringResource(R.string.about), "settings/about"),
+            Triple("Compartir Aura Hi-Res", stringResource(R.string.about), "settings/about"),
+            Triple("Iconos del reproductor", stringResource(R.string.about), "settings/about"),
+            Triple("Iconos de navegación y biblioteca", stringResource(R.string.about), "settings/about"),
+            Triple("Indicadores de estado", stringResource(R.string.about), "settings/about"),
+            Triple("Reproducción y calidad de audio", stringResource(R.string.about), "settings/about"),
+            Triple("Ecualizador y sonido", stringResource(R.string.about), "settings/about"),
+            Triple("Descubrimiento y cola inteligente", stringResource(R.string.about), "settings/about"),
+            Triple("Letras", stringResource(R.string.about), "settings/about"),
+            Triple("Biblioteca y listas", stringResource(R.string.about), "settings/about"),
+            Triple("Importar y migrar", stringResource(R.string.about), "settings/about"),
+            Triple("Escuchar juntos", stringResource(R.string.about), "settings/about"),
+            Triple("En el coche, en la tele y en tu pantalla de inicio", stringResource(R.string.about), "settings/about"),
+            Triple("Reconocer y buscar", stringResource(R.string.about), "settings/about"),
+            Triple("Apariencia y personalización", stringResource(R.string.about), "settings/about"),
+            Triple("Privacidad, control y estabilidad", stringResource(R.string.about), "settings/about"),
+            Triple("Información legal", stringResource(R.string.about), "settings/about"),
+            // Sub-pages: each one by the title of its own top bar, so the result opens the page itself.
+            Triple(stringResource(R.string.hidden_items_title), stringResource(R.string.hidden_items_title), "settings/content/hidden"),
+            Triple(stringResource(R.string.taste_title), stringResource(R.string.taste_title), "settings/ai/taste"),
+            Triple(stringResource(R.string.taste_ai_title), stringResource(R.string.taste_title), "settings/ai/taste"),
+            Triple(stringResource(R.string.sub_cleanup_title), stringResource(R.string.sub_cleanup_title), "settings/accounts/subscription_cleanup"),
+            Triple(stringResource(R.string.tvlink_receive_title), stringResource(R.string.tvlink_receive_title), "settings/accounts/tv_link_receive"),
+            Triple(stringResource(R.string.tvlink_send_title), stringResource(R.string.tvlink_send_title), "settings/accounts/tv_link_send"),
+            Triple(stringResource(R.string.service_uptime), stringResource(R.string.service_uptime), "uptime"),
+            Triple(stringResource(R.string.music_providers), stringResource(R.string.service_uptime), "uptime"),
+            Triple(stringResource(R.string.canvas_providers), stringResource(R.string.service_uptime), "uptime"),
+            Triple(stringResource(R.string.terms_title), stringResource(R.string.terms_title), "settings/terms"),
+            Triple(stringResource(R.string.privacy_policy_title), stringResource(R.string.privacy_policy_title), "settings/privacy_policy"),
+            Triple(stringResource(R.string.changelog_title), stringResource(R.string.changelog_title), "settings/changelog"),
+            Triple("Elige tus artistas favoritos", "Elige tus artistas favoritos", "onboarding_artists"),
+            Triple("¿Qué géneros te gustan?", "¿Qué géneros te gustan?", "onboarding_genres"),
+            // Copias de seguridad: the row that opens its «Importar» sub-screen (its import rows are indexed above).
+            Triple("Importar", "Copias de seguridad", "settings/backup_restore"),
+            // Migrar lista: its sources (shown once a Google account is signed in).
+            Triple(stringResource(R.string.migrate_source_file), stringResource(R.string.migrate_playlist), "migration"),
+            Triple(stringResource(R.string.migrate_source_deezer), stringResource(R.string.migrate_playlist), "migration"),
+            Triple(stringResource(R.string.migrate_source_tidal), stringResource(R.string.migrate_playlist), "migration"),
+            Triple(stringResource(R.string.migrate_source_apple), stringResource(R.string.migrate_playlist), "migration"),
+            Triple(stringResource(R.string.migrate_source_amazon), stringResource(R.string.migrate_playlist), "migration"),
+            // Importar desde Spotify: its rows (most show once Spotify is connected).
+            Triple(stringResource(R.string.spotify_connect), stringResource(R.string.spotify_import_title), "settings/spotify_import"),
+            Triple(stringResource(R.string.spotify_add_by_link), stringResource(R.string.spotify_import_title), "settings/spotify_import"),
+            Triple(stringResource(R.string.spotify_select_sources), stringResource(R.string.spotify_import_title), "settings/spotify_import"),
+            Triple(stringResource(R.string.spotify_import_selected), stringResource(R.string.spotify_import_title), "settings/spotify_import"),
+            Triple(stringResource(R.string.spotify_refresh), stringResource(R.string.spotify_import_title), "settings/spotify_import"),
+            Triple("Sincronización programada", stringResource(R.string.spotify_import_title), "settings/spotify_import"),
+            Triple("Listas a sincronizar", stringResource(R.string.spotify_import_title), "settings/spotify_import"),
+            // Choices of a picker (section = the row that opens it).
+            Triple("Lineal", "Estilo de transición", "settings/player"),
+            Triple("Suave (igual potencia)", "Estilo de transición", "settings/player"),
+            Triple("Suave larga (curva S)", "Estilo de transición", "settings/player"),
+            Triple("Exponencial (rápida)", "Estilo de transición", "settings/player"),
+            Triple("Cruce natural (una baja mientras la otra sube)", "Estilo de transición", "settings/player"),
+            Triple("V (sale, luego entra)", "Estilo de transición", "settings/player"),
+            Triple("Logarítmica (muere de verdad)", "Estilo de transición", "settings/player"),
+            Triple("Respiro profundo (pausa marcada)", "Estilo de transición", "settings/player"),
+            Triple("Ultra suave (ganancia constante)", "Estilo de transición", "settings/player"),
+            Triple(stringResource(R.string.stream_quality_high), stringResource(R.string.stream_quality_wifi), "settings/player"),
+            Triple(stringResource(R.string.stream_quality_saver), stringResource(R.string.stream_quality_wifi), "settings/player"),
+            Triple(stringResource(R.string.none), stringResource(R.string.lyrics_animation_style), "settings/appearance"),
+            Triple(stringResource(R.string.player_background_liquid_glass), stringResource(R.string.player_background_style), "settings/appearance"),
+            Triple(stringResource(R.string.default_), stringResource(R.string.player_slider_style), "settings/appearance"),
+            Triple(stringResource(R.string.device_form_auto), stringResource(R.string.device_form_title), "settings/appearance"),
+            Triple(stringResource(R.string.device_form_phone), stringResource(R.string.device_form_title), "settings/appearance"),
+            Triple(stringResource(R.string.device_form_tablet), stringResource(R.string.device_form_title), "settings/appearance"),
+            Triple(stringResource(R.string.device_form_foldable), stringResource(R.string.device_form_title), "settings/appearance"),
+            Triple(stringResource(R.string.device_form_tv), stringResource(R.string.device_form_title), "settings/appearance"),
+            Triple(stringResource(R.string.home_mode_taste), stringResource(R.string.home_mode_title), "settings/content"),
+            Triple(stringResource(R.string.home_mode_all), stringResource(R.string.home_mode_title), "settings/content"),
+            Triple("OpenRouter", stringResource(R.string.ai_provider), "settings/ai"),
+            Triple("Groq", stringResource(R.string.ai_provider), "settings/ai"),
+            Triple("OpenAI", stringResource(R.string.ai_provider), "settings/ai"),
+            Triple("Perplexity", stringResource(R.string.ai_provider), "settings/ai"),
+            Triple("Gemini", stringResource(R.string.ai_provider), "settings/ai"),
+            Triple("XAi", stringResource(R.string.ai_provider), "settings/ai"),
+            Triple("Mistral", stringResource(R.string.ai_provider), "settings/ai"),
+            Triple("Nvidia", stringResource(R.string.ai_provider), "settings/ai"),
+            Triple("DeepL", stringResource(R.string.ai_provider), "settings/ai"),
+            Triple("Custom", stringResource(R.string.ai_provider), "settings/ai"),
+            Triple(stringResource(R.string.perf_class_entry), stringResource(R.string.perf_class_choice_title), "settings/performance"),
+            Triple(stringResource(R.string.perf_class_balanced), stringResource(R.string.perf_class_choice_title), "settings/performance"),
+            Triple(stringResource(R.string.perf_class_premium), stringResource(R.string.perf_class_choice_title), "settings/performance"),
+            Triple(stringResource(R.string.palette_muestreo), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_vivid_red), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_vivid_orange), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_vivid_amber), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_vivid_yellow), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_vivid_lime), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_vivid_green), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_vivid_mint), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_vivid_cyan), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_vivid_azure), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_vivid_violet), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_vivid_magenta), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_vivid_pink), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_dark_red), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_dark_amber), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_dark_green), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_dark_teal), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_dark_navy), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_dark_violet), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_dark_plum), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_charcoal), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple(stringResource(R.string.palette_ivory), stringResource(R.string.color_palette), "settings/appearance/theme"),
+            Triple("Aplicar automáticamente", "EQ por dispositivo", "settings/equalizer"),
     )
 
     // Drop the one orphaned row. `filterNot` preserves the order of everything it keeps.
@@ -753,3 +891,160 @@ const val LIQUID_GLASS_ROUTE = "settings/appearance/liquidglass"
  * so only the one dead row is dropped from the index.
  */
 const val THEME_ROUTE = "settings/appearance/theme"
+
+/**
+ * Registry row 1160 (owner 2026-12-13, «que todos los ajustes, submenú, todo lo que esté en Ajustes, todo esté indexado»): a
+ * submenu inside a page — a picker's dialog, a palette, the «Importar» sub-screen of Copias de seguridad, the «EQ por
+ * dispositivo» window. Its [items] are index entries (same title, same [route]) that only show once the submenu is open, so a
+ * search result for one of them opens [route] on the row that opens the submenu: [opener], the exact text that row shows.
+ */
+class SettingsSearchSubmenu(val opener: String, val route: String, val items: List<String>)
+
+/**
+ * Row 1160: every submenu whose items [getAllSearchableSettings] indexes. Words that are a choice of two submenus of one page
+ * («Predeterminado») go to the one their index entry's section names, else to the first.
+ */
+@Composable
+fun getSearchableSettingSubmenus(): List<SettingsSearchSubmenu> = listOf(
+    SettingsSearchSubmenu(
+        "Estilo de transición",
+        "settings/player",
+        listOf(
+            "Lineal", "Suave (igual potencia)", "Suave larga (curva S)", "Exponencial (rápida)",
+            "Cruce natural (una baja mientras la otra sube)", "V (sale, luego entra)", "Logarítmica (muere de verdad)",
+            "Respiro profundo (pausa marcada)", "Ultra suave (ganancia constante)",
+        ),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.stream_quality_wifi),
+        "settings/player",
+        listOf(stringResource(R.string.stream_quality_high), stringResource(R.string.stream_quality_saver)),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.lyrics_text_position),
+        "settings/appearance",
+        listOf(stringResource(R.string.left), stringResource(R.string.center), stringResource(R.string.right)),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.lyrics_animation_style),
+        "settings/appearance",
+        listOf(
+            stringResource(R.string.none), stringResource(R.string.fade), stringResource(R.string.glow),
+            stringResource(R.string.slide), stringResource(R.string.karaoke), stringResource(R.string.apple_music_style),
+            stringResource(R.string.apple_music_style_letter), stringResource(R.string.echomusic_1),
+            stringResource(R.string.lyrics_v2_fluid), stringResource(R.string.lyrics_animation_metro),
+        ),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.player_buttons_style),
+        "settings/appearance",
+        listOf(
+            stringResource(R.string.default_style), stringResource(R.string.primary_color_style),
+            stringResource(R.string.tertiary_color_style),
+        ),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.player_background_style),
+        "settings/appearance",
+        listOf(
+            stringResource(R.string.follow_theme), stringResource(R.string.gradient),
+            stringResource(R.string.player_background_blur), stringResource(R.string.glow_animated),
+            stringResource(R.string.apple_music), stringResource(R.string.live_mesh),
+            stringResource(R.string.player_background_liquid_glass),
+        ),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.player_slider_style),
+        "settings/appearance",
+        listOf(stringResource(R.string.default_), stringResource(R.string.wavy), stringResource(R.string.slim)),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.default_open_tab),
+        "settings/appearance",
+        listOf(stringResource(R.string.home), stringResource(R.string.search), stringResource(R.string.filter_library)),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.default_lib_chips),
+        "settings/appearance",
+        listOf(
+            stringResource(R.string.songs), stringResource(R.string.artists), stringResource(R.string.albums),
+            stringResource(R.string.playlists), stringResource(R.string.filter_local),
+        ),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.grid_cell_size),
+        "settings/appearance",
+        listOf(stringResource(R.string.big), stringResource(R.string.small)),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.device_form_title),
+        "settings/appearance",
+        listOf(
+            stringResource(R.string.device_form_auto), stringResource(R.string.device_form_phone),
+            stringResource(R.string.device_form_tablet), stringResource(R.string.device_form_foldable),
+            stringResource(R.string.device_form_tv),
+        ),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.color_palette),
+        "settings/appearance/theme",
+        PaletteColors.map { stringResource(it.nameRes) },
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.set_quick_picks),
+        "settings/content",
+        listOf(stringResource(R.string.quick_picks), stringResource(R.string.last_song_listened)),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.network_ip_version),
+        "settings/content",
+        listOf(
+            stringResource(R.string.ip_version_auto), stringResource(R.string.ip_version_ipv4),
+            stringResource(R.string.ip_version_ipv6),
+        ),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.home_mode_title),
+        "settings/content",
+        listOf(
+            stringResource(R.string.home_mode_taste), stringResource(R.string.home_mode_hybrid),
+            stringResource(R.string.home_mode_all),
+        ),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.ai_provider),
+        "settings/ai",
+        listOf("OpenRouter", "Groq", "OpenAI", "Perplexity", "Gemini", "XAi", "Mistral", "Nvidia", "DeepL", "Custom"),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.ai_translation_mode),
+        "settings/ai",
+        listOf(stringResource(R.string.ai_translation_literal), stringResource(R.string.ai_translation_transcribed)),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.ai_deepl_formality),
+        "settings/ai",
+        listOf(
+            stringResource(R.string.ai_deepl_formality_default), stringResource(R.string.ai_deepl_formality_more),
+            stringResource(R.string.ai_deepl_formality_less),
+        ),
+    ),
+    SettingsSearchSubmenu(
+        stringResource(R.string.perf_class_choice_title),
+        "settings/performance",
+        listOf(
+            stringResource(R.string.perf_class_entry), stringResource(R.string.perf_class_balanced),
+            stringResource(R.string.perf_class_premium),
+        ),
+    ),
+    SettingsSearchSubmenu(
+        "Importar",
+        "settings/backup_restore",
+        listOf(
+            "Importar desde Spotify", "Migrar playlists (Tidal, Deezer, archivo)", "Importar desde archivo local",
+            "Importar lista 'm3u'", "Importar lista 'csv'", "Importar lista de Aura Hi-Res Player",
+            "Importar migración selectiva (Aura)",
+        ),
+    ),
+    SettingsSearchSubmenu("EQ por dispositivo", "settings/equalizer", listOf("Aplicar automáticamente")),
+)

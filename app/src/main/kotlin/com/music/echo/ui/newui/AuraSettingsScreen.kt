@@ -97,6 +97,7 @@ import iad1tya.echo.music.license.SubscriptionEntryScreen
 import iad1tya.echo.music.playback.NetworkStreamQuality
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.ui.screens.settings.getAllSearchableSettings
+import iad1tya.echo.music.ui.screens.settings.getSearchableSettingSubmenus
 import iad1tya.echo.music.ui.screens.settings.performanceClassLabel
 import iad1tya.echo.music.ui.utils.LocalContentPaneWidth
 import iad1tya.echo.music.ui.utils.SettingsSearchJump
@@ -711,10 +712,26 @@ internal fun AuraSettingsIndexHost(
                 }
                 // Owner 2026-12-02: a search for a submenu («ecualizador», «sonido») lists everything inside it too — the
                 // rows whose own title matches first, then the rest of that submenu's rows.
-                val subMatches = getAllSearchableSettings().let { all ->
+                // Row 1160: a choice of a picker (or a row of an inner sub-screen) is reached through the row that opens it, and a
+                // search for that row lists its choices too.
+                val searchIndex = getAllSearchableSettings()
+                val openers = auraSettingsSearchOpeners(getSearchableSettingSubmenus())
+                fun openerOf(entry: Triple<String, String, String>): String? =
+                    auraSettingsSearchOpener(openers, entry.first, entry.second, entry.third)
+                val subMatches = searchIndex.let { all ->
                     val byTitle = all.filter { settingsSearchFold(it.first).contains(searchLower) }
-                    byTitle + all.filter { it !in byTitle && settingsSearchFold(it.second).contains(searchLower) }
+                    byTitle + all.filter {
+                        it !in byTitle && (
+                            settingsSearchFold(it.second).contains(searchLower) ||
+                                openerOf(it)?.let { opener -> settingsSearchFold(opener).contains(searchLower) } == true
+                            )
+                    }
                 }
+                // Row 1160: each result says where it is, «Ajustes ▸ <row of this index> ▸ …».
+                val indexLabels = (listOf(header) + groups).flatMap { it.entries }
+                    .mapNotNull { entry -> auraSettingsRouteBase(entry.route)?.let { route -> route to entry.title } }
+                    .toMap()
+                val pageNames = auraSettingsSearchPageNames(searchIndex)
 
                 if (topMatches.isEmpty() && subMatches.isEmpty()) {
                     Spacer(Modifier.height(32.dp))
@@ -736,18 +753,22 @@ internal fun AuraSettingsIndexHost(
                             onClick = entry.onClick,
                         )
                     }
-                    subMatches.forEach { (title, parentTitle, route) ->
+                    subMatches.forEach { entry ->
+                        val (title, parentTitle, route) = entry
+                        val opener = openerOf(entry)
+                        // Row 1160: the row the jump looks for — the opener of a choice's submenu, else the result itself.
+                        val jumpKey = opener ?: title
                         AuraSettingsIndexRow(
                             icon = AuraIcons.Search,
                             title = title,
-                            description = parentTitle,
+                            description = auraSettingsSearchPath(route, parentTitle, opener, indexLabels, pageNames),
                             // P22D: open the screen scrolled to this exact row, and flash it.
                             // Two panes: the result's page replaces the page in the right pane (see replaceShownPage).
                             onClick = {
                                 ActionLog.tap(ActionId.SETIDX_SEARCH_RESULT)
                                 if (subscribeInPane) showSubscribe = false
                                 replaceShownPage(route)
-                                SettingsSearchJump.navigate(navController, view, route, title)
+                                SettingsSearchJump.navigate(navController, view, route, jumpKey)
                             },
                         )
                     }

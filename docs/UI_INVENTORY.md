@@ -4069,7 +4069,20 @@ pinta la pantalla). Vale igual en la interfaz nueva (`AuraSettingsScreen`) y en 
 destello solo lo llevan las filas y cabeceras de `Material3SettingsGroup`; en pantallas hechas con otros
 componentes (Tema, Ajustes de Escuchar juntos, Sincronizar dispositivos, Servicios Aura) solo se desplaza. Si el
 texto no está en pantalla (cuerpo de un diálogo, fila oculta por un ajuste o fuera de una lista perezosa) la
-pantalla se abre arriba, como antes. 31 entradas apuntan a `settings/integrations/listen_together`, pantalla que **no tiene acceso desde el menú de Ajustes** (ver MUERTO).
+pantalla se abre arriba, como antes.
+
+Nota (2026-12-13, fila 1160, «que todos los ajustes, submenú, todo lo que esté en Ajustes, todo esté indexado»): el
+índice pasa a ~720 entradas e incluye también las subpáginas, los interruptores con título como argumento, las
+secciones de «Acerca de», la subpantalla «Importar» y **cada opción de los selectores** (22 submenús en
+`getSearchableSettingSubmenus()`). Cada resultado muestra debajo **dónde está**, «Ajustes ▸ Apariencia ▸ Tema ▸ Paleta
+de colores» (`ui/newui/AuraSettingsSearchPath.kt`), en lugar de solo la sección. Tocar una opción de un selector abre
+la página y salta a **la fila que abre ese selector** (la opción solo existe dentro del diálogo); buscar esa fila
+lista también sus opciones. Nada se oculta ni se quita. Siguen fuera del índice, con su motivo en
+`SettingsSearchCompletenessGuardTest`: las 103 descripciones del catálogo de «Acerca de», listas de datos (idiomas,
+países, modelos de IA, tamaños), cabeceras que repiten su página y los dos interruptores que solo están en la hoja de
+cuenta.
+
+31 entradas apuntan a `settings/integrations/listen_together`, pantalla que **no tiene acceso desde el menú de Ajustes** (ver MUERTO).
 
 ---
 

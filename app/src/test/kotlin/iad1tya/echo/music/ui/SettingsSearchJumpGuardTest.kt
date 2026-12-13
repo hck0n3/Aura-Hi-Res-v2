@@ -19,13 +19,17 @@ class SettingsSearchJumpGuardTest {
 
     private fun src(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
 
-    private val jumpCall = "SettingsSearchJump.navigate(navController, view, route, title)"
+    // Row 1160: a picker choice is only on screen inside its picker, so the jump key is the row that opens
+    // it (the opener) when the result is a choice, and the result's own title otherwise.
+    private val jumpCall = "SettingsSearchJump.navigate(navController, view, route, jumpKey)"
+    private val jumpKey = "val jumpKey = opener ?: title"
 
     @Test
     fun `the settings search passes the result key to the jump`() {
         listOf("ui/newui/AuraSettingsScreen.kt").forEach { path ->
             val s = src(path)
             assertTrue("$path: result must jump to its row", s.contains(jumpCall))
+            assertTrue("$path: a choice jumps to the row that opens its picker", s.contains(jumpKey))
             assertTrue("$path: the jump needs the window's view", s.contains("val view = LocalView.current"))
             assertFalse("$path: a bare navigate(route) opens the screen at the top again", s.contains("onClick = { navController.navigate(route) }"))
         }
