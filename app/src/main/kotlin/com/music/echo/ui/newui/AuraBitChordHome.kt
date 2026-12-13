@@ -559,8 +559,10 @@ private fun AuraHomePortadaTileCard(tile: AuraHomePortadaTile, modifier: Modifie
                     text = tile.label,
                     style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.SemiBold),
                     color = Color.White.copy(alpha = 0.9f),
-                    maxLines = 2,
+                    maxLines = 1,
+                    softWrap = false,
                     overflow = AuraDefaultOverflow,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = AuraType.RowSubtitle.fontSize),
                 )
             }
         }

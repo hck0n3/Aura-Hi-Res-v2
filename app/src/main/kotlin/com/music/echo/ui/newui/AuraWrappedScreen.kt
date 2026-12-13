@@ -119,6 +119,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 
 /**
  * # «Tu año en Aura» / «Tu mes» (registry row 910; hub and stories, owner 2026-12-03)
@@ -1554,7 +1556,9 @@ private fun AuraWrappedHomePanel(year: Int, yearText: String, onStart: () -> Uni
     ) {
         Row {
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
-                AuraWrappedKicker(text = title.uppercase(Locale.ROOT), color = Color.White.copy(alpha = 0.85f), chevron = false)
+                Box(Modifier.semantics { heading() }) {
+                    AuraWrappedKicker(text = title.uppercase(Locale.ROOT), color = Color.White.copy(alpha = 0.85f), chevron = false)
+                }
                 Text(
                     text = yearText,
                     style = AuraType.ScreenTitle.copy(fontSize = 48.sp, lineHeight = 1.em, fontWeight = FontWeight.Black, letterSpacing = (-0.04).em),

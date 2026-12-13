@@ -50,10 +50,10 @@ internal fun AuraHomeMoodChip(text: String, selected: Boolean, onClick: () -> Un
         modifier = Modifier
             .heightIn(min = AuraSpacing.MinTouchTarget)
             .widthIn(min = AuraSpacing.MinTouchTarget)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(vertical = 5.dp)
             .clip(AuraShapes.Pill)
             .background(if (selected) AuraPalette.Teal else auraGlassTint())
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Text(
@@ -130,7 +130,7 @@ internal fun AuraHomePortadaRow(
                 text = detail,
                 style = AuraType.RowSubtitle,
                 color = AuraPalette.OnGroundMuted,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = AuraDefaultOverflow,
             )
         }
