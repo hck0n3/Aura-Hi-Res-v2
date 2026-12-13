@@ -1337,6 +1337,10 @@ private fun AuraPlayerShape(
             onDismiss = { showNewDesignComments = false },
         )
     }
+    // Row 1152 (owner 2026-12-13, «no quiero nada repetido en ese menú que ya se muestre en el reproductor»): whether the
+    // cover's «Letra» / ⭐ and the header's «Canción | Vídeo» are drawn right now, so the ⋯ menu leaves out their rows then.
+    var newDesignCoverButtonsDrawn by remember { mutableStateOf(false) }
+    var newDesignPillDrawn by remember { mutableStateOf(false) }
 
     // ── Queue sheet ───────────────────────────────────────────────────────────────────────────────
     val dismissedBound = QueuePeekHeight +
@@ -1946,6 +1950,7 @@ private fun AuraPlayerShape(
                                     else -> followArtistFromPlayer(firstArtist, false)
                                 }
                             },
+                            onDrawn = { newDesignCoverButtonsDrawn = it },
                             modifier = Modifier.matchParentSize(),
                         )
                     }
@@ -3130,6 +3135,7 @@ private fun AuraPlayerShape(
                             playerConnection.toggleVideoMode()
                         }
                     },
+                    onDrawn = { newDesignPillDrawn = it },
                     modifier = Modifier.fillMaxWidth().height(TidalPlayerMetrics.Circle).graphicsLayer { alpha = behindFan.value },
                 )
             }
@@ -3144,11 +3150,14 @@ private fun AuraPlayerShape(
             val meta = mediaMetadata ?: return@extras AuraPlayerMenuExtras(emptyList(), emptyList(), playsHere = !isCasting)
             val offersVideo = newDesignOffersVideo(meta)
             val playback = mutableListOf<AuraPlayerMenuRow>()
-            playback += AuraPlayerMenuRow(AuraIcons.Lyrics, stringResource(R.string.queue_tab_lyrics), active = showInlineLyrics, atHand = true) {
+            // Row 1152 (owner 2026-12-13): no row for what the player shows — «Letra» only while the cover's own is not drawn (the
+            // video card, a cover too small for it) and the lyrics are closed (their header closes them); «Vídeo / Música» only
+            // while the header's «Canción | Vídeo» is not drawn.
+            if (!newDesignCoverButtonsDrawn && !showInlineLyrics) playback += AuraPlayerMenuRow(AuraIcons.Lyrics, stringResource(R.string.queue_tab_lyrics), active = showInlineLyrics, atHand = true) {
                 ActionLog.tap(ActionId.QBAR_LYRICS)
                 showInlineLyrics = !showInlineLyrics
             }
-            if (offersVideo) {
+            if (offersVideo && !newDesignPillDrawn) {
                 playback += AuraPlayerMenuRow(
                     icon = if (videoMode) AuraIcons.Music else AuraIcons.Video,
                     label = stringResource(if (videoMode) R.string.music else R.string.video),
@@ -3163,7 +3172,7 @@ private fun AuraPlayerShape(
                 // Owner 2026-12-09: Cast left the header for this row; the same picker as the button (it logs CAST_BUTTON).
                 playback += AuraPlayerMenuRow(AuraIcons.Cast, stringResource(R.string.google_cast), active = castingReal, onClick = openCastPicker)
             }
-            playback += AuraPlayerMenuRow(AuraIcons.Search, stringResource(R.string.search)) {
+            playback += AuraPlayerMenuRow(AuraIcons.Search, stringResource(R.string.search), more = true) {
                 ActionLog.tap(ActionId.PLR_SEARCH)
                 bottomSheetPageState.show(spotlight = true) {
                     AuraPlayerQuickSearchContent(
@@ -3178,7 +3187,7 @@ private fun AuraPlayerShape(
                 }
             }
             if (showCommentButton) {
-                playback += AuraPlayerMenuRow(ImageVector.vectorResource(R.drawable.chat_msg), stringResource(R.string.comments)) {
+                playback += AuraPlayerMenuRow(ImageVector.vectorResource(R.drawable.chat_msg), stringResource(R.string.comments), more = true) {
                     ActionLog.tap(ActionId.QBAR_COMMENTS)
                     showNewDesignComments = true
                 }
@@ -3188,21 +3197,22 @@ private fun AuraPlayerShape(
                 playback += AuraPlayerMenuRow(
                     icon = if (widePlayerMode.split) AuraIcons.FullView else AuraIcons.SplitView,
                     label = stringResource(if (widePlayerMode.split) R.string.cd_player_full_view else R.string.cd_player_split_view),
+                    more = true,
                 ) { widePlayerMode.onToggle() }
             }
             // The chevron's minimize. This design is never the split pane (newDesignPortrait), so the split-aware collapse
             // always minimizes here, and SplitPlayerNavigationGuardTest keeps the chevron as the one plain collapse.
-            playback += AuraPlayerMenuRow(AuraIcons.ChevronDown, stringResource(R.string.cd_minimize_player)) { state.collapseAfterNavigate() }
+            playback += AuraPlayerMenuRow(AuraIcons.ChevronDown, stringResource(R.string.cd_minimize_player), more = true) { state.collapseAfterNavigate() }
 
             val song = mutableListOf<AuraPlayerMenuRow>()
             val mixSource = smartMixSource
             if (mixSource != null && mixSource.isPending(meta) && !isListenTogetherGuest) {
                 // «Mezcla inteligente» (the chip that opened the previous design's row under the title).
-                song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add, mixSource.name)) {
+                song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add, mixSource.name), atHand = true) {
                     ActionLog.tap(ActionId.PLR_SMART_MIX_ADD)
                     addSmartMixSuggestion(coroutineScope, context, database, mixSource, meta)
                 }
-                song += AuraPlayerMenuRow(AuraIcons.ThumbDown, stringResource(R.string.smart_mix_remove)) {
+                song += AuraPlayerMenuRow(AuraIcons.ThumbDown, stringResource(R.string.smart_mix_remove), atHand = true) {
                     ActionLog.tap(ActionId.PLR_SMART_MIX_REMOVE)
                     val player = playerConnection.player
                     if (SmartMix.isSuggestion(player.currentMediaItem)) player.removeMediaItem(player.currentMediaItemIndex)
@@ -3212,10 +3222,7 @@ private fun AuraPlayerShape(
                 ActionLog.tap(ActionId.PLR_DISLIKE)
                 playerConnection.toggleDislikeCurrentSong()
             }
-            song += AuraPlayerMenuRow(AuraIcons.PlaylistAdd, stringResource(R.string.add_to_playlist), atHand = true) {
-                ActionLog.tap(ActionId.PLR_ADD_PLAYLIST)
-                showChoosePlaylistDialog = true
-            }
+            // «Añadir a una lista» is the «+» next to the ❤ (row 1152: not repeated here).
             // The download button's own rules (the quick row's, row 505): a song that is downloading, held, downloaded or
             // exported opens the sheet that says so; otherwise «Exportar como MP3» off downloads straight away.
             val phoneTrack = (meta.id.isLocalMediaId() || currentSong?.song?.isLocal == true) && !meta.id.isCloudMediaId()
@@ -3316,7 +3323,7 @@ private fun AuraPlayerShape(
                     openSongPlaylistChooser(meta)
                 }
             }
-            AuraPlayerMenuExtras(playback = playback, song = song, playsHere = !isCasting)
+            AuraPlayerMenuExtras(playback = playback, song = song, playsHere = !isCasting, coverButtons = newDesignCoverButtonsDrawn)
         }
 
         // The full player menu, from the queue bar's ⋯ (and, in the new design, from its bottom row's).

@@ -1732,6 +1732,8 @@ enum class ActionId(val code: String) {
 
     // ── Player menu (more) ──
     PMENU_ARTIST_PICK("UI.PMENU.ARTIST_PICK"),
+    // Row 1152 (owner 2026-12-13): the new design's last row, which opens the rest of the menu.
+    PMENU_MORE_OPTIONS("UI.PMENU.MORE_OPTIONS"),
 
     // ── Search (more) ──
     SEARCH_PANE_BACK("UI.SEARCH.PANE_BACK"),

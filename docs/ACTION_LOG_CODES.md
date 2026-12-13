@@ -2207,6 +2207,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | Código | Acción |
 |---|---|
 | `UI.PMENU.ARTIST_PICK` | Elegir un artista (varios artistas, menú del reproductor) |
+| `UI.PMENU.MORE_OPTIONS` | «Más opciones», última fila del menú ⋯ del reproductor con el diseño nuevo (fila 1152): abre el resto del menú |
 
 ### Búsqueda (más)
 

@@ -85,9 +85,11 @@ class AuraNewDesignPlayerGuardTest {
         for (label in listOf("R.string.queue_tab_lyrics", "R.string.video", "R.string.search", "R.string.comments", "R.string.cd_minimize_player", "R.string.cd_player_split_view")) {
             assertTrue("playback: $label", playback.contains(label))
         }
-        for (label in listOf("R.string.smart_mix_add", "R.string.smart_mix_remove", "R.string.action_dislike", "R.string.add_to_playlist", "R.string.action_download", "R.string.go_to_playlist")) {
+        for (label in listOf("R.string.smart_mix_add", "R.string.smart_mix_remove", "R.string.action_dislike", "R.string.action_download", "R.string.go_to_playlist")) {
             assertTrue("song: $label", song.contains(label))
         }
+        // Row 1152 (owner 2026-12-13, «no quiero nada repetido en ese menú»): «Añadir a una lista» is the «+» by the ❤.
+        assertFalse(song.contains("R.string.add_to_playlist"))
         // The download row keeps the button's rules (row 505: never removes on a tap; row 348: «Exportar como MP3» off).
         assertTrue(song.contains("active || deferred || done || held || exported -> showDownloadOrExportDialog = true"))
         assertTrue(song.contains("!enableExportAsMp3 -> downloadDirectly()"))
@@ -106,30 +108,33 @@ class AuraNewDesignPlayerGuardTest {
         assertEquals("one way to an artist for both designs", 1, Regex(Regex.escape("navigateFromPlayer(\"artist/\$browseId\")")).findAll(player).count())
 
         val menu = main("ui/newui/AuraPlayerMenu.kt")
-        // Without the chips under the title, the menu keeps the artist, subscribe and album rows.
+        // Without the chips under the title, the menu keeps the subscribe and album rows (row 1152: not the artist's).
         assertTrue(menu.contains("val artistChipsOnPlayer = fromPlayer && extras == null && mediaMetadata.artists.any { it.name.isNotBlank() }"))
-        val volume = menu.indexOf("VolumeSlider(")
-        val chips = menu.indexOf("AuraSleepTimerChip(visible = true)")
-        // Owner 2026-12-09: what one needs most comes first (playlist, download, artist / album, lyrics, video, timer), then the
-        // one-tap timer presets, then the rest of the playback rows and the rest of the song's own.
-        val atHandSong = menu.indexOf("extras.song.forEach { extra -> if (extra.atHand) extraRow(extra, onDismiss) }")
-        val atHandArtist = menu.indexOf("artistAndAlbumRows()\n")
-        val atHandPlayback = menu.indexOf("extras.playback.forEach { extra -> if (extra.atHand) extraRow(extra, onDismiss) }")
-        val atHandTimer = menu.indexOf("sleepTimerRow()\n")
-        val presets = menu.indexOf("AuraSleepTimerPresets(onPicked = onDismiss")
-        val playbackSlab = menu.indexOf("extras.playback.forEach { extra -> if (!extra.atHand) extraRow(extra, onDismiss) }")
-        val songSlab = menu.indexOf("extras.song.forEach { extra -> if (!extra.atHand) extraRow(extra, onDismiss) }")
-        val fixed = menu.indexOf("// ── Fijas (siempre visibles)")
+        // Row 1152 (owner 2026-12-13, «entre más utilidad tengan los pones arriba»): the menu drawn is what follows `LazyColumn(`;
+        // what it had besides its first rows (the previous design's whole menu) is defined above it and opens as «Más opciones».
+        val list = menu.substringAfter("    LazyColumn(\n")
+        val volume = list.indexOf("VolumeSlider(")
+        val chips = list.indexOf("AuraSleepTimerChip(visible = true)")
+        val atHandSong = list.indexOf("extras.song.forEach { extra -> if (extra.atHand) extraRow(extra, onDismiss) }")
+        val atHandArtist = list.indexOf("artistAndAlbumRows()\n")
+        val atHandPlayback = list.indexOf("extras.playback.forEach { extra -> if (extra.atHand) extraRow(extra, onDismiss) }")
+        val radio = list.indexOf("if (!isListenTogetherGuest) startRadioRow()\n")
+        val atHandTimer = list.indexOf("sleepTimerRow()\n")
+        val presets = list.indexOf("AuraSleepTimerPresets(onPicked = onDismiss")
+        val playbackRest = list.indexOf("extras.playback.forEach { extra -> if (!extra.atHand && !extra.more) extraRow(extra, onDismiss) }")
+        val songRest = list.indexOf("extras.song.forEach { extra -> if (!extra.atHand && !extra.more) extraRow(extra, onDismiss) }")
+        val moreRow = list.indexOf("onClick = { ActionLog.tap(ActionId.PMENU_MORE_OPTIONS); showMoreOptions = true },")
+        val rest = list.indexOf("restOfMenu()")
         assertTrue("volume, then the running timer and the offline notice", volume in 0 until chips)
         assertTrue("then the rows at hand", chips in 0 until atHandSong)
-        assertTrue(atHandSong < atHandArtist && atHandArtist < atHandPlayback && atHandPlayback < atHandTimer)
+        assertTrue(atHandSong < atHandArtist && atHandArtist < atHandPlayback && atHandPlayback < radio && radio < atHandTimer)
         assertTrue("then the timer's presets", atHandTimer < presets)
-        assertTrue("then the playback rows", presets < playbackSlab)
-        assertTrue("then the song's own", playbackSlab < songSlab)
-        assertTrue("then everything the menu already had", songSlab < fixed)
+        assertTrue("then the playback rows left, the song's own left and «Más opciones» last", presets < playbackRest && playbackRest < songRest && songRest < moreRow)
+        assertTrue("the previous design draws the rest where it was", moreRow < rest)
         assertTrue(menu.contains("AuraOfflinePlaybackChip(playsHere = extras.playsHere)"))
-        // Mis dispositivos keeps its pairing rule, and stays out of the player file (RemotePlaybackGuardTest).
-        assertTrue(menu.contains("if (pairedBy != iad1tya.echo.music.devicesync.DeviceSyncHub.PairedBy.None) row("))
+        // Mis dispositivos: the speaker's sheet carries them while paired (AuraPlayerOutputExtras), so the ⋯ no longer repeats
+        // them; they stay out of the player file (RemotePlaybackGuardTest).
+        assertFalse(menu.contains("ActionLog.tap(ActionId.QBAR_DEVICES)"))
         assertFalse(player.contains("AuraIcons.Device"))
     }
 
@@ -262,7 +267,7 @@ class AuraNewDesignPlayerGuardTest {
         // 6. The rows the ⋯ menu puts first.
         val extras = player.substringAfter("val newDesignMenuExtras: @Composable () -> AuraPlayerMenuExtras = extras@{")
             .substringBefore("val openPlayerMenuFromPlayer: () -> Unit = {")
-        assertEquals("playlist, download, lyrics, video", 4, Regex("atHand = true").findAll(extras).count())
+        assertEquals("smart mix (two), download, lyrics, video", 5, Regex("atHand = true").findAll(extras).count())
         assertTrue(menu.contains("if (extras == null) artistAndAlbumRows()"))
         assertTrue(menu.contains("if (extras == null) sleepTimerRow()"))
     }
@@ -382,6 +387,48 @@ class AuraNewDesignPlayerGuardTest {
         assertTrue(parts.contains("internal const val CLOVER_INNER_RADIUS = 0.45f"))
         assertTrue(parts.contains("val centre = if (clover) coverButtonCentreInClover(side) else coverButtonCentre(coverRadius)"))
         assertTrue(main("ui/player/Thumbnail.kt").contains("MaterialShapes.Clover8Leaf.toShape()"))
+    }
+
+    @Test
+    fun `row 1152, owner 2026-12-13 - the menu repeats nothing the player shows, the most useful first, the rest behind Mas opciones`() {
+        val player = main("ui/newui/AuraPlayer.kt")
+        val parts = main("ui/newui/AuraNewDesignPlayerParts.kt")
+        val menu = main("ui/newui/AuraPlayerMenu.kt")
+        val extras = player.substringAfter("val newDesignMenuExtras: @Composable () -> AuraPlayerMenuExtras = extras@{")
+            .substringBefore("val openPlayerMenuFromPlayer: () -> Unit = {")
+
+        // «Letra» and «Vídeo / Música» only while the player does not draw its own: the cover's «Letra» (not on the video card,
+        // nor on a cover too small for it; the open lyrics close from the header) and the header's «Canción | Vídeo».
+        assertTrue(extras.contains("if (!newDesignCoverButtonsDrawn && !showInlineLyrics) playback += AuraPlayerMenuRow(AuraIcons.Lyrics,"))
+        assertTrue(extras.contains("if (offersVideo && !newDesignPillDrawn) {"))
+        assertTrue(player.contains("onDrawn = { newDesignCoverButtonsDrawn = it },"))
+        assertTrue(player.contains("onDrawn = { newDesignPillDrawn = it },"))
+        val corners = parts.substringAfter("internal fun AuraCoverCornerButtons(").substringBefore("private fun CoverCornerButton(")
+        assertTrue(corners.contains("if (tooSmall) return@BoxWithConstraints\n        DisposableEffect(Unit) {\n            reportDrawn(true)\n            onDispose { reportDrawn(false) }"))
+        val pill = parts.substringAfter("internal fun AuraHeaderPill(").substringBefore("internal fun AuraSongVideoSwitch(")
+        assertTrue(pill.contains("DisposableEffect(Unit) { onDispose { reportDrawn(false) } }"))
+        assertTrue(pill.contains("val chosen = if (placeable.width <= room) placeable else null\n        onDrawn(chosen != null)"))
+        // «Suscribirme» only while the cover's ⭐ is not drawn; «Ver artista» never in the new design (its header photos and the
+        // artist line open the artist); «Añadir a una lista» is the «+».
+        assertTrue(extras.contains("coverButtons = newDesignCoverButtonsDrawn)"))
+        assertTrue(menu.contains("!artistChipsOnPlayer && extras?.coverButtons != true\n        ) {"))
+        assertTrue(menu.contains("if (artists.isNotEmpty() && !artistChipsOnPlayer && extras == null) {"))
+        // «Iniciar radio» joins the first rows (one body for both designs); search, comments, the split flip and «Minimizar»
+        // go behind «Más opciones».
+        assertEquals("one «Iniciar radio» body", 1, Regex(Regex.escape("ActionLog.tap(ActionId.PMENU_START_RADIO)")).findAll(menu).count())
+        assertTrue(menu.contains("if (extras == null) startRadioRow()\n"))
+        assertEquals("search, comments, split, minimize", 4, Regex("more = true").findAll(extras).count())
+        // «Más opciones»: the existing string in every language, the window the menu's choosers use, the rest of the menu in it
+        // with the extras' own rows first and its sections listed without the accordion.
+        assertTrue(menu.contains("label = stringResource(R.string.more_options),"))
+        assertTrue(menu.contains("if (showMoreOptions && extras != null && LocalMenuState.current.isVisible) {\n        ListDialog(onDismiss = { showMoreOptions = false }) { restOfMenu() }"))
+        assertTrue(menu.contains("extras?.playback?.forEach { extra -> if (extra.more) extraRow(extra, onDismiss) }"))
+        assertEquals("its three sections listed", 3, Regex(Regex.escape("flat = extras != null,")).findAll(menu).count())
+        assertTrue(menu.contains("if (flat) {\n        AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) { SlabRowsColumn(sectionBody) }"))
+        for (file in listOf("values/strings.xml", "values-es/echo_strings.xml", "values-es-rUS/echo_strings.xml")) {
+            assertTrue(file, res(file).contains("name=\"more_options\""))
+        }
+        assertTrue(main("utils/ActionId.kt").contains("PMENU_MORE_OPTIONS(\"UI.PMENU.MORE_OPTIONS\"),"))
     }
 
 }

@@ -403,8 +403,12 @@ internal fun AuraHeaderPill(
     leftReserved: Dp,
     videoMode: Boolean,
     onPick: (video: Boolean) -> Unit,
+    /** Row 1152: whether the pill is drawn (false again when it leaves), so the ⋯ menu leaves out its «Vídeo / Música» row. */
+    onDrawn: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val reportDrawn by rememberUpdatedState(onDrawn)
+    DisposableEffect(Unit) { onDispose { reportDrawn(false) } }
     SubcomposeLayout(modifier) { constraints ->
         val width = constraints.maxWidth
         val start = (leftReserved + TidalPlayerMetrics.PillClearance).roundToPx()
@@ -412,6 +416,7 @@ internal fun AuraHeaderPill(
         val room = end - start
         val placeable = subcompose(Unit) { AuraSongVideoSwitch(videoMode, onPick) }.first().measure(Constraints())
         val chosen = if (placeable.width <= room) placeable else null
+        onDrawn(chosen != null)
         val height = chosen?.height ?: 0
         layout(width, maxOf(height, constraints.minHeight)) {
             val pill = chosen ?: return@layout
@@ -521,8 +526,11 @@ internal fun AuraCoverCornerButtons(
     starLabel: String,
     onLyrics: () -> Unit,
     onStar: () -> Unit,
+    /** Row 1152: whether the two are drawn (false on a cover too small, and when they leave), for the ⋯ menu's own rows. */
+    onDrawn: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val reportDrawn by rememberUpdatedState(onDrawn)
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val side = minOf(
             maxWidth - TidalPlayerMetrics.SideMargin * 2,
@@ -532,6 +540,10 @@ internal fun AuraCoverCornerButtons(
         // Too small a cover: no buttons (on the clover, too small for them to fit its innermost circle a touch apart).
         val tooSmall = if (clover) side - centre * 2 < AuraSpacing.MinTouchTarget * 2 else side < centre * 4
         if (tooSmall) return@BoxWithConstraints
+        DisposableEffect(Unit) {
+            reportDrawn(true)
+            onDispose { reportDrawn(false) }
+        }
         val half = AuraSpacing.MinTouchTarget / 2
         val left = (maxWidth - side) / 2 + centre - half
         val top = (maxHeight + side) / 2 - centre - half
