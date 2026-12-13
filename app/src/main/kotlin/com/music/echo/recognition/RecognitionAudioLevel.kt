@@ -27,6 +27,18 @@ internal object RecognitionAudioLevel {
         return Level(rmsDbfs = dbfs(sqrt(sumSquares / samples)), peakDbfs = dbfs(peak.toDouble()))
     }
 
+    /**
+     * The loudest sample of the window stays under [SILENT_PEAK_DBFS]: digital silence, nothing a fingerprint can use.
+     *
+     * Why −80 dBFS: one step of 16-bit PCM is 20·log10(1/32768) ≈ −90.3 dBFS, so −80 dBFS is a peak of 3 steps over the
+     * whole window (≥ 3 s). That is what a muted mic (the privacy toggle, a blocked input) hands over — zeros or ±1–3 of
+     * rounding noise. A working microphone, even in a quiet room, has an analogue noise floor far above 3 steps, and
+     * music loud enough to recognise peaks tens of dB higher; the per-window log of row 1126 shows the real values.
+     */
+    fun isSilent(level: Level): Boolean = level.peakDbfs < SILENT_PEAK_DBFS
+
+    const val SILENT_PEAK_DBFS = -80.0
+
     fun format(dbfs: Double): String =
         if (dbfs == Double.NEGATIVE_INFINITY) "-inf" else String.format(Locale.US, "%.1f", dbfs)
 

@@ -36,10 +36,11 @@ import java.net.URL
  *   {
  *     "enabled": true,
  *     "host": "amp.shazam.com",
+ *     "cdnHost": "cdn.shazam.com",
  *     "pathTemplate": "/discovery/v5/en/US/android/-/tag/{uuid1}/{uuid2}",
  *     "userAgents": ["Dalvik/2.1.0 (...)", "..."],
  *     "relayUrl": "https://round-math-d64e.toberto4000.workers.dev/recognize",
- *     "providerOrder": ["direct", "relay"]
+ *     "providerOrder": ["direct", "direct-cdn", "relay"]
  *   }
  * ```
  * `pathTemplate` MUST keep both `{uuid1}` and `{uuid2}` placeholders or it is ignored.
@@ -153,6 +154,7 @@ object RemoteRecognitionConfig {
             userAgents = stringListOrNull(obj, "userAgents"),
             relayUrl = strOrNull(obj, "relayUrl"),
             providerOrder = stringListOrNull(obj, "providerOrder"),
+            cdnHost = strOrNull(obj, "cdnHost"),
         )
         return true
     }

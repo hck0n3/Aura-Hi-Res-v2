@@ -85,6 +85,14 @@ object ProgressiveRecognition {
         return recordingFinished || bufferedBytes >= bytesFor(checkpointMs, sampleRate)
     }
 
+    /**
+     * The windows left for a NEW capture that replaces one whose first window ([consumedMs]) was silent (row 1126): on
+     * the new capture's own clock, so the session still records 12 s in total and sends no more queries than before.
+     * Never shorter than the first checkpoint (a shorter window is a lost query, see [CHECKPOINTS_MS]).
+     */
+    fun rebase(remaining: List<Long>, consumedMs: Long): List<Long> =
+        remaining.map { maxOf(it - consumedMs, CHECKPOINTS_MS.first()) }.distinct()
+
     /** Por debajo de esto no hay huella que valga; evita mandar un viaje de red condenado. */
     const val MIN_QUERYABLE_BYTES = 8_000
 }

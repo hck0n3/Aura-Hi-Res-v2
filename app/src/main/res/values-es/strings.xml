@@ -633,6 +633,7 @@
     <string name="recognition_notification_no_match">No se encontró ninguna coincidencia</string>
     <string name="recognition_notification_failed">Error de reconocimiento</string>
     <string name="recognition_resolve_failed">No se encontró la canción en Aura Hi-Res</string>
+    <string name="recognition_mic_silent">El micrófono no está captando sonido. Revisa el permiso o el acceso al micrófono en Ajustes rápidos.</string>
     <string name="listen_on_aura">Escuchar en Aura</string>
     <!-- 0.6.92 Modo Ambiente -->
     <string name="ambient_mode">Modo Ambiente</string>

@@ -700,6 +700,7 @@
     <string name="recognition_notification_no_match">No match found</string>
     <string name="recognition_notification_failed">Recognition failed</string>
     <string name="recognition_resolve_failed">Song not found in Aura Hi-Res</string>
+    <string name="recognition_mic_silent">The microphone isn\'t picking up any sound. Check the microphone permission or access in Quick Settings.</string>
     <string name="listen_on_aura">Listen on Aura</string>
 
     <!-- 0.6.92 Historial de actividad -->
