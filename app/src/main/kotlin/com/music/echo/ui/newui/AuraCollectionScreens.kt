@@ -853,12 +853,15 @@ internal fun AuraCollectionHeader(
                         EnhancedShuffleChip(playedCount = playedCount, total = songs.size, modifier = Modifier.padding(top = 12.dp))
                     }
                 } else null,
-            )
-            AuraReleaseAboutTitle(stringResource(aboutTitleRes))
-            AuraExpandableText(
-                text = aboutText,
-                collapsedMaxLines = 2,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = AuraReleaseAboutGutter),
+                // Row 1134: beside the sleeve on a wide pane, under the header otherwise (as before).
+                about = { wide ->
+                    if (!wide) AuraReleaseAboutTitle(stringResource(aboutTitleRes))
+                    AuraExpandableText(
+                        text = aboutText,
+                        collapsedMaxLines = 2,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = if (wide) 0.dp else AuraReleaseAboutGutter),
+                    )
+                },
             )
             Spacer(Modifier.height(12.dp))
         }

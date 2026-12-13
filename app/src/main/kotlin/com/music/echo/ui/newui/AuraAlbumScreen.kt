@@ -1730,6 +1730,11 @@ private fun AuraAlbumReleaseHeader(
     }
     val saved = album.album.bookmarkedAt != null
     val playingThis = isPlaying && isCurrentAlbum
+    val staticDescription = albumStaticDescription(album, releaseType)
+    val translation = rememberAboutTranslation(
+        descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description,
+        descriptionLanguage,
+    )
     Column(modifier.fillMaxWidth()) {
         AuraBitChordReleaseHeader(
             title = album.album.title,
@@ -1833,32 +1838,29 @@ private fun AuraAlbumReleaseHeader(
                     modifier = Modifier.padding(top = 12.dp),
                 )
             },
+            // Row 1134: on a wide pane «Acerca de» sits beside the sleeve, under the title (Apple Music's album page).
+            about = { wide ->
+                if (!wide) AuraReleaseAboutTitle(stringResource(R.string.about_album))
+                Column(Modifier.fillMaxWidth().padding(horizontal = if (wide) 0.dp else AuraReleaseAboutGutter)) {
+                    AuraDetailDescription(
+                        text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: staticDescription,
+                        runs = descriptionRuns?.takeUnless { translation.showsTranslation }?.map {
+                            LinkSegment(text = it.text, url = it.navigationEndpoint?.urlEndpoint?.url)
+                        },
+                    )
+                    if (descriptionFromApple) {
+                        Text(
+                            text = stringResource(R.string.album_description_source_apple),
+                            style = AuraType.NavLabel,
+                            color = AuraPalette.OnGroundMuted,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    descriptionWikipediaUrl?.let { AlbumWikipediaSourceLine(it) }
+                    AboutTranslationLine(translation)
+                }
+            },
         )
-
-        val staticDescription = albumStaticDescription(album, releaseType)
-        val translation = rememberAboutTranslation(
-            descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description,
-            descriptionLanguage,
-        )
-        AuraReleaseAboutTitle(stringResource(R.string.about_album))
-        Column(Modifier.fillMaxWidth().padding(horizontal = AuraReleaseAboutGutter)) {
-            AuraDetailDescription(
-                text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: staticDescription,
-                runs = descriptionRuns?.takeUnless { translation.showsTranslation }?.map {
-                    LinkSegment(text = it.text, url = it.navigationEndpoint?.urlEndpoint?.url)
-                },
-            )
-            if (descriptionFromApple) {
-                Text(
-                    text = stringResource(R.string.album_description_source_apple),
-                    style = AuraType.NavLabel,
-                    color = AuraPalette.OnGroundMuted,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            descriptionWikipediaUrl?.let { AlbumWikipediaSourceLine(it) }
-            AboutTranslationLine(translation)
-        }
         criticReview?.let { review ->
             Spacer(Modifier.height(16.dp))
             AuraReleaseAboutTitle(stringResource(R.string.album_critics_title))

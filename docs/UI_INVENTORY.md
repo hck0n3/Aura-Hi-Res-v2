@@ -1533,6 +1533,12 @@ algo. Una captura de pantalla nunca muestra más de la mitad.
 > actualizar y la barra esmerilada que entra al bajar: igual. Tableta, ventana ancha, plegable abierto, horizontal, TV, coche y
 > diseño anterior no cambian. Nada se quita ni se oculta.
 
+> **Fila 1134 (2026-12-13), «Tu sonido de hoy» en la tableta en horizontal** (maqueta `tableta.png` aprobada): cuando el panel de
+> Inicio es más ancho que alto y mide 840 dp o más (sin el teléfono tumbado), la foto del artista del día ocupa el **64 % derecho** y
+> se funde con el fondo por su borde izquierdo (y por abajo, como siempre); el texto queda a la izquierda sobre el fondo. Antes iba a
+> todo el ancho y, recortada a una franja, solo enseñaba la frente. Plegable abierto, tableta en vertical, panel del reproductor
+> dividido y teléfono: la foto a todo el ancho de siempre. Mismos textos, chips, píldora de la cuenta y ▶; nada se quita.
+
 ## 10.1 Inicio sin conexión
 
 Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo. Textos en `strings.xml` (traducidos).
@@ -6896,6 +6902,8 @@ Completa la tabla de la fila 1023 de arriba. Las cinco pestañas, sus textos, su
 > **Fila 1049 (2026-12-09, beta8):** el **álbum, EP y single** vuelven a ser esta página de BitChord con el diseño nuevo (las filas «Álbum…» de esta tabla vuelven a valer); las listas y las colecciones siguen con la fila 1044.
 >
 > **Fila 1080 (2026-12-12):** las **listas** (YouTube Music, tuyas, Spotify / Apple) y las **colecciones** (Me gusta, Descargadas, Más escuchadas, Caché, automáticas) vuelven también a esta página con el diseño nuevo, con la portada en su funda como la del álbum y nunca el marco entero. No se quita ni se oculta ninguna función.
+>
+> **Fila 1134 (2026-12-13), en pantalla ancha (plegable abierto, tableta, panel de 560 dp o más; dueño: «cuando abro un álbum con el cel desplegado no me gusta como sale»):** la cabecera de esta página (álbum, EP, single, listas de YouTube Music, tuyas, de Spotify / Apple y colecciones; también la cabecera provisional mientras carga) pasa a la de Apple Music: la **portada fija de 270 dp a la izquierda** y, a su derecha y alineados a la izquierda, el título, el autor (pulsable), la línea de datos, lo que Aura añade debajo (fecha, ℗, audio de Apple, «E», descargado), **«Acerca de»** (2 líneas + «Mostrar más», con sus fuentes y la traducción; en ancho sin el rótulo «Acerca de», como en la maqueta), los **mismos botones** de cada página y lo de debajo (Aleatorio mejorado; en tus listas, Mezcla inteligente y Mejorar). Debajo, en la misma lista, «Lo que dijo la crítica» (si la hay), las canciones **a todo el ancho** y después «Otras versiones» y las baldas. Descargar, compartir, buscar y ⋯ siguen en la píldora de la barra de arriba. Por debajo de 560 dp (teléfono, panel izquierdo del reproductor dividido en el plegable) y con el teléfono tumbado: igual que antes. Nada se quita: solo se recoloca.
 
 Con el diseño nuevo en teléfono, tableta y plegable (siempre que el diseño nuevo esté activo, fuera del reproductor y de Buscar). Arriba de todas: la barra flotante de la fila 1026 (atrás en su círculo, las acciones juntas en una píldora; sin título al desplazarse, fila 1037, salvo «N seleccionadas» en selección y el nombre mientras una lista carga) sobre el desenfoque de arriba. Debajo: portada grande centrada, título, autor (pulsable), una línea «tipo · año · N canciones · duración», la fila de botones, «Acerca de», las canciones con las filas de BitChord y las baldas.
 

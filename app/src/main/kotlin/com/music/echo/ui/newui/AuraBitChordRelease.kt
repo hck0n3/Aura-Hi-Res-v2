@@ -102,6 +102,22 @@ private const val SLEEVE_MAX_HEIGHT = 0.5f
 private val SleeveShape = RoundedCornerShape(12.dp)
 private val SleeveShadow = 18.dp
 
+/**
+ * Row 1134: the wide release page (Apple Music's album page at 1194 dp, the owner's approved mock): a sleeve of fixed size
+ * with the information beside it.
+ */
+private val ReleaseWideSleeve = 270.dp
+private val ReleaseWideGap = 28.dp
+
+/**
+ * Row 1134: a release header [paneWidth] wide draws its wide form — from [AURA_WIDE_HERO_MIN_WIDTH] of its own width
+ * (an open foldable, a tablet, the split player's left pane when it is that wide), never on a phone on its side, which
+ * keeps the phone page.
+ */
+@Composable
+internal fun auraReleaseWide(paneWidth: Dp): Boolean =
+    paneWidth >= AURA_WIDE_HERO_MIN_WIDTH && !auraWindowInfo().isCompactHeight
+
 /** The action row (`RELEASE_SIDE_BUTTON`, `RELEASE_ACTION_GAP`, `RELEASE_ACTIONS_MAX_WIDTH`). */
 internal val AuraReleaseButtonSize = 50.dp
 private val ReleaseActionGap = 14.dp
@@ -156,6 +172,12 @@ internal fun auraReleaseHeaderTop(listTop: Dp = 0.dp): Dp = (auraTopBarContentPa
  * BitChord's `ReleaseHeader`: the framed sleeve ([sleeve] draws inside a 12 dp frame with an 18 dp shadow and a 1 dp edge),
  * the title, the credit (tappable when [onCredit] is set; [credit] may carry its own links), the meta line, [extras] (what
  * Aura adds under the meta: Apple's date and ℗, the audio label, «E», the download state), the action row, then [below].
+ *
+ * Row 1134 (owner 2026-12-13, «cuando abro un álbum con el cel desplegado no me gusta como sale»): on a wide pane
+ * ([auraReleaseWide]: ≥ [AURA_WIDE_HERO_MIN_WIDTH] of its own width and not a phone on its side) it is Apple Music's album
+ * page — the sleeve fixed at [ReleaseWideSleeve] on the left, the same lines, [about] and actions start-aligned on its right;
+ * the caller's list continues full width below. Narrow (the phone, the split player's left pane under 560 dp) is unchanged,
+ * with [about] right under the header as the pages drew it before.
  */
 @Composable
 internal fun AuraBitChordReleaseHeader(
@@ -175,16 +197,14 @@ internal fun AuraBitChordReleaseHeader(
     creditWraps: Boolean = false,
     extras: (@Composable ColumnScope.() -> Unit)? = null,
     below: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Row 1134: the page's «Acerca de» — beside the sleeve on a wide pane (`wide` = true), under the header otherwise. */
+    about: (@Composable ColumnScope.(wide: Boolean) -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val windowHeight = auraWindowInfo().heightDp.dp
-        val side = min(maxWidth * SLEEVE_FRACTION, windowHeight * SLEEVE_MAX_HEIGHT)
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = topPadding, bottom = 18.dp),
-        ) {
+        val wide = auraReleaseWide(maxWidth)
+        val textAlign = if (wide) TextAlign.Start else TextAlign.Center
+        val textGutter = if (wide) 0.dp else ReleaseHeaderGutter
+        val sleeveBox: @Composable (Dp) -> Unit = { side ->
             Box(
                 modifier = sleeveModifier
                     .size(side)
@@ -197,16 +217,16 @@ internal fun AuraBitChordReleaseHeader(
                 // cover child and never show (registry 385's lesson).
                 Box(Modifier.matchParentSize().border(1.dp, Color.White.copy(alpha = 0.15f), SleeveShape))
             }
-
-            Spacer(Modifier.height(20.dp))
+        }
+        val info: @Composable ColumnScope.() -> Unit = {
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineMedium,
                 color = AuraPalette.OnGround,
-                textAlign = TextAlign.Center,
+                textAlign = textAlign,
                 maxLines = 2,
                 overflow = AuraDefaultOverflow,
-                modifier = Modifier.padding(horizontal = ReleaseHeaderGutter),
+                modifier = Modifier.padding(horizontal = textGutter),
             )
             if (credit != null && credit.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
@@ -214,11 +234,11 @@ internal fun AuraBitChordReleaseHeader(
                     text = credit,
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal, fontSize = 19.sp),
                     color = AuraPalette.OnGroundMuted,
-                    textAlign = TextAlign.Center,
+                    textAlign = textAlign,
                     maxLines = if (creditWraps) Int.MAX_VALUE else 1,
                     overflow = AuraDefaultOverflow,
                     modifier = Modifier
-                        .padding(horizontal = ReleaseHeaderGutter)
+                        .padding(horizontal = textGutter)
                         .then(
                             if (onCredit == null) Modifier else {
                                 Modifier
@@ -236,24 +256,60 @@ internal fun AuraBitChordReleaseHeader(
                     text = meta,
                     style = MaterialTheme.typography.labelMedium,
                     color = AuraPalette.OnGroundMuted,
-                    textAlign = TextAlign.Center,
+                    textAlign = textAlign,
                     maxLines = 1,
                     overflow = AuraDefaultOverflow,
-                    modifier = Modifier.padding(horizontal = ReleaseHeaderGutter),
+                    modifier = Modifier.padding(horizontal = textGutter),
                 )
             }
             extras?.invoke(this)
+            if (wide && about != null) {
+                Spacer(Modifier.height(10.dp))
+                about(this, true)
+            }
             Spacer(Modifier.height(18.dp))
             Row(
                 modifier = Modifier
                     .widthIn(max = ReleaseActionsMaxWidth)
                     .fillMaxWidth()
-                    .padding(horizontal = ReleaseHeaderGutter),
+                    .padding(horizontal = textGutter),
                 horizontalArrangement = Arrangement.spacedBy(ReleaseActionGap),
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions,
             )
             below?.invoke(this)
+        }
+        if (wide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = ReleaseHeaderGutter, end = ReleaseHeaderGutter, top = topPadding, bottom = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(ReleaseWideGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                sleeveBox(ReleaseWideSleeve)
+                Column(
+                    horizontalAlignment = Alignment.Start,
+                    modifier = Modifier.weight(1f),
+                    content = info,
+                )
+            }
+        } else {
+            val windowHeight = auraWindowInfo().heightDp.dp
+            val side = min(maxWidth * SLEEVE_FRACTION, windowHeight * SLEEVE_MAX_HEIGHT)
+            Column(Modifier.fillMaxWidth()) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = topPadding, bottom = 18.dp),
+                ) {
+                    sleeveBox(side)
+                    Spacer(Modifier.height(20.dp))
+                    info()
+                }
+                about?.invoke(this, false)
+            }
         }
     }
 }

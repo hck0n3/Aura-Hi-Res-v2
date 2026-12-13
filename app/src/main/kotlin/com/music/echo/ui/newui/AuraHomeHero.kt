@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -57,8 +58,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -394,11 +398,26 @@ internal fun AuraHomeHero(
     ) {
         // Row 1131: on the new design's deep ground (darker further down) the photo's foot dissolves into it, as the album's hero does.
         val deep = AuraPalette.FlatGround
-        AuraHomeHeroPhoto(
-            plan = plan,
-            px = photoPx,
-            modifier = Modifier.matchParentSize().then(if (deep) Modifier.auraHeroDissolve(AURA_HERO_FOOT_DISSOLVE) else Modifier),
-        )
+        // Row 1134 (owner's approved mock, tablet on its side): a pane wider than tall and expanded puts the photo on the right
+        // [AURA_HERO_SIDE_SHARE], dissolving into the ground on its left edge, instead of a full-bleed crop that shows only a
+        // forehead. The open foldable, a tablet upright, the split player's pane and the phone keep the full-bleed photo.
+        val paneWidth = auraPaneWidthDp()
+        val sidePhoto = !window.isCompactHeight && paneWidth > window.heightDp && paneWidth >= AURA_EXPANDED_MIN_WIDTH_DP
+        if (sidePhoto) {
+            Box(Modifier.matchParentSize(), contentAlignment = Alignment.TopEnd) {
+                AuraHomeHeroPhoto(
+                    plan = plan,
+                    px = photoPx,
+                    modifier = Modifier.fillMaxHeight().fillMaxWidth(AURA_HERO_SIDE_SHARE).auraHomeHeroSideDissolve(deep),
+                )
+            }
+        } else {
+            AuraHomeHeroPhoto(
+                plan = plan,
+                px = photoPx,
+                modifier = Modifier.matchParentSize().then(if (deep) Modifier.auraHeroDissolve(AURA_HERO_FOOT_DISSOLVE) else Modifier),
+            )
+        }
         // Levyra's ground fade (DefaultSoundtrackCard.kt), its top stop raised so the status bar's icons read over any photo.
         Box(
             Modifier
@@ -451,6 +470,31 @@ internal fun AuraHomeHero(
         }
     }
 }
+
+/** Row 1134: the share of the hero's width the photo takes on the right of a tablet on its side (the mock's 64 %). */
+private const val AURA_HERO_SIDE_SHARE = 0.64f
+
+/** Row 1134: the share of that photo, from its left edge, that dissolves into the ground (the mock's mask: opaque from 38 %). */
+private const val AURA_HERO_SIDE_DISSOLVE = 0.38f
+
+/**
+ * Row 1134: the side photo's mask — its left edge dissolves into the ground ([auraHeroDissolve]'s eased ramp, mirrored) and, on
+ * the deep ground ([foot]), its foot too, as the full-bleed photo's does (row 1131). One offscreen layer, redrawn only when the
+ * photo redraws: nothing per frame.
+ */
+private fun Modifier.auraHomeHeroSideDissolve(foot: Boolean): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val side = Brush.horizontalGradient(
+            *heroDissolveStops(AURA_HERO_SIDE_DISSOLVE).map { (at, color) -> (1f - at) to color }.reversed().toTypedArray(),
+        )
+        val bottom = if (foot) Brush.verticalGradient(*heroDissolveStops(AURA_HERO_FOOT_DISSOLVE)) else null
+        onDrawWithContent {
+            drawContent()
+            drawRect(brush = side, blendMode = BlendMode.DstIn)
+            if (bottom != null) drawRect(brush = bottom, blendMode = BlendMode.DstIn)
+        }
+    }
 
 /** The item pulled up by [pullUp] (the list's top padding), so it starts at the screen's top edge. */
 internal fun Modifier.auraHomeHeroPullUp(pullUp: Dp): Modifier = layout { measurable, constraints ->

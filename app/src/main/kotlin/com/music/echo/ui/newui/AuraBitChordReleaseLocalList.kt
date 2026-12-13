@@ -225,12 +225,15 @@ internal fun AuraLocalPlaylistReleaseHeader(
                     }
                 }
             },
-        )
-        AuraReleaseAboutTitle(stringResource(R.string.about_playlist))
-        AuraExpandableText(
-            text = stringResource(R.string.aura_local_playlist_about, playlist.playlist.name),
-            collapsedMaxLines = 2,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = AuraReleaseAboutGutter),
+            // Row 1134: beside the sleeve on a wide pane, under the header otherwise (as before).
+            about = { wide ->
+                if (!wide) AuraReleaseAboutTitle(stringResource(R.string.about_playlist))
+                AuraExpandableText(
+                    text = stringResource(R.string.aura_local_playlist_about, playlist.playlist.name),
+                    collapsedMaxLines = 2,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = if (wide) 0.dp else AuraReleaseAboutGutter),
+                )
+            },
         )
         Spacer(Modifier.height(12.dp))
     }
