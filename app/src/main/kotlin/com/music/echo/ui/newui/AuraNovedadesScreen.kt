@@ -488,7 +488,9 @@ fun AuraNovedadesScreen(
         // Row 1052: Apple Music's large release rows — two covers across a phone and the next one peeking (Inicio's 150 dp card is
         // its regular size), at the user's Inicio scale; «Ver todo» lays the same cards out in BitChord's grid.
         // Row 1130: «A · Portada y negro»'s 150 dp covers on the black (Inicio's regular card), at the user's Inicio scale.
-        val kindCardWidth = (if (portada) AURA_NEW_HOME_COVER_WIDTH else NOVEDADES_ROW_CARD) * (newHomeScale ?: 1f)
+        // Row 1133 review: on a wide pane of the new design, the sizing rule's cover (N + 30 % across the pane).
+        val kindCardWidth = auraWideShelfItemWidthDp(auraWideSizingPaneDp(), AuraWideItem.Cover)?.dp
+            ?: ((if (portada) AURA_NEW_HOME_COVER_WIDTH else NOVEDADES_ROW_CARD) * (newHomeScale ?: 1f))
 
         PullToRefreshBox(
             state = pullRefreshState,
