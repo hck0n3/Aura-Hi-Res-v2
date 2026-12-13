@@ -58,6 +58,8 @@ import iad1tya.echo.music.ui.component.AuraOutlinedButton
 import iad1tya.echo.music.ui.component.AuraTopAppBar
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.utils.LocalFollowCleanupPolicy
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlate
+import iad1tya.echo.music.ui.component.auraSettingsDialRowPlate
 import iad1tya.echo.music.utils.PhantomSubscriptionPolicy
 import iad1tya.echo.music.viewmodels.LocalFollowCleanupViewModel
 import iad1tya.echo.music.viewmodels.SubscriptionCleanupViewModel
@@ -115,11 +117,13 @@ fun SubscriptionCleanupScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
+                AuraSettingsDialPlate {
                 Text(
                     stringResource(R.string.sub_cleanup_intro),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                }
             }
             localFollowSection(localState, localViewModel, onPreview = { localPreview = true })
             when (state.phase) {
@@ -131,15 +135,19 @@ fun SubscriptionCleanupScreen(
                     }
                 }
                 Phase.SIGNED_OUT -> item {
+                    AuraSettingsDialPlate {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.sub_cleanup_signed_out))
                         Button(onClick = { ActionLog.tap(ActionId.SUBCLEAN_LOGIN); navController.navigate("login") }) { Text(stringResource(R.string.login)) }
                     }
+                    }
                 }
                 Phase.LOAD_FAILED -> item {
+                    AuraSettingsDialPlate {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.sub_cleanup_load_failed))
                         Button(onClick = { ActionLog.tap(ActionId.SUBCLEAN_RETRY); viewModel.load() }) { Text(stringResource(R.string.retry)) }
+                    }
                     }
                 }
                 Phase.READY, Phase.RUNNING -> {
@@ -147,6 +155,7 @@ fun SubscriptionCleanupScreen(
                     if (state.candidates.isNotEmpty()) {
                         val totals = subscriptionCleanupTotals(state.candidates, state.incomplete)
                         item {
+                            AuraSettingsDialPlate {
                             Text(
                                 listOf(
                                     if (totals.atLeast) {
@@ -158,11 +167,13 @@ fun SubscriptionCleanupScreen(
                                 ).joinToString(" · "),
                                 style = MaterialTheme.typography.titleSmall,
                             )
+                            }
                         }
                     }
                     // Row 837: the read stopped before the end of the account's list; say so instead of passing it off as all.
                     if (state.incomplete && !running) {
                         item {
+                            AuraSettingsDialPlate {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     stringResource(R.string.sub_cleanup_incomplete, state.readCount),
@@ -171,11 +182,13 @@ fun SubscriptionCleanupScreen(
                                 )
                                 AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_RELOAD); viewModel.load() }) { Text(stringResource(R.string.sub_cleanup_reload)) }
                             }
+                            }
                         }
                     }
                     // Row 839: a run the app's process lost (killed by the system, force stop) before it ended.
                     state.interrupted?.takeIf { !running }?.let { interrupted ->
                         item {
+                            AuraSettingsDialPlate {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     stringResource(R.string.sub_cleanup_interrupted, interrupted.done, interrupted.total),
@@ -192,10 +205,12 @@ fun SubscriptionCleanupScreen(
                                     }
                                 }
                             }
+                            }
                         }
                     }
                     if (running) {
                         item {
+                            AuraSettingsDialPlate {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     if (state.stopping) {
@@ -227,10 +242,12 @@ fun SubscriptionCleanupScreen(
                                     Text(stringResource(R.string.sub_cleanup_stop))
                                 }
                             }
+                            }
                         }
                     }
                     state.lastResult?.takeIf { !running }?.let { result ->
                         item {
+                            AuraSettingsDialPlate {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     stringResource(
@@ -250,6 +267,7 @@ fun SubscriptionCleanupScreen(
                                     AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_RELOAD); viewModel.load() }) { Text(stringResource(R.string.sub_cleanup_reload)) }
                                 }
                             }
+                            }
                         }
                     }
                     if (state.candidates.isEmpty()) {
@@ -267,6 +285,7 @@ fun SubscriptionCleanupScreen(
                         }
                     } else if (!running) {
                         item {
+                            AuraSettingsDialPlate {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_SELECT_SUGGESTED); viewModel.selectSuggested() }, enabled = suggestedCount > 0) {
@@ -284,6 +303,7 @@ fun SubscriptionCleanupScreen(
                                     Text(pluralStringResource(R.plurals.sub_cleanup_remove_n, planned, planned))
                                 }
                             }
+                            }
                         }
                     }
                     items(state.candidates, key = { it.id }) { candidate ->
@@ -292,6 +312,8 @@ fun SubscriptionCleanupScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                // Row 1137: on «C · Dial» each row sits on a group's opaque plate.
+                                .auraSettingsDialRowPlate()
                                 .clickable(enabled = selectable) { ActionLog.tap(ActionId.SUBCLEAN_CANDIDATE); viewModel.toggleSelected(candidate.id) }
                                 .padding(vertical = 4.dp),
                         ) {
@@ -451,11 +473,13 @@ private fun LazyListScope.localFollowSection(
 ) {
     if (state.failed) {
         item {
+            AuraSettingsDialPlate {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.sub_cleanup_local_failed), color = MaterialTheme.colorScheme.error)
                 AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_LOCAL_RETRY); viewModel.load() }) {
                     Text(stringResource(R.string.retry))
                 }
+            }
             }
         }
         return
@@ -464,6 +488,7 @@ private fun LazyListScope.localFollowSection(
     val planned = LocalFollowCleanupPolicy.plan(state.candidates, state.selected).size
     val suggested = LocalFollowCleanupPolicy.suggestedSelection(state.candidates).size
     item {
+        AuraSettingsDialPlate {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.candidates.isNotEmpty()) {
                 Text(
@@ -518,12 +543,15 @@ private fun LazyListScope.localFollowSection(
                 }
             }
         }
+        }
     }
     items(state.candidates, key = { "local:" + it.id }) { candidate ->
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
+                // Row 1137: on «C · Dial» each row sits on a group's opaque plate.
+                .auraSettingsDialRowPlate()
                 .clickable(enabled = !state.working) { ActionLog.tap(ActionId.SUBCLEAN_LOCAL_CANDIDATE); viewModel.toggle(candidate.id) }
                 .padding(vertical = 4.dp),
         ) {

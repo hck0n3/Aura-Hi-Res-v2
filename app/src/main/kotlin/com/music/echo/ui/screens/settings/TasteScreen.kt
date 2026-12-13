@@ -28,6 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlate
+import iad1tya.echo.music.ui.component.auraSettingsDialOn
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +72,8 @@ fun TasteScreen(
     val accepted by viewModel.consentAccepted.collectAsState()
     var showConsent by remember { mutableStateOf(false) }
     val screenTitle = stringResource(R.string.taste_title)
+    // Row 1137: on «C · Dial» each block sits on a group's plate under its title as the group label.
+    val dial = auraSettingsDialOn()
 
     Scaffold(
         topBar = {
@@ -104,8 +108,9 @@ fun TasteScreen(
                 }
                 local == null || state.stats.isEmpty -> item { Text(stringResource(R.string.taste_empty)) }
                 else -> item {
+                    AuraSettingsDialPlate(title = stringResource(R.string.taste_local_title)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.taste_local_title), style = MaterialTheme.typography.titleSmall)
+                        if (!dial) Text(stringResource(R.string.taste_local_title), style = MaterialTheme.typography.titleSmall)
                         Text(localParagraph(local), style = MaterialTheme.typography.bodyLarge)
                         TasteChips(local.chips.map { chipLabel(it) })
                         Text(
@@ -114,12 +119,14 @@ fun TasteScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    }
                 }
             }
             if (!state.loading && !state.stats.isEmpty) {
                 item {
+                    AuraSettingsDialPlate(title = stringResource(R.string.taste_ai_title)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.taste_ai_title), style = MaterialTheme.typography.titleSmall)
+                        if (!dial) Text(stringResource(R.string.taste_ai_title), style = MaterialTheme.typography.titleSmall)
                         if (!accepted) {
                             Text(
                                 stringResource(R.string.taste_ai_off),
@@ -162,6 +169,7 @@ fun TasteScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

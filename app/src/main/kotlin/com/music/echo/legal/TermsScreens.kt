@@ -331,6 +331,8 @@ private fun LegalReaderScreen(
     footer: String?,
 ) {
     val listState = rememberLazyListState()
+    // Row 1137: on «C · Dial» the text sits on a group's opaque plate (read before the reader's own scheme).
+    val dial = iad1tya.echo.music.ui.component.auraSettingsDialOn()
 
     MaterialTheme(colorScheme = TermsAuraScheme) {
         Scaffold(
@@ -385,9 +387,18 @@ private fun LegalReaderScreen(
                     )
                     .padding(horizontal = 16.dp)
                     .padding(top = innerPadding.calculateTopPadding() + 8.dp, bottom = 16.dp)
-                    .clip(TermsPanelShape)
-                    .background(AuraPalette.GroundRaised)
-                    .border(0.5.dp, AuraPalette.SurfaceLine, TermsPanelShape),
+                    .then(
+                        if (dial) {
+                            Modifier
+                                .clip(iad1tya.echo.music.ui.component.AuraSettingsDialPlateShape)
+                                .background(iad1tya.echo.music.ui.component.AuraSettingsDialPlateFill)
+                        } else {
+                            Modifier
+                                .clip(TermsPanelShape)
+                                .background(AuraPalette.GroundRaised)
+                                .border(0.5.dp, AuraPalette.SurfaceLine, TermsPanelShape)
+                        },
+                    ),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     top = 12.dp,

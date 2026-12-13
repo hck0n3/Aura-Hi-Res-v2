@@ -3,9 +3,11 @@
 package iad1tya.echo.music.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -20,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -63,6 +66,16 @@ fun AccountScreen(
     val artists by viewModel.artists.collectAsState()
     val selectedContentType by viewModel.selectedContentType.collectAsState()
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
+    // Row 1137 (owner 2026-12-13, «todo lo quiero en ese estilo»): on a «C · Dial» page each cover sits on the Dial's
+    // opaque plate; off it (old design, light ground) the tiles are as before.
+    val dialTile = if (iad1tya.echo.music.ui.component.auraSettingsDialOn()) {
+        Modifier
+            .padding(4.dp)
+            .clip(iad1tya.echo.music.ui.component.AuraSettingsDialPlateShape)
+            .background(iad1tya.echo.music.ui.component.AuraSettingsDialPlateFill)
+    } else {
+        Modifier
+    }
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = GridThumbnailHeight + if (gridItemSize == GridItemSize.BIG) 24.dp else (-24).dp),
@@ -92,7 +105,7 @@ fun AccountScreen(
                     YouTubeGridItem(
                         item = item,
                         fillMaxWidth = true,
-                        modifier = Modifier
+                        modifier = dialTile
                             .combinedClickable(
                                 onClick = {
                                     ActionLog.tap(ActionId.ACCOUNT_PLAYLIST)
@@ -129,7 +142,7 @@ fun AccountScreen(
                     YouTubeGridItem(
                         item = item,
                         fillMaxWidth = true,
-                        modifier = Modifier
+                        modifier = dialTile
                             .combinedClickable(
                                 onClick = {
                                     ActionLog.tap(ActionId.ACCOUNT_ALBUM)
@@ -166,7 +179,7 @@ fun AccountScreen(
                     YouTubeGridItem(
                         item = item,
                         fillMaxWidth = true,
-                        modifier = Modifier
+                        modifier = dialTile
                             .combinedClickable(
                                 onClick = {
                                     ActionLog.tap(ActionId.ACCOUNT_ARTIST)

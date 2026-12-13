@@ -39,6 +39,11 @@ import iad1tya.echo.music.ui.newui.AuraPanelSkin
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.component.AuraSettingsDialIconSquare
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel
+import iad1tya.echo.music.ui.component.auraSettingsDialOn
+import iad1tya.echo.music.ui.component.auraSettingsDialSquareFill
+import iad1tya.echo.music.ui.component.dialPlates
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import java.util.Calendar
@@ -205,7 +210,8 @@ fun AboutScreen(
 ) {
     // ONE flag read for the whole screen — 13 panels and ~70 rows all take it as a parameter, so the
     // screen holds exactly one DataStore subscription instead of one per card.
-    val skin = rememberAuraPanelSkin()
+    // Row 1137: on «C · Dial» every panel of the page is a group's opaque plate.
+    val skin = rememberAuraPanelSkin().dialPlates()
     // The redesign's ground. Only on a dark theme: on a light one `darkGround` is false and the page
     // keeps `surface`, exactly as today.
     val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
@@ -541,7 +547,8 @@ private fun AboutSectionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
+        // Row 1137: «C · Dial»'s group label (capitals only drawn; TalkBack reads the title as passed).
+        if (auraSettingsDialOn()) AuraSettingsDialPlateLabel(title) else Text(
             text = title,
             // The render's `.mh` group header: tracked monospace at low opacity. The STRING is never
             // touched — no `.uppercase()`, no retype — so the Spanish and its accents stay exactly
@@ -587,7 +594,8 @@ private fun AboutFeatureRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Surface(
+        // Row 1137: «C · Dial»'s coloured square with the white glyph.
+        if (auraSettingsDialOn()) AuraSettingsDialIconSquare(icon, auraSettingsDialSquareFill(title)) else Surface(
             // The frame keeps its classic 42 dp in BOTH paths so the text column does not shift the
             // moment the flag flips; only the plate behind the glyph goes, exactly as the render
             // draws a bare accent glyph with no icon plate.

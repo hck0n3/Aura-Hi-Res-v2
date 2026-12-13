@@ -1,8 +1,10 @@
 package iad1tya.echo.music.ui
 
+import iad1tya.echo.music.ui.newui.AURA_SETTINGS_DIAL_SCREENS
 import iad1tya.echo.music.ui.newui.AURA_SETTINGS_INDEX_SCREENS
 import iad1tya.echo.music.ui.newui.AURA_SETTINGS_LISTEN_TOGETHER_PANE
 import iad1tya.echo.music.ui.newui.AURA_SETTINGS_PANE_FROM_SETTINGS
+import iad1tya.echo.music.ui.newui.auraSettingsDialRoute
 import iad1tya.echo.music.ui.newui.auraSettingsIndexScreenSelection
 import iad1tya.echo.music.ui.newui.auraSettingsIsPaneRoute
 import iad1tya.echo.music.ui.newui.auraSettingsSwapIsInstant
@@ -118,5 +120,47 @@ class SettingsMasterDetailGuardTest {
         // The equalizer's two screens stay out (AGENTS.md rule 6).
         val panes = main("ui/newui/AuraSettingsPanes.kt")
         assertTrue(panes.contains("return base.startsWith(\"settings/\") && base != \"settings/equalizer\" && base != \"settings/sound/autoeq\""))
+    }
+
+    @Test
+    fun `row 1137 - the pages that draw their own blocks wear the Dial plates too, the equalizer and the own designs stay out`() {
+        assertEquals(
+            listOf("update", "uptime", "account", "migration", "migration/tidal", "migration/apple", "migration/amazon"),
+            AURA_SETTINGS_DIAL_SCREENS,
+        )
+        (AURA_SETTINGS_DIAL_SCREENS + listOf("settings/about", "settings/changelog", "settings/terms", "settings/privacy_policy"))
+            .forEach { assertTrue(it, auraSettingsDialRoute(it)) }
+        // AGENTS.md rule 6 and their own approved designs.
+        listOf("settings/equalizer", "settings/sound/autoeq", "stats", "listen_together_from_topbar", "settings")
+            .forEach { assertFalse(it, auraSettingsDialRoute(it)) }
+        // The shared pieces: off «C · Dial» each one hands back exactly what the page drew before.
+        val group = main("ui/component/Material3SettingsGroup.kt")
+        assertTrue(group.contains("internal val AuraSettingsDialPlateFill: Color = AuraSearchSolidFill"))
+        assertTrue(group.contains("    if (!auraSettingsDialOn()) {\n        content()\n        return\n    }"))
+        assertTrue(group.contains("if (auraSettingsDialOn()) copy(fill = AuraSettingsDialPlateFill, line = Color.Transparent) else this"))
+        assertTrue(group.contains("if (auraSettingsDialOn()) clip(AuraSettingsDialPlateShape).background(AuraSettingsDialPlateFill) else this"))
+        assertTrue("AuraCard is a plate there", main("ui/component/AuraMaterialChrome.kt").contains("val dialPlate = auraSettingsDialOn()"))
+        // Page by page.
+        val pages = mapOf(
+            "ui/screens/settings/AboutScreen.kt" to "AuraSettingsDialIconSquare(",
+            "ui/screens/settings/FeedbackScreen.kt" to "AuraSettingsDialPlate {",
+            "ui/screens/settings/LogsScreen.kt" to "rememberAuraPanelSkin().dialPlates()",
+            "ui/screens/settings/ThemeScreen.kt" to "AuraSettingsDialPlateLabel(",
+            "ui/screens/settings/TasteScreen.kt" to "AuraSettingsDialPlate(title = stringResource(R.string.taste_local_title))",
+            "ui/screens/settings/UptimeScreen.kt" to "AuraSettingsDialPlateLabel(",
+            "ui/screens/settings/SubscriptionCleanupScreen.kt" to ".auraSettingsDialRowPlate()",
+            "ui/screens/settings/TvLinkScreens.kt" to "auraSettingsDialOn()",
+            "echomusic/changelog/changelogscreen.kt" to "AuraSettingsDialPlate(title = section.title.takeIf { dialPlates && it.isNotBlank() }) {",
+            "echomusic/updater/echomusicupdater.kt" to "iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel(section.title)",
+            "ui/component/UpdaterComponents.kt" to "auraSettingsDialOn() -> AuraSettingsDialPlateFill",
+            "legal/TermsScreens.kt" to "auraSettingsDialOn()",
+            "ui/newui/AuraMigrationScreen.kt" to "if (dial) AuraSettingsDialPlateFill else AuraPalette.CardFill",
+            "ui/screens/AccountScreen.kt" to "modifier = dialTile\n",
+        )
+        pages.forEach { (path, pin) -> assertTrue("$path: $pin", main(path).contains(pin)) }
+        // Nothing is dropped from them: the texts and actions are the same calls as before.
+        val feedback = main("ui/screens/settings/FeedbackScreen.kt")
+        assertEquals(3, Regex("""AuraSettingsDialPlate \{""").findAll(feedback).count())
+        assertEquals(3, Regex("""modifier = dialTile""").findAll(main("ui/screens/AccountScreen.kt")).count())
     }
 }

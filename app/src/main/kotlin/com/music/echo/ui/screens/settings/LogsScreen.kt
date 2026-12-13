@@ -33,6 +33,7 @@ import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraPanel
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.component.dialPlates
 import iad1tya.echo.music.utils.AppLogger
 import iad1tya.echo.music.utils.DiagnosticHeader
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +83,8 @@ fun LogsScreen(
 
     // ONE flag read for the whole screen — same seam as AboutScreen (hand-rolled
     // Cards, no Material3SettingsGroup/Items.kt row to inherit the skin from automatically).
-    val skin = rememberAuraPanelSkin()
+    // Row 1137: on «C · Dial» the log's panel is a group's opaque plate.
+    val skin = rememberAuraPanelSkin().dialPlates()
     val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
 
     Scaffold(

@@ -2798,6 +2798,11 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 > Estadísticas y Cuenta. Las páginas con grupos de ajustes llevan el estilo «C · Dial» (placas, cuadrados de color,
 > turquesa) en el diseño nuevo en todos los tamaños, también a la derecha y en el teléfono apaisado; el selector de saltos
 > sigue solo en el teléfono vertical. TV, coche y diseño anterior: como antes. Nada se ha quitado ni ocultado.
+> Desde la segunda parte de la fila 1137 también las páginas que pintan sus propios bloques llevan las placas y los rótulos
+> pequeños: Acerca de, Reporte de errores, Registros, Tema y colores, Tu gusto, Estado de servicios, Revisar
+> suscripciones, TV enviar/recibir, Novedades de la versión, Actualización del sistema, Términos, Política de privacidad,
+> Migrar listas (y Tidal, Apple, Amazon) y Cuenta (cada portada sobre su placa). Mismas filas, botones, estados y textos.
+> Con diseño propio aprobado: Estadísticas, artistas/géneros y Juntos; Ecualizador y Auto-EQ sin tocar.
 
 ### 1.1 Suscripción Pro (sub-pantalla en línea, no es ruta)
 

@@ -73,6 +73,10 @@ import iad1tya.echo.music.BuildConfig
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.component.AuraTopAppBar
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlate
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlateFill
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlateShape
+import iad1tya.echo.music.ui.component.auraSettingsDialOn
 import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.ui.newui.AuraPullRefreshIndicator
 import iad1tya.echo.music.echomusic.updater.extractUrls
@@ -374,19 +378,25 @@ fun ChangelogScreen(
                                         contentDescription = null,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp)),
+                                            .clip(if (auraSettingsDialOn()) AuraSettingsDialPlateShape else RoundedCornerShape(12.dp)),
                                         contentScale = ContentScale.FillWidth
                                     )
                                 }
 
                                 updateDescription?.let { desc ->
                                     Spacer(Modifier.height(16.dp))
+                                    AuraSettingsDialPlate {
                                     Text(desc, style = MaterialTheme.typography.bodyLarge)
+                                    }
                                 }
 
                                 if (changelogSections.isNotEmpty()) {
                                     changelogSections.forEach { section ->
-                                        if (section.title.isNotBlank()) {
+                                        // Row 1137: in «C · Dial» each section is a plate under its small-capitals label.
+                                        val dialPlates = auraSettingsDialOn()
+                                        if (dialPlates) {
+                                            // The plate draws the label (or its own top gap) itself.
+                                        } else if (section.title.isNotBlank()) {
                                             Spacer(Modifier.height(16.dp))
                                             Text(
                                                 text = section.title,
@@ -398,7 +408,7 @@ fun ChangelogScreen(
                                         } else {
                                             Spacer(Modifier.height(16.dp))
                                         }
-                                        
+                                        AuraSettingsDialPlate(title = section.title.takeIf { dialPlates && it.isNotBlank() }) {
                                         section.items.forEach { item ->
                                             val urls = item.extractUrls()
                                             val annotatedText = buildAnnotatedString {
@@ -422,12 +432,17 @@ fun ChangelogScreen(
                                                 )
                                             }
                                         }
+                                        }
                                     }
                                 }
 
                                 updateWarning?.let { warning ->
                                     Spacer(Modifier.height(24.dp))
-                                    Surface(color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f), shape = RoundedCornerShape(12.dp)) {
+                                    val dialWarning = auraSettingsDialOn()
+                                    Surface(
+                                        color = if (dialWarning) AuraSettingsDialPlateFill else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f),
+                                        shape = if (dialWarning) AuraSettingsDialPlateShape else RoundedCornerShape(12.dp),
+                                    ) {
                                         Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                             Icon(Icons.Default.Error, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
                                             Text(warning, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)

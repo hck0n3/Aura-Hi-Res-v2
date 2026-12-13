@@ -142,8 +142,17 @@ fun auraSettingsPaneSelectionOf(route: String?): String? {
  */
 fun auraSettingsDialRoute(route: String?): Boolean {
     val base = auraSettingsRouteBase(route) ?: return false
-    return base.startsWith("settings/") && base != "settings/equalizer" && base != "settings/sound/autoeq"
+    return base.startsWith("settings/") && base != "settings/equalizer" && base != "settings/sound/autoeq" ||
+        base in AURA_SETTINGS_DIAL_SCREENS
 }
+
+/**
+ * Row 1137 (owner 2026-12-13, «todo lo quiero en ese estilo»): the screens Ajustes opens outside `settings/…` that wear the
+ * Dial template too — «Actualización del sistema», «Estado de servicios», the account page and «Migrar listas» with its
+ * three sources. Estadísticas, the artist and genre pickers and the Juntos screen keep their own approved designs.
+ */
+val AURA_SETTINGS_DIAL_SCREENS: List<String> =
+    listOf("update", "uptime", "account", "migration", "migration/tidal", "migration/apple", "migration/amazon")
 
 /** Pure: is this route drawn as part of the two-pane Ajustes (the index itself, or a page in the right pane)? */
 fun auraSettingsIsPaneRoute(route: String?): Boolean =

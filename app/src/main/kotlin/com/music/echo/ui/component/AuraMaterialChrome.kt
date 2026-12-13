@@ -200,12 +200,14 @@ fun AuraCard(
         Card(modifier = modifier, shape = shape, colors = colors, elevation = elevation, border = border, content = content)
         return
     }
+    // Row 1137: on an Ajustes page in «C · Dial» the card is a group's opaque plate.
+    val dialPlate = auraSettingsDialOn()
     Card(
         modifier = modifier,
-        shape = AuraShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = AuraPalette.SurfaceFill, contentColor = AuraPalette.OnGround),
+        shape = if (dialPlate) AuraSettingsDialPlateShape else AuraShapes.Card,
+        colors = CardDefaults.cardColors(containerColor = if (dialPlate) AuraSettingsDialPlateFill else AuraPalette.SurfaceFill, contentColor = AuraPalette.OnGround),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, AuraPalette.SurfaceLine),
+        border = if (dialPlate) null else BorderStroke(1.dp, AuraPalette.SurfaceLine),
         content = content,
     )
 }
@@ -225,14 +227,16 @@ fun AuraCard(
         Card(onClick = onClick, modifier = modifier, enabled = enabled, shape = shape, colors = colors, elevation = elevation, border = border, content = content)
         return
     }
+    // Row 1137: on an Ajustes page in «C · Dial» the card is a group's opaque plate.
+    val dialPlate = auraSettingsDialOn()
     Card(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        shape = AuraShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = AuraPalette.SurfaceFill, contentColor = AuraPalette.OnGround),
+        shape = if (dialPlate) AuraSettingsDialPlateShape else AuraShapes.Card,
+        colors = CardDefaults.cardColors(containerColor = if (dialPlate) AuraSettingsDialPlateFill else AuraPalette.SurfaceFill, contentColor = AuraPalette.OnGround),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, AuraPalette.SurfaceLine),
+        border = if (dialPlate) null else BorderStroke(1.dp, AuraPalette.SurfaceLine),
         content = content,
     )
 }

@@ -324,7 +324,12 @@ fun ChangelogItem(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = if (skin.darkGround) AuraPalette.SurfaceFill else MaterialTheme.colorScheme.surfaceContainerHigh
+        // Row 1137: on a «C · Dial» page the item is a segment of its group's opaque plate.
+        color = when {
+            auraSettingsDialOn() -> AuraSettingsDialPlateFill
+            skin.darkGround -> AuraPalette.SurfaceFill
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        }
     ) {
         val context = LocalContext.current
         val annotatedText = text.parseMarkdown()

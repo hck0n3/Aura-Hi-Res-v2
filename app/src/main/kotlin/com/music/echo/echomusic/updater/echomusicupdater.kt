@@ -723,7 +723,13 @@ private fun UpdateReleaseDetails(status: EchoUpdateStatus.Available, premium: Bo
             modifier = Modifier
                 .fillMaxWidth()
                 .height(200.dp)
-                .clip(if (premium) AuraShapes.Card else RoundedCornerShape(24.dp)),
+                .clip(
+                    when {
+                        iad1tya.echo.music.ui.component.auraSettingsDialOn() -> iad1tya.echo.music.ui.component.AuraSettingsDialPlateShape
+                        premium -> AuraShapes.Card
+                        else -> RoundedCornerShape(24.dp)
+                    }
+                ),
             contentScale = ContentScale.Crop
         )
         Spacer(modifier = Modifier.height(24.dp))
@@ -751,8 +757,12 @@ private fun UpdateReleaseDetails(status: EchoUpdateStatus.Available, premium: Bo
 /** The changelog of the release, a title per group and its bullet cards. */
 @Composable
 private fun UpdateChangelogSections(changelog: List<ChangelogSection>, premium: Boolean) {
+    // Row 1137: in «C · Dial» a group is a small-capitals label over one opaque plate (its items, segment by segment).
+    val dial = iad1tya.echo.music.ui.component.auraSettingsDialOn()
     changelog.forEach { section ->
-        Text(
+        if (dial) {
+            iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel(section.title)
+        } else Text(
             text = section.title,
             style = if (premium) AuraType.RowTitle else MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
@@ -761,13 +771,17 @@ private fun UpdateChangelogSections(changelog: List<ChangelogSection>, premium: 
         )
         section.items.forEachIndexed { index, item ->
             val shape = when {
+                dial -> iad1tya.echo.music.ui.newui.auraSettingsSegmentShape(
+                    first = index == 0,
+                    last = index == section.items.size - 1,
+                )
                 section.items.size == 1 -> detachedItemShape()
                 index == 0 -> leadingItemShape()
                 index == section.items.size - 1 -> endItemShape()
                 else -> middleItemShape()
             }
             ChangelogItem(text = item, shape = shape)
-            if (index != section.items.size - 1) {
+            if (index != section.items.size - 1 && !dial) {
                 Spacer(modifier = Modifier.height(2.dp))
             }
         }

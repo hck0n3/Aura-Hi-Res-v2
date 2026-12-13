@@ -357,7 +357,8 @@ fun ThemeScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             item {
-                Text(
+                // Row 1137: «C · Dial»'s group label (capitals only drawn).
+                if (iad1tya.echo.music.ui.component.auraSettingsDialOn()) iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel(stringResource(R.string.theme_mode)) else Text(
                     text = stringResource(R.string.theme_mode),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
@@ -396,7 +397,8 @@ fun ThemeScreen(
             }
 
             item {
-                Text(
+                // Row 1137: «C · Dial»'s group label (capitals only drawn).
+                if (iad1tya.echo.music.ui.component.auraSettingsDialOn()) iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel(stringResource(R.string.color_palette)) else Text(
                     text = stringResource(R.string.color_palette),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
@@ -583,7 +585,8 @@ private fun CustomRolesSection(
     val previewOnPrimary = displayColor(onPrimaryArgb, scheme.onPrimary)
 
     Column {
-        Text(
+        // Row 1137: «C · Dial»'s group label (capitals only drawn).
+        if (iad1tya.echo.music.ui.component.auraSettingsDialOn()) iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel(stringResource(R.string.theme_custom_roles)) else Text(
             text = stringResource(R.string.theme_custom_roles),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
@@ -827,7 +830,8 @@ private fun ResetThemeSection(
     onReset: () -> Unit,
 ) {
     Column {
-        Text(
+        // Row 1137: «C · Dial»'s group label (capitals only drawn).
+        if (iad1tya.echo.music.ui.component.auraSettingsDialOn()) iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel(stringResource(R.string.theme_reset)) else Text(
             text = stringResource(R.string.theme_reset),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
@@ -898,7 +902,8 @@ private fun AccentIntensitySection(
     )
 
     Column {
-        Text(
+        // Row 1137: «C · Dial»'s group label (capitals only drawn).
+        if (iad1tya.echo.music.ui.component.auraSettingsDialOn()) iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel(stringResource(R.string.accent_intensity)) else Text(
             text = stringResource(R.string.accent_intensity),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
@@ -1040,7 +1045,8 @@ private fun CustomAccentSection(
     val previewDescription = stringResource(R.string.accent_preview)
 
     Column {
-        Text(
+        // Row 1137: «C · Dial»'s group label (capitals only drawn).
+        if (iad1tya.echo.music.ui.component.auraSettingsDialOn()) iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel(stringResource(R.string.accent_custom_color)) else Text(
             text = stringResource(R.string.accent_custom_color),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,

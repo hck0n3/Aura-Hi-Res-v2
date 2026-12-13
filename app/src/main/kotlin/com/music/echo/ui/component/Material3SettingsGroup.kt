@@ -95,6 +95,7 @@ import iad1tya.echo.music.ui.newui.AuraSearchSolidFill
 import kotlin.math.abs
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.AuraPanelSkin
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.AuraType
@@ -704,6 +705,95 @@ internal fun AuraSettingsDialScope(enabled: Boolean, jumpAllowed: Boolean, conte
 @Composable
 internal fun auraSettingsDialOn(): Boolean =
     LocalAuraSettingsDialPage.current != null && rememberAuraSettingsSkin().darkGround
+
+/** Row 1137: the opaque plate of a «C · Dial» group, for a page that draws its own block (a form, a text, a card). */
+internal val AuraSettingsDialPlateShape = RoundedCornerShape(AuraGlassCorner)
+internal val AuraSettingsDialPlateFill: Color = AuraSearchSolidFill
+
+/**
+ * Row 1137: a group's small-capitals label in «C · Dial», for a page that draws its own blocks. Only the capitals are drawn:
+ * TalkBack reads [title] as the page wrote it, as a heading.
+ */
+@Composable
+internal fun AuraSettingsDialPlateLabel(title: String) {
+    val skin = rememberAuraSettingsSkin()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 6.dp, end = 6.dp, top = 16.dp, bottom = 7.dp)
+            .clearAndSetSemantics {
+                text = AnnotatedString(title)
+                heading()
+            },
+    ) {
+        Text(
+            text = title.uppercase(),
+            style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+            color = skin.inkMuted,
+            maxLines = 3,
+            overflow = AuraDefaultOverflow,
+        )
+    }
+}
+
+/** Row 1137: a «C · Dial» coloured square around a page's own icon (white glyph), for a page that draws its own rows. */
+@Composable
+internal fun AuraSettingsDialIconSquare(icon: Painter, fill: Color) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(fill),
+    ) {
+        Icon(painter = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Row 1137: the square colour for a row keyed by [key] (its title): fixed per row, from the index's palette. */
+internal fun auraSettingsDialSquareFill(key: String): Color =
+    AuraDialSquareColors[key.hashCode().mod(AuraDialSquareColors.size)]
+
+/** Row 1137: a row a page draws on its own, set on «C · Dial» on a group's opaque plate (unchanged elsewhere). */
+@Composable
+internal fun Modifier.auraSettingsDialRowPlate(): Modifier =
+    if (auraSettingsDialOn()) clip(AuraSettingsDialPlateShape).background(AuraSettingsDialPlateFill) else this
+
+/** Row 1137: a page's [AuraPanelSkin] on «C · Dial»: every [AuraPanel] of the page becomes a group's opaque plate. */
+@Composable
+internal fun AuraPanelSkin.dialPlates(): AuraPanelSkin =
+    if (auraSettingsDialOn()) copy(fill = AuraSettingsDialPlateFill, line = Color.Transparent) else this
+
+/**
+ * Row 1137 (owner 2026-12-13, «todo lo quiero en ese estilo»): a block of a page that is not a list of [Material3SettingsGroup]
+ * rows (a form, a long text, a card) wears «C · Dial» on the same opaque plate as a group, under the same small-capitals
+ * label ([title], read by TalkBack as written). Off «C · Dial» (the old design, the TV, the car, any other screen) [content]
+ * is drawn exactly as before, straight into the caller's layout, and [title] is not drawn.
+ */
+@Composable
+internal fun AuraSettingsDialPlate(
+    title: String? = null,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues =
+        androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    content: @Composable () -> Unit,
+) {
+    if (!auraSettingsDialOn()) {
+        content()
+        return
+    }
+    Column(Modifier.fillMaxWidth()) {
+        if (title != null) AuraSettingsDialPlateLabel(title) else Spacer(Modifier.height(12.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(AuraSettingsDialPlateShape)
+                .background(AuraSettingsDialPlateFill)
+                .padding(contentPadding),
+        ) {
+            content()
+        }
+    }
+}
 
 /**
  * The jump dial under a page's top bar (`AuraTopAppBar`): one cell per titled group, icon over name, that scrolls the page

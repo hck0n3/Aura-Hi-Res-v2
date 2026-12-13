@@ -34,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlate
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -131,6 +132,8 @@ fun FeedbackScreen(
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
                 .padding(horizontal = 16.dp),
         ) {
+            // Row 1137: on «C · Dial» each block sits on a group's plate (elsewhere drawn exactly as before).
+            AuraSettingsDialPlate {
             Text(
                 text = stringResource(R.string.feedback_howto_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -143,8 +146,10 @@ fun FeedbackScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = ink.copy(alpha = 0.85f),
             )
+            }
             Spacer(Modifier.height(16.dp))
 
+            AuraSettingsDialPlate {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AuraChip(
                     text = stringResource(R.string.feedback_kind_bug),
@@ -175,8 +180,10 @@ fun FeedbackScreen(
                     .height(180.dp),
                 placeholder = { Text(stringResource(R.string.feedback_message_hint)) },
             )
+            }
 
             Spacer(Modifier.height(8.dp))
+            AuraSettingsDialPlate {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -212,6 +219,7 @@ fun FeedbackScreen(
                         "${stringResource(R.string.feedback_attach_screenshot)} (${screenshots.size})"
                     },
                 )
+            }
             }
 
             Spacer(Modifier.height(16.dp))

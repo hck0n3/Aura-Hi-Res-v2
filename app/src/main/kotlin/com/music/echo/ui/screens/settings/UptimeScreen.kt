@@ -26,6 +26,9 @@ import iad1tya.echo.music.ui.newui.AuraPanel
 import iad1tya.echo.music.ui.newui.AuraPanelSkin
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel
+import iad1tya.echo.music.ui.component.auraSettingsDialOn
+import iad1tya.echo.music.ui.component.dialPlates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -106,7 +109,9 @@ fun UptimeScreen(
     // ONE flag read for the whole screen, mirroring AboutScreen: this is a
     // hand-rolled-card screen (no Material3SettingsGroup / Items.kt row to inherit the skin from),
     // so it goes through the AuraPanel seam directly. See ui/newui/AuraPanel.kt.
-    val skin = rememberAuraPanelSkin()
+    // Row 1137: on «C · Dial» each service card is a group's opaque plate under the group's label.
+    val skin = rememberAuraPanelSkin().dialPlates()
+    val dial = auraSettingsDialOn()
     val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
 
     Scaffold(
@@ -144,7 +149,7 @@ fun UptimeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text(
+                if (dial) AuraSettingsDialPlateLabel(stringResource(R.string.music_providers)) else Text(
                     text = stringResource(R.string.music_providers),
                     style = AuraType.MenuGroupLabel,
                     fontWeight = FontWeight.Normal,
@@ -157,7 +162,7 @@ fun UptimeScreen(
             }
             item {
                 Spacer(modifier = Modifier.height(16.dp))
-                Text(
+                if (dial) AuraSettingsDialPlateLabel(stringResource(R.string.canvas_providers)) else Text(
                     text = stringResource(R.string.canvas_providers),
                     style = AuraType.MenuGroupLabel,
                     fontWeight = FontWeight.Normal,

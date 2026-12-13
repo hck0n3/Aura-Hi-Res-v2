@@ -74,6 +74,12 @@ import iad1tya.echo.music.constants.TidalClientIdKey
 import iad1tya.echo.music.migration.AmazonMusicLoginActivity
 import iad1tya.echo.music.migration.TidalAuthCallbackBus
 import iad1tya.echo.music.ui.component.DefaultDialog
+import iad1tya.echo.music.ui.component.AuraSettingsDialIconSquare
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlateFill
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlateShape
+import iad1tya.echo.music.ui.component.auraSettingsDialOn
+import iad1tya.echo.music.ui.component.auraSettingsDialSquareFill
 import iad1tya.echo.music.ui.screens.migration.AmazonAuthUiState
 import iad1tya.echo.music.ui.screens.migration.AmbiguousItem
 import iad1tya.echo.music.ui.screens.migration.MigrationPhase
@@ -402,7 +408,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraPickerContent(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.animateItem(),
         ) {
-            AuraSectionLabel(stringResource(R.string.migrate_source_group).uppercase(Locale.ROOT))
+            // Row 1137: on a «C · Dial» page the group label is the Dial's small capitals (TalkBack reads it as written).
+            if (auraSettingsDialOn()) {
+                AuraSettingsDialPlateLabel(stringResource(R.string.migrate_source_group))
+            } else {
+                AuraSectionLabel(stringResource(R.string.migrate_source_group).uppercase(Locale.ROOT))
+            }
             AuraSourceRow(
                 icon = AuraIcons.Download,
                 title = stringResource(R.string.migrate_source_file),
@@ -522,15 +533,27 @@ private fun AuraCollectionRow(
         // the liked songs, so 0 means unknown — no count is shown, as the confirm step already does.
         null
     }
+    // Row 1137: on a «C · Dial» page a playlist is an opaque plate (the library keeps its teal highlight).
+    val dialPlate = auraSettingsDialOn() && !isLibrary
     Column(
         modifier = modifier
             .fillMaxWidth()
             .auraTvRing(AuraShapes.Card)
-            .clip(AuraShapes.Card)
-            .background(if (isLibrary) AuraPalette.NowPlayingFill else AuraPalette.SurfaceFill)
+            .clip(if (dialPlate) AuraSettingsDialPlateShape else AuraShapes.Card)
+            .background(
+                when {
+                    dialPlate -> AuraSettingsDialPlateFill
+                    isLibrary -> AuraPalette.NowPlayingFill
+                    else -> AuraPalette.SurfaceFill
+                }
+            )
             .border(
                 1.dp,
-                if (isLibrary) AuraPalette.NowPlayingLine else AuraPalette.SurfaceLine,
+                when {
+                    dialPlate -> Color.Transparent
+                    isLibrary -> AuraPalette.NowPlayingLine
+                    else -> AuraPalette.SurfaceLine
+                },
                 AuraShapes.Card,
             )
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
@@ -1401,9 +1424,13 @@ fun AuraMigrationAppleScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                AuraSectionLabel(
-                    stringResource(R.string.migrate_apple_limitations_title).uppercase(Locale.ROOT),
-                )
+                if (auraSettingsDialOn()) {
+                    AuraSettingsDialPlateLabel(stringResource(R.string.migrate_apple_limitations_title))
+                } else {
+                    AuraSectionLabel(
+                        stringResource(R.string.migrate_apple_limitations_title).uppercase(Locale.ROOT),
+                    )
+                }
                 AuraCardSurface {
                     AppleMusicGuide.LIMITATIONS.forEach { limitation ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1665,20 +1692,29 @@ private fun AuraSourceRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Row 1137: on a «C · Dial» page a source is a Dial row: opaque plate, its glyph in a coloured square.
+    val dial = auraSettingsDialOn()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier
             .fillMaxWidth()
             .auraTvRing(AuraShapes.Card)
-            .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+            .clip(if (dial) AuraSettingsDialPlateShape else AuraShapes.Card)
+            .background(if (dial) AuraSettingsDialPlateFill else AuraPalette.SurfaceFill)
+            .border(1.dp, if (dial) Color.Transparent else AuraPalette.SurfaceLine, AuraShapes.Card)
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
             .auraClickableInternal(onClick = onClick, contentDescription = title)
             .padding(horizontal = 14.dp, vertical = 13.dp),
     ) {
-        AuraIconGlyph(icon = icon, contentDescription = null, size = 20.dp, tint = AuraPalette.Teal)
+        if (dial) {
+            AuraSettingsDialIconSquare(
+                icon = androidx.compose.ui.graphics.vector.rememberVectorPainter(icon),
+                fill = auraSettingsDialSquareFill(title),
+            )
+        } else {
+            AuraIconGlyph(icon = icon, contentDescription = null, size = 20.dp, tint = AuraPalette.Teal)
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -1710,12 +1746,14 @@ private fun AuraCardSurface(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Row 1137: on a «C · Dial» page each step sits on the Dial's opaque plate, with no hairline.
+    val dial = auraSettingsDialOn()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(AuraShapes.Card)
-            .background(AuraPalette.CardFill)
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+            .clip(if (dial) AuraSettingsDialPlateShape else AuraShapes.Card)
+            .background(if (dial) AuraSettingsDialPlateFill else AuraPalette.CardFill)
+            .border(1.dp, if (dial) Color.Transparent else AuraPalette.SurfaceLine, AuraShapes.Card)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp),
         content = content,
