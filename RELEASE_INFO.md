@@ -1,4 +1,4 @@
-# Aura Hi-Res v2.0.72-beta14 — Diseño nuevo en casi toda la app, Inicio con la foto a sangre, Biblioteca compacta y reconocedor de música mejorado
+# Aura Hi-Res v2.0.72-beta15 — Diseño nuevo en casi toda la app, colores con profundidad, ecualizador estudio y reconocedor de música mejorado
 
 Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 
@@ -114,3 +114,9 @@ Sobre la 2.0.71. Conserva tus datos y tu sesión. Beta privada.
 - 81. **Inicio con la foto del día a sangre:** la foto arriba fundida en negro, Me gusta, Descargas y Top en baldosas de color, tus fijadas con su portada y «Tu año en Aura» en una tarjeta de color.
 - 82. **Reconocer música encuentra la canción para ponerla:** aunque cambien los acentos, diga «En vivo» o solo esté como vídeo.
 - 83. **Reconocer música avisa si el micrófono no capta sonido:** y prueba otra entrada del micrófono y otro servidor antes de rendirse.
+- 84. **Colores con profundidad:** el color de la portada se funde a negro hacia abajo, con un grano muy fino y tarjetas de su mismo tono.
+- 85. **Ecualizador estudio:** el espectro en vivo detrás de la curva, mueves cada banda arrastrando su punto y todo ocupa menos espacio.
+- 86. **Guardar en el ecualizador:** un botón redondo, solo con el icono, abajo a la derecha.
+- 87. **Tu año en Aura con la foto de tu artista Nº 1:** arriba a todo lo ancho, y tus cifras en filas.
+- 88. **Novedades con el estreno destacado a toda pantalla:** fundido a negro, con Reproducir y Abrir a mano.
+- 89. **Artistas de la canción con el estilo del menú ⋯:** al tocarlos en el reproductor.
