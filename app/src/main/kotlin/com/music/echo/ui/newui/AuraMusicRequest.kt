@@ -604,7 +604,7 @@ private fun AuraMusicRequestSheetBody(
                     )
                 }
                 // Una losa con una fila por petición ya completada (como las filas del menú ⋯): tocar la repite, la ✕ quita SOLO esa.
-                AuraGlassSlab {
+                AuraGlassSlab(animateSize = true) {
                     recentPrompts.forEachIndexed { index, text ->
                         if (index > 0) AuraGlassDivider(inset = 56.dp)
                         AuraGlassRow(

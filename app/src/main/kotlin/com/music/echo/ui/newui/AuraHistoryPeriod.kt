@@ -287,7 +287,7 @@ private fun AuraHistoryDialPanel(
         val album = summary.topAlbums.firstOrNull()
         if (song != null || artist != null || album != null) {
             AuraHistoryGroupLabel(stringResource(R.string.history_top), Modifier.padding(horizontal = 6.dp))
-            AuraGlassSlab {
+            AuraGlassSlab(animateSize = true) {
                 val songKind = stringResource(R.string.history_top_kind_song)
                 val artistKind = stringResource(R.string.artist).trim()
                 val albumKind = stringResource(R.string.history_top_kind_album)

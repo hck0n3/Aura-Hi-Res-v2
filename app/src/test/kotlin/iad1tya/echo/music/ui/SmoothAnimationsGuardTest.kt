@@ -124,4 +124,18 @@ class SmoothAnimationsGuardTest {
         val bars = main("ui/newui/AuraNewDesignBars.kt").substringAfter("internal fun AuraNewDesignNavigationBar(").substringBefore("private fun AuraNewDesignExpandedBar(")
         assertEquals(2, Regex("""stiffness = Spring\.StiffnessMediumLow\)""").findAll(bars).count())
     }
+
+    @Test
+    fun `row 1160 - a glass slab animates its size only where rows come and go while it shows`() {
+        val slab = main("ui/newui/AuraGlassSlab.kt").substringAfter("internal fun AuraGlassSlab(").substringBefore("\n}\n")
+        assertTrue(slab.contains("animateSize: Boolean = false,"))
+        assertTrue(slab.contains(".then(if (animateSize) Modifier.animateContentSize() else Modifier)"))
+        assertEquals(1, Regex("""animateContentSize\(""").findAll(slab).count())
+        // The two that opt in: the request history (a row can be removed) and the history's top items (another period).
+        val callers = File(root, "app/src/main/kotlin/com/music/echo").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.readText().contains("AuraGlassSlab(animateSize = true)") }
+            .map { it.name }.sorted().toList()
+        assertEquals(listOf("AuraHistoryPeriod.kt", "AuraMusicRequest.kt"), callers)
+        assertTrue(main("ui/newui/AuraMusicRequest.kt").contains("AuraGlassSlab(animateSize = true) {\n                    recentPrompts.forEachIndexed"))
+    }
 }
