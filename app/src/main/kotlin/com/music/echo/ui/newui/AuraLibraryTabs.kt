@@ -440,13 +440,12 @@ fun AuraLibraryHub(
     bitChordTitle: String? = null,
     bitChordChips: (@Composable () -> Unit)? = null,
     /**
-     * Row 1121 (owner 2026-12-13, «D · Revista»): non-null = the phone's magazine hub — the bigger title, «Tu música» as a two-column
-     * index, «Fijados» with the first pin featured and the rest numbered, «Ver todo» as big links with «+ Nueva lista», which calls
-     * this (the screen's «+» menu). Null: exactly as before.
+     * Row 1124 (owner 2026-12-13, «C · Compacto sólido»): the phone's compact solid hub — the lower covers' heading, the shortcuts as
+     * small tiles three to a row, «Fijados» as one solid panel of rows with every control on its label line, «Ver todo» as a thin bar
+     * ([bitChordChips] carries the segmented control with the «+»). False: exactly as before.
      */
-    revistaNewList: (() -> Unit)? = null,
+    compacto: Boolean = false,
 ) {
-    val revista = revistaNewList != null
     val context = LocalContext.current
     val database = LocalDatabase.current
     val menuState = LocalMenuState.current
@@ -702,7 +701,7 @@ fun AuraLibraryHub(
                                     title = bitChordTitle,
                                     covers = heroCovers,
                                     pullUp = insetPadding.calculateTopPadding() + auraTopBarContentPadding(),
-                                    bigTitle = revista,
+                                    compact = compacto,
                                 )
                             } else {
                                 AuraBitChordPageTitle(bitChordTitle)
@@ -712,16 +711,13 @@ fun AuraLibraryHub(
                     }
                 }
                 // While reordering the shortcuts step aside: the list being dragged gets the screen (they are back on «Listo»).
-                if (!editing && revista) {
-                    // Row 1121: «Tu música», every shortcut kept (same list, same hide rules, same actions) as a two-column index.
-                    item(key = "aura_hub_revista_index", contentType = "aura_hub_revista_index") {
-                        Column(Modifier.animateItem()) {
-                            AuraRevistaHeadline(title = stringResource(R.string.library_revista_your_music))
-                            AuraRevistaShortcutIndex(shortcuts = shortcuts)
-                        }
+                if (!editing && compacto) {
+                    // Row 1124: every shortcut kept (same list, same hide rules, same actions) as small solid tiles.
+                    item(key = "aura_hub_compacto_shortcuts", contentType = "aura_hub_compacto_shortcuts") {
+                        AuraCompactoShortcutTiles(shortcuts = shortcuts, modifier = Modifier.animateItem())
                     }
                 }
-                if (!editing && !revista) {
+                if (!editing && !compacto) {
                     item(key = "aura_hub_shortcuts", contentType = "aura_hub_shortcuts") {
                         if (bitChordTitle != null) {
                             // Row 1032: BitChord's folder rows, every shortcut kept.
@@ -752,17 +748,17 @@ fun AuraLibraryHub(
                     editing = !editing
                 }
                 item(key = "aura_hub_pins_header", contentType = "aura_hub_pins_header") {
-                    if (revista) {
-                        // Row 1121: the headline carries «N elementos», the sort, the grid / list switch and «Editar» / «Listo»; the kind
-                        // filter goes under it as text tabs. Same conditions as before: controls with 2+ pins and not editing.
+                    if (compacto) {
+                        // Row 1124: the panel's label line carries «FIJADOS · N», the sort, the grid / list switch and «Editar» / «Listo»;
+                        // the kind filter goes under it, inside the panel. Same conditions as before: controls with 2+ pins and not editing.
                         val pinControls = resolved.size >= 2 && !editing
-                        AuraRevistaPinsHeader(
+                        AuraCompactoPinsHeader(
                             count = resolved.size,
                             editing = editing,
                             onToggleEdit = toggleEdit,
                             controls = if (pinControls) {
                                 ({
-                                    AuraRevistaSortControl(
+                                    AuraCompactoSortControl(
                                         sortType = pinSort,
                                         sortDescending = pinSortDescending,
                                         options = pinSortOptions,
@@ -770,25 +766,28 @@ fun AuraLibraryHub(
                                         onSortDescendingChange = onPinSortDescendingChange,
                                         showDirection = pinSort != LibraryPinSort.MANUAL,
                                     )
-                                    AuraViewTypeToggle(viewType) { viewType = it }
+                                    AuraViewTypeToggle(viewType, glass = false) { viewType = it }
                                 })
                             } else {
                                 null
                             },
                             filter = if (pinControls && presentKinds.size > 1) {
                                 ({
-                                    AuraRevistaTextTabs(
+                                    AuraCompactoSegmented(
                                         options = AuraPinFilter.entries
                                             .filter { it.kind == null || it.kind in presentKinds }
                                             .map { it to stringResource(it.labelRes) },
                                         selected = activeFilter,
                                         onSelect = { ActionLog.tap(ActionId.LIB_FILTER_CHIP); kindFilterOrdinal = it.ordinal },
-                                        idleAlpha = 0.5f,
+                                        thin = true,
+                                        modifier = Modifier.padding(end = 8.dp, bottom = 10.dp),
                                     )
                                 })
                             } else {
                                 null
                             },
+                            // The grid keeps the app's cover grid under the panel; every other state continues it.
+                            last = resolved.isNotEmpty() && !editing && viewType == LibraryViewType.GRID,
                             modifier = Modifier.animateItem(),
                         )
                     } else if (bitChordTitle != null) {
@@ -818,10 +817,17 @@ fun AuraLibraryHub(
 
                 if (resolved.isEmpty()) {
                     item(key = "aura_hub_pins_empty", contentType = "aura_hub_pins_empty") {
-                        AuraPinsEmptyCard(onOpenFilter = onOpenFilter, modifier = Modifier.animateItem())
+                        if (compacto) {
+                            AuraCompactoPinsEmpty(onOpenFilter = onOpenFilter, modifier = Modifier.animateItem())
+                        } else {
+                            AuraPinsEmptyCard(onOpenFilter = onOpenFilter, modifier = Modifier.animateItem())
+                        }
                     }
                 } else if (editing) {
                     item(key = "aura_hub_pins_edit_hint", contentType = "aura_hub_pins_edit_hint") {
+                        if (compacto) {
+                            AuraCompactoEditHint(modifier = Modifier.animateItem())
+                        } else {
                         Text(
                             text = stringResource(R.string.library_pins_edit_hint),
                             style = AuraType.RowSubtitle,
@@ -830,6 +836,7 @@ fun AuraLibraryHub(
                                 .animateItem()
                                 .padding(horizontal = gutter, vertical = 8.dp),
                         )
+                        }
                     }
                     items(editKeys, key = { it }, contentType = { "aura_hub_pin_edit_row" }) { key ->
                         val r = byKey[key]
@@ -861,7 +868,7 @@ fun AuraLibraryHub(
                                     artwork = {
                                         AuraCover(
                                             thumbnailUrl = r.thumbnailUrl,
-                                            size = 52.dp,
+                                            size = if (compacto) 44.dp else 52.dp,
                                             seed = r.pin.id,
                                             shape = auraTypeVisual(r.contentKind).shape,
                                         )
@@ -881,6 +888,8 @@ fun AuraLibraryHub(
                                         )
                                     },
                                     modifier = Modifier
+                                        // Row 1124: a part of the «Fijados» panel on the compact hub.
+                                        .then(if (compacto) Modifier.auraCompactoEditRow(last = key == editKeys.lastOrNull { it in byKey }) else Modifier)
                                         .then(
                                             if (isDragging) {
                                                 Modifier.background(AuraPalette.FloatingFill, AuraShapes.Highlight)
@@ -888,16 +897,16 @@ fun AuraLibraryHub(
                                                 Modifier
                                             },
                                         )
-                                        .padding(horizontal = gutter),
+                                        .then(if (compacto) Modifier else Modifier.padding(horizontal = gutter)),
                                 )
                             }
                         }
                     }
-                    if (!revista) item(key = "aura_hub_pins_jump_edit", contentType = "aura_hub_pins_jump") {
+                    if (!compacto) item(key = "aura_hub_pins_jump_edit", contentType = "aura_hub_pins_jump") {
                         AuraLibraryJumpRow(onOpenFilter = onOpenFilter, modifier = Modifier.padding(top = 8.dp))
                     }
                 } else {
-                    if (resolved.size >= 2 && !revista) {
+                    if (resolved.size >= 2 && !compacto) {
                         item(key = "aura_hub_pins_controls", contentType = "aura_hub_pins_controls") {
                             Column(Modifier.animateItem()) {
                                 AuraSortControl(
@@ -923,79 +932,24 @@ fun AuraLibraryHub(
                         }
                     }
 
-                    if (revista) {
-                        // Row 1121: the first pin featured across the page; the rest numbered 02, 03… as the pinned list's rows, or
-                        // in two columns of the pinned covers in grid view. Same taps, menus, ▶ and «sonando» marks as before.
-                        visible.firstOrNull()?.let { featured ->
-                            item(key = "aura_hub_revista_featured", contentType = "aura_hub_revista_featured") {
-                                AuraRevistaFeaturedPin(
-                                    resolved = featured,
-                                    isActive = featured.pin.kind == LibraryPinKind.ALBUM && featured.pin.id == mediaMetadata?.album?.id,
-                                    isPlaying = isPlaying,
-                                    onClick = { ActionLog.tap(ActionId.LIB_PIN); openPin(featured) },
-                                    onLongClick = { ActionLog.tap(ActionId.LIB_PIN_MENU); openPinMenu(featured) },
-                                    onPlay = if (featured.album != null) ({ playAlbum(featured.pin.id) }) else null,
-                                    modifier = Modifier
-                                        .animateItem()
-                                        .padding(horizontal = gutter, vertical = 6.dp),
-                                )
-                            }
-                        }
-                        val rest = visible.drop(1)
-                        if (viewType == LibraryViewType.GRID) {
-                            val revistaCardWidth = (paneWidth - gutter * 2 - AURA_LIBRARY_PIN_GAP) / 2
-                            items(
-                                rest.chunked(2),
-                                key = { row -> "aura_hub_revista_pin_row_" + row.first().key },
-                                contentType = { "aura_hub_pin_row" },
-                            ) { row ->
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(AURA_LIBRARY_PIN_GAP),
-                                    modifier = Modifier
-                                        .animateItem()
-                                        .fillMaxWidth()
-                                        .padding(start = gutter, end = gutter, top = 6.dp, bottom = AURA_BC_GRID_ROW_GAP - 8.dp),
-                                ) {
-                                    row.forEach { r ->
-                                        AuraPinCard(
-                                            resolved = r,
-                                            width = revistaCardWidth,
-                                            isActive = r.pin.kind == LibraryPinKind.ALBUM && r.pin.id == mediaMetadata?.album?.id,
-                                            isPlaying = isPlaying,
-                                            onClick = { ActionLog.tap(ActionId.LIB_PIN); openPin(r) },
-                                            onLongClick = { ActionLog.tap(ActionId.LIB_PIN_MENU); openPinMenu(r) },
-                                            onPlay = if (r.album != null) ({ playAlbum(r.pin.id) }) else null,
-                                        )
-                                    }
-                                    repeat(2 - row.size) { Spacer(Modifier.width(revistaCardWidth)) }
-                                }
-                            }
-                        } else {
-                            itemsIndexed(
-                                rest,
-                                key = { _, r -> r.key },
-                                contentType = { _, _ -> "aura_hub_revista_numbered" },
-                            ) { index, r ->
-                                val visual = auraTypeVisual(r.contentKind)
-                                AuraRevistaNumbered(number = index + 2, modifier = Modifier.animateItem()) {
-                                    AuraSongRow(
-                                        title = r.title,
-                                        fullTitle = r.contentKind == AuraContentKind.Playlist,
-                                        subtitle = r.subtitleText(),
-                                        thumbnailUrl = r.thumbnailUrl,
-                                        seed = r.pin.id,
-                                        isActive = r.pin.kind == LibraryPinKind.ALBUM && r.pin.id == mediaMetadata?.album?.id,
-                                        isPlaying = isPlaying,
-                                        artworkShape = visual.shape,
-                                        artworkSize = visual.rowWidth,
-                                        typeChip = visual.label,
-                                        generated = auraGeneratedCoverFor(r),
-                                        onClick = { ActionLog.tap(ActionId.LIB_PIN); openPin(r) },
-                                        onLongClick = { ActionLog.tap(ActionId.LIB_PIN_MENU); openPinMenu(r) },
-                                        onMenuClick = { openPinMenu(r) },
-                                    )
-                                }
-                            }
+                    if (compacto && viewType == LibraryViewType.LIST) {
+                        // Row 1124: the pins as rows of the «Fijados» panel. Same taps, menus, ▶ and «sonando» marks as before.
+                        itemsIndexed(
+                            visible,
+                            key = { _, r -> r.key },
+                            contentType = { _, _ -> "aura_hub_compacto_pin_row" },
+                        ) { index, r ->
+                            AuraCompactoPinRow(
+                                resolved = r,
+                                last = index == visible.lastIndex,
+                                isActive = r.pin.kind == LibraryPinKind.ALBUM && r.pin.id == mediaMetadata?.album?.id,
+                                isPlaying = isPlaying,
+                                onClick = { ActionLog.tap(ActionId.LIB_PIN); openPin(r) },
+                                onLongClick = { ActionLog.tap(ActionId.LIB_PIN_MENU); openPinMenu(r) },
+                                onPlay = if (r.pin.kind == LibraryPinKind.ALBUM && r.album != null) ({ playAlbum(r.pin.id) }) else null,
+                                onMenu = { openPinMenu(r) },
+                                modifier = Modifier.animateItem(),
+                            )
                         }
                     } else if (viewType == LibraryViewType.GRID) {
                         items(
@@ -1075,17 +1029,15 @@ fun AuraLibraryHub(
                         }
                     }
 
-                    if (!revista) item(key = "aura_hub_pins_jump", contentType = "aura_hub_pins_jump") {
+                    if (!compacto) item(key = "aura_hub_pins_jump", contentType = "aura_hub_pins_jump") {
                         AuraLibraryJumpRow(onOpenFilter = onOpenFilter, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
-                // Row 1121: «Ver todo» closes the page in every state (no pins, editing, pinned): the three full lists and «+ Nueva
-                // lista», the hub's only door to the «+» menu now that the floating «+» stays on Listas alone.
-                if (revistaNewList != null) {
-                    item(key = "aura_hub_revista_see_all", contentType = "aura_hub_revista_see_all") {
-                        AuraRevistaSeeAll(
+                // Row 1124: «Ver todo» as a thin bar under the panel (nothing pinned: the empty panel carries the same three doors).
+                if (compacto && resolved.isNotEmpty()) {
+                    item(key = "aura_hub_compacto_see_all", contentType = "aura_hub_compacto_see_all") {
+                        AuraCompactoSeeAll(
                             onOpenFilter = onOpenFilter,
-                            onNewList = revistaNewList,
                             modifier = Modifier
                                 .animateItem()
                                 .padding(bottom = 12.dp),

@@ -24,7 +24,4 @@
     <string name="library_pins_remove_cd">Quitar de fijados</string>
     <string name="library_pins_missing">Esa lista ya no existe</string>
     <string name="library_pinned_cd">Fijado</string>
-    <!-- Row 1121: Biblioteca «D · Revista» (phone). -->
-    <string name="library_revista_your_music">Tu música</string>
-    <string name="library_revista_new_list">Nueva lista</string>
 </resources>

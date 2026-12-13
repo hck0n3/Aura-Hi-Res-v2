@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,11 +20,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.db.entities.Playlist
 
@@ -41,6 +37,9 @@ private const val AURA_LIBRARY_HERO_COVERS = 6
 
 /** The picture's height, from the screen's top, as a share of the window's height: Inicio's hero's (AuraHomeHero.kt). */
 private const val AURA_LIBRARY_HERO_SCREEN_SHARE = 0.48f
+
+/** Row 1124 (Biblioteca «C · Compacto sólido», phone): the lower picture of the compact hub, from the screen's top. */
+private val AURA_LIBRARY_HERO_COMPACT_HEIGHT = 200.dp
 
 /**
  * The covers of the albums and playlists saved last (newest first by the date they were saved, the order of the library's own
@@ -71,8 +70,8 @@ internal fun AuraLibraryHero(
     covers: List<Pair<String, String>>,
     pullUp: Dp,
     modifier: Modifier = Modifier,
-    /** Row 1121 (Biblioteca «D · Revista», phone): the title larger, shrinking step by step before it would be cut. */
-    bigTitle: Boolean = false,
+    /** Row 1124: the compact hub's lower picture ([AURA_LIBRARY_HERO_COMPACT_HEIGHT]) instead of Inicio's share of the window. */
+    compact: Boolean = false,
 ) {
     Box(
         modifier = modifier
@@ -83,7 +82,10 @@ internal fun AuraLibraryHero(
                 layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
             },
     ) {
-        val height = maxOf((auraWindowInfo().heightDp * AURA_LIBRARY_HERO_SCREEN_SHARE).dp, pullUp + 120.dp)
+        val height = maxOf(
+            if (compact) AURA_LIBRARY_HERO_COMPACT_HEIGHT else (auraWindowInfo().heightDp * AURA_LIBRARY_HERO_SCREEN_SHARE).dp,
+            pullUp + 120.dp,
+        )
         Box(
             Modifier
                 .fillMaxWidth()
@@ -140,21 +142,11 @@ internal fun AuraLibraryHero(
             )
             Text(
                 text = AnnotatedString(title),
-                style = if (bigTitle) {
-                    AuraType.ScreenTitle.copy(fontSize = 42.sp, lineHeight = 1.1.em, letterSpacing = (-0.03).em, fontWeight = FontWeight.ExtraBold)
-                } else {
-                    AuraType.ScreenTitle
-                },
+                style = AuraType.ScreenTitle,
                 color = AuraPalette.OnGround,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
-                autoSize = if (bigTitle) {
-                    TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = 42.sp)
-                } else if (auraInterInForce()) {
-                    AuraScreenTitleAutoSize
-                } else {
-                    null
-                },
+                autoSize = if (auraInterInForce()) AuraScreenTitleAutoSize else null,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, bottom = 6.dp)

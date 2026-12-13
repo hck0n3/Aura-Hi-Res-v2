@@ -135,11 +135,11 @@ fun AuraLibraryScreen(navController: NavController) {
     // The hub scrolls its big title and the chips under BitChord's frosted bar; a chip's full list is a pushed page of BitChord's
     // («Ver todo»): the bar with «Atrás» and its title, the chips under it. Off: exactly as before.
     val bitChord = rememberAuraNewHomeScale() != null
-    // Row 1121 (owner 2026-12-13, Biblioteca «D · Revista»): the magazine hub on an upright phone with the new design (the rule of
-    // the other «Dial»-era phone pages); tablet, fold, wide windows, TV and car keep the hub as it was. On that hub the «+» is its
-    // «+ Nueva lista» pill (the same menu); the floating «+» stays on Listas.
-    val revistaPhone = rememberAuraSearchDialPhone()
-    val showFab = isPlaylists && !(revistaPhone && filterType == LibraryFilter.LIBRARY)
+    // Row 1124 (owner 2026-12-13, Biblioteca «C · Compacto sólido»): the compact solid hub on an upright phone with the new design
+    // (the rule of the other «Dial»-era phone pages); tablet, fold, wide windows, TV and car keep the hub as it was. On that hub the
+    // «+» is the last cell of its segmented control (the same menu); the floating «+» stays on Listas.
+    val compactoPhone = rememberAuraSearchDialPhone()
+    val showFab = isPlaylists && !(compactoPhone && filterType == LibraryFilter.LIBRARY)
 
     // Same trick as the classic screen: on the tabs that show the floating buttons, extend the bottom
     // inset so the list can scroll clear of them.
@@ -273,14 +273,18 @@ fun AuraLibraryScreen(navController: NavController) {
             // Row 1032: on BitChord's hub the chips scroll with the page, under its big title (AuraLibraryHub).
             // Owner 2026-12-12: Listas too, under its big title (AuraLibraryPlaylistsTab).
             if (!bitChord || (filterType != LibraryFilter.LIBRARY && filterType != LibraryFilter.PLAYLISTS)) chipRow()
-            // Row 1121: on the «D · Revista» hub the same four destinations are text tabs with an underline (same taps as the chips).
-            val revistaTabs: @Composable () -> Unit = {
-                AuraRevistaTextTabs(
-                    options = auraLibraryChips().map { (chip, labelRes) -> chip to stringResource(labelRes) },
+            // Row 1124: on the «C · Compacto sólido» hub the same four destinations are a solid segmented control (same taps as the
+            // chips; «Listas» short, as the pins' filter says it) whose last cell is the «+» with the floating button's menu.
+            val compactoTabs: @Composable () -> Unit = {
+                AuraCompactoSegmented(
+                    options = auraLibraryChips().map { (chip, labelRes) ->
+                        chip to stringResource(if (chip == LibraryFilter.PLAYLISTS) R.string.library_pins_filter_playlists else labelRes)
+                    },
                     selected = filterType,
                     onSelect = { chip -> filterType = if (filterType == chip) LibraryFilter.LIBRARY else chip },
-                    modifier = Modifier.padding(top = 6.dp),
-                    ruled = true,
+                    plusDescription = stringResource(R.string.create_playlist),
+                    onPlus = { ActionLog.tap(ActionId.LIB_ADD_MENU); showImportMenu = true },
+                    modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 10.dp),
                 )
             }
 
@@ -297,8 +301,8 @@ fun AuraLibraryScreen(navController: NavController) {
                             // «Ver todo» and the empty «Fijados» card jump to the full lists through the same chips.
                             onOpenFilter = { filterType = it },
                             bitChordTitle = if (bitChord) stringResource(R.string.filter_library) else null,
-                            bitChordChips = if (bitChord) (if (revistaPhone) revistaTabs else chipRow) else null,
-                            revistaNewList = if (revistaPhone) ({ ActionLog.tap(ActionId.LIB_ADD_MENU); showImportMenu = true }) else null,
+                            bitChordChips = if (bitChord) (if (compactoPhone) compactoTabs else chipRow) else null,
+                            compacto = compactoPhone,
                         )
                         LibraryFilter.PLAYLISTS ->
                             AuraLibraryPlaylistsTab(
@@ -364,7 +368,7 @@ fun AuraLibraryScreen(navController: NavController) {
                 // ONE round "+" button (owner 2026-09-14: the three always-open pills covered the shelf
                 // and the section title). Every action lives in the same floating Aura menu it opens.
                 Box(modifier = Modifier.align(Alignment.BottomEnd)) {
-                    // Row 1121: hidden on the «D · Revista» hub, whose «+ Nueva lista» opens this same menu (kept composed here).
+                    // Row 1124: hidden on the «C · Compacto sólido» hub, whose «+» cell opens this same menu (kept composed here).
                     if (showFab) AuraFab(
                         icon = AuraIcons.Plus,
                         label = null,

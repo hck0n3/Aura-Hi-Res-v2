@@ -28,7 +28,12 @@ import iad1tya.echo.music.ui.utils.auraTvRing
  * ArtistViewTypeKey, PlaylistViewTypeKey), so a choice made in either interface is the same choice.
  */
 @Composable
-internal fun AuraViewTypeToggle(viewType: LibraryViewType, onChange: (LibraryViewType) -> Unit) {
+internal fun AuraViewTypeToggle(
+    viewType: LibraryViewType,
+    /** false: no glass circle (row 1124, the solid «Fijados» panel of Biblioteca «C · Compacto sólido»). */
+    glass: Boolean = true,
+    onChange: (LibraryViewType) -> Unit,
+) {
     val next = viewType.toggle()
     val viewTypeLabel = stringResource(if (next == LibraryViewType.GRID) R.string.cd_view_as_grid else R.string.cd_view_as_list)
     Box(
@@ -36,7 +41,7 @@ internal fun AuraViewTypeToggle(viewType: LibraryViewType, onChange: (LibraryVie
             .minimumInteractiveComponentSize()
             .auraTvRing(CircleShape, scaleFocused = 1.06f)
             .clip(CircleShape)
-            .then(if (auraBitChordGlass()) Modifier.auraTopControlGlass(CircleShape) else Modifier)
+            .then(if (!glass) Modifier else if (auraBitChordGlass()) Modifier.auraTopControlGlass(CircleShape) else Modifier)
             .auraClickableInternal(
                 onClick = { ActionLog.tap(ActionId.LIBVIEW_TOGGLE); onChange(next) },
                 contentDescription = viewTypeLabel,
