@@ -73,10 +73,12 @@ private val AURA_BC_LINK_GAP = 16.dp
 /**
  * BitChord's `libraryGrid`: how many cards sit across [available] dp of row (the pane less both gutters) and how wide each is —
  * as many 140 dp cards as fit with 12 dp between them, never fewer than 2 nor more than 5. Pure.
+ * Row 1145: [wideColumns] (the wide sizing rule's columns of covers, null on a phone) replaces that count on a wide pane; the
+ * cards still fill the row exactly.
  */
-internal fun auraBitChordLibraryGrid(available: Dp): Pair<Int, Dp> {
+internal fun auraBitChordLibraryGrid(available: Dp, wideColumns: Int? = null): Pair<Int, Dp> {
     val raw = ((available + AURA_BC_GRID_SPACING) / (AURA_BC_GRID_MIN_CARD + AURA_BC_GRID_SPACING)).toInt()
-    val columns = raw.coerceIn(AURA_BC_GRID_MIN_COLUMNS, AURA_BC_GRID_MAX_COLUMNS)
+    val columns = wideColumns ?: raw.coerceIn(AURA_BC_GRID_MIN_COLUMNS, AURA_BC_GRID_MAX_COLUMNS)
     return columns to (available - AURA_BC_GRID_SPACING * (columns - 1)) / columns
 }
 

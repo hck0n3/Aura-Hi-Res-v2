@@ -677,7 +677,15 @@ fun AuraLibraryHub(
             // The PANE, not the window: with the player column open the Library is much narrower than the screen.
             val paneWidth = maxWidth
             // Row 1032: BitChord's library grid (as many 140 dp cards as fit, 2 to 5, 12 dp apart) inside its 16 dp gutters.
-            val bitChordGrid = if (bitChordTitle != null) auraBitChordLibraryGrid(paneWidth - AURA_BITCHORD_GUTTER * 2) else null
+            // Row 1145: on a wide pane, the sizing rule's columns of covers (row 1133: 3 / 4 / 5); the phone keeps the count above.
+            val bitChordGrid = if (bitChordTitle != null) {
+                auraBitChordLibraryGrid(
+                    paneWidth - AURA_BITCHORD_GUTTER * 2,
+                    wideColumns = auraWideGridColumns(auraWideSizingPaneDp(), AuraWideItem.Cover),
+                )
+            } else {
+                null
+            }
             val columns = bitChordGrid?.first ?: auraLibraryPinColumns(paneWidth)
             val cardWidth = bitChordGrid?.second ?: auraLibraryPinCardWidth(paneWidth, columns)
             val gutter = if (bitChordTitle != null) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter
