@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -31,8 +32,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -252,9 +256,19 @@ class BottomSheetState(
     private val coroutineScope: CoroutineScope,
     private val animatable: Animatable<Dp, AnimationVector1D>,
     private val onAnchorChanged: (Int) -> Unit,
-    val collapsedBound: Dp,
+    collapsedBound: Dp,
     private val readAnchor: () -> Int,
 ) : DraggableState by draggableState {
+    /**
+     * Row 1154: the collapsed rest moves IN PLACE (a fold of the new design's bar on scroll, the bar hiding): before, each new rest
+     * built a new state, so its caller, the player and every effect or gesture keyed on the state restarted on each fold.
+     */
+    var collapsedBound by mutableStateOf(collapsedBound)
+        internal set
+
+    /** Row 1154: the slide to a new rest that owns [followingCollapsedBound] now (a newer slide takes it over). */
+    internal var followRun: Any? = null
+
     /**
      * Row 1053: the anchor this sheet rests at or is heading to — the one saved with the screen — not where its animation is
      * this frame (a sheet restored open after the activity came back starts its slide at 0, where [isDismissed] reads true).
@@ -527,6 +541,11 @@ fun rememberBottomSheetState(
     initialAnchor: Int = dismissedAnchor,
     /** See [BottomSheetState.holdRestWhileFollowing]. */
     holdRestWhileFollowing: Boolean = false,
+    /**
+     * Row 1154: a part of the collapsed rest added to [collapsedBound] and read OUTSIDE composition (the new design's fold on
+     * scroll): when it changes the same state slides to its new rest, and the caller does not recompose.
+     */
+    collapsedBoundExtra: () -> Dp = { 0.dp },
 ): BottomSheetState {
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
@@ -537,19 +556,44 @@ fun rememberBottomSheetState(
     val animatable = remember {
         Animatable(0.dp, Dp.VectorConverter)
     }
-    // Row 1027: the state whose slide to a new collapsed rest is running, if any (a fold flipping back mid-slide).
-    val followingRun = remember { arrayOfNulls<BottomSheetState>(1) }
+    // Row 1027: the slide to a new collapsed rest that is running, if any (a fold flipping back mid-slide).
+    val followingRun = remember { arrayOfNulls<Any>(1) }
+    val latestCollapsedBound by rememberUpdatedState(collapsedBound)
+    val latestCollapsedBoundExtra by rememberUpdatedState(collapsedBoundExtra)
 
-    return remember(dismissedBound, expandedBound, collapsedBound, coroutineScope, holdRestWhileFollowing) {
+    // Sets the rest and slides the sheet to the anchor it rests at or is heading to. Row 1154: one state lives through every new
+    // rest, so each slide owns the state's mark until a newer slide takes it over.
+    fun slideToAnchor(state: BottomSheetState, newCollapsedBound: Dp) {
         val initialValue = when (previousAnchor) {
             expandedAnchor -> expandedBound
-            collapsedAnchor -> collapsedBound
+            collapsedAnchor -> newCollapsedBound
             dismissedAnchor -> dismissedBound
             else -> error("Unknown BottomSheet anchor")
         }
+        val run = Any()
+        state.followRun = run
+        // Only a sheet that SITS collapsed: one still animating there (a collapse after «Ver álbum») keeps its content.
+        // Row 1027 (new design only): one still sliding to its previous collapsed rest sits collapsed too — the bar
+        // folded and unfolded again within the slide.
+        state.followingCollapsedBound = previousAnchor == collapsedAnchor && !animatable.isRunning ||
+            state.holdRestWhileFollowing && previousAnchor == collapsedAnchor && followingRun[0] != null
+        state.collapsedBound = newCollapsedBound
+        coroutineScope.launch {
+            if (state.followingCollapsedBound) followingRun[0] = run
+            try {
+                animatable.animateTo(initialValue, NavigationBarAnimationSpec)
+            } finally {
+                // Also when a drag or an expand takes the animatable over; a newer slide keeps its own mark.
+                if (state.followRun === run) state.followingCollapsedBound = false
+                if (followingRun[0] === run) followingRun[0] = null
+            }
+        }
+    }
 
+    val sheetState = remember(dismissedBound, expandedBound, coroutineScope, holdRestWhileFollowing) {
         animatable.updateBounds(dismissedBound.coerceAtMost(expandedBound), expandedBound)
 
+        val startCollapsedBound = collapsedBound + Snapshot.withoutReadObservation { collapsedBoundExtra() }
         BottomSheetState(
             draggableState = DraggableState { delta ->
                 // UNDISPATCHED, see [BottomSheetState.snapTo]: one drag delta = one synchronous position update.
@@ -560,25 +604,18 @@ fun rememberBottomSheetState(
             onAnchorChanged = { previousAnchor = it },
             coroutineScope = coroutineScope,
             animatable = animatable,
-            collapsedBound = collapsedBound,
+            collapsedBound = startCollapsedBound,
             readAnchor = { previousAnchor },
         ).also { state ->
             state.holdRestWhileFollowing = holdRestWhileFollowing
-            // Only a sheet that SITS collapsed: one still animating there (a collapse after «Ver álbum») keeps its content.
-            // Row 1027 (new design only): one still sliding to its previous collapsed rest sits collapsed too — the bar
-            // folded and unfolded again within the slide.
-            state.followingCollapsedBound = previousAnchor == collapsedAnchor && !animatable.isRunning ||
-                holdRestWhileFollowing && previousAnchor == collapsedAnchor && followingRun[0] != null
-            coroutineScope.launch {
-                if (state.followingCollapsedBound) followingRun[0] = state
-                try {
-                    animatable.animateTo(initialValue, NavigationBarAnimationSpec)
-                } finally {
-                    // Also when a drag or an expand takes the animatable over.
-                    state.followingCollapsedBound = false
-                    if (followingRun[0] === state) followingRun[0] = null
-                }
-            }
+            slideToAnchor(state, startCollapsedBound)
         }
     }
+    // Row 1154: a new rest moves this state; nothing is rebuilt and the caller is not recomposed for the fold.
+    LaunchedEffect(sheetState) {
+        snapshotFlow { latestCollapsedBound + latestCollapsedBoundExtra() }.collect { bound ->
+            if (bound != sheetState.collapsedBound) slideToAnchor(sheetState, bound)
+        }
+    }
+    return sheetState
 }

@@ -1332,15 +1332,25 @@ class MainActivity : ComponentActivity() {
                     } else bottomInset +
                         (if (!tvShell && navBarShown) navPadding else 0.dp) +
                         if (newDesignPhone && !tvShell && navBarShown) {
-                            // Row 1027: BitChord's 8 dp between the mini and the bar, or the mini lowered into the folded bar.
-                            iad1tya.echo.music.ui.newui.auraNewDesignMiniRest(
-                                folded = iad1tya.echo.music.ui.newui.AuraNavFold.folded,
-                            )
+                            // Row 1154: the fold's part is `collapsedBoundExtra`, read outside this body.
+                            0.dp
                         } else {
                             // The mini player is a detached pill (the render's `.mi`), so it needs breathing room.
                             MiniPlayerBottomSpacing +
                                 MiniPlayerHeight
                         },
+                    // Row 1154: the fold flips every 50 dp of scroll; read here, it rebuilt the sheet's state and recomposed this
+                    // whole shell and the player on each flip. Read by the state outside composition, the same sheet slides.
+                    collapsedBoundExtra = if (!auraWideBottom && newDesignPhone && !tvShell && navBarShown) {
+                        {
+                            // Row 1027: BitChord's 8 dp between the mini and the bar, or the mini lowered into the folded bar.
+                            iad1tya.echo.music.ui.newui.auraNewDesignMiniRest(
+                                folded = iad1tya.echo.music.ui.newui.AuraNavFold.folded,
+                            )
+                        }
+                    } else {
+                        { 0.dp }
+                    },
                     expandedBound = maxHeight,
                     // Row 1027: the new design's phone sheet stays at rest while it slides to the folded / unfolded bar's rest.
                     holdRestWhileFollowing = newDesignPhone && !auraWideBottom && !tvShell,

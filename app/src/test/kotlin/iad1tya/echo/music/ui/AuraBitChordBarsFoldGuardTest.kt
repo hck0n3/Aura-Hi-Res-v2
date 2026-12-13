@@ -134,7 +134,7 @@ class AuraBitChordBarsFoldGuardTest {
         assertTrue("off by default: every other sheet as before", sheet.contains("holdRestWhileFollowing: Boolean = false,"))
         assertTrue(sheet.contains("if (holdRestWhileFollowing && followingCollapsedBound) {"))
         // Row 473's mark is still cleared on every exit (TapReliabilityGuardTest), and so is the running slide.
-        assertTrue(sheet.contains("if (followingRun[0] === state) followingRun[0] = null"))
+        assertTrue(sheet.contains("if (followingRun[0] === run) followingRun[0] = null"))
     }
 
     @Test
