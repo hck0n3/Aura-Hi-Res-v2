@@ -120,7 +120,6 @@ fun WelcomeConnectScreen(navController: NavController) {
     if (rememberWelcomePortada()) {
         WelcomePortadaScreen(
             art = WelcomePortadaArt.Connect,
-            scroll = true,
             bottomBar = {
                 WelcomePillButton(
                     text = stringResource(if (usedAny) R.string.welcome_continue else R.string.welcome_later),
@@ -321,7 +320,6 @@ fun WelcomeDoneScreen(navController: NavController) {
     if (rememberWelcomePortada()) {
         WelcomePortadaScreen(
             art = WelcomePortadaArt.Done,
-            scroll = true,
             bottomBar = {
                 WelcomePillButton(
                     text = stringResource(R.string.welcome_done_start),

@@ -107,7 +107,6 @@ fun OnboardingGenresScreen(
     if (rememberWelcomePortada()) {
         WelcomePortadaScreen(
             art = WelcomePortadaArt.Genres,
-            scroll = true,
             bottomBar = {
                 WelcomePillButton(text = saveText, onClick = onSave, modifier = Modifier.fillMaxWidth())
                 WelcomeGhostButton(text = stringResource(R.string.cancel), onClick = onCancel, modifier = Modifier.fillMaxWidth())

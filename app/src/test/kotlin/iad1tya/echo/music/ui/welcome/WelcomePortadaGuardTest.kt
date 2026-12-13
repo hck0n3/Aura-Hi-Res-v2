@@ -93,6 +93,25 @@ class WelcomePortadaGuardTest {
     }
 
     @Test
+    fun `a list under a header keeps its room with big fonts, short windows and the keyboard`() {
+        // Fresh-eyes review of 7304fa8b: a fixed header above a weighted list left the terms and the artists ~20-50 dp.
+        val fold = portada.substringAfter("private fun WelcomeCollapsingColumn(").substringBefore("\n}\n")
+        assertTrue(fold.contains("val cap = maxOf(total - minBody.roundToPx(), (total * WELCOME_HEADER_MAX_SHARE).roundToInt())"))
+        assertTrue(fold.contains("val start = minOf(headerHeight, cap).coerceAtLeast(floor)"))
+        assertTrue("folds away as the list scrolls", fold.contains(".nestedScroll(fold)"))
+        assertTrue(portada.contains("private val WELCOME_MIN_BODY = 300.dp"))
+        assertTrue(portada.contains("private const val WELCOME_HEADER_MAX_SHARE = 0.4f"))
+        val screen = portada.substringAfter("internal fun WelcomePortadaScreen(").substringBefore("\n}\n")
+        assertTrue("the page ends above the keyboard", screen.contains(".imePadding()"))
+        assertTrue("the foot steps aside while typing", screen.contains("if (!keyboard) {"))
+        assertTrue(main("legal/TermsScreens.kt").contains("body = { bodyModifier ->\n            TermsDocumentBody("))
+        assertTrue(main("ui/screens/OnboardingArtistsScreen.kt").contains("body = { bodyModifier -> ArtistResults(viewModel, query, results, selected, bodyModifier) },"))
+        // A disabled «Cancelar» («Guardando…») dims like any disabled label.
+        val ghost = portada.substringAfter("internal fun WelcomeGhostButton(").substringBefore("\n}\n")
+        assertTrue(ghost.contains("it.copy(alpha = it.alpha * WELCOME_DISABLED_ALPHA)"))
+    }
+
+    @Test
     fun `only the new design on a phone or tablet takes the new look`() {
         val gate = portada.substringAfter("internal fun rememberWelcomePortada(): Boolean {").substringBefore("\n}\n")
         assertTrue(gate.contains("rememberPreference(AuraNewDesignKey, AuraNewDesignDefault)"))

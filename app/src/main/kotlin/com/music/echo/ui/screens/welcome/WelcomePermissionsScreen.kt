@@ -169,7 +169,6 @@ private fun WelcomePermissionsScreen() {
         MaterialTheme(colorScheme = TermsAuraScheme) {
             WelcomePortadaScreen(
                 art = WelcomePortadaArt.Permissions,
-                scroll = true,
                 bottomBar = {
                     WelcomePillButton(
                         text = stringResource(R.string.welcome_continue),

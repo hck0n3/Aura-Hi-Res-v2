@@ -117,7 +117,6 @@ fun OnboardingArtistsScreen(
     if (rememberWelcomePortada()) {
         WelcomePortadaScreen(
             art = WelcomePortadaArt.Artists,
-            scroll = false,
             bottomBar = {
                 Text(
                     text = countText,
@@ -138,6 +137,8 @@ fun OnboardingArtistsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
+            // The results keep the room (about two rows at least): the header folds away as they scroll.
+            body = { bodyModifier -> ArtistResults(viewModel, query, results, selected, bodyModifier) },
         ) {
             WelcomePortadaTitle(
                 "Elige tus artistas favoritos",
@@ -145,8 +146,6 @@ fun OnboardingArtistsScreen(
             )
             WelcomePortadaIntro("Mínimo $MIN_ARTISTS — así armamos tu inicio a tu gusto")
             searchField(Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
-            ArtistResults(viewModel, query, results, selected, Modifier.weight(1f).fillMaxWidth())
         }
         return
     }

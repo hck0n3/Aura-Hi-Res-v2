@@ -478,7 +478,9 @@ sin entrada (su contenido está en «Conecta tu música»). Tabla conservada com
 **Aspecto (fila 1138):** con el diseño nuevo (ni TV ni coche), «Artistas favoritos» y «Géneros que te gustan» toman el mismo
 aspecto de la bienvenida: portada (o mosaico) fundida al fondo, título grande (30 sp) con su subtítulo debajo, chips sólidos,
 y al pie «Guardar» en píldora turquesa y «Cancelar» en texto («Seleccionados: N (faltan M)» encima en la de artistas). Mismo
-campo «Buscar artista», mismas sugerencias, misma rejilla, mismo mínimo de 3 y mismos valores guardados.
+campo «Buscar artista», mismas sugerencias, misma rejilla, mismo mínimo de 3 y mismos valores guardados. En «Artistas favoritos» (y en la aceptación de términos) la cabecera se pliega
+al desplazar la lista y nunca le deja menos de ~300 dp; con el teclado abierto el pie se aparta y la lista queda encima del
+teclado.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|

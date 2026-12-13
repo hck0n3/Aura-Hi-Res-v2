@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,9 +18,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
@@ -40,23 +44,32 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -87,6 +100,9 @@ import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.discovery.DiscoveryRepository
 import iad1tya.echo.music.utils.rememberPreference
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -96,9 +112,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.roundToInt
 
 /**
  * Row 1138 (owner 2026-12-13, first-launch mock21 option «A · Portada y negro»): the welcome's look in the new design. Each step
@@ -243,15 +256,19 @@ private val WELCOME_FOOT_FADE = 24.dp
 private val LocalWelcomeTone = compositionLocalOf<State<Color>?> { null }
 
 /**
- * One step in the new look: the ground, the covers band, [content] in a centred column and [bottomBar] at the foot. [scroll]: the
- * column (and the band) scroll as a whole; false for a step whose own list scrolls inside it (the terms' document, the artists'
- * results), which then gets the remaining height through `Modifier.weight`.
+ * One step in the new look: the ground, the covers band, [content] in a centred column and [bottomBar] at the foot. Without
+ * [body] the column (and the band) scroll as a whole. With [body] (a step whose own list scrolls: the terms' document, the
+ * artists' results) [content] is a header that never leaves [body] less than [minBody] (or 60 % of the room) and folds away
+ * as [body] scrolls ([WelcomeCollapsingColumn]), so big fonts, short windows and the keyboard still leave the list readable.
+ * While the keyboard is up the foot steps aside and the page ends above it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WelcomePortadaScreen(
     art: WelcomePortadaArt,
-    scroll: Boolean,
     bottomBar: @Composable ColumnScope.() -> Unit,
+    body: (@Composable (Modifier) -> Unit)? = null,
+    minBody: Dp = WELCOME_MIN_BODY,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val context = LocalContext.current
@@ -267,6 +284,7 @@ internal fun WelcomePortadaScreen(
     val tone = animateColorAsState(lead?.tone ?: WelcomePortadaTone, tween(WELCOME_TONE_FADE_MS), label = "welcomeTone")
     val depth = remember { AuraGroundDepth() }
     val sides = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
+    val keyboard = WindowInsets.isImeVisible
 
     MaterialTheme(colorScheme = MaterialTheme.colorScheme, typography = AuraInterTypography, shapes = MaterialTheme.shapes) {
         CompositionLocalProvider(
@@ -284,7 +302,11 @@ internal fun WelcomePortadaScreen(
                         depth.draw(this, t)
                     },
             ) {
-                Column(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .imePadding(),
+                ) {
                     Box(
                         Modifier
                             .weight(1f)
@@ -297,7 +319,7 @@ internal fun WelcomePortadaScreen(
                             .windowInsetsPadding(sides)
                             .statusBarsPadding()
                             .padding(start = 20.dp, end = 20.dp, top = titleTop, bottom = 16.dp)
-                        if (scroll) {
+                        if (body == null) {
                             Box(
                                 Modifier
                                     .fillMaxSize()
@@ -308,32 +330,116 @@ internal fun WelcomePortadaScreen(
                                 Column(column, content = content)
                             }
                         } else {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                                WelcomePortadaArtBand(art, covers, artHeight)
-                                Column(column.fillMaxHeight(), content = content)
-                            }
+                            WelcomeCollapsingColumn(
+                                minBody = minBody,
+                                header = {
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                                        WelcomePortadaArtBand(art, covers, artHeight)
+                                        Column(column, content = content)
+                                    }
+                                },
+                                body = {
+                                    body(
+                                        Modifier
+                                            .widthIn(max = WELCOME_CONTENT_MAX)
+                                            .fillMaxWidth()
+                                            .windowInsetsPadding(sides)
+                                            .padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+                                    )
+                                },
+                            )
                         }
                     }
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(sides)
-                            .navigationBarsPadding()
-                            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
+                    // The keyboard covers the foot anyway; stepping it aside gives the list that room (back as it closes).
+                    if (!keyboard) {
                         Column(
                             Modifier
-                                .widthIn(max = WELCOME_CONTENT_MAX)
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .windowInsetsPadding(sides)
+                                .navigationBarsPadding()
+                                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            content = bottomBar,
-                        )
+                        ) {
+                            Column(
+                                Modifier
+                                    .widthIn(max = WELCOME_CONTENT_MAX)
+                                    .fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                content = bottomBar,
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** The least the list keeps under a header: about two rows of artists, or a good page of the terms. */
+private val WELCOME_MIN_BODY = 300.dp
+
+/** On a window too short for [WELCOME_MIN_BODY], the header still takes no more than this share of the room. */
+private const val WELCOME_HEADER_MAX_SHARE = 0.4f
+
+/**
+ * [header] above [body], [body] getting the rest. The header shows at most what leaves [minBody] to the body (never more than
+ * [WELCOME_HEADER_MAX_SHARE] of the room on a short window): what does not fit slides up out of sight from the top (photo,
+ * then title), and scrolling the body up folds the rest away down to the status bar; it comes back once the body is back at
+ * its top. Layout only (the fold is read in the measure pass): nothing recomposes while it moves, nothing runs when idle.
+ */
+@Composable
+private fun WelcomeCollapsingColumn(
+    minBody: Dp,
+    header: @Composable () -> Unit,
+    body: @Composable () -> Unit,
+) {
+    val fold = remember { WelcomeHeaderFold() }
+    val statusBars = WindowInsets.statusBars
+    Layout(
+        contents = listOf(header, body),
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .nestedScroll(fold),
+    ) { (headerParts, bodyParts), constraints ->
+        val width = constraints.maxWidth
+        val total = constraints.maxHeight
+        val headerPlaced = headerParts.map { it.measure(Constraints(maxWidth = width)) }
+        val headerHeight = headerPlaced.maxOfOrNull { it.height } ?: 0
+        val floor = minOf(statusBars.getTop(this), headerHeight)
+        val cap = maxOf(total - minBody.roundToPx(), (total * WELCOME_HEADER_MAX_SHARE).roundToInt())
+        val start = minOf(headerHeight, cap).coerceAtLeast(floor)
+        fold.maxFold = (start - floor).toFloat()
+        val shown = start - fold.folded.coerceIn(0f, fold.maxFold).roundToInt()
+        val bodyHeight = (total - shown).coerceAtLeast(0)
+        val bodyPlaced = bodyParts.map { it.measure(Constraints(maxWidth = width, minHeight = bodyHeight, maxHeight = bodyHeight)) }
+        layout(width, total) {
+            headerPlaced.forEach { it.place((width - it.width) / 2, shown - headerHeight) }
+            bodyPlaced.forEach { it.place((width - it.width) / 2, shown) }
+        }
+    }
+}
+
+/** How far the header is folded, in px: taken from the body's upward scroll first, given back only once the body is at its top. */
+private class WelcomeHeaderFold : NestedScrollConnection {
+    var folded by mutableFloatStateOf(0f)
+    var maxFold = 0f
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (available.y >= 0f) return Offset.Zero
+        val now = folded.coerceIn(0f, maxFold)
+        val next = (now - available.y).coerceAtMost(maxFold)
+        folded = next
+        return Offset(0f, -(next - now))
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (available.y <= 0f) return Offset.Zero
+        val now = folded.coerceIn(0f, maxFold)
+        val next = (now - available.y).coerceAtLeast(0f)
+        folded = next
+        return Offset(0f, now - next)
     }
 }
 
@@ -484,6 +590,9 @@ internal fun WelcomePillButton(
     }
 }
 
+/** A disabled label's ink: Material's 38 % of the colour it would have. */
+private const val WELCOME_DISABLED_ALPHA = 0.38f
+
 /** The quiet text button beside or under it (the mock's `.ghost`: «Salir», «Cancelar»). */
 @Composable
 internal fun WelcomeGhostButton(
@@ -493,6 +602,11 @@ internal fun WelcomeGhostButton(
     enabled: Boolean = true,
 ) {
     TextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled) {
-        Text(text = text, style = AuraType.RowTitle, color = AuraPalette.OnGroundMuted, textAlign = TextAlign.Center)
+        Text(
+            text = text,
+            style = AuraType.RowTitle,
+            color = AuraPalette.OnGroundMuted.let { if (enabled) it else it.copy(alpha = it.alpha * WELCOME_DISABLED_ALPHA) },
+            textAlign = TextAlign.Center,
+        )
     }
 }

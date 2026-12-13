@@ -315,7 +315,6 @@ private fun TermsPortada(
 ) {
     WelcomePortadaScreen(
         art = WelcomePortadaArt.Terms,
-        scroll = false,
         bottomBar = {
             // Wraps onto two lines with a large font instead of cutting a label.
             FlowRow(
@@ -334,18 +333,19 @@ private fun TermsPortada(
                 )
             }
         },
+        // The document keeps the room: the header folds away as it scrolls (WelcomeCollapsingColumn).
+        body = { bodyModifier ->
+            TermsDocumentBody(
+                markdown = markdown,
+                listState = listState,
+                modifier = bodyModifier
+                    .welcomePortadaGroup()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        },
     ) {
         TermsWordmark(fontSize = 20.sp)
         WelcomePortadaTitle(stringResource(R.string.terms_title))
-        TermsDocumentBody(
-            markdown = markdown,
-            listState = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .welcomePortadaGroup()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        )
     }
 }
 
