@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 
 /*
  * Row 1133 (owner 2026-12-13, tablet screenshot with ~13 tiny covers per row on Inicio: «no aprovecha los espacios y los tamaños
@@ -20,6 +21,8 @@ import androidx.compose.ui.unit.dp
  *    width = (W − margin − N·gap) / (N + 0.3) (the mockups' measure: 690 dp → 185, 800 → 218, 1280 → 215).
  *  - A grid («Ver todo»): N columns filling the width exactly, width = (W − 2·margin − (N − 1)·gap) / N.
  *  - Texts do not grow: only the number of items per row and their size follow the pane.
+ *  - Row 1146: past [AURA_WIDE_ITEM_CAP_PANE_DP] (a 1920 dp screen, a desktop window) covers, artists and videos keep the size
+ *    they have at that width; a shelf shows more of them and a grid takes more columns, instead of growing past ~231 dp.
  * The rows keep each screen's own side margin and gap (their headings, rows and chips are laid on it), so the peek of the next
  * item is a little more than 30 % there; the grids take their N columns at their own margins, filling the row exactly.
  *
@@ -35,6 +38,12 @@ const val AURA_WIDE_SHELF_PEEK = 0.3f
 
 /** A song-list column shows a sliver of the next column (the mockup's 12 %). */
 const val AURA_WIDE_SONG_COLUMN_PEEK = 0.12f
+
+/**
+ * Row 1146: the pane width (dp) past which covers, artists and videos stop growing — their size here (a large tablet: covers
+ * ~231 dp in a shelf, ~241 dp in a grid) is their largest; a wider pane fits more of them instead. Song columns are not capped.
+ */
+const val AURA_WIDE_ITEM_CAP_PANE_DP = 1366f
 
 /** What a row holds: square covers (albums, singles, EPs, lists, podcasts, songs), round artists, 16:9 videos, song-list columns. */
 enum class AuraWideItem { Cover, Artist, Video, SongColumn }
@@ -85,20 +94,36 @@ fun auraWideItemsPerRow(paneWidthDp: Float, item: AuraWideItem): Int? = auraWide
  */
 fun auraWideShelfItemWidthDp(paneWidthDp: Float, item: AuraWideItem): Float? {
     val band = auraWideBandOf(paneWidthDp) ?: return null
+    if (paneWidthDp > AURA_WIDE_ITEM_CAP_PANE_DP && item != AuraWideItem.SongColumn) {
+        return auraWideShelfItemWidthDp(AURA_WIDE_ITEM_CAP_PANE_DP, item)
+    }
     val n = band.perRow(item)
     val peek = if (item == AuraWideItem.SongColumn) AURA_WIDE_SONG_COLUMN_PEEK else AURA_WIDE_SHELF_PEEK
     return ((paneWidthDp - band.marginDp - n * band.gapDp) / (n + peek)).coerceAtLeast(0f)
 }
 
-/** Columns of a «Ver todo» grid of [item] on a pane [paneWidthDp] wide; null under 600 dp (phone). Pure. */
-fun auraWideGridColumns(paneWidthDp: Float, item: AuraWideItem): Int? = auraWideItemsPerRow(paneWidthDp, item)
+/**
+ * Columns of a «Ver todo» grid of [item] on a pane [paneWidthDp] wide; null under 600 dp (phone). Past
+ * [AURA_WIDE_ITEM_CAP_PANE_DP], the fewest columns whose cells are no wider than at that width (never fewer than the band's). Pure.
+ */
+fun auraWideGridColumns(paneWidthDp: Float, item: AuraWideItem): Int? {
+    val band = auraWideBandOf(paneWidthDp) ?: return null
+    val n = band.perRow(item)
+    if (paneWidthDp <= AURA_WIDE_ITEM_CAP_PANE_DP || item == AuraWideItem.SongColumn) return n
+    val cap = auraWideGridCellDp(AURA_WIDE_ITEM_CAP_PANE_DP, band, n)
+    val fit = ceil((paneWidthDp - 2 * band.marginDp + band.gapDp) / (cap + band.gapDp)).toInt()
+    return maxOf(n, fit)
+}
 
 /** Width (dp) of one cell of that grid: its columns fill the pane exactly between the two margins; null under 600 dp. Pure. */
 fun auraWideGridItemWidthDp(paneWidthDp: Float, item: AuraWideItem): Float? {
     val band = auraWideBandOf(paneWidthDp) ?: return null
-    val n = band.perRow(item)
-    return ((paneWidthDp - 2 * band.marginDp - (n - 1) * band.gapDp) / n).coerceAtLeast(0f)
+    return auraWideGridCellDp(paneWidthDp, band, auraWideGridColumns(paneWidthDp, item) ?: return null)
 }
+
+/** One cell of [columns] that fill a pane [paneWidthDp] wide between the [band]'s two margins, [AuraWideBand.gapDp] apart. Pure. */
+private fun auraWideGridCellDp(paneWidthDp: Float, band: AuraWideBand, columns: Int): Float =
+    ((paneWidthDp - 2 * band.marginDp - (columns - 1) * band.gapDp) / columns).coerceAtLeast(0f)
 
 /** Shelf card width of [kind] on a pane [paneWidthDp] wide, or null under 600 dp (the caller keeps its phone width). Pure. */
 fun auraWideShelfCardWidth(paneWidthDp: Float, kind: AuraContentKind): Dp? =
