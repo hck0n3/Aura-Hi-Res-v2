@@ -44,7 +44,16 @@ class AuraDeepGroundGuardTest {
         // The player and its queue (they alone pass drawnBase; the mini pill does not), the split frame, the classic bar.
         assertTrue(main("ui/newui/AuraPlayer.kt").contains("if (baseBrush == null && drawnBase != null && AuraPalette.FlatGround) depth.draw(this, drawnBase())"))
         assertTrue(main("ui/newui/AuraWideChrome.kt").contains("if (AuraPalette.FlatGround) clipPath(frame) { depth.draw(this, ground, alpha = a) }"))
-        assertTrue(main("ui/component/AuraMaterialChrome.kt").contains(".then(if (perFrame) Modifier.auraGroundDepthPlate { AuraPalette.GroundDrawn } else Modifier)"))
+        assertTrue(main("ui/component/AuraMaterialChrome.kt").contains(".then(if (depthPlate) Modifier.auraGroundDepthPlate { AuraPalette.GroundDrawn } else Modifier)"))
+        // Review: a page that paints its own FLAT ground keeps a flat bar (no depth step at the bar's foot).
+        assertTrue(main("ui/component/AuraMaterialChrome.kt").contains("val depthPlate = perFrame && deepGround"))
+        listOf(
+            "ui/screens/PodcastScreen.kt", "ui/screens/ListenTogetherScreen.kt", "ui/screens/settings/UptimeScreen.kt",
+            "ui/screens/recognition/RecognitionHistoryScreen.kt", "ui/screens/settings/integrations/DeviceSyncSettings.kt",
+            "ui/screens/settings/integrations/HeldRemovalsScreen.kt", "ui/screens/settings/integrations/ListenTogetherSettings.kt",
+        ).forEach { assertTrue(it, main(it).contains("deepGround = false,")) }
+        // Review: Novedades' featured photo dissolves into the deep ground too (no opaque tone band at its foot).
+        assertTrue(main("ui/newui/AuraNovedadesScreen.kt").contains("Modifier.auraHeroDissolve(AURA_HERO_FOOT_DISSOLVE)"))
         // Inicio's and Biblioteca's photos dissolve into the deep ground instead of ending on the flat tone.
         listOf("AuraHomeHero.kt", "AuraLibraryHero.kt").forEach { name ->
             val hero = main("ui/newui/$name")

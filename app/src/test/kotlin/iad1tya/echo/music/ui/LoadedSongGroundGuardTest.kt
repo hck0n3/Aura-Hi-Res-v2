@@ -90,7 +90,7 @@ class LoadedSongGroundGuardTest {
         // (a scrolled bar there went Transparent → GroundRaised over the plate instead of Ground → GroundRaised).
         assertTrue(chrome.contains("val perFrame = premium && AuraPalette.GroundDrawnPerFrame"))
         // Row 1131 (owner 2026-12-13, «C · Profundo con textura»): the deep ground's depth over that plate, so the bar ends on it.
-        assertTrue(chrome.contains("modifier = if (perFrame) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) }.auraGroundDepthPlate { AuraPalette.GroundDrawn } else modifier,"))
+        assertTrue(chrome.contains("modifier = if (perFrame) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) }.then(if (depthPlate) Modifier.auraGroundDepthPlate { AuraPalette.GroundDrawn } else Modifier) else modifier,"))
         assertTrue(chrome.contains("containerColor = if (perFrame) Color.Transparent else AuraPalette.Ground.copy(alpha = 0.94f),"))
         assertTrue(chrome.contains("colors = if (premium) auraTopBarColors(perFrame) else colors,"))
         assertFalse(chrome.contains("modifier = if (premium) modifier.drawBehind"))
