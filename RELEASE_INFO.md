@@ -1,8 +1,18 @@
-# Aura Hi-Res v2.0.72-beta15 — Colores con más profundidad, ecualizador renovado y Tu año en Aura nuevo
+# Aura Hi-Res v2.0.72-beta16 — Tablet y plegable a lo grande, Ajustes como en el Mac y bienvenida nueva
 
 Sobre la 2.0.71. Se instala encima de las betas anteriores, sin desinstalar nada, y conserva tus datos y tu sesión. Beta privada. Arriba lo nuevo de esta beta; debajo, lo que trajo cada beta anterior.
 
-## Beta 15 — lo nuevo
+## Beta 16 — lo nuevo
+
+- 1. **Tablet y plegable con tamaños de Apple Music:** portadas, artistas y vídeos más grandes, según el ancho de tu pantalla.
+- 2. **Álbumes y listas en pantalla grande:** la portada a la izquierda, los datos y botones al lado, y las canciones justo debajo.
+- 3. **Inicio en tablet horizontal:** la foto del día a la derecha, fundida con el fondo.
+- 4. **Avatar a la izquierda:** tu cuenta y sus botones, arriba a la izquierda en todas las pestañas.
+- 5. **Ajustes como en el Mac:** en tablet y plegable, las opciones a la izquierda y su contenido a la derecha, sin salir de Ajustes; la lista ya no se corta abajo.
+- 6. **Todas las páginas de Ajustes con el mismo estilo:** grupos e iconos de color, también en el móvil.
+- 7. **Bienvenida nueva:** el primer inicio con el diseño de Aura y las portadas de lo que es tendencia en tu país ese día.
+
+## Beta 15
 
 - 1. **Colores con más profundidad:** el color de la canción se funde a negro hacia abajo y la app se ve menos plana.
 - 2. **Ecualizador renovado:** ves la música moverse detrás de la curva, ajustas cada banda arrastrando su punto y todo ocupa menos espacio.
