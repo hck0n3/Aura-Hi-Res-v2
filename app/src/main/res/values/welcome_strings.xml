@@ -30,7 +30,7 @@
     <string name="welcome_connect_spotify">Spotify</string>
     <string name="welcome_connect_other_service">Another service</string>
     <string name="welcome_connect_restore">Restore a backup</string>
-    <string name="welcome_connect_restore_desc">Bring back your library and your equalizer presets from an Aura backup.</string>
+    <string name="welcome_connect_restore_desc">Bring back your library, your equalizer presets and the screen size from an Aura backup.</string>
     <string name="welcome_later">Later</string>
     <string name="welcome_back_to_connect">Back to Connect your music</string>
     <string name="welcome_done_title">All set</string>

@@ -84,21 +84,23 @@ class BackupAuditGuardTest {
         assertTrue("only a re-pick while it is on: a fresh periodic work already runs at once", picked.contains("runNow = autoBackupEnabled)"))
     }
 
-    /** Row 1178: the copy holds song.db and the EQ/density prefs only (row 15), so no text may promise the settings back. */
+    /** Row 1178: the copy holds song.db and the EQ/density prefs only (row 15): the texts name exactly that, never the settings. */
     @Test
     fun `row 1178 - no text promises settings a restore never brings back`() {
         val res = File(root, "app/src/main/res")
         val es = File(res, "values-es/welcome_strings.xml").readText()
         val en = File(res, "values/welcome_strings.xml").readText()
-        assertTrue(es.contains("<string name=\"welcome_connect_restore_desc\">Recupera tu biblioteca y tus ecualizaciones desde una copia de Aura.</string>"))
-        assertTrue(en.contains("<string name=\"welcome_connect_restore_desc\">Bring back your library and your equalizer presets from an Aura backup.</string>"))
+        // Review: the copy also carries echomusic_settings.xml (the screen scale, DensityScaler), so the texts say so.
+        assertTrue(es.contains("<string name=\"welcome_connect_restore_desc\">Recupera tu biblioteca, tus ecualizaciones y el tamaño de la pantalla desde una copia de Aura.</string>"))
+        assertTrue(en.contains("<string name=\"welcome_connect_restore_desc\">Bring back your library, your equalizer presets and the screen size from an Aura backup.</string>"))
         val screen = main("ui/screens/settings/BackupAndRestore.kt")
         assertFalse("«tus datos» promised everything", screen.contains("Crea una copia de seguridad ZIP manual de tus datos"))
-        assertTrue(screen.contains("no lleva tus demás ajustes, tu sesión ni tu licencia"))
+        assertTrue(screen.contains("tus ecualizaciones y el tamaño de la pantalla; no lleva tus demás ajustes, tu sesión ni tu licencia"))
         // What the texts describe is what the archive holds: the database and the EQ/appearance whitelist, never settings.
         val viewModel = main("viewmodels/BackupRestoreViewModel.kt")
         val whitelist = viewModel.substringAfter("private val EQ_APPEARANCE_PREFS = listOf(").substringBefore(")")
         assertTrue(whitelist.contains("\"nanosonic_eq_profiles\""))
+        assertTrue("the screen size the texts name", whitelist.contains("\"echomusic_settings\""))
         assertFalse(viewModel.substringAfter("object LibraryBackupZip {").substringBefore("fun restore(").contains("ZipEntry(SETTINGS_FILENAME"))
     }
 }
