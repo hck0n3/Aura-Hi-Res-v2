@@ -1349,7 +1349,7 @@ private fun AuraLiveRadioPage(
                                     onPlay = { play(station) },
                                     onToggleFavorite = { toggleFavorite(station) },
                                     revista = revista,
-                                    showCountry = !revista,
+                                    showCountry = !revista || state.query.isNotBlank() || state.loading,
                                 )
                             }
                         }
@@ -2005,6 +2005,7 @@ private fun AuraLiveRadioCategoryTile(
                     color = Color.White.copy(alpha = 0.85f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 10.5.sp),
                 )
             }
         }
@@ -2060,8 +2061,9 @@ private fun AuraLiveRadioRevistaStrip(
     onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val kicker = stringResource(if (active) R.string.live_radio_now_playing else R.string.live_radio_last_played)
-    val pillText = stringResource(if (active) R.string.live_radio_live else R.string.live_radio_listen)
+    val live = active && isPlaying
+    val kicker = stringResource(if (live) R.string.live_radio_now_playing else R.string.live_radio_last_played)
+    val pillText = stringResource(if (live) R.string.live_radio_live else R.string.live_radio_listen)
     val actionLabel = when {
         !active -> pillText
         isPlaying -> stringResource(R.string.pause)
@@ -2086,6 +2088,7 @@ private fun AuraLiveRadioRevistaStrip(
                 color = AuraPalette.Teal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 10.5.sp),
             )
             Text(
                 text = station.name,
@@ -2139,7 +2142,7 @@ private fun AuraLiveRadioRevistaStrip(
                             text = pillText,
                             style = AuraType.RowTitle.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold),
                             color = AURA_RADIO_PILL_INK,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -2167,6 +2170,7 @@ private fun AuraLiveRadioQuality(station: RadioStation, modifier: Modifier = Mod
                 color = AuraPalette.OnGround,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 12.sp),
             )
         }
         if (kbps != null) {
@@ -2176,6 +2180,7 @@ private fun AuraLiveRadioQuality(station: RadioStation, modifier: Modifier = Mod
                 color = AuraPalette.OnGroundMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 10.5.sp),
             )
         }
     }
