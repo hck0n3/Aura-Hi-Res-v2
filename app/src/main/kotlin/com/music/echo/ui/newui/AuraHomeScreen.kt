@@ -306,9 +306,6 @@ fun AuraHomeScreen(
     var randomSeed by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var forgottenExpanded by rememberSaveable { mutableStateOf(false) }
 
-    // The ambient bloom is resolved ONCE PER TRACK (AuraBloomCache), never per frame — thermal gate.
-    val bloom = rememberAuraBloom(mediaMetadata?.id)
-
     LaunchedEffect(isRefreshing) {
         if (isRefreshing) randomSeed = System.currentTimeMillis()
     }
@@ -711,11 +708,9 @@ fun AuraHomeScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .auraScreenBackground(bloom, intensity = 1f),
-    ) {
+    // Row 1158: the bloom reads the track in its own scope (AuraHomeBloomGround), so a track change no longer recomposes this
+    // whole screen; the rows that show what is playing read it in their own items, as before.
+    AuraHomeBloomGround(trackId = { mediaMetadata?.id }) {
         PullToRefreshBox(
             state = pullRefreshState,
             isRefreshing = isRefreshing,
@@ -2034,6 +2029,21 @@ fun AuraHomeScreen(
             }
         }
     }
+}
+
+/**
+ * Row 1158: Inicio's ground with the bloom of [trackId]. The ambient bloom is resolved ONCE PER TRACK (AuraBloomCache), never
+ * per frame — thermal gate. Read here, in this small scope, a new track recomposes only this ground; [content] is skipped.
+ */
+@Composable
+private fun AuraHomeBloomGround(trackId: () -> String?, content: @Composable BoxScope.() -> Unit) {
+    val bloom = rememberAuraBloom(trackId())
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .auraScreenBackground(bloom, intensity = 1f),
+        content = content,
+    )
 }
 
 // ── The feed of Inicio, deduped top to bottom ─────────────────────────────────────────────────────────────────

@@ -96,4 +96,16 @@ class SmoothAnimationsGuardTest {
         assertFalse(expand.contains("Throwable().stackTrace"))
         assertTrue(expand.indexOf("coroutineScope.launch(Dispatchers.Default) {") in 0 until expand.indexOf("trace.stackTrace"))
     }
+
+    @Test
+    fun `row 1158 - a track change recomposes Inicio's bloom ground, not the whole screen`() {
+        val home = main("ui/newui/AuraHomeScreen.kt")
+        val screen = home.substringAfter("fun AuraHomeScreen(").substringBefore("\n}\n")
+        // The screen reads the track only through the ground's lambda and inside its items.
+        assertFalse(screen.contains("rememberAuraBloom("))
+        assertTrue(screen.contains("AuraHomeBloomGround(trackId = { mediaMetadata?.id }) {"))
+        val ground = home.substringAfter("private fun AuraHomeBloomGround(").substringBefore("\n}\n")
+        assertTrue(ground.contains("val bloom = rememberAuraBloom(trackId())"))
+        assertTrue(ground.contains(".auraScreenBackground(bloom, intensity = 1f),"))
+    }
 }
