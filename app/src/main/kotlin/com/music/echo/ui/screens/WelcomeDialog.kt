@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -24,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +44,7 @@ import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.screens.welcome.rememberWelcomePortada
 import iad1tya.echo.music.ui.theme.BrandAccent
 
 private data class WelcomeTourPage(
@@ -55,6 +60,9 @@ private data class WelcomeBulletGroup(
     val bullets: List<String>,
 )
 
+/** The new look's tour card (mock21 `.tour`, 24 px corners). */
+private val WelcomeTourCardShape = RoundedCornerShape(24.dp)
+
 /**
  * First-run / version-bump welcome: a short tour of where things live — owner launch request.
  */
@@ -64,6 +72,8 @@ fun WelcomeDialog(
 ) {
     val skin = rememberAuraPanelSkin()
     val premium = skin.darkGround
+    // Row 1138 (owner 2026-12-13, «A · Portada y negro»): with the new design the tour is the mock's solid card.
+    val portada = rememberWelcomePortada()
     val soundLimiterBullet = stringResource(R.string.welcome_sound_limiter_bullet)
     val pages = remember(soundLimiterBullet) {
         listOf(
@@ -146,7 +156,28 @@ fun WelcomeDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        if (premium) {
+        if (premium && portada) {
+            AuraDialogWindowEffects(enabled = true)
+            Box(
+                Modifier
+                    .padding(24.dp)
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth()
+                    .clip(WelcomeTourCardShape)
+                    .background(AuraPalette.FloatingWindowFill),
+            ) {
+                WelcomeTourBody(
+                    current = current,
+                    page = page,
+                    pageCount = pages.size,
+                    isLast = isLast,
+                    premium = true,
+                    onNext = { if (isLast) onDismissRequest() else page++ },
+                    onSkip = onDismissRequest,
+                    onBack = { if (page > 0) page-- },
+                )
+            }
+        } else if (premium) {
             AuraDialogWindowEffects(enabled = true)
             AuraFloatingSurface(
                 modifier = Modifier

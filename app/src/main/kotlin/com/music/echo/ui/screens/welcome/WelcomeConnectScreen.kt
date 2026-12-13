@@ -1,6 +1,9 @@
 package iad1tya.echo.music.ui.screens.welcome
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -9,16 +12,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -33,18 +39,30 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.edit
 import androidx.navigation.NavController
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.WelcomeDoneKey
 import iad1tya.echo.music.ui.component.AuraOutlinedButton
 import iad1tya.echo.music.ui.component.AuraTopAppBar
+import iad1tya.echo.music.ui.newui.AuraDialCyan
+import iad1tya.echo.music.ui.newui.AuraDialGreen
+import iad1tya.echo.music.ui.newui.AuraDialOrange
+import iad1tya.echo.music.ui.newui.AuraDialTeal
+import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.AuraSettingsDialSquare
+import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -74,6 +92,69 @@ fun WelcomeConnectScreen(navController: NavController) {
         navController.navigate(route)
     }
 
+    // Each option once, for both looks (WelcomeConnectGuardTest reads them in this order).
+    val onGoogle: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_GOOGLE); open("settings/ytm_sync?onboarding=true") }
+    val onFolder: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_FOLDER); open("local_songs") }
+    val onSpotify: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_SPOTIFY); open("settings/spotify_import?onboarding=true") }
+    val onOther: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_OTHER); open("migration") }
+    val onRestore: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_RESTORE); open("settings/backup_restore") }
+    val onNext: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_NEXT); navController.navigate(WELCOME_DONE_ROUTE) }
+    // Two existing destinations behind one row: the Spotify import and the playlist migration hub.
+    val serviceButtons: @Composable () -> Unit = {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AuraOutlinedButton(onClick = onSpotify) {
+                Icon(painterResource(R.drawable.ic_spotify), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.welcome_connect_spotify))
+            }
+            AuraOutlinedButton(onClick = onOther) {
+                Text(stringResource(R.string.welcome_connect_other_service))
+            }
+        }
+    }
+
+    // Row 1138 (owner 2026-12-13, first-launch «A · Portada y negro»): the new design's look, the same four rows and button.
+    if (rememberWelcomePortada()) {
+        WelcomePortadaScreen(
+            art = WelcomePortadaArt.Connect,
+            scroll = true,
+            bottomBar = {
+                WelcomePillButton(
+                    text = stringResource(if (usedAny) R.string.welcome_continue else R.string.welcome_later),
+                    onClick = onNext,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+        ) {
+            WelcomePortadaTitle(stringResource(R.string.welcome_connect_title))
+            WelcomePortadaIntro(stringResource(R.string.welcome_connect_intro))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .welcomePortadaGroup(),
+            ) {
+                ConnectPortadaRow(R.drawable.login, AuraDialCyan, R.string.welcome_connect_google, R.string.welcome_connect_google_desc, onGoogle)
+                HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
+                ConnectPortadaRow(R.drawable.library_music, AuraDialGreen, R.string.welcome_connect_folder, R.string.welcome_connect_folder_desc, onFolder)
+                HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
+                ConnectPortadaRow(
+                    R.drawable.playlist_add,
+                    AuraDialTeal,
+                    R.string.welcome_connect_services,
+                    R.string.welcome_connect_services_desc,
+                    onClick = null,
+                    extra = serviceButtons,
+                )
+                HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
+                ConnectPortadaRow(R.drawable.restore, AuraDialOrange, R.string.welcome_connect_restore, R.string.welcome_connect_restore_desc, onRestore)
+            }
+        }
+        return
+    }
+
     Scaffold(
         topBar = {
             AuraTopAppBar(title = {
@@ -83,7 +164,7 @@ fun WelcomeConnectScreen(navController: NavController) {
         bottomBar = {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Button(
-                    onClick = { ActionLog.tap(ActionId.WELCOME_CONNECT_NEXT); navController.navigate(WELCOME_DONE_ROUTE) },
+                    onClick = onNext,
                     modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
                 ) {
                     Text(stringResource(if (usedAny) R.string.welcome_continue else R.string.welcome_later))
@@ -112,45 +193,65 @@ fun WelcomeConnectScreen(navController: NavController) {
                     icon = R.drawable.login,
                     title = R.string.welcome_connect_google,
                     description = R.string.welcome_connect_google_desc,
-                    onClick = { ActionLog.tap(ActionId.WELCOME_CONNECT_GOOGLE); open("settings/ytm_sync?onboarding=true") },
+                    onClick = onGoogle,
                 )
                 ConnectOption(
                     icon = R.drawable.library_music,
                     title = R.string.welcome_connect_folder,
                     description = R.string.welcome_connect_folder_desc,
-                    onClick = { ActionLog.tap(ActionId.WELCOME_CONNECT_FOLDER); open("local_songs") },
+                    onClick = onFolder,
                 )
-                // Two existing destinations behind one row: the Spotify import and the playlist migration hub.
                 ConnectOption(
                     icon = R.drawable.playlist_add,
                     title = R.string.welcome_connect_services,
                     description = R.string.welcome_connect_services_desc,
                     onClick = null,
-                ) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AuraOutlinedButton(onClick = {
-                            ActionLog.tap(ActionId.WELCOME_CONNECT_SPOTIFY); open("settings/spotify_import?onboarding=true")
-                        }) {
-                            Icon(painterResource(R.drawable.ic_spotify), contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.welcome_connect_spotify))
-                        }
-                        AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.WELCOME_CONNECT_OTHER); open("migration") }) {
-                            Text(stringResource(R.string.welcome_connect_other_service))
-                        }
-                    }
-                }
+                    extra = serviceButtons,
+                )
                 ConnectOption(
                     icon = R.drawable.restore,
                     title = R.string.welcome_connect_restore,
                     description = R.string.welcome_connect_restore_desc,
-                    onClick = { ActionLog.tap(ActionId.WELCOME_CONNECT_RESTORE); open("settings/backup_restore") },
+                    onClick = onRestore,
                 )
                 Spacer(Modifier.height(8.dp))
             }
+        }
+    }
+}
+
+/** One row of the new look's solid group: the Ajustes coloured square, title, description and, when it opens a page, a chevron. */
+@Composable
+private fun ConnectPortadaRow(
+    icon: Int,
+    fill: Color,
+    title: Int,
+    description: Int,
+    onClick: (() -> Unit)?,
+    extra: @Composable () -> Unit = {},
+) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+    ) {
+        AuraSettingsDialSquare(icon, fill)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(title), style = AuraType.RowTitle, color = AuraPalette.OnGround)
+            Text(stringResource(description), style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted)
+            extra()
+        }
+        if (onClick != null) {
+            Icon(
+                imageVector = AuraIcons.ChevronRight,
+                contentDescription = null,
+                tint = AuraPalette.OnGroundDisabled,
+                modifier = Modifier.padding(start = 8.dp, top = 6.dp).size(18.dp),
+            )
         }
     }
 }
@@ -205,20 +306,62 @@ fun WelcomeDoneScreen(navController: NavController) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { context.dataStore.edit { it[WelcomeDoneKey] = true } }
+    val onStart: () -> Unit = {
+        ActionLog.tap(ActionId.WELCOME_DONE_START)
+        scope.launch {
+            context.dataStore.edit { it[WelcomeDoneKey] = true }
+            navController.navigate(Screens.Home.route) {
+                popUpTo(WELCOME_CONNECT_ROUTE) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+
+    // Row 1138: the new design's look, the same check, texts and button.
+    if (rememberWelcomePortada()) {
+        WelcomePortadaScreen(
+            art = WelcomePortadaArt.Done,
+            scroll = true,
+            bottomBar = {
+                WelcomePillButton(
+                    text = stringResource(R.string.welcome_done_start),
+                    onClick = onStart,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(64.dp).clip(CircleShape).background(AuraPalette.Teal),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.check),
+                    contentDescription = null,
+                    tint = AuraPalette.OnAccent,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                stringResource(R.string.welcome_done_title),
+                style = AuraType.ScreenTitle.copy(fontSize = 40.sp, lineHeight = 46.sp),
+                color = AuraPalette.OnGround,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.welcome_done_body),
+                style = AuraType.RowSubtitle.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                color = AuraPalette.OnGroundMuted,
+            )
+        }
+        return
+    }
+
     Scaffold(
         bottomBar = {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Button(
-                    onClick = {
-                        ActionLog.tap(ActionId.WELCOME_DONE_START)
-                        scope.launch {
-                            context.dataStore.edit { it[WelcomeDoneKey] = true }
-                            navController.navigate(Screens.Home.route) {
-                                popUpTo(WELCOME_CONNECT_ROUTE) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        }
-                    },
+                    onClick = onStart,
                     modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
                 ) { Text(stringResource(R.string.welcome_done_start)) }
             }

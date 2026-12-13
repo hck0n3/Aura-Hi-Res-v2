@@ -304,15 +304,27 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 
 ## 1.9 Diálogos del esqueleto (arranque)
 
-### `WelcomeDialog` — bienvenida y novedades
-Se muestra en la primera ejecución **y en cada actualización** (`MainActivity.kt:1072-1076`). **Todo el texto es hardcoded en español.**
+### `WelcomeDialog` — el recorrido («tour») de la bienvenida
+Se muestra **solo en la primera ejecución** (`MainActivity.kt`: `welcomeWillShow = lastOpenedVersionCode == -1`; en una
+actualización solo se adelanta la versión guardada, sin diálogo). En una instalación nueva sale AL LLEGAR A INICIO, al final
+de la bienvenida (fila 209 e: `pendingWelcomeTour`); a quien no se le debe la bienvenida (instalación anterior a ella o que ya
+llegó a «Listo») le sale directamente. **Todo el texto es hardcoded en español**, salvo una viñeta. Son **4 páginas** con
+cabecera «Aura Hi-Res Player» + versión, un icono, el título de la página y su texto, y el contador «N / 4».
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| «¡Bienvenido a AURA HI-RES» + «Tu música, tu sonido, tu estilo.» + chip de versión | Bienvenida > cabecera | `ui/screens/WelcomeDialog.kt:184-251` | informativo | rara | siempre que se muestre |
-| «Todo lo que puedes hacer» + **15 filas de características** (Música ilimitada, Audio de alta calidad, Transiciones suaves, Ecualizador a tu medida, Letras sincronizadas, Aleatorio que no repite, Descubrimiento con IA, Tu biblioteca de siempre, Migra desde otros servicios, Sin conexión y ahorro de datos, Reconocer canción y buscar por voz, Escuchar juntos, Video/fondos animados y temas, En el coche/la tele/pantalla de inicio, Podcasts y música local) | Bienvenida > cuerpo | `ui/screens/WelcomeDialog.kt:75-165` | informativo | rara | siempre |
-| **«Cerrar»** | Bienvenida | `ui/screens/WelcomeDialog.kt:167-177` · efecto `MainActivity.kt:1756-1769` | acción primaria | rara | siempre. El recorrido sale AL LLEGAR A INICIO, al final de la bienvenida (fila 209 e); desde la fila 871 la primera ejecución pasa antes por «Conecta tu música» → «Listo» (`MainActivity.kt:1755`), ya no por `onboarding_artists` |
-| Viñeta «Limitador y margen automático opcional; sin «mejoras» inventadas sobre Opus» (grupo «Sonido» del recorrido) — desde la fila 773 es `R.string.welcome_sound_limiter_bullet` (es + en, mismo texto en español); el resto del recorrido sigue escrito en el código | Bienvenida > «Qué puede hacer Aura» | `ui/screens/WelcomeDialog.kt` | informativo | rara | siempre |
+| «Aura Hi-Res Player» + versión (`BuildConfig.VERSION_NAME`) + «N / 4» | Recorrido > cabecera y pie | `ui/screens/WelcomeDialog.kt` (`WelcomeTourBody`) | informativo | rara | siempre que se muestre |
+| Página 1 **«Nueva interfaz Aura»** — la apariencia premium (Inicio, Biblioteca, Buscar y reproductor con la misma piel oscura) | Recorrido | `ui/screens/WelcomeDialog.kt:82` | informativo | rara | siempre |
+| Página 2 **«Dónde está todo»** — barra inferior, Ajustes, cuenta, historial, mini-reproductor | Recorrido | `ui/screens/WelcomeDialog.kt:88` | informativo | rara | siempre |
+| Página 3 **«Reproductor»** — expandir el mini, Letras, cola, dispositivos, Más, vídeo, Cast | Recorrido | `ui/screens/WelcomeDialog.kt:94` | informativo | rara | siempre |
+| Página 4 **«Qué puede hacer Aura»** — viñetas agrupadas: Reproducción, Sonido, Descubrir, Biblioteca, Export / offline (con desplazamiento propio) | Recorrido | `ui/screens/WelcomeDialog.kt:101` | informativo | rara | siempre |
+| Viñeta «Limitador y margen automático opcional; sin «mejoras» inventadas sobre Opus» (grupo «Sonido») — desde la fila 773 es `R.string.welcome_sound_limiter_bullet` (es + en, mismo texto en español) | Recorrido > página 4 | `ui/screens/WelcomeDialog.kt` | informativo | rara | siempre |
+| **«Omitir»** (página 1) / **«Atrás»** (páginas 2-4) | Recorrido > pie | `ui/screens/WelcomeDialog.kt` (`WelcomeTourBody`) | navegación | rara | «Omitir» cierra el recorrido; «Atrás» vuelve una página |
+| **«Siguiente»** / **«Empezar»** (última página: cierra) | Recorrido > pie | ídem · efecto al cerrar `MainActivity.kt` (`showWelcomeDialog = false`, guarda la versión abierta) | acción primaria | rara | siempre |
+
+**Aspecto (fila 1138, dueño 2026-12-13, «A · Portada y negro»):** con el diseño nuevo en teléfono, plegable o tableta, el
+recorrido es la tarjeta sólida de la maqueta (`if (premium && portada)`: esquinas de 24 dp, `AuraPalette.FloatingWindowFill`,
+ancho máximo 560 dp) en vez de la placa de cristal; mismas 4 páginas, textos y botones. Diseño anterior, TV y coche: como antes.
 
 ### `BackgroundReliabilityDialog` — batería y arranque automático — **RETIRADO 2026-11-23 (fila 677)**
 **Ya no existe:** el dueño pidió quitar el aviso automático al arrancar (el de una vez y el semanal tras una matanza del fabricante). Las dos acciones siguen en Ajustes ▸ Contenido («Evitar que el sistema cierre la app» y «Ajustes del sistema de la app») y en Ajustes ▸ Sincronizar dispositivos. Tabla conservada como histórico.
@@ -335,6 +347,17 @@ Se muestra en la primera ejecución **y en cada actualización** (`MainActivity.
 | **Aceptar y continuar** | Aceptación de términos | `legal/TermsScreens.kt:195-215` | acción primaria | rara | igual; recibe el foco inicial en TV/coche |
 | Volver *(solo icono; **pulsación larga = volver a la pantalla principal**)* | Ajustes > Acerca de > Términos | `legal/TermsScreens.kt:257-264` | navegación | rara | siempre |
 | **«Aceptados el %1$s (términos v%2$d)»** | Ajustes > Acerca de > Términos | `legal/TermsScreens.kt:290-298` | informativo | rara | solo si ya se aceptaron |
+
+**Aspecto (fila 1138, dueño 2026-12-13, «A · Portada y negro»):** con el diseño nuevo en teléfono, plegable o tableta
+(`welcome/WelcomePortada.kt` `rememberWelcomePortada()`: diseño nuevo y ni TV ni coche), la aceptación abre con un mosaico de
+portadas que se funde en el fondo profundo, el wordmark, el título de 34 sp, el documento en un grupo sólido en el tono de la
+portada y, al pie, «Salir» (texto) y «Aceptar y continuar» (píldora turquesa) (`legal/TermsScreens.kt` `TermsPortada`). Mismo
+documento, mismos dos botones y misma escritura al aceptar. Diseño anterior, TV y coche: la pantalla de siempre.
+**Portadas en vivo:** son los álbumes más escuchados AHORA en el país del dispositivo (la misma lista pública de Apple Music
+que «Tendencias» de Buscar, `AppleMusicScraper.fetchTopAlbums`, en el país de `DiscoveryRepository.contentCountry`), pedidos
+una vez al abrir este paso, antes de aceptar (sin cuenta ni cookies; solo el país; nada en el registro salvo un aviso sin
+contenido si falla). Sin conexión, en Modo sin conexión o si la lista no responde, los pasos salen igual sobre el fondo, sin
+huecos; las portadas aparecen con un fundido cuando llegan. Nada se incluye en la app ni se guarda en ajustes.
 
 **Términos v5 (dueño, 2026-12-04):** todos vuelven a ver la aceptación una vez. Aceptar otra vez conserva la versión de la app
 de la PRIMERA aceptación (`legal/LegalNotices.firstAcceptanceBuild`), que es la marca de `WelcomeFlow` para no enseñar la
@@ -375,6 +398,11 @@ los ajustes de Android de la app.
 | **«Ahora no»** *(en cada tarjeta)* | Paso de permisos > tarjeta | `WelcomePermissionsScreen.kt:233` | acción secundaria | rara | mientras no esté concedido ni omitido |
 | «Concedido» (con ✓) / «Sin conceder. Puedes darlo luego en los ajustes del sistema.» | Paso de permisos > tarjeta | `WelcomePermissionsScreen.kt:213` / `:221` | informativo | rara | según la respuesta |
 | **«Continuar»** *(siempre activo: un permiso denegado nunca bloquea)* | Paso de permisos > pie | `WelcomePermissionsScreen.kt:263` | acción primaria | rara | siempre en este paso; sigue la puerta de licencia, sin cambios |
+
+**Aspecto (fila 1138):** con el diseño nuevo (ni TV ni coche), una portada a todo el ancho fundida al fondo profundo, título
+de 34 sp e introducción, las mismas tarjetas como filas de un grupo sólido en el tono de la portada (separadas por una línea
+fina; mismo «Permitir», «Ahora no», «Concedido» y texto de omitido, `PermissionCardBody`) y «Continuar» como píldora turquesa
+a todo el ancho. Diseño anterior, TV y coche: la pantalla de siempre. La licencia/demo (§1.11) no cambia.
 
 ## 1.11 Puerta de licencia (`LicenseGate`) — bloquea toda la app
 
@@ -435,10 +463,22 @@ licencia/demo (§1.11) **no cambian**. Permisos: §1.10b. Después de la licenci
 | «Listo» + «Aura está lista. Todo lo que viste aquí sigue en Ajustes; tus artistas y géneros favoritos están en Ajustes ▸ Contenido.» | Listo | `WelcomeConnectScreen.kt:243`, `:250` | informativo | rara | al llegar (marca la bienvenida como hecha) |
 | **«Empezar a escuchar»** → Inicio (y el recorrido) | Listo > pie | `WelcomeConnectScreen.kt:213-223` | acción primaria | rara | igual |
 
+**Aspecto (fila 1138):** con el diseño nuevo (ni TV ni coche), «Conecta tu música» abre con un mosaico de portadas fundido al
+fondo, título de 34 sp e introducción, y las MISMAS cuatro opciones como filas de un grupo sólido en el tono de la portada, con
+el cuadrado de color de Ajustes y › en las que abren página (`ConnectPortadaRow`); «Spotify u otro servicio» conserva sus dos
+botones «Spotify» y «Otro servicio» dentro de su fila. «Más tarde» / «Continuar» es la píldora turquesa a todo el ancho.
+«Listo» abre con una portada grande, un círculo turquesa con ✓, el título grande y el texto, y «Empezar a escuchar» en píldora.
+Mismos destinos, mismas marcas guardadas. Diseño anterior, TV y coche: las pantallas de siempre.
+
 ### Onboarding antiguo (4 pasos, todo hardcoded en español) — **fuera de la bienvenida desde la fila 871**
 
 Las dos primeras pantallas siguen vivas desde Ajustes > Contenido (ver arriba); la tercera y la cuarta quedan registradas
 sin entrada (su contenido está en «Conecta tu música»). Tabla conservada como histórico; donde cambió algo se indica.
+
+**Aspecto (fila 1138):** con el diseño nuevo (ni TV ni coche), «Artistas favoritos» y «Géneros que te gustan» toman el mismo
+aspecto de la bienvenida: portada (o mosaico) fundida al fondo, título grande (30 sp) con su subtítulo debajo, chips sólidos,
+y al pie «Guardar» en píldora turquesa y «Cancelar» en texto («Seleccionados: N (faltan M)» encima en la de artistas). Mismo
+campo «Buscar artista», mismas sugerencias, misma rejilla, mismo mínimo de 3 y mismos valores guardados.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|

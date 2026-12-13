@@ -32,11 +32,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.edit
 import androidx.navigation.NavController
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.OnboardingGenresKey
 import iad1tya.echo.music.ui.newui.AuraChip
+import iad1tya.echo.music.ui.newui.AuraType
+import iad1tya.echo.music.ui.screens.welcome.WelcomeGhostButton
+import iad1tya.echo.music.ui.screens.welcome.WelcomePillButton
+import iad1tya.echo.music.ui.screens.welcome.WelcomePortadaArt
+import iad1tya.echo.music.ui.screens.welcome.WelcomePortadaIntro
+import iad1tya.echo.music.ui.screens.welcome.WelcomePortadaScreen
+import iad1tya.echo.music.ui.screens.welcome.WelcomePortadaTitle
+import iad1tya.echo.music.ui.screens.welcome.rememberWelcomePortada
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.utils.dataStore
 import kotlinx.coroutines.flow.first
@@ -77,6 +86,47 @@ fun OnboardingGenresScreen(
         }
     }
 
+    val onSave: () -> Unit = { ActionLog.tap(ActionId.ONBGEN_CONTINUE); persistAndContinue() }
+    val onCancel: () -> Unit = { ActionLog.tap(ActionId.ONBGEN_SKIP); goBack() }
+    val saveText = stringResource(R.string.save) + if (selected.isEmpty()) "" else " (${selected.size})"
+    val chips: @Composable () -> Unit = {
+        GENRES.forEach { genre ->
+            AuraChip(
+                text = genre,
+                selected = genre in selected,
+                onClick = {
+                    ActionLog.tap(ActionId.ONBGEN_GENRE)
+                    selected = if (genre in selected) selected - genre else selected + genre
+                },
+                glass = true,
+            )
+        }
+    }
+
+    // Row 1138 (owner 2026-12-13, «A · Portada y negro»): the new design's look, the same genres, «Guardar» and «Cancelar».
+    if (rememberWelcomePortada()) {
+        WelcomePortadaScreen(
+            art = WelcomePortadaArt.Genres,
+            scroll = true,
+            bottomBar = {
+                WelcomePillButton(text = saveText, onClick = onSave, modifier = Modifier.fillMaxWidth())
+                WelcomeGhostButton(text = stringResource(R.string.cancel), onClick = onCancel, modifier = Modifier.fillMaxWidth())
+            },
+        ) {
+            WelcomePortadaTitle(
+                "¿Qué géneros te gustan?",
+                style = AuraType.ScreenTitle.copy(fontSize = 30.sp, lineHeight = 36.sp),
+            )
+            WelcomePortadaIntro("Opcional — ayuda a afinar tus recomendaciones")
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { chips() }
+        }
+        return
+    }
+
     Scaffold(
         topBar = {
             iad1tya.echo.music.ui.component.AuraTopAppBar(title = {
@@ -93,13 +143,13 @@ fun OnboardingGenresScreen(
         bottomBar = {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
                 Button(
-                    onClick = { ActionLog.tap(ActionId.ONBGEN_CONTINUE); persistAndContinue() },
+                    onClick = onSave,
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                 ) {
-                    Text(stringResource(R.string.save) + if (selected.isEmpty()) "" else " (${selected.size})")
+                    Text(saveText)
                 }
                 TextButton(
-                    onClick = { ActionLog.tap(ActionId.ONBGEN_SKIP); goBack() },
+                    onClick = onCancel,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.cancel)) }
             }
@@ -112,18 +162,6 @@ fun OnboardingGenresScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            GENRES.forEach { genre ->
-                AuraChip(
-                    text = genre,
-                    selected = genre in selected,
-                    onClick = {
-                        ActionLog.tap(ActionId.ONBGEN_GENRE)
-                        selected = if (genre in selected) selected - genre else selected + genre
-                    },
-                    glass = true,
-                )
-            }
-        }
+        ) { chips() }
     }
 }

@@ -141,6 +141,68 @@ private fun WelcomePermissionsScreen() {
         asking = ""
     }
 
+    fun notNow(card: WelcomeFlow.Permission) {
+        ActionLog.tap(ActionId.WELCOME_PERM_NOT_NOW)
+        skipped = (skipped.split(',').filter { it.isNotEmpty() } + card.name).joinToString(",")
+    }
+
+    fun allow(card: WelcomeFlow.Permission) {
+        ActionLog.tap(ActionId.WELCOME_PERM_ALLOW)
+        asking = card.name
+        launcher.launch(card.permission)
+    }
+
+    fun continueOn() {
+        ActionLog.tap(ActionId.WELCOME_PERM_CONTINUE)
+        val notificationsDeclined = WelcomeFlow.Permission.NOTIFICATIONS in cards &&
+            !isGranted(context, WelcomeFlow.Permission.NOTIFICATIONS)
+        scope.launch {
+            context.dataStore.edit {
+                if (notificationsDeclined) it[WelcomeNotificationsDeclinedKey] = true
+                it[WelcomePermissionsDoneKey] = true
+            }
+        }
+    }
+
+    // Row 1138 (owner 2026-12-13, first-launch «A · Portada y negro»): the new design's look, the same cards and answers.
+    if (rememberWelcomePortada()) {
+        MaterialTheme(colorScheme = TermsAuraScheme) {
+            WelcomePortadaScreen(
+                art = WelcomePortadaArt.Permissions,
+                scroll = true,
+                bottomBar = {
+                    WelcomePillButton(
+                        text = stringResource(R.string.welcome_continue),
+                        onClick = { continueOn() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+            ) {
+                WelcomePortadaTitle(stringResource(R.string.welcome_permissions_title))
+                WelcomePortadaIntro(stringResource(R.string.welcome_permissions_intro))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .welcomePortadaGroup()
+                        .padding(horizontal = 14.dp),
+                ) {
+                    cards.forEachIndexed { index, card ->
+                        if (index > 0) HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
+                        PermissionCardBody(
+                            card = card,
+                            granted = card in granted,
+                            isSkipped = card.name in skipped.split(','),
+                            onNotNow = { notNow(card) },
+                            onAllow = { allow(card) },
+                            modifier = Modifier.padding(vertical = 13.dp),
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
     MaterialTheme(colorScheme = TermsAuraScheme) {
         Column(
             modifier = Modifier
@@ -170,107 +232,26 @@ private fun WelcomePermissionsScreen() {
                     color = AuraPalette.OnGroundMuted,
                 )
                 cards.forEach { card ->
-                    val isSkipped = card.name in skipped.split(',')
-                    Column(
+                    PermissionCardBody(
+                        card = card,
+                        granted = card in granted,
+                        isSkipped = card.name in skipped.split(','),
+                        onNotNow = { notNow(card) },
+                        onAllow = { allow(card) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(CardShape)
                             .background(AuraPalette.GroundRaised)
                             .border(0.5.dp, AuraPalette.SurfaceLine, CardShape)
                             .padding(16.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.Top) {
-                            Icon(
-                                painter = painterResource(card.icon()),
-                                contentDescription = null,
-                                tint = AuraPalette.Teal,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(card.title()),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = AuraPalette.OnGround,
-                                )
-                                Text(
-                                    text = stringResource(card.reason()),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = AuraPalette.OnGroundMuted,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        if (card in granted) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    painter = painterResource(R.drawable.check),
-                                    contentDescription = null,
-                                    tint = AuraPalette.Teal,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.welcome_permission_granted),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = AuraPalette.Teal,
-                                )
-                            }
-                        } else {
-                            if (isSkipped) {
-                                Text(
-                                    text = stringResource(R.string.welcome_permission_skipped),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = AuraPalette.OnGroundMuted,
-                                )
-                            }
-                            // Wraps onto two lines with a large font instead of cutting a label.
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                            ) {
-                                if (!isSkipped) {
-                                    TextButton(onClick = {
-                                        ActionLog.tap(ActionId.WELCOME_PERM_NOT_NOW)
-                                        skipped = (skipped.split(',').filter { it.isNotEmpty() } + card.name).joinToString(",")
-                                    }) {
-                                        Text(stringResource(R.string.welcome_permission_not_now))
-                                    }
-                                }
-                                Button(
-                                    onClick = {
-                                        ActionLog.tap(ActionId.WELCOME_PERM_ALLOW)
-                                        asking = card.name
-                                        launcher.launch(card.permission)
-                                    },
-                                    shape = AuraShapes.Pill,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = AuraPalette.Teal,
-                                        contentColor = AuraPalette.OnAccent,
-                                    ),
-                                ) {
-                                    Text(stringResource(R.string.welcome_permission_allow))
-                                }
-                            }
-                        }
-                    }
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(color = AuraPalette.SurfaceLine, thickness = 0.5.dp)
             Spacer(Modifier.height(12.dp))
             Button(
-                onClick = {
-                    ActionLog.tap(ActionId.WELCOME_PERM_CONTINUE)
-                    val notificationsDeclined = WelcomeFlow.Permission.NOTIFICATIONS in cards &&
-                        !isGranted(context, WelcomeFlow.Permission.NOTIFICATIONS)
-                    scope.launch {
-                        context.dataStore.edit {
-                            if (notificationsDeclined) it[WelcomeNotificationsDeclinedKey] = true
-                            it[WelcomePermissionsDoneKey] = true
-                        }
-                    }
-                },
+                onClick = { continueOn() },
                 modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
                 shape = AuraShapes.Pill,
                 colors = ButtonDefaults.buttonColors(
@@ -279,6 +260,88 @@ private fun WelcomePermissionsScreen() {
                 ),
             ) {
                 Text(stringResource(R.string.welcome_continue))
+            }
+        }
+    }
+}
+
+/** One permission: its icon, name and reason, then «Concedido», or «Sin conceder…» and «Ahora no» / «Permitir». */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PermissionCardBody(
+    card: WelcomeFlow.Permission,
+    granted: Boolean,
+    isSkipped: Boolean,
+    onNotNow: () -> Unit,
+    onAllow: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(
+                painter = painterResource(card.icon()),
+                contentDescription = null,
+                tint = AuraPalette.Teal,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(card.title()),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = AuraPalette.OnGround,
+                )
+                Text(
+                    text = stringResource(card.reason()),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = AuraPalette.OnGroundMuted,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (granted) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painter = painterResource(R.drawable.check),
+                    contentDescription = null,
+                    tint = AuraPalette.Teal,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.welcome_permission_granted),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AuraPalette.Teal,
+                )
+            }
+        } else {
+            if (isSkipped) {
+                Text(
+                    text = stringResource(R.string.welcome_permission_skipped),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AuraPalette.OnGroundMuted,
+                )
+            }
+            // Wraps onto two lines with a large font instead of cutting a label.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                if (!isSkipped) {
+                    TextButton(onClick = onNotNow) {
+                        Text(stringResource(R.string.welcome_permission_not_now))
+                    }
+                }
+                Button(
+                    onClick = onAllow,
+                    shape = AuraShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AuraPalette.Teal,
+                        contentColor = AuraPalette.OnAccent,
+                    ),
+                ) {
+                    Text(stringResource(R.string.welcome_permission_allow))
+                }
             }
         }
     }
