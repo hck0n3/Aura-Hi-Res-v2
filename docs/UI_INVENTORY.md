@@ -6993,6 +6993,31 @@ Dueño (2026-12-09): «En Radar de novedades siento que sería bueno un rediseñ
 > - Sin cambio: esqueleto de carga, deslizar para actualizar, volver a tocar la pestaña sube arriba, marcas de visto, cristal solo
 >   en la cuenta, el mini y la barra.
 
+> **Fila 1130 (2026-12-13), Novedades «A · Portada y negro» — reemplaza a la «C · Dial» de la fila 1116** con la misma puerta (solo
+> el teléfono con el diseño nuevo; tableta, plegable, ventana ancha, teléfono en horizontal, TV, coche y diseño anterior siguen como
+> antes). Nada se quita ni se oculta; esto es lo que cambia de sitio o de forma (`ui/newui/AuraNovedadesScreen.kt`):
+> - **Estreno destacado** → su portada a todo el ancho desde arriba, fundida al negro (como la foto de Inicio B). Encima, el título
+>   **«Novedades»** (con la píldora de la cuenta flotando a su lado; al bajar la píldora se queda y la barra sigue sin título, fila
+>   1037) y los **filtros**. Al pie: «NUEVO · TIPO», «E» y el título grande, **«Artista ›»** (abre su página o lo busca), «edad ·
+>   fecha» y **Reproducir** (o Pausa) · **Abrir** · **⋯** (menú con «No recomendar»). Tocar la foto abre el lanzamiento.
+>   Sin destacado (por ejemplo con el filtro «Próximamente»), el título y los filtros vuelven arriba como antes.
+> - **Filtros Todo · Álbumes · Sencillos y EP · Próximamente** → píldoras sólidas con icono (las de Inicio B); solo salen los que
+>   tienen algo. «Próximamente» lleva el cronómetro (la app no tiene icono de calendario).
+> - **«Radar de novedades · Nueva cada viernes»** → justo debajo del destacado, una fila entre dos líneas finas: portada, tocar la
+>   fila abre la lista, el ▶ turquesa la reproduce entera, › indica que abre.
+> - **Filas Álbumes · EP · Sencillos** → títulos de sección grandes con **«Ver todo» / «Ver menos»** y portadas de 150 sobre el negro
+>   (edad sobre la portada, título en dos líneas, artista y fecha; tocar abre, pulsación larga = el mismo menú).
+> - **«Próximamente»** → filas entre líneas finas: estado en turquesa («Próximamente · 19 dic» / «No disponible aún»), título,
+>   artista y fecha; a la derecha **«＋ Guardar» ↔ «✓ Guardado»** y debajo el botón del **artista** (con letra grande, los dos bajo
+>   el texto). Las tres primeras hasta «Ver todo»; con el filtro «Próximamente», todas. La fila sigue sin ser botón (fila 969).
+> - **«Lanzamientos por género»** → título de sección grande con el país debajo, chips de género sólidos, portadas de 128 y las
+>   **canciones** como filas entre líneas finas (tocar reproduce; la rueda mientras se busca). Cargando, «No se pudieron cargar…» y
+>   «Ninguno de tus artistas…» / «…ya están arriba», igual.
+> - **Vacío** («Estás al día» / «Aún no hay novedades» + «Reintentar») y **sin conexión** → los mismos textos sobre el negro (sin la
+>   placa de la «C · Dial»).
+> - Sin cambio: esqueleto de carga, deslizar para actualizar, volver a tocar la pestaña sube arriba, marcas de visto, rejilla de
+>   «Ver todo», cristal solo en la cuenta, el mini y la barra.
+
 ## Anexo 2026-12-10 (fila 1069): la página del artista con el orden y los tamaños de Apple Music — no se quitó ni se ocultó nada; se añade «Álbumes imprescindibles»
 
 Dueño (beta9): «Cuando entre a un artista quiero ese orden y esos tamaños de todos los elementos. Eso lo estoy sacando de Apple Music»; después, «nunca más pequeño que hoy», los artistas similares redondos como en Apple y «Álbumes imprescindibles» / «Más para escuchar» desde la página de Apple que Aura ya descarga. Solo con el diseño nuevo en el **teléfono** (panel estrecho); **tableta, panel ancho, TV, coche y el diseño anterior = exactamente como antes**. La cabecera (foto, Canvas, título, botones) no cambia.

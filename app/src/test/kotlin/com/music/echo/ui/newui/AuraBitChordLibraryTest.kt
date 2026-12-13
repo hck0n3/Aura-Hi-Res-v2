@@ -86,7 +86,9 @@ class AuraBitChordLibraryTest {
                 assertTrue(path, src.contains("topFadeAlpha = hubTopFade,"))
                 assertTrue(path, src.contains("rememberAuraHomeHeroTopFade(listState, heroCovers.isNotEmpty(), heroTopFadeChrome) { 1f }"))
             } else {
-                assertTrue(path, src.contains("topFadeAlpha = { 1f },"))
+                // Row 1130 (owner 2026-12-13, Novedades «A · Portada y negro»): none over the cover photo at rest, as over Inicio's hero.
+                assertTrue(path, src.contains("topFadeAlpha = novedadesTopFade,"))
+                assertTrue(path, src.contains("rememberAuraHomeHeroTopFade(listState, portadaTop, portadaChrome) { 1f }"))
             }
             assertTrue(path, src.contains("auraTopBarContentPadding()"))
             // The blur and the bar come after the list in the same box: drawn over it, never under.

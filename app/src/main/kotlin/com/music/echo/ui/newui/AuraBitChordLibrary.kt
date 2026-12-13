@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
@@ -124,6 +125,8 @@ internal fun AuraBitChordShelfHeader(
     action: String? = null,
     actionDescription: String? = action,
     onAction: (() -> Unit)? = null,
+    /** Row 1130 (Novedades «A · Portada y negro»): Inicio B's 21 sp section title instead of titleMedium. */
+    titleStyle: TextStyle? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -135,7 +138,7 @@ internal fun AuraBitChordShelfHeader(
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             Text(
                 text = title,
-                style = AuraType.RowTitle,
+                style = titleStyle ?: AuraType.RowTitle,
                 color = AuraPalette.OnGround,
                 maxLines = 2,
                 overflow = AuraDefaultOverflow,

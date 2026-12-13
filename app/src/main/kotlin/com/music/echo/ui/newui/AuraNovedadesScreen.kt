@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -54,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -63,11 +66,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -202,9 +209,9 @@ fun AuraNovedadesScreen(
     // shelf headings, sizes and grids). Null = the previous design, TV or car: exactly as before.
     val newHomeScale = rememberAuraNewHomeScale()
     val bitChord = newHomeScale != null
-    // Row 1116 (owner 2026-12-12, Novedades «C · Dial»): the phone in the new design only (Buscar's gate) — never the TV, the car,
-    // a tablet, a foldable or a phone held sideways, which keep everything as before.
-    val dialPhone = rememberAuraSearchDialPhone()
+    // Row 1130 (owner 2026-12-13, Novedades «A · Portada y negro»; replaces row 1116's «C · Dial»): the phone in the new design only
+    // (Buscar's gate) — never the TV, the car, a tablet, a foldable or a phone held sideways, which keep everything as before.
+    val portadaPhone = rememberAuraSearchDialPhone()
 
     val radarAlbums = remember(radar) {
         radar.mapNotNull { r ->
@@ -356,15 +363,8 @@ fun AuraNovedadesScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // Row 1116: on the dial phone the same two lines inside a plate.
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = if (dialPhone) {
-                            Modifier.fillMaxWidth().novedadesDialPlate().padding(horizontal = 16.dp, vertical = 24.dp)
-                        } else {
-                            Modifier
-                        },
-                    ) {
+                    // Row 1130: on the «Portada» phone too, the same two lines straight on the black.
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = stringResource(
                             if (offlineState.automatic) R.string.offline_auto_title else R.string.offline_mode,
@@ -435,8 +435,8 @@ fun AuraNovedadesScreen(
         // Same rule as Inicio's carousel: a wide pane that is not a phone on its side.
         val wide = paneWidth >= AURA_WIDE_HERO_MIN_WIDTH && !window.isCompactHeight
         val shelfScale = if (wide) cardScale * 1.15f else cardScale
-        // Row 1116: «C · Dial» (a compact window under 600 dp can still be «wide» from 560 dp: that one keeps the wide layout).
-        val dial = dialPhone && !wide
+        // Row 1130: «A · Portada y negro» (a compact window under 600 dp can still be «wide» from 560 dp: that one keeps the wide layout).
+        val portada = portadaPhone && !wide
         val layout = NovedadesShelfLayout(
             paneWidth = paneWidth,
             // Row 1032: «Ver todo» opens BitChord's library grid (140 dp cards, 2 to 5 across).
@@ -445,10 +445,27 @@ fun AuraNovedadesScreen(
             expandedKey = expandedKey,
             onToggle = { k -> expandedKey = if (expandedKey == k) null else k },
             bitChord = bitChord,
-            dial = dial,
+            portada = portada,
         )
         // Row 1032: BitChord's top chrome over the list.
         val topFadeHaze = if (bitChord) rememberAuraTopFadeHazeState() else null
+        // Row 1130: with a featured release the «Portada» phone opens on its photo, from the screen's top edge, with the title and the
+        // filters over it; the top blur is off over the photo at rest and full once the title's row has scrolled away (Inicio B's rule).
+        val portadaTop = portada && shown.hero.isNotEmpty()
+        val portadaChrome = remember { AuraHomeHeroChrome() }
+        val novedadesTopFade = rememberAuraHomeHeroTopFade(listState, portadaTop, portadaChrome) { 1f }
+        val selectFilter: (NovedadesFilter) -> Unit = { f ->
+            ActionLog.tap(ActionId.NOV_FILTER)
+            selectedFilter = f
+            expandedKey = null
+        }
+        val novedadesTitle = stringResource(R.string.tab_novedades)
+        val portadaHead: @Composable () -> Unit = {
+            NovedadesPortadaTitle(novedadesTitle)
+            if (visibleFilters.size > 1) {
+                NovedadesPortadaFilters(filters = visibleFilters, selected = filter, onSelect = selectFilter)
+            }
+        }
         val activeId = mediaMetadata?.id
         val activeAlbumId = mediaMetadata?.album?.id
         val seeAll = stringResource(R.string.novedades_see_all)
@@ -464,12 +481,8 @@ fun AuraNovedadesScreen(
         )
         // Row 1052: Apple Music's large release rows — two covers across a phone and the next one peeking (Inicio's 150 dp card is
         // its regular size), at the user's Inicio scale; «Ver todo» lays the same cards out in BitChord's grid.
-        // Row 1116: «C · Dial»'s compact tiles — three and a half across the phone, on the rows' 16 dp gutter and 14 dp gap.
-        val kindCardWidth = if (dial) {
-            (paneWidth - AURA_BITCHORD_GUTTER - AuraBitChordShelfMetrics.gap * 3) / NOVEDADES_DIAL_TILES_ACROSS
-        } else {
-            NOVEDADES_ROW_CARD * (newHomeScale ?: 1f)
-        }
+        // Row 1130: «A · Portada y negro»'s 150 dp covers on the black (Inicio's regular card), at the user's Inicio scale.
+        val kindCardWidth = (if (portada) AURA_NEW_HOME_COVER_WIDTH else NOVEDADES_ROW_CARD) * (newHomeScale ?: 1f)
 
         PullToRefreshBox(
             state = pullRefreshState,
@@ -491,7 +504,8 @@ fun AuraNovedadesScreen(
                 // Row 897: the remote comes back to the shelf it left.
                 modifier = Modifier.fillMaxSize().auraTopFadeSource(topFadeHaze).tvFocusRestorer(),
             ) {
-                item(key = "aura_novedades_header", contentType = "aura_novedades_header") {
+                // Row 1130: over the «Portada» photo the title is part of the featured release's item (below).
+                if (!portadaTop) item(key = "aura_novedades_header", contentType = "aura_novedades_header") {
                     if (bitChord) {
                         // Row 1032: BitChord's Explore heading — 8 dp above, 14 dp under.
                         AuraBitChordPageTitle(stringResource(R.string.tab_novedades), bottom = 14.dp)
@@ -525,8 +539,6 @@ fun AuraNovedadesScreen(
                 // Nothing to show and nothing loading: say so, and offer the retry the pull gesture also gives.
                 if (!isRefreshing && allShelvesEmpty && loaded) {
                     item(key = "aura_novedades_empty", contentType = "aura_novedades_empty") {
-                        // Row 1116: on the dial phone the same message and «Reintentar» inside a plate.
-                        NovedadesDialPlateIf(dial) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.auraReadableWidth()) {
                             // Row 674: every release the radar had is seen and played (or too old) — not "never loaded".
                             if (radarCaughtUp) {
@@ -544,25 +556,20 @@ fun AuraNovedadesScreen(
                                 onClick = { ActionLog.tap(ActionId.NOV_RETRY); viewModel.refreshByUser() },
                             )
                         }
-                        }
                     }
                 }
 
-                if (visibleFilters.size > 1) {
+                // Row 1130: over the «Portada» photo the filters are part of the featured release's item (below).
+                if (visibleFilters.size > 1 && !portadaTop) {
                     item(key = "aura_novedades_filters", contentType = "aura_novedades_filters") {
-                        val selectFilter: (NovedadesFilter) -> Unit = { f ->
-                            ActionLog.tap(ActionId.NOV_FILTER)
-                            selectedFilter = f
-                            expandedKey = null
-                        }
-                        if (dial) {
-                            // Row 1116 («C · Dial»): Buscar's icon dial in place of the chips — the same filters, only those with
+                        if (portada) {
+                            // Row 1130 («A · Portada y negro»): solid pills with their icons — the same filters, only those with
                             // something behind them, the same tap.
-                            AuraSearchIconDial(
-                                cells = visibleFilters.map { it.dialIcon() to stringResource(it.labelRes()) },
-                                selected = visibleFilters.indexOf(filter),
-                                onSelect = { i -> selectFilter(visibleFilters[i]) },
-                                modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 6.dp),
+                            NovedadesPortadaFilters(
+                                filters = visibleFilters,
+                                selected = filter,
+                                onSelect = selectFilter,
+                                modifier = Modifier.padding(top = 6.dp),
                             )
                         } else {
                         // Owner 2026-12-12 («igualar detalles con Inicio»): Inicio's chip label on a phone (AuraChip, row 1055).
@@ -587,13 +594,15 @@ fun AuraNovedadesScreen(
                 }
 
                 // Registry 998: «Radar de novedades», this week's list of the followed artists' releases (not under a type filter).
+                // Row 1130: on the «Portada» phone it comes right under the featured release (called again after the hero item).
                 val weekList = radarList
-                if (weekList != null && radarListSongs.isNotEmpty() && !filtered) {
+                val radarListItem: LazyListScope.() -> Unit = { if (weekList != null && radarListSongs.isNotEmpty() && !filtered) {
                     item(key = "aura_novedades_radar_list", contentType = "aura_novedades_radar_list") {
                         val listTitle = stringResource(R.string.radar_playlist_title)
-                        if (dial) {
-                            // Row 1116 («C · Dial»): the same list as a plate — its cover, the row opens it, the teal ▶ plays it all.
-                            NovedadesDialRadarRow(
+                        if (portada) {
+                            // Row 1130 («A · Portada y negro»): a row between thin separators — its cover, the row opens the list,
+                            // the accent ▶ plays it all, › says it opens.
+                            NovedadesPortadaRadarRow(
                                 title = listTitle,
                                 subtitle = stringResource(R.string.radar_playlist_subtitle),
                                 onOpen = {
@@ -607,7 +616,7 @@ fun AuraNovedadesScreen(
                                 cover = {
                                     AuraCover(
                                         thumbnailUrl = weekList.thumbnails.firstOrNull(),
-                                        size = 44.dp,
+                                        size = NOVEDADES_PORTADA_RADAR_COVER,
                                         seed = weekList.id,
                                         generated = auraGeneratedCoverFor(weekList.playlist),
                                     )
@@ -640,7 +649,8 @@ fun AuraNovedadesScreen(
                         ) }
                         }
                     }
-                }
+                } }
+                if (!portada) radarListItem()
 
                 val hero = shown.hero.firstOrNull()
                 if (hero != null) {
@@ -671,7 +681,7 @@ fun AuraNovedadesScreen(
                                     onOpen = { openYt(hero) },
                                     onArtist = onHeroArtist,
                                     onMenu = { ytMenu(hero) },
-                                    dial = dial,
+                                    portadaHead = if (portadaTop) portadaHead else null,
                                 )
                             } else {
                             NovedadesHero(
@@ -690,6 +700,7 @@ fun AuraNovedadesScreen(
                         }
                     }
                 }
+                if (portada) radarListItem()
 
                 if (bitChord && !wide) {
                     // Row 1052 (owner 2026-12-09, Apple Music's «Novedades», phone only — the wide pane keeps its carousel): after
@@ -716,7 +727,7 @@ fun AuraNovedadesScreen(
                                     isPlaying = isPlaying,
                                     onOpen = openYt,
                                     onMenu = ytMenu,
-                                    compact = dial,
+                                    twoLineTitle = portada,
                                 )
                             }
                         }
@@ -799,22 +810,20 @@ fun AuraNovedadesScreen(
                 // únicamente la sección de novedades"*). Era la única sección de Novedades que no
                 // hablaba de lanzamientos: listas que YouTube marca como "actualizadas" y que ya
                 // aparecen en Inicio, así que en la práctica repetía contenido de otra pestaña.
-                if (dial) {
-                    // Row 1116 («C · Dial»): «Próximamente» as rows in a plate — status, title, artist and date, «Guardar» and the
-                    // artist on the right; the row itself is still no button (row 969).
-                    novedadesDialUpcoming(
+                if (portada) {
+                    // Row 1130 («A · Portada y negro»): «Próximamente» as rows between thin separators — status, title, artist and
+                    // date, «Guardar» and the artist on the right; the row itself is still no button (row 969).
+                    novedadesPortadaUpcoming(
                         layout = layout,
                         key = "coming_soon",
                         title = comingSoonTitle,
                         releases = shown.upcoming,
                         seeAllLabel = seeAll,
                         seeLessLabel = seeLess,
-                    ) { item, first, last ->
-                        NovedadesDialUpcomingRow(
+                    ) { item ->
+                        NovedadesPortadaUpcomingRow(
                             item = item,
                             today = today,
-                            first = first,
-                            last = last,
                             onPresave = { viewModel.togglePresave(item) },
                             onArtist = upcomingArtistRoute(item)?.let { route -> { navController.navigate(route) } },
                         )
@@ -850,8 +859,8 @@ fun AuraNovedadesScreen(
                         selected = genre,
                         releases = genreShown,
                         countryName = genreCountry,
-                        // Row 1032: 150 dp cards in the new design; row 1116: «C · Dial»'s compact tiles.
-                        cardScale = if (dial) kindCardWidth / 150.dp else newHomeScale ?: shelfScale,
+                        // Row 1032: 150 dp cards in the new design; row 1130: «A · Portada y negro»'s 128 dp covers.
+                        cardScale = if (portada) NOVEDADES_PORTADA_GENRE_COVER / 150.dp * (newHomeScale ?: 1f) else newHomeScale ?: shelfScale,
                         working = discoveryWorking,
                         onGenre = discoveryViewModel::selectGenre,
                         openAlbum = openGenreAlbum,
@@ -859,7 +868,7 @@ fun AuraNovedadesScreen(
                         allShownAbove = NovedadesShelves.allShownAbove(genreReleases, genreShown),
                         failed = genreFailed,
                         bitChord = bitChord, // Row 1031 (review): BitChord's heading and 16 dp gutter in the new design.
-                        dial = dial,
+                        portada = portada,
                     )
                 }
             }
@@ -870,7 +879,8 @@ fun AuraNovedadesScreen(
             AuraTopFadeBlur(
                 hazeState = topFadeHaze,
                 pageColor = { AuraPalette.GroundDrawn },
-                topFadeAlpha = { 1f },
+                // Row 1130: none over the «Portada» photo at rest; everywhere else always full, as before.
+                topFadeAlpha = novedadesTopFade,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
             AuraFrostedTopBar(
@@ -929,8 +939,8 @@ private class NovedadesShelfLayout(
     val onToggle: (String) -> Unit,
     /** Row 1032: the new design's BitChord shelves (SectionHeader, 26 dp foot, 16 dp gutter, 12/20 dp grid). */
     val bitChord: Boolean = false,
-    /** Row 1116: «C · Dial» on the phone — small grey capitals for the headings and a tighter foot under each row. */
-    val dial: Boolean = false,
+    /** Row 1130: «A · Portada y negro» on the phone — Inicio B's 21 sp section titles over the rows. */
+    val portada: Boolean = false,
 )
 
 /**
@@ -973,27 +983,20 @@ private fun LazyListScope.novedadesShelf(
     }
     // Row 1032: BitChord's SectionHeader («Ver todo» in titleSmall, primary) and its 26 dp shelf foot.
     val header: @Composable () -> Unit = {
-        if (layout.dial) {
-            // Row 1116: Buscar's group label («ÁLBUMES · Ver todo»), the same action.
-            AuraSearchGroupLabel(
-                text = title,
-                actionLabel = action?.first,
-                onAction = action?.second,
-                actionDescription = action?.first?.let { "$it · $title" },
-                modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER),
-            )
-        } else if (layout.bitChord) {
+        if (layout.bitChord) {
             AuraBitChordShelfHeader(
                 title = title,
                 action = action?.first,
                 actionDescription = action?.let { "${it.first} · $title" },
                 onAction = action?.second,
+                // Row 1130: the 21 sp title with the same «Ver todo» / «Ver menos».
+                titleStyle = if (layout.portada) auraPortadaSectionTitle() else null,
             )
         } else {
             NovedadesShelfHeader(title = title, action = action)
         }
     }
-    val foot = if (layout.dial) NOVEDADES_DIAL_FOOT else AURA_BC_SHELF_FOOT
+    val foot = AURA_BC_SHELF_FOOT
     if (!asGrid) {
         item(key = headerKey, contentType = "aura_novedades") {
             Column(if (layout.bitChord) Modifier.padding(bottom = foot) else Modifier) {
@@ -1178,11 +1181,11 @@ private fun NovedadesReleaseCard(
     isPlaying: Boolean,
     onOpen: (YTItem) -> Unit,
     onMenu: (YTItem) -> Unit,
-    /** Row 1116 («C · Dial»): the compact tile — the title may take two lines, as Aura's own cover card. */
-    compact: Boolean = false,
+    /** Row 1130 («A · Portada y negro»): the title may take two lines (Aura's own cover card), so a name is never cut. */
+    twoLineTitle: Boolean = false,
 ) {
     Column(Modifier.width(width)) {
-        CompositionLocalProvider(LocalAuraBitChordHome provides !compact) {
+        CompositionLocalProvider(LocalAuraBitChordHome provides !twoLineTitle) {
             AuraCoverCard(
                 title = album.title,
                 subtitle = album.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() },
@@ -1236,7 +1239,7 @@ private fun BoxScope.NovedadesCoverBadges(age: ReleaseAge?, explicit: Boolean) {
                 color = AuraPalette.Teal,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
-                // Dial tiles are ~86 dp wide: «Esta semana» shrinks to fit instead of being cut.
+                // A narrow card or grid cell: «Esta semana» shrinks to fit instead of being cut.
                 autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = AuraType.QualityBadge.fontSize),
             )
         }
@@ -1326,7 +1329,8 @@ private fun UpcomingCard(
 
 /**
  * The «Próximamente» buttons: «Guardar» (white with its tick once saved) and the artist as a round button. Shared by the card and,
- * row 1116, «C · Dial»'s rows ([solid] fills, a compact «Guardar» that does not stretch, [buttonSize] to the eye, 48 dp to the touch).
+ * row 1130, «A · Portada y negro»'s rows ([solid] fills, a compact «Guardar» that does not stretch, [buttonSize] to the eye, 48 dp
+ * to the touch, one over the other when [stacked]).
  */
 @Composable
 private fun UpcomingButtons(
@@ -1338,11 +1342,12 @@ private fun UpcomingButtons(
     fillPresave: Boolean = true,
     solid: Boolean = false,
     buttonSize: Dp = UPCOMING_BUTTON_SIZE,
+    stacked: Boolean = false,
 ) {
     val presaveAction = stringResource(if (item.presaved) R.string.action_presaved else R.string.action_presave)
     val ink = if (item.presaved) Color.Black else AuraPalette.OnGround
-    // The new design's glass veil; the previous design's plain fill and line (as the album page's buttons). Row 1116: «C · Dial»
-    // keeps glass for the account pill, the mini player and the bar only — its buttons are solid.
+    // The new design's glass veil; the previous design's plain fill and line (as the album page's buttons). Row 1130: «A · Portada y
+    // negro» keeps glass for the account pill, the mini player and the bar only — its buttons are solid.
     val glass = auraBitChordChrome()
     val veil = if (solid) {
         Modifier.background(AuraSearchSolidFill)
@@ -1351,16 +1356,11 @@ private fun UpcomingButtons(
     } else {
         Modifier.background(AuraPalette.SurfaceFill).border(1.dp, AuraPalette.SurfaceLine, CircleShape)
     }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier,
-    ) {
+    val presave: @Composable (Modifier) -> Unit = { weight ->
         Row(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .then(if (fillPresave) Modifier.weight(1f) else Modifier)
+            modifier = weight
                 .minimumInteractiveComponentSize()
                 .height(buttonSize)
                 .clip(CircleShape)
@@ -1386,8 +1386,10 @@ private fun UpcomingButtons(
                 )
             }
         }
-        // Owner 2026-12-08 («contenido generado por Apple Music no puedo ir al artista desde allí»): the card stays no button
-        // (row 969), the artist is reachable from under it.
+    }
+    // Owner 2026-12-08 («contenido generado por Apple Music no puedo ir al artista desde allí»): the card stays no button
+    // (row 969), the artist is reachable from under it.
+    val artist: @Composable () -> Unit = {
         if (onArtist != null) {
             val artistAction = stringResource(R.string.go_to_artist)
             Box(
@@ -1409,6 +1411,21 @@ private fun UpcomingButtons(
                     modifier = Modifier.size(18.dp),
                 )
             }
+        }
+    }
+    if (stacked) {
+        Column(horizontalAlignment = Alignment.End, modifier = modifier) {
+            presave(Modifier)
+            artist()
+        }
+    } else {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = modifier,
+        ) {
+            presave(if (fillPresave) Modifier.weight(1f) else Modifier)
+            artist()
         }
     }
 }
@@ -1749,11 +1766,14 @@ private fun NovedadesFeatured(
     onOpen: () -> Unit,
     onArtist: (() -> Unit)?,
     onMenu: () -> Unit,
-    /** Row 1116: «C · Dial» on the phone draws [NovedadesDialFeatured] instead. */
-    dial: Boolean = false,
+    /**
+     * Row 1130: «A · Portada y negro» on the phone draws [NovedadesPortadaFeatured] instead, with this (the title and the filters)
+     * over its photo.
+     */
+    portadaHead: (@Composable () -> Unit)? = null,
 ) {
-    if (dial) {
-        NovedadesDialFeatured(
+    if (portadaHead != null) {
+        NovedadesPortadaFeatured(
             album = album,
             age = age,
             date = date,
@@ -1763,6 +1783,7 @@ private fun NovedadesFeatured(
             onOpen = onOpen,
             onArtist = onArtist,
             onMenu = onMenu,
+            head = portadaHead,
         )
         return
     }
@@ -1867,52 +1888,32 @@ private fun NovedadesHeroSkeleton() {
     )
 }
 
-// ── «C · Dial» (row 1116) ─────────────────────────────────────────────────────────────────────────
+// ── «A · Portada y negro» (row 1130) ──────────────────────────────────────────────────────────────
 
-/** Row 1116: compact tiles across a phone in «C · Dial» (three and the half of a fourth). */
-private const val NOVEDADES_DIAL_TILES_ACROSS = 3.5f
+/** Row 1130: how much of the window's height the featured release's photo takes (mock17: 500 of 780 px, as Inicio B's 470). */
+private const val NOVEDADES_PORTADA_SHARE = 500f / 780f
 
-/** Row 1116: the room under a row or a plate in «C · Dial» (the next small-capitals label brings its own). */
-private val NOVEDADES_DIAL_FOOT = 8.dp
+/** Row 1130: the room the account pill keeps at the title's end while folded (its 14 dp edge, two 48 dp boxes, 6 + 8 dp gaps). */
+private val NOVEDADES_PORTADA_PILL_RESERVE = 124.dp
 
-/** Row 1116: «Próximamente» shows this many rows until «Ver todo» (Buscar's «Recientes» group shows three too). */
-private const val NOVEDADES_DIAL_UPCOMING_ROWS = 3
+/** Row 1130: the covers of the «Radar de novedades» row, of a «Próximamente» row and of «Lanzamientos por género» (mock17). */
+private val NOVEDADES_PORTADA_RADAR_COVER = 52.dp
+private val NOVEDADES_PORTADA_ROW_COVER = 60.dp
+private val NOVEDADES_PORTADA_GENRE_COVER = 128.dp
 
-/** Row 1116: the featured release's cover in its plate. */
-private val NOVEDADES_DIAL_FEATURED_COVER = 112.dp
+/** Row 1130: «Próximamente» shows this many rows until «Ver todo» (as «C · Dial» did, row 1116). */
+private const val NOVEDADES_PORTADA_UPCOMING_ROWS = 3
 
-/** Row 1116: the «Próximamente» row's cover; its hairline starts where the text does (12 + 44 + 12 dp). */
-private val NOVEDADES_DIAL_ROW_COVER = 44.dp
-private val NOVEDADES_DIAL_ROW_TEXT_START = 68.dp
+/** Row 1130: from this font scale a «Próximamente» row puts its buttons under the text, so no word is cut. */
+private const val NOVEDADES_PORTADA_STACK_FONT_SCALE = 1.3f
 
-/** Row 1116: from this font scale a «Próximamente» row puts its buttons under the text, so no word is cut. */
-private const val NOVEDADES_DIAL_STACK_FONT_SCALE = 1.3f
-
-/** Buscar's solid plate («C · Dial»): no glass, one fill, Buscar's corner. */
-private fun Modifier.novedadesDialPlate(): Modifier = this
-    .clip(RoundedCornerShape(AuraGlassCorner))
-    .background(AuraSearchSolidFill)
-
-/** [content] inside a plate on the dial phone (the empty state); as it was everywhere else. */
+/** Row 1130: Inicio B's section title (`AuraHomePortadaQuickAccess`'s «Fijadas en inicio»): 21 sp, extra bold. */
 @Composable
-private fun NovedadesDialPlateIf(on: Boolean, content: @Composable () -> Unit) {
-    if (!on) {
-        content()
-        return
-    }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 12.dp)
-            .novedadesDialPlate()
-            .padding(bottom = 16.dp),
-    ) {
-        content()
-    }
-}
+internal fun auraPortadaSectionTitle(): TextStyle =
+    AuraType.ContentSection.copy(fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold)
 
-/** The type filters as dial cells: Buscar's icons for «Todo», albums, singles and «Próximamente». */
-private fun NovedadesFilter.dialIcon(): Int = when (this) {
+/** The type filters' icons: «Todo», albums, singles and «Próximamente» (the app has no calendar icon: the timer). */
+private fun NovedadesFilter.filterIcon(): Int = when (this) {
     NovedadesFilter.All -> R.drawable.grid_view
     NovedadesFilter.Albums -> R.drawable.album
     NovedadesFilter.SinglesAndEps -> R.drawable.music_note
@@ -1921,11 +1922,67 @@ private fun NovedadesFilter.dialIcon(): Int = when (this) {
 }
 
 /**
- * «Radar de novedades · Nueva cada viernes» in «C · Dial»: one plate with the list's cover; the row opens the list, the teal ▶ plays
- * it all (the same two actions as the shelf heading it replaces), the › says the row opens.
+ * «Novedades» on the bar's line over the photo, the account pill floating at its end (the frosted bar's own, which stays while the
+ * list scrolls); the title scrolls away with the photo (row 1037). While the pill is open it runs over this line, so the title fades.
  */
 @Composable
-private fun NovedadesDialRadarRow(
+private fun NovedadesPortadaTitle(title: String) {
+    val reserve = if (auraHasTopActions()) NOVEDADES_PORTADA_PILL_RESERVE else AURA_BITCHORD_GUTTER
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = AuraTopBarContentHeight),
+    ) {
+        Text(
+            text = AnnotatedString(title),
+            style = AuraType.ScreenTitle,
+            color = AuraPalette.OnGround,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+            autoSize = if (auraInterInForce()) AuraScreenTitleAutoSize else null,
+            modifier = Modifier
+                .padding(start = AURA_BITCHORD_GUTTER, end = reserve)
+                .alpha(if (AuraHeaderActions.expanded) 0f else 1f)
+                .semantics { heading() },
+        )
+    }
+}
+
+/** The type filters as solid pills with their icons (Inicio B's mood chips): the chosen one in the accent, a Tab each. */
+@Composable
+private fun NovedadesPortadaFilters(
+    filters: List<NovedadesFilter>,
+    selected: NovedadesFilter,
+    onSelect: (NovedadesFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+    ) {
+        items(filters.size, key = { filters[it].name }) { i ->
+            val f = filters[i]
+            AuraHomeMoodChip(
+                text = stringResource(f.labelRes()),
+                selected = f == selected,
+                onClick = { onSelect(f) },
+                solid = true,
+                icon = f.filterIcon(),
+            )
+        }
+    }
+}
+
+/**
+ * «Radar de novedades · Nueva cada viernes» between two thin separators: the list's cover, the row opens the list, the accent ▶
+ * plays it all (the same two actions as the shelf heading it replaces), the › says the row opens.
+ */
+@Composable
+private fun NovedadesPortadaRadarRow(
     title: String,
     subtitle: String,
     onOpen: () -> Unit,
@@ -1934,66 +1991,72 @@ private fun NovedadesDialRadarRow(
     modifier: Modifier = Modifier,
 ) {
     val playAll = stringResource(R.string.play_all)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 10.dp)
+    Column(
+        modifier
             .fillMaxWidth()
-            .auraTvRing(RoundedCornerShape(AuraGlassCorner))
-            .novedadesDialPlate()
-            .auraClickableInternal(onClick = onOpen, contentDescription = title)
-            .heightIn(min = AuraGlassRowMinHeight)
-            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 10.dp, bottom = 6.dp),
     ) {
-        cover()
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = AuraType.RowTitle,
-                color = AuraPalette.OnGround,
-                maxLines = 2,
-                overflow = AuraDefaultOverflow,
-            )
-            Text(
-                text = subtitle,
-                style = AuraType.RowSubtitle,
-                color = AuraPalette.OnGroundMuted,
-                maxLines = 2,
-                overflow = AuraDefaultOverflow,
-            )
-        }
-        // The 30 dp teal disc of the mock in a 48 dp touch target.
-        Box(
-            contentAlignment = Alignment.Center,
+        AuraDivider()
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .size(AuraSpacing.MinTouchTarget)
-                .auraTvRing(CircleShape)
-                .clip(CircleShape)
-                .auraClickableInternal(onClick = onPlayAll, contentDescription = playAll)
-                .auraButtonName(playAll),
+                .fillMaxWidth()
+                .auraClickableInternal(onClick = onOpen, contentDescription = title)
+                .heightIn(min = AuraSpacing.MinTouchTarget)
+                .padding(vertical = 12.dp),
         ) {
+            cover()
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold),
+                    color = AuraPalette.OnGround,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+                Text(
+                    text = subtitle,
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.OnGroundMuted,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+            // The mock's 32 dp accent disc in a 48 dp touch target.
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(AuraSpacing.MinTouchTarget)
                     .clip(CircleShape)
-                    .background(AuraPalette.Teal),
+                    .auraClickableInternal(onClick = onPlayAll, contentDescription = playAll)
+                    .auraButtonName(playAll),
             ) {
-                AuraIconGlyph(icon = AuraIcons.Play, contentDescription = null, size = 16.dp, tint = AuraPalette.OnAccent)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(AuraPalette.Teal),
+                ) {
+                    AuraIconGlyph(icon = AuraIcons.Play, contentDescription = null, size = 16.dp, tint = AuraPalette.OnAccent)
+                }
             }
+            AuraIconGlyph(icon = AuraIcons.ChevronRight, contentDescription = null, size = 18.dp, tint = AuraPalette.OnGroundMuted)
         }
-        AuraIconGlyph(icon = AuraIcons.ChevronRight, contentDescription = null, size = 18.dp, tint = AuraPalette.OnGroundMuted)
+        AuraDivider()
     }
 }
 
 /**
- * The featured release in «C · Dial»: a plate with the 112 dp cover, «NUEVO · TIPO», the «E» and the title, «Artista ›», «Hoy · fecha»
- * and three wide buttons — the same Reproducir / Pausa, Abrir and ⋯ (with «No recomendar») and the same artist link as
- * [NovedadesFeatured], whose phone layout it replaces on the dial phone.
+ * The featured release in «A · Portada y negro» (Inicio B's photo): its cover full-bleed from the screen's top edge, faded into the
+ * black, with [head] (the title and the filters) over its top and, at its foot, «NUEVO · TIPO», the «E» and the title big, «Artista ›»,
+ * «edad · fecha» and Reproducir / Pausa (white) · Abrir · ⋯ (solid) — the same actions, logs and artist link as [NovedadesFeatured],
+ * whose phone layout it replaces on the «Portada» phone. Tapping the photo opens the release, as the cover did. Static: no blur, no
+ * motion, the same cover request as the featured cover before (720 px, 512 in Modo ligero).
  */
 @Composable
-private fun NovedadesDialFeatured(
+private fun NovedadesPortadaFeatured(
     album: AlbumItem,
     age: ReleaseAge?,
     date: String?,
@@ -2003,51 +2066,100 @@ private fun NovedadesDialFeatured(
     onOpen: () -> Unit,
     onArtist: (() -> Unit)?,
     onMenu: () -> Unit,
+    head: @Composable () -> Unit,
 ) {
+    val lean = rememberLeanMode()
+    val photoHeight = (auraWindowInfo().heightDp * NOVEDADES_PORTADA_SHARE).dp
+    val statusBar = auraTopBarHeight() - AuraTopBarContentHeight
     val typeLabel = novedadesTypeLabel(auraContentKind(album)) ?: stringResource(R.string.novedades_type_album)
     val kicker = "${stringResource(R.string.novedades_new_label)} · $typeLabel".uppercase(Locale.ROOT)
     val artistLine = album.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() }
-    Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 8.dp, bottom = NOVEDADES_DIAL_FOOT)
-            .novedadesDialPlate()
-            .padding(12.dp),
+            // Inicio B's pull: the item starts at the screen's top edge, under the status bar and the floating pill.
+            .auraHomeHeroPullUp(auraTopBarContentPadding()),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AuraCover(
-                thumbnailUrl = album.thumbnail,
-                size = NOVEDADES_DIAL_FEATURED_COVER,
+        if (album.thumbnail.isNotBlank()) {
+            AuraStableCoverImage(
+                url = album.thumbnail,
+                contentScale = ContentScale.Crop,
+                decodeTo = if (lean) 512 else 720,
                 seed = album.id,
-                shape = auraBitChordCardShape(),
-                modifier = Modifier
-                    .auraTvRing(AuraShapes.Artwork)
-                    .auraClickableInternal(onClick = { ActionLog.tap(ActionId.NOV_DETAIL_OPEN); onOpen() }, contentDescription = album.title),
+                modifier = Modifier.matchParentSize(),
             )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        }
+        // Darker under the status bar so its icons read over any cover; clear in the middle; the black rising under the text.
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawWithCache {
+                    val ground = AuraPalette.GroundDrawn
+                    val fade = Brush.verticalGradient(
+                        0f to ground.copy(alpha = 0.45f),
+                        0.26f to Color.Transparent,
+                        0.4f to Color.Transparent,
+                        0.72f to ground.copy(alpha = 0.7f),
+                        1f to ground,
+                    )
+                    onDrawBehind { drawRect(fade) }
+                },
+        )
+        // The photo opens the release (the cover did); the title, filters and buttons on top keep their own taps.
+        Box(
+            Modifier
+                .matchParentSize()
+                .auraClickableInternal(onClick = { ActionLog.tap(ActionId.NOV_DETAIL_OPEN); onOpen() }, contentDescription = album.title)
+                .auraButtonName(album.title),
+        )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = photoHeight),
+        ) {
+            Spacer(Modifier.height(statusBar))
+            head()
+            Spacer(Modifier.weight(1f))
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 24.dp, bottom = 8.dp),
+            ) {
                 Text(
                     text = kicker,
-                    style = AuraType.RowSubtitle.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
-                    color = AuraPalette.Teal,
+                    style = AuraType.RowSubtitle.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp),
+                    color = AuraPalette.OnGround.copy(alpha = 0.85f),
                     maxLines = 2,
                     overflow = AuraDefaultOverflow,
                 )
-                AuraBadgedTitle(
-                    text = album.title,
-                    badge = if (album.explicit) ({ AuraExplicitBadge() }) else null,
-                    style = AuraType.RowTitle.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
-                    color = AuraPalette.OnGround,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (album.explicit) {
+                        AuraExplicitBadge(size = 20.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    // Inicio B's big title: 40 sp in up to two lines, smaller only when it does not fit.
+                    Text(
+                        text = album.title,
+                        style = AuraType.ScreenTitle.copy(
+                            fontSize = 40.sp,
+                            lineHeight = 1.05.em,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = (-0.035).em,
+                        ),
+                        color = AuraPalette.OnGround,
+                        maxLines = 2,
+                        overflow = AuraDefaultOverflow,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = 40.sp),
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
                 if (artistLine != null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = if (onArtist != null) {
                             Modifier
                                 .heightIn(min = AuraSpacing.MinTouchTarget)
-                                .auraTvRing(AuraShapes.Pill)
                                 .clip(AuraShapes.Pill)
                                 .auraClickableInternal(onClick = onArtist, contentDescription = artistLine)
                         } else {
@@ -2056,14 +2168,14 @@ private fun NovedadesDialFeatured(
                     ) {
                         Text(
                             text = artistLine,
-                            style = AuraType.RowSubtitle,
-                            color = AuraPalette.OnGroundMuted,
+                            style = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold),
+                            color = AuraPalette.OnGround,
                             maxLines = 2,
                             overflow = AuraDefaultOverflow,
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         if (onArtist != null) {
-                            AuraIconGlyph(icon = AuraIcons.ChevronRight, contentDescription = null, size = 14.dp, tint = AuraPalette.OnGroundMuted)
+                            AuraIconGlyph(icon = AuraIcons.ChevronRight, contentDescription = null, size = 16.dp, tint = AuraPalette.OnGroundMuted)
                         }
                     }
                 }
@@ -2076,129 +2188,152 @@ private fun NovedadesDialFeatured(
                         overflow = AuraDefaultOverflow,
                     )
                 }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 10.dp),
+                ) {
+                    val playLabel = stringResource(if (isActive && isPlaying) R.string.pause else R.string.play)
+                    NovedadesPortadaButton(
+                        icon = if (isActive && isPlaying) AuraIcons.Pause else AuraIcons.Play,
+                        label = playLabel,
+                        description = playLabel,
+                        primary = true,
+                        onClick = { ActionLog.tap(ActionId.NOV_PLAY); onPlay() },
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    val openLabel = stringResource(R.string.open)
+                    NovedadesPortadaButton(
+                        icon = AuraIcons.Album,
+                        label = openLabel,
+                        description = openLabel,
+                        primary = false,
+                        onClick = { ActionLog.tap(ActionId.NOV_DETAIL_OPEN); onOpen() },
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    NovedadesPortadaButton(
+                        icon = AuraIcons.More,
+                        label = null,
+                        description = stringResource(R.string.more_options),
+                        primary = false,
+                        onClick = { ActionLog.tap(ActionId.NOV_DETAIL_MENU); onMenu() },
+                    )
+                }
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val playLabel = stringResource(if (isActive && isPlaying) R.string.pause else R.string.play)
-            NovedadesDialButton(
-                icon = if (isActive && isPlaying) AuraIcons.Pause else AuraIcons.Play,
-                label = playLabel,
-                description = playLabel,
-                accent = true,
-                onClick = { ActionLog.tap(ActionId.NOV_PLAY); onPlay() },
-                modifier = Modifier.weight(1f),
-            )
-            val openLabel = stringResource(R.string.open)
-            NovedadesDialButton(
-                icon = AuraIcons.Album,
-                label = openLabel,
-                description = openLabel,
-                accent = false,
-                onClick = { ActionLog.tap(ActionId.NOV_DETAIL_OPEN); onOpen() },
-                modifier = Modifier.weight(1f),
-            )
-            NovedadesDialButton(
-                icon = AuraIcons.More,
-                label = null,
-                description = stringResource(R.string.more_options),
-                accent = false,
-                onClick = { ActionLog.tap(ActionId.NOV_DETAIL_MENU); onMenu() },
-                modifier = Modifier.weight(0.45f),
-            )
-        }
-    }
-}
-
-/** A wide solid button of «C · Dial» (teal for the main one); [label] null = the icon alone, named by [description]. */
-@Composable
-private fun NovedadesDialButton(
-    icon: ImageVector,
-    label: String?,
-    description: String,
-    accent: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val ink = if (accent) AuraPalette.OnAccent else AuraPalette.OnGround
-    Row(
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .heightIn(min = AuraSpacing.MinTouchTarget)
-            .auraTvRing(AuraShapes.Pill)
-            .clip(AuraShapes.Pill)
-            .background(if (accent) AuraPalette.Teal else AuraSearchSolidFill)
-            .auraClickableInternal(onClick = onClick, contentDescription = description)
-            .then(if (label == null) Modifier.auraButtonName(description) else Modifier)
-            .padding(horizontal = 10.dp),
-    ) {
-        AuraIconGlyph(icon = icon, contentDescription = null, size = 18.dp, tint = ink)
-        if (label != null) {
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = AuraType.Chip,
-                color = ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = AuraType.Chip.fontSize),
-            )
         }
     }
 }
 
 /**
- * «Próximamente» in «C · Dial»: its small-capitals label and its releases as rows of ONE plate. The first [NOVEDADES_DIAL_UPCOMING_ROWS]
- * until «Ver todo» (then «Ver menos»), every row under the «Próximamente» filter — as the shelf's carousel and grid before. Each row is
- * a lazy item.
+ * A button of the featured release in «A · Portada y negro»: white with dark ink for the main one, solid (no glass) for the others;
+ * [label] null = a round button with the icon alone, named by [description]. 40 dp to the eye, 48 dp to the touch.
  */
-private fun LazyListScope.novedadesDialUpcoming(
+@Composable
+private fun NovedadesPortadaButton(
+    icon: ImageVector,
+    label: String?,
+    description: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ink = if (primary) Color.Black else AuraPalette.OnGround
+    val shape = if (label == null) CircleShape else AuraShapes.Pill
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(shape)
+            .auraClickableInternal(onClick = onClick, contentDescription = description)
+            .then(if (label == null) Modifier.auraButtonName(description) else Modifier),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .heightIn(min = 40.dp)
+                .widthIn(min = 40.dp)
+                .clip(shape)
+                .background(if (primary) Color.White else AuraSearchSolidFill)
+                .padding(horizontal = if (label == null) 0.dp else 16.dp),
+        ) {
+            AuraIconGlyph(icon = icon, contentDescription = null, size = 18.dp, tint = ink)
+            if (label != null) {
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = label,
+                    style = AuraType.Chip.copy(fontWeight = FontWeight.Bold),
+                    color = ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = AuraType.Chip.fontSize),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * «Próximamente» in «A · Portada y negro»: Inicio B's 21 sp title with «Ver todo» / «Ver menos» and its releases as rows between
+ * thin separators. The first [NOVEDADES_PORTADA_UPCOMING_ROWS] until «Ver todo», every row under the «Próximamente» filter — as the
+ * shelf's carousel and grid before. Each row is a lazy item.
+ */
+private fun LazyListScope.novedadesPortadaUpcoming(
     layout: NovedadesShelfLayout,
     key: String,
     title: String,
     releases: List<UpcomingReleaseEntity>,
     seeAllLabel: String,
     seeLessLabel: String,
-    row: @Composable (item: UpcomingReleaseEntity, first: Boolean, last: Boolean) -> Unit,
+    row: @Composable (item: UpcomingReleaseEntity) -> Unit,
 ) {
     if (releases.isEmpty()) return
     val expanded = layout.expandedKey == key
-    val all = layout.filtered || expanded || releases.size <= NOVEDADES_DIAL_UPCOMING_ROWS
-    val shown = if (all) releases else releases.take(NOVEDADES_DIAL_UPCOMING_ROWS)
+    val all = layout.filtered || expanded || releases.size <= NOVEDADES_PORTADA_UPCOMING_ROWS
+    val shown = if (all) releases else releases.take(NOVEDADES_PORTADA_UPCOMING_ROWS)
     val action: Pair<String, () -> Unit>? = when {
         expanded -> seeLessLabel to { layout.onToggle(key) }
         !all -> seeAllLabel to { layout.onToggle(key) }
         else -> null
     }
     val headerKey = "aura_novedades_$key"
-    item(key = headerKey, contentType = "aura_novedades_dial_label") {
-        AuraSearchGroupLabel(
-            text = title,
-            actionLabel = action?.first,
+    item(key = headerKey, contentType = "aura_novedades_portada_label") {
+        AuraBitChordShelfHeader(
+            title = title,
+            action = action?.first,
+            actionDescription = action?.let { "${it.first} · $title" },
             onAction = action?.second,
-            actionDescription = action?.first?.let { "$it · $title" },
-            modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER),
+            titleStyle = auraPortadaSectionTitle(),
         )
     }
     items(
         shown.size,
         key = { "${headerKey}_${shown[it].id}" },
-        contentType = { "aura_novedades_dial_upcoming" },
+        contentType = { "aura_novedades_portada_upcoming" },
     ) { index ->
-        row(shown[index], index == 0, index == shown.lastIndex)
+        Column(
+            Modifier.padding(
+                start = AURA_BITCHORD_GUTTER,
+                end = AURA_BITCHORD_GUTTER,
+                bottom = if (index == shown.lastIndex) AURA_BC_SHELF_FOOT else 0.dp,
+            ),
+        ) {
+            if (index == 0) AuraDivider()
+            row(shown[index])
+            AuraDivider()
+        }
     }
 }
 
 /**
- * One «Próximamente» release in «C · Dial»: cover, the status in green («Próximamente · 19 dic» / «No disponible aún»), title, artist
- * and date; «Guardar» ↔ «Guardado» and the artist on the right (under the text from a 130 % font). The row is no button (row 969).
+ * One «Próximamente» release in «A · Portada y negro»: cover, the status in the accent («Próximamente · 19 dic» / «No disponible
+ * aún»), title, artist and date; «Guardar» ↔ «Guardado» over the artist's button on the right (under the text, side by side, from a
+ * 130 % font). The row is no button (row 969).
  */
 @Composable
-private fun NovedadesDialUpcomingRow(
+private fun NovedadesPortadaUpcomingRow(
     item: UpcomingReleaseEntity,
     today: LocalDate,
-    first: Boolean,
-    last: Boolean,
     onPresave: () -> Unit,
     onArtist: (() -> Unit)?,
 ) {
@@ -2208,7 +2343,7 @@ private fun NovedadesDialUpcomingRow(
     }
     // Asked again when the day turns, as the card's pill.
     val status = key(today) { upcomingStatusLabel(item) }
-    val stacked = LocalDensity.current.fontScale >= NOVEDADES_DIAL_STACK_FONT_SCALE
+    val below = LocalDensity.current.fontScale >= NOVEDADES_PORTADA_STACK_FONT_SCALE
     val buttons: @Composable (Modifier) -> Unit = { modifier ->
         UpcomingButtons(
             item = item,
@@ -2218,18 +2353,17 @@ private fun NovedadesDialUpcomingRow(
             modifier = modifier,
             fillPresave = false,
             solid = true,
-            buttonSize = 32.dp,
+            buttonSize = 34.dp,
+            stacked = !below,
         )
     }
     Column(
         Modifier
-            .padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, bottom = if (last) NOVEDADES_DIAL_FOOT else 0.dp)
             .fillMaxWidth()
-            .auraSearchSolidSegment(first = first, last = last, dividerInset = NOVEDADES_DIAL_ROW_TEXT_START)
-            .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            .padding(vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AuraCover(thumbnailUrl = item.artworkUri, size = NOVEDADES_DIAL_ROW_COVER, seed = item.id)
+            AuraCover(thumbnailUrl = item.artworkUri, size = NOVEDADES_PORTADA_ROW_COVER, seed = item.id)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -2241,7 +2375,7 @@ private fun NovedadesDialUpcomingRow(
                 )
                 Text(
                     text = item.title,
-                    style = AuraType.RowTitle,
+                    style = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold),
                     color = AuraPalette.OnGround,
                     maxLines = 2,
                     overflow = AuraDefaultOverflow,
@@ -2263,12 +2397,12 @@ private fun NovedadesDialUpcomingRow(
                     overflow = AuraDefaultOverflow,
                 )
             }
-            if (!stacked) {
+            if (!below) {
                 Spacer(Modifier.width(8.dp))
                 buttons(Modifier)
             }
         }
-        if (stacked) buttons(Modifier.align(Alignment.End))
+        if (below) buttons(Modifier.align(Alignment.End).padding(top = 6.dp))
     }
 }
 

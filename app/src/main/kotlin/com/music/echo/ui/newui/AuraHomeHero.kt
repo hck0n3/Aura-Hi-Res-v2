@@ -439,7 +439,7 @@ internal fun AuraHomeHero(
 }
 
 /** The item pulled up by [pullUp] (the list's top padding), so it starts at the screen's top edge. */
-private fun Modifier.auraHomeHeroPullUp(pullUp: Dp): Modifier = layout { measurable, constraints ->
+internal fun Modifier.auraHomeHeroPullUp(pullUp: Dp): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     val up = pullUp.roundToPx().coerceAtMost(placeable.height)
     layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }

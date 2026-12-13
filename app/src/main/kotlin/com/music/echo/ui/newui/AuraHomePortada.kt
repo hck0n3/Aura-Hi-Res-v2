@@ -37,10 +37,11 @@ import iad1tya.echo.music.R
 
 /**
  * One of Inicio's mood chips ([AuraChip]); [solid] (row 1123, «B · Portada y negro», phone): the same chip as a solid dark pill
- * (no glass) — the accent while [selected]. Same tap, same selected state for TalkBack, 48 dp to touch.
+ * (no glass) — the accent while [selected]. Same tap, same selected state for TalkBack, 48 dp to touch. Row 1130 (Novedades
+ * «A · Portada y negro»): the solid pill may lead with an [icon] (a drawable), as the type filters do.
  */
 @Composable
-internal fun AuraHomeMoodChip(text: String, selected: Boolean, onClick: () -> Unit, solid: Boolean) {
+internal fun AuraHomeMoodChip(text: String, selected: Boolean, onClick: () -> Unit, solid: Boolean, icon: Int? = null) {
     if (!solid) {
         AuraChip(text = text, selected = selected, onClick = onClick)
         return
@@ -56,13 +57,20 @@ internal fun AuraHomeMoodChip(text: String, selected: Boolean, onClick: () -> Un
             .background(if (selected) AuraPalette.Teal else auraGlassTint())
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = if (selected) AuraPalette.OnAccent else AuraPalette.OnGround,
-            maxLines = 1,
-            overflow = AuraDefaultOverflow,
-        )
+        val ink = if (selected) AuraPalette.OnAccent else AuraPalette.OnGround
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(painter = painterResource(icon), contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = ink,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+        }
     }
 }
 

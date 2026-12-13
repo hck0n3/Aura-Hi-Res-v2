@@ -423,28 +423,28 @@ internal fun LazyListScope.auraGenreReleasesItems(
     /** Row 1031 (review): the new design — BitChord's shelf heading, its 16 dp gutter and its shelf rows. */
     bitChord: Boolean = false,
     /**
-     * Row 1116 (Novedades «C · Dial» on the phone, with [bitChord]): the small-capitals label «LANZAMIENTOS POR GÉNERO · PAÍS», solid
-     * chips and the songs as rows of one plate (the same tap plays each).
+     * Row 1130 (Novedades «A · Portada y negro» on the phone, with [bitChord]): the 21 sp heading over the country, solid chips and
+     * the songs as rows between thin separators on the black (the same tap plays each).
      */
-    dial: Boolean = false,
+    portada: Boolean = false,
 ) {
     if (genres.isNullOrEmpty()) return
     item(key = "aura_genre_releases", contentType = "aura_genre_releases") {
         val gutter = if (bitChord) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter
         Column(Modifier.animateItem()) {
-            if (dial) {
-                AuraSearchGroupLabel(
-                    text = listOfNotNull(stringResource(R.string.discovery_genre_releases), countryName.ifBlank { null }).joinToString(" · "),
-                    labelLines = 2,
-                    modifier = Modifier.padding(horizontal = gutter),
+            if (portada) {
+                AuraBitChordShelfHeader(
+                    title = stringResource(R.string.discovery_genre_releases),
+                    subtitle = countryName.ifBlank { null },
+                    titleStyle = auraPortadaSectionTitle(),
                 )
             } else if (bitChord) {
                 AuraBitChordShelfHeader(title = stringResource(R.string.discovery_genre_releases), subtitle = countryName.ifBlank { null })
             } else {
                 AuraSectionHeader(title = stringResource(R.string.discovery_genre_releases), label = countryName.ifBlank { null })
             }
-            // Row 1116: Buscar's solid chips on the dial phone (glass only on the account pill, the mini player and the bar).
-            CompositionLocalProvider(LocalAuraSearchSolid provides (dial || LocalAuraSearchSolid.current)) {
+            // Row 1130: solid chips on the «Portada» phone (glass only on the account pill, the mini player and the bar).
+            CompositionLocalProvider(LocalAuraSearchSolid provides (portada || LocalAuraSearchSolid.current)) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = gutter),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -513,18 +513,22 @@ internal fun LazyListScope.auraGenreReleasesItems(
                 } }
             }
             releases?.songs?.takeIf { it.isNotEmpty() }?.let { songs ->
-                if (dial) {
-                    // Row 1116: «CANCIONES» as rows of one plate — cover, title, artist and ▶; a tap plays the song as before.
-                    AuraSearchGroupLabel(text = stringResource(R.string.songs), modifier = Modifier.padding(horizontal = gutter))
-                    songs.forEachIndexed { index, song ->
-                        AuraGenreSongPlateRow(
-                            song = song,
-                            first = index == 0,
-                            last = index == songs.lastIndex,
-                            working = working == AuraDiscoveryTapKeys.genreSong(song),
-                            onPlay = { ActionLog.tap(ActionId.NOV_GENRE_RELEASE); playSong(song) },
-                            modifier = Modifier.padding(horizontal = gutter),
-                        )
+                if (portada) {
+                    // Row 1130: «CANCIONES» as rows between thin separators — cover, title, artist and ▶; a tap plays the song as before.
+                    AuraSectionLabel(
+                        text = stringResource(R.string.songs).uppercase(),
+                        modifier = Modifier.padding(start = gutter, end = gutter, top = 18.dp, bottom = 4.dp),
+                    )
+                    Column(Modifier.padding(horizontal = gutter)) {
+                        AuraDivider()
+                        songs.forEach { song ->
+                            AuraGenreSongRow(
+                                song = song,
+                                working = working == AuraDiscoveryTapKeys.genreSong(song),
+                                onPlay = { ActionLog.tap(ActionId.NOV_GENRE_RELEASE); playSong(song) },
+                            )
+                            AuraDivider()
+                        }
                     }
                 } else {
                 AuraSectionLabel(
@@ -550,27 +554,23 @@ internal fun LazyListScope.auraGenreReleasesItems(
     }
 }
 
-/** Row 1116: a song of «Lanzamientos por género» as a row of one plate in Novedades «C · Dial»; the whole row plays it. */
+/** Row 1130: a song of «Lanzamientos por género» as a row on the black in Novedades «A · Portada y negro»; the whole row plays it. */
 @Composable
-private fun AuraGenreSongPlateRow(
+private fun AuraGenreSongRow(
     song: DiscoveryRepository.GenreItem,
-    first: Boolean,
-    last: Boolean,
     working: Boolean,
     onPlay: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .auraTvRing(AuraShapes.Highlight)
-            .auraSearchSolidSegment(first = first, last = last, dividerInset = 58.dp)
             .auraClickableInternal(onClick = onPlay, contentDescription = song.title)
             .heightIn(min = AuraSpacing.MinTouchTarget)
-            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            .padding(vertical = 10.dp),
     ) {
-        AuraCover(thumbnailUrl = song.artworkUrl, size = 34.dp, seed = song.appleId)
+        AuraCover(thumbnailUrl = song.artworkUrl, size = 46.dp, seed = song.appleId)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -592,7 +592,16 @@ private fun AuraGenreSongPlateRow(
         if (working) {
             AuraDiscoverySpinner()
         } else {
-            AuraIconGlyph(icon = AuraIcons.Play, contentDescription = null, size = 16.dp, tint = AuraPalette.OnGroundMuted)
+            // The mock's accent disc; the row itself is the button.
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(AuraPalette.Teal),
+            ) {
+                AuraIconGlyph(icon = AuraIcons.Play, contentDescription = null, size = 15.dp, tint = AuraPalette.OnAccent)
+            }
         }
     }
 }
