@@ -1,5 +1,6 @@
 package iad1tya.echo.music.recognition
 
+import com.music.shazamkit.ShazamCascadeRules
 import com.music.shazamkit.ShazamConfig
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -45,11 +46,40 @@ class RecognitionRobustnessGuardTest {
 
     @Test
     fun `a silent first window hands the rest of the same 12 s to the next source`() {
-        val afterUnprocessed = ProgressiveRecognition.rebase(ProgressiveRecognition.CHECKPOINTS_MS.drop(1), 3_000L)
+        // Silent at 3 s on UNPROCESSED (session clock): the next source gets [3, 5, 9] on its own clock.
+        val afterUnprocessed = ProgressiveRecognition.rebase(listOf(5_000L, 8_000L, 12_000L), elapsedMs = 3_000L)
         assertEquals(listOf(3_000L, 5_000L, 9_000L), afterUnprocessed)
-        val afterVoiceRecognition = ProgressiveRecognition.rebase(afterUnprocessed.drop(1), 3_000L)
+        // Silent again at its 3 s (session 6 s): MIC gets [3, 6].
+        val afterVoiceRecognition = ProgressiveRecognition.rebase(listOf(8_000L, 12_000L), elapsedMs = 6_000L)
         assertEquals(listOf(3_000L, 6_000L), afterVoiceRecognition)
         assertEquals(ProgressiveRecognition.MAX_RECORDING_MS, 3_000L + afterUnprocessed.last())
+    }
+
+    /** Review 2: a slow query on the too-quiet window is counted, so the microphone never stays open past 12 s. */
+    @Test
+    fun `the switched source only gets what is left of the 12 s`() {
+        val afterSlowQuery = ProgressiveRecognition.rebase(listOf(5_000L, 8_000L, 12_000L), elapsedMs = 4_500L)
+        assertEquals(12_000L - 4_500L, afterSlowQuery.last())
+        afterSlowQuery.zipWithNext { a, b -> assertTrue("$a/$b", b - a >= ProgressiveRecognition.MIN_WINDOW_GAP_MS) }
+        assertTrue(afterSlowQuery.all { it >= ProgressiveRecognition.CHECKPOINTS_MS.first() })
+        // Less than one first window left: no switch.
+        assertTrue(ProgressiveRecognition.rebase(listOf(12_000L), elapsedMs = 9_500L).isEmpty())
+    }
+
+    @Test
+    fun `cascade rules - 429 on a direct route skips the other direct route, not the relay`() {
+        assertTrue(ShazamCascadeRules.skipsOtherDirectRoutes("direct", 429))
+        assertTrue(ShazamCascadeRules.skipsOtherDirectRoutes("direct-cdn", 429))
+        assertFalse(ShazamCascadeRules.skipsOtherDirectRoutes("relay", 429))
+        assertFalse(ShazamCascadeRules.skipsOtherDirectRoutes("direct", 404))
+        assertFalse(ShazamCascadeRules.skipsOtherDirectRoutes("direct", null))
+    }
+
+    @Test
+    fun `cascade rules - a 200 body with neither matches nor track is not a tag answer`() {
+        assertFalse(ShazamCascadeRules.isTagAnswer(hasTrack = false, hasMatches = false))
+        assertTrue(ShazamCascadeRules.isTagAnswer(hasTrack = false, hasMatches = true))
+        assertTrue(ShazamCascadeRules.isTagAnswer(hasTrack = true, hasMatches = false))
     }
 
     @Test
@@ -75,8 +105,8 @@ class RecognitionRobustnessGuardTest {
     fun `after a 429 the other direct route is skipped and a body without matches is unreadable`() {
         val s = File(root, "shazamkit/src/main/kotlin/com/music/shazamkit/Shazam.kt").readText()
         assertTrue(s.contains("\"direct\", \"shazam\" -> if (rateLimited) continue else recognize(signature, sampleDurationMs)"))
-        assertTrue(s.contains("?.status == 429"))
-        assertTrue(s.contains("if (parsed.track == null && parsed.matches == null) throw UnreadableResponseException(null)"))
+        assertTrue(s.contains("ShazamCascadeRules.skipsOtherDirectRoutes(route, (lastError as? HttpStatusException)?.status)"))
+        assertTrue(s.contains("ShazamCascadeRules.isTagAnswer(hasTrack = parsed.track != null, hasMatches = parsed.matches != null)"))
     }
 
     @Test

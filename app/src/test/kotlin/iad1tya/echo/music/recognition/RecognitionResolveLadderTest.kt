@@ -59,11 +59,28 @@ class RecognitionResolveLadderTest {
         )
         assertTrue(allFailed.isFailure)
         val notFound = RecognitionResolveLadder.resolve(
-            Steps(listOf(Result.failure(IOException()), Result.success(listOf("y")))).list,
+            Steps(listOf(Result.success(listOf("y")), Result.success(emptyList()))).list,
             pick,
         )
         assertTrue(notFound.isSuccess)
         assertNull(notFound.getOrNull())
+    }
+
+    /** Review 2: the song may be in the answer that never came, so a partly failed ladder is not «not found». */
+    @Test
+    fun `a partly failed ladder without a hit is a network failure, not not-found`() = runBlocking {
+        val partly = RecognitionResolveLadder.resolve(
+            Steps(
+                listOf(
+                    Result.success(listOf("y")),
+                    Result.failure(IOException("timeout")),
+                    Result.failure(IOException("timeout")),
+                    Result.failure(IOException("timeout")),
+                ),
+            ).list,
+            pick,
+        )
+        assertTrue(partly.isFailure)
     }
 
     @Test

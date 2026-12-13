@@ -217,7 +217,7 @@ object Shazam {
             if (message.contains("No match", ignoreCase = true)) return result
             lastError = result.exceptionOrNull()
             if (lastError is HttpStatusException || lastError is UnreadableResponseException) serviceAnswered = true
-            if ((lastError as? HttpStatusException)?.status == 429 && route != "relay" && route != "worker" && route != "aura") {
+            if (ShazamCascadeRules.skipsOtherDirectRoutes(route, (lastError as? HttpStatusException)?.status)) {
                 rateLimited = true
             }
         }
@@ -622,7 +622,9 @@ object Shazam {
         } catch (e: Exception) {
             throw UnreadableResponseException(e)
         }
-        if (parsed.track == null && parsed.matches == null) throw UnreadableResponseException(null)
+        if (!ShazamCascadeRules.isTagAnswer(hasTrack = parsed.track != null, hasMatches = parsed.matches != null)) {
+            throw UnreadableResponseException(null)
+        }
         return parsed
     }
 

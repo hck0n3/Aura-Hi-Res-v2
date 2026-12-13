@@ -86,12 +86,29 @@ object ProgressiveRecognition {
     }
 
     /**
-     * The windows left for a NEW capture that replaces one whose first window ([consumedMs]) was silent (row 1126): on
-     * the new capture's own clock, so the session still records 12 s in total and sends no more queries than before.
-     * Never shorter than the first checkpoint (a shorter window is a lost query, see [CHECKPOINTS_MS]).
+     * The windows of a NEW capture that replaces one whose first window was silent or too quiet (row 1126), on the new
+     * capture's own clock. [remainingSessionMs] are the windows still to come and [elapsedMs] the time already spent,
+     * both measured from the start of the FIRST capture (wall clock, so a query that took a while is counted too,
+     * review 2 of 2026-12-13): the new capture only gets what is left of [MAX_RECORDING_MS], so the microphone is never
+     * open longer than before, and it never sends more queries than before. No window is shorter than the first
+     * checkpoint (a shorter window is a lost query) and two windows are at least [MIN_WINDOW_GAP_MS] apart (the Shazam
+     * client's rate limit). Empty when less than one first checkpoint is left: then there is no point switching.
      */
-    fun rebase(remaining: List<Long>, consumedMs: Long): List<Long> =
-        remaining.map { maxOf(it - consumedMs, CHECKPOINTS_MS.first()) }.distinct()
+    fun rebase(remainingSessionMs: List<Long>, elapsedMs: Long): List<Long> {
+        val budget = MAX_RECORDING_MS - elapsedMs
+        val first = CHECKPOINTS_MS.first()
+        if (budget < first) return emptyList()
+        val shifted = remainingSessionMs.map { (it - elapsedMs).coerceAtLeast(first) }.filter { it < budget } + budget
+        val out = ArrayList<Long>()
+        for (window in shifted.sorted().distinct()) {
+            if (out.isNotEmpty() && window - out.last() < MIN_WINDOW_GAP_MS) out.removeAt(out.lastIndex)
+            out += window
+        }
+        return out
+    }
+
+    /** The Shazam client's minimum gap between two requests. */
+    const val MIN_WINDOW_GAP_MS = 1_000L
 
     /** Por debajo de esto no hay huella que valga; evita mandar un viaje de red condenado. */
     const val MIN_QUERYABLE_BYTES = 8_000

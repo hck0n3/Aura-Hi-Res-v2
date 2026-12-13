@@ -13,6 +13,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.music.shazamkit.Shazam
 import iad1tya.echo.music.R
@@ -163,6 +164,10 @@ object MusicRecognitionService {
     private suspend fun runProgressiveRecognition(context: Context): RecognitionStatus = coroutineScope {
         val sources = captureSources(context)
         var checkpoints = ProgressiveRecognition.CHECKPOINTS_MS
+        // The 12 s budget runs from the start of the FIRST capture; a capture opened on another source gets only what is
+        // left of it (review 2 of 2026-12-13). [captureOffsetMs] is where the current capture starts on that clock.
+        val sessionStartMs = SystemClock.elapsedRealtime()
+        var captureOffsetMs = 0L
         var capture = RecordingBuffer()
         var recorder = launchRecorder(capture, sources, checkpoints.last())
 
@@ -235,11 +240,18 @@ object MusicRecognitionService {
                 val switchSource = index == 0 && next in 1 until sources.size && checkpoints.size > 1 && (
                     silent || (capture.source == MediaRecorder.AudioSource.UNPROCESSED && RecognitionAudioLevel.isTooQuiet(level))
                 )
-                if (switchSource) {
+                val elapsedMs = SystemClock.elapsedRealtime() - sessionStartMs
+                val rebased = if (switchSource) {
+                    ProgressiveRecognition.rebase(checkpoints.drop(1).map { captureOffsetMs + it }, elapsedMs)
+                } else {
+                    emptyList()
+                }
+                if (rebased.isNotEmpty()) {
                     recorder.cancel()
                     recorder.join()
                     Timber.i("Recognition capture: %s is %s, trying the next source", sourceName(capture.source), if (silent) "silent" else "too quiet")
-                    checkpoints = ProgressiveRecognition.rebase(checkpoints.drop(1), consumedMs = checkpointMs)
+                    checkpoints = rebased
+                    captureOffsetMs = elapsedMs
                     capture = RecordingBuffer()
                     recorder = launchRecorder(capture, sources.drop(next), checkpoints.last())
                     index = 0

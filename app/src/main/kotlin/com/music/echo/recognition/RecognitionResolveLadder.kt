@@ -10,8 +10,9 @@ import kotlin.coroutines.cancellation.CancellationException
  *  - A [Pick.exact] hit ends the ladder at once. A loose hit is kept and the ladder goes on looking for an exact one
  *    (an exact studio version in a later step beats «Despacito - Remix» in an earlier one); the first loose hit is the
  *    answer if no exact one turns up.
- *  - success(null) = at least one search answered and nothing agreed; failure = no search answered at all (that is a
- *    network problem, never «not found»).
+ *  - success(null) = EVERY search answered and nothing agreed; if any search failed and nothing agreed, the song may be
+ *    in the answer that never came, so it is a failure (a network problem, retried — never a latched «not found»;
+ *    review 2 of 2026-12-13).
  */
 internal object RecognitionResolveLadder {
 
@@ -24,7 +25,6 @@ internal object RecognitionResolveLadder {
         pick: (List<T>) -> Pick<T>?,
     ): Result<T?> {
         var loose: T? = null
-        var answered = false
         var lastError: Throwable? = null
         for (step in steps.take(MAX_STEPS)) {
             val items = step().getOrElse { error ->
@@ -32,15 +32,14 @@ internal object RecognitionResolveLadder {
                 lastError = error
                 null
             } ?: continue
-            answered = true
             val hit = pick(items) ?: continue
             if (hit.exact) return Result.success(hit.item)
             if (loose == null) loose = hit.item
         }
         return when {
             loose != null -> Result.success(loose)
-            answered -> Result.success(null)
-            else -> Result.failure(lastError ?: IllegalStateException("No search step ran"))
+            lastError != null -> Result.failure(lastError)
+            else -> Result.success(null)
         }
     }
 }

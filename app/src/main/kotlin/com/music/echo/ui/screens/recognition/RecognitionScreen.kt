@@ -93,6 +93,7 @@ import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.recognition.RecognitionResolveLadder
+import iad1tya.echo.music.recognition.RecognitionResolveSlot
 import iad1tya.echo.music.recognition.RecognitionSongMatcher
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.newui.AuraPalette
@@ -110,10 +111,7 @@ import iad1tya.echo.music.ui.newui.AuraGlassRow
 import iad1tya.echo.music.ui.newui.AuraGlassSlab
 import com.music.shazamkit.models.RecognitionResult
 import com.music.shazamkit.models.RecognitionStatus
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -296,7 +294,7 @@ private fun RecognitionWindow(
     var resolveFailed by remember { mutableStateOf(false) }
     var resolvedTrackId by remember { mutableStateOf<String?>(null) }
     // One ladder per recognition, shared by the pre-resolve and the Play tap (review 2026-12-13).
-    val resolveSlot = remember { RecognitionResolveSlot() }
+    val resolveSlot = remember { RecognitionResolveSlot<SongItem?>() }
 
     val successResult = (recognitionStatus as? RecognitionStatus.Success)?.result
     LaunchedEffect(successResult?.trackId) {
@@ -310,7 +308,7 @@ private fun RecognitionWindow(
         }
         resolvedSong = null
         resolveFailed = false
-        val resolved = resolveSlot.resolve(result, coroutineScope)
+        val resolved = resolveSlot.resolve(result.trackId, coroutineScope) { resolveRecognizedSong(result) }
         val match = resolved.getOrNull()
         if (match != null) {
             resolvedSong = match
@@ -355,7 +353,7 @@ private fun RecognitionWindow(
             ) {
                 Result.success(cached)
             } else {
-                resolveSlot.resolve(result, coroutineScope)
+                resolveSlot.resolve(result.trackId, coroutineScope) { resolveRecognizedSong(result) }
             }
             val song = resolved.getOrNull()
             if (song == null) {
@@ -915,31 +913,6 @@ private fun recognizedMatch(song: SongItem, result: RecognitionResult): Recognit
     } else {
         RecognitionSongMatcher.TitleMatch.NONE
     }
-
-/**
- * The resolve of the recognition on screen, shared: a Play tap while the pre-resolve runs awaits that same search
- * instead of starting a second ladder, and a «not found» already answered for this recognition is reused (only a
- * network failure is searched again). Main thread only (the window's LaunchedEffect and its coroutine scope).
- */
-private class RecognitionResolveSlot {
-    private var trackId: String? = null
-    private var pending: Deferred<Result<SongItem?>>? = null
-
-    suspend fun resolve(result: RecognitionResult, scope: CoroutineScope): Result<SongItem?> {
-        val current = pending?.takeIf { trackId == result.trackId && !it.isCancelled }
-        val reuse = current != null && (!current.isCompleted || current.await().isSuccess)
-        val job = if (reuse && current != null) {
-            current
-        } else {
-            if (trackId != result.trackId) pending?.cancel()
-            scope.async { resolveRecognizedSong(result) }.also {
-                pending = it
-                trackId = result.trackId
-            }
-        }
-        return job.await()
-    }
-}
 
 // The single search + best-match used everywhere in this screen (one-shot pre-resolve AND the Play
 // tap), so Play, Like and Add-to-playlist all target the SAME YouTube Music song. A ladder

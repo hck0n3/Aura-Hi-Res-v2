@@ -64,6 +64,24 @@ class RecognitionSongMatcherTest {
     }
 
     @Test
+    fun `a title that is a year or a decoration word still meets its decorated version (review 2)`() {
+        assertEquals(TitleMatch.LOOSE, RecognitionSongMatcher.titleMatch("1979 (Remastered 2012)", "1979"))
+        assertEquals(
+            TitleMatch.LOOSE,
+            RecognitionSongMatcher.titleMatch("Prince - 1999 (Official Video)", "1999", listOf("Prince")),
+        )
+        assertEquals(TitleMatch.LOOSE, RecognitionSongMatcher.titleMatch("Video (Official Video)", "Video"))
+        assertEquals(TitleMatch.LOOSE, RecognitionSongMatcher.titleMatch("Live (Remastered)", "Live"))
+    }
+
+    @Test
+    fun `any dash tail after the title is dropped, not only known decorations (review 2)`() {
+        assertEquals(TitleMatch.LOOSE, RecognitionSongMatcher.titleMatch("Shallow - From A Star Is Born Soundtrack", "Shallow"))
+        assertEquals(TitleMatch.LOOSE, RecognitionSongMatcher.titleMatch("Animals - Original Mix", "Animals"))
+        assertEquals(TitleMatch.LOOSE, RecognitionSongMatcher.titleMatch("Die For You - Sped Up", "Die For You"))
+    }
+
+    @Test
     fun `a decoration on its own is never the title (review 2026-12-13)`() {
         assertEquals(
             TitleMatch.NONE,
@@ -83,7 +101,6 @@ class RecognitionSongMatcherTest {
             TitleMatch.NONE,
             RecognitionSongMatcher.titleMatch("Black Sabbath - Paranoid (Official Video)", "Black Sabbath", listOf("Black Sabbath")),
         )
-        assertEquals(TitleMatch.NONE, RecognitionSongMatcher.titleMatch("En Vivo", "En"))
     }
 
     @Test

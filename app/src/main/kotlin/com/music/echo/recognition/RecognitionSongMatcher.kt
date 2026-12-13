@@ -17,9 +17,10 @@ import java.text.Normalizer
  * version / official video / a year. «Renuévame (En Vivo)» meets «Renuevame», «Bohemian Rhapsody (Remastered 2011)»
  * meets «Bohemian Rhapsody».
  *
- * Review 2026-12-13: a side of « - » is a title only in two forms — «Title - <decoration>» (the left side) and
- * «<artist> - Title» (the right side, when the left side IS one of the artists). A decoration is never a title on its
- * own, so «Killer Queen - Remastered 2011» no longer meets «Bohemian Rhapsody - Remastered 2011» on «remastered».
+ * Review 2026-12-13: with « - » the LEFT side is the title («Killer Queen - Remastered 2011», «Shallow - From A Star Is
+ * Born Soundtrack»), unless the left side is one of the artists («Queen - Bohemian Rhapsody (Official Video)»): then the
+ * RIGHT side is. Never both, so «Killer Queen - Remastered 2011» does not meet «Bohemian Rhapsody - Remastered 2011» on
+ * «remastered». The first word of a title is never stripped as a decoration: «1999», «Video» and «Live» are titles.
  */
 internal object RecognitionSongMatcher {
 
@@ -85,46 +86,23 @@ internal object RecognitionSongMatcher {
     private fun words(folded: String): List<String> =
         folded.replace(NOT_WORD, " ").trim().split(SPACES).filter { it.isNotEmpty() }
 
-    /** The title without decorations; never a decoration alone. */
+    /** The title without its ()/[] groups, its « - » tail (or its «Artist - » head) and its trailing decorations. */
     private fun cores(folded: String, artists: List<String>): Set<String> =
-        titleCores(folded.replace(BRACKETED, " ").replace(OPEN_BRACKET_TAIL, " "), artists)
+        titleCore(folded.replace(BRACKETED, " ").replace(OPEN_BRACKET_TAIL, " "), artists)?.let { setOf(it) }.orEmpty()
 
-    private fun titleCores(text: String, artists: List<String>): Set<String> {
+    private fun titleCore(text: String, artists: List<String>): String? {
         val dash = DASH_SEPARATOR.find(text)
-        if (dash == null) {
-            val tokens = words(text)
-            return if (tokens.isEmpty() || isPureDecoration(tokens)) {
-                emptySet()
+        if (dash != null) {
+            val left = text.substring(0, dash.range.first)
+            // «Artist - Title (Official Video)»: the left side is one of the artists, the right side the title.
+            return if (artists.any { artistsAgree(listOf(left), it) }) {
+                titleCore(text.substring(dash.range.last + 1), artists)
             } else {
-                setOf(trimTrailingDecorations(tokens).joinToString(" "))
+                titleCore(left, artists)
             }
         }
-        val left = text.substring(0, dash.range.first)
-        val right = text.substring(dash.range.last + 1)
-        val out = HashSet<String>()
-        // «Title - Remastered 2011», «Song - Live at Wembley»: the right side is a decoration, the left side the title.
-        if (startsWithDecoration(words(right))) out += titleCores(left, artists)
-        // «Artist - Title (Official Video)»: the left side is one of the artists, the right side the title.
-        if (artists.any { artistsAgree(listOf(left), it) }) out += titleCores(right, artists)
-        return out
-    }
-
-    private fun isPureDecoration(tokens: List<String>): Boolean {
-        var removed: String? = null
-        for (token in tokens.asReversed()) {
-            val strip = token in DECORATION_WORDS || YEAR.matches(token) ||
-                (removed != null && DECORATION_LEADS[token]?.contains(removed) == true)
-            if (!strip) return false
-            removed = token
-        }
-        return true
-    }
-
-    /** A decoration and anything after it: «live at wembley», «en vivo», «radio edit», «remastered 2011». */
-    private fun startsWithDecoration(tokens: List<String>): Boolean {
-        val first = tokens.firstOrNull() ?: return false
-        return first in DECORATION_WORDS || YEAR.matches(first) ||
-            tokens.getOrNull(1)?.let { DECORATION_LEADS[first]?.contains(it) } == true
+        val tokens = words(text)
+        return if (tokens.isEmpty()) null else trimTrailingDecorations(tokens).joinToString(" ")
     }
 
     private fun trimTrailingDecorations(tokens: List<String>): List<String> {
