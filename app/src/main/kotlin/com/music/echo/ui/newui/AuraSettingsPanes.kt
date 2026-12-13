@@ -178,6 +178,25 @@ fun auraSettingsIndexScrollOwner(routes: List<String?>, position: Int): Int {
     return 0
 }
 
+/**
+ * Pure (row 1150, review 2): does the index scroll kept by the entry at [ownerIndex] of [routes] start again from the top? Only
+ * when that entry is the screen the pages were opened from (not `settings`, not a page of Ajustes) and no Ajustes route is right
+ * above it any more: that visit is over, so the next one (from the account sheet, the player…) opens the index at the top, as
+ * `settings` itself does. A page or a screen of its own opened over one (an album) keeps the visit alive.
+ */
+fun auraSettingsIndexScrollRestarts(routes: List<String?>, ownerIndex: Int): Boolean {
+    if (ownerIndex !in routes.indices) return true
+    if (auraSettingsIsIndexRoute(routes[ownerIndex])) return false
+    val above = routes.getOrNull(ownerIndex + 1) ?: return true
+    return !auraSettingsIsIndexRoute(above)
+}
+
+/** Pure: a route that draws or keeps the two-pane index — `settings`, one of its pages, or a screen it opens in its pane. */
+private fun auraSettingsIsIndexRoute(route: String?): Boolean {
+    val base = auraSettingsRouteBase(route) ?: return false
+    return auraSettingsIsPaneRoute(base) || base in AURA_SETTINGS_PANE_FROM_SETTINGS
+}
+
 /** Pure: the pane selection of [route] when it was opened FROM Ajustes ([fromSettings]): the static one, or the owner's list. */
 fun auraSettingsPaneSelectionOf(route: String?, fromSettings: Boolean): String? =
     auraSettingsPaneSelectionOf(route)

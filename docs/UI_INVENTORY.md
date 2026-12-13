@@ -2865,6 +2865,8 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 > **Revisión (fila 1150):** con dos paneles, al abrir a la derecha Estadísticas, Cuenta, Migrar listas o Escuchar juntos el
 > índice conserva el fondo de la portada (antes pasaba al fondo liso del tema). En el teléfono, al abrir una página el
 > índice ya no baja un trozo mientras se desvanece, y al volver la página no sube ni pierde su fondo ni sus colores.
+> **Revisión 2 (fila 1150):** con el gesto de atrás de Android el índice no se duplica mientras se arrastra; abriendo Ajustes
+> desde la hoja de cuenta o el reproductor, cada visita nueva empieza con el índice arriba (dentro de la visita se conserva).
 
 ### 1.1 Suscripción Pro (sub-pantalla en línea, no es ruta)
 

@@ -1249,14 +1249,18 @@ class MainActivity : ComponentActivity() {
                         )
 
                 // Row 1150 (review; owner 2026-12-13: «cada sección que toco hace un destello»): the shell's state for the Ajustes
-                // routes may not change while a pick or a back swaps them. The cover's ground stays under a settings page for as
-                // long as it is on screen, not only while it is on top (leaving back to the index it lost it for the frames of
-                // the move), and, with two panes, under a screen Ajustes opened in its right pane (the index beside it stands on
-                // that ground). The cover's scheme is decided per screen (AuraSettingsPaneFrame), and `settings` keeps its pages'
-                // top inset while one of them is still on screen (below; the index clears only the status bar).
-                val navVisibleEntries by navController.visibleEntries.collectAsState()
-                val settingsPageOnScreen = remember(navVisibleEntries) {
-                    navVisibleEntries.any { iad1tya.echo.music.ui.newui.auraCoverThemeRoute(it.destination.route) }
+                // routes may not change while a pick or a back swaps them. Going back to the index (`settings`), the cover's ground
+                // and the pages' top inset stay while the page is still on screen (it lost its ground and rose under its own bar
+                // for the frames of the move); and, with two panes, the ground stays under a screen Ajustes opened in its right
+                // pane (the index beside it stands on that ground). Review 2: only while the screen that stays is `settings` — a
+                // screen without its own ground (the account page on a phone) arriving over a leaving page switched to the flat
+                // ground the frame the move ended. The cover's scheme is decided per screen (AuraSettingsPaneFrame).
+                // Review 2: read as one boolean, so the shell recomposes only when it changes, not at every navigation.
+                val navVisibleEntries = navController.visibleEntries.collectAsState()
+                val settingsPageOnScreen by remember(navVisibleEntries) {
+                    derivedStateOf {
+                        navVisibleEntries.value.any { iad1tya.echo.music.ui.newui.auraCoverThemeRoute(it.destination.route) }
+                    }
                 }
                 val settingsScreenInPane = iad1tya.echo.music.ui.newui.rememberAuraSettingsScreenInPane(navController, navBackStackEntry)
 
@@ -2840,7 +2844,7 @@ class MainActivity : ComponentActivity() {
                                     // The classic settings pages have no background of their own: give them the cover's.
                                     .auraShellScreenBackground(
                                         enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime" ||
-                                            settingsPageOnScreen || (settingsScreenInPane && !tvShell),
+                                            (currentRoute == "settings" && settingsPageOnScreen) || settingsScreenInPane,
                                     )
                                     .then(
                                         // WebView login screens are left out of the haze source: the

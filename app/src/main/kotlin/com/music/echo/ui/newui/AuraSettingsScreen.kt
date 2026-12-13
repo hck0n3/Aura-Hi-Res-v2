@@ -79,8 +79,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import com.music.innertube.utils.parseCookieString
@@ -900,15 +900,28 @@ private fun AuraSettingsPanePlaceholder() {
     }
 }
 
-/** Row 1150: the two-pane index's one scroll state, kept in the view-model store of its owner entry. */
+/**
+ * Row 1150: the two-pane index's one scroll state, kept in the view-model store of its owner entry. Review 2: the screen the
+ * pages were opened from keeps it for the whole session, so when that visit ends the next one starts at the top ([restart]).
+ */
 private class AuraSettingsIndexScroll(initial: Int) : ViewModel() {
-    val state = ScrollState(initial)
+    var state = ScrollState(initial)
+        private set
+
+    fun restart() {
+        state = ScrollState(0)
+    }
 }
 
 /**
  * Row 1150: the scroll state every two-pane copy of the index shares — the one kept by the entry that
  * [auraSettingsIndexScrollOwner] names for this copy's entry, created from [initial] the first time. Off a back stack entry
  * (never in the app) this copy's own.
+ *
+ * Review 2: the owner's store is looked up ONCE per copy. A copy still drawing its exit while its owner is popped (two panes,
+ * Inicio tapped on a page with `settings` under it) recomposes after the owner is destroyed, and reading a destroyed entry's
+ * view models throws. When the last copy of a visit opened from another screen leaves ([auraSettingsIndexScrollRestarts]),
+ * that screen's kept scroll starts again from the top.
  */
 @Composable
 private fun rememberAuraSettingsIndexScroll(navController: NavController, initial: () -> Int): ScrollState {
@@ -917,7 +930,22 @@ private fun rememberAuraSettingsIndexScroll(navController: NavController, initia
         val stack = navController.currentBackStack.value
         stack.getOrNull(auraSettingsIndexScrollOwner(stack.map { it.destination.route }, stack.indexOfFirst { it.id == self?.id }))
     } ?: return remember { ScrollState(initial()) }
-    return viewModel(viewModelStoreOwner = owner, key = INDEX_KEY_SCROLL) { AuraSettingsIndexScroll(initial()) }.state
+    val holder = remember(owner) {
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = AuraSettingsIndexScroll(initial()) as T
+        }
+        ViewModelProvider(owner, factory)[INDEX_KEY_SCROLL, AuraSettingsIndexScroll::class.java]
+    }
+    DisposableEffect(holder) {
+        onDispose {
+            val stack = navController.currentBackStack.value
+            if (auraSettingsIndexScrollRestarts(stack.map { it.destination.route }, stack.indexOfFirst { it.id == owner.id })) {
+                holder.restart()
+            }
+        }
+    }
+    return holder.state
 }
 
 private const val INDEX_KEY_QUERY = "aura_settings_index_query"

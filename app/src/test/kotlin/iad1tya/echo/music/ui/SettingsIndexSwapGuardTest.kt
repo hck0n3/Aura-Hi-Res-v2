@@ -50,9 +50,16 @@ class SettingsIndexSwapGuardTest {
         val helper = screen.substringAfter("private fun rememberAuraSettingsIndexScroll(").substringBefore("\n}\n")
         assertTrue(helper.contains("val self = LocalViewModelStoreOwner.current as? NavBackStackEntry"))
         assertTrue(helper.contains("auraSettingsIndexScrollOwner(stack.map { it.destination.route }, stack.indexOfFirst { it.id == self?.id })"))
-        assertTrue("one state per owner entry, built without reflection",
-            helper.contains("viewModel(viewModelStoreOwner = owner, key = INDEX_KEY_SCROLL) { AuraSettingsIndexScroll(initial()) }.state"))
-        assertTrue(screen.contains("private class AuraSettingsIndexScroll(initial: Int) : ViewModel() {\n    val state = ScrollState(initial)\n}"))
+        // Review 2: one state per owner entry, built without reflection and looked up ONCE per copy — a copy still drawing its
+        // exit after its owner was popped must never touch the destroyed entry's store.
+        assertTrue(helper.contains("val holder = remember(owner) {"))
+        assertTrue(helper.contains("override fun <T : ViewModel> create(modelClass: Class<T>): T = AuraSettingsIndexScroll(initial()) as T"))
+        assertTrue(helper.contains("ViewModelProvider(owner, factory)[INDEX_KEY_SCROLL, AuraSettingsIndexScroll::class.java]"))
+        assertFalse("never read from the store at each recomposition", helper.contains("viewModel("))
+        assertTrue(helper.contains("return holder.state"))
+        assertTrue(screen.contains("private class AuraSettingsIndexScroll(initial: Int) : ViewModel() {\n    var state = ScrollState(initial)\n        private set"))
+        // Review 2: a visit opened from another screen ends with its last copy; the next one starts at the top.
+        assertTrue(helper.contains("if (auraSettingsIndexScrollRestarts(stack.map { it.destination.route }, stack.indexOfFirst { it.id == owner.id })) {\n                holder.restart()"))
         // The stored place is still written at the end of a gesture, never per frame (row 873).
         assertTrue(screen.contains("if (!moving) sharedScroll[INDEX_KEY_SCROLL] = scrollState.value"))
         assertFalse(screen.contains("remember(sharedScroll) { ScrollState("))
@@ -66,8 +73,10 @@ class SettingsIndexSwapGuardTest {
         ))
         assertTrue(frame.contains("CompositionLocalProvider(LocalAuraSettingsFrameLeft provides left) {"))
         val leftBy = frame.substringAfter("private fun NavController.leftByInstantSwap(entry: NavBackStackEntry): Boolean {").substringBefore("\n}")
-        assertTrue("never while it is still on top (predictive back)",
-            leftBy.contains("return current.id != entry.id && auraSettingsInstantSwap(this, entry, current)"))
+        assertTrue(leftBy.contains("if (current.id != entry.id) return auraSettingsInstantSwap(this, entry, current)"))
+        // Review 2: during the predictive back gesture the entry is still on top and its exit runs toward the entry below.
+        assertTrue("also while the back gesture seeks",
+            leftBy.contains("val below = previousBackStackEntry ?: return false\n    return auraSettingsInstantSwap(this, entry, below)"))
         assertTrue(frame.contains("internal val LocalAuraSettingsFrameLeft = staticCompositionLocalOf<() -> Boolean> { { false } }"))
         // Only the two panes; a phone keeps the app's own page motion.
         val twoPanes = screen.substringAfter("// ── Two panes: the index on the left, the page on the right")
@@ -81,10 +90,13 @@ class SettingsIndexSwapGuardTest {
     @Test
     fun `nothing of the shell changes between the index and its pages`() {
         val activity = main("MainActivity.kt")
-        // The cover's ground stays while a settings page is still on screen, and under a screen Ajustes opened in its right pane.
-        assertTrue(activity.contains("val navVisibleEntries by navController.visibleEntries.collectAsState()"))
-        assertTrue(activity.contains("navVisibleEntries.any { iad1tya.echo.music.ui.newui.auraCoverThemeRoute(it.destination.route) }"))
-        assertTrue(activity.contains("settingsPageOnScreen || (settingsScreenInPane && !tvShell),"))
+        // Back to the index, the cover's ground stays while the page is still on screen; and under a screen Ajustes opened in its
+        // right pane (the TV too). Review 2: only while `settings` is the screen that stays, and read as one derived boolean.
+        assertTrue(activity.contains("val navVisibleEntries = navController.visibleEntries.collectAsState()"))
+        assertTrue(activity.contains("navVisibleEntries.value.any { iad1tya.echo.music.ui.newui.auraCoverThemeRoute(it.destination.route) }"))
+        assertTrue(activity.contains("val settingsPageOnScreen by remember(navVisibleEntries) {\n                    derivedStateOf {"))
+        assertTrue(activity.contains("(currentRoute == \"settings\" && settingsPageOnScreen) || settingsScreenInPane,"))
+        assertFalse(activity.contains("settingsScreenInPane && !tvShell"))
         val inPane = frame.substringAfter("fun rememberAuraSettingsScreenInPane(").substringBefore("\n}")
         assertTrue(inPane.contains("auraSettingsRouteBase(route) in AURA_SETTINGS_PANE_FROM_SETTINGS"))
         assertTrue(inPane.contains("!navController.isWelcomeStep(entry)"))
@@ -111,5 +123,20 @@ class SettingsIndexSwapGuardTest {
         assertFalse(iad1tya.echo.music.ui.newui.auraCoverThemeRoute("settings"))
         assertFalse(iad1tya.echo.music.ui.newui.auraCoverThemeRoute("stats"))
         assertFalse(iad1tya.echo.music.ui.newui.auraCoverThemeRoute(null))
+    }
+
+    @Test
+    fun `a visit opened from another screen starts the index at the top`() {
+        // `settings` or a page keeps the scroll itself: it never starts again while it is on the stack.
+        assertFalse(iad1tya.echo.music.ui.newui.auraSettingsIndexScrollRestarts(listOf("home", "settings"), 1))
+        assertFalse(iad1tya.echo.music.ui.newui.auraSettingsIndexScrollRestarts(listOf("settings/about"), 0))
+        // The opener while a page (or a screen opened over one) is still above it: the same visit.
+        assertFalse(iad1tya.echo.music.ui.newui.auraSettingsIndexScrollRestarts(listOf("home", "settings/about"), 0))
+        assertFalse(iad1tya.echo.music.ui.newui.auraSettingsIndexScrollRestarts(listOf("home", "settings/about", "album/x"), 0))
+        assertFalse(iad1tya.echo.music.ui.newui.auraSettingsIndexScrollRestarts(listOf("home", "stats"), 0))
+        // The visit is over.
+        assertTrue(iad1tya.echo.music.ui.newui.auraSettingsIndexScrollRestarts(listOf("home"), 0))
+        assertTrue(iad1tya.echo.music.ui.newui.auraSettingsIndexScrollRestarts(listOf("home", "album/x"), 0))
+        assertTrue(iad1tya.echo.music.ui.newui.auraSettingsIndexScrollRestarts(listOf("home"), -1))
     }
 }

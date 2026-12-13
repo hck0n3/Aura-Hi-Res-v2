@@ -99,13 +99,17 @@ fun auraSettingsInstantSwap(navController: NavController, from: NavBackStackEntr
     )
 
 /**
- * Row 1150 (owner 2026-12-13: «cada sección que toco hace un destello»): was [entry] left by a change of the right pane only
- * (the instant swap above)? Its successor is the entry now on top. While the predictive back gesture runs the entry is still
- * on top, so it is not counted as left.
+ * Row 1150 (owner 2026-12-13: «cada sección que toco hace un destello»): is [entry], whose exit is running, being left by a change
+ * of the right pane only (the instant swap above)? Its successor is the entry now on top. Review 2: while the predictive back
+ * gesture runs, [entry] is still on top and its exit already runs toward the entry below it (the pop transitions of an instant
+ * swap are none too, so both copies of the index were drawn over each other while the finger was down): that entry is its
+ * successor then. Cancelling the gesture ends the exit, and the copy draws again.
  */
 private fun NavController.leftByInstantSwap(entry: NavBackStackEntry): Boolean {
     val current = currentBackStackEntry ?: return false
-    return current.id != entry.id && auraSettingsInstantSwap(this, entry, current)
+    if (current.id != entry.id) return auraSettingsInstantSwap(this, entry, current)
+    val below = previousBackStackEntry ?: return false
+    return auraSettingsInstantSwap(this, entry, below)
 }
 
 /**
