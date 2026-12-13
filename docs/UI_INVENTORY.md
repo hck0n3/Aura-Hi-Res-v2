@@ -1491,6 +1491,24 @@ algo. Una captura de pantalla nunca muestra más de la mitad.
 | **Estado de ánimo y géneros** *(cabecera)* → `mood_and_genres` + botones de género | Inicio > géneros | `ui/screens/HomeScreen.kt:2400-2421` | navegación | ocasional | **solo si «solo mi gusto» está OFF** |
 | **«Parece que no tienes conexión a internet.»** + **«Continuar sin conexión»** | Inicio > superposición sin conexión | `ui/screens/HomeScreen.kt:2504-2518` | acción primaria | rara | solo sin red y sin datos cargados |
 
+> **Fila 1122 (2026-12-13), la parte de arriba de Inicio con el diseño nuevo en el teléfono — el dueño eligió «D · Revista»**
+> (sustituye, solo en esa parte, a la de la fila 1107; lo de debajo —«DESTACADOS PARA TI», «ESCUCHAR DE NUEVO»…— no cambia):
+> la **píldora de la cuenta** (cristal, su ‹ con Reconocer, Escuchar juntos, Historial, Sin conexión) sigue igual y a su lado
+> los chips **«Tu año en Aura»**, **«Gusto + tendencias»** y los **ánimos de YouTube** pasan a **pestañas de texto** (la
+> elegida subrayada; mismo toque, mismas condiciones). **«Tu sonido de hoy»** ya no es una foto a pantalla completa: cabecera
+> **«AURA HI-RES»** espaciada, el saludo **«BUENAS NOCHES, NOMBRE»** (nombre en el acento), el título enorme en dos líneas, la
+> **foto del artista del día** como tarjeta apaisada con el **▶** sobre su borde (atenuado hasta que hay cola) y debajo las
+> **caras** con **«Empieza con …»**. **«Pedir música»**: raya blanca, rótulo **«PEDIR MÚSICA»** y la frase como cita grande con
+> un botón redondo de brillo (el círculo mientras busca; todo el bloque abre la misma hoja; solo con conexión). **Me gusta ·
+> Descargas · Top**: tres cifras grandes entre filetes (cada una abre lo mismo que su píldora) y **Sorpréndeme** como botón
+> ancho con su detalle («Mezcla de tu gusto», «Tu gusto · N nuevas» o «Algo al azar»; círculo mientras elige, otro toque
+> cancela). **«FIJADAS EN INICIO»**: lista con filetes (portada, nombre, chincheta; toque abre, pulsación larga = menú; sin
+> fijadas no sale). **«TU AÑO EN AURA»**: raya, rótulo con **✕** (oculta ese año), **«2026»** enorme en degradado, minutos,
+> artistas, tu género y tu personalidad de dos en dos (cada cifra solo si existe) y el enlace **«¡Vamos allá! →»** (abre las
+> historias); mismo periodo (diciembre y primeros días de enero) y mismo umbral. «Sincronizando tu biblioteca…», sin foto del
+> día (título «Inicio» de siempre, con las pestañas en su fila de siempre), la página de cada ánimo, sin conexión, deslizar para actualizar:
+> igual. Tableta, ventana ancha, plegable abierto, horizontal, TV, coche y diseño anterior no cambian. Nada se quita ni se oculta.
+
 ## 10.1 Inicio sin conexión
 
 Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo. Textos en `strings.xml` (traducidos).

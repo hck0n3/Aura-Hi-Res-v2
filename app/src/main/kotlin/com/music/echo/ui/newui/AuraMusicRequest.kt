@@ -122,6 +122,8 @@ fun AuraMusicRequestCard(
     tv: Boolean = false,
     /** Row 1031: the new design's Inicio draws the entrance as BitChord's glass bar ([AuraBitChordRequestBar]); same sheet. */
     bitChordBar: Boolean = false,
+    /** Row 1122 (owner 2026-12-13, Inicio «D · Revista», phone): the entrance as a quote ([AuraMagazineRequestQuote]); same sheet. */
+    magazine: Boolean = false,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val state by viewModel.state.collectAsState()
@@ -186,6 +188,12 @@ fun AuraMusicRequestCard(
         TvMusicRequestTile(
             title = stringResource(R.string.music_request_label),
             subtitle = stringResource(R.string.music_request_card_subtitle),
+            loading = state is MusicRequestUiState.Working,
+            onClick = { sheetOpen = true },
+            modifier = modifier,
+        )
+    } else if (magazine) {
+        AuraMagazineRequestQuote(
             loading = state is MusicRequestUiState.Working,
             onClick = { sheetOpen = true },
             modifier = modifier,

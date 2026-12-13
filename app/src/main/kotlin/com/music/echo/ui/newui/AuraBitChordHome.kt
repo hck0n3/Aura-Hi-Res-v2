@@ -11,11 +11,9 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,6 +23,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -32,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,11 +41,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -59,7 +60,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -256,8 +256,8 @@ internal fun AuraBitChordQuickPills(
     onPinClick: (YTItem) -> Unit,
     onPinLongClick: (YTItem) -> Unit,
     modifier: Modifier = Modifier,
-    /** Row 1107 (owner 2026-12-12, «C · Revista», phone): the four as one glass selector ([AuraRevistaQuickDial]), the pins under it. */
-    dial: Boolean = false,
+    /** Row 1122 (owner 2026-12-13, «D · Revista», phone): figures, the Sorpréndeme button and the pins as a list ([AuraMagazineQuickAccess]). */
+    magazine: Boolean = false,
 ) {
     val database = LocalDatabase.current
     val likedCount by remember(database) { database.likedSongsCount() }.collectAsState(initial = 0)
@@ -287,26 +287,30 @@ internal fun AuraBitChordQuickPills(
     val openDownloads = { ActionLog.tap(ActionId.HOME_QUICK_DOWNLOADED); navController.navigate("auto_playlist/downloaded") }
     val openTop = { ActionLog.tap(ActionId.HOME_QUICK_TOP); navController.navigate("top_playlist/$topSize") }
     Column(modifier.fillMaxWidth()) {
-    if (dial) {
-        // The same four, their counts, labels, actions and logs; a tap on Sorpréndeme while it picks still cancels it.
-        AuraRevistaQuickDial(
-            cells = listOf(
-                AuraRevistaQuickCell(likedLabel, likedCount.toString(), likedName, AuraIcons.HeartFilled, 1, onClick = openLiked),
-                AuraRevistaQuickCell(downloadsLabel, downloadedCount.toString(), downloadedName, AuraIcons.Downloaded, 2, onClick = openDownloads),
-                AuraRevistaQuickCell(topLabel, topCount.toString(), topName, AuraIcons.Music, 3, onClick = openTop),
-                AuraRevistaQuickCell(surpriseLabel, surpriseDetail, shuffleName, AuraIcons.Shuffle, 4, loading = surprising, onClick = onSurprise),
+    if (magazine) {
+        // The same three counts, labels, actions and logs, and Sorpréndeme's detail; a tap while it picks still cancels it.
+        AuraMagazineQuickAccess(
+            figures = listOf(
+                AuraMagazineFigure(likedCount.toString(), likedLabel, likedName, onClick = openLiked),
+                AuraMagazineFigure(downloadedCount.toString(), downloadsLabel, downloadedName, onClick = openDownloads),
+                AuraMagazineFigure(topCount.toString(), topLabel, topName, onClick = openTop),
             ),
+            surpriseLabel = surpriseLabel,
+            surpriseDetail = surpriseDetail,
+            surpriseClickLabel = shuffleName,
+            surprising = surprising,
+            onSurprise = onSurprise,
+            pins = pins,
+            pinCovers = pinCovers,
+            onPinClick = onPinClick,
+            onPinLongClick = onPinLongClick,
             modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER),
         )
-    }
-    if (!dial || pins.isNotEmpty()) LazyRow(
+    } else LazyRow(
         contentPadding = PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
         horizontalArrangement = Arrangement.spacedBy(AURA_BITCHORD_PILL_GAP),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = if (dial) 6.dp else 0.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        if (!dial) {
         item(key = "aura_home_pill_liked", contentType = "aura_home_pill") {
             AuraBitChordPill(
                 label = likedLabel,
@@ -345,7 +349,6 @@ internal fun AuraBitChordQuickPills(
                 onClick = onSurprise,
             )
         }
-        }
         items(pins, key = { "aura_home_pill_pin_" + it.id }, contentType = { "aura_home_pill_pin" }) { pin ->
             AuraBitChordPill(
                 label = pin.title,
@@ -362,89 +365,138 @@ internal fun AuraBitChordQuickPills(
     }
 }
 
-/** Row 1107: one cell of [AuraRevistaQuickDial] — what a pill of [AuraBitChordQuickPills] shows and does; [tone] as [rememberAuraTileTone]. */
-internal class AuraRevistaQuickCell(
-    val label: String,
-    val detail: String,
-    val clickLabel: String,
-    val icon: ImageVector,
-    val tone: Int,
-    val loading: Boolean = false,
-    val onClick: () -> Unit,
-)
+private val AURA_BITCHORD_PILL_GAP = 8.dp
+private val AURA_BITCHORD_PIN_COVER = 28.dp
+
+/** One big figure of [AuraMagazineQuickAccess]: what a quick pill showed ([value], [label]) and opens ([onClick]). */
+internal class AuraMagazineFigure(val value: String, val label: String, val clickLabel: String, val onClick: () -> Unit)
 
 /**
- * Row 1107 (owner 2026-12-12, Inicio «C · Revista», phone): the four quick buttons as ONE glass selector, like Radio's «C · Dial»
- * (LiveRadioScreen.kt `AuraLiveRadioCategoryDial`: `SurfaceFill` + `SurfaceLine`, [AuraGlassCorner]); each cell its icon on the
- * tone the previous design's tile wore ([rememberAuraTileTone]), the name and the count under it. Static: no motion, no blur.
+ * Me gusta · Descargas · Top as big [figures] between hairlines (each opens what its pill opened), «Sorpréndeme» with its detail
+ * as a wide outlined button (the spinner while it picks; a tap then cancels, [onSurprise]), and the [pins] under «FIJADAS EN
+ * INICIO» as a ruled list (cover, name, pin; tap opens, long press opens the menu). No pins, no list. Static: no motion.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AuraRevistaQuickDial(cells: List<AuraRevistaQuickCell>, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(AuraGlassCorner)
-    val cellShape = RoundedCornerShape(AuraGlassCorner - 5.dp)
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, shape)
-            .padding(5.dp),
-    ) {
-        cells.forEach { cell ->
-            val tone = rememberAuraTileTone(cell.tone)
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(cellShape)
-                    .background(AuraPalette.SurfaceFill)
-                    .combinedClickable(onClick = cell.onClick, onClickLabel = cell.clickLabel)
-                    .padding(horizontal = 2.dp, vertical = 7.dp),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
+internal fun AuraMagazineQuickAccess(
+    figures: List<AuraMagazineFigure>,
+    surpriseLabel: String,
+    surpriseDetail: String,
+    surpriseClickLabel: String,
+    surprising: Boolean,
+    onSurprise: () -> Unit,
+    pins: List<YTItem>,
+    pinCovers: Map<String, AuraGeneratedCover>,
+    onPinClick: (YTItem) -> Unit,
+    onPinLongClick: (YTItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val line = AuraPalette.SurfaceLine
+    Column(modifier.fillMaxWidth()) {
+        AuraMagazineHairline(Modifier.padding(top = 12.dp))
+        Row(Modifier.fillMaxWidth()) {
+            figures.forEachIndexed { index, figure ->
+                Column(
                     modifier = Modifier
-                        .padding(bottom = 3.dp)
-                        .size(AURA_REVISTA_DIAL_ICON)
-                        .clip(CircleShape)
-                        .background(tone.block),
+                        .weight(1f)
+                        .drawBehind {
+                            if (index > 0) drawLine(line, Offset(0f, 0f), Offset(0f, size.height), strokeWidth = 1.dp.toPx())
+                        }
+                        .auraClickableInternal(onClick = figure.onClick, contentDescription = figure.clickLabel)
+                        .padding(start = if (index > 0) 10.dp else 0.dp, end = 4.dp, top = 10.dp, bottom = 9.dp),
                 ) {
-                    if (cell.loading) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = AuraPalette.OnAccent)
-                    } else {
-                        AuraIconGlyph(icon = cell.icon, contentDescription = null, size = 17.dp, tint = AuraPalette.OnAccent)
-                    }
+                    Text(
+                        text = figure.value,
+                        style = AuraType.RowTitle.copy(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp),
+                        color = AuraPalette.OnGround,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 30.sp),
+                    )
+                    Text(
+                        text = figure.label,
+                        style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                        color = AuraPalette.OnGroundMuted,
+                        maxLines = 2,
+                        overflow = AuraDefaultOverflow,
+                    )
                 }
-                Text(
-                    text = cell.label,
-                    style = AuraType.RowSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold),
-                    color = AuraPalette.OnGround,
-                    maxLines = 1,
-                    overflow = AuraDefaultOverflow,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp),
-                )
-                Text(
-                    text = cell.detail,
-                    style = AuraType.RowSubtitle.copy(fontSize = 11.sp, lineHeight = 14.sp),
-                    color = AuraPalette.OnGroundMuted,
-                    // Fresh review: a second line, so Sorpréndeme's «Tu gusto · 25 nuevas» is not cut in a 360 dp cell.
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = AuraDefaultOverflow,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp),
-                )
+            }
+        }
+        AuraMagazineHairline()
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            modifier = Modifier
+                .padding(top = 10.dp)
+                .fillMaxWidth()
+                .heightIn(min = AuraSpacing.MinTouchTarget)
+                .clip(AuraShapes.Pill)
+                .border(1.5.dp, AuraPalette.OnGround.copy(alpha = 0.4f), AuraShapes.Pill)
+                .auraClickableInternal(onClick = onSurprise, contentDescription = surpriseClickLabel)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            if (surprising) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AuraPalette.OnGround)
+            } else {
+                AuraIconGlyph(icon = AuraIcons.Shuffle, contentDescription = null, size = 18.dp, tint = AuraPalette.OnGround)
+            }
+            Text(
+                text = surpriseLabel,
+                style = AuraType.RowTitle.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold),
+                color = AuraPalette.OnGround,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+            Text(
+                text = surpriseDetail,
+                style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+        }
+        if (pins.isNotEmpty()) {
+            AuraMagazineKicker(stringResource(R.string.speed_dial), Modifier.padding(top = 16.dp, bottom = 2.dp), isHeading = true)
+            pins.forEach { pin ->
+                key(pin.id) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = AuraSpacing.MinTouchTarget)
+                            .combinedClickable(onClick = { onPinClick(pin) }, onClickLabel = pin.title, onLongClick = { onPinLongClick(pin) })
+                            .padding(vertical = 7.dp),
+                    ) {
+                        AuraCover(
+                            thumbnailUrl = pin.thumbnail,
+                            size = AURA_MAGAZINE_PIN_COVER,
+                            seed = pin.title,
+                            shape = RoundedCornerShape(4.dp),
+                            decodeTo = 96,
+                            generated = pinCovers[pin.id],
+                        )
+                        Spacer(Modifier.width(11.dp))
+                        Text(
+                            text = pin.title,
+                            style = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold),
+                            color = AuraPalette.OnGround,
+                            maxLines = 2,
+                            overflow = AuraDefaultOverflow,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        AuraIconGlyph(icon = AuraIcons.Pin, contentDescription = null, size = 14.dp, tint = AuraPalette.OnGroundMuted)
+                    }
+                    AuraMagazineHairline()
+                }
             }
         }
     }
 }
 
-private val AURA_REVISTA_DIAL_ICON = 30.dp
-
-private val AURA_BITCHORD_PILL_GAP = 8.dp
-private val AURA_BITCHORD_PIN_COVER = 28.dp
+private val AURA_MAGAZINE_PIN_COVER = 36.dp
 
 /** One pill: 44 dp of glass ([AuraTopControlSize]) inside its 48 dp touch target. */
 @OptIn(ExperimentalFoundationApi::class)

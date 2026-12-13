@@ -664,9 +664,11 @@ fun AuraHomeScreen(
     val moodChips: LazyListScope.() -> Unit = {
         wrappedChipYear?.let { year ->
             item(key = "aura_home_chip_wrapped", contentType = "aura_home_chip_wrapped") {
-                AuraChip(
+                AuraHomeMoodChip(
                     text = stringResource(R.string.wrapped_year_title),
                     selected = true,
+                    // Row 1122 (owner 2026-12-13, «D · Revista»): on a phone the chips are text tabs.
+                    tab = phoneBitChord,
                     onClick = {
                         ActionLog.tap(ActionId.HOME_WRAPPED_CHIP)
                         navController.navigateOnce("wrapped/${WrappedBuilder.yearArg(year)}")
@@ -678,9 +680,10 @@ fun AuraHomeScreen(
         // tocar se desactive». The «Híbrido» mode of Ajustes (same keys); a mood chip stays as it is.
         if (discoveryOn) {
             item(key = "aura_home_chip_hybrid", contentType = "aura_home_chip_hybrid") {
-                AuraChip(
+                AuraHomeMoodChip(
                     text = stringResource(R.string.home_hybrid_chip),
                     selected = homeMode == AuraHomeMode.HYBRID,
+                    tab = phoneBitChord,
                     onClick = {
                         ActionLog.tap(ActionId.HOME_HYBRID_CHIP)
                         val from = AuraHomeMode.entries.firstOrNull { it.name == hybridChipFrom }
@@ -693,10 +696,11 @@ fun AuraHomeScreen(
             }
         }
         items(chips, key = { it.title }) { chip ->
-            AuraChip(
+            AuraHomeMoodChip(
                 text = chip.title,
                 selected = selectedChip == chip,
                 onClick = { ActionLog.tap(ActionId.HOME_CHIP); viewModel.toggleChip(chip) },
+                tab = phoneBitChord,
             )
         }
     }
@@ -768,6 +772,8 @@ fun AuraHomeScreen(
                             chrome = heroChrome,
                             onPlay = { playAllSongs(heroTitle, heroPlan.queue) },
                             modifier = Modifier.animateItem(),
+                            // Row 1122 (owner 2026-12-13, «D · Revista»): on a phone, the magazine cover.
+                            magazine = phoneBitChord,
                         )
                     // Row 1031: the new design's large heading (BitChord's Home / Explorar): the wordmark, «Inicio», the greeting.
                     } else if (newHome) {
@@ -850,6 +856,8 @@ fun AuraHomeScreen(
                         AuraMusicRequestCard(
                             // Row 1031: BitChord's glass bar in the new design.
                             bitChordBar = newHome,
+                            // Row 1122: on a phone, the magazine's quote.
+                            magazine = phoneBitChord,
                             modifier = Modifier
                                 .animateItem()
                                 .padding(horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter, vertical = 4.dp),
@@ -875,8 +883,9 @@ fun AuraHomeScreen(
                                 pins = pins,
                                 onPinClick = openYtItem,
                                 onPinLongClick = ytItemMenu,
-                                // Row 1107: on a phone the four buttons are one glass selector, the pins stay pills.
-                                dial = phoneBitChord,
+                                // Row 1122 (owner 2026-12-13, «D · Revista»): on a phone, big figures, the Sorpréndeme button and the
+                                // pins as a ruled list.
+                                magazine = phoneBitChord,
                                 modifier = Modifier
                                     .animateItem()
                                     .padding(top = 4.dp, bottom = 6.dp),
@@ -900,8 +909,9 @@ fun AuraHomeScreen(
                     }
                 }
 
-                // Row 1107 (owner 2026-12-12, «C · Revista»): «Tu año en Aura» as a glass panel of figures under the selector,
-                // with the same window, threshold, actions and ✕ as the banner above (which the phone no longer draws).
+                // Row 1107 (owner 2026-12-12, «C · Revista»): «Tu año en Aura» as a panel of figures under the quick access,
+                // with the same window, threshold, actions and ✕ as the banner above (which the phone no longer draws); row 1122
+                // («D · Revista») draws it as a magazine section.
                 if (selectedChip == null && phoneBitChord) {
                     item(key = "aura_home_wrapped", contentType = "aura_home_wrapped") {
                         AuraWrappedHomeCard(

@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,6 +36,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,9 +76,12 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -97,6 +103,7 @@ import iad1tya.echo.music.utils.rememberPreference
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -367,7 +374,13 @@ internal fun AuraHomeHero(
     chrome: AuraHomeHeroChrome,
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Row 1122 (owner 2026-12-13, Inicio «D · Revista», phone): the magazine cover ([AuraHomeHeroMagazine]). */
+    magazine: Boolean = false,
 ) {
+    if (magazine) {
+        AuraHomeHeroMagazine(plan, wordmark, greeting, name, chips, chrome, onPlay, modifier)
+        return
+    }
     val window = auraWindowInfo()
     val wide = window.widthClass != AuraWidthClass.Compact
     // Row 1107 (owner 2026-12-12, «C · Revista»): on a phone the photo is lower; wide keeps its share and cap.
@@ -381,11 +394,7 @@ internal fun AuraHomeHero(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints)
-                val up = pullUp.roundToPx().coerceAtMost(placeable.height)
-                layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
-            },
+            .auraHomeHeroPullUp(pullUp),
     ) {
         AuraHomeHeroPhoto(plan = plan, px = photoPx, modifier = Modifier.matchParentSize())
         // Levyra's ground fade (DefaultSoundtrackCard.kt), its top stop raised so the status bar's icons read over any photo.
@@ -429,6 +438,102 @@ internal fun AuraHomeHero(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = AURA_BITCHORD_GUTTER, bottom = 18.dp),
+                )
+            }
+        }
+    }
+}
+
+/** The item pulled up by [pullUp] (the list's top padding), so it starts at the screen's top edge. */
+private fun Modifier.auraHomeHeroPullUp(pullUp: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val up = pullUp.roundToPx().coerceAtMost(placeable.height)
+    layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
+}
+
+/** The landscape photo of [AuraHomeHeroMagazine] (the mock-up's 328 × 170) and its corners. */
+private const val AURA_HERO_MAGAZINE_RATIO = 328f / 170f
+private val AuraHeroMagazineShape = RoundedCornerShape(4.dp)
+
+/**
+ * Row 1122 (owner 2026-12-13, Inicio «D · Revista», phone): «Tu sonido de hoy» as a magazine cover, on the page's ground — the
+ * account's pill and the chips under the status bar (the same row, [AuraHomeHeroTopRow]), the masthead («AURA HI-RES»,
+ * letter-spaced), the greeting with the [name] in the accent, the title in two huge lines, the day's photo as a landscape card
+ * with the ▶ ([onPlay], the same button and rule) over its lower edge, and the faces with «Empieza con …» under it.
+ */
+@Composable
+private fun AuraHomeHeroMagazine(
+    plan: AuraHomeHeroPlan,
+    wordmark: AnnotatedString,
+    greeting: String,
+    name: String?,
+    chips: (LazyListScope.() -> Unit)?,
+    chrome: AuraHomeHeroChrome,
+    onPlay: () -> Unit,
+    modifier: Modifier,
+) {
+    val window = auraWindowInfo()
+    val statusBar = auraTopBarHeight() - AuraTopBarContentHeight
+    val statusBarPx = with(LocalDensity.current) { statusBar.roundToPx() }
+    val ink = AuraPalette.OnGround
+    Column(modifier.fillMaxWidth().auraHomeHeroPullUp(auraTopBarContentPadding())) {
+        Spacer(Modifier.height(statusBar))
+        AuraHomeHeroTopRow(barWidth = window.widthDp.dp, chips = chips, onHeight = { chrome.rowBottomPx = statusBarPx + it })
+        Column(Modifier.fillMaxWidth().padding(horizontal = AURA_BITCHORD_GUTTER)) {
+            Text(
+                text = wordmark.text.uppercase(Locale.ROOT),
+                style = AuraType.Chip.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp),
+                color = ink.copy(alpha = 0.9f),
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            Text(
+                text = rememberAuraHomeHeroGreeting(greeting, name),
+                style = AuraType.RowSubtitle.copy(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 1.2.sp),
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Text(
+                text = AnnotatedString(stringResource(R.string.home_hero_title)),
+                style = AuraType.ScreenTitle.copy(
+                    fontSize = 46.sp,
+                    lineHeight = 1.em,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.04).em,
+                    lineBreak = LineBreak.Heading,
+                ),
+                color = ink,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+                autoSize = TextAutoSize.StepBased(minFontSize = 26.sp, maxFontSize = 46.sp),
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .semantics { heading() },
+            )
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                val cardHeight = maxWidth / AURA_HERO_MAGAZINE_RATIO
+                val photoPx = with(LocalDensity.current) { maxWidth.roundToPx() }.coerceAtMost(AURA_HERO_PHOTO_MAX_PX)
+                Column(Modifier.fillMaxWidth()) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(cardHeight)
+                            .clip(AuraHeroMagazineShape)
+                            .background(AuraPalette.SurfaceFill),
+                    ) {
+                        AuraHomeHeroPhoto(plan = plan, px = photoPx, modifier = Modifier.matchParentSize())
+                    }
+                    AuraHomeHeroLead(plan = plan, modifier = Modifier.padding(top = 12.dp, end = AURA_HERO_PLAY_CLEARANCE))
+                }
+                AuraHomeHeroPlayButton(
+                    ready = plan.queue.isNotEmpty(),
+                    onClick = onPlay,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = cardHeight - AURA_HERO_PLAY * (1f - AURA_HERO_PLAY_OVERHANG), end = 12.dp),
                 )
             }
         }
@@ -560,7 +665,6 @@ private fun AuraHomeHeroDetails(
     name: String?,
     modifier: Modifier,
 ) {
-    val accent = AuraPalette.Teal
     val ink = AuraPalette.OnGround
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -570,17 +674,7 @@ private fun AuraHomeHeroDetails(
             maxLines = 1,
             overflow = AuraDefaultOverflow,
         )
-        val overline = remember(greeting, name, accent) {
-            buildAnnotatedString {
-                append(greeting)
-                if (name != null) {
-                    append(", ")
-                    pushStyle(SpanStyle(color = accent))
-                    append(name)
-                    pop()
-                }
-            }
-        }
+        val overline = rememberAuraHomeHeroGreeting(greeting, name)
         Text(
             text = overline,
             // Row 1055: BitChord's strapline over a title (TopPicksShelf.kt `CardCaption` eyebrow, bodyMedium).
@@ -601,32 +695,56 @@ private fun AuraHomeHeroDetails(
                 .padding(end = AURA_HERO_PLAY_CLEARANCE)
                 .semantics { heading() },
         )
-        val leadName = plan.leadName
-        if (leadName != null || plan.faces.isNotEmpty()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(end = AURA_HERO_PLAY_CLEARANCE),
-            ) {
-                if (plan.faces.isNotEmpty()) AuraHomeHeroFaces(plan.faces)
-                if (leadName != null) {
-                    val lead = stringResource(R.string.home_hero_lead, leadName)
-                    val text = remember(lead, leadName, ink) {
-                        buildAnnotatedString {
-                            append(lead)
-                            val start = lead.indexOf(leadName)
-                            if (start >= 0) addStyle(SpanStyle(color = ink, fontWeight = FontWeight.SemiBold), start, start + leadName.length)
-                        }
+        AuraHomeHeroLead(plan = plan, modifier = Modifier.padding(end = AURA_HERO_PLAY_CLEARANCE))
+    }
+}
+
+/** The greeting with the [name] in the accent («BUENAS NOCHES, JESUS»). */
+@Composable
+private fun rememberAuraHomeHeroGreeting(greeting: String, name: String?): AnnotatedString {
+    val accent = AuraPalette.Teal
+    return remember(greeting, name, accent) {
+        buildAnnotatedString {
+            append(greeting)
+            if (name != null) {
+                append(", ")
+                pushStyle(SpanStyle(color = accent))
+                append(name)
+                pop()
+            }
+        }
+    }
+}
+
+/** The faces and «Empieza con …» (the day's artist in bold), when there is either. */
+@Composable
+private fun AuraHomeHeroLead(plan: AuraHomeHeroPlan, modifier: Modifier) {
+    val ink = AuraPalette.OnGround
+    val leadName = plan.leadName
+    if (leadName != null || plan.faces.isNotEmpty()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = modifier,
+        ) {
+            if (plan.faces.isNotEmpty()) AuraHomeHeroFaces(plan.faces)
+            if (leadName != null) {
+                val lead = stringResource(R.string.home_hero_lead, leadName)
+                val text = remember(lead, leadName, ink) {
+                    buildAnnotatedString {
+                        append(lead)
+                        val start = lead.indexOf(leadName)
+                        if (start >= 0) addStyle(SpanStyle(color = ink, fontWeight = FontWeight.SemiBold), start, start + leadName.length)
                     }
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = ink.copy(alpha = 0.72f),
-                        maxLines = 2,
-                        overflow = AuraDefaultOverflow,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
                 }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = ink.copy(alpha = 0.72f),
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
             }
         }
     }
