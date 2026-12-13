@@ -2338,6 +2338,36 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.CLOUD.FOLDERS_SAVE` | «Guardar» en «Elegir carpetas de música» (guarda y busca la música) |
 | `UI.CLOUD.FOLDERS_CANCEL` | «Cancelar» o cerrar «Elegir carpetas de música» |
 | `UI.CLOUD.INDEX_NOW` | «Actualizar música de la nube» |
+
+**Líneas de la nube en el registro (filas 1165-1166).** No son códigos `ACT`: las escribe el propio código de la nube
+(etiqueta `Cloud`, y `CLOUD_PLAY_FAIL` en el reproductor) y dicen en qué paso se paró. Solo llevan OneDrive/Dropbox, un
+paso, un motivo (`OTHER`, `NO_NETWORK`, `RECONNECT`, `DENIED`, `CANCELLED`, `TIMEOUT`, `NO_BINARY`), un código de salida,
+un estado HTTP o la clase de la excepción; nunca rutas, nombres de archivo, la dirección de inicio de sesión, tokens ni
+el texto de rclone (regla 4).
+
+| Línea | Qué significa |
+|---|---|
+| `cloud: config bootstrap exit=N` | Creación del archivo cifrado de cuentas; `0` = bien. `2` era el fallo de la fila 1165 (y después `IllegalStateException`) |
+| `… failed (IOException)` / `sign-in stopped by IOException` sin una línea `not ready` antes | Android no dejó ejecutar el motor de la nube |
+| `cloud: rclone daemon not ready code=N` | El motor arrancó pero no respondió: `-1` = sigue vivo sin contestar; otro número = se cerró con ese código |
+| `cloud: rclone daemon started` / `exited code=N` | El motor de la nube arrancó / se cerró (al minuto sin uso es normal) |
+| `cloud: account listing failed (<clase>)` | Al abrir Ajustes ▸ Nube no se pudieron leer las cuentas («Algo falló») |
+| `cloud: <nube> sign-in started` | Se pulsó «Conectar» |
+| `cloud: sign-in page handed to the browser` | Se abrió la página de inicio de sesión |
+| `cloud: sign-in page never came up` | La página no llegó a abrirse en 20 s |
+| `cloud: <nube> browser step done` | El navegador volvió con el permiso y la cuenta quedó guardada |
+| `cloud: <nube> sign-in job ended unsuccessfully` | El inicio de sesión terminó sin permiso (el motivo sale en la línea `sign-in failed`) |
+| `cloud: <nube> sign-in got no job` | No se pudo empezar el inicio de sesión |
+| `cloud: <nube> sign-in question not answered (<opción>, asked=N)` | OneDrive pidió algo que Aura no sabe contestar (p. ej. `config_driveid`) |
+| `cloud: <nube> first listing failed (<motivo>, http=N)` | Conectó, pero la primera lectura de la nube falló |
+| `cloud: <nube> sign-in stopped by <clase>` | El inicio de sesión se cortó por un error interno |
+| `cloud: <nube> sign-in connected / failed (<motivo>) / cancelled` | Resultado final del inicio de sesión |
+| `cloud: <nube> check failed (<motivo>)` | Una cuenta guardada no respondió al abrir la página |
+| `cloud: <nube> folder listing failed (<clase>)` | «Elegir carpetas de música» no pudo leer una carpeta |
+| `cloud: index <USER/FOLDERS_CHOSEN/APP_START> failed (<clase>)` | «Actualizar música de la nube» falló |
+| `cloud: index … songs=N read=N pending=N …` | Resultado de buscar la música de la nube |
+| `cloud: <nube> disconnect failed (<clase>)` | «Desconectar» no pudo borrar la cuenta |
+| `CLOUD_PLAY_FAIL reason=<motivo>` | Una canción de la nube no empezó a sonar (`NOT_INDEXED` = ya no está en el índice) |
 | `UI.TVLINK.BACK` | Atrás en «Iniciar sesión con el móvil» o «Iniciar sesión en la TV» (fila 907) |
 | `UI.TVLINK.RECONNECT` | «Volver a conectar» en la TV que espera la sesión |
 | `UI.TVLINK.NEW_CODE` | «Código nuevo» en la TV |

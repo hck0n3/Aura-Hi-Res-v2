@@ -180,4 +180,30 @@ class CloudSignInTest {
             assertFalse("logs $bad: $line", line.substringAfter("\",", "").contains(bad, ignoreCase = true))
         }
     }
+
+    /**
+     * Row 1166 (owner 2026-12-13: «las nubes … no me funcionan nada»): the shared log used to say only «sign-in failed
+     * (OTHER)» or «account listing failed». Each point where the cloud can stop now leaves its own line, with the provider,
+     * a step, an enum, an HTTP status, an exit code or an exception class — never a path, a URL, a token or rclone's text.
+     */
+    @Test
+    fun `every point where the cloud can stop leaves its own line in the shared log`() {
+        val repo = main("cloud/CloudRepository.kt")
+        listOf(
+            "Timber.tag(TAG).w(\"cloud: %s sign-in stopped by %s\", provider.label, e.javaClass.simpleName)",
+            "Timber.tag(TAG).w(\"cloud: %s sign-in got no job\", provider.label)",
+            "Timber.tag(TAG).w(\"cloud: %s sign-in job ended unsuccessfully\", provider.label)",
+            "Timber.tag(TAG).i(\"cloud: %s browser step done\", provider.label)",
+            "Timber.tag(TAG).w(\"cloud: %s sign-in question not answered (%s, asked=%d)\", provider.label, question?.name, asked)",
+            "Timber.tag(TAG).w(\"cloud: %s first listing failed (%s, http=%d)\", provider.label, reason, e.status)",
+            "Timber.tag(TAG).i(\"cloud: sign-in page handed to the browser\")",
+            "Timber.tag(TAG).w(\"cloud: sign-in page never came up\")",
+            "Timber.tag(TAG).w(\"cloud: %s disconnect failed (%s)\", provider.label, e.javaClass.simpleName)",
+        ).forEach { assertTrue("CloudRepository: $it", repo.contains(it)) }
+        val vm = main("viewmodels/CloudAccountsViewModel.kt")
+        assertTrue(vm.contains("Timber.tag(\"Cloud\").w(\"cloud: %s folder listing failed (%s)\", browser.provider.label, e.javaClass.simpleName)"))
+        assertTrue(vm.contains("Timber.tag(\"Cloud\").w(\"cloud: index %s failed (%s)\", trigger.name, e.javaClass.simpleName)"))
+        val resolver = main("playback/StreamResolution.kt")
+        assertTrue(resolver.contains("Timber.tag(TAG).w(\"CLOUD_PLAY_FAIL reason=%s\", e.reason?.name ?: \"NOT_INDEXED\")"))
+    }
 }

@@ -56,7 +56,12 @@ class CloudRepository @Inject constructor(
 
     /** Forgets the account: its section of rclone.conf is deleted. Nothing in the cloud is touched. */
     suspend fun disconnect(provider: CloudProvider) {
-        rc { it.call(RcRequests.deleteRemote(provider.remoteName)) }
+        try {
+            rc { it.call(RcRequests.deleteRemote(provider.remoteName)) }
+        } catch (e: Exception) {
+            Timber.tag(TAG).w("cloud: %s disconnect failed (%s)", provider.label, e.javaClass.simpleName)
+            throw e
+        }
         Timber.tag(TAG).i("cloud: %s disconnected", provider.label)
     }
 
@@ -90,6 +95,7 @@ class CloudRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            Timber.tag(TAG).w("cloud: %s sign-in stopped by %s", provider.label, e.javaClass.simpleName)
             on(CloudLoginEvent.Fail(failureOf(e)))
         } finally {
             val outcome = state
@@ -114,10 +120,17 @@ class CloudRepository @Inject constructor(
         runCatching { client.call(RcRequests.oauthStop()) }
         val parameters = CloudLoginPolicy.createParameters(provider)
         val jobId = RcResponses.jobId(client.call(RcRequests.createRemoteAsync(provider.remoteName, provider.type, parameters)))
-        if (jobId < 0) return on(CloudLoginEvent.Fail(CloudFailure.OTHER))
+        if (jobId < 0) {
+            Timber.tag(TAG).w("cloud: %s sign-in got no job", provider.label)
+            return on(CloudLoginEvent.Fail(CloudFailure.OTHER))
+        }
 
         val job = awaitJob(client, jobId, on) ?: return
-        if (!job.success) return on(CloudLoginEvent.Fail(CloudLoginPolicy.classify(job.error)))
+        if (!job.success) {
+            Timber.tag(TAG).w("cloud: %s sign-in job ended unsuccessfully", provider.label)
+            return on(CloudLoginEvent.Fail(CloudLoginPolicy.classify(job.error)))
+        }
+        Timber.tag(TAG).i("cloud: %s browser step done", provider.label)
         on(CloudLoginEvent.BrowserDone)
 
         var out = RcResponses.configOut(job.output)
@@ -125,14 +138,20 @@ class CloudRepository @Inject constructor(
         while (out.state.isNotEmpty()) {
             val question = out.question
             val answer = question?.let { CloudLoginPolicy.answer(provider, it) }
-            if (answer == null || ++asked > CloudLoginPolicy.MAX_QUESTIONS) return on(CloudLoginEvent.Fail(CloudFailure.OTHER))
+            if (answer == null || ++asked > CloudLoginPolicy.MAX_QUESTIONS) {
+                // The option name is rclone's own constant (e.g. config_driveid), never the user's data.
+                Timber.tag(TAG).w("cloud: %s sign-in question not answered (%s, asked=%d)", provider.label, question?.name, asked)
+                return on(CloudLoginEvent.Fail(CloudFailure.OTHER))
+            }
             out = RcResponses.configOut(client.call(RcRequests.continueConfig(provider.remoteName, out.state, answer, parameters)))
         }
         // The token works: the root of the account lists.
         try {
             client.call(RcRequests.list(provider.remoteName, ""))
         } catch (e: RcException) {
-            return on(CloudLoginEvent.Fail(CloudLoginPolicy.classify(e.rcError)))
+            val reason = CloudLoginPolicy.classify(e.rcError)
+            Timber.tag(TAG).w("cloud: %s first listing failed (%s, http=%d)", provider.label, reason, e.status)
+            return on(CloudLoginEvent.Fail(reason))
         }
         on(CloudLoginEvent.Verified)
     }
@@ -151,8 +170,10 @@ class CloudRepository @Inject constructor(
                 if (status.running && url != null) {
                     on(CloudLoginEvent.AuthUrl(url))
                     if (!CloudLoginPolicy.isLoopbackAuthUrl(url)) return null
+                    Timber.tag(TAG).i("cloud: sign-in page handed to the browser")
                     pageShown = true
                 } else if (System.currentTimeMillis() - started > CloudLoginPolicy.AUTH_URL_WAIT_MS) {
+                    Timber.tag(TAG).w("cloud: sign-in page never came up")
                     on(CloudLoginEvent.Fail(CloudFailure.OTHER))
                     return null
                 }

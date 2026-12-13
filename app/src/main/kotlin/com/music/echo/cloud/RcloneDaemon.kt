@@ -186,6 +186,9 @@ object RcloneDaemon {
                     started = true
                     return Running(process, pid, client, output)
                 }
+                // Row 1166: -1 = still running but it never answered core/version; otherwise its exit code.
+                val code = if (process.isAlive) -1 else process.exitValue()
+                Timber.tag(TAG).w("cloud: rclone daemon not ready code=%d", code)
             } finally {
                 // Unhealthy, or the caller was cancelled mid-start (delay throws): never leave an untracked daemon.
                 if (!started) {

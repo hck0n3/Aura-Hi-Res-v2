@@ -113,6 +113,8 @@ class CloudAccountsViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                // Row 1166: the class only (rule 4: never the folder, the account or rclone's text).
+                Timber.tag("Cloud").w("cloud: %s folder listing failed (%s)", browser.provider.label, e.javaClass.simpleName)
                 null
             }
             _ui.update { ui ->
@@ -177,6 +179,7 @@ class CloudAccountsViewModel @Inject constructor(
                 if (work.isCancelled) _ui.update { it.copy(indexing = indexBusy()) }
                 throw e
             } catch (e: Throwable) {
+                Timber.tag("Cloud").w("cloud: index %s failed (%s)", trigger.name, e.javaClass.simpleName)
                 _ui.update { it.copy(indexing = indexBusy(), indexFailed = true) }
             }
         }

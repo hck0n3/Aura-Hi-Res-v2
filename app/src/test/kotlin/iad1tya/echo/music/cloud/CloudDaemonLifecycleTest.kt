@@ -107,6 +107,8 @@ class CloudDaemonLifecycleTest {
         assertEquals(
             listOf(
                 "\"cloud: rclone daemon started\"",
+                // Row 1166: a start that failed says how (its exit code, or -1 for «running, never answered»).
+                "\"cloud: rclone daemon not ready code=%d\", code",
                 "\"cloud: rclone daemon exited code=%d\", code",
                 "\"cloud: stopped a daemon left by an earlier run\"",
             ),
