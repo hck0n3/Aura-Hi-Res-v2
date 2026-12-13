@@ -132,6 +132,7 @@ internal fun TvHomeScreen(
     val (tasteOnlyHome) = rememberPreference(HomeTasteOnlyKey, true)
     val (homeHybrid) = rememberPreference(HomeHybridKey, HomeHybridDefault)
     val homeMode = AuraHomeMode.of(tasteOnlyHome, homeHybrid)
+    LaunchedEffect(tasteOnlyHome) { viewModel.setCommunityShelfShown(!tasteOnlyHome) }
     val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, true)
     val topSize by rememberPreference(TopSize, "50")
     var randomSeed by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }

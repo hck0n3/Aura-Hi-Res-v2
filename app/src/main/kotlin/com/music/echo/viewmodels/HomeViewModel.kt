@@ -219,6 +219,7 @@ class HomeViewModel @Inject constructor(
     private val musicVideosTried = java.util.concurrent.atomic.AtomicBoolean(false)
     // Row 1141: one «De la comunidad» load at a time, whichever asked (the network phase or the switch to «Todo»).
     private val communityLoading = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val loadRunning = MutableStateFlow(false)
     // Owner 2026-12-02: the signed-in home feed's shelves by role (see [planYtmHome]); null when signed out, in lean
     // mode or when the feed failed — Inicio then uses its own local shelves.
     val ytmShelves = MutableStateFlow<YtmHomeShelves?>(null)
@@ -832,6 +833,21 @@ class HomeViewModel @Inject constructor(
     /** Row 1141: «De la comunidad» is drawn only in «Todo» (HomeTasteOnlyKey off); «Solo mi gusto» and «Híbrido» never ask. */
     private suspend fun communityWanted(): Boolean = context.dataStore.data.first()[HomeTasteOnlyKey] == false
 
+    /**
+     * Row 1141 (review): called by the Inicio that draws the shelf with «is «Todo» on». When the home has no community lists
+     * (the mode was switched to «Todo», or a same-day snapshot came back without them) they load once after any running load,
+     * and the snapshot is saved again. Only the screen calls it, so the activity's own view model never fetches a copy.
+     */
+    fun setCommunityShelfShown(shown: Boolean) {
+        if (!shown || iad1tya.echo.music.utils.LeanMode.isOn()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            loadRunning.first { !it }
+            if (!communityPlaylists.value.isNullOrEmpty() || !hasPlayHistory.value) return@launch
+            runCatching { loadCommunityPlaylists() }.onFailure { reportException(it) }
+            if (!communityPlaylists.value.isNullOrEmpty()) saveSnapshot()
+        }
+    }
+
     private suspend fun loadCommunityPlaylists() {
         if (!communityLoading.compareAndSet(false, true)) return
         try {
@@ -1431,6 +1447,15 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun load() {
+        loadRunning.value = true
+        try {
+            loadFeed()
+        } finally {
+            loadRunning.value = false
+        }
+    }
+
+    private suspend fun loadFeed() {
         isLoading.value = true
         feedLoadedAtMs = System.currentTimeMillis()
         musicVideosTried.set(false)
@@ -1871,23 +1896,6 @@ class HomeViewModel @Inject constructor(
 
         viewModelScope.launch(Dispatchers.IO) {
             syncUtils.tryAutoSync()
-        }
-
-        // Row 1141: switching Inicio to «Todo» loads «De la comunidad» once when this load has none (the network phase asks
-        // only in «Todo»). Only a change of the key, never the value at start; a cold home (no history) stays without it.
-        viewModelScope.launch(Dispatchers.IO) {
-            context.dataStore.data
-                .map { it[HomeTasteOnlyKey] ?: true }
-                .distinctUntilChanged()
-                .drop(1)
-                .filter { !it }
-                .collect {
-                    if (communityPlaylists.value.isNullOrEmpty() && hasPlayHistory.value &&
-                        !iad1tya.echo.music.utils.LeanMode.isOn()
-                    ) {
-                        runCatching { loadCommunityPlaylists() }.onFailure { reportException(it) }
-                    }
-                }
         }
 
         viewModelScope.launch {

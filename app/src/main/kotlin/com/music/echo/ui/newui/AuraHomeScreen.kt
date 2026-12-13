@@ -292,6 +292,8 @@ fun AuraHomeScreen(
         viewModel.setMusicVideosShelfShown(newHome)
         onDispose { viewModel.setMusicVideosShelfShown(false) }
     }
+    // Row 1141: «De la comunidad» is asked for by the Inicio that draws it (only in «Todo»), also after a switch or a restore.
+    LaunchedEffect(tasteOnlyHome) { viewModel.setCommunityShelfShown(!tasteOnlyHome) }
 
     val pullRefreshState = rememberPullToRefreshState()
     val listState = rememberLazyListState()

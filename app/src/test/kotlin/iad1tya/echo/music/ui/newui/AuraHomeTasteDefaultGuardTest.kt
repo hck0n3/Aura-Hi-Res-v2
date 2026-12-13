@@ -87,10 +87,17 @@ class AuraHomeTasteDefaultGuardTest {
         // The only callers of the requests: the gated network phase and the switch to «Todo» (through the one-at-a-time wrapper).
         assertEquals(2, Regex("""loadCommunityPlaylists\(\)""").findAll(vm).count() - 1)
         assertEquals(1, Regex("""(?<!fun )getCommunityPlaylists\(\)""").findAll(vm).count())
-        val switch = vm.substringAfter(".map { it[HomeTasteOnlyKey] ?: true }").substringBefore("\n        }\n")
-        assertTrue(switch.contains(".distinctUntilChanged()\n                .drop(1)\n                .filter { !it }"))
-        assertTrue(switch.contains("communityPlaylists.value.isNullOrEmpty() && hasPlayHistory.value"))
-        assertTrue(switch.contains("runCatching { loadCommunityPlaylists() }"))
+        // Review: the Inicio that draws the shelf asks for it (after a switch to «Todo» or a same-day restore without it), after
+        // any running load, and saves the snapshot again; the activity's own view model never asks.
+        val shown = vm.substringAfter("fun setCommunityShelfShown(shown: Boolean) {").substringBefore("\n    }\n")
+        assertTrue(shown.contains("loadRunning.first { !it }"))
+        assertTrue(shown.contains("if (!communityPlaylists.value.isNullOrEmpty() || !hasPlayHistory.value) return@launch"))
+        assertTrue(shown.contains("runCatching { loadCommunityPlaylists() }"))
+        assertTrue(shown.contains("saveSnapshot()"))
+        assertTrue(vm.contains("loadRunning.value = true\n        try {\n            loadFeed()\n        } finally {\n            loadRunning.value = false"))
+        assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("LaunchedEffect(tasteOnlyHome) { viewModel.setCommunityShelfShown(!tasteOnlyHome) }"))
+        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("LaunchedEffect(tasteOnlyHome) { viewModel.setCommunityShelfShown(!tasteOnlyHome) }"))
+        assertTrue(!main("MainActivity.kt").contains("setCommunityShelfShown"))
         assertTrue(vm.contains("if (!communityLoading.compareAndSet(false, true)) return"))
     }
 }
