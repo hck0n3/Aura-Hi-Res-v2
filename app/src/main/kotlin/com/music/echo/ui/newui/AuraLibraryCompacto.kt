@@ -144,36 +144,42 @@ internal fun <T> AuraCompactoSegmented(
                 .fillMaxWidth()
                 .clip(AuraCompactoTrackShape)
                 .background(if (thin) Color.White.copy(alpha = 0.06f) else AuraSearchSolidFill)
-                .then(if (equal) Modifier else Modifier.horizontalScroll(rememberScrollState()))
-                .padding(trackPad)
-                .selectableGroup(),
+                .padding(trackPad),
         ) {
-            options.forEach { (option, label) ->
-                val on = option == selected
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .then(if (equal) Modifier.weight(1f) else Modifier)
-                        .heightIn(min = AuraSpacing.MinTouchTarget)
-                        .clip(AuraCompactoCellShape)
-                        .background(
-                            when {
-                                on -> Color.White.copy(alpha = 0.18f)
-                                thin -> Color.Transparent
-                                else -> AuraPalette.SurfaceFill
-                            },
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (equal) Modifier else Modifier.horizontalScroll(rememberScrollState()))
+                    .selectableGroup(),
+            ) {
+                options.forEach { (option, label) ->
+                    val on = option == selected
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .then(if (equal) Modifier.weight(1f) else Modifier)
+                            .heightIn(min = AuraSpacing.MinTouchTarget)
+                            .clip(AuraCompactoCellShape)
+                            .background(
+                                when {
+                                    on -> Color.White.copy(alpha = 0.18f)
+                                    thin -> Color.Transparent
+                                    else -> AuraPalette.SurfaceFill
+                                },
+                            )
+                            .selectable(selected = on, role = Role.Tab, onClick = { onSelect(option) })
+                            .padding(horizontal = if (equal) 4.dp else 12.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            style = style,
+                            color = if (on) AuraPalette.OnGround else AuraPalette.OnGround.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = AuraDefaultOverflow,
                         )
-                        .selectable(selected = on, role = Role.Tab, onClick = { onSelect(option) })
-                        .padding(horizontal = if (equal) 4.dp else 12.dp),
-                ) {
-                    Text(
-                        text = label,
-                        style = style,
-                        color = if (on) AuraPalette.OnGround else AuraPalette.OnGround.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = AuraDefaultOverflow,
-                    )
+                    }
                 }
             }
             if (onPlus != null) {
