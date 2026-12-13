@@ -1,13 +1,15 @@
 package iad1tya.echo.music.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /**
  * Row 1135 (owner 2026-12-13: «en todas las pantallas donde sale el avatar las quiero del lado izquierdo»): in the new design the
- * account pill sits at the leading side of the top bar on every tab, and in Buscar before the title.
+ * account pill sits at the leading side of the top bar. Row 1151 (owner 2026-12-13: «el botón donde sale mi avatar … solo lo quiero
+ * en la pantalla de Inicio; ya en las demás pantallas que no aparezca»): Inicio alone keeps it.
  */
 class AuraAvatarStartGuardTest {
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
@@ -27,19 +29,32 @@ class AuraAvatarStartGuardTest {
     }
 
     @Test
-    fun `every bar with the account pill asks for the start`() {
+    fun `Inicio's bar carries the account pill at the start and no other tab does`() {
         val sites = mapOf(
-            "ui/screens/LiveRadioScreen.kt" to 2,
-            "ui/newui/AuraNovedadesScreen.kt" to 2,
-            "ui/newui/AuraLibraryTabs.kt" to 1,
             "ui/newui/AuraBitChordHome.kt" to 1,
-            "ui/newui/AuraLibraryScreen.kt" to 1,
+            // Row 1151: Radio, Novedades, Biblioteca (hub and full lists) and Buscar no longer show it.
+            "ui/screens/LiveRadioScreen.kt" to 0,
+            "ui/newui/AuraNovedadesScreen.kt" to 0,
+            "ui/newui/AuraLibraryTabs.kt" to 0,
+            "ui/newui/AuraLibraryScreen.kt" to 0,
+            "ui/newui/AuraSearchScreen.kt" to 0,
         )
         for ((path, count) in sites) {
             val src = main(path)
             assertEquals(path, count, Regex("""AuraBitChordTopActions\(""").findAll(src).count())
             assertEquals(path, count, Regex("""actionsAtStart = true,""").findAll(src).count())
         }
+    }
+
+    @Test
+    fun `only Inicio calls the account pill`() {
+        // Row 1151: every call of the pill in the app lives in Inicio's bar (AuraBitChordHome.kt) or Inicio's photo (AuraHomeHero.kt).
+        val callers = File(root, "app/src/main/kotlin").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { f -> f.readText().replace("internal fun AuraBitChordTopActions(", "").contains("AuraBitChordTopActions(") }
+            .map { it.name }
+            .toSortedSet()
+        assertEquals(sortedSetOf("AuraBitChordHome.kt", "AuraHomeHero.kt"), callers)
     }
 
     @Test
@@ -54,15 +69,21 @@ class AuraAvatarStartGuardTest {
     }
 
     @Test
-    fun `Novedades portada title leaves the pill's room at its start`() {
+    fun `Novedades portada title sits at the gutter, with no room kept for a pill`() {
+        // Row 1151: no pill on Novedades, so the title takes the page's gutter on both sides and never fades for it.
         val nov = main("ui/newui/AuraNovedadesScreen.kt")
-        assertTrue(nov.contains(".padding(start = reserve, end = AURA_BITCHORD_GUTTER)"))
+        val title = nov.substringAfter("private fun NovedadesPortadaTitle(").substringBefore("\n}\n")
+        assertTrue(title.contains(".padding(horizontal = AURA_BITCHORD_GUTTER)"))
+        assertFalse(title.contains("AuraHeaderActions.expanded"))
+        assertFalse(nov.contains("NOVEDADES_PORTADA_PILL_RESERVE"))
     }
 
     @Test
-    fun `Buscar draws the pill before its title`() {
+    fun `Buscar shows its title alone, never hidden by the pill's toggle`() {
         val search = main("ui/newui/AuraSearchScreen.kt")
         val header = search.substringAfter("private fun AuraBitChordSearchHeader(").substringBefore("\n}\n")
-        assertTrue(header.indexOf("AuraTopBarActionsPill { AuraBitChordTopActions(barWidth = barWidth) }") in 0 until header.indexOf("val shown = auraBitChordBarTitle(title)"))
+        assertFalse(header.contains("AuraTopBarActionsPill"))
+        assertFalse(header.contains("auraBitChordBarTitle("))
+        assertTrue(header.contains(".padding(start = AuraSpacing.Gutter - SearchPillEdge),"))
     }
 }

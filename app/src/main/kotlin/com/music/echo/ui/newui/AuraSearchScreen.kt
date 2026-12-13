@@ -574,55 +574,43 @@ fun AuraSearchScreen(
 }
 
 /**
- * Row 1037 (owner 2026-12-09: «el menú desplegable de donde aparece mi avatar también lo quiero en la búsqueda»): Buscar's header
- * in the new design — its title as before, and on its row the actions pill of Inicio, Novedades and Biblioteca
- * ([AuraBitChordTopActions] in [AuraTopBarActionsPill]). Open, the pill takes the row and the title gives way
- * ([auraBitChordBarTitle]), as on those tabs' bar. The pill keeps the bar's 14 dp edge and gets the same width to open in, so
- * its buttons fit exactly as there; the row keeps the title line's height while it is hidden, so nothing below moves.
+ * Buscar's header in the new design: its title alone, 21 dp in. Row 1151 (owner 2026-12-13: «el botón donde sale mi avatar … solo lo
+ * quiero en la pantalla de Inicio») takes back row 1037's account pill; the row keeps the title line's height.
  */
 @Composable
 private fun AuraBitChordSearchHeader(title: String) {
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp),
     ) {
-        val barWidth = maxWidth
         val titleLine = with(LocalDensity.current) { AuraType.ScreenTitle.lineHeight.toDp() }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = SearchPillEdge),
         ) {
-            // Row 1135: the account pill at the leading side, the title after it.
-            AuraTopBarActionsPill { AuraBitChordTopActions(barWidth = barWidth) }
             Box(
                 Modifier
                     .weight(1f)
                     .heightIn(min = titleLine)
-                    .padding(start = AccessoryTitleGap),
+                    .padding(start = AuraSpacing.Gutter - SearchPillEdge),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                val shown = auraBitChordBarTitle(title)
-                if (shown != null) {
-                    Text(
-                        text = shown,
-                        style = AuraType.ScreenTitle,
-                        color = AuraPalette.OnGround,
-                        maxLines = 1,
-                        overflow = AuraDefaultOverflow,
-                        autoSize = if (auraInterInForce()) AuraScreenTitleAutoSize else null,
-                    )
-                }
+                Text(
+                    text = title,
+                    style = AuraType.ScreenTitle,
+                    color = AuraPalette.OnGround,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    autoSize = if (auraInterInForce()) AuraScreenTitleAutoSize else null,
+                )
             }
         }
     }
 }
 
-/** The bar's pill edge (AuraFrostedTopBar.kt `BarGutter - TouchSlack`): the pill's outer edge, as on the other tabs. */
+/** The bar's edge (AuraFrostedTopBar.kt `BarGutter - TouchSlack`), as on the other tabs. */
 private val SearchPillEdge = 14.dp
-
-/** Row 1135: between the account pill, now at the leading side, and Buscar's title. */
-private val AccessoryTitleGap = 8.dp
 
 /** The three content tabs of Buscar, in the classic order and with the classic labels. */
 private fun auraSearchTabs(): List<Int> = listOf(

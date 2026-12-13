@@ -345,8 +345,6 @@ fun AuraNovedadesScreen(
                     AuraFrostedTopBar(
                         title = null,
                         scrolled = { false },
-                        actions = if (auraHasTopActions()) ({ AuraBitChordTopActions() }) else null,
-                        actionsAtStart = true,
                     )
                     Spacer(Modifier.height(AuraTopBarContentGap))
                     AuraBitChordPageTitle(stringResource(R.string.tab_novedades), bottom = 14.dp)
@@ -888,7 +886,7 @@ fun AuraNovedadesScreen(
             }
         }
         // Row 1032: BitChord's top chrome — the blur over the list's top edge (always on, as on its Explore page) and the
-        // frosted bar with the actions pill (row 1037: no title comes in on scroll).
+        // frosted bar (row 1037: no title comes in on scroll; row 1151: no account pill, Inicio alone has it).
         if (bitChord) {
             AuraTopFadeBlur(
                 hazeState = topFadeHaze,
@@ -901,8 +899,6 @@ fun AuraNovedadesScreen(
             AuraFrostedTopBar(
                 title = null,
                 scrolled = { false },
-                actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = paneWidth) }) else null,
-                actionsAtStart = true,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
@@ -1910,9 +1906,6 @@ private fun NovedadesHeroSkeleton() {
 /** Row 1130: how much of the window's height the featured release's photo takes (mock17: 500 of 780 px, as Inicio B's 470). */
 private const val NOVEDADES_PORTADA_SHARE = 500f / 780f
 
-/** Row 1130: the room the account pill keeps at the title's end while folded (its 14 dp edge, two 48 dp boxes, 6 + 8 dp gaps). */
-private val NOVEDADES_PORTADA_PILL_RESERVE = 124.dp
-
 /** Row 1130: the covers of the «Radar de novedades» row, of a «Próximamente» row and of «Lanzamientos por género» (mock17). */
 private val NOVEDADES_PORTADA_RADAR_COVER = 52.dp
 private val NOVEDADES_PORTADA_ROW_COVER = 60.dp
@@ -1939,12 +1932,11 @@ private fun NovedadesFilter.filterIcon(): Int = when (this) {
 }
 
 /**
- * «Novedades» on the bar's line over the photo, the account pill floating at its START (row 1135; the frosted bar's own, which stays while the
- * list scrolls); the title scrolls away with the photo (row 1037). While the pill is open it runs over this line, so the title fades.
+ * «Novedades» on the bar's line over the photo, at the page's gutter (row 1151: no account pill on this tab, Inicio alone has it); the
+ * title scrolls away with the photo (row 1037).
  */
 @Composable
 private fun NovedadesPortadaTitle(title: String) {
-    val reserve = if (auraHasTopActions()) NOVEDADES_PORTADA_PILL_RESERVE else AURA_BITCHORD_GUTTER
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = Modifier
@@ -1960,8 +1952,7 @@ private fun NovedadesPortadaTitle(title: String) {
             // Review of row 1130: the pill's room leaves ~220 dp at a large font on a 360 dp phone; shrink rather than cut.
             autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = AuraType.ScreenTitle.fontSize),
             modifier = Modifier
-                .padding(start = reserve, end = AURA_BITCHORD_GUTTER)
-                .alpha(if (AuraHeaderActions.expanded) 0f else 1f)
+                .padding(horizontal = AURA_BITCHORD_GUTTER)
                 .semantics { heading() },
         )
     }

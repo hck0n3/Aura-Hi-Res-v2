@@ -3,6 +3,7 @@ package iad1tya.echo.music.ui.newui
 import androidx.compose.ui.unit.dp
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,8 +44,9 @@ class AuraBitChordLibraryTest {
         assertEquals(224f, auraBitChordTopActionsScrollWidth(360.dp, withBack = false).value, 0.01f)
         // Never below one button on a tiny bar.
         assertEquals(48f, auraBitChordTopActionsScrollWidth(150.dp, withBack = true).value, 0.01f)
+        // Row 1151: the full lists' bar no longer carries the pill (Inicio alone has it).
         val screen = main("ui/newui/AuraLibraryScreen.kt")
-        assertTrue(screen.contains("AuraBitChordTopActions(barWidth = barWidth, withBack = true)"))
+        assertFalse(screen.contains("AuraBitChordTopActions("))
     }
 
     @Test

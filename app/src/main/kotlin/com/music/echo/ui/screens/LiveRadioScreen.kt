@@ -97,7 +97,6 @@ import iad1tya.echo.music.ui.component.AuraModalBottomSheet
 import iad1tya.echo.music.ui.newui.AURA_BITCHORD_GUTTER
 import iad1tya.echo.music.ui.newui.AuraBitChordHomeScope
 import iad1tya.echo.music.ui.newui.AuraBitChordPageTitle
-import iad1tya.echo.music.ui.newui.AuraBitChordTopActions
 import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.ui.newui.AuraCoverThemeScope
 import iad1tya.echo.music.ui.newui.AuraEmpty
@@ -121,7 +120,6 @@ import iad1tya.echo.music.ui.newui.auraBitChordContentPadding
 import iad1tya.echo.music.ui.newui.auraBitChordGlass
 import iad1tya.echo.music.ui.newui.auraClickableInternal
 import iad1tya.echo.music.ui.newui.auraDetailTopFadeOn
-import iad1tya.echo.music.ui.newui.auraHasTopActions
 import iad1tya.echo.music.ui.newui.auraScreenBackground
 import iad1tya.echo.music.ui.newui.auraTopBarContentPadding
 import iad1tya.echo.music.ui.newui.auraTopBarHeight
@@ -166,7 +164,7 @@ fun LiveRadioScreen(
     viewModel: LiveRadioViewModel = hiltViewModel(),
 ) {
     // Owner 2026-12-12 («radio está básica y simple», chose «Estilo Inicio completo»): on the dark skin the new design draws
-    // Inicio's page, with everything this one has (covers, Mundial by country, the account pill); the rest keeps this one.
+    // Inicio's page, with everything this one has (covers, Mundial by country); the rest keeps this one. Row 1151: no account pill.
     if (rememberAuraNewHomeScale() != null && rememberAuraPanelSkin().darkGround) {
         AuraLiveRadioPage(navController, viewModel)
         return
@@ -177,7 +175,7 @@ fun LiveRadioScreen(
     val isGuest = listenTogetherManager?.let { it.isInRoom && !it.isHost } ?: false
     val skin = rememberAuraPanelSkin()
     val auraDark = skin.darkGround
-    // Same BitChord avatar pill as Inicio / Biblioteca / Novedades / Buscar (owner 2026-12-11).
+    // The new design's frosted bar (owner 2026-12-11); row 1151: without the account pill, which Inicio alone has.
     val bitChord = rememberAuraNewHomeScale() != null
     val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
         ?: remember { mutableStateOf(null) }
@@ -226,7 +224,7 @@ fun LiveRadioScreen(
     }
 
     AuraCoverThemeScope(enabled = auraDark) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
@@ -237,7 +235,6 @@ fun LiveRadioScreen(
                     },
                 ),
         ) {
-            val paneWidth = maxWidth
             val bitChordChrome = bitChord && auraDark
             Column(
                 Modifier
@@ -527,12 +524,6 @@ fun LiveRadioScreen(
                 AuraFrostedTopBar(
                     title = null,
                     scrolled = { false },
-                    actions = if (auraHasTopActions()) {
-                        ({ AuraBitChordTopActions(barWidth = paneWidth) })
-                    } else {
-                        null
-                    },
-                    actionsAtStart = true,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
@@ -1111,12 +1102,11 @@ private fun AuraLiveRadioPage(
     // Row 1140: the album page's gate — a real blur on a narrow pane whatever the Liquid Glass switch says.
     val topFadeHaze = rememberAuraTopFadeHazeState(phoneDetail = auraDetailTopFadeOn())
     AuraCoverThemeScope(enabled = true) {
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .auraScreenBackground(bloom, intensity = 1f),
     ) {
-        val paneWidth = maxWidth
         val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
         AuraBitChordHomeScope(enabled = true, phone = phone) {
             LazyColumn(
@@ -1379,12 +1369,10 @@ private fun AuraLiveRadioPage(
             modifier = Modifier.align(Alignment.TopCenter),
             phoneDetail = auraDetailTopFadeOn(),
         )
-        // A tab of the bar since beta5: no back, the account pill as on the other tabs (row 1037: no title comes in on scroll).
+        // A tab of the bar since beta5: no back (row 1037: no title comes in on scroll; row 1151: no account pill, Inicio alone has it).
         AuraFrostedTopBar(
             title = null,
             scrolled = { false },
-            actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = paneWidth) }) else null,
-            actionsAtStart = true,
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }

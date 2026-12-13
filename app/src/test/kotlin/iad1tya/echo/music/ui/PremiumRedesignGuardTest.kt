@@ -53,7 +53,8 @@ class PremiumRedesignGuardTest {
         assertTrue(radio.contains("if (rememberAuraNewHomeScale() != null && rememberAuraPanelSkin().darkGround) {\n        AuraLiveRadioPage(navController, viewModel)"))
         val page = radio.substringAfter("private fun AuraLiveRadioPage(").substringBefore("\n}\n")
         assertFalse("a tab has no back", page.contains("navigateUp()"))
-        assertTrue(page.contains("AuraBitChordTopActions(barWidth = paneWidth)"))
+        // Row 1151: Inicio alone has the account pill.
+        assertFalse(page.contains("AuraBitChordTopActions("))
         assertTrue(page.contains("AuraScrollToTopOnReselect(navController)"))
         assertTrue(page.contains("LiveRadioCountryPickerSheet("))
         assertTrue(page.contains("coverUrl = state.covers[station.uuid],"))

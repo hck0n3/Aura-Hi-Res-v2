@@ -11,8 +11,8 @@ import org.junit.Test
  * quiero en todas las páginas: Inicio, Novedades, Radio, Biblioteca»): the tabs' top blur takes the album page's gate
  * ([auraDetailTopFadeOn]: a real blur on a narrow pane of the new design whatever the Liquid Glass switch says; Modo ligero and
  * Android < 12 keep the page-colour fade) and its tint ([AuraPalette.PageGroundDrawn]). Over the «Portada» photos and the
- * Library's covers it stays off at rest (rows 1123 / 1130); no title comes in on scroll (row 1037); the account pill stays on
- * the left (row 1135). Source guards (no Android SDK in the unit job).
+ * Library's covers it stays off at rest (rows 1123 / 1130); no title comes in on scroll (row 1037); Novedades, Radio and
+ * Biblioteca carry no account pill (row 1151: Inicio alone has it). Source guards (no Android SDK in the unit job).
  */
 class AuraTabTopBlurGuardTest {
     private val root: File by lazy {
@@ -82,7 +82,7 @@ class AuraTabTopBlurGuardTest {
     }
 
     @Test
-    fun `the photos stay clear at rest, no title comes in and the pill stays on the left`() {
+    fun `the photos stay clear at rest, no title comes in and no account pill`() {
         val hero = main("ui/newui/AuraHomeHero.kt").substringAfter("internal fun rememberAuraHomeHeroTopFade(").substringBefore("\n}\n")
         assertTrue(hero.contains("return if (hero) heroFade else fallback"))
         assertTrue(main("ui/newui/AuraNovedadesScreen.kt").contains("rememberAuraHomeHeroTopFade(listState, portadaTop, portadaChrome) { 1f }"))
@@ -92,7 +92,8 @@ class AuraTabTopBlurGuardTest {
             val bar = call(src, "AuraFrostedTopBar", src.indexOf("AuraTopFadeBlur("))
             assertTrue(path, bar.contains("title = null,"))
             assertTrue(path, bar.contains("scrolled = { false },"))
-            assertTrue(path, bar.contains("actionsAtStart = true,"))
+            assertFalse(path, bar.contains("AuraBitChordTopActions("))
+            assertFalse(path, bar.contains("actionsAtStart"))
         }
     }
 }

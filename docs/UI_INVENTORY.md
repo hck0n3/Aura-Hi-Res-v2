@@ -245,6 +245,8 @@ Visible solo en `home`, `library` y `listen_together` — nunca en Ajustes (`Mai
 
 > **Fila 1135 (2026-12-13), el avatar a la izquierda:** en el diseño nuevo la píldora de cuenta (avatar o engranaje, ⌄ y, abierta, Reconocer, Escuchar juntos, Historial y Sin conexión) está en el lado IZQUIERDO de la barra de arriba en Inicio, Novedades, Radio, Biblioteca y Buscar (detrás de «Atrás» donde lo hay). Mismos botones, mismas acciones; nada se quita.
 
+> **Fila 1151 (2026-12-13), la píldora de cuenta SOLO en Inicio** (dueño: «El botón donde sale mi avatar, el botón que tiene menú desplegable con más opciones, solo lo quiero en la pantalla de Inicio; ya en las demás pantallas que no aparezca porque me arruina el diseño»): en el diseño nuevo, Novedades (también sin conexión), Radio, Biblioteca (hub y listas completas con «Atrás») y Buscar ya **no** llevan la píldora (avatar o engranaje, ⌄, Reconocer, Escuchar juntos, Historial, Sin conexión). Sigue igual en Inicio (barra al desplazar y fila de la portada). Nada se pierde: los seis botones siguen en la píldora de Inicio (la hoja de cuenta, Reconocer, Escuchar juntos y Sin conexión solo se alcanzan desde ahí; Historial también desde el acceso «Historial» de Biblioteca). Ninguna de esas pantallas metía botones propios en la píldora, así que no hay ninguno que mover. Los títulos que le dejaban sitio vuelven a su margen: «Novedades» sobre la foto a 16 dp y sin desvanecerse; «Buscar» a 21 dp; el título de una lista completa de Biblioteca ya no se oculta si la píldora quedó abierta en Inicio. Diseño anterior, TV y coche sin cambios. Esta nota sustituye lo que dicen de la píldora en esas pantallas las notas de las filas 1032, 1037, 1124 y 1135.
+
 
 ## 1.6 Barra inferior flotante
 
@@ -6897,7 +6899,7 @@ Solo con el diseño nuevo en un teléfono o tableta (`rememberAuraNewHomeScale()
 | Elemento (diseño anterior) | Dónde está con el diseño de BitChord | Archivo |
 |---|---|---|
 | Título «Biblioteca» de la cabecera | Título grande que se desplaza con la lista; la barra esmerilada no muestra título al bajar (fila 1037) | `AuraLibraryTabs.kt` `AuraLibraryHub` · `AuraBitChordLibrary.kt` `AuraBitChordPageTitle` |
-| Botones de arriba (Reconocer, Escuchar juntos, Historial, Sin conexión, cuenta) y su conmutador | Píldora de la barra, a la derecha: la cuenta y el conmutador siempre; los demás al abrirlo (el mismo estado compartido que la cabecera plegada) | `AuraBitChordLibrary.kt` `AuraBitChordTopActions` |
+| Botones de arriba (Reconocer, Escuchar juntos, Historial, Sin conexión, cuenta) y su conmutador | Píldora de la barra, a la derecha: la cuenta y el conmutador siempre; los demás al abrirlo (el mismo estado compartido que la cabecera plegada). **Desde la fila 1151, solo en Inicio**: Biblioteca ya no la lleva | `AuraBitChordLibrary.kt` `AuraBitChordTopActions` |
 | Chips Listas / Canciones / Álbumes / Artistas | En el hub, bajo el título grande (se desplazan con él); en cada pestaña, bajo la barra | `AuraLibraryScreen.kt` (`chipRow`) |
 | Accesos (Me gusta, Exportadas, Vídeos exportados, Más escuchadas, Descargadas, En caché, Álbumes favoritos, Podcasts, Local) | Filas de carpeta de BitChord (icono, nombre en hasta dos líneas, chevrón), los mismos y con la misma acción; se apartan al reordenar los fijados, como antes | `AuraBitChordLibrary.kt` `AuraBitChordLinkList` |
 | «Fijados», su número y «Editar» / «Listo» | Encabezado de estante de BitChord: título, número debajo y «Editar» / «Listo» como texto de acción a la derecha | `AuraLibraryTabs.kt` |
@@ -6919,7 +6921,7 @@ Solo con el diseño nuevo en un teléfono o tableta (`rememberAuraNewHomeScale()
 
 | Elemento (diseño anterior) | Dónde está con el diseño de BitChord | Archivo |
 |---|---|---|
-| Título «Novedades» y botones de arriba | Título grande con el espaciado de Explorar; barra esmerilada con desenfoque encima y la píldora de acciones (como en Biblioteca); también sin conexión | `AuraNovedadesScreen.kt` |
+| Título «Novedades» y botones de arriba | Título grande con el espaciado de Explorar; barra esmerilada con desenfoque encima y la píldora de acciones (como en Biblioteca); también sin conexión. **Desde la fila 1151 la píldora solo está en Inicio**: Novedades ya no la lleva | `AuraNovedadesScreen.kt` |
 | Filtros (Todo, Álbumes, Sencillos y EP, Canciones, Próximamente) | Igual, a 16 dp del borde | ídem |
 | «Radar de novedades», portada destacada, carrusel ancho, «No recomendar» con su aviso, menú de cada tarjeta, vacío y esqueleto | Igual (**desde la fila 1052**, solo en el teléfono: la portada destacada es la de Apple Music y «Más estrenos» / «Lanzamientos recientes» pasan a filas por tipo; ver su anexo. En ventana ancha, todo igual, carrusel ancho incluido) | ídem |
 | Encabezado de cada estante con «Ver todo» / «Ver menos» | Encabezado de BitChord: título a la izquierda, «Ver todo» / «Ver menos» como texto de acento a la derecha; 26 dp bajo cada estante | `AuraNovedadesScreen.kt` `novedadesShelf` |
@@ -6931,7 +6933,7 @@ Solo con el diseño nuevo en un teléfono o tableta (`rememberAuraNewHomeScale()
 
 | Elemento (diseño anterior) | Dónde está con el diseño nuevo | Archivo |
 |---|---|---|
-| Avatar, chevrón y la fila de botones que aparecía debajo (Reconocer, Escuchar juntos, Historial, Sin conexión) | La misma píldora de cristal de Inicio, Novedades y Biblioteca, en la fila del título «Buscar»: la cuenta y el conmutador siempre; los demás dentro de la píldora al abrirla (mismo estado compartido); abierta, ocupa la fila y el título se aparta hasta cerrarla | `AuraSearchScreen.kt` `AuraBitChordSearchHeader` · `AuraBitChordLibrary.kt` `AuraBitChordTopActions` |
+| Avatar, chevrón y la fila de botones que aparecía debajo (Reconocer, Escuchar juntos, Historial, Sin conexión) | La misma píldora de cristal de Inicio, Novedades y Biblioteca, en la fila del título «Buscar»: la cuenta y el conmutador siempre; los demás dentro de la píldora al abrirla (mismo estado compartido); abierta, ocupa la fila y el título se aparta hasta cerrarla. **Desde la fila 1151 (dueño: «solo lo quiero en la pantalla de Inicio»), Buscar ya no la lleva**: la fila queda con el título «Buscar» solo, a 21 dp; los botones siguen en la píldora de Inicio | `AuraSearchScreen.kt` `AuraBitChordSearchHeader` · `AuraBitChordLibrary.kt` `AuraBitChordTopActions` |
 **Barra de abajo y minirreproductor clonados de BitChord, con plegado al desplazar (fila 1027; dueño 2026-12-09: «el mini reproductor y la barra de abajo exactamente igual al de BitChord, clonarlo hasta con sus mismos iconos y comportamiento») — no se quitó ni se ocultó nada**
 
 Completa la tabla de la fila 1023 de arriba. Las cinco pestañas, sus textos, sus códigos de registro y la celda Ajustes siguen donde estaban.
