@@ -47,9 +47,16 @@ fun parseCanvasHlsVariants(masterPlaylist: String, masterUrl: String): List<Canv
 
 /**
  * H.264 before HEVC Main 10 (cheaper to decode, whatever the bitrate), then the narrowest rendition that still covers
- * [minWidth] pixels, the cheapest of those. With [maxDimension], only renditions within it; if none is, the narrowest.
+ * a [viewWidth]×[viewHeight] view, the cheapest of those. The loop is drawn zoomed to fill the view (center crop), so
+ * covering it takes both `width >= viewWidth` and `height >= viewHeight` — i.e. a width of at least
+ * max(viewWidth, viewHeight × width / height). With [maxDimension], only renditions within it; if none is, the
+ * narrowest. If none covers the view, the largest.
  */
-fun List<CanvasHlsVariant>.pickCanvasRendition(minWidth: Int, maxDimension: Int? = null): CanvasHlsVariant? {
+fun List<CanvasHlsVariant>.pickCanvasRendition(
+    viewWidth: Int,
+    viewHeight: Int,
+    maxDimension: Int? = null,
+): CanvasHlsVariant? {
     if (isEmpty()) return null
     val byCodec = filter { it.isH264 }.ifEmpty { this }
     val pool = if (maxDimension == null) {
@@ -58,7 +65,7 @@ fun List<CanvasHlsVariant>.pickCanvasRendition(minWidth: Int, maxDimension: Int?
         byCodec.filter { it.width <= maxDimension && it.height <= maxDimension }
             .ifEmpty { return byCodec.minWith(compareBy<CanvasHlsVariant> { it.width }.thenBy { it.bandwidth }) }
     }
-    val wideEnough = pool.filter { it.width >= minWidth }
+    val wideEnough = pool.filter { it.width >= viewWidth && it.height >= viewHeight }
     val targetWidth = if (wideEnough.isNotEmpty()) wideEnough.minOf { it.width } else pool.maxOf { it.width }
     return pool.filter { it.width == targetWidth }.minByOrNull { it.bandwidth }
 }

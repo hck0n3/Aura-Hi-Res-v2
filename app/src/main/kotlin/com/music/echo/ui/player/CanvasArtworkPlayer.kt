@@ -123,8 +123,8 @@ fun CanvasArtworkPlayer(
     var currentUrl by remember(initial) { mutableStateOf(initial) }
     var isVideoReady by remember(initial) { mutableStateOf(false) }
     var videoAspectRatio by remember(initial) { mutableStateOf(1f) }
-    // Row 1181: the loop's width on screen, in pixels — the rendition only has to cover it.
-    var viewWidthPx by remember { mutableStateOf(0) }
+    // Row 1181: the loop's size on screen, in pixels — the rendition only has to cover it (zoomed to fill).
+    var viewSizePx by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
 
     val okHttpClient =
         remember {
@@ -291,11 +291,12 @@ fun CanvasArtworkPlayer(
             }
 
         // Row 1181 (SimpMusic's choice): play ONE rendition of an HLS ladder — H.264 before HEVC Main 10, the narrowest
-        // that covers the loop's width — instead of letting the player take the top (~2048×2732 10-bit at ~20 Mbps on
-        // Apple's). Weak tiers and metered networks keep their 1280 cap (HALLAZGO-037). Any failure plays the master.
+        // that covers the loop's width AND height (it is drawn zoomed to fill) — instead of letting the player take the
+        // top (~2048×2732 10-bit at ~20 Mbps on Apple's). Weak tiers and metered networks keep their 1280 cap (HALLAZGO-037). Any failure plays the master.
         val playUrl = if (mimeType == MimeTypes.APPLICATION_M3U8) {
-            val widthPx = withTimeoutOrNull(CANVAS_WIDTH_WAIT_MS) { snapshotFlow { viewWidthPx }.first { it > 0 } }
-                ?: context.resources.displayMetrics.widthPixels
+            val viewPx = withTimeoutOrNull(CANVAS_WIDTH_WAIT_MS) {
+                snapshotFlow { viewSizePx }.first { it.width > 0 && it.height > 0 }
+            } ?: context.resources.displayMetrics.let { androidx.compose.ui.unit.IntSize(it.widthPixels, it.heightPixels) }
             val lowTier = deviceTier == iad1tya.echo.music.utils.DeviceTier.LOW ||
                 deviceTier == iad1tya.echo.music.utils.DeviceTier.ULTRA
             val maxDim = if (canvasCapResolution(lowTier, networkMetered)) CANVAS_CAPPED_MAX_DIM else null
@@ -303,7 +304,7 @@ fun CanvasArtworkPlayer(
                 runCatching {
                     readCanvasPlaylist(cacheDataSourceFactory, normalized)
                         ?.let { parseCanvasHlsVariants(it, normalized) }
-                        ?.pickCanvasRendition(widthPx, maxDim)
+                        ?.pickCanvasRendition(viewPx.width, viewPx.height, maxDim)
                         ?.uri
                 }.getOrNull()
             } ?: normalized
@@ -353,11 +354,11 @@ fun CanvasArtworkPlayer(
         update = { view ->
             view.setAspectRatio(videoAspectRatio)
         },
-        modifier = modifier.alpha(alpha).onSizeChanged { viewWidthPx = it.width },
+        modifier = modifier.alpha(alpha).onSizeChanged { viewSizePx = it },
     )
 }
 
-/** Row 1181: how long the rendition choice waits for the loop's first layout before using the screen width. */
+/** Row 1181: how long the rendition choice waits for the loop's first layout before using the screen size. */
 private const val CANVAS_WIDTH_WAIT_MS = 1_000L
 
 /** Row 1181: the same bound as the `setMaxVideoSize(1280, 1280)` cap of weak tiers and metered networks. */
