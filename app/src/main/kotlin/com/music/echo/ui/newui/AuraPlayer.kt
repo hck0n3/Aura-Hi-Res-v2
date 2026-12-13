@@ -1418,6 +1418,8 @@ private fun AuraPlayerShape(
             // Owner 2026-12-05: the pill keeps its glass for as long as it shows during the sheet drag. Derived, so
             // this content recomposes twice per gesture, not once per frame (HALLAZGO-027).
             val miniGlassLive by remember(state) { derivedStateOf { BottomSheetVisuals.miniAlpha(state.progress) > 0f } }
+            // Row 1156: the fold slide of the new design's phone pill; derived, so it flips twice per slide, not per frame.
+            val miniGlassMoving by remember(state) { derivedStateOf { state.slidingToFoldRest } }
             AuraMiniPlayer(
                 positionState = positionState,
                 durationState = durationState,
@@ -1427,6 +1429,7 @@ private fun AuraPlayerShape(
                 // [AuraMiniPlayer.gesturesEnabled].
                 gesturesEnabled = state.isCollapsed,
                 glassLive = miniGlassLive,
+                glassMoving = { miniGlassMoving },
             )
         },
     ) {

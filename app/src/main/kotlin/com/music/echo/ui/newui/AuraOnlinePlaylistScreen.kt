@@ -116,6 +116,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -997,6 +999,7 @@ internal fun rememberAuraOnlinePlaylistShuffle(
     }
 }
 
+@OptIn(ExperimentalHazeApi::class)
 @Composable
 private fun AuraOnlinePlaylistHeader(
     playlist: PlaylistItem,
@@ -1447,6 +1450,10 @@ private fun AuraOnlinePlaylistHeader(
                                 } else {
                                     Modifier.hazeEffect(heroHaze) {
                                         blurRadius = 32.dp
+                                        // Row 1156: sampled at a third of the resolution, like the shell's glass (without noise: row 1063's mosaic at
+                                        // that scale).
+                                        noiseFactor = 0f
+                                        inputScale = HazeInputScale.Fixed(AuraFixedGlass.HAZE_INPUT_SCALE)
                                         progressive = HazeProgressive.verticalGradient(
                                             startIntensity = 0f,
                                             endIntensity = 1f,

@@ -7307,3 +7307,8 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > del reproductor y su cola se guarda ya pintado y solo se repinta cuando cambia el color o el tamaño (menos trabajo de la
 > pantalla mientras algo se mueve encima). En pantalla ancha y con el reproductor dividido, la luz tenue de arriba de las
 > barras y paneles opacos queda centrada donde la del fondo de su panel, no en el centro de cada barra. Nada se quita ni se oculta.
+> **Fila 1156 (2026-12-13), fluidez — cristal más ligero:** las barras de «sonando» (las tres rayitas) se mueven igual pero a
+> 15 fotogramas por segundo; el desenfoque de la portada de la cabecera de álbum, artista y lista de YouTube Music se calcula a
+> un tercio de la resolución, sin el grano fino de antes; y el mini reproductor del diseño nuevo en el teléfono, solo mientras
+> se desliza al plegarse o desplegarse la barra, conserva su desenfoque y su tinte pero sin la lente ni la sombra (vuelven al
+> pararse). Nada se mueve de sitio, nada se quita ni se oculta.

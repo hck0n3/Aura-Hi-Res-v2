@@ -247,8 +247,8 @@ class AuraBitChordGlassGuardTest {
                 at = src.indexOf("inputScale =", at + 1)
             }
         }
-        // auraFixedHaze and the frosted top bar: the two reduced-scale hazes there are today.
-        assertEquals(2, blocks)
+        // auraFixedHaze and the frosted top bar, plus (row 1156) the album, artist and online playlist heroes' cover blur.
+        assertEquals(5, blocks)
         // The bars and the mini sample through auraFixedHaze (so without noise), their tint, alphas and blur unchanged.
         val bars = main("ui/newui/AuraNewDesignBars.kt")
         // Owner 2026-12-11: nav bars use the same thin frost as the mini (bar was darker at REGULAR_ALPHA).

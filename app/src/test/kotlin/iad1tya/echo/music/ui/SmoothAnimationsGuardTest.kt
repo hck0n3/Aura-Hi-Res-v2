@@ -53,4 +53,35 @@ class SmoothAnimationsGuardTest {
         assertFalse(mini.contains("padding(horizontal = miniGutter"))
         assertEquals(3, Regex("""\bminiGutter\b""").findAll(mini).count())
     }
+
+    @Test
+    fun `row 1156 - the playing bars tick at the ambient clock, the heroes blur at a third, the sliding mini drops lens and shadow`() {
+        // (a) The bars: no per-frame spring loop; a 15 fps clock that only invalidates the drawing and stops in the background.
+        val bars = main("ui/component/PlayingIndicator.kt")
+        assertFalse(bars.contains("animateTo("))
+        assertFalse(bars.contains("Animatable("))
+        assertTrue(bars.contains("withFrameNanos { frameNanos ->"))
+        assertTrue(bars.contains("delay(AuraAmbientMotion.TICK_MS)"))
+        assertTrue(bars.contains("y = size.height * (1 - barHeight.floatValue)"))
+        // Same look: Animatable's default spring, the same random heights and the same 50 ms rest.
+        assertTrue(bars.contains("spring(visibilityThreshold = Spring.DefaultDisplacementThreshold)"))
+        assertTrue(bars.contains("targetValue = Random.nextFloat() * 0.9f + 0.1f,"))
+        assertTrue(bars.contains("private const val PLAYING_BAR_REST_NANOS = 50_000_000L"))
+        // (b) The three heroes' cover blur at the shell glass's scale, without noise.
+        for (f in listOf("AuraAlbumScreen.kt", "AuraArtistScreen.kt", "AuraOnlinePlaylistScreen.kt")) {
+            val hero = main("ui/newui/$f").substringAfter("Modifier.hazeEffect(heroHaze) {").substringBefore("progressive =")
+            assertTrue(f, hero.contains("inputScale = HazeInputScale.Fixed(AuraFixedGlass.HAZE_INPUT_SCALE)"))
+            assertTrue(f, hero.contains("noiseFactor = 0f"))
+            assertTrue(f, hero.contains("blurRadius = 32.dp"))
+        }
+        // (c) The mini keeps blur and tint while it slides to its fold rest; only the lens and the shadow wait.
+        val glass = main("ui/component/GlassEffect.kt").substringAfter("fun Modifier.liquidGlassInteractive(").substringBefore("\n}\n")
+        assertTrue(glass.contains("moving: () -> Boolean = { false },"))
+        assertTrue(glass.contains("Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !moving()"))
+        assertTrue(glass.contains("shadow = { if (moving()) null else Shadow.Default },"))
+        assertTrue(main("ui/newui/AuraShell.kt").contains("moving = glassMoving,"))
+        val player = main("ui/newui/AuraPlayer.kt")
+        assertTrue(player.contains("val miniGlassMoving by remember(state) { derivedStateOf { state.slidingToFoldRest } }"))
+        assertTrue(player.contains("glassMoving = { miniGlassMoving },"))
+    }
 }

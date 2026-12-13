@@ -1049,6 +1049,8 @@ fun AuraMiniPlayer(
      * líquido». false only once the pill has faded out with the opening player sheet: then it is its glass's tint.
      */
     glassLive: Boolean = true,
+    /** Row 1156: the pill slides to its fold rest on its own (read in the glass's draw, never here). */
+    glassMoving: () -> Boolean = { false },
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
 
@@ -1413,6 +1415,8 @@ fun AuraMiniPlayer(
                             // invisible strip of the expanded sheet takes the tint branch above (row 372). Through
                             // the sheet drag it keeps the press under the finger instead of dropping it in one frame.
                             interactive = glassLive,
+                            // Row 1156: no lens re-refracting and no shadow re-drawing on each frame of the fold slide.
+                            moving = glassMoving,
                         )
                     } else if (fixedGlass && pillHazeState != null && pillGlassConfig.miniPlayerEnabled) {
                         // Row 1023: BitChord's mini frost — the thin material on its fixed tint, sampled at reduced scale.

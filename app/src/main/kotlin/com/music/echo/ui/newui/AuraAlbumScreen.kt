@@ -143,6 +143,8 @@ import java.util.Locale
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -900,6 +902,7 @@ fun AuraAlbumScreen(
  * like a phone) does not use this hero at all: the screen draws [AuraWideTop] (AuraWideHero.kt) — cover on the
  * left, title and actions on its right — because a full-width square hero on a foldable or a TV eats the screen.
  */
+@OptIn(ExperimentalHazeApi::class)
 @Composable
 internal fun AuraAlbumHero(
     thumbnailUrl: String?,
@@ -1063,6 +1066,10 @@ internal fun AuraAlbumHero(
                         } else {
                             Modifier.hazeEffect(heroHaze) {
                                 blurRadius = 32.dp
+                                // Row 1156: sampled at a third of the resolution, like the shell's glass (without noise: row 1063's mosaic at
+                                // that scale).
+                                noiseFactor = 0f
+                                inputScale = HazeInputScale.Fixed(AuraFixedGlass.HAZE_INPUT_SCALE)
                                 progressive = HazeProgressive.verticalGradient(
                                     startIntensity = 0f,
                                     endIntensity = 1f,
