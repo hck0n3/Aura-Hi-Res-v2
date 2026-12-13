@@ -31,6 +31,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -792,7 +793,9 @@ fun AuraPlayerMenu(
     }
     // The sub-list opens in the window the menu's own choosers use («Ver artista»), its rows in the same glass slabs; it goes
     // with the menu (a row that closes the menu closes it too, instead of staying through the menu's fade).
-    if (showMoreOptions && extras != null && LocalMenuState.current.isVisible) {
+    val menuVisible = LocalMenuState.current.isVisible
+    LaunchedEffect(menuVisible) { if (!menuVisible) showMoreOptions = false }
+    if (showMoreOptions && extras != null && menuVisible) {
         ListDialog(onDismiss = { showMoreOptions = false }) { restOfMenu() }
     }
 

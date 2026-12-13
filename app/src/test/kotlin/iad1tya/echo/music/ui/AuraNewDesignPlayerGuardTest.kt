@@ -421,7 +421,9 @@ class AuraNewDesignPlayerGuardTest {
         // «Más opciones»: the existing string in every language, the window the menu's choosers use, the rest of the menu in it
         // with the extras' own rows first and its sections listed without the accordion.
         assertTrue(menu.contains("label = stringResource(R.string.more_options),"))
-        assertTrue(menu.contains("if (showMoreOptions && extras != null && LocalMenuState.current.isVisible) {\n        ListDialog(onDismiss = { showMoreOptions = false }) { restOfMenu() }"))
+        // Review of row 1152: the window is reset when the menu closes, so reopening the menu inside its fade starts without it.
+        assertTrue(menu.contains("val menuVisible = LocalMenuState.current.isVisible\n    LaunchedEffect(menuVisible) { if (!menuVisible) showMoreOptions = false }"))
+        assertTrue(menu.contains("if (showMoreOptions && extras != null && menuVisible) {\n        ListDialog(onDismiss = { showMoreOptions = false }) { restOfMenu() }"))
         assertTrue(menu.contains("extras?.playback?.forEach { extra -> if (extra.more) extraRow(extra, onDismiss) }"))
         assertEquals("its three sections listed", 3, Regex(Regex.escape("flat = extras != null,")).findAll(menu).count())
         assertTrue(menu.contains("if (flat) {\n        AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) { SlabRowsColumn(sectionBody) }"))
