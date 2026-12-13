@@ -21,7 +21,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,7 +35,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -79,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -103,7 +102,6 @@ import iad1tya.echo.music.utils.rememberPreference
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -317,8 +315,8 @@ internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): Aur
 /** How much of the window's height the hero takes on a phone (owner: «~45-50 %»). */
 private const val AURA_HERO_SCREEN_SHARE = 0.48f
 
-/** Row 1107: the phone's share in «C · Revista» (the mock-up's 384 of 844 px). */
-private const val AURA_HERO_PHONE_SHARE = 0.455f
+/** Row 1123: the phone's share in «B · Portada y negro» (mock16: the photo 470 of 780 px). */
+private const val AURA_HERO_PORTADA_SHARE = 470f / 780f
 
 /** Wide / foldable: same share, but capped so a tall tablet does not open on a half-screen billboard. */
 private val AURA_HERO_WIDE_MAX = 380.dp
@@ -374,18 +372,13 @@ internal fun AuraHomeHero(
     chrome: AuraHomeHeroChrome,
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Row 1122 (owner 2026-12-13, Inicio «D · Revista», phone): the magazine cover ([AuraHomeHeroMagazine]). */
-    magazine: Boolean = false,
+    /** Row 1123 (owner 2026-12-13, Inicio «B · Portada y negro», phone): the taller photo, the greeting and the title in two lines. */
+    portada: Boolean = false,
 ) {
-    if (magazine) {
-        AuraHomeHeroMagazine(plan, wordmark, greeting, name, chips, chrome, onPlay, modifier)
-        return
-    }
     val window = auraWindowInfo()
     val wide = window.widthClass != AuraWidthClass.Compact
-    // Row 1107 (owner 2026-12-12, «C · Revista»): on a phone the photo is lower; wide keeps its share and cap.
-    // Fresh review: the same phone rule as the rest of «C · Revista» (not a compact-height window).
-    val share = if (wide || window.isCompactHeight) AURA_HERO_SCREEN_SHARE else AURA_HERO_PHONE_SHARE
+    // Row 1123 (owner 2026-12-13, «B · Portada y negro»): on a phone the photo is taller; wide keeps its share and cap.
+    val share = if (portada) AURA_HERO_PORTADA_SHARE else AURA_HERO_SCREEN_SHARE
     val heroHeight = (window.heightDp * share).dp.let { if (wide) it.coerceAtMost(AURA_HERO_WIDE_MAX) else it }
     val pullUp = auraTopBarContentPadding()
     val statusBar = auraTopBarHeight() - AuraTopBarContentHeight
@@ -424,6 +417,7 @@ internal fun AuraHomeHero(
                     wordmark = wordmark,
                     greeting = greeting,
                     name = name,
+                    portada = portada,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
@@ -449,95 +443,6 @@ private fun Modifier.auraHomeHeroPullUp(pullUp: Dp): Modifier = layout { measura
     val placeable = measurable.measure(constraints)
     val up = pullUp.roundToPx().coerceAtMost(placeable.height)
     layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
-}
-
-/** The landscape photo of [AuraHomeHeroMagazine] (the mock-up's 328 × 170) and its corners. */
-private const val AURA_HERO_MAGAZINE_RATIO = 328f / 170f
-private val AuraHeroMagazineShape = RoundedCornerShape(4.dp)
-
-/**
- * Row 1122 (owner 2026-12-13, Inicio «D · Revista», phone): «Tu sonido de hoy» as a magazine cover, on the page's ground — the
- * account's pill and the chips under the status bar (the same row, [AuraHomeHeroTopRow]), the masthead («AURA HI-RES»,
- * letter-spaced), the greeting with the [name] in the accent, the title in two huge lines, the day's photo as a landscape card
- * with the ▶ ([onPlay], the same button and rule) over its lower edge, and the faces with «Empieza con …» under it.
- */
-@Composable
-private fun AuraHomeHeroMagazine(
-    plan: AuraHomeHeroPlan,
-    wordmark: AnnotatedString,
-    greeting: String,
-    name: String?,
-    chips: (LazyListScope.() -> Unit)?,
-    chrome: AuraHomeHeroChrome,
-    onPlay: () -> Unit,
-    modifier: Modifier,
-) {
-    val window = auraWindowInfo()
-    val statusBar = auraTopBarHeight() - AuraTopBarContentHeight
-    val statusBarPx = with(LocalDensity.current) { statusBar.roundToPx() }
-    val ink = AuraPalette.OnGround
-    Column(modifier.fillMaxWidth().auraHomeHeroPullUp(auraTopBarContentPadding())) {
-        Spacer(Modifier.height(statusBar))
-        AuraHomeHeroTopRow(barWidth = window.widthDp.dp, chips = chips, onHeight = { chrome.rowBottomPx = statusBarPx + it })
-        Column(Modifier.fillMaxWidth().padding(horizontal = AURA_BITCHORD_GUTTER)) {
-            Text(
-                text = wordmark.text.uppercase(Locale.ROOT),
-                style = AuraType.Chip.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp),
-                color = ink.copy(alpha = 0.9f),
-                maxLines = 1,
-                overflow = AuraDefaultOverflow,
-                modifier = Modifier.padding(top = 16.dp),
-            )
-            Text(
-                text = rememberAuraHomeHeroGreeting(greeting, name),
-                style = AuraType.RowSubtitle.copy(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 1.2.sp),
-                color = AuraPalette.OnGroundMuted,
-                maxLines = 2,
-                overflow = AuraDefaultOverflow,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            Text(
-                text = AnnotatedString(stringResource(R.string.home_hero_title)),
-                style = AuraType.ScreenTitle.copy(
-                    fontSize = 46.sp,
-                    lineHeight = 1.em,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.04).em,
-                    lineBreak = LineBreak.Heading,
-                ),
-                color = ink,
-                maxLines = 2,
-                overflow = AuraDefaultOverflow,
-                autoSize = TextAutoSize.StepBased(minFontSize = 26.sp, maxFontSize = 46.sp),
-                modifier = Modifier
-                    .padding(top = 6.dp)
-                    .semantics { heading() },
-            )
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                val cardHeight = maxWidth / AURA_HERO_MAGAZINE_RATIO
-                val photoPx = with(LocalDensity.current) { maxWidth.roundToPx() }.coerceAtMost(AURA_HERO_PHOTO_MAX_PX)
-                Column(Modifier.fillMaxWidth()) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(cardHeight)
-                            .clip(AuraHeroMagazineShape)
-                            .background(AuraPalette.SurfaceFill),
-                    ) {
-                        AuraHomeHeroPhoto(plan = plan, px = photoPx, modifier = Modifier.matchParentSize())
-                    }
-                    AuraHomeHeroLead(plan = plan, modifier = Modifier.padding(top = 12.dp, end = AURA_HERO_PLAY_CLEARANCE))
-                }
-                AuraHomeHeroPlayButton(
-                    ready = plan.queue.isNotEmpty(),
-                    onClick = onPlay,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = cardHeight - AURA_HERO_PLAY * (1f - AURA_HERO_PLAY_OVERHANG), end = 12.dp),
-                )
-            }
-        }
-    }
 }
 
 /** The largest photo the hero asks for (the full-screen player cover's own cap, `PLAYER_COVER_MAX_PX`). */
@@ -663,6 +568,7 @@ private fun AuraHomeHeroDetails(
     wordmark: AnnotatedString,
     greeting: String,
     name: String?,
+    portada: Boolean,
     modifier: Modifier,
 ) {
     val ink = AuraPalette.OnGround
@@ -679,11 +585,33 @@ private fun AuraHomeHeroDetails(
             text = overline,
             // Row 1055: BitChord's strapline over a title (TopPicksShelf.kt `CardCaption` eyebrow, bodyMedium).
             style = AuraType.RowSubtitle,
-            color = AuraPalette.OnGroundMuted,
+            // Row 1123: «B · Portada y negro» draws it bigger and in full ink over the photo.
+            color = if (portada) ink else AuraPalette.OnGroundMuted,
+            fontSize = if (portada) 15.sp else TextUnit.Unspecified,
+            fontWeight = if (portada) FontWeight.SemiBold else null,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
         )
-        Text(
+        if (portada) {
+            // Row 1123: the title big, in two lines («Tu sonido / de hoy»), smaller only when it does not fit.
+            Text(
+                text = AnnotatedString(stringResource(R.string.home_hero_title)),
+                style = AuraType.ScreenTitle.copy(
+                    fontSize = 40.sp,
+                    lineHeight = 1.em,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.035).em,
+                    lineBreak = LineBreak.Heading,
+                ),
+                color = ink,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+                autoSize = TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = 40.sp),
+                modifier = Modifier
+                    .padding(end = AURA_HERO_PLAY_CLEARANCE)
+                    .semantics { heading() },
+            )
+        } else Text(
             // The same overload as [AuraBitChordHomeTitle]'s, the one that takes autoSize.
             text = AnnotatedString(stringResource(R.string.home_hero_title)),
             style = AuraType.ScreenTitle,

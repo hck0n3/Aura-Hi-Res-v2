@@ -1451,7 +1451,6 @@
     <string name="music_request_hint">Something calm to study to…</string>
     <string name="music_request_empty">Nothing came up for that. Try describing it another way.</string>
     <string name="music_request_card_subtitle">Describe a moment and it starts playing</string>
-    <string name="home_request_quote">“%1$s”</string>
     <string name="music_request_working">Looking for music…</string>
     <string name="music_request_working_count">%1$d of %2$d ready</string>
     <string name="music_request_suggestion_study">Something calm to study to</string>

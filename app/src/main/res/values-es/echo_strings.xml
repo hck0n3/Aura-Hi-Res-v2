@@ -1344,7 +1344,6 @@
     <string name="music_request_hint">Algo tranquilo para estudiar…</string>
     <string name="music_request_empty">No encontré nada para eso. Prueba describiéndolo de otra forma.</string>
     <string name="music_request_card_subtitle">Describe un momento y empieza a sonar</string>
-    <string name="home_request_quote">«%1$s»</string>
     <string name="music_request_working">Buscando música…</string>
     <string name="music_request_working_count">%1$d de %2$d listas</string>
     <string name="music_request_suggestion_study">Algo tranquilo para estudiar</string>

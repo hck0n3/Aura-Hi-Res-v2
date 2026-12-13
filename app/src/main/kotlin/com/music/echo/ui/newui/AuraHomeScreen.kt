@@ -667,8 +667,8 @@ fun AuraHomeScreen(
                 AuraHomeMoodChip(
                     text = stringResource(R.string.wrapped_year_title),
                     selected = true,
-                    // Row 1122 (owner 2026-12-13, «D · Revista»): on a phone the chips are text tabs.
-                    tab = phoneBitChord,
+                    // Row 1123 (owner 2026-12-13, «B · Portada y negro»): on a phone the chips are solid pills.
+                    solid = phoneBitChord,
                     onClick = {
                         ActionLog.tap(ActionId.HOME_WRAPPED_CHIP)
                         navController.navigateOnce("wrapped/${WrappedBuilder.yearArg(year)}")
@@ -683,7 +683,7 @@ fun AuraHomeScreen(
                 AuraHomeMoodChip(
                     text = stringResource(R.string.home_hybrid_chip),
                     selected = homeMode == AuraHomeMode.HYBRID,
-                    tab = phoneBitChord,
+                    solid = phoneBitChord,
                     onClick = {
                         ActionLog.tap(ActionId.HOME_HYBRID_CHIP)
                         val from = AuraHomeMode.entries.firstOrNull { it.name == hybridChipFrom }
@@ -700,7 +700,7 @@ fun AuraHomeScreen(
                 text = chip.title,
                 selected = selectedChip == chip,
                 onClick = { ActionLog.tap(ActionId.HOME_CHIP); viewModel.toggleChip(chip) },
-                tab = phoneBitChord,
+                solid = phoneBitChord,
             )
         }
     }
@@ -772,8 +772,8 @@ fun AuraHomeScreen(
                             chrome = heroChrome,
                             onPlay = { playAllSongs(heroTitle, heroPlan.queue) },
                             modifier = Modifier.animateItem(),
-                            // Row 1122 (owner 2026-12-13, «D · Revista»): on a phone, the magazine cover.
-                            magazine = phoneBitChord,
+                            // Row 1123 (owner 2026-12-13, «B · Portada y negro»): on a phone, the taller photo and the big title.
+                            portada = phoneBitChord,
                         )
                     // Row 1031: the new design's large heading (BitChord's Home / Explorar): the wordmark, «Inicio», the greeting.
                     } else if (newHome) {
@@ -856,8 +856,8 @@ fun AuraHomeScreen(
                         AuraMusicRequestCard(
                             // Row 1031: BitChord's glass bar in the new design.
                             bitChordBar = newHome,
-                            // Row 1122: on a phone, the magazine's quote.
-                            magazine = phoneBitChord,
+                            // Row 1123: on a phone, a row on the ground with the round glass sparkle.
+                            portada = phoneBitChord,
                             modifier = Modifier
                                 .animateItem()
                                 .padding(horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter, vertical = 4.dp),
@@ -883,9 +883,12 @@ fun AuraHomeScreen(
                                 pins = pins,
                                 onPinClick = openYtItem,
                                 onPinLongClick = ytItemMenu,
-                                // Row 1122 (owner 2026-12-13, «D · Revista»): on a phone, big figures, the Sorpréndeme button and the
-                                // pins as a ruled list.
-                                magazine = phoneBitChord,
+                                // Row 1123 (owner 2026-12-13, «B · Portada y negro»): on a phone, colour tiles (Top with the covers of
+                                // «Lo más escuchado este mes», already loaded here), Sorpréndeme's row and the pins as covers.
+                                portada = phoneBitChord,
+                                topCovers = if (phoneBitChord) {
+                                    remember(monthTop) { monthTop.mapNotNull { song -> song.thumbnailUrl?.takeIf { it.isNotBlank() } }.take(4) }
+                                } else emptyList(),
                                 modifier = Modifier
                                     .animateItem()
                                     .padding(top = 4.dp, bottom = 6.dp),
@@ -910,8 +913,8 @@ fun AuraHomeScreen(
                 }
 
                 // Row 1107 (owner 2026-12-12, «C · Revista»): «Tu año en Aura» as a panel of figures under the quick access,
-                // with the same window, threshold, actions and ✕ as the banner above (which the phone no longer draws); row 1122
-                // («D · Revista») draws it as a magazine section.
+                // with the same window, threshold, actions and ✕ as the banner above (which the phone no longer draws); row 1123
+                // («B · Portada y negro») draws it as a colour card.
                 if (selectedChip == null && phoneBitChord) {
                     item(key = "aura_home_wrapped", contentType = "aura_home_wrapped") {
                         AuraWrappedHomeCard(

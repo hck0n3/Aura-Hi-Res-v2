@@ -1492,6 +1492,7 @@ algo. Una captura de pantalla nunca muestra más de la mitad.
 | **«Parece que no tienes conexión a internet.»** + **«Continuar sin conexión»** | Inicio > superposición sin conexión | `ui/screens/HomeScreen.kt:2504-2518` | acción primaria | rara | solo sin red y sin datos cargados |
 
 > **Fila 1122 (2026-12-13), la parte de arriba de Inicio con el diseño nuevo en el teléfono — el dueño eligió «D · Revista»**
+> **(SUSTITUIDA por la fila 1123, «B · Portada y negro»: lo que sigue ya no se dibuja así; ver la nota de debajo)**
 > (sustituye, solo en esa parte, a la de la fila 1107; lo de debajo —«DESTACADOS PARA TI», «ESCUCHAR DE NUEVO»…— no cambia):
 > la **píldora de la cuenta** (cristal, su ‹ con Reconocer, Escuchar juntos, Historial, Sin conexión) sigue igual y a su lado
 > los chips **«Tu año en Aura»**, **«Gusto + tendencias»** y los **ánimos de YouTube** pasan a **pestañas de texto** (la
@@ -1508,6 +1509,29 @@ algo. Una captura de pantalla nunca muestra más de la mitad.
 > historias); mismo periodo (diciembre y primeros días de enero) y mismo umbral. «Sincronizando tu biblioteca…», sin foto del
 > día (título «Inicio» de siempre, con las pestañas en su fila de siempre), la página de cada ánimo, sin conexión, deslizar para actualizar:
 > igual. Tableta, ventana ancha, plegable abierto, horizontal, TV, coche y diseño anterior no cambian. Nada se quita ni se oculta.
+
+> **Fila 1123 (2026-12-13), la parte de arriba de Inicio con el diseño nuevo en el teléfono — el dueño rechazó «D · Revista»
+> («no se ve bien con el cristal de la app») y eligió «B · Portada y negro»** (sustituye a la de la fila 1122; lo de debajo
+> —«DESTACADOS PARA TI», «ESCUCHAR DE NUEVO»…— no cambia). Cristal solo en lo que flota (píldora de la cuenta, mini, barra) y en
+> dos botones redondos (la chispa de Pedir música y el ✕ de «Tu año»); todo lo demás sólido o directo sobre el negro.
+> **«Tu sonido de hoy»** vuelve a ser la **foto del artista del día a sangre** desde arriba (≈ 60 % del alto), fundida a negro; sobre
+> ella la **píldora de la cuenta** (cristal, su ‹ con Reconocer, Escuchar juntos, Historial, Sin conexión) y a su lado los chips
+> **«Tu año en Aura»**, **«Gusto + tendencias»** y los **ánimos de YouTube** como **píldoras sólidas oscuras** (la elegida en el
+> acento; mismo toque, mismas condiciones; la fila desliza y no pasa por debajo de la píldora); al pie, la marca **«AURA HI-RES»**, el
+> saludo **«BUENOS DÍAS, NOMBRE»** (nombre en el acento), **«Tu sonido de hoy»** grande en dos líneas, las **caras** con **«Empieza
+> con …»** y el **▶ festoneado** (atenuado hasta que hay cola). **«Pedir música»**: fila entre separadores con la chispa en un
+> **círculo de cristal**, «Describe un momento y empieza a sonar» y › (el círculo de carga mientras busca; toda la fila abre la
+> misma hoja; solo con conexión). **Me gusta · Descargas · Top**: tres **baldosas de color** (rosa con la cuenta, turquesa con la
+> cuenta, y Top 50 con cuatro portadas de «Lo más escuchado este mes» —ámbar con su icono si hay menos—); cada una abre lo mismo
+> que su píldora. **Sorpréndeme**: fila con separador y su detalle («Mezcla de tu gusto», «Tu gusto · N nuevas» o «Algo al
+> azar»; círculo mientras elige, otro toque cancela). **«Fijadas en inicio»**: fila deslizable de **portadas de 104 dp** con la
+> chincheta en un círculo sólido y el nombre debajo, una vez (toque abre, pulsación larga = menú; sin fijadas no sale). **«Tu año
+> en Aura»**: **tarjeta de color** con «TU AÑO EN AURA», el año grande, el **✕ redondo de cristal** (oculta ese año), minutos,
+> artistas, tu género y tu personalidad de dos en dos (cada cifra solo si existe) y el botón blanco **«¡Vamos allá!»** (abre las
+> historias); mismo periodo (diciembre y primeros días de enero) y mismo umbral. «Sincronizando tu biblioteca…», sin foto del día
+> (título «Inicio» de siempre, con los chips —ahora sólidos— en su fila), la página de cada ánimo, sin conexión, deslizar para
+> actualizar y la barra esmerilada que entra al bajar: igual. Tableta, ventana ancha, plegable abierto, horizontal, TV, coche y
+> diseño anterior no cambian. Nada se quita ni se oculta.
 
 ## 10.1 Inicio sin conexión
 

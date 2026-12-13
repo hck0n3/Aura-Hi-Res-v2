@@ -11,9 +11,10 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,16 +44,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -256,8 +260,10 @@ internal fun AuraBitChordQuickPills(
     onPinClick: (YTItem) -> Unit,
     onPinLongClick: (YTItem) -> Unit,
     modifier: Modifier = Modifier,
-    /** Row 1122 (owner 2026-12-13, «D · Revista», phone): figures, the Sorpréndeme button and the pins as a list ([AuraMagazineQuickAccess]). */
-    magazine: Boolean = false,
+    /** Row 1123 (owner 2026-12-13, «B · Portada y negro», phone): colour tiles, Sorpréndeme's row and the pins' covers ([AuraHomePortadaQuickAccess]). */
+    portada: Boolean = false,
+    /** Row 1123: the covers Top's tile draws ([portada]; with fewer than four, its colour and icon). */
+    topCovers: List<String> = emptyList(),
 ) {
     val database = LocalDatabase.current
     val likedCount by remember(database) { database.likedSongsCount() }.collectAsState(initial = 0)
@@ -287,13 +293,13 @@ internal fun AuraBitChordQuickPills(
     val openDownloads = { ActionLog.tap(ActionId.HOME_QUICK_DOWNLOADED); navController.navigate("auto_playlist/downloaded") }
     val openTop = { ActionLog.tap(ActionId.HOME_QUICK_TOP); navController.navigate("top_playlist/$topSize") }
     Column(modifier.fillMaxWidth()) {
-    if (magazine) {
+    if (portada) {
         // The same three counts, labels, actions and logs, and Sorpréndeme's detail; a tap while it picks still cancels it.
-        AuraMagazineQuickAccess(
-            figures = listOf(
-                AuraMagazineFigure(likedCount.toString(), likedLabel, likedName, onClick = openLiked),
-                AuraMagazineFigure(downloadedCount.toString(), downloadsLabel, downloadedName, onClick = openDownloads),
-                AuraMagazineFigure(topCount.toString(), topLabel, topName, onClick = openTop),
+        AuraHomePortadaQuickAccess(
+            tiles = listOf(
+                AuraHomePortadaTile(likedCount.toString(), likedLabel, likedName, AuraIcons.HeartFilled, AuraHomePortadaLikedFill, onClick = openLiked),
+                AuraHomePortadaTile(downloadedCount.toString(), downloadsLabel, downloadedName, AuraIcons.Downloaded, AuraHomePortadaDownloadsFill, onClick = openDownloads),
+                AuraHomePortadaTile(topCount.toString(), topLabel, topName, AuraIcons.Music, AuraHomePortadaTopFill, onClick = openTop, covers = topCovers),
             ),
             surpriseLabel = surpriseLabel,
             surpriseDetail = surpriseDetail,
@@ -304,7 +310,6 @@ internal fun AuraBitChordQuickPills(
             pinCovers = pinCovers,
             onPinClick = onPinClick,
             onPinLongClick = onPinLongClick,
-            modifier = Modifier.padding(horizontal = AURA_BITCHORD_GUTTER),
         )
     } else LazyRow(
         contentPadding = PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
@@ -368,18 +373,40 @@ internal fun AuraBitChordQuickPills(
 private val AURA_BITCHORD_PILL_GAP = 8.dp
 private val AURA_BITCHORD_PIN_COVER = 28.dp
 
-/** One big figure of [AuraMagazineQuickAccess]: what a quick pill showed ([value], [label]) and opens ([onClick]). */
-internal class AuraMagazineFigure(val value: String, val label: String, val clickLabel: String, val onClick: () -> Unit)
+/**
+ * One colour tile of [AuraHomePortadaQuickAccess]: what a quick pill showed ([value], [label]) and opens ([onClick]), on [fill];
+ * with four [covers] (Top), those covers instead of the colour and the [icon].
+ */
+internal class AuraHomePortadaTile(
+    val value: String,
+    val label: String,
+    val clickLabel: String,
+    val icon: ImageVector,
+    val fill: Brush,
+    val onClick: () -> Unit,
+    val covers: List<String> = emptyList(),
+)
+
+/** The tiles' colours (mock16 `gen_inicio.py`: Me gusta pink, Descargas teal; Top's amber where it has no covers). */
+private val AuraHomePortadaLikedFill = Brush.linearGradient(listOf(Color(0xFFFF6AA2), Color(0xFFB3245E)))
+private val AuraHomePortadaDownloadsFill = Brush.linearGradient(listOf(Color(0xFF38E0C4), Color(0xFF127A86)))
+private val AuraHomePortadaTopFill = SolidColor(Color(0xFFE0A92A))
+
+private val AuraHomePortadaTileShape = RoundedCornerShape(18.dp)
+private val AURA_PORTADA_TILE_HEIGHT = 110.dp
+private val AURA_PORTADA_PIN = 104.dp
+private val AuraHomePortadaPinShape = RoundedCornerShape(14.dp)
 
 /**
- * Me gusta · Descargas · Top as big [figures] between hairlines (each opens what its pill opened), «Sorpréndeme» with its detail
- * as a wide outlined button (the spinner while it picks; a tap then cancels, [onSurprise]), and the [pins] under «FIJADAS EN
- * INICIO» as a ruled list (cover, name, pin; tap opens, long press opens the menu). No pins, no list. Static: no motion.
+ * Me gusta · Descargas · Top as three colour [tiles] with their figure big (each opens what its pill opened), «Sorpréndeme» with
+ * its detail as a row with a separator (the spinner while it picks; a tap then cancels, [onSurprise]), and the [pins] under
+ * «Fijadas en inicio» as a row of 104 dp covers with the pin in a solid circle and the name under them (tap opens, long press
+ * opens the menu). No pins, no row. Static: no motion, no blur.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun AuraMagazineQuickAccess(
-    figures: List<AuraMagazineFigure>,
+internal fun AuraHomePortadaQuickAccess(
+    tiles: List<AuraHomePortadaTile>,
     surpriseLabel: String,
     surpriseDetail: String,
     surpriseClickLabel: String,
@@ -391,112 +418,154 @@ internal fun AuraMagazineQuickAccess(
     onPinLongClick: (YTItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val line = AuraPalette.SurfaceLine
     Column(modifier.fillMaxWidth()) {
-        AuraMagazineHairline(Modifier.padding(top = 12.dp))
-        Row(Modifier.fillMaxWidth()) {
-            figures.forEachIndexed { index, figure ->
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .drawBehind {
-                            if (index > 0) drawLine(line, Offset(0f, 0f), Offset(0f, size.height), strokeWidth = 1.dp.toPx())
-                        }
-                        .auraClickableInternal(onClick = figure.onClick, contentDescription = figure.clickLabel)
-                        .padding(start = if (index > 0) 10.dp else 0.dp, end = 4.dp, top = 10.dp, bottom = 9.dp),
-                ) {
-                    Text(
-                        text = figure.value,
-                        style = AuraType.RowTitle.copy(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp),
-                        color = AuraPalette.OnGround,
-                        maxLines = 1,
-                        overflow = AuraDefaultOverflow,
-                        autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 30.sp),
-                    )
-                    Text(
-                        text = figure.label,
-                        style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp),
-                        color = AuraPalette.OnGroundMuted,
-                        maxLines = 2,
-                        overflow = AuraDefaultOverflow,
-                    )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AURA_BITCHORD_GUTTER)
+                .padding(top = 10.dp, bottom = 4.dp),
+        ) {
+            tiles.forEach { tile -> AuraHomePortadaTileCard(tile, Modifier.weight(1f)) }
+        }
+        Column(Modifier.padding(horizontal = AURA_BITCHORD_GUTTER)) {
+            AuraHomePortadaRow(
+                title = surpriseLabel,
+                detail = surpriseDetail,
+                clickLabel = surpriseClickLabel,
+                onClick = onSurprise,
+                badge = Modifier.clip(CircleShape).background(AuraPalette.SurfaceFill),
+            ) {
+                if (surprising) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AuraPalette.OnGround)
+                } else {
+                    AuraIconGlyph(icon = AuraIcons.Shuffle, contentDescription = null, size = 20.dp, tint = AuraPalette.OnGround)
                 }
             }
-        }
-        AuraMagazineHairline()
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-            modifier = Modifier
-                .padding(top = 10.dp)
-                .fillMaxWidth()
-                .heightIn(min = AuraSpacing.MinTouchTarget)
-                .clip(AuraShapes.Pill)
-                .border(1.5.dp, AuraPalette.OnGround.copy(alpha = 0.4f), AuraShapes.Pill)
-                .auraClickableInternal(onClick = onSurprise, contentDescription = surpriseClickLabel)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-        ) {
-            if (surprising) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AuraPalette.OnGround)
-            } else {
-                AuraIconGlyph(icon = AuraIcons.Shuffle, contentDescription = null, size = 18.dp, tint = AuraPalette.OnGround)
-            }
-            Text(
-                text = surpriseLabel,
-                style = AuraType.RowTitle.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold),
-                color = AuraPalette.OnGround,
-                maxLines = 1,
-                overflow = AuraDefaultOverflow,
-            )
-            Text(
-                text = surpriseDetail,
-                style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp),
-                color = AuraPalette.OnGroundMuted,
-                maxLines = 2,
-                overflow = AuraDefaultOverflow,
-                modifier = Modifier.weight(1f, fill = false),
-            )
+            AuraDivider()
         }
         if (pins.isNotEmpty()) {
-            AuraMagazineKicker(stringResource(R.string.speed_dial), Modifier.padding(top = 16.dp, bottom = 2.dp), isHeading = true)
-            pins.forEach { pin ->
-                key(pin.id) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+            Text(
+                text = stringResource(R.string.speed_dial),
+                style = AuraType.ContentSection.copy(fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold),
+                color = AuraPalette.OnGround,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier
+                    .padding(horizontal = AURA_BITCHORD_GUTTER)
+                    .padding(top = 20.dp, bottom = 10.dp)
+                    .semantics { heading() },
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                items(pins, key = { "aura_home_portada_pin_" + it.id }, contentType = { "aura_home_portada_pin" }) { pin ->
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = AuraSpacing.MinTouchTarget)
-                            .combinedClickable(onClick = { onPinClick(pin) }, onClickLabel = pin.title, onLongClick = { onPinLongClick(pin) })
-                            .padding(vertical = 7.dp),
+                            .width(AURA_PORTADA_PIN)
+                            .combinedClickable(onClick = { onPinClick(pin) }, onClickLabel = pin.title, onLongClick = { onPinLongClick(pin) }),
                     ) {
-                        AuraCover(
-                            thumbnailUrl = pin.thumbnail,
-                            size = AURA_MAGAZINE_PIN_COVER,
-                            seed = pin.title,
-                            shape = RoundedCornerShape(4.dp),
-                            decodeTo = 96,
-                            generated = pinCovers[pin.id],
-                        )
-                        Spacer(Modifier.width(11.dp))
+                        Box {
+                            AuraCover(
+                                thumbnailUrl = pin.thumbnail,
+                                size = AURA_PORTADA_PIN,
+                                seed = pin.title,
+                                shape = AuraHomePortadaPinShape,
+                                generated = pinCovers[pin.id],
+                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(auraGlassTint()),
+                            ) {
+                                AuraIconGlyph(icon = AuraIcons.Pin, contentDescription = null, size = 13.dp, tint = AuraPalette.Teal)
+                            }
+                        }
                         Text(
                             text = pin.title,
                             style = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold),
                             color = AuraPalette.OnGround,
-                            maxLines = 2,
+                            maxLines = 3,
                             overflow = AuraDefaultOverflow,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.padding(top = 7.dp, bottom = 4.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
-                        AuraIconGlyph(icon = AuraIcons.Pin, contentDescription = null, size = 14.dp, tint = AuraPalette.OnGroundMuted)
                     }
-                    AuraMagazineHairline()
                 }
             }
         }
     }
 }
 
-private val AURA_MAGAZINE_PIN_COVER = 36.dp
+/** One colour tile: its icon at the top, its figure big and its name at the foot; Top with covers draws them under a shade. */
+@Composable
+private fun AuraHomePortadaTileCard(tile: AuraHomePortadaTile, modifier: Modifier) {
+    val collage = tile.covers.size >= 4
+    Box(
+        modifier = modifier
+            .clip(AuraHomePortadaTileShape)
+            .background(tile.fill)
+            .auraClickableInternal(onClick = tile.onClick, contentDescription = tile.clickLabel),
+    ) {
+        if (collage) {
+            Column(Modifier.matchParentSize()) {
+                tile.covers.take(4).chunked(2).forEach { pair ->
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                        pair.forEach { url ->
+                            AuraStableCoverImage(
+                                url = url,
+                                contentScale = ContentScale.Crop,
+                                decodeTo = 128,
+                                seed = url,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                    }
+                }
+            }
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))),
+            )
+        }
+        Column(
+            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = AURA_PORTADA_TILE_HEIGHT)
+                .padding(12.dp),
+        ) {
+            if (collage) {
+                Spacer(Modifier.height(30.dp))
+            } else {
+                AuraIconGlyph(icon = tile.icon, contentDescription = null, size = 30.dp, tint = Color.White)
+            }
+            Column(Modifier.padding(top = 8.dp)) {
+                Text(
+                    text = tile.value,
+                    style = AuraType.RowTitle.copy(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.4).sp),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 20.sp),
+                )
+                Text(
+                    text = tile.label,
+                    style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.9f),
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+        }
+    }
+}
 
 /** One pill: 44 dp of glass ([AuraTopControlSize]) inside its 48 dp touch target. */
 @OptIn(ExperimentalFoundationApi::class)

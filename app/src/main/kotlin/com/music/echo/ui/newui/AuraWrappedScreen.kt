@@ -67,8 +67,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -1410,7 +1408,7 @@ internal fun AuraWrappedHomeCard(
     navController: NavController,
     modifier: Modifier = Modifier,
     banner: (@Composable (Modifier, String, () -> Unit, () -> Unit) -> Unit)? = null,
-    /** Row 1107 / 1122 (owner 2026-12-13, Inicio «D · Revista», phone): the panel of figures ([AuraWrappedHomePanel]). */
+    /** Row 1107 / 1123 (owner 2026-12-13, Inicio «B · Portada y negro», phone): the colour card of figures ([AuraWrappedHomePanel]). */
     panel: Boolean = false,
 ) {
     var dismissedYear by rememberPreference(WrappedHomeDismissedYearKey, 0)
@@ -1512,14 +1510,20 @@ private suspend fun auraWrappedHomeFigures(context: Context, database: MusicData
         }
     }
 
-/** The giant year's ink (the mock-up's violet → pink → orange). */
-private val AuraWrappedHomeYearInk = listOf(Color(0xFF8B6BFF), Color(0xFFE0509F), Color(0xFFFF9A5C))
+/** The card's fixed colour (mock16 «B · Portada y negro»: violet → magenta → orange), never a pale card on any ground. */
+private val AuraWrappedHomeCardFill = Brush.linearGradient(
+    0f to Color(0xFF5B2BD9),
+    0.55f to Color(0xFFB0338C),
+    1f to Color(0xFFFF7A3D),
+)
+private val AuraWrappedHomeCardShape = RoundedCornerShape(22.dp)
 
 /**
- * Row 1122 (owner 2026-12-13, Inicio «D · Revista», phone): «Tu año en Aura» as a magazine section — the rule, «TU AÑO EN AURA»
- * with the ✕ ([onDismiss], the card's own) at its end, the year enormous in a gradient, the minutes, the artists, the top genre
- * and the personality two by two (each only when the summary has it) and «¡Vamos allá! →» ([onStart], the card's own). Drawn
- * once the figures are read (one local read; later ones from the cache), so it never jumps. Static: no motion, no blur.
+ * Row 1123 (owner 2026-12-13, Inicio «B · Portada y negro», phone): «Tu año en Aura» as a colour card — «TU AÑO EN AURA», the year
+ * big, the round glass ✕ ([onDismiss], the card's own; the floating controls' glass, [auraTopControlGlass]), the minutes, the
+ * artists, the top genre and the personality two by two (each only when the summary has it) and the white «¡Vamos allá!»
+ * ([onStart], the card's own). Drawn once the figures are read (one local read; later ones from the cache), so it never jumps.
+ * Static: no motion, no blur.
  */
 @Composable
 private fun AuraWrappedHomePanel(year: Int, yearText: String, onStart: () -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
@@ -1533,9 +1537,6 @@ private fun AuraWrappedHomePanel(year: Int, yearText: String, onStart: () -> Uni
         value = auraWrappedHomeFigures(context, database, year)
     }.value ?: return
     val title = stringResource(R.string.wrapped_year_title)
-    val bigYear = remember(yearText) {
-        buildAnnotatedString { withStyle(SpanStyle(brush = Brush.horizontalGradient(AuraWrappedHomeYearInk))) { append(yearText) } }
-    }
     // Each figure with its caption (null: a counted text, split by [AuraWrappedHomeFigure]); only those the summary has.
     val cells = buildList<Pair<String, String?>> {
         figures.minutes?.let { minutes -> add(pluralStringResource(R.plurals.wrapped_minutes, minutes.toInt(), minutes.toInt()) to null) }
@@ -1543,66 +1544,75 @@ private fun AuraWrappedHomePanel(year: Int, yearText: String, onStart: () -> Uni
         figures.genre?.let { add(it to stringResource(R.string.home_wrapped_genre)) }
         figures.personality?.let { add(stringResource(auraPersonalityName(it)) to stringResource(R.string.home_wrapped_personality)) }
     }
-    Column(modifier = modifier.fillMaxWidth().padding(top = 10.dp)) {
-        AuraMagazineRule()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AuraMagazineKicker(text = title, modifier = Modifier.weight(1f), isHeading = true)
-            AuraIconButton(
-                icon = Icons.Rounded.Close,
-                contentDescription = stringResource(R.string.wrapped_home_dismiss),
-                onClick = onDismiss,
-                size = 18.dp,
-                modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
-            )
-        }
-        Text(
-            text = bigYear,
-            style = AuraType.ScreenTitle.copy(fontSize = 64.sp, lineHeight = 1.em, fontWeight = FontWeight.Black, letterSpacing = (-0.045).em),
-            color = AuraPalette.OnGround,
-            maxLines = 1,
-            overflow = AuraDefaultOverflow,
-            modifier = Modifier.padding(bottom = 6.dp),
-        )
-        cells.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                pair.forEach { (text, caption) ->
-                    Box(Modifier.weight(1f)) { AuraWrappedHomeFigure(text, caption) }
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+    Column(
+        modifier = modifier
+            .padding(top = 16.dp)
+            .fillMaxWidth()
+            .clip(AuraWrappedHomeCardShape)
+            .background(AuraWrappedHomeCardFill)
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 12.dp),
+    ) {
+        Row {
+            Column(Modifier.weight(1f).padding(top = 8.dp)) {
+                AuraWrappedKicker(text = title.uppercase(Locale.ROOT), color = Color.White.copy(alpha = 0.85f), chevron = false)
+                Text(
+                    text = yearText,
+                    style = AuraType.ScreenTitle.copy(fontSize = 48.sp, lineHeight = 1.em, fontWeight = FontWeight.Black, letterSpacing = (-0.04).em),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                )
+            }
+            Box(contentAlignment = Alignment.Center) {
+                Box(Modifier.size(AuraTopControlSize).auraTopControlGlass(CircleShape))
+                AuraIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.wrapped_home_dismiss),
+                    onClick = onDismiss,
+                    size = 18.dp,
+                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+                )
             }
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .heightIn(min = AuraSpacing.MinTouchTarget)
-                .tvFocusable(isTvOrCar, AuraShapes.Pill)
-                .clip(AuraShapes.Pill)
-                .auraClickableInternal(onClick = onStart, contentDescription = "$title $yearText"),
-        ) {
-            Text(
-                text = stringResource(R.string.wrapped_hub_start),
-                style = AuraType.RowTitle.copy(fontWeight = FontWeight.Black),
-                color = AuraPalette.Teal,
-                maxLines = 2,
-                overflow = AuraDefaultOverflow,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Text(
-                text = "→",
-                style = AuraType.RowTitle.copy(fontWeight = FontWeight.Black),
-                color = AuraPalette.Teal,
-                maxLines = 1,
-                overflow = AuraDefaultOverflow,
-                modifier = Modifier.clearAndSetSemantics {},
-            )
+        Column(Modifier.padding(end = 8.dp)) {
+            cells.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                    pair.forEach { (text, caption) ->
+                        Box(Modifier.weight(1f)) { AuraWrappedHomeFigure(text, caption) }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .fillMaxWidth()
+                    .heightIn(min = AuraSpacing.MinTouchTarget)
+                    .tvFocusable(isTvOrCar, AuraShapes.Pill)
+                    .clip(AuraShapes.Pill)
+                    .background(Color.White)
+                    .auraClickableInternal(onClick = onStart, contentDescription = "$title $yearText")
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.wrapped_hub_start),
+                    style = AuraType.RowTitle.copy(fontWeight = FontWeight.ExtraBold),
+                    color = AuraWrappedStartInk,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
         }
     }
 }
 
 /**
- * One figure of [AuraWrappedHomePanel], big, with its [caption] under it; without a caption, a counted text («9.778 minutos»)
- * is split into its figure and its words ([StatsFormat.figure], as the hub's minutes). Read by TalkBack as one line.
+ * One figure of [AuraWrappedHomePanel] on one line, the figure bold and its [caption] small after it; without a caption, a
+ * counted text («9.778 minutos») is split into its figure and its words ([StatsFormat.figure], as the hub's minutes). White on
+ * the card; one text for TalkBack.
  */
 @Composable
 private fun AuraWrappedHomeFigure(text: String, caption: String? = null) {
@@ -1610,24 +1620,22 @@ private fun AuraWrappedHomeFigure(text: String, caption: String? = null) {
         if (caption != null) text to caption
         else StatsFormat.figure(text) { NumberFormat.getIntegerInstance().format(it) } ?: (text to null)
     }
-    Column(Modifier.semantics(mergeDescendants = true) {}) {
-        Text(
-            text = parts.first,
-            style = AuraType.CalloutTitle.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Black),
-            color = AuraPalette.OnGround,
-            maxLines = 2,
-            overflow = AuraDefaultOverflow,
-        )
-        parts.second?.takeIf { it.isNotBlank() }?.let {
-            Text(
-                text = it,
-                style = AuraType.RowSubtitle,
-                color = AuraPalette.OnGround.copy(alpha = 0.75f),
-                maxLines = 1,
-                overflow = AuraDefaultOverflow,
-            )
+    val line = remember(parts) {
+        buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) { append(parts.first) }
+            parts.second?.takeIf { it.isNotBlank() }?.let {
+                append(" ")
+                withStyle(SpanStyle(fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f))) { append(it) }
+            }
         }
     }
+    Text(
+        text = line,
+        style = AuraType.RowTitle.copy(fontSize = 15.sp),
+        color = Color.White,
+        maxLines = 2,
+        overflow = AuraDefaultOverflow,
+    )
 }
 
 /**
