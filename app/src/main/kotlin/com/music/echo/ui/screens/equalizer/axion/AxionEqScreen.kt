@@ -42,6 +42,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.*
@@ -388,10 +389,12 @@ fun AxionEqScreen(
                 // «siempre y cuando tengan el ecualizador»: whenever the EQ is on, changed or not.
                 visible = enabled,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    // Owner 2026-12-13: «el botón flotante, que sea solo el icono de guardar del lado derecho» — a round
+                    // icon-only button at the right edge of the content column (same action, glass and TV focus).
+                    .align(Alignment.BottomEnd)
                     // Owner 2026-12-02: «el botón flotante de guardar no se ve». The shell's mini player floats over the
                     // bottom of every screen and covered it; it sits above the player-aware inset, like the other lists.
-                    .padding(bottom = saveBottomInset + 16.dp),
+                    .padding(bottom = saveBottomInset + 16.dp, end = (maxWidth - contentWidth) / 2 + 16.dp),
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
@@ -402,7 +405,7 @@ fun AxionEqScreen(
                             shape = AuraShapes.Pill,
                             scaleFocused = 1.06f,
                         )
-                        .height(52.dp)
+                        .size(56.dp)
                         .clip(AuraShapes.Pill)
                         .then(
                             if (saveLiquid) {
@@ -419,23 +422,13 @@ fun AxionEqScreen(
                                     .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
                             },
                         )
-                        .auraClickableInternal(onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE); showSaveDialog = true }),
+                        .auraClickableInternal(
+                            onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE); showSaveDialog = true },
+                            contentDescription = stringResource(R.string.eq_save),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = AuraPalette.Teal, modifier = Modifier.size(18.dp))
-                        Text(
-                            stringResource(R.string.eq_save),
-                            style = AuraType.Chip,
-                            color = AuraPalette.OnGround,
-                            maxLines = 1,
-                            overflow = AuraDefaultOverflow,
-                        )
-                    }
+                    Icon(Icons.Rounded.Save, contentDescription = stringResource(R.string.eq_save), tint = AuraPalette.Teal, modifier = Modifier.size(26.dp))
                 }
             }
         }

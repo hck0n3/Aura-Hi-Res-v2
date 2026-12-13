@@ -7122,3 +7122,7 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > artista» y modo «Suscribirme») y en «Ver artista» del menú ⋯ con varios artistas, las filas van agrupadas en la losa
 > de cristal del menú ⋯ (como «Añadir a lista»), con el texto de las filas del menú. Mismas filas, mismo orden, mismo
 > chip «Suscribirme / Suscrito», misma navegación. Nada se quita ni se oculta.
+
+> **Fila 1128 (2026-12-13), ecualizador ▸ botón flotante «Guardar»** — ahora es un botón redondo solo con el icono de
+> guardar, abajo a la derecha. Misma acción (abre «Guardar perfil»), misma condición (ecualizador encendido); el nombre
+> «Guardar» se mantiene para TalkBack. Nada se quita ni se oculta.
