@@ -188,7 +188,7 @@ class AuraBitChordBarsFoldGuardTest {
         // Row 1045 (owner 2026-12-09, BitChord's buttons): next keeps this gate; previous also leaves the new design's phone mini.
         assertEquals(1, Regex("""if \(widePillMode\?\.miniCompact != true && miniSkipsRoom\) \{""").findAll(mini).count())
         assertEquals(1, Regex("""if \(widePillMode\?\.miniCompact != true && miniSkipsRoom && !bitChordTransport\) \{""").findAll(mini).count())
-        assertTrue(mini.contains("val miniSkipsRoom = !foldedAccessory && miniGutter <= AuraBarGutter - AuraFloatingInset + 1.dp"))
+        assertTrue(mini.contains("derivedStateOf { !foldedAccessory && miniGutter <= AuraBarGutter - AuraFloatingInset + 1.dp }"))
         assertTrue(mini.contains("foldedAccessory -> AuraFoldGutter + AuraFoldCircle + AuraFoldSpacing - AuraFloatingInset"))
         // Owner 2026-12-11: beside the wide nav capsule the mini fills the same 64 dp glass (no 4 dp inset).
         assertTrue(mini.contains("bitChordTransport -> AURA_MINI_TALL_INSET"))

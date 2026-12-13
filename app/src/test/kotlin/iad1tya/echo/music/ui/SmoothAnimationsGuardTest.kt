@@ -41,4 +41,16 @@ class SmoothAnimationsGuardTest {
             .substringBefore("expandedBound = maxHeight,")
         assertTrue(extra.contains("folded = iad1tya.echo.music.ui.newui.AuraNavFold.folded,"))
     }
+
+    @Test
+    fun `row 1155 - the mini's gutter animates in the layout phase, not in its composition`() {
+        val shell = main("ui/newui/AuraShell.kt")
+        val mini = shell.substringAfter("fun AuraMiniPlayer(").substringBefore("internal fun Modifier.unstealableClick(")
+        assertTrue(mini.contains("val miniGutter by androidx.compose.animation.core.animateDpAsState("))
+        // Read only inside a derived state and a layout lambda.
+        assertTrue(mini.contains("val miniSkipsRoom by remember(foldedAccessory) {\n        derivedStateOf { !foldedAccessory && miniGutter <= "))
+        assertTrue(mini.contains("val horizontalPx = miniGutter.roundToPx()"))
+        assertFalse(mini.contains("padding(horizontal = miniGutter"))
+        assertEquals(3, Regex("""\bminiGutter\b""").findAll(mini).count())
+    }
 }

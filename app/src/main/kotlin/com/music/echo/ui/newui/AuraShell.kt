@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.offline.Download
@@ -1117,8 +1118,11 @@ fun AuraMiniPlayer(
         label = "auraMiniGutter",
     )
     // Review 4: the skip buttons come back once the pill has widened again (the gutter back to the unfolded one), not while
-    // it still narrows the three 48 dp boxes into the folded width.
-    val miniSkipsRoom = !foldedAccessory && miniGutter <= AuraBarGutter - AuraFloatingInset + 1.dp
+    // it still narrows the three 48 dp boxes into the folded width. Row 1155: derived, so the gutter's frames do not recompose
+    // the mini; only the flip of this answer does.
+    val miniSkipsRoom by remember(foldedAccessory) {
+        derivedStateOf { !foldedAccessory && miniGutter <= AuraBarGutter - AuraFloatingInset + 1.dp }
+    }
 
     val castHandler = remember(playerConnection) {
         runCatching { playerConnection.service.castConnectionHandler }.getOrNull()
@@ -1181,7 +1185,19 @@ fun AuraMiniPlayer(
                         widePillMode != null -> 0.dp
                         else -> AURA_MINI_BAR_INSET
                     }
-                    Modifier.padding(horizontal = miniGutter, vertical = vertical)
+                    // Row 1155: the animated gutter is read in the layout phase (a padding), so its frames on each fold
+                    // re-measure the pill without recomposing the whole mini and rebuilding its glass chain.
+                    Modifier.layout { measurable, constraints ->
+                        val horizontalPx = miniGutter.roundToPx()
+                        val verticalPx = vertical.roundToPx()
+                        val placeable = measurable.measure(constraints.offset(-2 * horizontalPx, -2 * verticalPx))
+                        layout(
+                            constraints.constrainWidth(placeable.width + 2 * horizontalPx),
+                            constraints.constrainHeight(placeable.height + 2 * verticalPx),
+                        ) {
+                            placeable.place(horizontalPx, verticalPx)
+                        }
+                    }
                 } else {
                     Modifier
                 },
