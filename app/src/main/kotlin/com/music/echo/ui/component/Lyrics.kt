@@ -1302,6 +1302,85 @@ fun Lyrics(
                     items = lines,
                     key = { index, item -> "$index-${item.time}" } 
                 ) { index, item ->
+                    // Row 1195 (owner 2026-12-13, «llenándose letra por letra… tal cual como lo hace SimpMusic»): the SimpMusic
+                    // style takes the position as a LAMBDA read in its draw phase, so it is decided before the per-frame read
+                    // below and no line recomposes per frame for it.
+                    if (effectiveAnimationStyle == LyricsAnimationStyle.SIMPMUSIC) {
+                        val isSelected = selectedIndices.contains(index)
+                        val currentLineTime = lines.getOrNull(displayedCurrentLineIndex)?.time ?: -1L
+                        SimpMusicLyricsLine(
+                            entry = item,
+                            isSynced = isSynced,
+                            isActive = index == displayedCurrentLineIndex ||
+                                (displayedCurrentLineIndex >= 0 && item.time == currentLineTime),
+                            playheadMs = { currentPlaybackPosition + lyricsOffset },
+                            ink = expressiveAccent,
+                            dimAlpha = inactiveLineAlpha * 0.7f,
+                            textSize = lyricsTextSize,
+                            lineSpacing = lyricsLineSpacing,
+                            lyricsTextPosition = lyricsTextPosition,
+                            showRomanized = currentSong?.romanizeLyrics == true && (
+                                    romanizeJapaneseLyrics ||
+                                            romanizeKoreanLyrics ||
+                                            romanizeRussianLyrics ||
+                                            romanizeUkrainianLyrics ||
+                                            romanizeSerbianLyrics ||
+                                            romanizeBulgarianLyrics ||
+                                            romanizeBelarusianLyrics ||
+                                            romanizeKyrgyzLyrics ||
+                                            romanizeMacedonianLyrics ||
+                                            romanizeChineseLyrics ||
+                                            romanizeHindiLyrics ||
+                                            romanizePunjabiLyrics),
+                            showTranslated = hasActiveTranslations,
+                            isSelectionModeActive = isSelectionModeActive,
+                            isSelected = isSelected,
+                            onClick = {
+                                ActionLog.tap(ActionId.LYR_LINE)
+                                if (isSelectionModeActive) {
+                                    if (isSelected) {
+                                        selectedIndices.remove(index)
+                                        if (selectedIndices.isEmpty()) isSelectionModeActive = false
+                                    } else {
+                                        if (selectedIndices.size < maxSelectionLimit) selectedIndices.add(index)
+                                        else showMaxSelectionToast = true
+                                    }
+                                } else if (isSynced && lyricsClickSeekEnabled && !isGuest) {
+                                    val lyricsOffset = currentSong?.song?.lyricsOffset ?: 0
+                                    playerConnection.seekTo((item.time - lyricsOffset).coerceAtLeast(0))
+                                    scope.launch {
+                                        lazyListState.scrollToItem(index = index)
+                                        val itemInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+                                        if (itemInfo != null) {
+                                            val viewportHeight = lazyListState.layoutInfo.viewportEndOffset - lazyListState.layoutInfo.viewportStartOffset
+                                            val center = lazyListState.layoutInfo.viewportStartOffset + (viewportHeight / 2)
+                                            val itemCenter = itemInfo.offset + itemInfo.size / 2
+                                            val offset = itemCenter - center
+                                            if (kotlin.math.abs(offset) > 10) {
+                                                lazyListState.animateScrollBy(
+                                                    value = offset.toFloat(),
+                                                    animationSpec = tween(durationMillis = 1500)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    lastPreviewTime = 0L
+                                }
+                            },
+                            onLongClick = {
+                                ActionLog.tap(ActionId.LYR_LINE_SELECT)
+                                if (!isSelectionModeActive) {
+                                    isSelectionModeActive = true
+                                    selectedIndices.add(index)
+                                } else if (!isSelected && selectedIndices.size < maxSelectionLimit) {
+                                    selectedIndices.add(index)
+                                } else if (!isSelected) {
+                                    showMaxSelectionToast = true
+                                }
+                            },
+                        )
+                        return@itemsIndexed
+                    }
                     // Row 347 (plan C4, battery): the playback position changes EVERY FRAME. It used to be read
                     // up here for the whole list, so every visible line recomposed every frame while lyrics
                     // were open. Only the lines that animate with time read it now — the active one(s) and

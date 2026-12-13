@@ -181,6 +181,7 @@ class ActionLogGuardTest {
         "ui/component/SortHeader.kt" to noCaller,
         "ui/component/EchoMusicLyrics.kt" to forwarder,
         "ui/component/MetroLyrics.kt" to forwarder,
+        "ui/component/SimpMusicLyrics.kt" to forwarder,
         "ui/component/IconButton.kt" to forwarder,
         "ui/component/Material3SettingsGroup.kt" to forwarder,
         "ui/component/Menu.kt" to forwarder,

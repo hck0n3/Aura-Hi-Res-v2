@@ -879,6 +879,7 @@
     <string name="apple_music_lyrics_blur_desc">Aplica desenfoque a las líneas de letra inactivas para un efecto de enfoque premium</string>
     <string name="lyrics_v2_fluid">Letras V2 (fluido)</string>
     <string name="lyrics_animation_metro">MetroLyrics</string>
+    <string name="lyrics_animation_simpmusic">SimpMusic (letra por letra)</string>
     <string name="echo_equalizer">Ecualizador</string>
     <string name="echo_equalizer_desc">Ajuste y efectos acústicos de nivel profesional</string>
     <string name="eq_simple">Simple</string>

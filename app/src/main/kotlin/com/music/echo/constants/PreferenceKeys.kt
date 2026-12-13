@@ -950,6 +950,8 @@ enum class LyricsAnimationStyle {
     echomusic_1,
     LYRICS_V2,
     METRO_LYRICS,
+    // Owner 2026-12-13 (registry row 1195): SimpMusic's letter-by-letter fill (ui/component/SimpMusicLyrics.kt).
+    SIMPMUSIC,
 }
 
 val LyricsTextSizeKey = floatPreferencesKey("lyricsTextSize")

@@ -542,3 +542,16 @@ SOFTWARE.
 
 BitChord's `FloatingTabBar` (Apache-2.0, Elyes Mansour) was **not** copied: Aura's pill is drawn on its own vendored
 Kyant0/backdrop.
+
+---
+
+## SimpMusic letter-by-letter lyrics — GPL-3.0 (registry row 1195)
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/ui/component/SimpMusicLyrics.kt` | The «SimpMusic» lyrics style: the words of a line laid out in a row that wraps, each letter going from the pending colour to the ink as the playback position crosses it, a line without word timings lit whole (`RichSyncLyricsLineItem`, `AnimatedWord`, `LyricsLineItem`) |
+
+Source: <https://github.com/maxrave-dev/SimpMusic> (GPL-3.0), commit `0659635`,
+`composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/component/LyricsView.kt`. Same licence as Aura, so this component
+**is** redistributable with the rest of the repository. Rewritten for Aura's lyrics model and clock: a word is drawn as one text
+layout with one brush instead of one composable per letter, and the position is read while drawing.

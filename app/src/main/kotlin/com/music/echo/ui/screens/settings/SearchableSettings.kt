@@ -140,6 +140,7 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.echomusic_1), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.lyrics_v2_fluid), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.lyrics_animation_metro), "Apariencia", "settings/appearance"),
+            Triple(stringResource(R.string.lyrics_animation_simpmusic), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.lyrics_text_size), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.lyrics_line_spacing), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.player_buttons_style), "Apariencia", "settings/appearance"),

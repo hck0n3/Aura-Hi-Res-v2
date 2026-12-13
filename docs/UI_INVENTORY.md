@@ -2935,7 +2935,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AppearanceSetti
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | Posición de la letra de la canción | Ajustes > Apariencia | AppearanceSettings.kt:1522 | navegación (diálogo enum: Izquierda/Centro/Derecha) | rara | siempre |
-| Estilo de animación de la letra | Ajustes > Apariencia | AppearanceSettings.kt:1536 | navegación (diálogo enum) | rara | siempre |
+| Estilo de animación de la letra — desde 2026-12-13 (fila 1195) la lista termina en **«SimpMusic (letra por letra)»**: cada letra de la línea cantada se llena según la canción, como en SimpMusic, si la letra trae tiempos por palabra; si no, la línea se enciende entera (`ui/component/SimpMusicLyrics.kt`) | Ajustes > Apariencia | AppearanceSettings.kt:1536 | navegación (diálogo enum) | rara | siempre |
 | Habilitar efecto de brillo de la letra — desc. «Añadir animación de brillo y efecto de rebote a la letra activa» | Ajustes > Apariencia | AppearanceSettings.kt:1557 | conmutador | rara | siempre |
 | Desenfoque de letras Apple Music — desc. «Aplica desenfoque a las líneas de letra inactivas para un efecto de enfoque premium» | Ajustes > Apariencia | AppearanceSettings.kt:1579 | conmutador | rara | solo si `lyricsAnimationStyle == LyricsAnimationStyle.echomusic_1` |
 | Desenfoque de letras estándar — desc. reutiliza «Aplica desenfoque a las líneas de letra inactivas…» | Ajustes > Apariencia | AppearanceSettings.kt:1601 | conmutador | rara | siempre |
