@@ -5,7 +5,9 @@ import iad1tya.echo.music.ui.newui.AURA_SETTINGS_INDEX_SCREENS
 import iad1tya.echo.music.ui.newui.AURA_SETTINGS_LISTEN_TOGETHER_PANE
 import iad1tya.echo.music.ui.newui.AURA_SETTINGS_PANE_FROM_SETTINGS
 import iad1tya.echo.music.ui.newui.auraSettingsDialRoute
+import iad1tya.echo.music.ui.newui.AURA_SETTINGS_FROM_INDEX_KEY
 import iad1tya.echo.music.ui.newui.auraSettingsIndexScreenBelow
+import iad1tya.echo.music.ui.newui.auraSettingsOutsidePops
 import iad1tya.echo.music.ui.newui.auraSettingsIsPaneRoute
 import iad1tya.echo.music.ui.newui.auraSettingsSwapIsInstant
 import java.io.File
@@ -81,7 +83,19 @@ class SettingsMasterDetailGuardTest {
         assertTrue(replace.contains("target !in AURA_SETTINGS_INDEX_SCREENS"))
         // Review of 924f6b48: with no `settings` on the stack (a page opened from the player, Biblioteca, Descargas…) a
         // screen of its own stacks on the shown page, as before, instead of popping it and opening over the whole window.
-        assertTrue(replace.contains("if (target in AURA_SETTINGS_INDEX_SCREENS && !navController.hasSettingsBelow()) return"))
+        assertTrue(replace.contains("if (!navController.hasSettingsBelow()) {"))
+        assertTrue(replace.contains("repeat(auraSettingsOutsidePops(routes, target)) { navController.popBackStack() }"))
+        // Second review: and never a copy or a growing chain there. A screen of the index stacks on the page…
+        assertEquals(0, auraSettingsOutsidePops(listOf("home", "settings/sound"), "stats"))
+        // …alternating screens of the index replaces the one on top (and its sub-screens)…
+        assertEquals(1, auraSettingsOutsidePops(listOf("home", "settings/sound", "stats"), "migration"))
+        assertEquals(2, auraSettingsOutsidePops(listOf("home", "settings/sound", "migration", "migration/tidal"), "stats"))
+        // …and a page replaces the page under them too, so picking «Sonido» again builds it once: [home, sound].
+        assertEquals(2, auraSettingsOutsidePops(listOf("home", "settings/sound", "stats"), "settings/sound"))
+        assertEquals("as before row 1136", 1, auraSettingsOutsidePops(listOf("home", "settings/sound"), "settings/performance"))
+        assertEquals("a page's own sub-screen is not a screen of the index", 0,
+            auraSettingsOutsidePops(listOf("home", "settings/sound", "settings/equalizer"), "stats"))
+        assertEquals("never the bottom entry", 0, auraSettingsOutsidePops(listOf("settings/sound"), "settings/performance"))
         assertTrue(replace.indexOf("hasSettingsBelow()") < replace.indexOf("navController.popBackStack(AURA_SETTINGS_ROUTE"))
         assertTrue(screen.contains("currentBackStack.value.any { it.destination.route == AURA_SETTINGS_ROUTE }"))
         // Their own row is lit when the index opened them, and stays lit on their sub-screens (Migrar listas ▸ Tidal).
@@ -99,7 +113,16 @@ class SettingsMasterDetailGuardTest {
         assertEquals(null, auraSettingsIndexScreenBelow(listOf("settings", "settings/sound"), 1))
         assertEquals(null, auraSettingsIndexScreenBelow(listOf("settings", "migration"), -1))
         assertTrue(frame.contains("if (tvOrCar) selection else navController.indexScreenOf(entry) ?: selection"))
-        assertTrue(frame.contains("return auraSettingsIndexScreenBelow(stack.map { it.destination.route }, stack.indexOfFirst { it.id == entry.id })"))
+        assertTrue(frame.contains("return auraSettingsIndexScreenBelow(stack.map { it.destination.route }, stack.indexOfFirst { it.id == entry.id }, marked)"))
+        // Second review: opened by the index beside a page from outside Ajustes, the entry marks itself and lights its row.
+        assertEquals("migration", auraSettingsIndexScreenBelow(listOf("home", "settings/sound", "migration"), 2, listOf(false, false, true)))
+        assertEquals("migration",
+            auraSettingsIndexScreenBelow(listOf("home", "settings/sound", "migration", "migration/apple"), 3, listOf(false, false, true, false)))
+        assertEquals("unmarked (Copias de seguridad's own row) it keeps Copias",
+            null, auraSettingsIndexScreenBelow(listOf("home", "settings/backup_restore", "migration"), 2, listOf(false, false, false)))
+        assertTrue(screen.contains("?.savedStateHandle?.set(AURA_SETTINGS_FROM_INDEX_KEY, true)"))
+        assertTrue(frame.contains("below.savedStateHandle.get<Boolean>(AURA_SETTINGS_FROM_INDEX_KEY) == true"))
+        assertEquals("aura_settings_from_index", AURA_SETTINGS_FROM_INDEX_KEY)
         assertTrue(frame.contains("AuraSettingsIndexHost(navController = navController, hostRoute = route.orEmpty(), page = page, selection = indexSelection)"))
     }
 
@@ -177,6 +200,14 @@ class SettingsMasterDetailGuardTest {
             "ui/screens/AccountScreen.kt" to "modifier = dialTile\n",
         )
         pages.forEach { (path, pin) -> assertTrue("$path: $pin", main(path).contains(pin)) }
+        // Second review: no empty plate for a changelog section with no items, the candidates' text clear of the plate's
+        // rounded end, and the About dividers start with the text after the square.
+        assertTrue(main("echomusic/changelog/changelogscreen.kt").contains(
+            "if (dialPlates && section.items.isEmpty()) {\n                                            if (section.title.isNotBlank()) AuraSettingsDialPlateLabel(section.title)",
+        ))
+        assertEquals(2, Regex("""\.auraSettingsDialRowInset\(\),""").findAll(main("ui/screens/settings/SubscriptionCleanupScreen.kt")).count())
+        assertTrue(main("ui/component/Material3SettingsGroup.kt").contains("if (auraSettingsDialOn()) padding(start = 4.dp, end = 14.dp) else this"))
+        assertTrue(main("ui/screens/settings/AboutScreen.kt").contains("Modifier.padding(start = if (auraSettingsDialOn()) 64.dp else 78.dp, end = 20.dp)"))
         // Nothing is dropped from them: the texts and actions are the same calls as before.
         val feedback = main("ui/screens/settings/FeedbackScreen.kt")
         assertEquals(3, Regex("""AuraSettingsDialPlate \{""").findAll(feedback).count())

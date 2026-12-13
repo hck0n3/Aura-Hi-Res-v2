@@ -639,7 +639,8 @@ private fun AboutFeatureRow(
 @Composable
 private fun AboutDivider(skin: AuraPanelSkin) {
     HorizontalDivider(
-        modifier = Modifier.padding(start = 78.dp, end = 20.dp),
+        // Row 1137: on «C · Dial» the text starts after the 30 dp square (20 + 30 + 14), and so does the divider.
+        modifier = Modifier.padding(start = if (auraSettingsDialOn()) 64.dp else 78.dp, end = 20.dp),
         thickness = 0.5.dp,
         color = skin.hairline,
     )

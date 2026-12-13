@@ -759,6 +759,14 @@ internal fun auraSettingsDialSquareFill(key: String): Color =
 internal fun Modifier.auraSettingsDialRowPlate(): Modifier =
     if (auraSettingsDialOn()) clip(AuraSettingsDialPlateShape).background(AuraSettingsDialPlateFill) else this
 
+/**
+ * Row 1137: the inset inside such a row's plate, set after its click (so the whole plate stays the touch target): long
+ * text stops clear of the plate's rounded end. Nothing elsewhere.
+ */
+@Composable
+internal fun Modifier.auraSettingsDialRowInset(): Modifier =
+    if (auraSettingsDialOn()) padding(start = 4.dp, end = 14.dp) else this
+
 /** Row 1137: a page's [AuraPanelSkin] on «C · Dial»: every [AuraPanel] of the page becomes a group's opaque plate. */
 @Composable
 internal fun AuraPanelSkin.dialPlates(): AuraPanelSkin =

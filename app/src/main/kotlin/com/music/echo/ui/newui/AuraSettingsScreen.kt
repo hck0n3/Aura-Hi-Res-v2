@@ -301,10 +301,15 @@ internal fun AuraSettingsIndexHost(
     // here and the row navigates exactly as it always did. Pages that keep their own full screen are never replaced.
     fun replaceShownPage(target: String) {
         if (shownPage == null || (auraSettingsPaneSelectionOf(target) == null && target !in AURA_SETTINGS_INDEX_SCREENS)) return
-        // Review of row 1136: a screen of its own is beside the index only while Ajustes is under it. With no `settings`
-        // below (a page opened from the player, Biblioteca, Descargas…) it stacks on the shown page, as before, so the page
-        // it came from keeps it in the right pane.
-        if (target in AURA_SETTINGS_INDEX_SCREENS && !navController.hasSettingsBelow()) return
+        // Review of row 1136: with no `settings` below (a page opened from the player, Biblioteca, Descargas…) a screen of
+        // the index stacks on the page it is opened over, which keeps it in the right pane; nothing is popped down to
+        // `settings` there.
+        if (!navController.hasSettingsBelow()) {
+            // Second review: never a copy or a growing chain — see auraSettingsOutsidePops.
+            val routes = navController.currentBackStack.value.map { it.destination.route }
+            repeat(auraSettingsOutsidePops(routes, target)) { navController.popBackStack() }
+            return
+        }
         if (!navController.popBackStack(AURA_SETTINGS_ROUTE, inclusive = false)) navController.popBackStack()
     }
 
@@ -320,6 +325,13 @@ internal fun AuraSettingsIndexHost(
             if (shownPage != route) {
                 replaceShownPage(route)
                 open()
+                // Second review of row 1136: a screen of the index marks itself as opened by the index, so it lights its
+                // own row even with no `settings` under it.
+                if (route in AURA_SETTINGS_INDEX_SCREENS) {
+                    navController.currentBackStackEntry
+                        ?.takeIf { auraSettingsRouteBase(it.destination.route) == route }
+                        ?.savedStateHandle?.set(AURA_SETTINGS_FROM_INDEX_KEY, true)
+                }
             }
         }
     }

@@ -75,6 +75,7 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.component.AuraTopAppBar
 import iad1tya.echo.music.ui.component.AuraSettingsDialPlate
 import iad1tya.echo.music.ui.component.AuraSettingsDialPlateFill
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel
 import iad1tya.echo.music.ui.component.AuraSettingsDialPlateShape
 import iad1tya.echo.music.ui.component.auraSettingsDialOn
 import iad1tya.echo.music.ui.newui.AuraChip
@@ -408,7 +409,10 @@ fun ChangelogScreen(
                                         } else {
                                             Spacer(Modifier.height(16.dp))
                                         }
-                                        AuraSettingsDialPlate(title = section.title.takeIf { dialPlates && it.isNotBlank() }) {
+                                        // A section with no items: on Dial its label alone, never an empty plate.
+                                        if (dialPlates && section.items.isEmpty()) {
+                                            if (section.title.isNotBlank()) AuraSettingsDialPlateLabel(section.title)
+                                        } else AuraSettingsDialPlate(title = section.title.takeIf { dialPlates && it.isNotBlank() }) {
                                         section.items.forEach { item ->
                                             val urls = item.extractUrls()
                                             val annotatedText = buildAnnotatedString {

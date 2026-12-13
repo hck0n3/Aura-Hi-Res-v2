@@ -107,17 +107,56 @@ val AURA_SETTINGS_INDEX_SCREENS: List<String> = listOf("stats", "migration", AUR
  * Pure (review of row 1136): the screen of [AURA_SETTINGS_INDEX_SCREENS] the index itself opened that the entry at
  * [position] of [routes] (the back stack's routes, bottom first) belongs to — the entry itself, or the screen its chain of
  * sub-screens started from (Migrar listas ▸ Tidal) — or null: then the entry keeps the row it highlights anyway (Migrar
- * listas opened from Copias de seguridad keeps Copias de seguridad).
+ * listas opened from Copias de seguridad keeps Copias de seguridad). The index opened it when `settings` is right below it,
+ * or (second review: a page opened from outside Ajustes, with no `settings` on the stack) when the index marked the entry
+ * ([openedByIndex], same positions as [routes]; see [AURA_SETTINGS_FROM_INDEX_KEY]).
  */
-fun auraSettingsIndexScreenBelow(routes: List<String?>, position: Int): String? {
+fun auraSettingsIndexScreenBelow(
+    routes: List<String?>,
+    position: Int,
+    openedByIndex: List<Boolean> = emptyList(),
+): String? {
     var index = position
     while (index > 0) {
         val base = auraSettingsRouteBase(routes[index]) ?: return null
-        if (base in AURA_SETTINGS_INDEX_SCREENS) return base.takeIf { routes[index - 1] == AURA_SETTINGS_ROUTE }
+        if (base in AURA_SETTINGS_INDEX_SCREENS) {
+            return base.takeIf { routes[index - 1] == AURA_SETTINGS_ROUTE || openedByIndex.getOrElse(index) { false } }
+        }
         if (auraSettingsIsPaneRoute(base) || base !in AURA_SETTINGS_PANE_FROM_SETTINGS) return null
         index--
     }
     return null
+}
+
+/**
+ * Second review of row 1136: the saved-state key the index sets on an entry of [AURA_SETTINGS_INDEX_SCREENS] it opened
+ * itself, so the entry lights its own row even with no `settings` below it (see [auraSettingsIndexScreenBelow]).
+ */
+const val AURA_SETTINGS_FROM_INDEX_KEY = "aura_settings_from_index"
+
+/**
+ * Pure (second review of row 1136): with no `settings` on the back stack (a settings page opened from the player,
+ * Biblioteca, Descargas…), how many entries a pick of [target] in the index pops before it navigates. A screen of the
+ * index on top — with its sub-screens (Migrar listas ▸ Tidal) — goes first, so alternating Estadísticas and Migrar listas
+ * never grows the stack; a screen of the index then stacks on the page under it (that page keeps it in the right pane),
+ * while a page also replaces the page under it, as before row 1136 — so picking the page that is under the screen builds it
+ * again instead of piling a copy on top of it. The bottom entry is never popped.
+ */
+fun auraSettingsOutsidePops(routes: List<String?>, target: String): Int {
+    var top = routes.lastIndex
+    var index = routes.lastIndex
+    while (index > 0) {
+        val base = auraSettingsRouteBase(routes[index]) ?: break
+        if (base in AURA_SETTINGS_INDEX_SCREENS) {
+            top = index - 1
+            break
+        }
+        if (auraSettingsIsPaneRoute(base) || base !in AURA_SETTINGS_PANE_FROM_SETTINGS) break
+        index--
+    }
+    var pops = routes.lastIndex - top
+    if (auraSettingsRouteBase(target) !in AURA_SETTINGS_INDEX_SCREENS && top > 0) pops++
+    return pops
 }
 
 /** Pure: the pane selection of [route] when it was opened FROM Ajustes ([fromSettings]): the static one, or the owner's list. */

@@ -59,6 +59,7 @@ import iad1tya.echo.music.ui.component.AuraTopAppBar
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.utils.LocalFollowCleanupPolicy
 import iad1tya.echo.music.ui.component.AuraSettingsDialPlate
+import iad1tya.echo.music.ui.component.auraSettingsDialRowInset
 import iad1tya.echo.music.ui.component.auraSettingsDialRowPlate
 import iad1tya.echo.music.utils.PhantomSubscriptionPolicy
 import iad1tya.echo.music.viewmodels.LocalFollowCleanupViewModel
@@ -315,7 +316,8 @@ fun SubscriptionCleanupScreen(
                                 // Row 1137: on «C · Dial» each row sits on a group's opaque plate.
                                 .auraSettingsDialRowPlate()
                                 .clickable(enabled = selectable) { ActionLog.tap(ActionId.SUBCLEAN_CANDIDATE); viewModel.toggleSelected(candidate.id) }
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = 4.dp)
+                                .auraSettingsDialRowInset(),
                         ) {
                             Checkbox(
                                 checked = candidate.id in state.selected,
@@ -553,7 +555,8 @@ private fun LazyListScope.localFollowSection(
                 // Row 1137: on «C · Dial» each row sits on a group's opaque plate.
                 .auraSettingsDialRowPlate()
                 .clickable(enabled = !state.working) { ActionLog.tap(ActionId.SUBCLEAN_LOCAL_CANDIDATE); viewModel.toggle(candidate.id) }
-                .padding(vertical = 4.dp),
+                .padding(vertical = 4.dp)
+                .auraSettingsDialRowInset(),
         ) {
             Checkbox(
                 checked = candidate.id in state.selected,

@@ -59,7 +59,11 @@ private fun NavController.openedFromSettings(entry: NavBackStackEntry): Boolean 
  */
 private fun NavController.indexScreenOf(entry: NavBackStackEntry): String? {
     val stack = currentBackStack.value
-    return auraSettingsIndexScreenBelow(stack.map { it.destination.route }, stack.indexOfFirst { it.id == entry.id })
+    // Second review: an entry the index marked itself (opened beside a page from outside Ajustes) counts as well.
+    val marked = stack.map { below ->
+        runCatching { below.savedStateHandle.get<Boolean>(AURA_SETTINGS_FROM_INDEX_KEY) == true }.getOrDefault(false)
+    }
+    return auraSettingsIndexScreenBelow(stack.map { it.destination.route }, stack.indexOfFirst { it.id == entry.id }, marked)
 }
 
 private fun NavController.isWelcomeStep(entry: NavBackStackEntry): Boolean {
