@@ -434,6 +434,8 @@ fun AuraNovedadesScreen(
             .auraScreenBackground(bloom, intensity = 1f),
     ) {
         val paneWidth = maxWidth
+        // Row 1133: the new design's pane width for the sizing rule (AuraWideSizing.kt); 0 = phone sizes.
+        val widePane = auraWideSizingPaneDp()
         // Same rule as Inicio's carousel: a wide pane that is not a phone on its side.
         val wide = paneWidth >= AURA_WIDE_HERO_MIN_WIDTH && !window.isCompactHeight
         val shelfScale = if (wide) cardScale * 1.15f else cardScale
@@ -442,7 +444,9 @@ fun AuraNovedadesScreen(
         val layout = NovedadesShelfLayout(
             paneWidth = paneWidth,
             // Row 1032: «Ver todo» opens BitChord's library grid (140 dp cards, 2 to 5 across).
-            columns = if (bitChord) auraBitChordLibraryGrid(paneWidth - AURA_BITCHORD_GUTTER * 2).first else auraSeeAllColumns(paneWidth),
+            // Row 1133: on a wide pane, the sizing rule's columns of covers.
+            columns = auraWideGridColumns(widePane, AuraWideItem.Cover)
+                ?: if (bitChord) auraBitChordLibraryGrid(paneWidth - AURA_BITCHORD_GUTTER * 2).first else auraSeeAllColumns(paneWidth),
             filtered = filtered,
             expandedKey = expandedKey,
             onToggle = { k -> expandedKey = if (expandedKey == k) null else k },
@@ -849,7 +853,7 @@ fun AuraNovedadesScreen(
                         item = item,
                         today = today,
                         // Row 1032: BitChord's 150 dp card in the new design.
-                        width = width ?: newHomeScale?.let { AURA_NEW_HOME_COVER_WIDTH * it }
+                        width = width ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it, widePane) }
                             ?: (auraTypeVisual(AuraContentKind.Album).shelfWidth * shelfScale),
                         onPresave = { viewModel.togglePresave(item) },
                         onArtist = upcomingArtistRoute(item)?.let { route -> { navController.navigate(route) } },
@@ -865,7 +869,9 @@ fun AuraNovedadesScreen(
                         releases = genreShown,
                         countryName = genreCountry,
                         // Row 1032: 150 dp cards in the new design; row 1130: «A · Portada y negro»'s 128 dp covers.
-                        cardScale = if (portada) NOVEDADES_PORTADA_GENRE_COVER / 150.dp * (newHomeScale ?: 1f) else newHomeScale ?: shelfScale,
+                        // Row 1133: on a wide pane, the sizing rule's cover (the cards are 150 dp × this scale).
+                        cardScale = if (portada) NOVEDADES_PORTADA_GENRE_COVER / 150.dp * (newHomeScale ?: 1f)
+                        else newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it, widePane) / 150.dp } ?: shelfScale,
                         working = discoveryWorking,
                         onGenre = discoveryViewModel::selectGenre,
                         openAlbum = openGenreAlbum,
@@ -1149,7 +1155,8 @@ private fun NovedadesYtCard(
     val visual = auraTypeVisual(item)
     // In a grid the card takes the cell's width exactly; in a carousel its own shelf width.
     // Row 1032: in the new design the carousel card is the new Inicio's (BitChord's 150 dp cover / 248 dp video).
-    val scale = if (width != null) width / visual.shelfWidth else newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: cardScale
+    // Row 1133: on a wide pane of the new design, the sizing rule's card ([auraWideSizingPaneDp]).
+    val scale = if (width != null) width / visual.shelfWidth else newHomeScale?.let { auraNewHomeCardScale(item, it, auraWideSizingPaneDp()) } ?: cardScale
     AuraTypedYtCoverCard(
         item = item,
         cardScale = scale,

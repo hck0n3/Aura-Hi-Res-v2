@@ -349,8 +349,10 @@ internal fun AuraBitChordSongColumns(
 ) {
     if (itemCount <= 0) return
     val columns = (itemCount + AURA_BITCHORD_SONGS_PER_COLUMN - 1) / AURA_BITCHORD_SONGS_PER_COLUMN
+    // Row 1133: on a wide pane of the new design, the sizing rule's song columns (2 or 3 and a sliver of the next).
+    val widePane = auraWideSizingPaneDp()
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val columnWidth = auraBitChordSongColumnWidth(maxWidth)
+        val columnWidth = auraWideShelfItemWidthDp(widePane, AuraWideItem.SongColumn)?.dp ?: auraBitChordSongColumnWidth(maxWidth)
         val (listState, fling) = rememberAuraShelfFlingBehavior()
         LazyRow(
             state = listState,

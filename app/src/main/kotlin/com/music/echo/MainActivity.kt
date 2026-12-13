@@ -2853,6 +2853,8 @@ class MainActivity : ComponentActivity() {
                                 androidx.compose.runtime.CompositionLocalProvider(
                                     iad1tya.echo.music.ui.utils.LocalContentPaneWidth provides
                                         (if (splitActive && splitOpen) windowMaxWidth - widePaneWidth else null),
+                                    // Row 1133: the new design's pages size their shelves and grids by the pane (AuraWideSizing.kt).
+                                    iad1tya.echo.music.ui.newui.LocalAuraWideSizing provides newDesignPhone,
                                 ) {
                                 iad1tya.echo.music.ui.newui.AuraCoverThemeScope(
                                     enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime",

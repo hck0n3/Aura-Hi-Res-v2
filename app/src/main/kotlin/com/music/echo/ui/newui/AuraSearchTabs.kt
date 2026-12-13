@@ -551,6 +551,9 @@ fun AuraTrendingTab(
 
     val (regionCode) = rememberPreference(key = SuggestionRegionKey, defaultValue = "system")
     val shelfScale = if (rememberAuraWideTabs()) AURA_WIDE_SHELF_SCALE else 1f
+    // Row 1133: on a wide pane of the new design, the sizing rule's covers, artists and videos (AuraWideSizing.kt).
+    val widePane = auraWideSizingPaneDp()
+    val coverWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Album) ?: (130.dp * shelfScale)
 
     LaunchedEffect(regionCode) { viewModel.refresh(regionCode) }
 
@@ -610,7 +613,7 @@ fun AuraTrendingTab(
                         title = stringResource(R.string.trending_top_global),
                         label = null,
                         tracks = list,
-                        cardWidth = 130.dp * shelfScale,
+                        cardWidth = coverWidth,
                         onMore = { uriHandler.openUri("https://music.youtube.com/charts") },
                         onTrack = { track ->
                             Toast.makeText(
@@ -630,7 +633,7 @@ fun AuraTrendingTab(
                         title = stringResource(R.string.trending_apple_top),
                         label = regionLabel,
                         tracks = list,
-                        cardWidth = 130.dp * shelfScale,
+                        cardWidth = coverWidth,
                         onMore = { uriHandler.openUri(appleChartsUrl("")) },
                         onTrack = { track ->
                             Toast.makeText(
@@ -649,7 +652,7 @@ fun AuraTrendingTab(
                     AuraAlbumShelf(
                         title = stringResource(R.string.trending_albums),
                         albums = list,
-                        cardWidth = 130.dp * shelfScale,
+                        cardWidth = coverWidth,
                         onMore = { uriHandler.openUri(appleChartsUrl("/albums")) },
                         onAlbum = { album ->
                             Toast.makeText(
@@ -668,7 +671,7 @@ fun AuraTrendingTab(
                     AuraArtistShelf(
                         title = stringResource(R.string.trending_artists),
                         artists = list,
-                        cardWidth = 104.dp * shelfScale,
+                        cardWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Artist) ?: (104.dp * shelfScale),
                         onArtist = { artist ->
                             Toast.makeText(
                                 context,
@@ -689,7 +692,7 @@ fun AuraTrendingTab(
                         tracks = list,
                         // Videos keep their native 16:9 frame, as the results list does.
                         ratio = 16f / 9f,
-                        cardWidth = 210.dp * shelfScale,
+                        cardWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Video) ?: (210.dp * shelfScale),
                         onMore = { uriHandler.openUri(appleChartsUrl("/videos")) },
                         onTrack = { video ->
                             Toast.makeText(
@@ -948,7 +951,9 @@ fun AuraNewAlbumsTab(
                 else -> 104.dp
             }
             val available = maxWidth - AuraSpacing.Gutter * 2
-            val columns = max(2, ((available + spacing) / (minCard + spacing)).toInt())
+            // Row 1133: on a wide pane of the new design, the sizing rule's columns of covers (the grid's own width when narrower).
+            val columns = auraWideGridColumns(minOf(auraWideSizingPaneDp(), maxWidth.value), AuraWideItem.Cover)
+                ?: max(2, ((available + spacing) / (minCard + spacing)).toInt())
             val cardWidth = (available - spacing * (columns - 1)) / columns
             val listState = rememberLazyGridState()
             // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.

@@ -374,7 +374,8 @@ fun AuraArtistItemsScreen(
                     val videoHeavy = pageItems.any { it is SongItem && it.isVideoSong }
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     // Two wide columns (Apple/YTM “see all”) — never a dense postage stamp wall.
-                    val columns = auraSeeAllColumns(maxWidth)
+                    // Row 1133: on a wide pane of the new design, the sizing rule's columns (AuraWideSizing.kt); a phone keeps its two.
+                    val columns = auraWideGridColumns(auraWideSizingPaneDp(), if (videoHeavy) AuraWideItem.Video else AuraWideItem.Cover) ?: auraSeeAllColumns(maxWidth)
                     // Owner 2026-12-06 (row 971): a grid of videos draws YouTube's video card in each cell.
                     val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }
                     // Owner 2026-12-06 (row 973): albums, singles, EPs and lists too, the square cover with the title under it.

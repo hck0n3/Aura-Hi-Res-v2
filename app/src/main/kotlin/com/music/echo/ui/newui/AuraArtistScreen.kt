@@ -1241,7 +1241,7 @@ fun AuraArtistScreen(
                             // Same scale as the artist's video cards, like the online album shelves below.
                             // New design: the new Inicio's album size, in one row as its shelves. Row 1069: Apple's on a phone.
                             val albumW = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Album, it, applePaneWidth) }
-                                ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it) }
+                                ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it, auraWideSizingPaneDp()) }
                                 ?: AuraAlbumShelfWidth * 1.2f
                             val albumCard: @Composable (Int) -> Unit = { position ->
                                 val album = filteredLibraryAlbums[position]
@@ -1566,7 +1566,7 @@ fun AuraArtistScreen(
                                             AuraSimilarArtistCard(
                                                 item = item,
                                                 width = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Artist, it, applePaneWidth) }
-                                                    ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Artist, it) }
+                                                    ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Artist, it, auraWideSizingPaneDp()) }
                                                     ?: AuraAlbumShelfWidth * 1.2f,
                                                 onClick = {
                                                     ActionLog.tap(ActionId.ART_SECTION_GRID_ITEM)
@@ -1599,7 +1599,7 @@ fun AuraArtistScreen(
                                             AuraTypedYtCoverCard(
                                                 item = item,
                                                 cardScale = artistApple?.let { auraArtistAppleCardScale(item, it, applePaneWidth) }
-                                                    ?: newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: 1.2f,
+                                                    ?: newHomeScale?.let { auraNewHomeCardScale(item, it, auraWideSizingPaneDp()) } ?: 1.2f,
                                                 artistShelf = coverShelf,
                                                 isActive = when (item) {
                                                     is SongItem -> mediaMetadata?.id == item.id
@@ -1666,7 +1666,7 @@ fun AuraArtistScreen(
                                     AuraTypedYtCoverCard(
                                         item = item,
                                         cardScale = artistApple?.let { auraArtistAppleCardScale(item, it, applePaneWidth) }
-                                            ?: newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: albumCardScale,
+                                            ?: newHomeScale?.let { auraNewHomeCardScale(item, it, auraWideSizingPaneDp()) } ?: albumCardScale,
                                         artistShelf = coverShelf,
                                         isActive = when (item) {
                                             is SongItem -> mediaMetadata?.id == item.id

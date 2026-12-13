@@ -274,8 +274,10 @@ fun AuraHomeScreen(
     // The hero ([rememberAuraHomeHeroPlan]) also runs on tablet / unfolded foldable; landscape phone still keeps the previous Inicio.
     val homeWindow = auraWindowInfo()
     val phoneBitChord = newHome && homeWindow.widthClass == AuraWidthClass.Compact && !homeWindow.isCompactHeight
+    // Row 1133: on a wide pane the new design's cards follow the sizing rule (AuraWideSizing.kt); a phone keeps 150 dp.
+    val homeWidePane = auraWideSizingPaneDp()
     val cardScale = if (newHomeScale != null) {
-        auraNewHomeCardWidth(AuraContentKind.Album, newHomeScale) / AuraAlbumShelfWidth
+        auraNewHomeCardWidth(AuraContentKind.Album, newHomeScale, homeWidePane) / AuraAlbumShelfWidth
     } else {
         referenceScale * (if (homeRichLayout) 1.35f else 1f / 1.25f) *
             (if (gridItemSize == GridItemSize.BIG) 1.15f else 104f / 128f)
@@ -1123,7 +1125,7 @@ fun AuraHomeScreen(
                 fun musicVideosShelf() { if (newHomeScale != null && videosShown != null) {
                     item(key = "aura_home_music_videos", contentType = "aura_home_music_videos") {
                         val videosTitle = stringResource(R.string.home_bc_recommended_videos)
-                        val videoScale = auraNewHomeCardWidth(AuraContentKind.Video, newHomeScale) /
+                        val videoScale = auraNewHomeCardWidth(AuraContentKind.Video, newHomeScale, homeWidePane) /
                             auraTypeVisual(AuraContentKind.Video).shelfWidth
                         Column(Modifier.animateItem()) {
                             // No «Reproducir todo» here: a tap plays one video (TvShellGuardTest counts Inicio's eight).
@@ -1315,7 +1317,7 @@ fun AuraHomeScreen(
                                                                     (item as? Album)?.album?.explicit == true,
                                                                 thumbnailUrl = auraLocalThumbnail(item),
                                                                 seed = item.id,
-                                                                width = newHomeScale?.let { auraNewHomeCardWidth(visual.kind, it) }
+                                                                width = newHomeScale?.let { auraNewHomeCardWidth(visual.kind, it, homeWidePane) }
                                                                     ?: (visual.shelfWidth * cardScale),
                                                                 ratio = visual.ratio,
                                                                 shape = visual.shape,
@@ -2279,6 +2281,8 @@ internal fun AuraGroupedYtItemShelves(
 ) {
     val groups = remember(items) { items.groupedByAuraKind { auraContentKind(it) } }
     val showGroupLabels = groups.size > 1
+    // Row 1133: the sizing rule's card width on a wide pane of the new design (0 = phone sizes).
+    val widePane = auraWideSizingPaneDp()
     BoxWithConstraints(modifier = modifier) {
     val paneWidth = maxWidth
     Column(
@@ -2300,7 +2304,7 @@ internal fun AuraGroupedYtItemShelves(
             }
             val visual = auraTypeVisual(kind)
             val baseScale = when {
-                newHomeScale != null -> auraNewHomeCardWidth(kind, newHomeScale) / visual.shelfWidth
+                newHomeScale != null -> auraNewHomeCardWidth(kind, newHomeScale, widePane) / visual.shelfWidth
                 kind == AuraContentKind.Video -> cardScale * 1.12f
                 else -> cardScale
             }
@@ -2435,20 +2439,25 @@ internal fun auraHomeMusicVideos(videos: List<SongItem>?, feed: AuraHomeFeed): L
         .takeIf { it.size >= 3 }
 }
 
-/** The new Inicio's card width for [kind] at [userScale] («Inicio enriquecido» × the grid size, 1 at their defaults). Pure. */
-internal fun auraNewHomeCardWidth(kind: AuraContentKind, userScale: Float): androidx.compose.ui.unit.Dp = when (kind) {
-    AuraContentKind.Video -> AURA_NEW_HOME_VIDEO_WIDTH
-    AuraContentKind.Artist -> AURA_NEW_HOME_ARTIST_WIDTH
-    else -> AURA_NEW_HOME_COVER_WIDTH
-} * userScale
+/**
+ * The new Inicio's card width for [kind] at [userScale] («Inicio enriquecido» × the grid size, 1 at their defaults). Row 1133: on a
+ * pane [paneWidthDp] of 600 dp or more, the sizing rule's shelf width ([auraWideShelfCardWidth]) times the same [userScale];
+ * under it (and by default, 0) the phone's fixed sizes. Pure.
+ */
+internal fun auraNewHomeCardWidth(kind: AuraContentKind, userScale: Float, paneWidthDp: Float = 0f): androidx.compose.ui.unit.Dp =
+    (auraWideShelfCardWidth(paneWidthDp, kind) ?: when (kind) {
+        AuraContentKind.Video -> AURA_NEW_HOME_VIDEO_WIDTH
+        AuraContentKind.Artist -> AURA_NEW_HOME_ARTIST_WIDTH
+        else -> AURA_NEW_HOME_COVER_WIDTH
+    }) * userScale
 
 /** The new Inicio's user scale: «Inicio enriquecido» off shrinks by 1.25, «Pequeño» grid size by 104/128; 1 at their defaults. Pure. */
 internal fun auraNewHomeUserScale(homeRichLayout: Boolean, gridItemSize: GridItemSize): Float =
     (if (homeRichLayout) 1f else 1f / 1.25f) * (if (gridItemSize == GridItemSize.BIG) 1f else 104f / 128f)
 
 /** The card scale that draws [item] at the new Inicio's size for its kind ([auraNewHomeCardWidth]) through [AuraTypedYtCoverCard]. */
-internal fun auraNewHomeCardScale(item: YTItem, userScale: Float): Float =
-    auraNewHomeCardWidth(auraContentKind(item), userScale) / auraTypeVisual(item).shelfWidth
+internal fun auraNewHomeCardScale(item: YTItem, userScale: Float, paneWidthDp: Float = 0f): Float =
+    auraNewHomeCardWidth(auraContentKind(item), userScale, paneWidthDp) / auraTypeVisual(item).shelfWidth
 
 /**
  * Owner 2026-12-09 («que el contenido cuando accedo a [un artista] se vea igual de premium que el inicio… así mismo… cuando

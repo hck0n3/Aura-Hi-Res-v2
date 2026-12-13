@@ -98,7 +98,8 @@ fun AuraFavoriteAlbumsScreen(
             .auraScreenBackground(bloom, intensity = 0.42f),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val columns = auraSeeAllColumns(maxWidth)
+            // Row 1133: on a wide pane of the new design, the sizing rule's columns (AuraWideSizing.kt); a phone keeps its two.
+            val columns = auraWideGridColumns(auraWideSizingPaneDp(), AuraWideItem.Cover) ?: auraSeeAllColumns(maxWidth)
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(columns),
@@ -217,7 +218,8 @@ fun AuraArtistSectionGridScreen(
             .auraScreenBackground(bloom, intensity = 0.42f),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val columns = auraSeeAllColumns(maxWidth)
+            // Row 1133: on a wide pane of the new design, the sizing rule's columns (AuraWideSizing.kt); a phone keeps its two.
+            val columns = auraWideGridColumns(auraWideSizingPaneDp(), if (videoHeavy) AuraWideItem.Video else AuraWideItem.Cover) ?: auraSeeAllColumns(maxWidth)
             // Owner 2026-12-06 (row 971): a grid of videos draws YouTube's video card in each cell.
             val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }
             // Owner 2026-12-06 (row 973): albums, singles, EPs and lists too, the square cover with the title under it.

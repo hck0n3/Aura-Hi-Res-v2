@@ -409,7 +409,13 @@ fun AuraSearchResultScreen(
                         val spacing = 14.dp
                         val available = maxWidth - AuraSpacing.Gutter * 2
                         val minCell = if (searchFilter == FILTER_VIDEO) 230.dp else 150.dp
-                        val columns = auraSearchGridColumns(
+                        // Row 1133: on a wide pane of the new design, the sizing rule's columns (the results pane's own width).
+                        val wideItem = when (searchFilter) {
+                            FILTER_VIDEO -> AuraWideItem.Video
+                            FILTER_ARTIST -> AuraWideItem.Artist
+                            else -> AuraWideItem.Cover
+                        }
+                        val columns = auraWideGridColumns(minOf(auraWideSizingPaneDp(), maxWidth.value), wideItem) ?: auraSearchGridColumns(
                             available = available,
                             minCell = minCell,
                             spacing = spacing,

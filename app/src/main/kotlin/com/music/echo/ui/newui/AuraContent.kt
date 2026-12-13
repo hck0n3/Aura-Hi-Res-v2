@@ -1467,11 +1467,13 @@ fun AuraSongPages(
         maxOf(AuraSongRowSlot, AuraType.RowTitle.lineHeight.toDp() + AuraType.RowSubtitle.lineHeight.toDp() + AuraSongRowTextPad)
     }
     val pageHeight = rowSlot * AuraSongPageSize
+    // Row 1133: on a wide pane of the new design, the sizing rule's song columns (2 or 3); null = as before.
+    val wideColumns = auraWideSizingBand()?.songColumns
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Row 522 (owner 2026-10-29, Galaxy Tab S12 Ultra): one page took the whole width and the next one only peeked at
         // the far right edge, so a tablet showed four rows of songs lost in an empty strip. A wide pane now shows several
         // pages side by side; a phone (under two pages' width) is the single page with the peek it always had.
-        val perView = auraSongPagesPerView(maxWidth, pageCount)
+        val perView = wideColumns?.coerceAtMost(pageCount) ?: auraSongPagesPerView(maxWidth, pageCount)
         val scrolls = pageCount > perView
         val peek = if (scrolls) AuraSongPagePeek else AuraSpacing.Gutter
         val pageWidth = (maxWidth - AuraSpacing.Gutter - peek - AuraSongPageGap * (perView - 1)) / perView

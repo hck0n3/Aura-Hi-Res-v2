@@ -139,8 +139,12 @@ internal val AuraReleaseRowMinHeight = RowArt + 8.dp
 /** «Acerca de» sits 22 dp in (`ABOUT_GUTTER` = page gutter + 6). */
 internal val AuraReleaseAboutGutter = 22.dp
 
-/** The shelves' cards: 150 dp covers, 248 dp videos (`SHELF_CARD_WIDTH`, `VIDEO_CARD_WIDTH`), the new Inicio's sizes. */
-internal fun auraReleaseShelfCardScale(item: YTItem): Float = auraNewHomeCardScale(item, 1f)
+/**
+ * The shelves' cards: 150 dp covers, 248 dp videos (`SHELF_CARD_WIDTH`, `VIDEO_CARD_WIDTH`), the new Inicio's sizes.
+ * Row 1133: on a wide pane of the new design, the sizing rule's (AuraWideSizing.kt).
+ */
+@Composable
+internal fun auraReleaseShelfCardScale(item: YTItem): Float = auraNewHomeCardScale(item, 1f, auraWideSizingPaneDp())
 
 /** Material's minimum touch target, kept under BitChord's smaller controls (row 1030 review). */
 private val ReleaseTouchTarget = 48.dp

@@ -75,7 +75,7 @@ class AuraNewDesignPagesGuardTest {
         val helper = home.substringAfter("internal fun rememberAuraNewHomeScale(): Float? {").substringBefore("\n}\n")
         assertTrue(helper.contains("return if (newDesignOn && !isTvOrCar) auraNewHomeUserScale(homeRichLayout, gridItemSize) else null"))
         assertTrue("Inicio itself uses the same formula", home.contains("        auraNewHomeUserScale(homeRichLayout, gridItemSize)\n    } else null"))
-        assertTrue(home.contains("auraNewHomeCardWidth(auraContentKind(item), userScale) / auraTypeVisual(item).shelfWidth"))
+        assertTrue(home.contains("auraNewHomeCardWidth(auraContentKind(item), userScale, paneWidthDp) / auraTypeVisual(item).shelfWidth"))
         for (path in listOf("ui/newui/AuraArtistScreen.kt", "ui/screens/YouTubeBrowseScreen.kt")) {
             assertEquals(path, 1, Regex(Regex.escape("val newHomeScale = rememberAuraNewHomeScale()")).findAll(main(path)).count())
         }
@@ -90,13 +90,13 @@ class AuraNewDesignPagesGuardTest {
         val artist = main("ui/newui/AuraArtistScreen.kt")
         assertTrue("every song-only section pages by four", artist.contains("if (isArtistPopularSectionTitle(section.title) || newHomeScale != null) {"))
         // Row 1069 (owner, beta9): on a phone the new design takes Apple Music's sizes first; tablets and wide panes keep these.
-        assertTrue("videos 248 dp", artist.contains("cardScale = artistApple?.let { auraArtistAppleCardScale(item, it, applePaneWidth) }\n                                                    ?: newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: 1.2f,"))
-        assertTrue("releases 150 dp", artist.contains("cardScale = artistApple?.let { auraArtistAppleCardScale(item, it, applePaneWidth) }\n                                            ?: newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: albumCardScale,"))
+        assertTrue("videos 248 dp", artist.contains("cardScale = artistApple?.let { auraArtistAppleCardScale(item, it, applePaneWidth) }\n                                                    ?: newHomeScale?.let { auraNewHomeCardScale(item, it, auraWideSizingPaneDp()) } ?: 1.2f,"))
+        assertTrue("releases 150 dp", artist.contains("cardScale = artistApple?.let { auraArtistAppleCardScale(item, it, applePaneWidth) }\n                                            ?: newHomeScale?.let { auraNewHomeCardScale(item, it, auraWideSizingPaneDp()) } ?: albumCardScale,"))
         val releases = artist.substringAfter("val releaseKey = { position: Int -> \"\${sectionKey}_card_\$position\" }").substringBefore("if (onlineArtistSections.isNotEmpty()")
         assertTrue("one row in the new design", releases.contains("if (newHomeScale != null) {") && releases.contains("AuraShelf(modifier = Modifier.animateItem()) {"))
         assertTrue("two rows in the previous design", releases.contains("AuraDoubleRowShelf("))
         val local = artist.substringAfter("item(key = \"aura_artist_local_albums_row\"").substringBefore("} else {\n                    // Popular")
-        assertTrue(local.contains("val albumW = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Album, it, applePaneWidth) }\n                                ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it) }\n                                ?: AuraAlbumShelfWidth * 1.2f"))
+        assertTrue(local.contains("val albumW = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Album, it, applePaneWidth) }\n                                ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it, auraWideSizingPaneDp()) }\n                                ?: AuraAlbumShelfWidth * 1.2f"))
         assertTrue(local.contains("AuraShelf(modifier = Modifier.animateItem()) {") && local.contains("AuraDoubleRowShelf("))
     }
 
@@ -106,7 +106,7 @@ class AuraNewDesignPagesGuardTest {
         assertEquals("YouTube Music's sections and the Spotify / Apple shelves", 2, Regex(Regex.escape("newHomeScale = newHomeScale,")).findAll(page).count())
         // The shared shelves: one size per kind, one row, songs in pages of four, no tablet boost — the new Inicio's own code.
         val shelves = main("ui/newui/AuraHomeScreen.kt").substringAfter("internal fun AuraGroupedYtItemShelves(").substringBefore("internal fun auraWideShelfBoost(")
-        assertTrue(shelves.contains("newHomeScale != null -> auraNewHomeCardWidth(kind, newHomeScale) / visual.shelfWidth"))
+        assertTrue(shelves.contains("newHomeScale != null -> auraNewHomeCardWidth(kind, newHomeScale, widePane) / visual.shelfWidth"))
         assertTrue(shelves.contains("if (group.size >= 4 && newHomeScale == null) {"))
         assertTrue(shelves.contains("AuraSongPages(itemCount = newHomeSongs.size)"))
     }

@@ -78,6 +78,9 @@ internal fun auraLibraryCellSize(big: Boolean): Dp {
     // track columns and the list columns use, no longer Configuration's (row 869, item 7).
     val windowWidth = iad1tya.echo.music.ui.utils.LocalContentPaneWidth.current?.value
         ?: auraWindowInfo().widthDp
+    // Row 1133: on a wide pane of the new design, the sizing rule's columns of covers (one more with «Pequeño», as below).
+    val wideColumns = auraWideGridColumns(auraWideSizingPaneDp(), AuraWideItem.Cover)
+    if (wideColumns != null) return auraLibraryColumnCellDp(windowWidth, if (big) wideColumns else wideColumns + 1).dp
     return auraLibraryCellDp(windowWidth, big).dp
 }
 
@@ -100,6 +103,11 @@ internal fun auraLibraryCellDp(windowWidthDp: Float, big: Boolean): Float {
         windowWidthDp < 1300f -> if (big) 4 else 5
         else -> if (big) 5 else 6
     }
+    return auraLibraryColumnCellDp(windowWidthDp, columns)
+}
+
+/** Pure: the minimum cell width, in dp, that makes EXACTLY [columns] columns fit a pane [windowWidthDp] wide (see above). */
+internal fun auraLibraryColumnCellDp(windowWidthDp: Float, columns: Int): Float {
     val pane = windowWidthDp - 2 * AuraSpacing.Gutter.value
     return (pane - (columns - 1) * AURA_LIBRARY_GRID_GAP_DP) / columns - 1f
 }
