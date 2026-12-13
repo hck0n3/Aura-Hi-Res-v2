@@ -54,7 +54,14 @@ class AuraAvatarStartGuardTest {
             .filter { f -> f.readText().replace("internal fun AuraBitChordTopActions(", "").contains("AuraBitChordTopActions(") }
             .map { it.name }
             .toSortedSet()
-        assertEquals(sortedSetOf("AuraBitChordHome.kt", "AuraHomeHero.kt"), callers)
+        // Review: the offline Inicio (DownloadedOnlyView, asked only by AuraHomeScreen) keeps it — the phone's only door to
+        // Ajustes and Historial.
+        assertEquals(sortedSetOf("AuraBitChordHome.kt", "AuraHomeHero.kt", "OfflineHome.kt"), callers)
+        val offline = main("ui/screens/OfflineHome.kt")
+        assertTrue(offline.contains("val showAccountPill = accountPill && rememberAuraNewHomeScale() != null && iad1tya.echo.music.ui.newui.auraHasTopActions()"))
+        assertTrue(offline.contains("if (showAccountPill) {"))
+        assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("DownloadedOnlyView(navController = navController, automatic = offlineState.automatic, accountPill = true)"))
+        assertTrue(!main("ui/newui/AuraLibraryScreen.kt").contains("accountPill = true"))
     }
 
     @Test

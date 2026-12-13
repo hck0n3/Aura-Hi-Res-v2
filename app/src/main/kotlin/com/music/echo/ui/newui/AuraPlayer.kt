@@ -1160,7 +1160,8 @@ private fun AuraPlayerShape(
                             }
                         }
                         .heightIn(min = AuraGlassRowMinHeight)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        // Same row height as the follow chooser's (its 48 dp chip + 4 dp).
+                        .padding(horizontal = 16.dp, vertical = if (followChips) 4.dp else 8.dp),
                 ) {
                     Text(
                         text = artist.name,

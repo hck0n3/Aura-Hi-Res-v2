@@ -153,6 +153,8 @@ fun DownloadedOnlyView(
      * (volver solo), que es lo único cierto.
      */
     automatic: Boolean = false,
+    /** Row 1151 (review): the offline Inicio keeps the account pill, the only phone door to Ajustes and Historial. */
+    accountPill: Boolean = false,
 ) {
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -247,11 +249,20 @@ fun DownloadedOnlyView(
         val exportedRows = remember(library.exported, columns) { library.exported.chunked(columns) }
         val exportedVideoRows = remember(library.exportedVideos, columns) { library.exportedVideos.chunked(columns) }
 
+        val showAccountPill = accountPill && rememberAuraNewHomeScale() != null && iad1tya.echo.music.ui.newui.auraHasTopActions()
         LazyColumn(
             state = listState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
             modifier = Modifier.fillMaxSize(),
         ) {
+            if (showAccountPill) {
+                item(key = "offline_account", contentType = "offline_account") {
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier.padding(start = 12.dp, top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { iad1tya.echo.music.ui.newui.AuraBitChordTopActions() }
+                }
+            }
             item(key = "offline_header", contentType = "offline_header") {
                 AuraScreenHeader(
                     title = stringResource(R.string.offline_home_title),
