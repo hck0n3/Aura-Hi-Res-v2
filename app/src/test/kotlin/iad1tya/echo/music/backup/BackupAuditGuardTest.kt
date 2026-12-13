@@ -28,4 +28,16 @@ class BackupAuditGuardTest {
         val restore = main("viewmodels/BackupRestoreViewModel.kt").substringAfter("fun restore(").substringBefore("private fun dbFileIntegrityOk(")
         assertFalse("the restore no longer asks for a re-seed", restore.contains("POST_RESTORE_REINIT_FLAG"))
     }
+
+    @Test
+    fun `row 1176 - an empty library never writes a copy, so rotation never pushes the good ones out`() {
+        val worker = main("backup/AutoBackupWorker.kt")
+        val check = worker.indexOf("MusicDatabaseEntryPoint.get(ctx).hasAnySong()")
+        assertTrue("the worker asks whether the library has anything", check >= 0)
+        assertTrue(worker.contains("if (hasSongs != true) {"))
+        val skip = worker.substringAfter("if (hasSongs != true) {").substringBefore("\n        }\n")
+        assertTrue("a skipped run returns before anything is written", skip.contains("return@withContext Result.success()"))
+        assertTrue("before the file is created", check < worker.indexOf("dir.createFile("))
+        assertTrue("and before anything is rotated out", check < worker.indexOf("AutoBackupPolicy.toDelete("))
+    }
 }

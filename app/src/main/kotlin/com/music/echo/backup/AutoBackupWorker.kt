@@ -54,6 +54,20 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
         if (prefs[AutoBackupEnabledKey] != true) return@withContext Result.success()
         // A restore closes the database and restarts the app (row 19): never snapshot in that window.
         if (CrashHandler.isRestoring) return@withContext Result.success()
+        // Row 1176: never a copy of an empty library. Rotation keeps only the newest KEEP, so a few runs over an emptied library
+        // would delete every good copy; the older copies stay and the row keeps showing the last real one.
+        val hasSongs = try {
+            MusicDatabaseEntryPoint.get(ctx).hasAnySong()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (hasSongs != true) {
+            Timber.tag(TAG).w("library %s; copy skipped, older copies kept", if (hasSongs == null) "unreadable" else "empty")
+            if (hasSongs == null) markFailed(ctx)
+            return@withContext Result.success()
+        }
         val dir = prefs[AutoBackupFolderKey]?.let { runCatching { DocumentFile.fromTreeUri(ctx, Uri.parse(it)) }.getOrNull() }
         if (dir == null || !dir.isDirectory || !dir.canWrite()) {
             Timber.tag(TAG).w("folder not writable; copy skipped")
