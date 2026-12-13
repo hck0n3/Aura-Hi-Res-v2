@@ -30,7 +30,7 @@
     <string name="welcome_connect_spotify">Spotify</string>
     <string name="welcome_connect_other_service">Otro servicio</string>
     <string name="welcome_connect_restore">Restaurar una copia</string>
-    <string name="welcome_connect_restore_desc">Recupera tu biblioteca y tus ajustes desde una copia de Aura.</string>
+    <string name="welcome_connect_restore_desc">Recupera tu biblioteca y tus ecualizaciones desde una copia de Aura.</string>
     <string name="welcome_later">Más tarde</string>
     <string name="welcome_back_to_connect">Volver a Conecta tu música</string>
     <string name="welcome_done_title">Listo</string>

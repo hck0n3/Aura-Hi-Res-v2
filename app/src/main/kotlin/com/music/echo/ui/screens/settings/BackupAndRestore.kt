@@ -355,7 +355,7 @@ fun BackupAndRestore(
                             items = listOf(
                                 Material3SettingsItem(
                                     title = { Text("Copia de seguridad local") },
-                                    description = { Text("Crea una copia de seguridad ZIP manual de tus datos") },
+                                    description = { Text("Guarda en un archivo tu biblioteca (listas, me gusta, artistas, historial y letras) y tus ecualizaciones; no lleva tus demás ajustes, tu sesión ni tu licencia") },
                                     icon = painterResource(R.drawable.backup),
                                     onClick = {
                                         ActionLog.tap(ActionId.BACKUP_LOCAL_BACKUP)

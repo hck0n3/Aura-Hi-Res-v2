@@ -53,4 +53,22 @@ class BackupAuditGuardTest {
         val picked = screen.substringAfter("rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->").substringBefore("\n        }\n")
         assertTrue("only a re-pick while it is on: a fresh periodic work already runs at once", picked.contains("runNow = autoBackupEnabled)"))
     }
+
+    /** Row 1178: the copy holds song.db and the EQ/density prefs only (row 15), so no text may promise the settings back. */
+    @Test
+    fun `row 1178 - no text promises settings a restore never brings back`() {
+        val res = File(root, "app/src/main/res")
+        val es = File(res, "values-es/welcome_strings.xml").readText()
+        val en = File(res, "values/welcome_strings.xml").readText()
+        assertTrue(es.contains("<string name=\"welcome_connect_restore_desc\">Recupera tu biblioteca y tus ecualizaciones desde una copia de Aura.</string>"))
+        assertTrue(en.contains("<string name=\"welcome_connect_restore_desc\">Bring back your library and your equalizer presets from an Aura backup.</string>"))
+        val screen = main("ui/screens/settings/BackupAndRestore.kt")
+        assertFalse("«tus datos» promised everything", screen.contains("Crea una copia de seguridad ZIP manual de tus datos"))
+        assertTrue(screen.contains("no lleva tus demás ajustes, tu sesión ni tu licencia"))
+        // What the texts describe is what the archive holds: the database and the EQ/appearance whitelist, never settings.
+        val viewModel = main("viewmodels/BackupRestoreViewModel.kt")
+        val whitelist = viewModel.substringAfter("private val EQ_APPEARANCE_PREFS = listOf(").substringBefore(")")
+        assertTrue(whitelist.contains("\"nanosonic_eq_profiles\""))
+        assertFalse(viewModel.substringAfter("object LibraryBackupZip {").substringBefore("fun restore(").contains("ZipEntry(SETTINGS_FILENAME"))
+    }
 }
