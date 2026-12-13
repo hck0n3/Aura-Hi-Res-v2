@@ -1683,6 +1683,19 @@ interface DatabaseDao {
     @Query("SELECT EXISTS(SELECT 1 FROM song LIMIT 1)")
     suspend fun hasAnySong(): Boolean
 
+    /**
+     * Row 1176 (review): the size of the user's OWN library — liked, saved or local songs, saved playlists and their tracks,
+     * followed artists, saved albums. Not the raw `song` table: every played song stays there after likes and lists are gone.
+     */
+    @Query(
+        "SELECT (SELECT COUNT(*) FROM song WHERE liked = 1 OR inLibrary IS NOT NULL OR isLocal = 1) + " +
+            "(SELECT COUNT(*) FROM playlist WHERE bookmarkedAt IS NOT NULL) + " +
+            "(SELECT COUNT(*) FROM playlist_song_map WHERE playlistId IN (SELECT id FROM playlist WHERE bookmarkedAt IS NOT NULL)) + " +
+            "(SELECT COUNT(*) FROM artist WHERE bookmarkedAt IS NOT NULL) + " +
+            "(SELECT COUNT(*) FROM album WHERE bookmarkedAt IS NOT NULL OR inLibrary IS NOT NULL OR likedDate IS NOT NULL)",
+    )
+    suspend fun librarySize(): Int
+
     @Query("UPDATE song SET isUploaded = 0 WHERE isUploaded = 1")
     suspend fun clearAllUploadedSongs()
 

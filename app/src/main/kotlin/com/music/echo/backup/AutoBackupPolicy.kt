@@ -31,7 +31,38 @@ object AutoBackupPolicy {
         val ours = names.filter(::isAutoBackup).sortedByDescending { NAME.find(it)!!.groupValues[1] + "|" + it }
         return if (ours.size <= keep) emptyList() else ours.drop(keep.coerceAtLeast(0))
     }
+
+    /**
+     * Row 1176 (review): a library under half the size it had in the last full copy is «shrunk» (a sync or a wrong restore
+     * that wiped likes and lists). Its copy is still written, but that last full copy is never rotated out.
+     */
+    fun isShrunk(librarySize: Int, lastFullSize: Int): Boolean = lastFullSize > 0 && librarySize.toLong() * 2 < lastFullSize
+
+    /** What rotation may delete when [anchor] (the last full copy) must stay; null = nothing to keep aside. */
+    fun protecting(toDelete: List<String>, anchor: String?): List<String> = if (anchor == null) toDelete else toDelete.filterNot { it == anchor }
+
+    /** Row 1177 (review): a second run this close to a written copy (the folder re-pick next to a periodic run) writes nothing. */
+    const val RECENT_MS = 10 * 60_000L
+
+    fun writtenRecently(lastOkMs: Long, nowMs: Long): Boolean = lastOkMs > 0L && nowMs - lastOkMs in 0L until RECENT_MS
+
+    /** What the «Copia automática» row says; the most recent outcome wins. */
+    fun status(enabled: Boolean, lastOk: Long, lastFailed: Long, lastDbFailed: Long, lastEmpty: Long, shrunk: Boolean): AutoBackupStatus {
+        if (!enabled) return AutoBackupStatus.OFF
+        val latest = maxOf(lastOk, lastFailed, lastDbFailed, lastEmpty)
+        return when {
+            latest == 0L -> AutoBackupStatus.PENDING
+            latest == lastFailed -> AutoBackupStatus.FOLDER_FAILED
+            latest == lastDbFailed -> AutoBackupStatus.DB_FAILED
+            latest == lastEmpty -> AutoBackupStatus.EMPTY
+            shrunk -> AutoBackupStatus.OK_SHRUNK
+            else -> AutoBackupStatus.OK
+        }
+    }
 }
+
+/** Row 1176 (review): each outcome of the automatic copy has its own, true text on the settings row. */
+enum class AutoBackupStatus { OFF, PENDING, OK, OK_SHRUNK, EMPTY, DB_FAILED, FOLDER_FAILED }
 
 /**
  * Registry row 908 (task: «la copia excluye cookies, la sesión de Google, visitorData, la licencia/clave maestra y todo lo de

@@ -1014,6 +1014,9 @@
     <string name="auto_backup_on_pending">Activada: la primera copia se hace en cuanto la batería y el espacio lo permitan</string>
     <string name="auto_backup_last_ok">Última copia: %1$s</string>
     <string name="auto_backup_last_failed">La última copia no se pudo guardar: vuelve a elegir la carpeta</string>
+    <string name="auto_backup_db_failed">La última copia no se pudo hacer porque no se pudo leer tu biblioteca. Se volverá a intentar en la próxima.</string>
+    <string name="auto_backup_skipped_empty">No se hizo copia: tu biblioteca está vacía. Las copias anteriores se conservan.</string>
+    <string name="auto_backup_last_ok_shrunk">Última copia: %1$s. Tu biblioteca tiene menos de la mitad que en la copia del %2$s, así que esa copia se conserva y no se borra.</string>
     <string name="auto_backup_frequency">Frecuencia</string>
     <string name="auto_backup_daily">Cada día</string>
     <string name="auto_backup_weekly">Cada semana</string>

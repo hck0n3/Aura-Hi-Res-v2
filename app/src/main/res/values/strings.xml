@@ -1079,6 +1079,9 @@
     <string name="auto_backup_on_pending">On: the first copy is made as soon as the battery and storage allow it</string>
     <string name="auto_backup_last_ok">Last copy: %1$s</string>
     <string name="auto_backup_last_failed">The last copy could not be saved: choose the folder again</string>
+    <string name="auto_backup_db_failed">The last copy could not be made because your library could not be read. It will be tried again next time.</string>
+    <string name="auto_backup_skipped_empty">No copy made: your library is empty. The earlier copies are kept.</string>
+    <string name="auto_backup_last_ok_shrunk">Last copy: %1$s. Your library is less than half of what it was in the copy of %2$s, so that copy is kept and never deleted.</string>
     <string name="auto_backup_frequency">Frequency</string>
     <string name="auto_backup_daily">Every day</string>
     <string name="auto_backup_weekly">Every week</string>

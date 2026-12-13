@@ -30,15 +30,41 @@ class BackupAuditGuardTest {
     }
 
     @Test
-    fun `row 1176 - an empty library never writes a copy, so rotation never pushes the good ones out`() {
+    fun `row 1176 - the copy is measured on the user's own library, before anything is written or rotated`() {
         val worker = main("backup/AutoBackupWorker.kt")
-        val check = worker.indexOf("MusicDatabaseEntryPoint.get(ctx).hasAnySong()")
-        assertTrue("the worker asks whether the library has anything", check >= 0)
-        assertTrue(worker.contains("if (hasSongs != true) {"))
-        val skip = worker.substringAfter("if (hasSongs != true) {").substringBefore("\n        }\n")
-        assertTrue("a skipped run returns before anything is written", skip.contains("return@withContext Result.success()"))
+        assertFalse("review: the raw song table keeps every played song after a wipe", worker.contains("hasAnySong()"))
+        val check = worker.indexOf("MusicDatabaseEntryPoint.get(ctx).librarySize()")
+        assertTrue("the worker measures the library", check >= 0)
+        val empty = worker.substringAfter("if (size == 0) {").substringBefore("\n        }\n")
+        assertTrue("an empty library writes nothing and says so", empty.contains("AutoBackupLastEmptyKey") && empty.contains("return"))
+        val unreadable = worker.substringAfter("if (size == null) {").substringBefore("\n        }\n")
+        assertTrue("an unreadable library has its own status", unreadable.contains("AutoBackupLastDbFailedKey") && unreadable.contains("return"))
+        assertFalse("not the folder's «choose it again»", unreadable.contains("markFailed"))
         assertTrue("before the file is created", check < worker.indexOf("dir.createFile("))
         assertTrue("and before anything is rotated out", check < worker.indexOf("AutoBackupPolicy.toDelete("))
+        assertTrue(
+            "a shrunk library never rotates the last full copy out",
+            worker.contains("AutoBackupPolicy.protecting(AutoBackupPolicy.toDelete(files.mapNotNull { it.name }), anchor)"),
+        )
+        assertTrue(worker.contains("val anchor = if (shrunk) prefs[AutoBackupAnchorKey] else null"))
+        val saved = worker.substringAfter("if (!shrunk) {").substringBefore("\n            }\n")
+        assertTrue("only a full copy becomes the new anchor", saved.contains("AutoBackupLastFullSizeKey] = size") && saved.contains("AutoBackupAnchorKey]"))
+        val dao = main("db/DatabaseDao.kt").substringBefore("suspend fun librarySize(): Int").substringAfterLast("@Query(")
+        for (part in listOf("liked = 1", "inLibrary IS NOT NULL", "FROM playlist WHERE bookmarkedAt IS NOT NULL", "FROM artist WHERE bookmarkedAt IS NOT NULL", "FROM album")) {
+            assertTrue("the library size counts $part", dao.contains(part))
+        }
+        // The settings row tells each outcome apart (AutoBackupPolicy.status, tested in AutoBackupReviewPolicyTest).
+        val screen = main("ui/screens/settings/BackupAndRestore.kt")
+        for (status in listOf("DB_FAILED -> stringResource(R.string.auto_backup_db_failed)", "EMPTY -> stringResource(R.string.auto_backup_skipped_empty)", "OK_SHRUNK -> stringResource(")) {
+            assertTrue(screen.contains(status))
+        }
+        val res = File(root, "app/src/main/res")
+        for (locale in listOf("values", "values-es")) {
+            val strings = File(res, "$locale/strings.xml").readText()
+            for (name in listOf("auto_backup_db_failed", "auto_backup_skipped_empty", "auto_backup_last_ok_shrunk")) {
+                assertTrue("$locale has $name", strings.contains("<string name=\"$name\">"))
+            }
+        }
     }
 
     @Test
@@ -47,7 +73,11 @@ class BackupAuditGuardTest {
         val once = worker.substringAfter("fun runOnce(context: Context) {").substringBefore("\n        }\n")
         assertTrue(once.contains("OneTimeWorkRequestBuilder<AutoBackupWorker>()"))
         assertTrue("same constraints as the periodic copy (rule 7)", once.contains(".setRequiresBatteryNotLow(true)") && once.contains(".setRequiresStorageNotLow(true)"))
-        assertTrue(once.contains("enqueueUniqueWork(NOW_WORK_NAME, ExistingWorkPolicy.REPLACE, request)"))
+        assertTrue("review: a second re-pick never cancels a copy half written", once.contains("enqueueUniqueWork(NOW_WORK_NAME, ExistingWorkPolicy.KEEP, request)"))
+        assertTrue("review: one run at a time", worker.contains("runLock.withLock { copyOnce(ctx) }"))
+        val recent = worker.substringAfter("private suspend fun copyOnce(ctx: Context) {").substringBefore("MusicDatabaseEntryPoint.get(ctx).librarySize()")
+        assertTrue("review: none right after a copy to the same folder", recent.contains("AutoBackupPolicy.writtenRecently(lastOk, System.currentTimeMillis())"))
+        assertTrue(recent.contains("prefs[AutoBackupLastOkFolderKey] == prefs[AutoBackupFolderKey]"))
         val screen = main("ui/screens/settings/BackupAndRestore.kt")
         assertTrue(screen.contains("if (enabled && runNow) iad1tya.echo.music.backup.AutoBackupWorker.runOnce(context)"))
         val picked = screen.substringAfter("rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->").substringBefore("\n        }\n")
