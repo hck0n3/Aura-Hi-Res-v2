@@ -79,6 +79,7 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -689,14 +690,30 @@ private fun EqFftStatusBadge(
                     .clip(CircleShape)
                     .background(color),
             )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = color,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // Review of row 1132: the level words have different widths; the pill keeps the widest one's room so the
+            // header's wrap (and everything under it, faders included) never moves while the music plays.
+            Box {
+                if (!needsPermission) {
+                    for (word in listOf("Sin señal", "Saturación", "Cerca del límite", "OK")) {
+                        Text(
+                            text = word,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+                        )
+                    }
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = color,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
     if (needsPermission) {
@@ -1041,7 +1058,9 @@ private fun ColumnScope.EqMainContent(
                 snapshotState = fftSnapshotState,
                 expectedGainDb = expectedGainDb,
                 skin = skin,
-                modifier = Modifier.matchParentSize(),
+                // Review of row 1132: its own layer, so the per-frame meter repaints only itself — not the panel's curve,
+                // labels and the parametric response that share the panel's clip layer.
+                modifier = Modifier.matchParentSize().graphicsLayer(),
             )
         }
     }
@@ -1090,6 +1109,7 @@ private fun ColumnScope.EqMainContent(
                 skin = skin,
                 band = sel,
                 bandGains = bandGains,
+                noticeGains = selectionGains,
                 bandQs = bandQs,
                 bandTypes = bandTypes,
                 enabled = graphicEnabled,
@@ -1724,6 +1744,7 @@ private fun EqBandInspector(
     skin: AuraPanelSkin,
     band: Int,
     bandGains: FloatArray,
+    noticeGains: FloatArray,
     bandQs: FloatArray,
     bandTypes: IntArray,
     enabled: Boolean,
@@ -1884,7 +1905,8 @@ private fun EqBandInspector(
                 ) { Text(typeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
-        if (kotlin.math.abs(selGain) < 0.05f) {
+        // Review of row 1132 (#181): read the frozen gains, so this line never comes or goes above a fader under the finger.
+        if (kotlin.math.abs(noticeGains.getOrElse(sel) { 0f }) < 0.05f) {
             // A 0 dB band is bypassed by the engine, so Q and filter type cannot be heard on it.
             Text(
                 "Esta banda está en 0 dB: súbela o bájala para oír los cambios de Q y tipo.",
