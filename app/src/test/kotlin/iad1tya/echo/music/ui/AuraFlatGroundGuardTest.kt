@@ -11,7 +11,8 @@ import org.junit.Test
  * para todo Aura»: with the new design, every screen wears the song playing's flat TIDAL-like ground, the player's own.
  *
  * Pinned as source text: where the flat ground is computed (once per cover, off the main thread, bounded, only when the new
- * design asks for it), that it follows the song playing only while it is really in force, that the ground is flat, that the
+ * design asks for it), that it follows the song playing only while it is really in force, that the palette's ground is ONE flat
+ * colour (row 1131: the grounds paint their depth, light and grain over it — [AuraDeepGroundGuardTest]), that the
  * screens and the pill fade their bloom with the ground's ease, that the chrome glass keeps the rows 341/417 ceiling, that the
  * player (any width) gets it through [AuraPalette.Ground], and that the previous design and the TV keep their path.
  */
@@ -138,6 +139,7 @@ class AuraFlatGroundGuardTest {
         assertTrue(sync.contains("else if (flatInForce) entry.flatGround ?: Color(AuraFlatGround.FALLBACK_ARGB)"))
         assertTrue(sync.contains("if (entry == null || pureBlack || customRoles.background != null) null"))
         assertTrue("the previous design keeps its own ground", sync.contains("else entry.ground ?: auraArtworkGround(entry.accentSeed)"))
+        // Row 1131: still the palette's data — the deep ground's gradient is painted over the tone, not a second colour here.
         assertTrue("flat: bottom == top", sync.contains("if (artworkGround == null || flatInForce) artworkGround else artworkEntry?.groundBottom ?: artworkGround"))
         assertTrue(sync.contains("flatGround = flatInForce,"))
         assertTrue("the 1 s ease on a track change is kept", sync.contains("animate = true,"))

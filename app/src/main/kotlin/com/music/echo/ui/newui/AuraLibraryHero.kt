@@ -91,8 +91,10 @@ internal fun AuraLibraryHero(
                 .fillMaxWidth()
                 .height(height),
         ) {
+            // Row 1131: on the new design's deep ground the covers' foot dissolves into it (as Inicio's photo, AuraHomeHero.kt).
+            val dissolve = if (AuraPalette.FlatGround) Modifier.auraHeroDissolve(AURA_HERO_FOOT_DISSOLVE) else Modifier
             if (covers.size >= AURA_LIBRARY_HERO_COVERS) {
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().then(dissolve)) {
                     covers.chunked(3).take(2).forEach { row ->
                         Row(
                             Modifier
@@ -120,7 +122,7 @@ internal fun AuraLibraryHero(
                     contentScale = ContentScale.Crop,
                     seed = seed,
                     decodeTo = 1024,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(dissolve),
                 )
             }
             // Inicio's hero fade (AuraHomeHero.kt): the status bar's icons read over any cover, the foot melts into the page.
@@ -129,14 +131,19 @@ internal fun AuraLibraryHero(
                     .matchParentSize()
                     .drawWithCache {
                         val ground = AuraPalette.GroundDrawn
-                        val fade = Brush.verticalGradient(
-                            0f to ground.copy(alpha = 0.5f),
-                            0.18f to Color.Transparent,
-                            0.46f to Color.Transparent,
-                            0.66f to ground.copy(alpha = 0.3f),
-                            0.84f to ground.copy(alpha = 0.68f),
-                            1f to ground,
-                        )
+                        // Row 1131: on the deep ground only the status bar's stop — the photo's own foot dissolves into the ground instead.
+                        val fade = if (AuraPalette.FlatGround) {
+                            Brush.verticalGradient(0f to ground.copy(alpha = 0.5f), 0.18f to Color.Transparent)
+                        } else {
+                            Brush.verticalGradient(
+                                0f to ground.copy(alpha = 0.5f),
+                                0.18f to Color.Transparent,
+                                0.46f to Color.Transparent,
+                                0.66f to ground.copy(alpha = 0.3f),
+                                0.84f to ground.copy(alpha = 0.68f),
+                                1f to ground,
+                            )
+                        }
                         onDrawBehind { drawRect(fade) }
                     },
             )

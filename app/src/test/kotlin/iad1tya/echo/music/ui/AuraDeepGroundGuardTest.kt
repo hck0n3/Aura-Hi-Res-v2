@@ -1,0 +1,72 @@
+package iad1tya.echo.music.ui
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Row 1131 — owner 2026-12-13: of mock18's «colores con profundidad, no planos» he chose «C · Profundo con textura»: the cover's
+ * tone at the top fading to near-black, a fine film grain over it, tonal cards and a faint light at the top.
+ *
+ * Pinned as source text: the palette keeps ONE flat tone (rows 1022/1028/1065, [AuraFlatGroundGuardTest]); the grounds of the new
+ * design paint the depth, the light and the grain OVER it, only while that flat ground is in force (not the previous design, not
+ * TV / car, not AMOLED or a custom Fondo), with their brushes cached and the grain tile made once; the content cards read the
+ * tonal fill and the floating surfaces keep theirs.
+ */
+class AuraDeepGroundGuardTest {
+    private val root: File by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    }
+
+    private fun main(path: String): String =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    @Test
+    fun `the depth, the light and the grain are drawn over the flat tone, cached, and only on the flat new design`() {
+        val bloom = main("ui/newui/AuraBloom.kt")
+        val depth = bloom.substringAfter("internal class AuraGroundDepth {").substringBefore("\n}\n")
+        assertTrue("mock18 option C", bloom.contains("internal val AURA_DEPTH_STOPS = arrayOf(0f to 0f, 0.34f to 0.41f, 0.72f to 0.81f, 1f to 0.88f)"))
+        assertTrue("black over the tone: black stays black", depth.contains("y to Color.Black.copy(alpha = a)"))
+        assertTrue("rebuilt only on a new size", depth.contains("if (w != width || groundHeight != height || offsetY != offset) {"))
+        assertTrue("the light only on a new tone", depth.contains("if (tone != lightTone || light == null) {"))
+        assertTrue("no light on black", depth.contains("val gate = (maxOf(tone.red, tone.green, tone.blue) / AURA_LIGHT_FULL_AT).coerceIn(0f, 1f)"))
+        assertTrue("multiplied grain: black stays black", depth.contains("scope.drawRect(g, blendMode = BlendMode.Modulate)"))
+        assertFalse("nothing per frame", Regex("""withFrame|rememberInfiniteTransition|while \(""").containsMatchIn(depth))
+        assertTrue("the grain tile, once, in memory", bloom.contains("internal val auraGroundGrainTile: ImageBitmap by lazy {"))
+        assertTrue(bloom.contains("val random = java.util.Random(1131L)"))
+        val fill = bloom.substringAfter("fun Modifier.auraGroundFill(): Modifier = ").substringBefore("\n}")
+        assertTrue(fill.contains("    if (AuraPalette.FlatGround) {\n        // Row 1131"))
+        assertTrue("the tone on the per-frame ease of row 1065", fill.contains("val tone = AuraPalette.PageGroundDrawn\n            drawRect(tone)\n            depth.draw(this, tone)"))
+        assertTrue(bloom.contains("val depth = if (AuraPalette.FlatGround) AuraGroundDepth() else null"))
+        assertTrue("plates over the ground", bloom.contains(".drawBehind { if (AuraPalette.FlatGround) depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0]) }"))
+        // The player and its queue (they alone pass drawnBase; the mini pill does not), the split frame, the classic bar.
+        assertTrue(main("ui/newui/AuraPlayer.kt").contains("if (baseBrush == null && drawnBase != null && AuraPalette.FlatGround) depth.draw(this, drawnBase())"))
+        assertTrue(main("ui/newui/AuraWideChrome.kt").contains("if (AuraPalette.FlatGround) clipPath(frame) { depth.draw(this, ground, alpha = a) }"))
+        assertTrue(main("ui/component/AuraMaterialChrome.kt").contains(".then(if (perFrame) Modifier.auraGroundDepthPlate { AuraPalette.GroundDrawn } else Modifier)"))
+        // Inicio's and Biblioteca's photos dissolve into the deep ground instead of ending on the flat tone.
+        listOf("AuraHomeHero.kt", "AuraLibraryHero.kt").forEach { name ->
+            val hero = main("ui/newui/$name")
+            assertTrue(name, hero.contains("Modifier.auraHeroDissolve(AURA_HERO_FOOT_DISSOLVE)"))
+            assertTrue(name, hero.contains("Brush.verticalGradient(0f to ground.copy(alpha = 0.5f), 0.18f to Color.Transparent)"))
+        }
+        File(root, "app/src/main/kotlin/com/music/echo/ui/tv").walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach {
+            val src = it.readText()
+            assertFalse(it.name, src.contains("AuraGroundDepth") || src.contains("auraGroundDepthPlate") || src.contains("CardFill"))
+        }
+    }
+
+    @Test
+    fun `content cards take the tonal fill on the deep ground, the floating surfaces keep theirs`() {
+        val palette = main("ui/newui/AuraPalette.kt")
+        assertTrue(palette.contains("val SurfaceFill = Color.White.copy(alpha = 0.07f)"))
+        assertTrue(palette.contains("get() = if (flatCoverGround) auraToneLift(PageGround, CARD_TINT_LIFT).copy(alpha = CARD_TINT_ALPHA) else SurfaceFill"))
+        assertTrue("mock18 C card", palette.contains("internal const val CARD_TINT_LIFT = 101f / 255f") && palette.contains("internal const val CARD_TINT_ALPHA = 0.13f"))
+        assertTrue(main("ui/newui/AuraHomeLayout.kt").substringAfter("private fun AuraBlockCard(").contains(".background(AuraPalette.CardFill)"))
+        assertTrue(main("ui/newui/AuraSettingsScreen.kt").contains(".background(if (on) AuraPalette.Teal.copy(alpha = 0.22f) else AuraPalette.CardFill)"))
+        for (floating in listOf("ui/newui/AuraGlassSlab.kt", "ui/newui/AuraShell.kt", "ui/newui/AuraFloatingChrome.kt", "ui/menu/LyricsMenu.kt", "ui/newui/AuraDownloadSheet.kt")) {
+            assertFalse(floating, main(floating).contains("CardFill"))
+        }
+    }
+}

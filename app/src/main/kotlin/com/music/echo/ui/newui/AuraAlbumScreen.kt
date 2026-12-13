@@ -1895,7 +1895,7 @@ private fun AlbumCriticsCard(review: iad1tya.echo.music.utils.AlbumCriticReview,
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .padding(14.dp),
     ) {
         if (review.scoreSource != null && review.score != null) {

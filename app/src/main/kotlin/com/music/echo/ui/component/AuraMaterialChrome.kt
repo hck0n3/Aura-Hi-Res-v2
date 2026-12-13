@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraType
+import iad1tya.echo.music.ui.newui.auraGroundDepthPlate
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -92,7 +93,8 @@ fun AuraTopAppBar(
             } else {
                 title
             },
-            modifier = if (perFrame) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) } else modifier,
+            // Row 1131: and the deep ground's depth over that plate, so the bar ends on the ground it covers.
+            modifier = if (perFrame) modifier.drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) }.auraGroundDepthPlate { AuraPalette.GroundDrawn } else modifier,
             navigationIcon = if (dialPage != null && navigationIcon !== AuraNoNavigationIcon) {
                 { AuraGlassBackCircle(navigationIcon) }
             } else {
@@ -113,6 +115,7 @@ fun AuraTopAppBar(
                 modifier = Modifier
                     // The bar's own ground continues behind the dial, so the page scrolls under both alike.
                     .drawBehind { drawRect((if (perFrame) AuraPalette.GroundDrawn else AuraPalette.Ground).copy(alpha = 0.94f)) }
+                    .then(if (perFrame) Modifier.auraGroundDepthPlate { AuraPalette.GroundDrawn } else Modifier)
                     .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             )
         }

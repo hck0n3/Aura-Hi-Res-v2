@@ -280,7 +280,7 @@ private fun AuraBlockCard(
             // TV/car: the ring sits ABOVE the clip and the clickable so it draws outside them. No-op on touch.
             .tvFocusable(isTvOrCar, AuraShapes.Card, scaleFocused = 1f)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             // The block's own tint washes into the body (left → right), so block and body read as one piece.
             .background(
                 androidx.compose.ui.graphics.Brush.horizontalGradient(

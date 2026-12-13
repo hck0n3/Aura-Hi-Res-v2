@@ -600,6 +600,15 @@ object AuraPalette {
     val SurfaceFill = Color.White.copy(alpha = 0.07f)
 
     /**
+     * Row 1131 (owner 2026-12-13, «C · Profundo con textura»): the fill of a CONTENT card on the new design's deep ground — the
+     * page's tone lifted like the mock's cards (`rgba(150,195,235,.13)` over `#2f5f86`: +[CARD_TINT_LIFT] per channel at
+     * [CARD_TINT_ALPHA]), a few points lighter than the ground and in its tone; [SurfaceFill] anywhere else (previous design,
+     * TV / car, AMOLED, a custom Fondo). Floating glass, the mini, the bar and the menus / sheets keep [SurfaceFill].
+     */
+    val CardFill: Color
+        get() = if (flatCoverGround) auraToneLift(PageGround, CARD_TINT_LIFT).copy(alpha = CARD_TINT_ALPHA) else SurfaceFill
+
+    /**
      * [SurfaceFill] for a control that FLOATS over other content instead of sitting on the ground.
      *
      * ## Why this exists
@@ -1474,6 +1483,20 @@ internal const val FLAT_RAISED_SHADE = 0.08f
  * app/src/main/java/com/music/bitchord/ui/theme/Theme.kt (`DarkColors.background = Color.Black`).
  */
 internal val BitChordPageBlack = Color(0xFF000000)
+
+/** Row 1131: the mock's tonal card — its tint is the tone +101/255 per channel, painted at 13 %. */
+internal const val CARD_TINT_LIFT = 101f / 255f
+internal const val CARD_TINT_ALPHA = 0.13f
+
+/**
+ * Row 1131: [tone] lifted by [lift] on each sRGB channel (capped at 1) — lighter in the SAME hue and chroma, the way mock18 lifts
+ * its cards and its light from the cover's tone. Opaque.
+ */
+internal fun auraToneLift(tone: Color, lift: Float): Color = Color(
+    red = (tone.red + lift).coerceAtMost(1f),
+    green = (tone.green + lift).coerceAtMost(1f),
+    blue = (tone.blue + lift).coerceAtMost(1f),
+)
 
 /** The alpha of the three secondary-text steps over [AuraPalette.OnGround] (row 341: muted 0.58, faint 0.55, ghost 0.54). */
 @Immutable

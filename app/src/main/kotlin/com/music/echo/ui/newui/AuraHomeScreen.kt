@@ -1955,6 +1955,8 @@ fun AuraHomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawBehind { drawRect(AuraPalette.GroundDrawn) }
+                    // Row 1131: the deep ground over the whole panel, as on the page under it.
+                    .auraGroundDepthPlate { AuraPalette.GroundDrawn }
                     .padding(32.dp),
                 contentAlignment = Alignment.Center,
             ) {

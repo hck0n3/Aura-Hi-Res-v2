@@ -1120,7 +1120,7 @@ fun AuraTile(
         modifier = modifier
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .auraClickableInternal(onClick = onClick, contentDescription = label)
             .padding(horizontal = 14.dp, vertical = 13.dp),

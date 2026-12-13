@@ -422,7 +422,7 @@ internal fun AuraPinsEmptyCard(
             .clip(AuraShapes.Card)
             .background(
                 Brush.verticalGradient(
-                    listOf(AuraPalette.Teal.copy(alpha = 0.16f), AuraPalette.SurfaceFill),
+                    listOf(AuraPalette.Teal.copy(alpha = 0.16f), AuraPalette.CardFill),
                 ),
             )
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)

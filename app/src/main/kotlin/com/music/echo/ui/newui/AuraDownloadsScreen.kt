@@ -437,7 +437,7 @@ private fun AuraDownloadStorageCard(
             // Row 897: the TV remote's ring (the collection list around it rings its own rows).
             .tvFocusable(rememberAuraTvFocus(), AuraShapes.Card, scaleFocused = 1f)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .auraClickableInternal(
                 onClick = { ActionLog.tap(ActionId.AUTOPL_STORAGE); onOpenStorageSettings() },

@@ -2292,7 +2292,7 @@ private fun AuraPlaylistsShortcutRow(
                 modifier = Modifier
                     .size(if (group != null) AuraGroupArt else if (LocalAuraBitChordHome.current) AURA_BITCHORD_ROW_ART else 50.dp)
                     .clip(AuraShapes.Artwork)
-                    .background(AuraPalette.SurfaceFill),
+                    .background(AuraPalette.CardFill),
             ) {
                 Icon(imageVector = icon, contentDescription = null, tint = AuraPalette.Teal, modifier = Modifier.size(24.dp))
             }
@@ -2357,7 +2357,7 @@ private fun AuraFeaturedPlaylistCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, role = Role.Button),
     ) {
         AuraStableCoverImage(

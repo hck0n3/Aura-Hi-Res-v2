@@ -315,6 +315,9 @@ internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): Aur
 /** How much of the window's height the hero takes on a phone (owner: «~45-50 %»). */
 private const val AURA_HERO_SCREEN_SHARE = 0.48f
 
+/** Row 1131: the share of Inicio's (and Biblioteca's) photo, from the bottom, its ground fade covered (from 46 %): it dissolves there. */
+internal const val AURA_HERO_FOOT_DISSOLVE = 1f - 0.46f
+
 /** Row 1123: the phone's share in «B · Portada y negro» (mock16: the photo 470 of 780 px). */
 private const val AURA_HERO_PORTADA_SHARE = 470f / 780f
 
@@ -389,21 +392,32 @@ internal fun AuraHomeHero(
             .fillMaxWidth()
             .auraHomeHeroPullUp(pullUp),
     ) {
-        AuraHomeHeroPhoto(plan = plan, px = photoPx, modifier = Modifier.matchParentSize())
+        // Row 1131: on the new design's deep ground (darker further down) the photo's foot dissolves into it, as the album's hero does.
+        val deep = AuraPalette.FlatGround
+        AuraHomeHeroPhoto(
+            plan = plan,
+            px = photoPx,
+            modifier = Modifier.matchParentSize().then(if (deep) Modifier.auraHeroDissolve(AURA_HERO_FOOT_DISSOLVE) else Modifier),
+        )
         // Levyra's ground fade (DefaultSoundtrackCard.kt), its top stop raised so the status bar's icons read over any photo.
         Box(
             Modifier
                 .matchParentSize()
                 .drawWithCache {
                     val ground = AuraPalette.GroundDrawn
-                    val fade = Brush.verticalGradient(
-                        0f to ground.copy(alpha = 0.5f),
-                        0.18f to Color.Transparent,
-                        0.46f to Color.Transparent,
-                        0.66f to ground.copy(alpha = 0.3f),
-                        0.84f to ground.copy(alpha = 0.68f),
-                        1f to ground,
-                    )
+                    // Row 1131: on the deep ground only the status bar's stop — the photo's own foot dissolves into the ground instead.
+                    val fade = if (AuraPalette.FlatGround) {
+                        Brush.verticalGradient(0f to ground.copy(alpha = 0.5f), 0.18f to Color.Transparent)
+                    } else {
+                        Brush.verticalGradient(
+                            0f to ground.copy(alpha = 0.5f),
+                            0.18f to Color.Transparent,
+                            0.46f to Color.Transparent,
+                            0.66f to ground.copy(alpha = 0.3f),
+                            0.84f to ground.copy(alpha = 0.68f),
+                            1f to ground,
+                        )
+                    }
                     onDrawBehind { drawRect(fade) }
                 },
         )

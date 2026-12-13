@@ -1714,7 +1714,7 @@ private fun AuraCardSurface(
         modifier = modifier
             .fillMaxWidth()
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp),

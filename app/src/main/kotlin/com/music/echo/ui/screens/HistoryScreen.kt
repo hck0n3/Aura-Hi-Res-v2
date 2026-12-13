@@ -128,6 +128,7 @@ import iad1tya.echo.music.ui.newui.AuraIconButton
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraWidthClass
 import iad1tya.echo.music.ui.newui.auraGlassSegment
+import iad1tya.echo.music.ui.newui.auraGroundDepthPlate
 import iad1tya.echo.music.ui.newui.auraTopBarHeight
 import iad1tya.echo.music.ui.newui.auraWindowInfo
 import iad1tya.echo.music.ui.newui.rememberAuraTopChromeScroll
@@ -755,7 +756,9 @@ fun HistoryScreen(
                 .fillMaxWidth()
                 .height(auraTopBarHeight())
                 .graphicsLayer { alpha = topChrome.topFadeAlpha() }
-                .drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) },
+                .drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) }
+                // Row 1131: the deep ground's depth over the band, so it ends on the ground it covers.
+                .auraGroundDepthPlate { AuraPalette.GroundDrawn },
         )
         AuraFrostedTopBar(
             title = null,

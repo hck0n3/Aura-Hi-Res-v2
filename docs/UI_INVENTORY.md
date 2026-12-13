@@ -7165,3 +7165,13 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > **Fila 1128 (2026-12-13), ecualizador ▸ botón flotante «Guardar»** — ahora es un botón redondo solo con el icono de
 > guardar, abajo a la derecha. Misma acción (abre «Guardar perfil»), misma condición (ecualizador encendido); el nombre
 > «Guardar» se mantiene para TalkBack. Nada se quita ni se oculta.
+
+> **Fila 1131 (2026-12-13), colores «C · Profundo con textura» — elección del dueño, diseño nuevo en teléfono, tableta y
+> plegable:** el fondo de todas las pantallas del shell, del reproductor y de su cola ya no es un color liso: el tono de la
+> portada arriba se va oscureciendo hasta casi negro abajo, con una luz tenue del mismo tono arriba en el centro y un grano
+> de película muy fino. Las tarjetas de contenido (bloques y baldosas de Inicio, Sorpréndeme, crítica del álbum, fijadas
+> vacías, listas destacadas, cifras de Estadísticas e Historial, ajustes rápidos y calidad, almacenamiento de Descargas,
+> tarjetas de Sin conexión y de la migración) van en el mismo tono, un poco más claras, en lugar del blanco translúcido. Las
+> fotos de cabecera de Inicio y Biblioteca se funden con el fondo por transparencia. Sin nada sonando, el fondo sigue negro.
+> Cristales flotantes, mini, barra de abajo, menús, hojas, diálogos, TV, coche y diseño anterior: igual que antes. Nada se
+> mueve de sitio, nada se quita ni se oculta.

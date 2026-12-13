@@ -198,7 +198,8 @@ class AuraHomeLayoutTest {
         assertFalse(invite.contains(".background("))
         assertFalse(tile.contains(".background("))
         val block = layout.substringAfter("private fun AuraBlockCard(").substringBefore("private fun AuraQuickTileCard(").substringBefore("internal fun AuraQuickAccess(")
-        for (piece in listOf(".background(AuraPalette.SurfaceFill)", "AuraShapes.Card", "rememberAuraTileTone(", "tvFocusable(", "AuraPalette.SurfaceLine")) {
+        // Row 1131 (owner 2026-12-13, «C · Profundo con textura»): the card's fill is the tonal card fill (white 7 % off the deep ground).
+        for (piece in listOf(".background(AuraPalette.CardFill)", "AuraShapes.Card", "rememberAuraTileTone(", "tvFocusable(", "AuraPalette.SurfaceLine")) {
             assertTrue("la pieza compartida usa $piece", block.contains(piece))
         }
         // The owner's design (screenshot of 2026-10-20): the gradient block fills the card's WHOLE height, with no rounded inner square.

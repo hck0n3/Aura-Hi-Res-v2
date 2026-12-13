@@ -1204,7 +1204,7 @@ internal fun AuraSettingsQuickTile(
             .heightIn(min = 76.dp)
             .auraTvRing(shape)
             .clip(shape)
-            .background(if (on) AuraPalette.Teal.copy(alpha = 0.22f) else AuraPalette.SurfaceFill)
+            .background(if (on) AuraPalette.Teal.copy(alpha = 0.22f) else AuraPalette.CardFill)
             .border(1.dp, if (on) AuraPalette.Teal.copy(alpha = 0.55f) else AuraPalette.SurfaceLine, shape)
             .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = 9.dp, vertical = 8.dp),
@@ -1265,7 +1265,7 @@ private fun AuraSettingsQualityPicker(
     Column(
         modifier = modifier
             .clip(shape)
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .border(1.dp, AuraPalette.SurfaceLine, shape)
             .padding(7.dp),
     ) {

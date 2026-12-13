@@ -434,7 +434,7 @@ internal fun AuraHomePortadaQuickAccess(
                 detail = surpriseDetail,
                 clickLabel = surpriseClickLabel,
                 onClick = onSurprise,
-                badge = Modifier.clip(CircleShape).background(AuraPalette.SurfaceFill),
+                badge = Modifier.clip(CircleShape).background(AuraPalette.CardFill),
             ) {
                 if (surprising) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AuraPalette.OnGround)

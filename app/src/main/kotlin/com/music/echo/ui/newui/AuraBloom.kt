@@ -17,18 +17,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -590,7 +600,15 @@ fun Modifier.auraScreenBackground(
 fun Modifier.auraGroundFill(): Modifier = this.graphicsLayer().drawWithCache {
     val topColor = AuraPalette.PageGround
     val bottomColor = AuraPalette.PageGroundBottom
-    if (topColor == bottomColor) {
+    if (AuraPalette.FlatGround) {
+        // Row 1131: the tone on the same per-frame ease, with its depth, light and grain over it ([AuraGroundDepth]).
+        val depth = AuraGroundDepth()
+        onDrawBehind {
+            val tone = AuraPalette.PageGroundDrawn
+            drawRect(tone)
+            depth.draw(this, tone)
+        }
+    } else if (topColor == bottomColor) {
         onDrawBehind { drawRect(AuraPalette.PageGroundDrawn) }
     } else {
         val brush = auraGroundBrush(topColor, bottomColor)
@@ -606,7 +624,12 @@ fun Modifier.auraPlayerGroundFill(smooth: Boolean = true): Modifier = this.graph
     val topColor = if (smooth) AuraPalette.PlayerGroundDrawn else AuraPalette.PlayerGround
     val bottomColor = if (topColor == AuraPalette.Ground) AuraPalette.GroundBottom else topColor
     if (topColor == bottomColor) {
-        onDrawBehind { drawRect(topColor) }
+        // Row 1131: the new design's deep ground, as the player's own ([AuraGroundLayer]).
+        val depth = if (AuraPalette.FlatGround) AuraGroundDepth() else null
+        onDrawBehind {
+            drawRect(topColor)
+            depth?.draw(this, topColor)
+        }
     } else {
         val brush = auraGroundBrush(topColor, bottomColor)
         onDrawBehind { drawRect(brush) }
@@ -617,6 +640,131 @@ fun Modifier.auraPlayerGroundFill(smooth: Boolean = true): Modifier = this.graph
 internal fun auraGroundBrush(top: Color, bottom: Color): Brush = Brush.verticalGradient(
     colorStops = arrayOf(0f to top, 0.35f to top, 1f to bottom),
 )
+
+/**
+ * Row 1131 (owner 2026-12-13, «C · Profundo con textura», mock18 `gen.py`): what the new design's grounds paint OVER the flat
+ * cover tone of rows 1022 / 1028 / 1065 — which stays the palette's ONE colour (ink, accents and text steps are measured on it):
+ *  · depth: black over the tone, none at the top and [AURA_DEPTH_STOPS] further down — the mock's
+ *    `linear-gradient(180deg, T 0%, TD 34%, #0d1117 72%, #0a0a0e)` fitted on its tone `#2f5f86` by Oklab lightness. Black over
+ *    black is black, so with nothing playing (row 1028) the ground stays pure black;
+ *  · a faint light of the tone at the top centre (the mock's `.tl`, [AURA_LIGHT_PEAK]), none on black;
+ *  · film grain: [auraGroundGrainTile], made once, multiplied over the ground ([BlendMode.Modulate]: black stays black), so the
+ *    gradient shows no bands.
+ * Static: the depth and the grain are built once per size and the light once per tone (so only while a tone change eases, the
+ * frames rows 1047 / 1065 already redraw); nothing here invalidates a draw by itself. [groundHeight] / [offsetY]: a plate over
+ * the ground (a bar, an overlay) paints the part of the ground it covers.
+ */
+internal class AuraGroundDepth {
+    private var width = -1f
+    private var height = -1f
+    private var offset = 0f
+    private var depth: Brush? = null
+    private var grain: Brush? = null
+    private var lightTone = Color.Unspecified
+    private var light: Brush? = null
+
+    fun draw(scope: DrawScope, tone: Color, groundHeight: Float = scope.size.height, offsetY: Float = 0f, alpha: Float = 1f) {
+        val w = scope.size.width
+        if (w <= 0f || groundHeight <= 0f || alpha <= 0f) return
+        if (w != width || groundHeight != height || offsetY != offset) {
+            width = w
+            height = groundHeight
+            offset = offsetY
+            depth = Brush.verticalGradient(
+                colorStops = AURA_DEPTH_STOPS.map { (y, a) -> y to Color.Black.copy(alpha = a) }.toTypedArray(),
+                startY = -offsetY,
+                endY = groundHeight - offsetY,
+            )
+            lightTone = Color.Unspecified
+        }
+        scope.drawRect(depth!!, alpha = alpha)
+        // The light: none on black (row 1028), full on any flat tone (all lighter than [AURA_LIGHT_FULL_AT] in some channel).
+        val gate = (maxOf(tone.red, tone.green, tone.blue) / AURA_LIGHT_FULL_AT).coerceIn(0f, 1f)
+        val ry = AURA_LIGHT_RADIUS_Y * groundHeight
+        val rx = AURA_LIGHT_RADIUS_X * w
+        val cx = w / 2f
+        val cy = -AURA_LIGHT_TOP * groundHeight - offsetY
+        val top = maxOf(0f, cy - ry * AURA_LIGHT_END)
+        val bottom = minOf(scope.size.height, cy + ry * AURA_LIGHT_END)
+        if (gate > 0f && bottom > top) {
+            if (tone != lightTone || light == null) {
+                lightTone = tone
+                val lit = auraToneLift(tone, AURA_LIGHT_LIFT)
+                light = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0f to lit.copy(alpha = AURA_LIGHT_PEAK * gate),
+                        AURA_LIGHT_MID to lit.copy(alpha = AURA_LIGHT_PEAK * AURA_LIGHT_MID_SHARE * gate),
+                        AURA_LIGHT_END to lit.copy(alpha = 0f),
+                    ),
+                    center = Offset(cx, cy),
+                    radius = ry,
+                )
+            }
+            val half = minOf(ry * AURA_LIGHT_END, cx * ry / rx)
+            scope.scale(scaleX = rx / ry, scaleY = 1f, pivot = Offset(cx, cy)) {
+                drawRect(light!!, topLeft = Offset(cx - half, top), size = Size(half * 2f, bottom - top), alpha = alpha)
+            }
+        }
+        // Multiplied, so it needs an opaque ground under it at full strength: a plate still fading in goes without.
+        if (alpha >= 1f) {
+            val g = grain ?: ShaderBrush(ImageShader(auraGroundGrainTile, TileMode.Repeated, TileMode.Repeated)).also { grain = it }
+            scope.drawRect(g, blendMode = BlendMode.Modulate)
+        }
+    }
+}
+
+/**
+ * Row 1131: [AuraGroundDepth] over a PLATE that paints the flat tone over the screen's ground — a top bar, a full-screen panel —
+ * for the part of the window it covers, so plate and ground still read as one (a flat tone over the deep ground would end on
+ * a step). Behind whatever this modifier follows; nothing outside the new design's deep ground.
+ */
+@Composable
+internal fun Modifier.auraGroundDepthPlate(tone: () -> Color): Modifier {
+    val groundHeight = LocalWindowInfo.current.containerSize.height.toFloat()
+    val depth = remember { AuraGroundDepth() }
+    val top = remember { floatArrayOf(0f) }
+    return this
+        .onGloballyPositioned { top[0] = it.positionInWindow().y }
+        .drawBehind { if (AuraPalette.FlatGround) depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0]) }
+}
+
+/** Row 1131: black over the tone (y as a share of the ground's height → alpha), mock18 option C fitted on `#2f5f86`. */
+internal val AURA_DEPTH_STOPS = arrayOf(0f to 0f, 0.34f to 0.41f, 0.72f to 0.81f, 1f to 0.88f)
+
+/**
+ * Row 1131: the mock's `.tl` light (`rgba(170,215,255,.55)` → `.12` at 45 % → 0 at 75 %, a 70 % ellipse of a box 44 px above the
+ * phone's top, 260 px high and 32 px wider than its 390 × 844 px screen): the tone lifted as the mock's light is lifted from its
+ * tone (+121/255 per channel), at a lower peak than the mock's screen blend — measured on TIDAL's tones, from 6 % of the height
+ * down the ground is never lighter than the tone itself, so the text steps keep the contrast row 341 measured on it.
+ */
+internal const val AURA_LIGHT_PEAK = 0.25f
+internal const val AURA_LIGHT_MID = 0.45f
+internal const val AURA_LIGHT_MID_SHARE = 0.12f / 0.55f
+internal const val AURA_LIGHT_END = 0.75f
+internal const val AURA_LIGHT_LIFT = 121f / 255f
+internal const val AURA_LIGHT_TOP = 44f / 844f
+internal const val AURA_LIGHT_RADIUS_Y = 0.7f * 260f / 844f
+internal const val AURA_LIGHT_RADIUS_X = 0.7f * 422f / 390f
+
+/** Row 1131: the light's gate — below the darkest flat tone's channels ([AuraFlatGround.GROUND_MIN_LIGHTNESS]), 0 on black. */
+internal const val AURA_LIGHT_FULL_AT = 0.1f
+
+/** Row 1131: the grain tile's side (px, drawn 1:1, repeated) and how much darker its darkest pixel is (a ±1–3 / 255 dither). */
+private const val AURA_GRAIN_TILE_PX = 128
+internal const val AURA_GRAIN_DEPTH = 0.05f
+
+/**
+ * Row 1131: the film grain — [AURA_GRAIN_TILE_PX]² opaque greys from 1 − [AURA_GRAIN_DEPTH] to 1, from a fixed seed: made ONCE per
+ * process, in memory (no disk), the first time a deep ground draws; every ground after that draws the same tile.
+ */
+internal val auraGroundGrainTile: ImageBitmap by lazy {
+    val random = java.util.Random(1131L)
+    val pixels = IntArray(AURA_GRAIN_TILE_PX * AURA_GRAIN_TILE_PX) {
+        val v = 255 - (random.nextFloat() * AURA_GRAIN_DEPTH * 255f).toInt()
+        (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+    }
+    Bitmap.createBitmap(pixels, AURA_GRAIN_TILE_PX, AURA_GRAIN_TILE_PX, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
 
 /** Side of one lobe raster, in px. A lobe is one soft radial gradient: 256 px upscaled is indistinguishable. */
 private const val BLOOM_LOBE_RASTER_DIM = 256

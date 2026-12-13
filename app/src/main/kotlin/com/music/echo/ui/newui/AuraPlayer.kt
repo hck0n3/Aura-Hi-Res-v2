@@ -4488,9 +4488,12 @@ internal fun AuraGroundLayer(
     val baseBrush = remember(base, baseBottom) {
         if (base == baseBottom) null else auraGroundBrush(base, baseBottom)
     }
+    // Row 1131: the new design's deep ground on the player and its queue (only they pass [drawnBase]; the mini pill does not).
+    val depth = remember { AuraGroundDepth() }
     Box(
         modifier.fillMaxSize().then(if (drawnBase != null) Modifier.graphicsLayer() else Modifier).drawBehind {
             if (baseBrush != null) drawRect(baseBrush) else drawRect(drawnBase?.invoke() ?: base)
+            if (baseBrush == null && drawnBase != null && AuraPalette.FlatGround) depth.draw(this, drawnBase())
         },
     ) {
         val cover = ground.coverUrl

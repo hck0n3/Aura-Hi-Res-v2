@@ -1129,7 +1129,7 @@ private fun AuraStatsFigures(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(AuraStatsTileShape)
-                .background(AuraPalette.SurfaceFill)
+                .background(AuraPalette.CardFill)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Column(Modifier.semantics(mergeDescendants = true) {}) {
@@ -1189,7 +1189,7 @@ private fun AuraStatsFigureTile(figure: AuraStatsFigure, modifier: Modifier = Mo
     Column(
         modifier = modifier
             .clip(AuraStatsTileShape)
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {

@@ -702,7 +702,7 @@ fun AuraSearchResultScreen(
                         },
                         modifier = Modifier.drawBehind {
                             drawRect(if (pureBlack) Color.Black else AuraPalette.GroundDrawn)
-                        },
+                        }.auraGroundDepthPlate { AuraPalette.GroundDrawn },
                     )
                 }
             }

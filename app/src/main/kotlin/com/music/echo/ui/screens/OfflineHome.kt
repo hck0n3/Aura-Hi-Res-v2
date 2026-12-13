@@ -608,7 +608,7 @@ private fun OfflineStatusCard(
             .fillMaxWidth()
             .padding(horizontal = AuraSpacing.Gutter, vertical = 6.dp)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -805,7 +805,7 @@ private fun OfflineTileCard(tile: OfflineTile, isTvOrCar: Boolean, modifier: Mod
             // TV/car: the ring sits ABOVE the clip and the clickable so it draws outside them. No-op on touch.
             .tvFocusable(isTvOrCar, AuraShapes.Card, scaleFocused = 1f)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .auraClickableInternal(onClick = tile.onClick, contentDescription = tile.title),
     ) {
