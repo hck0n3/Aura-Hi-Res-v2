@@ -66,16 +66,16 @@ object UpcomingDueCheck {
 
     private val STORE_SUFFIX = Regex("""\s+-\s+(?:single|ep)\s*$""", RegexOption.IGNORE_CASE)
     private val EXPLICIT_MARK = Regex("""[(\[]\s*(?:explicit|clean)(?:\s+version)?\s*[)\]]""", RegexOption.IGNORE_CASE)
-    // Row 1215 (eighth review): «(with Y)» / «(con Y)» in brackets is the same guest notation (Spotify's «X (with Y)»); bare «with»
-    // stays — «Dancing with Myself» is a title, not a credit.
-    private val CREDIT_PART = Regex("""[(\[]\s*(?:feat|ft|featuring|with|con)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
+    // Row 1215 (ninth review): only feat/ft/featuring — «(con Mariachi)» / «(with Orchestra)» name a version, and the radar's search has
+    // no songs' proof to tell them from a guest (review 8's «with»/«con» reverted; «X (with Y)» no longer matching «X» is the cost).
+    private val CREDIT_PART = Regex("""[(\[]\s*(?:feat|ft|featuring)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
     private val CREDIT_TAIL = Regex("""\s+(?:feat|ft|featuring)\b.*$""", RegexOption.IGNORE_CASE)
 
     /** The title with only what never names another record folded away: a store's «- Single» / «- EP», «(Explicit)» / «(Clean)». */
     fun exactTitleKey(raw: String): String =
         ArtistDiscography.fold(raw.replace(STORE_SUFFIX, "").replace(EXPLICIT_MARK, " "))
 
-    /** [exactTitleKey] without a guest credit «(feat. X)» / «[ft. X]» / «feat. X» / «(with X)» / «(con X)» — counted only with the songs' proof. */
+    /** [exactTitleKey] without a guest credit «(feat. X)» / «[ft. X]» / «feat. X» — counted only with the songs' proof. */
     fun creditlessTitleKey(raw: String): String = ArtistDiscography.fold(creditlessTitle(raw))
 
     /** Row 1215 (eighth review): the title itself without a store suffix, an explicit mark or a guest credit (not folded). */

@@ -156,8 +156,6 @@ class ReleaseRadarWorker(
             var itunesAppleIds: Map<String, String> = emptyMap()
             // Row 1215 (seventh/eighth reviews): the artists iTunes settled this pass (their year-only rows are hidden, below).
             var itunesSettled: Pair<Set<String>, Set<String>> = emptySet<String>() to emptySet()
-            // Eighth review: the YouTube fallback is this pass's only source (a hidden row it gives again may come back).
-            var fallbackOnly = false
             // Review of row 1216: every Spotify album id → its date, from the discographies this pass downloads anyway.
             var spotifyDates: Map<String, LocalDate> = emptyMap()
             val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
@@ -186,7 +184,6 @@ class ReleaseRadarWorker(
                 } else {
                     items = gatherYouTubeFallback(database, today)
                     emptyIsTrusted = items.isNotEmpty()
-                    fallbackOnly = true
                 }
             } else {
                 // FALLBACK: Spotify not connected → exact dates from iTunes (owner 2026-12-02: «la tarjeta de novedades nunca
@@ -206,7 +203,6 @@ class ReleaseRadarWorker(
                 } else {
                     items = gatherYouTubeFallback(database, today)
                     emptyIsTrusted = items.isNotEmpty()
-                    fallbackOnly = true
                 }
             }
 
@@ -217,7 +213,7 @@ class ReleaseRadarWorker(
             }
             val staleYtIds = ReleaseRadarRetention.staleYtRows(
                 known.values, itunesSettled.first, itunesSettled.second, upgrade.upserts.mapTo(HashSet()) { it.id } + items.map { it.id },
-                heldCardAlbums,
+                heldCardAlbums, today,
             )
             var hiddenCount = 0
             // Row 1215 (fourth review): a release whose key («artist|title») holds an OLDER one of that name (the single weeks before
@@ -245,12 +241,6 @@ class ReleaseRadarWorker(
                     val hidden = if (staleYtIds.isEmpty()) emptyList() else ReleaseRadarRetention.hiddenYtRows(releasesByIds(staleYtIds))
                     if (hidden.isNotEmpty()) upsertReleases(hidden)
                     hiddenCount = hidden.size
-                    if (fallbackOnly) {
-                        val revived = ReleaseRadarRetention.revivedYtRows(
-                            releasesByIds(items.map { it.id }.distinct()), items, known.values, today, LocalDateTime.now(),
-                        )
-                        if (revived.isNotEmpty()) upsertReleases(revived)
-                    }
                     newerOfKey = ReleaseRadarRetention.newerOfHeldKeys(releasesByIds(items.map { it.id }.distinct()), items)
                     if (newerOfKey.isNotEmpty()) upsertReleases(newerOfKey)
                     val toInsert = ReleaseRadarRetention.withoutDuplicateAlbums(known.values, items)
@@ -837,7 +827,7 @@ class ReleaseRadarWorker(
         // Sixth review (rule 7): a card whose album a «Próximamente» check found already listed under another key ([UpcomingDueCheck
         // .Slot.HELD]: «&» / «y», «Pa'» / «Pa») is out while that album is in the table — it is not written back for the check to prove
         // again on every pass.
-        val releasedPlayIds = releasedRows.mapNotNullTo(HashSet()) { it.playId.takeIf(String::isNotBlank) }
+        val releasedPlayIds = releasedRows.filterNot(ReleaseRadarRetention::isHiddenYt).mapNotNullTo(HashSet()) { it.playId.takeIf(String::isNotBlank) }
         val heldOut = synchronized(DUE_MARKS_LOCK) {
             val held = AppleReleases.readHeldCards(prefs.getStringSet(DUE_HELD_KEY, null).orEmpty())
                 .filterValues { it in releasedPlayIds }
@@ -1218,7 +1208,9 @@ class ReleaseRadarWorker(
             database.withTransaction {
                 val before = releasesByIds(proven.map { it.second.id }).associateBy { it.id }
                 // Fifth review: an album already listed under another key (or claimed by an earlier card of this check) is never a second row.
-                val listed = releasesByPlayIds(proven.map { it.second.playId }.distinct()).groupBy({ it.playId }, { it.id })
+                // Ninth review: a hidden year-only row ([ReleaseRadarRetention.isHiddenYt]) lists nothing — no screen draws it.
+                val listed = releasesByPlayIds(proven.map { it.second.playId }.distinct()).filterNot(ReleaseRadarRetention::isHiddenYt)
+                    .groupBy({ it.playId }, { it.id })
                 val claimed = HashSet<String>()
                 val slots = proven.map { (card, row) ->
                     val elsewhere = listed[row.playId].orEmpty().any { it != row.id } || !claimed.add(row.playId)
