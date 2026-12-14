@@ -76,7 +76,10 @@ class GlueCompressorDefaultParityTest {
             write.findAll(f.readText()).forEach { writes += "${f.name}: ${it.value}" }
         }
         // Owner 2026-12-01 («compresor suave activado sí o sí, por default, para todos»): a second one-shot, ON, behind its own
-        // flag (App.migrateUniversalProDefaults20261201). Still only one-shot migrations write it.
+        // flag (App.migrateUniversalProDefaults20261201). Only those one-shot migrations write it by key here. Row 1228: the
+        // «Aura Universal Pro v2» profile also writes it OFF through its saved Sound snapshot (SoundEffectsSnapshot, not
+        // matched by this regex) when its chip is tapped or it is assigned in «EQ por dispositivo» — pinned in
+        // AuraUniversalProV2GuardTest; that is the owner's own order for that profile, not a silent override.
         assertEquals("se esperaban dos escrituras (App.kt), encontradas: $writes", 2, writes.size)
         assertTrue(writes.all { it.startsWith("App.kt:") })
 
