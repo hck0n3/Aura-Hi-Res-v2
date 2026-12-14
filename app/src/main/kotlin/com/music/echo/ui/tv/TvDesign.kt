@@ -388,8 +388,8 @@ internal const val TV_COVER_WASH_STRENGTH = 0.45f
 
 /** The wash colour of a page with its own cover (album, list, artist): that cover's main colour, extracted once per cover. */
 @Composable
-internal fun rememberTvCoverTint(coverUrl: String?): State<Color> =
-    rememberTvTint(if (coverUrl.isNullOrBlank()) null else AuraCoverFocus.keyOf(coverUrl), coverUrl)
+internal fun rememberTvCoverTint(coverUrl: String?, listArt: Boolean = false): State<Color> =
+    rememberTvTint(if (coverUrl.isNullOrBlank()) null else AuraCoverFocus.keyOf(coverUrl, listArt), coverUrl)
 
 /** The wash colour of a page without a cover of its own: what is playing (the top bar chip's own extraction), or none. */
 @Composable

@@ -81,8 +81,6 @@ import androidx.media3.exoplayer.offline.Download
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import coil3.request.transformations
-import coil3.transform.Transformation
 import iad1tya.echo.music.LocalDownloadUtil
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -476,7 +474,7 @@ fun AuraCover(
     fillBleed: Boolean = true,
     /** Registry 961: a list YouTube Music or Aura made draws the shared generated cover ([AuraGeneratedArt]) in this frame. */
     generated: AuraGeneratedCover? = null,
-    /** Row 1236: [thumbnailUrl] is a list's own picture: a YouTube 2×2 collage is cut to its first cover ([AuraCollageTopLeft]). */
+    /** Row 1236: [thumbnailUrl] is a list's own picture: YouTube's 2×2 collage is drawn as its first cover ([auraListArt]). */
     listArt: Boolean = LocalAuraListArt.current,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
@@ -511,7 +509,7 @@ fun AuraCover(
                 seed = effectiveSeed,
                 modifier = Modifier.fillMaxSize(),
                 fallbackUrl = youtubeCoverOrFallback(seed, null),
-                transformation = if (listArt && auraCollageCropApplies(effectiveUrl)) AuraCollageTopLeft else null,
+                listArt = listArt,
             )
         }
         overlay?.invoke(this)
@@ -535,13 +533,15 @@ fun AuraStableCoverImage(
     seed: String? = null,
     /** Row 1003: another picture of the same item (the song's own YouTube thumbnail), tried once when [url] fails. */
     fallbackUrl: String? = null,
-    /** Row 1236: applied to every request of the chain (a list's YouTube collage cut to its first cover, [AuraCollageTopLeft]). */
-    transformation: Transformation? = null,
+    /** Row 1236: [url] is a list's own picture: every request of the chain goes through [auraListArt] (YouTube's collage → its first cover). */
+    listArt: Boolean = false,
 ) {
     val context = LocalContext.current
     val identity = seed?.takeIf { it.isNotBlank() } ?: url
-    fun requestData(raw: String) =
-        if (decodeTo != null) raw.resize(decodeTo, decodeTo) else raw
+    // Row 1236 review: Spotify's grid of a list is its first cover, exactly ([auraSpotifyMosaicFirst]).
+    fun requestData(raw: String) = auraSpotifyMosaicFirst(raw).let { if (decodeTo != null) it.resize(decodeTo, decodeTo) else it }
+    // Row 1236 review: a list's own picture is asked through [auraListArt], cut to [decodeTo] (YouTube's collage → its first cover).
+    fun ImageRequest.Builder.cover(picture: String) = if (listArt) auraListArt(picture, decodeTo ?: AURA_LIST_ART_DEFAULT_PX) else data(picture)
     // Row 1003 (owner 2026-12-06: «En cualquier lado que deba cargar portadas de mi app tiene que cargarlas»): EVERY request,
     // the first one included, goes through the chain (the original's steps, then [fallbackUrl]'s while no valid cover of this item
     // is on screen), each step a distinct request. When the original's steps all failed — whether the fallback loaded or nothing
@@ -600,9 +600,8 @@ fun AuraStableCoverImage(
         painted?.let { shown ->
             AsyncImage(
                 model = ImageRequest.Builder(context)
-                    .data(shown)
+                    .cover(shown)
                     .crossfade(false)
-                    .apply { transformation?.let { transformations(it) } }
                     .build(),
                 contentDescription = null,
                 contentScale = contentScale,
@@ -621,9 +620,8 @@ fun AuraStableCoverImage(
             val index = attempt
             AsyncImage(
                 model = ImageRequest.Builder(context)
-                    .data(current)
+                    .cover(current)
                     .crossfade(false)
-                    .apply { transformation?.let { transformations(it) } }
                     .build(),
                 contentDescription = null,
                 contentScale = contentScale,
@@ -854,6 +852,8 @@ fun AuraCoverCard(
     centerText: Boolean = false,
     /** Row 1207: the lines the subtitle may take («Tu año en Aura»'s lists keep their two-line description); 1 everywhere else. */
     subtitleLines: Int = 1,
+    /** Row 1236: see [AuraCover.listArt] (a YouTube list's own picture: its 2×2 collage drawn as its first cover). */
+    listArt: Boolean = LocalAuraListArt.current,
 ) {
     // Row 1031: on the new design's Inicio, BitChord's shelf card (ShelfRow.kt `ShelfCard`): 12 dp corners on the cover (a
     // caller's own shape, e.g. an artist's, is kept), no padding around the card, the title and the subtitle on one line each.
@@ -886,6 +886,7 @@ fun AuraCoverCard(
             ratio = ratio,
             fillBleed = fillBleed,
             generated = generated,
+            listArt = listArt,
         ) {
             if (isActive) {
                 Box(
@@ -1217,6 +1218,8 @@ fun AuraSongRow(
     showGenreColumn: Boolean = false,
     /** See [AuraCover.generated] (registry 961): a thumbnail, so the artwork alone on its colours. */
     generated: AuraGeneratedCover? = null,
+    /** Row 1236: see [AuraCover.listArt] (a YouTube list's own picture: its 2×2 collage drawn as its first cover). */
+    listArt: Boolean = LocalAuraListArt.current,
     /** Historial «C · Dial» (owner 2026-12-12): the marks (♥…) over a grey quality badge, then the duration and the ⋯. */
     quietBadges: Boolean = false,
 ) {
@@ -1300,6 +1303,7 @@ fun AuraSongRow(
                     ratio = artworkRatio,
                     fillBleed = true,
                     generated = generated,
+                    listArt = listArt,
                 ) {
                     if (isActive) {
                         Box(

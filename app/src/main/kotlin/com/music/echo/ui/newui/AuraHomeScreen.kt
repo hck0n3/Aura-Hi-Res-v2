@@ -1226,6 +1226,7 @@ fun AuraHomeScreen(
                                                     artworkModifier = if (item is AlbumItem) Modifier.auraSharedAlbumCoverElement(item.id) else Modifier,
                                                     typeChip = visual.label.takeIf { visual.badgeShowsLabel },
                                                     generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },
+                                                    listArt = item is PlaylistItem,
                                                     isActive = item.id == mediaMetadata?.id || item.id == mediaMetadata?.album?.id,
                                                     isPlaying = isPlaying,
                                                     explicit = item.explicit,
@@ -2962,6 +2963,8 @@ internal fun AuraTypedYtCoverCard(
         decodeTo = decodeTo,
         onPlay = onPlay,
         generated = generated,
+        // Row 1236: a YouTube list's own picture — its 2×2 collage drawn as its first cover, framed or not.
+        listArt = item is PlaylistItem,
         badge = {
             badge?.invoke(this)
             // Hybrid badge: videos/EP/Single show a YTM text pill; albums/playlists/artists

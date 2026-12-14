@@ -217,6 +217,8 @@ internal data class AuraSearchEntry(
     val explicit: Boolean,
     /** A list YouTube Music or Aura made: its generated cover (registry 961). */
     val generated: AuraGeneratedCover? = null,
+    /** Row 1236: [thumbnailUrl] is a list's own picture (YouTube's 2×2 collage drawn as its first cover). */
+    val listArt: Boolean = false,
 )
 
 private fun String?.blankToNull(): String? = this?.takeIf { it.isNotBlank() }
@@ -268,6 +270,7 @@ internal fun auraSearchEntry(item: YTItem): AuraSearchEntry {
             seed = item.id,
             explicit = false,
             generated = auraGeneratedCoverFor(item),
+            listArt = true,
         )
     }
 }
@@ -323,6 +326,7 @@ internal fun auraLocalSearchEntry(item: LocalItem): AuraSearchEntry {
             seed = item.id,
             explicit = false,
             generated = auraGeneratedCoverFor(item.playlist),
+            listArt = item.playlist.thumbnailUrl != null,
         )
     }
 }
@@ -397,6 +401,7 @@ internal fun AuraSearchWideRow(
             decodeTo = 384,
             fillBleed = true,
             generated = entry.generated,
+            listArt = entry.listArt,
         ) {
             if (isActive) {
                 Box(
@@ -518,6 +523,7 @@ internal fun AuraSearchGridCard(
         },
         explicit = entry.explicit,
         generated = entry.generated?.copy(badgeTopStart = true),
+        listArt = entry.listArt,
         modifier = modifier.then(
             if (selected) Modifier.border(2.dp, AuraPalette.Teal.copy(alpha = 0.60f), AuraShapes.Highlight)
             else Modifier,

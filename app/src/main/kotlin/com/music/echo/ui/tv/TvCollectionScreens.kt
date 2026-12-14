@@ -151,6 +151,11 @@ internal fun TvCollectionLayout(
     cover: (@Composable (Dp) -> Unit)? = null,
     /** A list YouTube Music or Aura made: the [coverUrl] cover is its generated one (registry 961). */
     generated: AuraGeneratedCover? = null,
+    /**
+     * Row 1236: [coverUrl] and [backdropUrl] are the list's own picture — YouTube's 2×2 collage shows as its first cover in the
+     * cover, the backdrop and the page's tint alike.
+     */
+    listArt: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     if (onNearEnd != null) {
@@ -161,13 +166,13 @@ internal fun TvCollectionLayout(
             }.collect { if (it) onNearEnd() }
         }
     }
-    val wash = rememberTvCoverTint(coverUrl)
+    val wash = rememberTvCoverTint(coverUrl, listArt)
     Box(
         modifier = Modifier
             .fillMaxSize()
             .tvGround(),
     ) {
-        TvBackdrop(url = backdropUrl, widthFraction = 0.6f, heightFraction = 0.85f, modifier = Modifier.tvBleedUnderTopBar())
+        TvBackdrop(url = backdropUrl, widthFraction = 0.6f, heightFraction = 0.85f, modifier = Modifier.tvBleedUnderTopBar(), listArt = listArt)
         Row(Modifier.fillMaxSize().tvCoverWash(wash)) {
             // Spotify's album page (photo 7a284efa): the left column is 0.36 of the screen, the list starts right after it.
             Column(
@@ -190,6 +195,7 @@ internal fun TvCollectionLayout(
                             shape = TvShapes.Card,
                             decodeTo = TV_BACKDROP_DECODE_PX,
                             generated = generated,
+                            listArt = listArt,
                         )
                     }
                 }
@@ -671,6 +677,7 @@ internal fun TvOnlinePlaylistScreen(
         coverUrl = current.thumbnail,
         seed = current.id,
         generated = auraGeneratedCoverFor(current),
+        listArt = true,
         title = current.title,
         artistName = current.author?.name,
         artistAvatar = null,
@@ -865,6 +872,7 @@ internal fun TvLocalPlaylistScreen(
         coverUrl = cover,
         seed = current.id,
         generated = auraGeneratedCoverFor(current.playlist),
+        listArt = current.playlist.thumbnailUrl != null,
         title = current.playlist.name,
         artistName = null,
         artistAvatar = null,

@@ -96,6 +96,7 @@ internal fun YTItem.toTvTile(kinds: TvKinds): TvTile = when (this) {
         artworkUrl = thumbnail,
         description = songCountText,
         generated = auraGeneratedCoverFor(this),
+        listArt = true,
     )
     is ArtistItem -> TvTile(key = id, title = title, subtitle = null, artworkUrl = thumbnail, round = true, artist = this)
 }
@@ -124,6 +125,7 @@ internal fun LocalItem.toTvTile(kinds: TvKinds): TvTile = when (this) {
         // grid shows it (`playlist.thumbnails.firstOrNull()`).
         artworkUrl = tvPlaylistCover(playlist.thumbnailUrl, songCovers),
         generated = auraGeneratedCoverFor(playlist),
+        listArt = playlist.thumbnailUrl != null,
     )
 }
 

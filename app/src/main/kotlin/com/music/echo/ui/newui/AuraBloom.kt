@@ -217,7 +217,9 @@ object AuraBloomCache {
      */
     suspend fun ensureFlat(context: android.content.Context, mediaId: String, thumbnailUrl: String) {
         if (!claimFlat(mediaId)) return
-        val entry = runCatching { extractAuraBloom(context, thumbnailUrl, withFlatGround = true) }.getOrNull()
+        val entry = runCatching {
+            extractAuraBloom(context, thumbnailUrl, withFlatGround = true, listArt = AuraCoverFocus.isListArt(mediaId))
+        }.getOrNull()
         if (entry != null) put(mediaId, entry) else release(mediaId)
     }
 
@@ -227,7 +229,9 @@ object AuraBloomCache {
      */
     suspend fun ensure(context: android.content.Context, mediaId: String, thumbnailUrl: String) {
         if (!claim(mediaId)) return
-        val entry = runCatching { extractAuraBloom(context, thumbnailUrl, withFlatGround = flatGroundWanted) }.getOrNull()
+        val entry = runCatching {
+            extractAuraBloom(context, thumbnailUrl, withFlatGround = flatGroundWanted, listArt = AuraCoverFocus.isListArt(mediaId))
+        }.getOrNull()
         if (entry != null) put(mediaId, entry) else release(mediaId)
     }
 }
@@ -434,10 +438,16 @@ internal suspend fun extractAuraBloom(
     thumbnailUrl: String,
     /** Row 1022: also the new design's flat ground ([AuraBloomEntry.flatGround]); the TV wash never asks for it. */
     withFlatGround: Boolean = false,
+    /**
+     * Row 1236 review (rows 360/1028): [thumbnailUrl] is a list's own picture — the colours are those of what its page draws,
+     * YouTube's collage as its first cover ([auraListArt], brought to the same 100 px). Spotify's grid is its first cover always.
+     */
+    listArt: Boolean = false,
 ): AuraBloomEntry? {
+    val source = auraSpotifyMosaicFirst(thumbnailUrl)
     val bitmap: Bitmap = withContext(Dispatchers.IO) {
         val request = ImageRequest.Builder(context)
-            .data(thumbnailUrl)
+            .data(source)
             // 100×100 + INEXACT is the request MainActivity already makes for the dynamic theme, and
             // the memory-cache key of a request without transformations does not include the size —
             // so this SHARES that slot instead of forcing a second decode. Do not make it EXACT.
@@ -448,6 +458,8 @@ internal suspend fun extractAuraBloom(
             .diskCachePolicy(CachePolicy.ENABLED)
             .networkCachePolicy(CachePolicy.ENABLED)
             .crossfade(false)
+            // Row 1236 review: last, as it asks the collage whole (its own size) and cuts it down to the same 100 px.
+            .apply { if (listArt) auraListArt(source, 100) }
             .build()
         context.imageLoader.execute(request).image?.toBitmap()
     } ?: return null

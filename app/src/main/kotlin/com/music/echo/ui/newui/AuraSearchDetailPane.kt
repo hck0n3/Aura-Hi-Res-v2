@@ -442,6 +442,7 @@ private fun PaneHeader(entry: AuraSearchEntry, lines: List<String>) {
                 decodeTo = 512,
                 fillBleed = true,
                 generated = entry.generated,
+                listArt = entry.listArt,
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 AuraTypeBadge(entry.kind)

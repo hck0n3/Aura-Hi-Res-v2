@@ -869,6 +869,7 @@ private fun AuraLiveTopResult(
                 ratio = visual.ratio,
                 decodeTo = 384,
                 generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },
+                listArt = item is PlaylistItem,
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -1015,6 +1016,7 @@ private fun AuraLiveLibraryRow(
                 artworkShape = visual.shape,
                 artworkSize = visual.rowWidth,
                 generated = auraGeneratedCoverFor(item.playlist),
+                listArt = item.playlist.thumbnailUrl != null,
                 onClick = onClick,
                 modifier = Modifier.padding(horizontal = inset),
             )

@@ -469,6 +469,7 @@ internal fun AuraCompactoPinRow(
                 seed = resolved.pin.id,
                 shape = auraTypeVisual(resolved.contentKind).shape,
                 generated = auraGeneratedCoverFor(resolved),
+                listArt = resolved.listArt,
             )
         },
         trailing = {

@@ -305,8 +305,9 @@ fun AuraOnlinePlaylistScreen(
 
     // Fila 360: this screen wears ITS cover's colours (not the song playing) while it is shown.
     val screenCover = playlist?.thumbnail
-    AuraCoverFocusEffect(screenCover)
-    val bloom = rememberAuraBloomForCover(screenCover, mediaMetadata?.id)
+    // Row 1236 review: the list's own picture — its colours are the first cover's when YouTube sends its 2×2 collage.
+    AuraCoverFocusEffect(screenCover, listArt = true)
+    val bloom = rememberAuraBloomForCover(screenCover, mediaMetadata?.id, listArt = true)
     val currentPlaylist = playlist
     // Row 876 (plan, phase 1 item 4): a pane wide enough for two columns keeps the phone header (cover, title, buttons,
     // «Acerca de») in a left column that stays in view; the songs, the paging and «También te puede gustar» scroll on their

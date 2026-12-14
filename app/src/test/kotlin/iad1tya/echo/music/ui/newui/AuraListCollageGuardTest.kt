@@ -1,16 +1,17 @@
 package iad1tya.echo.music.ui.newui
 
 import java.io.File
-import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Registry 1236 — owner 2026-12-14: «No quiero cuadrícula en las listas solo quiero una sola portada»; YouTube's 2×2 collage →
  * «Recortar la 1.ª»; the grids Aura builds → «Sí, en todas»; and «Las playlist que ya solo vienen con una portada de YouTube las
- * dejas tal cual con la misma portada». The seam test on synthetic images, and the wiring (source guards: no Android SDK here).
+ * dejas tal cual con la misma portada». The exact rule on real URL shapes and sizes, and the wiring (source guards: no Android SDK
+ * here). Row 1236 review: the collage is told by its URL shape and the size YouTube serves it at, never guessed from its pixels.
  */
 class AuraListCollageGuardTest {
     private val root: File by lazy {
@@ -21,105 +22,75 @@ class AuraListCollageGuardTest {
     private fun main(path: String) =
         File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
 
-    private fun argb(r: Int, g: Int, b: Int) = (0xFF shl 24) or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b.coerceIn(0, 255)
+    private fun body(src: String, start: String) = src.substringAfter(start).substringBefore("\n}\n")
 
-    private fun image(width: Int, height: Int, pixel: (x: Int, y: Int) -> Int) = IntArray(width * height) { pixel(it % width, it / width) }
+    // Shapes measured on YouTube Music (2026-12-14): a community list's collage, an artist playlist's, a list maker's upload.
+    private val collage = "https://yt3.googleusercontent.com/l3XBaFJxI4EpUT_SGVyvH86chsusT4G2WQCIeG0mGzxO6hglnOBuvGl7UI6hF50BM3BCjH8ZBg=s1200"
+    private val collageGgpht = "https://yt3.ggpht.com/Ev-9iyOd_H2ymVcongFGd2IHN5TTuyIj1VdkgJtM7Ge1ZshaLu1Ro7oIIPPJZYWVvxTWOYZU7lc=s576"
+    private val upload = "https://yt3.googleusercontent.com/grJ0j7ianfFT4MFqgV-OR8qZvCz0H-t62jQzD1o3lx9MJoLfs6SH7KUnVHFGiuS2E8EWFQgs9gOvNxPD=w544-h544-l90-rj"
 
-    private val tiles = listOf(intArrayOf(200, 30, 30), intArrayOf(30, 200, 30), intArrayOf(30, 30, 200), intArrayOf(220, 220, 40))
-
-    private fun tile(x: Int, y: Int, width: Int, height: Int) = tiles[(if (x < width / 2) 0 else 1) + (if (y < height / 2) 0 else 2)]
-
-    private fun collage(width: Int, height: Int, noise: Int, random: Random = Random(7)) = image(width, height) { x, y ->
-        val c = tile(x, y, width, height)
-        fun n() = if (noise == 0) 0 else random.nextInt(-noise, noise + 1)
-        argb(c[0] + n(), c[1] + n(), c[2] + n())
+    @Test
+    fun `only YouTube's list picture shape is asked whole - at 1200, above the collage's 1000`() {
+        assertEquals(collage, AuraCollage.requestUrl(collage))
+        assertEquals(collageGgpht.substringBeforeLast('=') + "=s1200", AuraCollage.requestUrl(collageGgpht))
+        assertEquals(1000, AuraCollage.SIDE)
+        assertEquals(1200, AuraCollage.REQUEST_SIDE)
+        assertNull("a maker's own upload: another shape, drawn as it comes", AuraCollage.requestUrl(upload))
+        assertNull("an album / song cover", AuraCollage.requestUrl("https://lh3.googleusercontent.com/abc=w544-h544-l90-rj"))
+        assertNull("a video's picture", AuraCollage.requestUrl("https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"))
+        assertNull("a channel's square", AuraCollage.requestUrl("https://i.ytimg.com/pl_c/PLx/studio_square_thumbnail.jpg?sqp=a&rs=b"))
+        assertNull("an artist's avatar", AuraCollage.requestUrl("https://yt3.ggpht.com/abc=s88-c-k-c0x00ffffff-no-rj"))
+        assertNull("the ✎ crop", AuraCollage.requestUrl("content://com.echomusic.music.provider/cover/1.jpg"))
+        assertNull("Spotify", AuraCollage.requestUrl("https://mosaic.scdn.co/640/ab67616d0000b273"))
+        assertNull(AuraCollage.requestUrl("http://yt3.ggpht.com/abc=s1200"))
+        assertNull(AuraCollage.requestUrl(""))
+        assertNull(AuraCollage.requestUrl(null))
     }
 
     @Test
-    fun `four different covers butted 2x2 are a collage, flat or noisy`() {
-        assertTrue(AuraCollageSeam.isCollage(collage(64, 64, noise = 0), 64, 64))
-        assertTrue(AuraCollageSeam.isCollage(collage(64, 64, noise = 12), 64, 64))
-        assertTrue(AuraCollageSeam.isCollage(collage(200, 200, noise = 20), 200, 200))
+    fun `only a picture served at exactly 1000 x 1000 is the collage - YouTube's own designed covers come at 1200`() {
+        assertTrue(AuraCollage.isCollage(1000, 1000))
+        assertFalse("charts, «Released», editorial lists", AuraCollage.isCollage(1200, 1200))
+        assertFalse(AuraCollage.isCollage(999, 1000))
+        assertFalse(AuraCollage.isCollage(1000, 1200))
+        assertFalse("never asked whole: not a collage", AuraCollage.isCollage(500, 500))
     }
 
     @Test
-    fun `a seam softened by the decoder's scaling, on an odd side, is still found`() {
-        val side = 65
-        val middle = side / 2
-        val random = Random(3)
-        val pixels = image(side, side) { x, y ->
-            val a = tile(if (x == middle) x - 1 else x, if (y == middle) y - 1 else y, side, side)
-            val b = tile(if (x == middle) x + 1 else x, if (y == middle) y + 1 else y, side, side)
-            fun n() = random.nextInt(-8, 9)
-            argb((a[0] + b[0]) / 2 + n(), (a[1] + b[1]) / 2 + n(), (a[2] + b[2]) / 2 + n())
+    fun `Spotify's grid of a list is its first cover, exactly - the owner's «Sí, en todas»`() {
+        // Owner 2026-12-14: «No quiero cuadrícula en las listas», and for the grids not YouTube's: «Sí, en todas». A mosaic is four
+        // 40-hex image ids; the first is the cover drawn top-left (measured on mosaic.scdn.co with four known covers).
+        val a = "ab67616d0000b273" + "1".repeat(24)
+        val b = "ab67616d0000b273" + "2".repeat(24)
+        val c = "ab67616d0000b273" + "3".repeat(24)
+        val d = "ab67616d0000b273" + "4".repeat(24)
+        assertEquals("https://i.scdn.co/image/$a", auraSpotifyMosaicFirst("https://mosaic.scdn.co/640/$a$b$c$d"))
+        assertEquals("https://i.scdn.co/image/$b", auraSpotifyMosaicFirst("https://mosaic.scdn.co/300/$b$a$c$d"))
+        for (other in listOf("https://i.scdn.co/image/$a", "https://mosaic.scdn.co/640/$a$b$c", collage, upload, "")) {
+            assertEquals("returned as it came: $other", other, auraSpotifyMosaicFirst(other))
         }
-        assertTrue(AuraCollageSeam.isCollage(pixels, side, side))
     }
 
     @Test
-    fun `one picture is never cut - noise, a gradient, one strong midline, a tiny image`() {
-        val random = Random(11)
-        val noise = image(64, 64) { _, _ -> argb(random.nextInt(256), random.nextInt(256), random.nextInt(256)) }
-        assertFalse("a single noisy picture", AuraCollageSeam.isCollage(noise, 64, 64))
-        val gradient = image(64, 64) { _, y -> argb(y * 4, y * 3, 255 - y * 4) }
-        assertFalse("a vertical gradient", AuraCollageSeam.isCollage(gradient, 64, 64))
-        val horizon = image(64, 64) { _, y ->
-            fun n() = random.nextInt(-12, 13)
-            if (y < 32) argb(200 + n(), 30 + n(), 30 + n()) else argb(30 + n(), 30 + n(), 200 + n())
-        }
-        assertFalse("only the horizontal midline is a step", AuraCollageSeam.isCollage(horizon, 64, 64))
-        val split = image(64, 64) { x, _ -> if (x < 32) argb(200, 30, 30) else argb(30, 30, 200) }
-        assertFalse("only the vertical midline is a step", AuraCollageSeam.isCollage(split, 64, 64))
-        val flat = image(64, 64) { _, _ -> argb(90, 90, 90) }
-        assertFalse("one flat colour", AuraCollageSeam.isCollage(flat, 64, 64))
-        assertFalse("too small to tell", AuraCollageSeam.isCollage(collage(16, 16, noise = 0), 16, 16))
-        assertFalse("pixels missing", AuraCollageSeam.isCollage(IntArray(10), 64, 64))
-    }
-
-    @Test
-    fun `two tiles of almost the same colour are not told apart`() {
-        val pixels = image(64, 64) { x, y -> if ((x < 32) == (y < 32)) argb(100, 100, 100) else argb(108, 108, 108) }
-        assertFalse(AuraCollageSeam.isCollage(pixels, 64, 64))
-    }
-
-    @Test
-    fun `the thresholds are the documented conservative ones`() {
-        assertEquals(32, AuraCollageSeam.MIN_SIDE)
-        assertEquals(3, AuraCollageSeam.GAP)
-        assertEquals(8, AuraCollageSeam.SEGMENTS)
-        assertEquals(6, AuraCollageSeam.MIN_STRONG_SEGMENTS)
-        assertEquals(4f, AuraCollageSeam.RATIO)
-        assertEquals(16f, AuraCollageSeam.MIN_STEP)
-    }
-
-    @Test
-    fun `only a list's picture from YouTube goes through the cut - never a chosen or another platform's cover`() {
-        assertTrue(auraCollageCropApplies("https://lh3.googleusercontent.com/abc=w544-h544-l90-rj"))
-        assertTrue(auraCollageCropApplies("https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"))
-        assertFalse(auraCollageCropApplies(null))
-        assertFalse(auraCollageCropApplies(""))
-        assertFalse("a custom upload", auraCollageCropApplies("https://lh3.googleusercontent.com/studio_square_thumbnail/abc=w544"))
-        assertFalse("the ✎ crop", auraCollageCropApplies("content://com.echomusic.music.provider/cover/1.jpg"))
-        assertFalse("Spotify's own mosaic", auraCollageCropApplies("https://mosaic.scdn.co/640/ab67616d0000b273"))
-    }
-
-    @Test
-    fun `the cut is a stable, cached transformation that keeps a single picture as it came and logs nothing`() {
+    fun `the cut is a stable, cached transformation that keeps any other picture as it came and logs nothing`() {
         val src = main("ui/newui/AuraListCollage.kt")
-        assertTrue(src.contains("override val cacheKey = \"auraCollageTopLeft:v1\""))
-        assertTrue("a single picture is returned untouched", src.contains("if (!AuraCollageSeam.isCollage(pixels, width, height)) return input"))
-        assertTrue("the top-left cover", src.contains("Bitmap.createBitmap(software, 0, 0, width / 2 - 1, height / 2 - 1)"))
+        assertFalse("never guessed from the pixels", src.contains("AuraCollageSeam") || src.contains("getPixels"))
+        assertTrue(src.contains("override val cacheKey = \"auraCollageTopLeft:v2:\$targetPx\""))
+        assertTrue(src.contains("val cut = if (AuraCollage.isCollage(input.width, input.height)) {"))
+        assertTrue("the top-left cover", src.contains("Bitmap.createBitmap(software, 0, 0, input.width / 2, input.height / 2)"))
+        assertTrue("brought down, never up", src.contains("if (targetPx <= 0 || longest <= targetPx) return cut"))
+        assertTrue(src.contains("val whole = AuraCollage.requestUrl(picture) ?: return data(picture)"))
+        assertTrue("asked whole: never decoded below the collage", src.contains("data(whole).size(CoilSize.ORIGINAL).transformations(AuraCollageTopLeft(targetPx))"))
         assertFalse("nothing to app.log", src.contains("AppLogger") || src.contains("Log."))
     }
 
     @Test
-    fun `every frame's three copies and a list's plain cover ask for the same cut request`() {
-        val art = main("ui/newui/AuraFramedCover.kt").substringAfter("internal fun AuraFramedArt(").substringBefore("\n}\n")
+    fun `every frame's three copies and a list's plain cover ask for the same list-art request`() {
+        val art = body(main("ui/newui/AuraFramedCover.kt"), "internal fun AuraFramedArt(")
         // Row 1236 review: only the list's own picture is cut — a song's cover standing in (a 2×2 artwork such as «Let It Be») never.
-        assertTrue(art.contains("val collage = if (cover.ownArt && auraCollageCropApplies(artUrl)) AuraCollageTopLeft else null"))
         assertTrue("row 1003's fallback for a song's cover", art.contains("val fallbackUrl = if (cover.ownArt) null else youtubeCoverOrFallback(seed, null)"))
         val stack = art.substringAfter("for (turn in listOf(-1f, 1f, 0f)) {")
-        assertTrue("one image, the same request for the three copies", stack.split("AuraStableCoverImage(").size == 2 && stack.contains("transformation = collage,"))
+        assertTrue("one image, the same request for the three copies", stack.split("AuraStableCoverImage(").size == 2 && stack.contains("listArt = cover.ownArt,"))
         assertTrue(stack.contains("fallbackUrl = fallbackUrl,"))
         val generated = main("ui/newui/AuraGeneratedCover.kt")
         assertTrue("a list's own picture by default", generated.contains("    val ownArt: Boolean = true,\n)"))
@@ -130,12 +101,87 @@ class AuraListCollageGuardTest {
         )
 
         val content = main("ui/newui/AuraContent.kt")
-        val cover = content.substringAfter("fun AuraCover(").substringBefore("\n}\n")
+        val cover = body(content, "fun AuraCover(")
         assertTrue(cover.contains("listArt: Boolean = LocalAuraListArt.current,"))
-        assertTrue(cover.contains("transformation = if (listArt && auraCollageCropApplies(effectiveUrl)) AuraCollageTopLeft else null,"))
+        assertTrue(cover.contains("fallbackUrl = youtubeCoverOrFallback(seed, null),\n                listArt = listArt,"))
         val image = content.substringAfter("fun AuraStableCoverImage(").substringBefore("/** Upgrade ytimg URLs")
-        assertEquals("both requests of the chain", 2, image.split(".apply { transformation?.let { transformations(it) } }").size - 1)
+        assertTrue(image.contains("fun ImageRequest.Builder.cover(picture: String) = if (listArt) auraListArt(picture, decodeTo ?: AURA_LIST_ART_DEFAULT_PX) else data(picture)"))
+        assertTrue("both requests of the chain", image.contains(".cover(shown)") && image.contains(".cover(current)"))
+        assertFalse(image.contains(".data(shown)") || image.contains(".data(current)") || image.contains("transformations("))
+        assertTrue("Spotify's grid → its first cover on every surface", image.contains("fun requestData(raw: String) = auraSpotifyMosaicFirst(raw).let {"))
+        for (start in listOf("fun AuraCoverCard(", "fun AuraSongRow(")) {
+            val composable = body(content, start)
+            assertTrue(start, composable.contains("listArt: Boolean = LocalAuraListArt.current,") && composable.contains("listArt = listArt,"))
+        }
         assertTrue("off by default: songs, albums and artists are never cut", main("ui/newui/AuraListCollage.kt").contains("staticCompositionLocalOf { false }"))
+    }
+
+    @Test
+    fun `a list page's colours are its first cover's - rows 360 and 1028`() {
+        val online = main("ui/newui/AuraOnlinePlaylistScreen.kt")
+        assertTrue(online.contains("AuraCoverFocusEffect(screenCover, listArt = true)"))
+        assertTrue(online.contains("rememberAuraBloomForCover(screenCover, mediaMetadata?.id, listArt = true)"))
+        val local = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        assertTrue("never a song's cover standing in", local.contains("val screenListArt = playlist?.playlist?.thumbnailUrl != null"))
+        assertTrue(local.contains("AuraCoverFocusEffect(screenCover, listArt = screenListArt)"))
+        assertTrue(local.contains("rememberAuraBloomForCover(screenCover, mediaMetadata?.id, listArt = screenListArt)"))
+
+        val focus = main("ui/newui/AuraCoverFocus.kt")
+        assertTrue(focus.contains("fun keyOf(url: String, listArt: Boolean = false): String = (if (listArt) LIST_ART_KEY else \"cover:\") + url"))
+        assertTrue(focus.contains("AuraCoverFocus.Cover(AuraCoverFocus.keyOf(coverUrl, listArt), coverUrl, detailPage)"))
+        assertTrue(focus.contains("rememberAuraBloomFromUrl(AuraCoverFocus.keyOf(coverUrl, listArt), coverUrl)"))
+        val bloom = main("ui/newui/AuraBloom.kt")
+        assertEquals("the bloom and the flat ground", 2, bloom.split("listArt = AuraCoverFocus.isListArt(mediaId))").size - 1)
+        val extract = bloom.substringAfter("internal suspend fun extractAuraBloom(").substringBefore(".build()")
+        assertTrue(extract.contains("val source = auraSpotifyMosaicFirst(thumbnailUrl)") && extract.contains(".data(source)"))
+        val cut = extract.indexOf(".apply { if (listArt) auraListArt(source, 100) }")
+        assertTrue("after .size(100, 100), which would undo the whole-picture request", cut > extract.indexOf(".size(100, 100)"))
+    }
+
+    @Test
+    fun `the plain covers of a list off its page cut it too - Inicio, Buscar, fijados and the TV`() {
+        val pins = listOf(
+            "ui/newui/AuraHomeScreen.kt" to "listArt = item is PlaylistItem,",
+            "ui/newui/AuraLiveSearch.kt" to "listArt = item is PlaylistItem,",
+            "ui/newui/AuraLiveSearch.kt" to "listArt = item.playlist.thumbnailUrl != null,",
+            "ui/newui/AuraSearchSuggestions.kt" to "listArt = item is PlaylistItem,",
+            "ui/newui/AuraSearchSuggestions.kt" to "listArt = item.playlist.thumbnailUrl != null,",
+            "ui/newui/AuraSearchWide.kt" to "listArt = item.playlist.thumbnailUrl != null,",
+            "ui/newui/AuraSearchDetailPane.kt" to "listArt = entry.listArt,",
+            "ui/newui/AuraLibraryPins.kt" to "listArt = resolved.listArt,",
+            "ui/newui/AuraLibraryCompacto.kt" to "listArt = resolved.listArt,",
+            "ui/newui/AuraBitChordHome.kt" to "listArt = pin is com.music.innertube.models.PlaylistItem,",
+            "ui/newui/AuraHomeLayout.kt" to "listArt = pin is com.music.innertube.models.PlaylistItem,",
+            "ui/newui/AuraHomeLayout.kt" to "listArt = tile.listArt,",
+            "ui/tv/TvTiles.kt" to "listArt = true,",
+            "ui/tv/TvTiles.kt" to "listArt = playlist.thumbnailUrl != null,",
+        )
+        for ((path, pin) in pins) assertTrue("$path: $pin", main(path).contains(pin))
+        assertEquals("Inicio's list rows and its shared card (framed or not: the frame waits for the marks)", 2,
+            main("ui/newui/AuraHomeScreen.kt").split("listArt = item is PlaylistItem,").size - 1)
+        assertEquals("Buscar's wide rows and grid cards", 2, main("ui/newui/AuraSearchWide.kt").split("listArt = entry.listArt,").size - 1)
+        assertEquals(2, main("ui/newui/AuraBitChordHome.kt").split("listArt = pin is com.music.innertube.models.PlaylistItem,").size - 1)
+        assertTrue(
+            "a pinned list's own picture, never its first song's",
+            main("ui/newui/AuraLibraryPins.kt").contains(
+                "get() = pin.kind == LibraryPinKind.PLAYLIST && (playlist?.playlist?.thumbnailUrl != null || playlist == null && pin.thumbnailUrl != null)",
+            ),
+        )
+
+        val components = main("ui/tv/TvComponents.kt")
+        assertEquals("the TV's card and quick tile", 2, components.split("listArt = tile.listArt,").size - 1)
+        assertTrue(
+            "the TV's backdrop: the same first cover",
+            components.contains("if (listArt) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized)"),
+        )
+        assertTrue(main("ui/tv/TvDesign.kt").contains("AuraCoverFocus.keyOf(coverUrl, listArt)"))
+        val collection = main("ui/tv/TvCollectionScreens.kt")
+        val layout = body(collection, "internal fun TvCollectionLayout(")
+        assertTrue(layout.contains("val wash = rememberTvCoverTint(coverUrl, listArt)"))
+        assertTrue(layout.contains("modifier = Modifier.tvBleedUnderTopBar(), listArt = listArt)"))
+        assertTrue(layout.contains("generated = generated,\n                            listArt = listArt,"))
+        assertTrue(body(collection, "internal fun TvOnlinePlaylistScreen(").contains("listArt = true,"))
+        assertTrue(body(collection, "internal fun TvLocalPlaylistScreen(").contains("listArt = current.playlist.thumbnailUrl != null,"))
     }
 
     @Test

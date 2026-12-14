@@ -231,9 +231,6 @@ internal fun AuraFramedArt(
     val shape = RoundedCornerShape(frame * AuraFrameGeometry.STACK_CORNER)
     // One decode: the copies ask for the same image at the same size, so they share the cached bitmap.
     val decodeSide = (decodeTo * AuraFrameGeometry.STACK).roundToInt().coerceAtLeast(64)
-    // Row 1236: YouTube's 2×2 collage of a list cut to its first cover — the same transformation on all three, so still one decode.
-    // Row 1236 review: only the list's own picture; a song's cover standing in for it is never cut (its artwork can be a real 2×2).
-    val collage = if (cover.ownArt && auraCollageCropApplies(artUrl)) AuraCollageTopLeft else null
     // Row 1236 review (row 1003's fallback): a song's cover standing in, by its id ([seed]), tries the song's own YouTube picture once.
     val fallbackUrl = if (cover.ownArt) null else youtubeCoverOrFallback(seed, null)
     Box(modifier = modifier.fillMaxSize().background(shade)) {
@@ -266,7 +263,9 @@ internal fun AuraFramedArt(
                         seed = seed,
                         modifier = Modifier.fillMaxSize(),
                         fallbackUrl = fallbackUrl,
-                        transformation = collage,
+                        // Row 1236: YouTube's 2×2 collage of a list drawn as its first cover — the same request on all three, so one
+                        // decode. Review: only the list's own picture; a song's cover standing in is never cut (it can be a real 2×2).
+                        listArt = cover.ownArt,
                     )
                 }
                 if (ghost) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))

@@ -84,6 +84,7 @@ import iad1tya.echo.music.ui.newui.AuraGeneratedCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.auraGroundBrush
+import iad1tya.echo.music.ui.newui.auraListArt
 import iad1tya.echo.music.ui.newui.bloomLobeColors
 import iad1tya.echo.music.ui.newui.bloomLobeGeometry
 import iad1tya.echo.music.ui.newui.extractAuraBloom
@@ -111,6 +112,8 @@ internal data class TvTile(
     val icon: ImageVector? = null,
     /** A list YouTube Music or Aura made: its generated cover (registry 961); [artworkUrl] stays the real artwork. */
     val generated: AuraGeneratedCover? = null,
+    /** Row 1236: [artworkUrl] is a list's own picture (YouTube's 2×2 collage drawn as its first cover). */
+    val listArt: Boolean = false,
     /** Row 997: a YouTube Music artist, whose monthly listeners [TvCard] writes under the name (none: no line). */
     val artist: com.music.innertube.models.ArtistItem? = null,
 )
@@ -167,6 +170,7 @@ internal fun TvCard(
                     shape = shape,
                     decodeTo = TV_CARD_DECODE_PX,
                     generated = tile.generated,
+                    listArt = tile.listArt,
                 )
             }
             // The white outline fades in with the pop (TV_FOCUS_ANIM_MS), read in the layer: no recomposition per frame.
@@ -269,6 +273,7 @@ internal fun TvQuickTile(
                 shape = RoundedCornerShape(0.dp),
                 decodeTo = 120,
                 generated = tile.generated,
+                listArt = tile.listArt,
             )
         }
         Text(
@@ -512,6 +517,8 @@ internal fun TvBackdrop(
     heightFraction: Float = 0.78f,
     fromStart: Boolean = false,
     wash: Boolean = false,
+    /** Row 1236: [url] is a list's own picture — YouTube's 2×2 collage shows as its first cover, as the page's cover. */
+    listArt: Boolean = false,
 ) {
     val context = LocalContext.current
     // Remembered: the draw caches below keep their brushes (and the picture's layer) across the focus moves that recompose this.
@@ -547,7 +554,10 @@ internal fun TvBackdrop(
             if (shown != null) {
                 AsyncImage(
                     model = ImageRequest.Builder(context)
-                        .data(shown.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX))
+                        .apply {
+                            val sized = shown.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)
+                            if (listArt) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized)
+                        }
                         .crossfade(false)
                         .build(),
                     contentDescription = null,

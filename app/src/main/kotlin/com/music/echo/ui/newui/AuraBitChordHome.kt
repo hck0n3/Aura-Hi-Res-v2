@@ -474,6 +474,7 @@ internal fun AuraHomePortadaQuickAccess(
                                 seed = pin.title,
                                 shape = AuraHomePortadaPinShape,
                                 generated = pinCovers[pin.id],
+                                listArt = pin is com.music.innertube.models.PlaylistItem,
                             )
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -607,6 +608,7 @@ private fun AuraBitChordPill(
                 shape = RoundedCornerShape(6.dp),
                 decodeTo = 96,
                 generated = pinCover,
+                listArt = pin is com.music.innertube.models.PlaylistItem,
             )
             else -> AuraIconGlyph(icon = icon, contentDescription = null, size = 18.dp, tint = AuraPalette.OnGround)
         }

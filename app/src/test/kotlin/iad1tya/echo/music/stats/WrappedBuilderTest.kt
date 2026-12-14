@@ -199,7 +199,7 @@ class WrappedBuilderTest {
             iad1tya.echo.music.ui.newui.upgradeAuraYoutubeCover(url) + "#512",
             iad1tya.echo.music.ui.newui.AuraCoverChain.of(url, "https://lh3.googleusercontent.com/x=w60") { "$it#512" }.steps.first(),
         )
-        assertTrue("and ask for the same size", cover.contains("if (decodeTo != null) raw.resize(decodeTo, decodeTo) else raw"))
+        assertTrue("and ask for the same size", cover.contains("auraSpotifyMosaicFirst(raw).let { if (decodeTo != null) it.resize(decodeTo, decodeTo) else it }"))
         val storyArt = code(main("ui/newui/AuraWrappedStories.kt"))
         assertEquals("the backdrop and the hero artwork decode to 512", 2, Regex("""decodeTo = 512,""").findAll(storyArt).count())
         assertTrue("the shared URL is the one AuraCover draws", storyArt.contains("val coverUrl: String? get() = youtubeCoverOrFallback(seed, url)"))

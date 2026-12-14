@@ -36,7 +36,7 @@ class AuraFlatGroundGuardTest {
         assertTrue(extract.contains("AuraFlatGround.groundArgb(samples, n)"))
         assertTrue(extract.contains("flatGround = flatGround?.let { Color(it) },"))
         assertTrue(bloom.contains("val flatGround: Color? = null,"))
-        assertTrue(bloom.contains("extractAuraBloom(context, thumbnailUrl, withFlatGround = flatGroundWanted)"))
+        assertTrue(bloom.contains("extractAuraBloom(context, thumbnailUrl, withFlatGround = flatGroundWanted, listArt = AuraCoverFocus.isListArt(mediaId))"))
         assertTrue(main("ui/tv/TvComponents.kt").contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX))"))
     }
 

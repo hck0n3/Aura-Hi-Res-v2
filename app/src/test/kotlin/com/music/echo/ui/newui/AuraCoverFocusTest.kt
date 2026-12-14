@@ -62,7 +62,8 @@ class AuraCoverFocusTest {
             .first { File(it, "settings.gradle.kts").isFile }
         fun src(name: String) = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/$name").readText()
         listOf("AuraAlbumScreen.kt", "AuraOnlinePlaylistScreen.kt", "AuraLocalPlaylistScreen.kt", "AuraArtistScreen.kt")
-            .forEach { assertTrue(it, src(it).contains("AuraCoverFocusEffect(screenCover)")) }
+            // Row 1236 review: a list page passes `listArt` (its colours are its first cover's), so its call goes on after the cover.
+            .forEach { assertTrue(it, src(it).contains("AuraCoverFocusEffect(screenCover")) }
         assertTrue(!src("AuraHomeScreen.kt").contains("AuraCoverFocusEffect("))
         assertTrue(src("AuraPlayer.kt").contains("AuraCoverFocus.playerExpanded = state.isExpanded"))
     }

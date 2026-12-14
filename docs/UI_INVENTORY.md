@@ -7527,7 +7527,10 @@ tal cual con la misma portada».
 | Biblioteca ▸ Listas (filas, grupos de cristal, «La que más escuchas») y la página de una lista guardada | Igual: la portada propia de la lista; un collage 2×2 se recorta a su primera portada. Una lista sin portada propia sigue mostrando la de su primera canción, como antes. |
 | Me gusta, Descargado, Mi top, En caché, Exportados y Biblioteca ▸ «Nube» (cabecera del teléfono, cabecera ancha y funda) | Una sola portada: la de la primera canción (o la de la colección si la tiene), en lugar del mosaico 2×2 de cuatro. Sin canciones, el degradado de siempre. |
 | Lista de otra plataforma (Spotify, Apple Music, Deezer) sin portada propia, en el teléfono y en la TV | Una sola portada: la de la primera canción encontrada, en lugar del mosaico 2×2. |
-| Portada elegida con el ✎, portada subida a YouTube, portadas de Spotify/Apple | Sin cambios: nunca se recortan. |
+| Portadas sin marco de una lista de YouTube: Inicio (también mientras carga el marco), accesos rápidos, Buscar (filas, resultado principal, sugerencias, pantalla ancha y su panel), fijados de Biblioteca (tarjeta y «Compacto») y TV (tarjeta, acceso rápido y la página de la lista: portada y fondo) | Revisión: un collage 2×2 de YouTube se ve también aquí como su primera portada. |
+| Colores de la página de una lista (fondo y resplandor; en la TV, el tinte) | Revisión: salen de la primera portada que se ve, no del collage entero. |
+| Lista de Spotify cuya portada es la cuadrícula de Spotify (`mosaic.scdn.co`), en cualquier pantalla | Revisión, por la orden «Sí, en todas»: se ve solo su primera portada, la de arriba a la izquierda. |
+| Portada elegida con el ✎, portada subida a YouTube, portadas diseñadas por YouTube Music (listas de éxitos, «Released», editoriales), portadas de Apple, álbumes, mixes y listas automáticas | Sin cambios: nunca se recortan (un collage de YouTube se reconoce exactamente por su forma y su tamaño, 1000×1000; nada se adivina). |
 
 Nada más se quita ni se oculta: títulos, botones, el ✎, el marco y sus colores siguen igual. Fuera de esta orden (no son listas): la
 tarjeta «Top» de Inicio, las portadas de géneros, «Tu año en Aura», la bienvenida y la cabecera 3×2 de Biblioteca.

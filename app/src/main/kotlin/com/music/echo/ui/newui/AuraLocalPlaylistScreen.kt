@@ -666,8 +666,10 @@ fun AuraLocalPlaylistScreen(
 
     // Fila 360: this screen wears ITS cover's colours (not the song playing) while it is shown.
     val screenCover = (playlist?.playlist?.thumbnailUrl ?: playlist?.thumbnails?.firstOrNull())
-    AuraCoverFocusEffect(screenCover)
-    val bloom = rememberAuraBloomForCover(screenCover, mediaMetadata?.id)
+    // Row 1236 review: the list's own picture (not its first song's standing in) — the first cover's colours for YouTube's collage.
+    val screenListArt = playlist?.playlist?.thumbnailUrl != null
+    AuraCoverFocusEffect(screenCover, listArt = screenListArt)
+    val bloom = rememberAuraBloomForCover(screenCover, mediaMetadata?.id, listArt = screenListArt)
     // Owner 2026-10-06 ("no muestres canciones no disponibles, aunque estén en una lista mía"): hidden at
     // RENDER only. `songs` / `mutableSongs` keep every entry, so drag-reorder (key-mapped into the full
     // list above), AI edits, downloads and every write see the real playlist; nothing is removed.

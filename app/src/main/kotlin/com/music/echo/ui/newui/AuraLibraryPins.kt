@@ -106,6 +106,13 @@ internal class AuraResolvedPin(
     val title: String
         get() = playlist?.playlist?.name ?: album?.album?.title ?: artist?.artist?.name ?: pin.title
 
+    /**
+     * Row 1236: [thumbnailUrl] is the list's OWN picture (a saved list's, or the pinned YouTube list's) — not its first song's
+     * standing in for a list with none — so YouTube's 2×2 collage is drawn as its first cover.
+     */
+    val listArt: Boolean
+        get() = pin.kind == LibraryPinKind.PLAYLIST && (playlist?.playlist?.thumbnailUrl != null || playlist == null && pin.thumbnailUrl != null)
+
     val thumbnailUrl: String?
         get() = when (pin.kind) {
             LibraryPinKind.PLAYLIST -> playlist?.thumbnails?.firstOrNull() ?: pin.thumbnailUrl
@@ -401,6 +408,7 @@ internal fun AuraPinCard(
         // Lists show their whole name (registry row 399); the rest keep the two-line block.
         fullTitle = resolved.contentKind == AuraContentKind.Playlist,
         generated = auraGeneratedCoverFor(resolved),
+        listArt = resolved.listArt,
     )
 }
 
