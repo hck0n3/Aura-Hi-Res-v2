@@ -1386,7 +1386,7 @@ class ArtistExtraSourcesTest {
 
     @Test
     fun `row 1239 eighth review - Apple's own record on both shelves leaves Drake's guests by its id, whatever its credit`() {
-        // Apple's artist page writes a two-lead single «4batz & Drake» — no comma, so no credit rule can tell it from one name.
+        // Apple's artist page writes a two-lead single «4batz & Drake» (no comma) and gives it one id on both shelves.
         val page = requireNotNull(AppleMusicArtistPage.parse(appleFixture("artist_drake_us.html")))
         val actII = page.appearsOn.single { it.appleId == "1734677925" }
         assertEquals("4batz & Drake", actII.subtitle)
@@ -1407,6 +1407,13 @@ class ArtistExtraSourcesTest {
         val ownIds = (page.studioAlbums + singles + page.compilations + page.liveAlbums + listOfNotNull(page.latestRelease)).map { it.appleId }
         assertEquals(page.appearsOn.filterNot { it.appleId in ownIds }, read)
         assertTrue(read.any { it.title.startsWith("MELTDOWN") })
+        // Tenth review: «See All» not read, «We Caa Done» reaches his singles only from Spotify (its id, its year) — Apple's undated
+        // «Popcaan & Drake» copy is his all the same: Apple writes two leads «A & B».
+        assertFalse(page.singles.any { it.appleId == "1661424383" })
+        val fromSpotify = page.copy(singles = page.singles + AppleMusicArtistPage.Album("sp:wcd", "We Caa Done", "2022"))
+        val spotifyOnly = ArtistExtraSources.withoutOwnStoreGuests(fromSpotify, "Drake").appearsOn
+        assertTrue(spotifyOnly.none { it.appleId == "1661424383" || it.appleId == "1734677925" })
+        assertTrue(spotifyOnly.any { it.title.startsWith("MELTDOWN") })
     }
 
     @Test
@@ -1415,7 +1422,8 @@ class ArtistExtraSourcesTest {
         // Spotify's «Se incluye en» (sp: id, its artists joined by «, », its year; never one he is the first artist of). His shelves:
         // Apple's own (dated) and what Spotify or Deezer added (sp: / dz: id, their year).
         fun apple(id: String, title: String, credit: String) = AppleMusicArtistPage.Album(id, title, credit)
-        fun spotify(id: String, title: String, credit: String, year: Int) = AppleMusicArtistPage.Album(id, title, credit, guestYear = year)
+        fun spotify(id: String, title: String, credit: String, year: Int) =
+            AppleMusicArtistPage.Album(id, title, credit, guestYear = year, leadArtists = credit.split(", "))
         fun kept(artist: String, own: AppleMusicArtistPage.Sections, vararg guests: AppleMusicArtistPage.Album): List<String> =
             ArtistExtraSources.withoutOwnStoreGuests(own.copy(appearsOn = guests.toList()), artist).appearsOn.map { it.appleId }
         fun sections(
@@ -1426,9 +1434,12 @@ class ArtistExtraSourcesTest {
             liveAlbums = liveAlbums, appearsOn = emptyList(), similarArtists = emptyList(), singles = singles, compilations = compilations,
             store = "us",
         )
-        // A remix of his single by other leads (he is only featured): a guest, though Spotify lists the remix among his releases.
+        // A remix of his single by other leads (he is only featured): a guest, though Spotify lists the remix among his releases —
+        // Apple's shelf line, and iTunes' lookup line that names him after «feat.» (completeFromLookup keeps it, with its date).
         val rvssian = sections(singles = listOf(AppleMusicArtistPage.Album("kk", "Krippy Kush - Single", "2017"), AppleMusicArtistPage.Album("sp:kkr", "Krippy Kush (Remix)", "2017")))
         assertEquals(listOf("1300"), kept("Rvssian", rvssian, apple("1300", "Krippy Kush (Remix) - Single", "Farruko, Nicki Minaj & Bad Bunny")))
+        val lookupLine = AppleMusicArtistPage.Album("1302", "Krippy Kush (Remix) - Single", "Farruko, Nicki Minaj & Bad Bunny feat. 21 Savage & Rvssian", guestYear = 2017)
+        assertEquals(listOf("1302"), kept("Rvssian", rvssian, lookupLine))
         // Another version is another release even with him among its leads; the very one, dated alike, is his.
         val plain = sections(singles = listOf(AppleMusicArtistPage.Album("kk", "Krippy Kush - Single", "2017")))
         val remix = spotify("sp:kkr2", "Krippy Kush (Remix)", "Farruko, Nicki Minaj, Bad Bunny, Rvssian", 2017)
@@ -1462,9 +1473,9 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
-    fun `row 1239 seventh review - an artist named with a separator is credited whole, and a piece of another name never is`() {
-        // As the stores give them: Spotify's dated records («, » between its artists, never his own first) against his Apple single;
-        // Apple's undated «Appears On» records («A, B & C») against a single only Spotify or Deezer added to his shelves.
+    fun `row 1239 seventh review - an artist is credited by his whole name, and Spotify's names each whole`() {
+        // As the stores give them: Spotify's dated records (its artists each whole, never his own first) against his Apple single;
+        // Apple's undated «Appears On» line («A & B», «A, B & C») against a single only Spotify or Deezer added to his shelves.
         fun kept(artist: String, single: String, guest: AppleMusicArtistPage.Album): List<String> {
             val ownId = if (guest.appleId.startsWith("sp:")) "own" else "dz:own"
             val own = AppleMusicArtistPage.Sections(
@@ -1473,28 +1484,44 @@ class ArtistExtraSourcesTest {
             )
             return ArtistExtraSources.withoutOwnStoreGuests(own, artist).appearsOn.map { it.appleId }
         }
-        fun spotify(title: String, credit: String) = AppleMusicArtistPage.Album("sp:x", title, credit, guestYear = 2008)
+        fun spotify(title: String, vararg artists: String) =
+            AppleMusicArtistPage.Album("sp:x", title, artists.joinToString(", "), guestYear = 2008, leadArtists = artists.toList())
         fun apple(title: String, credit: String) = AppleMusicArtistPage.Album("1", "$title - Single", credit)
-        val none = emptyList<String>()
-        // His co-lead single leaves the guests although his name holds «&» / «y» / «,».
-        assertEquals(none, kept("Wisin & Yandel", "Algo Me Gusta de Ti", spotify("Algo Me Gusta de Ti", "Chris Brown, Wisin & Yandel, T-Pain")))
-        assertEquals(none, kept("Mau y Ricky", "Desconocidos", apple("Desconocidos", "Mau y Ricky & Camilo")))
-        assertEquals(none, kept("Jesse & Joy", "Ojalá", spotify("Ojalá", "Alejandro Sanz, Jesse & Joy")))
-        assertEquals(none, kept("Tyler, The Creator", "See You Again", spotify("See You Again", "Kali Uchis, Tyler, The Creator")))
-        assertEquals(none, kept("Earth, Wind & Fire", "Fantasy", apple("Fantasy", "The Emotions & Earth, Wind & Fire")))
-        assertEquals(none, kept("Crosby, Stills & Nash", "Daylight Again", spotify("Daylight Again", "Neil Young, Crosby, Stills & Nash")))
-        // Apple's «A, B & C»: the last lead is a lead.
-        assertEquals(none, kept("Bad Bunny", "Te Boté (Remix)", apple("Te Boté (Remix)", "Nio García, Casper Mágico & Bad Bunny")))
-        // A piece of another artist's name is no credit of his (row 1221: «Jesse & Joy» is not Joy's, «Wisin & Yandel» not Yandel's).
-        assertEquals(listOf("sp:x"), kept("Joy", "Ojalá", spotify("Ojalá", "Alejandro Sanz, Jesse & Joy")))
-        assertEquals(listOf("sp:x"), kept("Yandel", "Algo Me Gusta de Ti", spotify("Algo Me Gusta de Ti", "Chris Brown, Wisin & Yandel, T-Pain")))
-        assertEquals(listOf("sp:x"), kept("Yandel", "Algo Me Gusta de Ti", spotify("Algo Me Gusta de Ti", "Daddy Yankee, Wisin & Yandel")))
-        assertEquals(listOf("1"), kept("Ricky", "Desconocidos", apple("Desconocidos", "Mau y Ricky & Camilo")))
-        assertEquals(listOf("1"), kept("Joy", "Ojalá", apple("Ojalá", "Jesse & Joy")))
-        assertEquals(listOf("sp:x"), kept("Fire", "Fantasy", spotify("Fantasy", "Earth, Wind & Fire")))
-        // Ninth review: a name with a comma is a whole credit name, never the start of a longer one.
-        assertEquals(listOf("sp:x"), kept("Crosby, Stills & Nash", "Déjà Vu", spotify("Déjà Vu", "Crosby, Stills, Nash & Young")))
-        assertEquals(listOf("1"), kept("Crosby, Stills & Nash", "Déjà Vu", apple("Déjà Vu", "Crosby, Stills, Nash & Young")))
+        val gone = emptyList<String>()
+        val sp = listOf("sp:x")
+        val ap = listOf("1")
+        // Spotify: his whole name among its artists — «&», «y» or «,» in it or not.
+        assertEquals(gone, kept("Wisin & Yandel", "Algo Me Gusta de Ti", spotify("Algo Me Gusta de Ti", "Chris Brown", "Wisin & Yandel", "T-Pain")))
+        assertEquals(gone, kept("Jesse & Joy", "Ojalá", spotify("Ojalá", "Alejandro Sanz", "Jesse & Joy")))
+        assertEquals(gone, kept("Tyler, The Creator", "See You Again", spotify("See You Again", "Kali Uchis", "Tyler, The Creator")))
+        assertEquals(gone, kept("Crosby, Stills & Nash", "Daylight Again", spotify("Daylight Again", "Neil Young", "Crosby, Stills & Nash")))
+        // ...never a piece of another artist's name (row 1221).
+        assertEquals(sp, kept("Joy", "Ojalá", spotify("Ojalá", "Alejandro Sanz", "Jesse & Joy")))
+        assertEquals(sp, kept("Yandel", "Algo Me Gusta de Ti", spotify("Algo Me Gusta de Ti", "Daddy Yankee", "Wisin & Yandel")))
+        assertEquals(sp, kept("Earth", "Fantasy", spotify("Fantasy", "The Emotions", "Earth, Wind & Fire")))
+        assertEquals(sp, kept("Wind", "Fantasy", spotify("Fantasy", "The Emotions", "Earth, Wind & Fire")))
+        assertEquals(sp, kept("Fire", "Fantasy", spotify("Fantasy", "The Emotions", "Earth, Wind & Fire")))
+        assertEquals(sp, kept("Crosby, Stills & Nash", "Déjà Vu", spotify("Déjà Vu", "Crosby, Stills, Nash & Young")))
+        // Apple's one line: a piece that starts it or follows «,» / «&», whole up to a separator or its end.
+        assertEquals(gone, kept("Mau y Ricky", "Desconocidos", apple("Desconocidos", "Mau y Ricky & Camilo")))
+        assertEquals(gone, kept("Camilo", "Desconocidos", apple("Desconocidos", "Mau y Ricky & Camilo")))
+        assertEquals(gone, kept("Bad Bunny", "Te Boté (Remix)", apple("Te Boté (Remix)", "Nio García, Casper Mágico & Bad Bunny")))
+        assertEquals(gone, kept("Bad Bunny", "Tu No Metes Cabra (Remix)", apple("Tu No Metes Cabra (Remix)", "Arcángel & Bad Bunny")))
+        assertEquals(gone, kept("Tyler, The Creator", "Find Your Wings", apple("Find Your Wings", "Tyler, The Creator & Kali Uchis")))
+        assertEquals(gone, kept("Earth, Wind & Fire", "Fantasy", apple("Fantasy", "The Emotions & Earth, Wind & Fire")))
+        assertEquals(gone, kept("Wisin & Yandel", "Algo Me Gusta de Ti", apple("Algo Me Gusta de Ti", "Wisin & Yandel, Chris Brown & T-Pain")))
+        // ...never a word inside a piece, nor a guest, nor another list of names.
+        assertEquals(ap, kept("Ricky", "Desconocidos", apple("Desconocidos", "Mau y Ricky & Camilo")))
+        assertEquals(ap, kept("Crosby, Stills & Nash", "Déjà Vu", apple("Déjà Vu", "Crosby, Stills, Nash & Young")))
+        assertEquals(ap, kept("Marco Antonio Solís", "Grandes Éxitos", apple("Grandes Éxitos", "Los Temerarios y Marco Antonio Solís")))
+        // Apple's line cannot tell «Jesse & Joy» from two leads (as «Popcaan & Drake»): it counts for Joy — only against Joy's own
+        // copy, from another store, of that very release. With no such copy Jesse & Joy's record stays Joy's guest.
+        assertEquals(gone, kept("Joy", "Ojalá", apple("Ojalá", "Jesse & Joy")))
+        val noCopy = AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(), appearsOn = listOf(apple("Ojalá", "Jesse & Joy")), similarArtists = emptyList(),
+            singles = listOf(AppleMusicArtistPage.Album("dz:own", "Ojalá (Remix)", "2008")), store = "us",
+        )
+        assertEquals(ap, ArtistExtraSources.withoutOwnStoreGuests(noCopy, "Joy").appearsOn.map { it.appleId })
     }
 
     @Test

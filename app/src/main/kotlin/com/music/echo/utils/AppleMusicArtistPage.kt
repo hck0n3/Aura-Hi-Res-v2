@@ -37,6 +37,11 @@ object AppleMusicArtistPage {
          * otherwise — Apple's own shelf does not. A «Various Artists» compilation is matched only with it.
          */
         val guestYear: Int? = null,
+        /**
+         * Row 1239 (tenth review): a Spotify «Aparece en» record's artists, each whole as Spotify names them («Earth, Wind & Fire» is
+         * one) — [subtitle] joins them with «, »; null for a record of Apple's, which only writes one line.
+         */
+        val leadArtists: List<String>? = null,
     ) {
         /** For a live album Apple's subtitle is its year; for an «Aparece en» one it is the primary artist(s). */
         val year: Int? get() = subtitle?.trim()?.takeIf { it.length == 4 }?.toIntOrNull()
