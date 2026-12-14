@@ -90,10 +90,22 @@ object ArtistSectionBuffer {
     var appleAdditions: List<YTItem> = emptyList()
 
     /**
-     * Row 1286: the list (its browse id) [appleAdditions] were left for — the «Ver todos» the artist page opened with its additions
-     * known; null when that list was opened without them (the album page's «Más de…», a grid). Any other list reads them itself.
+     * Row 1286: whether [appleAdditions] were known when the artist page opened its list ([isShelfList]); false when that list was opened
+     * without them (the album page's «Más de…»). Any other list reads them itself.
      */
-    var additionsBrowseId: String? = null
+    var additionsKnown: Boolean = false
+
+    /**
+     * Row 1286 (review): the «Ver todos» the artist page [liveAlbumsArtistId] opened last, by browse id AND params — his Albums and his
+     * Singles & EP share a browse id and differ by params (row 1239 M3). [liveAlbums], [appleAdditions], [singlesShelf] and
+     * [shelfViewCounts] go with that list only.
+     */
+    var shelfBrowseId: String? = null
+    var shelfParams: String? = null
+
+    /** Row 1286 (review): whether the list opened with [browseId] and [params] is [shelfBrowseId]'s, compared as [GuestList.isList]. */
+    fun isShelfList(browseId: String, params: String?): Boolean =
+        shelfBrowseId?.let { percentDecoded(it) == percentDecoded(browseId) } == true && sameParams(params, shelfParams)
 
     /**
      * Row 1239: the YouTube Music list behind an artist page's «Aparece en» «Ver todo» ([browseId], [params]): other artists' records —

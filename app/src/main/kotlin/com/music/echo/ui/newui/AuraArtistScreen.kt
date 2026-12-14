@@ -2574,12 +2574,11 @@ internal fun auraArtistOpenSectionAll(
         .takeIf { sectionItems.any { item -> item is AlbumItem } && ownShelf }
         .orEmpty()
     ArtistSectionBuffer.appleAdditions = ArtistExtraSources.additionsFor(section.title, artistExtras).takeIf { ownShelf }.orEmpty()
-    // Row 1286: the list these additions go with — another list of his (or this one opened without them) reads the page's own.
-    ArtistSectionBuffer.additionsBrowseId = when {
-        artistExtras == null -> null
-        section.moreEndpoint != null -> section.moreEndpoint?.browseId
-        else -> "${ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID}_$bufferKey"
-    }
+    // Row 1286: the list these additions go with — another list of his (or this one opened without them) reads the page's own. Review:
+    // by its browse id AND params (his Albums and Singles share the browse id).
+    ArtistSectionBuffer.additionsKnown = artistExtras != null
+    ArtistSectionBuffer.shelfBrowseId = section.moreEndpoint?.browseId ?: "${ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID}_$bufferKey"
+    ArtistSectionBuffer.shelfParams = section.moreEndpoint?.params
     // Row 1239 (owner, beta 19: «"Aparece en"… autocompletes de verdad»): the «Aparece en» «Ver todo» opened on YouTube Music's own list
     // also shows the Apple / Spotify records the page added to the shelf, and is no discography. Review D1: those records go with that
     // list only ([ArtistSectionBuffer.GuestList]) — never into his own lists. The records the page left unmatched come as it is scrolled

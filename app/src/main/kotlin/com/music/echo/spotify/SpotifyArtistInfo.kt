@@ -285,11 +285,29 @@ object SpotifyArtistInfo {
             if (!hasToken) return DiscographyRead(preview, complete = false)
         }
         var firstFailure: Throwable? = null
+        var refreshed = false
         val read = allDiscography(preview, notServed = { (firstFailure as? Spotify.SpotifyException)?.statusCode == 412 }) { offset ->
-            Spotify.artistDiscographyAll(spotifyId, DISCOGRAPHY_PAGE, offset).onFailure { if (offset == 0) firstFailure = it }.getOrNull()
+            withFreshToken(
+                mayRefresh = { !refreshed.also { refreshed = true } },
+                refresh = {
+                    val repository = iad1tya.echo.music.spotifyimport.SpotifyImportRepository.get(context)
+                    runCatching { repository.ensureSpotifyReadToken() }.getOrDefault(false).also { currentCoroutineContext().ensureActive() }
+                },
+            ) { Spotify.artistDiscographyAll(spotifyId, DISCOGRAPHY_PAGE, offset) }
+                .onFailure { if (offset == 0) firstFailure = it }.getOrNull()
         }
         currentCoroutineContext().ensureActive()
         return read
+    }
+
+    /**
+     * Row 1286 (review): [read], and once more after [refresh] when it failed with 401 (the token in memory expired) and [mayRefresh] — as
+     * [withReadToken] does, once per read; never for any other failure (a refused query, 412, would mint a token per artist).
+     */
+    internal suspend fun <T> withFreshToken(mayRefresh: () -> Boolean, refresh: suspend () -> Boolean, read: suspend () -> Result<T>): Result<T> {
+        val first = read()
+        if ((first.exceptionOrNull() as? Spotify.SpotifyException)?.statusCode != 401 || !mayRefresh()) return first
+        return if (refresh()) read() else first
     }
 
     /** The parts of one `artistUnion` (see [Spotify.artistOverview]) the artist page uses; null when it is not an artist. */

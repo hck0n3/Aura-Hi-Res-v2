@@ -291,4 +291,27 @@ class SpotifyArtistInfoTest {
         assertEquals(max / SpotifyArtistInfo.DISCOGRAPHY_PAGE, asked.size)
         assertTrue(SpotifyArtistInfo.discographyAllOf(null).isEmpty())
     }
+
+    @Test
+    fun `row 1286 review - an expired token (401) is refreshed once per read, never for a refused query (412)`() = runBlocking {
+        var refreshes = 0
+        var used = false
+        val mayRefresh = { !used.also { used = true } }
+        val refresh: suspend () -> Boolean = { refreshes++; true }
+        val expired = Result.failure<String>(Spotify.SpotifyException(401, "expired"))
+        val answers = ArrayDeque(listOf(expired, Result.success("page")))
+        assertEquals("page", SpotifyArtistInfo.withFreshToken(mayRefresh, refresh) { answers.removeFirst() }.getOrNull())
+        assertEquals(1, refreshes)
+        // Once per read: a second 401 of the same read is its answer.
+        assertTrue(SpotifyArtistInfo.withFreshToken(mayRefresh, refresh) { expired }.isFailure)
+        assertEquals(1, refreshes)
+        // A refused query (412) or another failure never mints a token.
+        var fresh = false
+        val once = { !fresh.also { fresh = true } }
+        assertEquals(412, (SpotifyArtistInfo.withFreshToken(once, refresh) { Result.failure<String>(Spotify.SpotifyException(412, "refused")) }
+            .exceptionOrNull() as Spotify.SpotifyException).statusCode)
+        assertEquals(1, refreshes)
+        // No token to be had: the first answer stands.
+        assertTrue(SpotifyArtistInfo.withFreshToken({ true }, { false }) { expired }.isFailure)
+    }
 }

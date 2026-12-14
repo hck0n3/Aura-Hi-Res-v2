@@ -985,6 +985,11 @@ constructor(
     private val params = savedStateHandle.get<String>("params")
     private val artistId = savedStateHandle.get<String>("artistId")
 
+    // Row 1286 (review): what tells this list from another of the same browse id (his Albums from his Singles): its params, decoded as
+    // [ArtistSectionBuffer.sameParams] compares them; empty without them.
+    private val listParams: String =
+        params?.takeUnless { it == "null" || it.isEmpty() }?.let { ":" + ArtistSectionBuffer.percentDecoded(it) }.orEmpty()
+
     /** The Spotify «This Is» list: songs, drawn as a song list even when one of its matches is a video (owner 2026-12-03). */
     val isSongPlaylist: Boolean = browseId == ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID
 
@@ -1014,15 +1019,18 @@ constructor(
 
     // The «Álbumes en vivo» of the artist page this list was opened from: shown there, so never repeated here — neither from YouTube
     // Music's list nor from the iTunes completion (owner 2026-12-03). Empty for any other list.
+    // Row 1286 (review): that very list — by its browse id AND params ([ArtistSectionBuffer.isShelfList]): his Albums and Singles share the
+    // browse id, so the page's buffers of one never go with the other opened from elsewhere. The same for the buffers below.
+    private val pageShelf: Boolean = ArtistSectionBuffer.isShelfList(browseId, params)
     private val liveAlbumsShown: List<AlbumItem> =
-        if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.liveAlbums else emptyList()
+        if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.liveAlbums else emptyList()
 
     // Round 2 (owner 2026-12-03: «toda su discografía sea la de YouTube más la de Apple Music»): the Apple releases the artist page
     // added to the shelf this list was opened from. Empty for any other list.
     // Row 1286 (owner: «"Ver todo" se queda corto si no lo abres desde la página del artista»): they come with this very list only when
-    // the page opened it knowing them ([ArtistSectionBuffer.additionsBrowseId]); any other opening reads the page's own when it loads.
+    // the page opened it knowing them ([ArtistSectionBuffer.additionsKnown]); any other opening reads the page's own when it loads.
     private val additionsFromPage: Boolean =
-        artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId && ArtistSectionBuffer.additionsBrowseId == browseId
+        artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId && ArtistSectionBuffer.additionsKnown && pageShelf
     @Volatile private var appleAdditions: List<YTItem> =
         if (additionsFromPage) ArtistSectionBuffer.appleAdditions else emptyList()
 
@@ -1047,11 +1055,11 @@ constructor(
 
     // Row 971: the view counts of the artist-page shelf this list was opened from. Empty for any other list.
     private val shelfViewCounts: Map<String, String> =
-        if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.shelfViewCounts else emptyMap()
+        if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.shelfViewCounts else emptyMap()
 
     // Owner 2026-12-08: what the artist page's Singles & EP shelf shows, when this list is that page's Albums «Ver todos». Empty otherwise.
     private val singlesShelfIds: Set<String> =
-        if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) {
+        if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) {
             ArtistSectionBuffer.singlesShelf.mapTo(HashSet()) { it.id }
         } else {
             emptySet()
@@ -1716,7 +1724,8 @@ constructor(
                         // Key by artist AND browse: the same artist's Albums and Singles/EP see-all screens
                         // share artistId but differ by browseId. Keying by artistId alone made opening one
                         // section serve the OTHER's cached list (albums showing under Singles).
-                        val cacheKey = "${artistId ?: ""}:$browseId"
+                        // Review (row 1286): and by params — his Albums and Singles share the browse id (row 1239 M3).
+                        val cacheKey = "${artistId ?: ""}:$browseId" + listParams
                         val cached = completedCache[cacheKey]
                         if (cached != null) {
                             // Re-opening the same section: show the full discography instantly. Merge with
@@ -1724,7 +1733,7 @@ constructor(
                             // The reconciled `cached` is the authority, so mergeDiscography also drops any
                             // base duplicate (e.g. instrumental) that the fresh base publish re-introduced.
                             // Row 1288: its releases to build, offered again (those answered cost nothing: their answer is kept).
-                            artistId?.let { id -> ArtistReleaseBuilds.offer(ArtistReleaseBuilds.ownList(id, browseId), id, cached.builds) }
+                            artistId?.let { id -> ArtistReleaseBuilds.offer(ArtistReleaseBuilds.ownList(id, browseId + listParams), id, cached.builds) }
                             val current = itemsPage.value
                             itemsPage.value = ItemsPage(
                                 items = withoutLive(mergeDiscography(cached.items, current?.items ?: emptyList())),
@@ -1744,7 +1753,7 @@ constructor(
                                         .getOrDefault(DiscographyRun(baseItems, degraded = true))
                                 val complete = completion.items
                                 // Row 1288: the releases its searches found nothing for, built at the list's end as it is scrolled.
-                                artistId?.let { id -> ArtistReleaseBuilds.offer(ArtistReleaseBuilds.ownList(id, browseId), id, completion.builds) }
+                                artistId?.let { id -> ArtistReleaseBuilds.offer(ArtistReleaseBuilds.ownList(id, browseId + listParams), id, completion.builds) }
                                 // Publish whenever reconciliation CHANGED the list — it may add albums, but it
                                 // may also just de-duplicate (drop an instrumental/truncated copy) or swap a
                                 // truncated upload for a full one, which need not grow the count. `!=` covers
@@ -1838,7 +1847,8 @@ constructor(
         // Row 1286 (owner: «completar la discografía que se ve en pantalla», whatever screen opened it): Spotify's WHOLE discography and
         // Deezer's, each only from a catalogue proven his ([ArtistViewModel.storeReleases]), read alongside iTunes', bounded as it is.
         val storeRead = artistId?.let { id ->
-            async { withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) { ArtistViewModel.storeReleases(context, id, artistName, ownTitles) } }
+            // Review: each store under its own bound, inside — a slow one never costs the other's answer.
+            async { ArtistViewModel.storeReleases(context, id, artistName, ownTitles) }
         }
         // Row 1288: the store each iTunes release was read from, by its id — what one YouTube Music has no album for is built from.
         val storeOfRelease = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -1876,10 +1886,11 @@ constructor(
         val itunesAlbums: Set<String> = buildAlbumTitles(itunesPairs)
         // Row 1286: after iTunes' titles, the stores' — under the name iTunes would give them ([storeCompletionTitle]), never a
         // compilation, nor a title iTunes or the page's additions already have (the same release: [reconKey], editions and years aside).
-        // A read cut off by its budget is a degraded run (repaired later); no store answer at all is just no store titles.
+        // A read cut off by its budget is a degraded run (repaired later); no store answer at all is just no store titles. Review: so is a
+        // store that did not answer, or Spotify's pages cut short — never cached as a clean list.
         val storeAnswer = storeRead?.await()
-        if (storeRead != null && storeAnswer == null) degraded.set(true)
-        val storeReleases = storeAnswer.orEmpty().filter { it.release.kind != "COMPILATION" }
+        if (storeAnswer != null && !storeAnswer.complete) degraded.set(true)
+        val storeReleases = storeAnswer?.releases.orEmpty().filter { it.release.kind != "COMPILATION" }
         val knownKeys = (itunesMeta.map { it.title } + appleAdditions.map { it.title }).mapTo(HashSet()) { reconKey(it) }
         val storeDated = storeReleases
             .map { storeCompletionTitle(it.release.name, it.release.kind) to (it.release.releaseDate ?: it.release.year?.toString()) }
@@ -2671,7 +2682,7 @@ constructor(
             }
             ArtistReleaseBuilds.guestList(id)
         } else {
-            ArtistReleaseBuilds.ownList(id, browseId)
+            ArtistReleaseBuilds.ownList(id, browseId + listParams)
         }
         return ArtistReleaseBuilds.MORE.takeIf { ArtistReleaseBuilds.hasMore(list) }
     }
@@ -2679,7 +2690,7 @@ constructor(
     /** Row 1288: the next releases built ([buildMore]) at the end of the list, as [loadGuestMore] does with the records. */
     private suspend fun loadBuildMore() {
         val id = artistId ?: return
-        val list = if (guestList) ArtistReleaseBuilds.guestList(id) else ArtistReleaseBuilds.ownList(id, browseId)
+        val list = if (guestList) ArtistReleaseBuilds.guestList(id) else ArtistReleaseBuilds.ownList(id, browseId + listParams)
         val rule = if (guestList) guestRule() else null
         var batches = 0
         while (batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES) {

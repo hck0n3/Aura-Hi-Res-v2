@@ -24,6 +24,10 @@ class ArtistItemsRegistryGuardTest {
     @Test
     fun `row 14 - the completion cache is keyed by artist AND section, so Albums and Singles never collide`() {
         assertTrue(source.contains("val cacheKey = \"\${artistId ?: \"\"}:\$browseId\""))
+        // Row 1286 review: and by params — his Albums and Singles share the browse id (row 1239 M3), as do their repairs and builds.
+        assertTrue(source.contains("val cacheKey = \"\${artistId ?: \"\"}:\$browseId\" + listParams\n"))
+        assertTrue(source.contains("params?.takeUnless { it == \"null\" || it.isEmpty() }?.let { \":\" + ArtistSectionBuffer.percentDecoded(it) }.orEmpty()"))
+        assertFalse(source.contains("ArtistReleaseBuilds.ownList(id, browseId)"))
     }
 
     @Test
@@ -246,19 +250,50 @@ class ArtistItemsRegistryGuardTest {
     @Test
     fun `row 1286 - Ver todo completes from Spotify's whole discography and Deezer's, only proven his, whatever screen opened it`() {
         // The page's additions come with the very list it opened knowing them; any other opening reads the page's own (kept on the phone).
-        assertTrue(source.contains("ArtistSectionBuffer.liveAlbumsArtistId == artistId && ArtistSectionBuffer.additionsBrowseId == browseId"))
+        assertTrue(source.contains("ArtistSectionBuffer.liveAlbumsArtistId == artistId && ArtistSectionBuffer.additionsKnown && pageShelf"))
+        // Review: that very list by browse id AND params — the page's Albums buffers never go with his Singles opened from elsewhere
+        // (rows 16 and 292), nor its Singles shelf strip the singles of that list ([singlesShelfIds]); the same for its live albums and views.
+        assertTrue(source.contains("private val pageShelf: Boolean = ArtistSectionBuffer.isShelfList(browseId, params)"))
+        assertTrue(source.contains("if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.liveAlbums else emptyList()"))
+        assertTrue(source.contains("if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.shelfViewCounts else emptyMap()"))
+        assertTrue(source.contains("if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) {\n            ArtistSectionBuffer.singlesShelf"))
+        val buffer = iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
+        val (keptId, keptParams) = buffer.shelfBrowseId to buffer.shelfParams
+        try {
+            // The page opened his Albums (the review's example: his Albums and Singles share the browse id, their params differ).
+            buffer.shelfBrowseId = "MPADUCr_iyUANcn9OX_yy9piYoLw"
+            buffer.shelfParams = "ggMIegYIARoCAQI%3D"
+            assertTrue(buffer.isShelfList("MPADUCr_iyUANcn9OX_yy9piYoLw", "ggMIegYIARoCAQI="))
+            assertFalse("his Singles & EP", buffer.isShelfList("MPADUCr_iyUANcn9OX_yy9piYoLw", "ggMIegYIAhoCAQI%3D"))
+            assertFalse(buffer.isShelfList("MPADUCother", "ggMIegYIARoCAQI="))
+            buffer.shelfBrowseId = "aura_discography_buffer_0"
+            buffer.shelfParams = null
+            assertTrue(buffer.isShelfList("aura_discography_buffer_0", null))
+            assertFalse(buffer.isShelfList("aura_discography_buffer_1", null))
+        } finally {
+            buffer.shelfBrowseId = keptId
+            buffer.shelfParams = keptParams
+        }
+        val opened = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraArtistScreen.kt").readText()
+        assertTrue(opened.contains("ArtistSectionBuffer.shelfParams = section.moreEndpoint?.params"))
         val loaded = source.substringAfter("private suspend fun onItemsLoaded(").substringBefore("holdNamesakes(baseItems, isSinglesSection)")
         assertTrue(loaded.contains("if (!additionsFromPage && !guestList && ownId != null && baseItems.any { it is AlbumItem }) {"))
         assertTrue(loaded.contains("ArtistViewModel.extrasOf(context, ownId),"))
         // The stores' titles: only through the proven read, never a compilation, bounded as iTunes' own.
         val complete = source.substringAfter("private suspend fun buildCompleteDiscography(").substringBefore("val missingAll = itunes")
-        assertTrue(complete.contains("withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) { ArtistViewModel.storeReleases(context, id, artistName, ownTitles) }"))
-        assertTrue(complete.contains("val storeReleases = storeAnswer.orEmpty().filter { it.release.kind != \"COMPILATION\" }"))
+        assertTrue(complete.contains("async { ArtistViewModel.storeReleases(context, id, artistName, ownTitles) }"))
+        assertTrue(complete.contains("val storeReleases = storeAnswer?.releases.orEmpty().filter { it.release.kind != \"COMPILATION\" }"))
+        // Review: a store that did not answer, or Spotify cut short, is a degraded run — never cached as a clean list.
+        assertTrue(complete.contains("if (storeAnswer != null && !storeAnswer.complete) degraded.set(true)"))
         assertTrue(complete.contains("val itunes = (itunesMeta.map { it.title } + storeTitles).distinct()"))
         val vm = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/ArtistViewModel.kt").readText()
         val stores = vm.substringAfter("internal suspend fun storeReleases(").substringBefore("private suspend fun spotifyDiscographyOf(")
         assertTrue(stores.contains("releases?.takeIf { ArtistExtraSources.provenSameArtist(it.map { release -> release.name }, ownTitles, artistName) }"))
-        assertTrue(stores.contains("proven(spotify.await())") && stores.contains("proven(deezer.await())"))
+        assertTrue(stores.contains("proven(spotifyRead?.releases)") && stores.contains("proven(deezerRead)"))
+        assertTrue(stores.contains("complete = spotifyRead?.complete == true && deezerRead != null,"))
+        // Review: each source under its own bound, in parallel — a slow Spotify never costs Deezer's answer.
+        assertTrue(stores.contains("val spotify = async { withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) { spotifyDiscographyOf(context, artistId, artistName) } }"))
+        assertTrue(stores.contains("val deezer = async {\n                    withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) {"))
         // Only a complete read is kept a day.
         assertTrue(vm.contains("if (read.complete) keepSpotifyDiscography(context, artistId, ArtistCompletedData.StoreDiscography(info.spotifyId, read.releases))"))
         // The artist page's own pass never reads the whole discography (battery): only the «Ver todo» lists ask for it.

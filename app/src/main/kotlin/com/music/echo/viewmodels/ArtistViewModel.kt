@@ -1904,49 +1904,60 @@ class ArtistViewModel @Inject constructor(
          * 1039 and 1221), Spotify's first. Asked only by his «Ver todo» lists, never by the page: Spotify's read is kept a day
          * ([spotifyDiscographyOf]), Deezer's for the session (the page's own cache, [deezerReleasesCache]).
          */
-        internal suspend fun storeReleases(context: Context, artistId: String, artistName: String, ownTitles: Collection<String>): List<StoreRelease> =
+        internal suspend fun storeReleases(context: Context, artistId: String, artistName: String, ownTitles: Collection<String>): StoreReleases =
             coroutineScope {
-                val spotify = async { spotifyDiscographyOf(context, artistId, artistName) }
+                // Review: each source under its own bound (iTunes' own), so a slow one never costs the other's answer.
+                val spotify = async { withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) { spotifyDiscographyOf(context, artistId, artistName) } }
                 val deezer = async {
-                    deezerReleasesCache[artistId] ?: iad1tya.echo.music.utils.DeezerDiscography.fetch(artistName)
-                        .takeUnless { it.failed }?.releases?.also { deezerReleasesCache[artistId] = it }
+                    withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) {
+                        deezerReleasesCache[artistId] ?: iad1tya.echo.music.utils.DeezerDiscography.fetch(artistName)
+                            .takeUnless { it.failed }?.releases?.also { deezerReleasesCache[artistId] = it }
+                    }
                 }
                 fun proven(releases: List<iad1tya.echo.music.spotify.SpotifyArtistInfo.Release>?) =
                     releases?.takeIf { ArtistExtraSources.provenSameArtist(it.map { release -> release.name }, ownTitles, artistName) }.orEmpty()
-                proven(spotify.await()).map { StoreRelease(ArtistExtraSources.SPOTIFY_ID_PREFIX + it.id, it) } +
-                    proven(deezer.await()).map { StoreRelease(ArtistExtraSources.DEEZER_ID_PREFIX + it.id, it) }
+                val spotifyRead = spotify.await()
+                val deezerRead = deezer.await()
+                StoreReleases(
+                    proven(spotifyRead?.releases).map { StoreRelease(ArtistExtraSources.SPOTIFY_ID_PREFIX + it.id, it) } +
+                        proven(deezerRead).map { StoreRelease(ArtistExtraSources.DEEZER_ID_PREFIX + it.id, it) },
+                    // Review: a source that did not answer, or Spotify's pages cut short, is no complete answer (the list is repaired later).
+                    complete = spotifyRead?.complete == true && deezerRead != null,
+                )
             }
 
         /**
          * Row 1286: [artistId]'s whole Spotify discography ([iad1tya.echo.music.spotify.SpotifyArtistInfo.fetchDiscography]) — a read of
          * less than a day (this session's or kept on the phone) is the answer; else his Spotify page (this session's, the one kept, or one
          * read without its «Aparece en») gives his id and its releases, which stay the answer when the whole list is not served. Only a
-         * complete read is kept. Null when Spotify did not answer; empty when it has no artist of that name.
+         * complete read is kept. Null when Spotify did not answer; empty when it has no artist of that name. Review: with whether it is
+         * complete ([iad1tya.echo.music.spotify.SpotifyArtistInfo.DiscographyRead.complete]).
          */
-        private suspend fun spotifyDiscographyOf(context: Context, artistId: String, artistName: String): List<iad1tya.echo.music.spotify.SpotifyArtistInfo.Release>? {
+        private suspend fun spotifyDiscographyOf(context: Context, artistId: String, artistName: String): iad1tya.echo.music.spotify.SpotifyArtistInfo.DiscographyRead? {
             val now = System.currentTimeMillis()
-            spotifyDiscographyCache[artistId]?.takeIf { it.fresh(now) }?.let { return it.value.releases }
+            fun answer(releases: List<iad1tya.echo.music.spotify.SpotifyArtistInfo.Release>) = iad1tya.echo.music.spotify.SpotifyArtistInfo.DiscographyRead(releases, complete = true)
+            spotifyDiscographyCache[artistId]?.takeIf { it.fresh(now) }?.let { return answer(it.value.releases) }
             val kept = readKept(context, artistId)
             kept?.spotifyDiscography?.takeIf { it.fresh(now) }?.let { part ->
                 spotifyDiscographyCache.putIfAbsent(artistId, part)
-                return part.value.releases
+                return answer(part.value.releases)
             }
             val session = spotifyInfoCache[artistId]
             val info = when {
-                session != null -> session.info ?: return emptyList()
-                kept?.spotify != null -> kept.spotify.value ?: return emptyList()
+                session != null -> session.info ?: return answer(emptyList())
+                kept?.spotify != null -> kept.spotify.value ?: return answer(emptyList())
                 else -> {
                     val outcome = iad1tya.echo.music.spotify.SpotifyArtistInfo.fetch(context.applicationContext, artistName)
                     if (outcome.failed) return null
                     outcome.info ?: run {
                         keepSpotifyDiscography(context, artistId, ArtistCompletedData.StoreDiscography(null, emptyList()))
-                        return emptyList()
+                        return answer(emptyList())
                     }
                 }
             }
             val read = iad1tya.echo.music.spotify.SpotifyArtistInfo.fetchDiscography(context.applicationContext, info.spotifyId, info.discography)
             if (read.complete) keepSpotifyDiscography(context, artistId, ArtistCompletedData.StoreDiscography(info.spotifyId, read.releases))
-            return read.releases
+            return read
         }
 
         /** Row 1286: [value] as this session's read of [id]'s whole Spotify discography, written to the copy kept on the phone. */
@@ -2493,3 +2504,6 @@ class ArtistViewModel @Inject constructor(
 
 /** Row 1286: one release of Spotify's or Deezer's for an artist's «Ver todo» lists: [id] carries the source's prefix (`sp:` / `dz:`). */
 internal data class StoreRelease(val id: String, val release: iad1tya.echo.music.spotify.SpotifyArtistInfo.Release)
+
+/** Row 1286 (review): the stores' releases ([ArtistViewModel.storeReleases]) and whether every source answered whole ([complete]). */
+internal data class StoreReleases(val releases: List<StoreRelease>, val complete: Boolean)
