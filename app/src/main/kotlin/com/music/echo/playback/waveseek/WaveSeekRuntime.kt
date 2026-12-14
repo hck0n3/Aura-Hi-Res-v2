@@ -59,7 +59,9 @@ object WaveSeekRuntime {
         val current = tap.current
         val previous = tap.previous
         if (!WaveSeekRules.finishedOnNaturalEnd(previous.stream, current.stream, current.lastPositionUs)) return
-        keep(service, previous, previous.stream, previousMediaId, windowDurationMs(player.currentTimeline, previousMediaId))
+        // The window the song ended in: the same one on a repeat, else the one before the current in play order.
+        val endedIndex = if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) player.currentMediaItemIndex else player.previousMediaItemIndex
+        keep(service, previous, previous.stream, previousMediaId, windowDurationMs(player.currentTimeline, previousMediaId, endedIndex))
     }
 
     /** cleanupCrossfade, before the outgoing player is stopped. */
@@ -106,17 +108,20 @@ object WaveSeekRuntime {
         }
     }
 
-    /** The duration of the queue entry [mediaId] (the song that just ended is still in the timeline), or 0. */
-    internal fun windowDurationMs(timeline: Timeline, mediaId: String?): Long {
+    /**
+     * The duration of the queue entry [mediaId] that just ended (it is still in the timeline), or 0. Review 2 of row 1201:
+     * the entry at [endedIndex] first (the window the song ended in), then any entry of that song whose duration is known —
+     * the same song earlier in the queue and never prepared has no duration yet, and must not cost the save.
+     */
+    internal fun windowDurationMs(timeline: Timeline, mediaId: String?, endedIndex: Int = C.INDEX_UNSET): Long {
         if (mediaId == null || timeline.isEmpty) return 0L
         val window = Timeline.Window()
-        for (i in 0 until timeline.windowCount) {
-            timeline.getWindow(i, window)
-            if (window.mediaItem.mediaId == mediaId) {
-                val d = window.durationMs
-                return if (d == C.TIME_UNSET) 0L else d
-            }
-        }
-        return 0L
+        return WaveSeekRules.endedEntryDurationMs(
+            count = timeline.windowCount,
+            endedIndex = endedIndex,
+            mediaId = mediaId,
+            idAt = { i -> timeline.getWindow(i, window).mediaItem.mediaId },
+            durationMsAt = { i -> timeline.getWindow(i, window).durationMs },
+        )
     }
 }

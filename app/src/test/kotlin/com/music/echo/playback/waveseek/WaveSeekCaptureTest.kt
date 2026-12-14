@@ -162,17 +162,18 @@ class WaveSeekCaptureTest {
 
     @Test
     fun `a skip re-enabled at the same offset never puts the first song's audio in the second one's capture`() {
-        // Review 1 of row 1201, media3 1.11.1's own order for a skip to a preloaded item: disableRenderers (flush),
-        // setRendererOffset(1e12), enableRenderers (flush, then the SAME 1e12 offset announced), the new song's buffers —
-        // and only after all of that, maybe, the main thread's onMediaItemTransition.
+        // Review 1 of row 1201, media3 1.11.1's own order for a skip to a preloaded item (BaseRenderer.enable runs
+        // onEnabled → replaceStream → resetPosition): disable → onDisabled flushes the sink; setRendererOffset(1e12);
+        // enable → replaceStream → onStreamChanged announces the SAME 1e12 offset; then onPositionReset flushes again; then
+        // the new song's buffers — and only after all of that, maybe, the main thread's onMediaItemTransition.
         val tap = WaveSeekTap()
         tap.onStreamOffset(offset)
         tap.record(constant16(1_000, 1000), offset, C.ENCODING_PCM_16BIT, rate, 1) // song A: 4 quiet slices
         val a = tap.current
         val aStream = a.stream
-        tap.onFlush()
-        tap.onFlush()
-        tap.onStreamOffset(offset) // same value
+        tap.onFlush() // onDisabled
+        tap.onStreamOffset(offset) // replaceStream → onStreamChanged: the same value
+        tap.onFlush() // onPositionReset
         tap.record(constant16(500, 30000), offset, C.ENCODING_PCM_16BIT, rate, 1) // song B: 2 loud slices, same media time
         val b = tap.current
         assertSame(a, tap.previous)
@@ -217,6 +218,31 @@ class WaveSeekCaptureTest {
         assertEquals(WaveSeekRules.NONE, WaveSeekRules.retiringCapture(9L, 3_000_000L, 12, 7L, 180_000_000L, 719, 179_800L, d))
         // Neither matches the player's position.
         assertEquals(WaveSeekRules.NONE, WaveSeekRules.retiringCapture(8L, 3_000_000L, 12, 7L, 90_000_000L, 359, 179_800L, d))
+    }
+
+    @Test
+    fun `the live bar never shows the song left behind on the new one`() {
+        val d = 200_000L
+        // A skip at 10 s: B's capture is announced but still empty, A's (10 s + what was fed ahead) would fit B's window.
+        assertEquals(WaveSeekRules.NONE, WaveSeekRules.liveCapture(6L, C.TIME_UNSET, -1, 5L, 11_000_000L, 43, 300L, d))
+        // B has started: its own capture.
+        assertEquals(WaveSeekRules.CURRENT, WaveSeekRules.liveCapture(6L, 900_000L, 3, 5L, 11_000_000L, 43, 300L, d))
+        // Even if B's newest audio were already an opening, A was not fed to its end: not the song the player is on.
+        assertEquals(WaveSeekRules.NONE, WaveSeekRules.liveCapture(6L, 3_000_000L, 12, 5L, 11_000_000L, 43, 9_500L, d))
+        // The end of a song with the next entry's opening fed ahead: still the song on screen.
+        assertEquals(WaveSeekRules.PREVIOUS, WaveSeekRules.liveCapture(6L, 2_000_000L, 8, 5L, 200_000_000L, 799, 199_000L, d))
+    }
+
+    @Test
+    fun `the ended entry's duration comes from its own window, never an unprepared copy earlier in the queue`() {
+        val ids = listOf("x", "song", "y", "song")
+        val durations = longArrayOf(100_000L, C.TIME_UNSET, 120_000L, 210_000L)
+        fun at(ended: Int, id: String = "song") =
+            WaveSeekRules.endedEntryDurationMs(ids.size, ended, id, { ids[it] }, { durations[it] })
+        assertEquals(210_000L, at(3))
+        assertEquals("ended index unknown: the first copy with a known duration", 210_000L, at(C.INDEX_UNSET))
+        assertEquals("the ended window is another song: the song's own entry", 210_000L, at(0))
+        assertEquals(0L, at(3, id = "missing"))
     }
 
     @Test

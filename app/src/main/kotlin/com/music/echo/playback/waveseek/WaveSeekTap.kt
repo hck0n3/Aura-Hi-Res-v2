@@ -19,8 +19,8 @@ import java.nio.ByteBuffer
  * ONE CAPTURE PER STREAM (review 1 of row 1201). The sink is told about every new stream, and only about new streams:
  * `setOutputStreamOffsetUs` is called from `MediaCodecRenderer.setOutputStreamInfo` with a set offset only by
  * `onStreamChanged` (renderer enabled, or the next stream of a gapless run once the old one's output is all processed) and
- * by `onProcessedOutputBuffer` (that queued change reached); `onDisabled` passes TIME_UNSET, which the audio renderer does
- * not forward; an in-song seek (`resetPosition` → `onPositionReset`) never calls it. `DecoderAudioRenderer` (extension
+ * by `onProcessedOutputBuffer` (that queued change reached); `onDisabled` passes TIME_UNSET, which `setOutputStreamInfo`
+ * itself filters out (it calls `onOutputStreamOffsetUsChanged` only for a set offset); an in-song seek (`resetPosition` → `onPositionReset`) never calls it. `DecoderAudioRenderer` (extension
  * decoders) does the same from `processFirstSampleOfStream`. So [onStreamOffset] opens a new capture EVERY time, even with
  * the same value: a user skip re-enables the renderer at the same 1e12 offset the first song had, and it must not be read
  * as the same stream. It reaches the sink on the playback thread before the first buffer of its stream, so a capture never

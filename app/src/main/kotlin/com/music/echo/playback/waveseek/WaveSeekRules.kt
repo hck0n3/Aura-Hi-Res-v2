@@ -75,6 +75,40 @@ object WaveSeekRules {
         return NONE
     }
 
+    /**
+     * The capture the bar shows live for the song the player is on, at [positionMs] (review 2 of row 1201). The newest one
+     * when its audio is where the player stands. The one before it only while the player is still on THAT song: the newest
+     * is just the next entry's opening fed ahead (consecutive streams) and the older one was fed to its song's end. Right
+     * after a skip the newest capture is still empty and the older one is the song left behind: [NONE], a flat bar.
+     */
+    fun liveCapture(
+        currentStream: Long, currentLastUs: Long, currentMaxBin: Int,
+        previousStream: Long, previousLastUs: Long, previousMaxBin: Int,
+        positionMs: Long, durationMs: Long,
+    ): Int {
+        val pick = retiringCapture(
+            currentStream, currentLastUs, currentMaxBin, previousStream, previousLastUs, previousMaxBin, positionMs, durationMs,
+        )
+        if (pick == PREVIOUS && previousLastUs / 1_000L < durationMs - BEHIND_WINDOW_MS) return NONE
+        return pick
+    }
+
+    /**
+     * The duration of the queue entry of [mediaId] that just ended, or 0 (review 2 of row 1201): the entry at [endedIndex]
+     * first (the one the song ended in), then the first entry of that song whose duration is known. An entry never prepared
+     * (the same song earlier in the queue) has no duration yet ([C.TIME_UNSET]) and is passed over.
+     */
+    fun endedEntryDurationMs(count: Int, endedIndex: Int, mediaId: String, idAt: (Int) -> String?, durationMsAt: (Int) -> Long): Long {
+        fun known(i: Int): Long {
+            if (idAt(i) != mediaId) return 0L
+            val d = durationMsAt(i)
+            return if (d == C.TIME_UNSET || d <= 0L) 0L else d
+        }
+        if (endedIndex in 0 until count) known(endedIndex).let { if (it > 0L) return it }
+        for (i in 0 until count) known(i).let { if (it > 0L) return it }
+        return 0L
+    }
+
     /** Grid slices that cover [durationMs]. */
     fun binCount(durationMs: Long): Int {
         if (durationMs <= 0L) return 0

@@ -81,9 +81,19 @@ internal fun rememberWaveSeekLevels(): FloatArray? {
     if (player == null || durationMs <= 0L) return null
     val tap = WaveSeekRuntime.tapOf(player) ?: return null
     val positionMs = player.currentPosition
-    val bins = listOf(tap.current, tap.previous).firstOrNull {
-        WaveSeekRules.matchesPlayback(it.lastPositionUs, it.maxBin, positionMs, durationMs)
-    } ?: return null
+    val current = tap.current
+    val previous = tap.previous
+    val bins = when (
+        WaveSeekRules.liveCapture(
+            currentStream = current.stream, currentLastUs = current.lastPositionUs, currentMaxBin = current.maxBin,
+            previousStream = previous.stream, previousLastUs = previous.lastPositionUs, previousMaxBin = previous.maxBin,
+            positionMs = positionMs, durationMs = durationMs,
+        )
+    ) {
+        WaveSeekRules.CURRENT -> current
+        WaveSeekRules.PREVIOUS -> previous
+        else -> return null
+    }
     // About once a second (4 slices a second): rebuilt only when the capture moved on.
     val step = bins.revision shr 2
     return remember(bins, bins.generation, step, durationMs) {
