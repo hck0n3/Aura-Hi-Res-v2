@@ -30,7 +30,7 @@ class AuraPlayerLyricsCardGuardTest {
 
     @Test
     fun `the portrait phone page of the new design carries the card`() {
-        // Row 1206 changed this contract by the owner's order: the large-screen player carries it too, through
+        // Row 1209 changed this contract by the owner's order: the large-screen player carries it too, through
         // AuraLyricsCardPage (see the test below); the phone's page keeps its own, unchanged.
         assertEquals("one card", 1, Regex("""AuraPlayerLyricsCard\(""").findAll(player).count())
         assertTrue(tidalBranch.contains("AuraPlayerLyricsCard("))
@@ -68,7 +68,7 @@ class AuraPlayerLyricsCardGuardTest {
     }
 
     /**
-     * Row 1206 (owner 2026-12-14, tablet / open foldable: «NO ME SALEN LAS LETRAS DEBAJO DE LA PORTADA»): the card was only wired
+     * Row 1209 (owner 2026-12-14, tablet / open foldable: «NO ME SALEN LAS LETRAS DEBAJO DE LA PORTADA»): the card was only wired
      * into the phone's portrait page (`tidalLayout`, which never exists in the split pane nor in the wide shape). Now the split
      * pane and the wide shape with the cover on top of the controls scroll on into the same card, with the phone's rules.
      */

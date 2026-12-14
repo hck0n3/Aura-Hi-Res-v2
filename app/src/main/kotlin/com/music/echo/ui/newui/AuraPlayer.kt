@@ -946,7 +946,7 @@ private fun AuraPlayerShape(
     // branch away and must give the card back where it was), and whether those full-screen lyrics were opened from the card.
     val lyricsCardScroll = rememberScrollState()
     var lyricsFullFromCard by rememberSaveable { mutableStateOf(false) }
-    // Row 1206 (owner 2026-12-14, tablet: «NO ME SALEN LAS LETRAS DEBAJO DE LA PORTADA»): the same card in the large-screen player —
+    // Row 1209 (owner 2026-12-14, tablet: «NO ME SALEN LAS LETRAS DEBAJO DE LA PORTADA»): the same card in the large-screen player —
     // the split pane here, the wide shape with the cover on top of the controls in its branch. Same switches as the phone's card
     // (the new design and «Letra bajo la portada»), never TV / car, never with the lyrics or a video already in the cover's slot.
     val largeLyricsCardWanted = newDesignOn && lyricsUnderCover && !isTvOrCar && !showInlineLyrics && !showVideoSurface
@@ -3675,7 +3675,7 @@ private fun AuraPlayerShape(
                     val paneTallEnoughForCover = maxHeight >= AURA_WIDE_COVER_MIN_PANE_HEIGHT
                     val showQueuePane = auraShowsQueueColumn(isWideLayout, showInlineLyrics) &&
                         paneTallEnoughForCover
-                    // Row 1206: with the cover on top of the controls (a tablet or an open foldable, not a rotated phone) the
+                    // Row 1209: with the cover on top of the controls (a tablet or an open foldable, not a rotated phone) the
                     // now-playing pane scrolls on into the lyrics card, as the phone's page does.
                     val wideLyricsCardShown = largeLyricsCardWanted && showQueuePane
                     Row(modifier = Modifier.fillMaxSize()) {
@@ -3944,7 +3944,7 @@ private fun AuraPlayerShape(
                             Spacer(Modifier.height(NEW_DESIGN_WIDE_VIDEO_GAP))
                             controlsContent(denseControls)
                         } else if (splitLyricsCardShown && tidalLayout == null) {
-                            // Row 1206: the split pane's page scrolls on into the lyrics card; the header above stays.
+                            // Row 1209: the split pane's page scrolls on into the lyrics card; the header above stays.
                             AuraLyricsCardPage(
                                 sheet = state,
                                 queue = queueSheetState,

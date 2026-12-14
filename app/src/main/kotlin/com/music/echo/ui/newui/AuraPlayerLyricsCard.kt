@@ -142,7 +142,7 @@ internal fun AuraPlayerLyricsCard(
 }
 
 /**
- * Row 1206 (owner 2026-12-14, tablet / open foldable: «NO ME SALEN LAS LETRAS DEBAJO DE LA PORTADA»): the large-screen player —
+ * Row 1209 (owner 2026-12-14, tablet / open foldable: «NO ME SALEN LAS LETRAS DEBAJO DE LA PORTADA»): the large-screen player —
  * the split pane and the wide shape with the cover on top of the controls — gets the phone's page (row 1196): it keeps the height
  * of this box, so the cover and the controls sit exactly where they did, and scrolls on into the lyrics card. The header stays
  * above this box (its scroll clips the page). The same rules as the phone's page: the card's lyrics (and their clock) only with a
