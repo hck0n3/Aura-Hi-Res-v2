@@ -40,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.widthIn
+import iad1tya.echo.music.ui.utils.rememberIsTvShell
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
 import iad1tya.echo.music.ui.utils.tvModalFocusGroup
 
@@ -164,7 +165,12 @@ private fun AuraInWindowDialogPanel(
 
     // WIDE WINDOWS (owner 2026-10-19): in an unfolded foldable EVERY floating window is a card — centred, four large
     // corners, a soft shadow and a lit edge, no drag handle (see AuraWindowRecipe.kt). A phone keeps what it had.
-    val wide = rememberAuraWideWindows()
+    // Row 1207 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya tenemos en el
+    // móvil»): an unfolded foldable or a tablet now shows the phone's windows (the sheet from the bottom edge with its drag
+    // handle, or the centred card) at the wide widths; the card stays only on the TV form (D-pad, no bottom edge to rise from).
+    val wideWidths = rememberAuraWideWindows()
+    val tvShell = rememberIsTvShell()
+    val wide = wideWidths && tvShell
     val windowEnter = rememberAuraWindowEnter(wide)
     val windowExit = rememberAuraWindowExit(wide)
     val shape = when {
@@ -241,8 +247,9 @@ private fun AuraInWindowDialogPanel(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .auraSheetDragOffset(drag)
-                        // widthIn VA ANTES de fillMaxWidth: así fillMaxWidth llena el tope, no la ventana.
-                        .widthIn(max = AuraSheetMaxWidthDp.dp)
+                        // widthIn VA ANTES de fillMaxWidth: así fillMaxWidth llena el tope, no la ventana. Row 1207: a wide window,
+                        // the wide widths (a compact sheet — audio output, downloads, the account — narrower than a full page).
+                        .widthIn(max = (if (!wideWidths) AuraSheetMaxWidthDp else if (fullHeight) AuraWidePageWidthDp else AuraWideCompactWidthDp).dp)
                         .fillMaxWidth()
                         .then(if (fullHeight) Modifier.fillMaxHeight(fraction = 0.85f) else Modifier)
                 },

@@ -7380,6 +7380,15 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > esa ventana y esas losas), las hojas de Material que son ventanas aparte (Comentarios, Actividad, región de sugerencias,
 > escaneo local, importar de Spotify), TV, coche y diseño anterior. Nada se mueve de sitio, nada se quita ni se oculta.
 >
+> **Fila 1207 (dueño 2026-12-14), las ventanas flotantes del plegable abierto y la tableta, como en el móvil:** los menús (⋯ de
+> una canción, álbum, lista…), las páginas flotantes («Añadir a lista», selectores) y las ventanas propias (salida de audio,
+> descargas…) dejan de ser una tarjeta centrada con cuatro esquinas, sombra y borde iluminado: salen desde abajo con la barrita
+> de arrastre (se cierran arrastrándola, tocando fuera o con Atrás), esquinas arriba y la línea fina del móvil, con el ancho
+> acotado y centrado de la pantalla ancha (menú 500 dp, página 560 dp, ventana compacta 460 dp). La hoja de la cuenta (avatar)
+> lleva en plegable/tableta con el diseño nuevo el mismo cuerpo «C · Dial» que en el móvil (fila 1112), con las mismas opciones.
+> Sin cambios: TV (sus menús y sus tarjetas), coche, diseño anterior, la búsqueda rápida. Nada se quita ni se oculta: son las
+> mismas ventanas con las mismas opciones; solo cambia su forma y de dónde salen.
+>
 > **Fila 1148 (2026-12-13), el mismo fondo, más barato y centrado:** se ve igual, pero el fondo de las páginas, de la letra y
 > del reproductor y su cola se guarda ya pintado y solo se repinta cuando cambia el color o el tamaño (menos trabajo de la
 > pantalla mientras algo se mueve encima). En pantalla ancha y con el reproductor dividido, la luz tenue de arriba de las
