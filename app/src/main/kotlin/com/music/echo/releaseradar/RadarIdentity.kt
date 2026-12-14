@@ -55,7 +55,9 @@ object RadarIdentity {
      * — a namesake's releases stayed in «Estrenos» up to 60 days. A row is set aside only when its store artist is known not to be the
      * subscription: every verdict of that store for that channel ([Verdict.proven] false; at least one). Unknown, it stays; never a
      * YouTube row (no store), nor one in [kept] (an album saved in the library, a «Guardar al estrenarse» release; id or playId).
-     * Second review: set aside, not lost — a «not proven» is asked again after [RECHECK_DAYS] ([park], [provenAgain]).
+     * Second review: set aside, not lost ([park]). Fourth review: such a row was stored before the proof, so nothing says which store
+     * artist brought it; it comes back only by being found again — the pass forgets that its release was looked up, and a store artist
+     * proven (or followed on Spotify) that has it writes it anew; a namesake's never comes back.
      */
     fun unprovenRows(
         rows: Collection<ReleaseRadarItem>,
@@ -69,30 +71,6 @@ object RadarIdentity {
             store != null && row.artistId.isNotBlank() && row.fetchedAt.isBefore(before) &&
                 proven[store to row.artistId] == false && row.id !in kept && row.playId !in kept
         }
-    }
-
-    /**
-     * Third review of row 1266: a row set aside, with the store artists not proven for its channel when it was set aside ([storeIds]):
-     * the row does not say which store artist brought it, so only one of THOSE proven later brings it back — not another artist of that
-     * store proven for the channel since (iTunes' majority artist of a name can change from one pass to the next).
-     */
-    data class Parked(val row: ReleaseRadarItem, val storeIds: Set<String>)
-
-    /** Third review of row 1266: [row]'s store artists with a verdict for its channel (all not proven, when [unprovenRows] took it). */
-    fun storeIdsOf(row: ReleaseRadarItem, verdicts: Map<String, Verdict>): Set<String> {
-        val store = storeOf(row) ?: return emptySet()
-        return verdicts.keys.mapNotNullTo(HashSet()) { key ->
-            key.split('\t').takeIf { it.size == 3 && it[0] == store && it[2] == row.artistId }?.get(1)
-        }
-    }
-
-    /**
-     * Second review of row 1266: a set-aside row goes back to «Estrenos» once its store artist is proven for its channel. Third review:
-     * only one of [Parked.storeIds]; an entry without them stays aside until it expires.
-     */
-    fun provenAgain(parked: Parked, verdicts: Map<String, Verdict>): Boolean {
-        val store = storeOf(parked.row) ?: return false
-        return parked.storeIds.any { verdicts[key(store, it, parked.row.artistId)]?.proven == true }
     }
 
     private fun storeOf(row: ReleaseRadarItem): String? = when (row.source) {
@@ -113,27 +91,30 @@ object RadarIdentity {
 
     /**
      * Second review of row 1266: the set-aside rows as stored (`app_prefs`, one entry each, every column of the row; tabs, newlines and
-     * backslashes escaped), so a row can be put back as it was (its «seen» and first `fetchedAt` included). Third review: and its
-     * [Parked.storeIds], comma-separated, last.
+     * backslashes escaped): while they last they keep row 1268's «already handled» mark.
      */
-    fun park(parked: Collection<Parked>): Set<String> = parked.mapTo(HashSet()) { (r, ids) ->
+    fun park(rows: Collection<ReleaseRadarItem>): Set<String> = rows.mapTo(HashSet()) { r ->
         listOf(
             r.id, r.artistId, r.title, r.artist, r.type, r.releaseDate.toString(), r.artworkUri.orEmpty(), r.source, r.playId,
-            r.fetchedAt.toString(), if (r.seen) "1" else "0", ids.sorted().joinToString(","),
+            r.fetchedAt.toString(), if (r.seen) "1" else "0",
         ).joinToString("\t") { it.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n") }
     }
 
-    /** [park]'s entries back; an unreadable entry is dropped, one without its store artists (11 columns) has none. */
-    fun unpark(stored: Set<String>): List<Parked> = stored.mapNotNull { entry ->
+    /**
+     * Fourth review of row 1266: the parked rows that stay aside — not expired, and not written anew ([tableIds]: a proven store
+     * artist found the release again, so it is back in «Estrenos» as a row of its own and its entry goes).
+     */
+    fun stillAside(parked: List<ReleaseRadarItem>, tableIds: Set<String>, today: LocalDate): List<ReleaseRadarItem> =
+        parked.filter { it.id !in tableIds && !ReleaseRadarRetention.isExpired(it, today) }
+
+    /** [park]'s entries back as rows (an entry of the third review's 12 columns too); an unreadable entry is dropped. */
+    fun unpark(stored: Set<String>): List<ReleaseRadarItem> = stored.mapNotNull { entry ->
         val f = splitEscaped(entry)
         if ((f.size != 11 && f.size != 12) || f[0].isEmpty()) return@mapNotNull null
         runCatching {
-            Parked(
-                ReleaseRadarItem(
-                    id = f[0], artistId = f[1], title = f[2], artist = f[3], type = f[4], releaseDate = LocalDateTime.parse(f[5]),
-                    artworkUri = f[6].ifEmpty { null }, source = f[7], playId = f[8], fetchedAt = LocalDateTime.parse(f[9]), seen = f[10] == "1",
-                ),
-                f.getOrNull(11).orEmpty().split(',').filterTo(HashSet()) { it.isNotEmpty() },
+            ReleaseRadarItem(
+                id = f[0], artistId = f[1], title = f[2], artist = f[3], type = f[4], releaseDate = LocalDateTime.parse(f[5]),
+                artworkUri = f[6].ifEmpty { null }, source = f[7], playId = f[8], fetchedAt = LocalDateTime.parse(f[9]), seen = f[10] == "1",
             )
         }.getOrNull()
     }

@@ -103,27 +103,26 @@ class RadarIdentityTest {
         val gone = RadarIdentity.unprovenRows(rows, verdicts, before, setOf("MPREb_savedInLibrary", "presaved"))
         assertEquals(listOf("spotifyNamesake"), gone.map { it.id })
 
-        // Second review: set aside, not lost — stored whole, and back once ITS store artist is proven for that channel.
+        // Second review: set aside, not lost — stored whole.
         val odd = gone.single().copy(title = "Tab\there, a\\slash\nand a line", artworkUri = null, seen = true)
-        val ids = RadarIdentity.storeIdsOf(odd, verdicts)
-        assertEquals(setOf("sp1"), ids)
-        val parked = RadarIdentity.Parked(odd, ids)
-        assertEquals(listOf(parked), RadarIdentity.unpark(RadarIdentity.park(listOf(parked))))
-        val art = RadarIdentity.Parked(gone.single().copy(artworkUri = "https://x/y"), setOf("sp1", "sp2"))
+        assertEquals(listOf(odd), RadarIdentity.unpark(RadarIdentity.park(listOf(odd))))
+        val art = gone.single().copy(artworkUri = "https://x/y")
         assertEquals(listOf(art), RadarIdentity.unpark(RadarIdentity.park(listOf(art))))
         assertTrue(RadarIdentity.unpark(setOf("broken", "a\tb")).isEmpty())
-        assertFalse(RadarIdentity.provenAgain(parked, verdicts))
-        val later = verdicts + (RadarIdentity.key(RadarIdentity.SPOTIFY, "sp1", "UCa") to RadarIdentity.Verdict(true, 9))
-        assertTrue(RadarIdentity.provenAgain(parked, later))
-        // Third review: another artist of that store proven for the channel since does not bring back the namesake's rows.
-        val another = verdicts + (RadarIdentity.key(RadarIdentity.SPOTIFY, "sp7", "UCa") to RadarIdentity.Verdict(true, 9))
-        assertFalse(RadarIdentity.provenAgain(parked, another))
-        // An entry written without its store artists stays aside until it expires.
-        val old = RadarIdentity.park(listOf(RadarIdentity.Parked(odd, emptySet()))).single().substringBeforeLast('\t')
-        val unparked = RadarIdentity.unpark(setOf(old)).single()
-        assertEquals(odd, unparked.row)
-        assertFalse(RadarIdentity.provenAgain(unparked, later))
-        assertFalse("a YouTube row has no store", RadarIdentity.provenAgain(parked.copy(row = odd.copy(source = "yt")), later))
+        // An entry of the third review (a 12th column, its store artists) is still read; that column is no longer used.
+        val third = RadarIdentity.park(listOf(odd)).single() + "\tsp1,sp2"
+        assertEquals(listOf(odd), RadarIdentity.unpark(setOf(third)))
+        // Fourth review: no verdict brings a row back (nothing says which store artist brought it). It comes back only written anew —
+        // then its entry goes; expired, it goes too; otherwise it stays aside (and keeps row 1268's mark).
+        val other = odd.copy(id = "other", playId = "MPREb_other")
+        val expired = odd.copy(id = "expired", releaseDate = before.minusDays(200), fetchedAt = before.minusDays(200))
+        val parked = RadarIdentity.unpark(RadarIdentity.park(listOf(odd, other, expired)))
+        assertEquals(listOf("other"), RadarIdentity.stillAside(parked, setOf(odd.id), today).map { it.id })
+        assertEquals(setOf(odd.id, "other"), RadarIdentity.stillAside(parked, emptySet(), today).mapTo(HashSet()) { it.id })
+        // And its release is searched again by the next pass: its lookup is forgotten, the others are kept.
+        val lookups = setOf("${today.toEpochDay()}:${odd.id}", "${today.toEpochDay() - 3}:keep|me")
+        assertEquals(setOf("${today.toEpochDay() - 3}:keep|me"), ReleaseRadarRetention.forgetLookups(lookups, setOf(odd.id), today))
+        assertFalse(ReleaseRadarRetention.forgetLookups(lookups, setOf(odd.id), today).any { it.endsWith(odd.id) })
     }
 
     @Test
@@ -186,9 +185,11 @@ class RadarIdentityTest {
             "catch (e: kotlin.coroutines.cancellation.CancellationException) {\n            // Review of row 1266: the verdicts this pass obtained are kept (WorkManager cancels passes often: battery saver).\n            withContext(kotlinx.coroutines.NonCancellable) { runCatching { saveIdentity(database) } }"))
         val prune = body("private suspend fun pruneUnproven(", "/** Row 1266: the verdicts kept")
         assertTrue(prune.contains("RadarIdentity.unprovenRows(rows, identity, before, kept)"))
-        assertTrue("set aside before the rows go", prune.indexOf("putStringSet(PARKED_KEY, RadarIdentity.park(parked - back.toSet() + setAside))") in 0 until prune.indexOf("database.deleteReleasesByIds(gone.map { it.id })"))
-        assertTrue("with the store artists that were not proven", prune.contains("RadarIdentity.Parked(it, RadarIdentity.storeIdsOf(it, identity))"))
-        assertTrue("back once proven", prune.contains("val back = parked.filter { RadarIdentity.provenAgain(it, identity) }\n            if (back.isNotEmpty()) database.insertNewReleasesIgnore(back.map { it.row })"))
+        assertTrue("set aside before the rows go", prune.indexOf("putStringSet(PARKED_KEY, RadarIdentity.park(stillAside + gone))") in 0 until prune.indexOf("database.deleteReleasesByIds(gone.map { it.id })"))
+        assertTrue("its release searched again", prune.indexOf("ReleaseRadarRetention.forgetLookups(prefs.getStringSet(LOOKED_UP_KEY, null).orEmpty(), goneIds, today)") in 0 until prune.indexOf("database.deleteReleasesByIds(gone.map { it.id })"))
+        assertTrue("written anew: no longer aside", prune.contains("val stillAside = RadarIdentity.stillAside(parked, tableIds, today)"))
+        assertFalse("no verdict brings a row back (fourth review)", prune.contains("insertNewReleases"))
+        assertTrue("counts only", prune.contains("Timber.tag(TAG).i(\"RADAR_IDENTITY_PRUNE rows=%d back=%d\", gone.size, back)"))
         assertTrue("never fails the pass", prune.contains("} catch (e: kotlin.coroutines.cancellation.CancellationException) {\n            throw e\n        } catch (e: Exception) {"))
         assertTrue("never a saved album", prune.contains("database.albumsLikedByCreateDateAsc().first().mapTo(HashSet()) { it.album.id }"))
         assertTrue("never a presaved release", prune.contains("filter { it.presaved }"))

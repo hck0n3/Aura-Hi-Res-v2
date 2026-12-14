@@ -94,6 +94,9 @@ object ReleaseRadarRetention {
 
     fun writeLookups(lookups: Map<String, Long>): Set<String> = lookups.map { (key, day) -> "$day:$key" }.toSet()
 
+    /** Fourth review of row 1266: [stored] without the lookups of [ids] — the next pass searches those releases again. */
+    fun forgetLookups(stored: Set<String>, ids: Set<String>, today: LocalDate): Set<String> = writeLookups(readLookups(stored, today) - ids)
+
     /**
      * What a pass must change besides inserting new rows: fallback rows a Spotify row replaces. Row 1215 (sixth review): [changedIds],
      * the upserts that play ANOTHER album than the year-only row they replace — a new release, counted for the notification.

@@ -181,30 +181,37 @@ class ReleaseRadarWorker(
      * Review of row 1266: the rows stored before the store proof by a store artist now known not to be the subscription leave
      * «Estrenos» ([RadarIdentity.unprovenRows]); never an album saved in the library nor a «Guardar al estrenarse» release. Each pass
      * (only those rows; their store artists are checked over the passes), until they have all expired. Second review: set aside, not
-     * deleted — kept in [PARKED_KEY] and put back as they were once the store artist is proven ([RadarIdentity.provenAgain]: a «not
-     * proven» is asked again after a week); an expired one is dropped. Best effort: a failure never fails the pass (rows 969, 1268 after).
-     * Third review: with the store artists not proven when it was set aside ([RadarIdentity.storeIdsOf]); only one of those proven later
-     * brings it back.
+     * lost — kept in [PARKED_KEY] (row 1268's «handled» mark stays while they last); an expired one is dropped. Best effort: a failure
+     * never fails the pass (rows 969, 1268 after). Fourth review: such a row was stored before the proof, so nothing says which store
+     * artist brought it, and no verdict can tell whether to bring it back (one could bring back a namesake's, or keep his own out). The
+     * pass forgets that its release was looked up ([LOOKED_UP_KEY]): the next pass searches it again, and only a store artist proven
+     * (or followed on Spotify) that has it writes it anew — then its entry here goes. A namesake's never comes back.
      */
     private suspend fun pruneUnproven(database: MusicDatabase, before: LocalDateTime, today: LocalDate) {
         try {
             val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+            val table = database.releasesByDateDesc().first()
+            val tableIds = table.mapTo(HashSet()) { it.id }
             val parked = RadarIdentity.unpark(prefs.getStringSet(PARKED_KEY, null).orEmpty())
-                .filterNot { ReleaseRadarRetention.isExpired(it.row, today) }
-            val back = parked.filter { RadarIdentity.provenAgain(it, identity) }
-            if (back.isNotEmpty()) database.insertNewReleasesIgnore(back.map { it.row })
-            val rows = database.releasesByDateDesc().first().filter { it.fetchedAt.isBefore(before) }
+            // Written anew by a proven store artist: back in «Estrenos» as a row of its own.
+            val stillAside = RadarIdentity.stillAside(parked, tableIds, today)
+            val rows = table.filter { it.fetchedAt.isBefore(before) }
             val kept = database.albumsLikedByCreateDateAsc().first().mapTo(HashSet()) { it.album.id }
             database.upcomingReleases().first().filter { it.presaved }.forEach { card ->
                 kept += ReleaseRadarMatching.dedupeKey(card.artistName, card.title)
                 card.youtubeBrowseId?.let { kept += it }
             }
             val gone = RadarIdentity.unprovenRows(rows, identity, before, kept)
-            val setAside = gone.map { RadarIdentity.Parked(it, RadarIdentity.storeIdsOf(it, identity)) }
-            prefs.edit().putStringSet(PARKED_KEY, RadarIdentity.park(parked - back.toSet() + setAside)).apply()
-            if (gone.isNotEmpty()) database.deleteReleasesByIds(gone.map { it.id })
-            // Counts only (rule 4).
-            if (gone.isNotEmpty() || back.isNotEmpty()) Timber.tag(TAG).i("RADAR_IDENTITY_PRUNE rows=%d back=%d", gone.size, back.size)
+            prefs.edit().putStringSet(PARKED_KEY, RadarIdentity.park(stillAside + gone)).apply()
+            if (gone.isNotEmpty()) {
+                val goneIds = gone.mapTo(HashSet()) { it.id }
+                val lookups = ReleaseRadarRetention.forgetLookups(prefs.getStringSet(LOOKED_UP_KEY, null).orEmpty(), goneIds, today)
+                prefs.edit().putStringSet(LOOKED_UP_KEY, lookups).apply()
+                database.deleteReleasesByIds(gone.map { it.id })
+            }
+            // Counts only (rule 4). «back»: written anew since (expired ones are not counted).
+            val back = parked.count { it.id in tableIds }
+            if (gone.isNotEmpty() || back > 0) Timber.tag(TAG).i("RADAR_IDENTITY_PRUNE rows=%d back=%d", gone.size, back)
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1505,7 +1512,7 @@ class ReleaseRadarWorker(
         val provenSinceMs = prefs.getLong(IDENTITY_SINCE_KEY, 0L).takeIf { it > 0L } ?: return
         val provenSince = LocalDateTime.ofInstant(Instant.ofEpochMilli(provenSinceMs), ZoneId.systemDefault())
         // Fourth review: a row row 1266 set aside keeps its «handled» mark while it lasts (put back, it is not saved again).
-        val parked = RadarIdentity.unpark(prefs.getStringSet(PARKED_KEY, null).orEmpty()).mapTo(HashSet()) { it.row.playId }
+        val parked = RadarIdentity.unpark(prefs.getStringSet(PARKED_KEY, null).orEmpty()).mapTo(HashSet()) { it.playId }
         val library = FollowedReleaseSave.libraryByTitle(
             database.albumsLikedByCreateDateAsc().first().map { a ->
                 FollowedReleaseSave.LibraryAlbum(
