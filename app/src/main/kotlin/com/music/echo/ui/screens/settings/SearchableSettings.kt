@@ -175,6 +175,7 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.small), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.wavy), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.slim), "Apariencia", "settings/appearance"),
+            Triple(stringResource(R.string.slider_style_waveform), "Apariencia", "settings/appearance"), // row 1201
             Triple(stringResource(R.string.theme), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.theme_desc), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.enable_high_refresh_rate), "Apariencia", "settings/appearance"),
@@ -962,7 +963,10 @@ fun getSearchableSettingSubmenus(): List<SettingsSearchSubmenu> = listOf(
     SettingsSearchSubmenu(
         stringResource(R.string.player_slider_style),
         "settings/appearance",
-        listOf(stringResource(R.string.default_), stringResource(R.string.wavy), stringResource(R.string.slim)),
+        listOf(
+            stringResource(R.string.default_), stringResource(R.string.wavy), stringResource(R.string.slim),
+            stringResource(R.string.slider_style_waveform), // row 1201
+        ),
     ),
     SettingsSearchSubmenu(
         stringResource(R.string.default_open_tab),

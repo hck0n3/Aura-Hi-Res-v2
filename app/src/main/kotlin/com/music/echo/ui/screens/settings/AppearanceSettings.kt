@@ -115,6 +115,7 @@ import iad1tya.echo.music.ui.component.Material3SettingsItem
 import iad1tya.echo.music.ui.component.PlayerSliderTrack
 import iad1tya.echo.music.ui.component.SquigglySlider
 import iad1tya.echo.music.ui.component.WavySlider
+import iad1tya.echo.music.ui.component.WaveformSliderTrack
 import iad1tya.echo.music.ui.theme.DefaultThemeColor
 import iad1tya.echo.music.ui.theme.PlayerSliderColors
 import iad1tya.echo.music.ui.theme.rememberNewUiForcesDarkTheme
@@ -916,6 +917,58 @@ fun AppearanceSettings(
                         )
                     }
                 }
+                // Registry row 1201: «Forma de onda», a fifth choice on its own row; the four above are unchanged.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .aspectRatio(1f)
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(
+                                1.dp,
+                                if (sliderStyle == SliderStyle.WAVEFORM) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(16.dp)
+                            )
+                            .clickable {
+                                onSliderStyleChange(SliderStyle.WAVEFORM)
+                                onSquigglySliderChange(false)
+                                showSliderOptionDialog = false
+                            }
+                            .padding(12.dp)
+                    ) {
+                        val waveformPreviewState = remember { SliderState(0.4f, trackRange = 0f..1f) }
+                        // A fixed sample shape for the preview only; the player draws each song's own waveform.
+                        val waveformPreviewLevels = remember {
+                            FloatArray(40) { i -> 0.25f + 0.75f * kotlin.math.abs(kotlin.math.sin(i * 0.7f) * kotlin.math.cos(i * 0.23f)) }
+                        }
+                        Slider(
+                            state = waveformPreviewState,
+                            onValueChange = {  },
+                            track = { sliderState ->
+                                WaveformSliderTrack(
+                                    sliderState = sliderState,
+                                    colors = sliderPreviewColors,
+                                    enabled = true,
+                                    levels = waveformPreviewLevels,
+                                )
+                            },
+                            colors = sliderPreviewColors,
+                            enabled = false,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = stringResource(R.string.slider_style_waveform),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
     }
@@ -1382,6 +1435,7 @@ fun AppearanceSettings(
                                     R.string.wavy
                                 )
                                 SliderStyle.SLIM -> stringResource(R.string.slim)
+                                SliderStyle.WAVEFORM -> stringResource(R.string.slider_style_waveform)
                             }
                         )
                     },

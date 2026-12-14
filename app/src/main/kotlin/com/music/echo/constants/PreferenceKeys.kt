@@ -401,7 +401,9 @@ val KeepScreenOn = booleanPreferencesKey("keepScreenOn")
 enum class SliderStyle {
     DEFAULT,
     WAVY,
-    SLIM
+    SLIM,
+    // Registry row 1201: the song's waveform, played part tinted (Levyra). Stored by name, so it is appended.
+    WAVEFORM,
 }
 
 const val SYSTEM_DEFAULT = "SYSTEM_DEFAULT"

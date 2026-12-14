@@ -3807,6 +3807,10 @@ class MusicService :
         dataStore.data.map { it[iad1tya.echo.music.constants.CrossfadeDjTransitionKey] ?: true }
             .distinctUntilChanged()
             .collect(scope) { crossfadeDjHint = it } // row 1180
+        // Row 1201: the sink taps feed the «Forma de onda» bar only while that style is the one selected.
+        dataStore.data.map { it[iad1tya.echo.music.constants.SliderStyleKey] == iad1tya.echo.music.constants.SliderStyle.WAVEFORM.name }
+            .distinctUntilChanged()
+            .collect(scope) { iad1tya.echo.music.playback.waveseek.WaveSeekTap.enabled = it }
 
 
         loadSongsBeforeFromHistory()
@@ -4188,6 +4192,7 @@ class MusicService :
         playerNormProcessors[player] = normProcessor
         playerLimiterProcessors[player] = limiterProcessor
         playerDjFilters[player] = djFilter
+        iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.bindPlayer(player, silenceProcessor) // row 1201
         applySpatialFromPrefs()
         applyTidalFromPrefs()
         applyDeEsserFromPrefs()
@@ -8330,6 +8335,8 @@ class MusicService :
         }
         // Fila 356, punto 3 — the exact-style gate learns from quick skips / full listens (no I/O).
         exactStyleOnTransition(mediaItem, reason)
+        // Row 1201: keeps the finished song's waveform (when ≥ 98 % was heard) and tells the tap a new song starts.
+        iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.onMediaItemTransition(this, player, previousMediaId, mediaItem?.mediaId, reason)
         // Metrics session net (SimpMusic sendBackToGoogle): a new track means the previous listen is
         // over. Cancel the heartbeat loop and clear the session so the next track's threshold crossing
         // starts a FRESH cpn. (SimpMusic restarts initPlayback per track; a skip mid-listen simply
@@ -11968,6 +11975,8 @@ class MusicService :
                     private var tapChannels = 0
                     private var tapLastBuffer: java.nio.ByteBuffer? = null
                     private var tapMeasuredEnd = -1
+                    /** Row 1201: «Forma de onda» bar. Reads this sink's input; a no-op unless that style is selected. */
+                    private val waveTap = iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.tapFor(silenceProcessor)
 
                     /** Non-null only while the delegate would take its float branch: the custom chain,
                      *  driven from here because the sink refuses to. Null = the sink's own int16 pipeline
@@ -12270,6 +12279,13 @@ class MusicService :
                                 tapMeasuredEnd = end
                             }
                         }
+                        // Row 1201: absolute reads only (no copy, no position change); first offer of each timestamp only.
+                        if (iad1tya.echo.music.playback.waveseek.WaveSeekTap.enabled) {
+                            try {
+                                waveTap.record(buffer, presentationTimeUs, tapEncoding, tapSampleRate, tapChannels)
+                            } catch (_: RuntimeException) {
+                            }
+                        }
                         val dsp = hiResDsp
                             ?: return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
                         // (dspActivationPending is resolved by the chainDrainPending block above: it is only
@@ -12340,6 +12356,7 @@ class MusicService :
                         // decoder may hand back the SAME ByteBuffer instance with new content.
                         tapLastBuffer = null
                         tapMeasuredEnd = -1
+                        waveTap.onFlush() // row 1201
                         super.flush()
                     }
 
@@ -12359,7 +12376,14 @@ class MusicService :
                         lastSinkConfig = null
                         tapLastBuffer = null
                         tapMeasuredEnd = -1
+                        waveTap.onFlush() // row 1201
                         super.reset()
+                    }
+
+                    /** Row 1201: media time = pts − this offset (media3 1.11.1 DefaultAudioSink does the same). */
+                    override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
+                        waveTap.onStreamOffset(outputStreamOffsetUs)
+                        super.setOutputStreamOffsetUs(outputStreamOffsetUs)
                     }
 
                     override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {

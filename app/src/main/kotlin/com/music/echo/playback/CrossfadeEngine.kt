@@ -1398,6 +1398,8 @@ internal fun MusicService.cleanupCrossfade() {
         if (trailingUs >= 0) {
             runCatching { storeTailHint(fp.currentMediaItem?.mediaId, trailingUs / 1_000L, fp.duration) }
         }
+        // Row 1201: a crossfade never reports a song change, so the outgoing song's waveform is kept here.
+        iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.onPlayerRetiring(this, fp)
     }
     fadingPlayer?.stop()
     // NO clearMediaItems: this teardown fires at fade end — often the exact moment the outgoing

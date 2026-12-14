@@ -572,3 +572,21 @@ Source: <https://github.com/maxrave-dev/core> (GPL-3.0, the `core` submodule of 
 `a2fcc46f`, by maxrave-dev and contributors. Aura's version also filters 32-bit float PCM, takes any channel count, hands the input on
 without copying outside a fade and starts the filter from the signal's own level. Same licence as Aura, so this component **is**
 redistributable with the rest of the repository.
+
+---
+
+## Levyra-deepsound waveform seek bar — GPL-3.0-only (registry row 1201)
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/playback/waveseek/WaveSeekEnvelope.kt` | The envelope (peak per bucket, sqrt shaping above a 0.12 resting floor, one byte per bucket in Base64 with a version header), the bars-for-a-width reduction and the gap filling, adapted from `app/src/main/java/com/luc4n3x/levyra/player/waveseek/WaveSeekEnvelope.kt` and `WaveSeekCapture.kt` (`filledPeaks`) |
+| `app/src/main/kotlin/com/music/echo/playback/waveseek/WaveSeekStore.kt` | The small store of recent envelopes and its index, adapted from `app/src/main/java/com/luc4n3x/levyra/player/waveseek/WaveSeekStore.kt` |
+| `app/src/main/kotlin/com/music/echo/playback/waveseek/WaveSeekRules.kt` (`storageKey`, `MIN_COVERAGE`) | The cache key's shape and the "keep it once ~98 % was heard" rule, from `WaveSeekStore.kt` (`waveSeekStorageKey`) and `WaveSeekCapture.kt` (`MINIMUM_COVERAGE`) |
+| `app/src/main/kotlin/com/music/echo/ui/component/WaveformSeekTrack.kt` (`WaveformSliderTrack`) | The bars drawn played / unplayed, adapted from `app/src/main/java/com/luc4n3x/levyra/ui/components/PremiumSeekbar.kt` (`drawMeasuredWaveform`) |
+
+Source: <https://github.com/LUC4N3X/Levyra-deepsound> at commit `6749643` (GPL-3.0-only, compatible with Aura's GPL-3.0).
+Copyright 2026 LUC4N3X and Levyra contributors (the holder its `REUSE.toml` names for all of its files).
+Not taken: Levyra's feed (`WaveSeekRuntime.kt` polls its visualizer every 120 ms while playing). Aura's feed is its own: the
+PCM already flowing through the audio sink (`WaveSeekTap.kt`, `WaveSeekBins.kt`), mapped to media time, plus a one-time
+background decode of songs already complete in the local cache (`WaveSeekDecoder.kt`). Same licence as Aura, so this component
+**is** redistributable with the rest of the repository.

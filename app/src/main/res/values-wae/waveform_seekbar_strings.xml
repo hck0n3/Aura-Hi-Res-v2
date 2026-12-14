@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Registry row 1201: «Forma de onda», the fifth style of «Estilo de la barra de progreso». -->
+<resources>
+    <string name="slider_style_waveform">Wellenform</string>
+</resources>
