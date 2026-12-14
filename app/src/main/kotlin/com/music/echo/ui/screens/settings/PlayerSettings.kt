@@ -249,6 +249,11 @@ fun PlayerSettings(
             stringResource(R.string.audio_offload_disabled_by_speaker_volume_cap)
         null -> null
     }
+    // Row 1229 (review 5): the phone-speaker route only PAUSES offload while the music plays there. The switch stays
+    // operable and shows the user's own choice (rule 5: hiding is losing); the line under it says so while it is on.
+    val offloadPausedOnSpeaker =
+        offloadBlock == iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.SPEAKER_VOLUME_CAP
+    val offloadSwitchLocked = offloadBlockedReason != null && !offloadPausedOnSpeaker
 
 
     val (preloadNextSongEnabled, onPreloadNextSongEnabledChange) = rememberPreference(
@@ -700,17 +705,20 @@ fun PlayerSettings(
                     icon = painterResource(R.drawable.graphic_eq),
                     title = { Text(stringResource(R.string.audio_offload)) },
                     description = {
-                        Text(offloadBlockedReason ?: stringResource(R.string.audio_offload_description))
+                        Text(
+                            offloadBlockedReason?.takeIf { !offloadPausedOnSpeaker || audioOffload }
+                                ?: stringResource(R.string.audio_offload_description),
+                        )
                     },
                     trailingContent = {
                         Switch(
-                            checked = if (offloadBlockedReason != null) false else audioOffload,
+                            checked = if (offloadSwitchLocked) false else audioOffload,
                             onCheckedChange = onAudioOffloadChange,
-                            enabled = offloadBlockedReason == null,
+                            enabled = !offloadSwitchLocked,
                             thumbContent = {
                                 Icon(
                                     painter = painterResource(
-                                        id = if (offloadBlockedReason == null && audioOffload) R.drawable.check else R.drawable.close
+                                        id = if (!offloadSwitchLocked && audioOffload) R.drawable.check else R.drawable.close
                                     ),
                                     contentDescription = null,
                                     modifier = Modifier.size(SwitchDefaults.IconSize)
@@ -718,7 +726,7 @@ fun PlayerSettings(
                             }
                         )
                     },
-                    onClick = { if (offloadBlockedReason == null) onAudioOffloadChange(!audioOffload) }
+                    onClick = { if (!offloadSwitchLocked) onAudioOffloadChange(!audioOffload) }
                 ))
                 
 

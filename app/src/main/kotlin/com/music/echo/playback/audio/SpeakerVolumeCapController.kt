@@ -47,6 +47,7 @@ class SpeakerVolumeCapController(
     private var registered = false
     private var playbackCallbackRegistered = false
     private var lastGain = Float.NaN
+    private var casting = false
     private var lastLog: String? = null
 
     private val volumeReceiver = object : BroadcastReceiver() {
@@ -87,6 +88,12 @@ class SpeakerVolumeCapController(
         recompute()
     }
 
+    /** Cast started or stopped: while casting the music plays on the cast device, not on this phone's speaker. */
+    fun onCastingChanged(casting: Boolean) {
+        this.casting = casting
+        recompute()
+    }
+
     fun release() {
         if (registered) runCatching { context.unregisterReceiver(volumeReceiver) }
         registered = false
@@ -102,7 +109,7 @@ class SpeakerVolumeCapController(
         val cutDb = if (onSpeaker) speakerCutDb(systemOnSpeaker) else 0.0
         val gain = SpeakerVolumeCap.gainFor(cutDb)
         log(onSpeaker, if (gain < 1f) cutDb else 0.0)
-        SpeakerVolumeCap.publishOnSpeakerRoute(onSpeaker && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+        SpeakerVolumeCap.publishOnSpeakerRoute(onSpeaker && !casting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
         SpeakerVolumeCap.publishGain(gain)
         if (gain == lastGain) return
         lastGain = gain

@@ -786,6 +786,7 @@ class MusicService :
             player.setPreferredAudioDevice(deviceInfo)
             instantVideoPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229: paused pre-player, not yet published
             secondaryPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229: crossfade's incoming player, as its prepare did
+            fadingPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229: crossfade's outgoing player, still sounding in the fade
             preferredDeviceId = deviceId
             speakerVolumeCap.onOutputChanged() // row 1229
         }
@@ -13904,6 +13905,10 @@ class MusicService :
             try {
                 if (castConnectionHandler == null) castConnectionHandler = CastConnectionHandler(this, scope, this)
                 castConnectionHandler?.initialize()
+                // Row 1229 (review 5): while casting, Aura's music is not on the phone speaker (offload veto and its reason).
+                castConnectionHandler?.isCasting?.let { casting ->
+                    scope.launch { casting.collect { speakerVolumeCap.onCastingChanged(it) } }
+                }
                 timber.log.Timber.d("Google Cast initialized")
             } catch (e: Exception) {
                 timber.log.Timber.e(e, "Failed to initialize Google Cast")

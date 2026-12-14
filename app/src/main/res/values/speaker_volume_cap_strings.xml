@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Row 1229: the reason «Activar descarga (offload)» shows while the music plays on the phone speaker (the volume cap acts there). -->
-    <string name="audio_offload_disabled_by_speaker_volume_cap">Disabled while the music plays on the phone speaker, to protect it</string>
+    <string name="audio_offload_disabled_by_speaker_volume_cap">Paused while the music plays on the phone speaker, to protect it</string>
 </resources>

@@ -11,7 +11,8 @@ import org.junit.Test
  * el altavoz, pero que a los ojos del usuario lo muestre al máximo … solo del dispositivo sin nada conectado», «Siempre
  * activo, sin interruptor». Wiring, as a source guard: what makes the cut reach the speaker AFTER the AudioTrack buffer
  * (the sink's own volume, so it lands with the system volume step — review of row 1229), on every sink route and on both
- * crossfade players, offload vetoed while it cuts; what keeps it to where media really plays (the media route, not the
+ * crossfade players; offload vetoed while Aura's music plays on the phone speaker (the route, never the volume, and not
+ * while casting), with the switch left to the user; what keeps it to where media really plays (the media route, not the
  * connected devices); and what keeps it always on and out of the system volume.
  */
 class SpeakerVolumeCapWiringGuardTest {
@@ -129,6 +130,7 @@ class SpeakerVolumeCapWiringGuardTest {
         val pick = service.substringAfter("fun setPreferredAudioDevice(deviceId: Int?) {").substringBefore("\n    }\n")
         assertTrue(pick.contains("instantVideoPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229"))
         assertTrue(pick.contains("secondaryPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229"))
+        assertTrue(pick.contains("fadingPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229"))
         assertTrue(engine.contains("?.let { sec.setPreferredAudioDevice(it) }"))
     }
 
@@ -165,13 +167,21 @@ class SpeakerVolumeCapWiringGuardTest {
         assertFalse(cap.contains("attenuating"))
         val inputs = service.substringAfter("AudioOffloadGate.allowOffload(").substringBefore("\n            )")
         assertTrue(inputs.contains("speakerVolumeCapActive = speakerCap,"))
-        assertTrue(controller.contains("SpeakerVolumeCap.publishOnSpeakerRoute(onSpeaker && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)"))
+        assertTrue(controller.contains("SpeakerVolumeCap.publishOnSpeakerRoute(onSpeaker && !casting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)"))
+        // Review 5: while casting the music is not on this phone's speaker.
+        assertTrue(service.contains("castConnectionHandler?.isCasting?.let { casting ->\n                    scope.launch { casting.collect { speakerVolumeCap.onCastingChanged(it) } }"))
         assertTrue(controller.contains("SpeakerVolumeCap.publishOnSpeakerRoute(false)"))
         val player = source("app/src/main/kotlin/com/music/echo/ui/screens/settings/PlayerSettings.kt")
         assertTrue(player.contains("val speakerVolumeCapActive by iad1tya.echo.music.playback.audio.SpeakerVolumeCap.onSpeakerRoute.collectAsState()"))
         assertTrue(player.contains("speakerVolumeCapActive = speakerVolumeCapActive,"))
         assertTrue(player.contains("AudioOffloadGate.BlockReason.SPEAKER_VOLUME_CAP ->"))
         assertTrue(player.contains("stringResource(R.string.audio_offload_disabled_by_speaker_volume_cap)"))
+        // Review 5: this reason only pauses offload; the switch stays operable and shows the user's own choice.
+        assertTrue(player.contains("val offloadSwitchLocked = offloadBlockedReason != null && !offloadPausedOnSpeaker"))
+        assertTrue(player.contains("checked = if (offloadSwitchLocked) false else audioOffload,"))
+        assertTrue(player.contains("enabled = !offloadSwitchLocked,"))
+        assertTrue(player.contains("onClick = { if (!offloadSwitchLocked) onAudioOffloadChange(!audioOffload) }"))
+        assertTrue(player.contains("offloadBlockedReason?.takeIf { !offloadPausedOnSpeaker || audioOffload }"))
         for (dir in listOf("values", "values-es", "values-es-rUS")) {
             val strings = source("app/src/main/res/$dir/speaker_volume_cap_strings.xml")
             assertTrue(dir, strings.contains("name=\"audio_offload_disabled_by_speaker_volume_cap\""))
