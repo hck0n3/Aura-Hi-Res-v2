@@ -373,10 +373,17 @@ class DiscographyIdentityTest {
         // «Mora La Culpa» brings the electronic Mora's first: never the urban Mora's Apple release.
         assertEquals(null, x.pickReleaseMatch(apple, listOf(electronic), "Mora", channelIds = urban))
         assertEquals(his, x.pickReleaseMatch(apple, listOf(electronic, his), "Mora", channelIds = urban))
-        // One artist's name is never split, by id or by name.
-        assertFalse(x.creditsOwn(listOf(com.music.innertube.models.Artist("Jesse & Joy", null)), x.ownName("Joy"), emptySet()))
-        assertTrue(x.creditsOwn(listOf(com.music.innertube.models.Artist("Jesse & Joy", null)), x.ownName("Jesse & Joy"), emptySet()))
-        assertFalse(x.creditsOwn(listOf(com.music.innertube.models.Artist("Simon & Garfunkel", null)), x.ownName("Simon"), emptySet()))
+        // Without ids: a whole credited name, or (sixth review) the FIRST artist of a credit YouTube sent unlinked — never another part.
+        fun plain(credit: String, id: String? = null) = listOf(com.music.innertube.models.Artist(credit, id))
+        assertFalse(x.creditsOwn(plain("Jesse & Joy"), x.ownName("Joy"), emptySet()))
+        assertTrue(x.creditsOwn(plain("Jesse & Joy"), x.ownName("Jesse & Joy"), emptySet()))
+        assertFalse(x.creditsOwn(plain("Simon & Garfunkel"), x.ownName("Garfunkel"), emptySet()))
+        assertTrue(x.creditsOwn(plain("Mora & Jhayco"), x.ownName("Mora"), emptySet()))
+        assertFalse(x.creditsOwn(plain("Jhayco & Mora"), x.ownName("Mora"), emptySet()))
+        assertFalse("Morat is not Mora", x.creditsOwn(plain("Morat & Juanes"), x.ownName("Mora"), emptySet()))
+        // A linked entry is one artist as YouTube named it: never split.
+        assertFalse(x.creditsOwn(plain("Mora & Jhayco", "UCjoint"), x.ownName("Mora"), emptySet()))
+        assertTrue("unlinked, with his channel known", x.creditsOwn(plain("Mora & Jhayco"), x.ownName("Mora"), urban))
         // A list «Mora - La Culpa» of the electronic one: its songs say «Mora», but not his channel.
         val songs = (1..10).map { credit("e$it", "Track $it", "Mora" to "UCelectronicMora") }
         assertFalse(x.mostlyArtistSongs("Mora", songs, channelIds = urban))

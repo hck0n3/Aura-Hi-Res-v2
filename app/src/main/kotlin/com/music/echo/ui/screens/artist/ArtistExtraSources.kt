@@ -274,12 +274,16 @@ object ArtistExtraSources {
     /**
      * Row 1221 (fifth review, owner 2026-12-14: «cosas que nada que ver»): [artists] (a YouTube Music release's or song's credit) are
      * this artist's — by his channel ([channelIds]) when the credit carries ids (the electronic Mora's «La Culpa» shares the urban Mora's
-     * name, never his channel), else by one credited artist whose whole name (as [ArtistDiscography.fold]) is in [names]: one artist's
-     * name is never split («Jesse & Joy» is not «Joy»). Pure.
+     * name, never his channel), else by one credited artist whose whole name (as [ArtistDiscography.fold]) is in [names]. Sixth review:
+     * a credit YouTube sends as plain text with no link («Mora & Jhayco», innertube `Runs.clean()`) also by its FIRST artist — never by
+     * another part: «Jesse & Joy» is not «Joy», «Jhayco & Mora» is not Mora's. Pure.
      */
     internal fun creditsOwn(artists: List<com.music.innertube.models.Artist>, names: Set<String>, channelIds: Set<String>): Boolean {
         if (channelIds.isNotEmpty() && artists.any { !it.id.isNullOrBlank() }) return artists.any { a -> a.id?.let { it in channelIds } == true }
-        return artists.any { ArtistDiscography.fold(it.name) in names }
+        return artists.any { artist ->
+            ArtistDiscography.fold(artist.name) in names ||
+                (artist.id.isNullOrBlank() && ArtistDiscography.fold(artist.name.split(CREDIT_SPLIT).first()) in names)
+        }
     }
 
     /** Row 1221 (fifth review): this artist's whole name, folded, as [creditsOwn] compares it. */
@@ -1324,7 +1328,9 @@ object ArtistExtraSources {
         candidates.firstOrNull { yt -> sameRelease(apple, yt) && creditedToAny(yt, names, channelIds) }?.let { return it }
         // Round 7: YouTube Music often dates a re-delivered album by its upload, not its release («Lenguaje de Amor», 2010 on Apple).
         // When the artist has no other release of that title ([uniqueTitle], liveness included), the one album of that title and
-        // version credited to the artist (by name: any of his channels) is it, whatever its year. Never for the latest release (row 319).
+        // version credited to the artist is it, whatever its year. Never for the latest release (row 319). Row 1221 (fifth review):
+        // credited as [creditsOwn] says — by this page's channels ([channelIds]) when the hit carries ids, so one his other profile
+        // (another channel) carries is not taken (row 1221, limitations (m) and (p)); by his name only when it carries none.
         // Review fix: only one dated AFTER Apple's (a re-delivery) — YouTube Music's album search also brings singles and EPs, and the
         // single «X» that came before the album «X» would take its place (a one-song tile, and no fallback run for the album).
         if (!uniqueTitle) return null
