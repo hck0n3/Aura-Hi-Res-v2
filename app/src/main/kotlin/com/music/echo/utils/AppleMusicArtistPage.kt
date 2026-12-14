@@ -524,8 +524,9 @@ object AppleMusicArtistPage {
             )
         }.getOrDefault(sections)
 
-    /** Where an artist line's guests start: «feat.», «ft.», «featuring», «with», «con». */
-    private val GUEST_CREDIT = Regex("""(?:\s+|\s*[(\[]\s*)(?:feat\.?|ft\.?|featuring|with|con)(?=[\s.])\s*""", RegexOption.IGNORE_CASE)
+    /** Where an artist line's guests start: «feat.», «ft.», «featuring», «with», «con». Row 1239 (seventh review): also cuts a store's
+     *  «Aparece en» credit to its leads ([iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutOwnStoreGuests]). */
+    internal val GUEST_CREDIT = Regex("""(?:\s+|\s*[(\[]\s*)(?:feat\.?|ft\.?|featuring|with|con)(?=[\s.])\s*""", RegexOption.IGNORE_CASE)
 
     /** How many collections an iTunes lookup answer lists (200 = iTunes' cap: there may be more). */
     internal fun lookupCollections(body: String): Int = runCatching {

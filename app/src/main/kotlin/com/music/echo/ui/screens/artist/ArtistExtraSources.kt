@@ -1357,7 +1357,7 @@ object ArtistExtraSources {
             return bare.ifEmpty { full } + if (isLive(title)) "|live" else ""
         }
         // Review fix: the version a title names counts, as in [sameRelease] — «X (Versión Cumbia)» or «X (Remix)» is not «X».
-        fun markers(title: String) = versionMarkers(VERSION_PLURAL.replace(title, "$1$2")) - "feat"
+        fun markers(title: String) = storeVersion(title)
         val byKey = known.groupBy { key(it.title) }
         fun near(album: AppleMusicArtistPage.Album, year: Int?) = year == null || album.year.let { it == null || abs(it - year) <= 1 }
         fun edition(title: String) = ArtistDiscography.fold(title).split(' ').any { it in EDITION_WORDS }
@@ -1474,18 +1474,54 @@ object ArtistExtraSources {
         return apple.copy(appearsOn = appleShelf + added)
     }
 
+    /** The version a store's title names ([versionMarkers], plural «Remixes» as «Remix»), a «(feat. X)» aside — [withStoreReleases]'s. */
+    private fun storeVersion(title: String): Set<String> = versionMarkers(VERSION_PLURAL.replace(title, "$1$2")) - "feat"
+
+    /** Apple's last list joiner: «Nio García, Casper Mágico & Bad Bunny» — only after a comma (no comma: «Jesse & Joy», one name). */
+    private val LAST_LIST_JOINER = Regex("""\s+&\s+(?!.*\s&\s)""")
+
     /**
-     * Row 1239 (sixth review, row 319): [stores] without the «Aparece en» records that are his own releases in those very stores — the
-     * same title ([albumKey] of [displayTitle]) as one of his albums, singles, compilations, live albums or latest release, with his name
-     * among the record's credits (a co-lead single Apple also files under «Appears On»: «Te Boté (Remix)»). Known before any YouTube Music
-     * match, so neither the page nor its «Ver todo» (its queue, its answers kept on the phone) ever searches or shows it as a guest. Pure.
+     * Row 1239 (seventh review): who LEADS a store's «Aparece en» credit (folded) — the line cut where its guests start
+     * ([AppleMusicArtistPage.GUEST_CREDIT]: «… feat. 21 Savage & Rvssian» is no record of Rvssian's), split only at the stores' list
+     * separators (Spotify's «, », Apple's «A, B & C»), each lead whole or as the leading names of a joint credit — as [creditsOwn] takes
+     * an unlinked one (row 1221): «Wisin & Yandel, Daddy Yankee» is Wisin & Yandel's, «Mau y Ricky & Camilo» Mau y Ricky's, but «Jesse &
+     * Joy» is never Joy's (nor «Ozuna & Bad Bunny» Bad Bunny's: a line without a comma cannot be told from one name). After a comma
+     * Apple's last «&» joins two leads, so «Daddy Yankee, Wisin & Yandel» counts for Wisin & Yandel, Wisin and Yandel alike. Pure.
+     */
+    private fun storeLeads(credit: String): Set<String> {
+        val head = credit.split(AppleMusicArtistPage.GUEST_CREDIT, limit = 2).first()
+        val entries = head.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val listed = if (entries.size > 1) entries.dropLast(1) + entries.last().split(LAST_LIST_JOINER, limit = 2) else entries
+        return (listed + entries.takeLast(1)).flatMapTo(HashSet()) { entry ->
+            CREDIT_SPLIT.findAll(entry).map { ArtistDiscography.fold(entry.substring(0, it.range.first)) } + ArtistDiscography.fold(entry)
+        }.apply { remove("") }
+    }
+
+    /**
+     * Row 1239 (sixth review, row 319): [stores] without the «Aparece en» records that are his own releases in those very stores — a
+     * co-lead single Apple also files under «Appears On» («Te Boté (Remix)»). Seventh review: only the very release — the same title
+     * ([albumKey] of [displayTitle]), version ([storeVersion]: «Krippy Kush (Remix)» is not «Krippy Kush»), liveness ([isLive]) and year
+     * (±1, when both say it) as one of his albums, singles, compilations, live albums or latest release — and only with his WHOLE name
+     * among its leads ([storeLeads]), never a guest nor a piece of another name: a generic title («Grandes Éxitos», «Frente a Frente») or
+     * another band's «Ven (En Vivo)» stays a guest. Known before any YouTube Music match, so neither the page nor its «Ver todo» (its
+     * queue, its answers kept on the phone) ever searches or shows it as a guest. Pure.
      */
     fun withoutOwnStoreGuests(stores: AppleMusicArtistPage.Sections, artistName: String): AppleMusicArtistPage.Sections {
         val me = ArtistDiscography.fold(artistName).takeIf { it.isNotEmpty() } ?: return stores
         val own = (stores.studioAlbums + stores.singles + stores.compilations + stores.liveAlbums + listOfNotNull(stores.latestRelease))
-            .mapTo(HashSet()) { albumKey(displayTitle(it.title)) }.apply { remove("") }
+            .groupBy { albumKey(displayTitle(it.title)) }.filterKeys { it.isNotEmpty() }
         if (own.isEmpty()) return stores
-        val kept = stores.appearsOn.filterNot { albumKey(displayTitle(it.title)) in own && me in creditNames(it.subtitle.orEmpty()) }
+        fun isHis(record: AppleMusicArtistPage.Album): Boolean {
+            val copies = own[albumKey(displayTitle(record.title))] ?: return false
+            if (me !in storeLeads(record.subtitle.orEmpty())) return false
+            val year = record.guestYear // its subtitle is its credit, never its year
+            return copies.any { copy ->
+                val copyYear = copy.year
+                isLive(copy.title) == isLive(record.title) && storeVersion(copy.title) == storeVersion(record.title) &&
+                    (year == null || copyYear == null || abs(year - copyYear) <= 1)
+            }
+        }
+        val kept = stores.appearsOn.filterNot(::isHis)
         return if (kept.size == stores.appearsOn.size) stores else stores.copy(appearsOn = kept)
     }
 
