@@ -875,6 +875,8 @@ fun AuraCoverCard(
     // caller's own shape, e.g. an artist's, is kept), no padding around the card, the title and the subtitle on one line each.
     val bitChord = LocalAuraBitChordHome.current
     val coverShape = if (bitChord && shape == AuraShapes.Artwork) auraBitChordCardShape() else shape
+    // Row 1298 review: the card's click records its hero cover's press first (any way it is activated; a scroll never).
+    val openClick = auraHeroClick(imageModifier, onClick)
     Column(
         // Row 1302: the card's place in its page's entrance (a no-op outside one).
         modifier = modifier.auraStaggerIn()
@@ -885,7 +887,7 @@ fun AuraCoverCard(
             .then(
                 if (onClick != null || onLongClick != null) {
                     Modifier.combinedClickable(
-                        onClick = { onClick?.invoke() },
+                        onClick = { openClick?.invoke() },
                         onClickLabel = contentDescription,
                         onLongClick = onLongClick,
                     )
@@ -1250,6 +1252,8 @@ fun AuraSongRow(
     val rowArtShape = if (bitChordArt) auraBitChordRowArtShape() else artworkShape
     // Row 1030: an album / playlist page of the new design draws BitChord's row (its wide columns keep Aura's).
     val releaseRow = appleLayout && LocalAuraBitChordRelease.current && !columnsLayout
+    // Row 1298 review: the row's click records its hero cover's press first (as [AuraCoverCard]'s).
+    val openClick = auraHeroClick(artworkModifier, onClick)
 
     val row: @Composable () -> Unit = if (releaseRow) {
         {
@@ -1308,7 +1312,7 @@ fun AuraSongRow(
             } else null,
             contentDescription = contentDescription,
             leading = leading,
-            onClick = onClick,
+            onClick = openClick,
             onLongClick = onLongClick,
             artwork = {
                 AuraCover(

@@ -2,10 +2,15 @@ package iad1tya.echo.music.ui
 
 import iad1tya.echo.music.ui.newui.AuraSharedHeroKind
 import iad1tya.echo.music.ui.newui.AuraHeroOrigin
+import iad1tya.echo.music.ui.newui.AuraRichMotionValues
+import iad1tya.echo.music.ui.newui.auraHeroClick
 import iad1tya.echo.music.ui.newui.auraRichMotion
+import androidx.compose.ui.Modifier
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,11 +44,85 @@ class AuraHeroTransitionGuardTest {
     }
 
     @Test
-    fun `only the pressed cover of a key takes part`() {
-        assertTrue("nothing pressed yet: every cover", AuraHeroOrigin.takesPart(null, "k", 1L))
-        assertTrue("another key was pressed", AuraHeroOrigin.takesPart("other" to 2L, "k", 1L))
-        assertTrue("this very cover", AuraHeroOrigin.takesPart("k" to 1L, "k", 1L))
-        assertFalse("a second cover of the same key", AuraHeroOrigin.takesPart("k" to 2L, "k", 1L))
+    fun `only the clicked cover takes part, and only while its page lives`() {
+        val k1 = AuraHeroOrigin.Flight("k", 1L)
+        val k2 = AuraHeroOrigin.Flight("k", 2L)
+        val other = AuraHeroOrigin.Flight("other", 1L)
+        // Review: nothing pressed and no page opened by a press — no cover at all (Inicio ⇄ Biblioteca, «Ir al álbum»).
+        assertFalse("nothing pressed: no cover", AuraHeroOrigin.originTakesPart(null, emptyList(), k1))
+        assertFalse("another key was pressed", AuraHeroOrigin.originTakesPart(other, emptyList(), k1))
+        assertTrue("this very cover", AuraHeroOrigin.originTakesPart(k1, emptyList(), k1))
+        assertFalse("a second cover of the same key", AuraHeroOrigin.originTakesPart(k1, emptyList(), k2))
+        assertTrue("the way back to the cover that opened the page", AuraHeroOrigin.originTakesPart(null, listOf(k1), k1))
+        assertFalse("the way back is that cover's only", AuraHeroOrigin.originTakesPart(null, listOf(k1), k2))
+        // The live state: a page opened by a cover keeps it in its flight until it goes.
+        AuraHeroOrigin.opened(k1)
+        try {
+            assertTrue(AuraHeroOrigin.originEnabled(k1))
+            assertFalse(AuraHeroOrigin.originEnabled(k2))
+        } finally {
+            AuraHeroOrigin.closed(k1)
+        }
+        assertFalse("its page gone, the cover is quiet again", AuraHeroOrigin.originEnabled(k1))
+        AuraHeroOrigin.opened(null)
+        assertFalse("a page opened without a press flies nothing", AuraHeroOrigin.originEnabled(k1))
+    }
+
+    @Test
+    fun `a header flies only on the page a press of its key opened`() {
+        assertFalse("no press opened the page", AuraHeroOrigin.headerTakesPart(null, "k"))
+        assertTrue(AuraHeroOrigin.headerTakesPart(AuraHeroOrigin.Flight("k", 7L), "k"))
+        assertFalse("a press of another key", AuraHeroOrigin.headerTakesPart(AuraHeroOrigin.Flight("other", 7L), "k"))
+        assertTrue("the next frame", AuraHeroOrigin.pressIsFresh(atMs = 1_000L, nowMs = 1_016L))
+        assertTrue(AuraHeroOrigin.pressIsFresh(atMs = 1_000L, nowMs = 1_000L + AuraRichMotionValues.HERO_PRESS_VALID_MS))
+        assertFalse("a click that opened nothing", AuraHeroOrigin.pressIsFresh(atMs = 1_000L, nowMs = 1_001L + AuraRichMotionValues.HERO_PRESS_VALID_MS))
+        assertFalse(AuraHeroOrigin.pressIsFresh(atMs = 2_000L, nowMs = 1_000L))
+    }
+
+    @Test
+    fun `a card without a hero cover keeps its own click`() {
+        val click: () -> Unit = {}
+        assertSame("Buscar or the switch off: the very same click", click, auraHeroClick(Modifier, click))
+        assertNull(auraHeroClick(Modifier, null))
+    }
+
+    @Test
+    fun `the press is recorded in the card's click, never on the way down`() {
+        val hero = main("ui/newui/AuraSharedTransition.kt")
+        assertFalse("a scroll starting on a cover must not record it", hero.contains("pointerInput"))
+        assertFalse(hero.contains("awaitFirstDown"))
+        val origin = hero.substringAfter("private fun Modifier.auraSharedOrigin(").substringBefore("\n}\n")
+        assertTrue(origin.contains("this@auraSharedOrigin.then(AuraHeroOriginMark(origin)).sharedBounds("))
+        assertTrue(origin.contains("rememberSharedContentState(key, origin),"))
+        assertTrue(hero.contains("get() = AuraHeroOrigin.originEnabled(flight)"))
+        val header = hero.substringAfter("fun Modifier.auraSharedHeaderElement(").substringBefore("\n}\n")
+        assertTrue(header.contains("if (!AuraHeroOrigin.headerTakesPart(LocalAuraHeroOpenedBy.current, kind.key(id))) return this"))
+        val provider = hero.substringAfter("fun ProvideNavSharedTransition(").substringBefore("\n}\n")
+        assertTrue(provider.contains("val openedBy = rememberSaveable { mutableStateOf(if (rich) AuraHeroOrigin.fresh(SystemClock.uptimeMillis()) else null) }.value"))
+        assertTrue(provider.contains("AuraHeroOrigin.opened(openedBy)"))
+        assertTrue(provider.contains("onDispose { AuraHeroOrigin.closed(openedBy) }"))
+        assertTrue(provider.contains("LocalAuraHeroOpenedBy provides openedBy,"))
+        // Every card that carries an origin cover: the click (finger on the cover or the title, TalkBack, keyboard) records it.
+        val content = main("ui/newui/AuraContent.kt")
+        val card = content.substringAfter("fun AuraCoverCard(").substringBefore("\n}\n")
+        assertTrue(card.contains("val openClick = auraHeroClick(imageModifier, onClick)"))
+        assertTrue(card.contains("onClick = { openClick?.invoke() },"))
+        val row = content.substringAfter("fun AuraSongRow(").substringBefore("\n}\n")
+        assertTrue(row.contains("val openClick = auraHeroClick(artworkModifier, onClick)"))
+        assertTrue(row.contains("onClick = openClick,"))
+    }
+
+    @Test
+    fun `the artist's live header is the destination on a phone and in two columns`() {
+        val artist = main("ui/newui/AuraArtistScreen.kt")
+        // BitChord's artist header is off (`val bitChord = false`): the phone and the two-column page draw AuraArtistHero.
+        val call = artist.substringAfter("                        AuraArtistHero(\n").substringBefore("\n                        )\n")
+        assertTrue(call.contains("photoModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Artist, viewModel.artistId),"))
+        val hero = artist.substringAfter("private fun AuraArtistHero(").substringBefore("\n}\n")
+        val at = hero.indexOf(".then(photoModifier)")
+        assertTrue("on the photo's whole box", at > hero.indexOf(".aspectRatio(ratio)"))
+        assertTrue("before its parallax", at < hero.indexOf(".graphicsLayer {"))
+        assertTrue("before its dissolve", at < hero.indexOf(".auraHeroDissolve()"))
     }
 
     @Test
@@ -58,8 +137,6 @@ class AuraHeroTransitionGuardTest {
         assertTrue(origin.contains("if (!LocalAuraRichMotion.current) return this"))
         val header = hero.substringAfter("fun Modifier.auraSharedHeaderElement(").substringBefore("\n}\n")
         assertTrue(header.contains("if (!LocalAuraRichMotion.current) return if (kind == AuraSharedHeroKind.Album) auraSharedAlbumCoverElement(id) else this"))
-        // The pressed cover is noted on the way down without consuming anything.
-        assertTrue(hero.contains("awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)"))
         assertTrue(hero.contains("LocalSharedTransitionScope provides sharedTransitionScope.takeIf { enabled },"))
     }
 

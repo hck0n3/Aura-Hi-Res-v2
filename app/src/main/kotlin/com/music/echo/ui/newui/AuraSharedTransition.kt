@@ -11,22 +11,24 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
+import android.os.SystemClock
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.currentCompositeKeyHashCode
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.node.ModifierNodeElement
 
 /**
  * Ronda 5 (premium UX, dueño): la transición "hero" — la portada de un álbum crece visualmente desde
@@ -76,14 +78,29 @@ fun ProvideNavSharedTransition(
     val rich = LocalAuraRichMotion.current
     val indication = remember(base, rich) { auraPressIndication(base, rich) }
     val entrance = rememberAuraStagger(enabled = rich && stagger)
+    // Row 1298 review: the cover this page was opened from — the press its card's click left a moment ago, taken when the page
+    // is first composed (read without observing: nothing recomposes for it) and kept with the page's saved state, so its way
+    // back from a deeper page is the same flight. No press (the player's «Ir al álbum», a tab, a deep link): no flight.
+    val openedBy = rememberSaveable { mutableStateOf(if (rich) AuraHeroOrigin.fresh(SystemClock.uptimeMillis()) else null) }.value
+    if (rich) {
+        // While the page lives its flight is alive (the cover it came from takes part on the way back); the press is spent.
+        DisposableEffect(openedBy) {
+            AuraHeroOrigin.opened(openedBy)
+            onDispose { AuraHeroOrigin.closed(openedBy) }
+        }
+    }
     CompositionLocalProvider(
         LocalSharedTransitionScope provides sharedTransitionScope.takeIf { enabled },
         LocalNavAnimatedVisibilityScope provides animatedVisibilityScope.takeIf { enabled },
         LocalIndication provides indication,
         LocalAuraStagger provides entrance,
+        LocalAuraHeroOpenedBy provides openedBy,
         content = content,
     )
 }
+
+/** Row 1298 review: the origin the page under it was opened from ([ProvideNavSharedTransition]); null = none, no header flies. */
+internal val LocalAuraHeroOpenedBy = compositionLocalOf<AuraHeroOrigin.Flight?> { null }
 
 /**
  * La portada de ESTE álbum participa en la transición hero si — y solo si — hay un
@@ -133,16 +150,80 @@ enum class AuraSharedHeroKind {
 }
 
 /**
- * Row 1298: the cover the finger last went down on, by key and by its place in the composition. Two cards of the same
- * album (Inicio can show one in two shelves) would be two origins of one key; once the finger has gone down on one of
- * them, only that one takes part, there and on the way back (its place is the same when the page comes back).
+ * Row 1298 (review): which covers fly. An origin is one cover: its key AND its place in the composition (two cards of one album
+ * — Inicio can show it in two shelves — are two origins). It takes part only when ITS card's click was the one that opened the
+ * page (the press, spent when that page appears), or while that page lives (the way back). A header takes part only on the
+ * page a press of its key opened ([LocalAuraHeroOpenedBy]). So nothing flies between two pages that both merely show a cover
+ * (Inicio ⇄ Biblioteca, Inicio ⇄ Novedades, the player's «Ir al álbum»), and a scroll that starts on a cover records nothing.
  */
 internal object AuraHeroOrigin {
-    var pressed by mutableStateOf<Pair<String, Long>?>(null)
+    /** One origin: the cover's key and its place ([currentCompositeKeyHashCode], the same when its page comes back). */
+    internal data class Flight(val key: String, val place: Long) : java.io.Serializable
 
-    /** Pure, for test: a cover of [key] at [place] takes part unless another cover of the same key was the one pressed. */
-    fun takesPart(pressed: Pair<String, Long>?, key: String, place: Long): Boolean =
-        pressed == null || pressed.first != key || pressed.second == place
+    private class Press(val flight: Flight, val atMs: Long)
+
+    private var pending by mutableStateOf<Press?>(null)
+    private val flights = mutableStateListOf<Flight>()
+
+    /** From the card's click ([auraHeroClick]): every way it is activated (finger, TalkBack, keyboard), never a scroll. */
+    fun press(flight: Flight) {
+        pending = Press(flight, SystemClock.uptimeMillis())
+    }
+
+    /** The press a page appearing now was opened by, if any (not observed: a composition reads it once). */
+    fun fresh(nowMs: Long): Flight? =
+        Snapshot.withoutReadObservation { pending }?.takeIf { pressIsFresh(it.atMs, nowMs) }?.flight
+
+    /** A page appeared: its flight lives with it, and any press is spent (one left without a page opening goes too). */
+    fun opened(flight: Flight?) {
+        if (flight != null) flights += flight
+        pending = null
+    }
+
+    fun closed(flight: Flight?) {
+        if (flight != null) flights.remove(flight)
+    }
+
+    /** Observed by the cover's shared bounds: a change re-evaluates the match. */
+    fun originEnabled(origin: Flight): Boolean = originTakesPart(pending?.flight, flights, origin)
+
+    /** Pure, for test: the press opens a page within [AuraRichMotionValues.HERO_PRESS_VALID_MS] or it is not that page's. */
+    fun pressIsFresh(atMs: Long, nowMs: Long): Boolean = nowMs - atMs in 0..AuraRichMotionValues.HERO_PRESS_VALID_MS
+
+    /** Pure, for test: this very cover was clicked, or the page it opened lives. Nothing pressed: no cover. */
+    fun originTakesPart(pressed: Flight?, flying: List<Flight>, origin: Flight): Boolean = origin == pressed || origin in flying
+
+    /** Pure, for test: a header flies only on the page a press of its key opened. */
+    fun headerTakesPart(openedBy: Flight?, key: String): Boolean = openedBy?.key == key
+}
+
+/** Row 1298 review: one cover as an origin — its shared bounds are on, but take part only as [AuraHeroOrigin] says. */
+@Stable
+internal class AuraHeroOriginRef(val flight: AuraHeroOrigin.Flight) : SharedTransitionScope.SharedContentConfig {
+    fun press() = AuraHeroOrigin.press(flight)
+
+    override val SharedTransitionScope.SharedContentState.isEnabled: Boolean
+        get() = AuraHeroOrigin.originEnabled(flight)
+}
+
+/** Row 1298 review: marks the cover modifier with its origin, so the card that carries it records the press in its own click. */
+private class AuraHeroOriginMark(val origin: AuraHeroOriginRef) : ModifierNodeElement<AuraHeroOriginMark.MarkNode>() {
+    class MarkNode : Modifier.Node()
+
+    override fun create() = MarkNode()
+    override fun update(node: MarkNode) = Unit
+    override fun equals(other: Any?) = other is AuraHeroOriginMark && other.origin === origin
+    override fun hashCode() = System.identityHashCode(origin)
+}
+
+/**
+ * Row 1298 review: a card's click, recording first the press of the hero cover it carries ([auraSharedCoverElement] and the
+ * others put it on the cover's modifier); a card without one keeps its click untouched (Buscar, the switch off).
+ */
+internal fun auraHeroClick(cover: Modifier, onClick: (() -> Unit)?): (() -> Unit)? {
+    val origin = cover.foldIn<AuraHeroOriginRef?>(null) { found, element -> found ?: (element as? AuraHeroOriginMark)?.origin }
+        ?: return onClick
+    return onClick?.let { click -> { origin.press(); click() } }
 }
 
 /** Row 1298: the flight's spring — [AuraRichMotionValues.HERO_STIFFNESS], no bounce. */
@@ -176,6 +257,8 @@ fun Modifier.auraSharedHeaderElement(kind: AuraSharedHeroKind, id: String): Modi
     if (!LocalAuraRichMotion.current) return if (kind == AuraSharedHeroKind.Album) auraSharedAlbumCoverElement(id) else this
     val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current ?: return this
+    // Row 1298 review: only on the page a press of this cover opened (the same page on the way back); otherwise no flight.
+    if (!AuraHeroOrigin.headerTakesPart(LocalAuraHeroOpenedBy.current, kind.key(id))) return this
     return with(sharedTransitionScope) {
         this@auraSharedHeaderElement.sharedBounds(
             rememberSharedContentState(key = kind.key(id)),
@@ -201,18 +284,12 @@ private fun Modifier.auraSharedOrigin(
     key: String,
 ): Modifier {
     val place = currentCompositeKeyHashCode
-    val takesPart by remember(key, place) { derivedStateOf { AuraHeroOrigin.takesPart(AuraHeroOrigin.pressed, key, place) } }
-    // Noted on the way down (Initial pass, nothing consumed): the click and every gesture over the cover are untouched.
-    val noted = this.pointerInput(key, place) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            AuraHeroOrigin.pressed = key to place
-        }
-    }
-    if (!takesPart) return noted
+    val origin = remember(key, place) { AuraHeroOriginRef(AuraHeroOrigin.Flight(key, place)) }
+    // Row 1298 review: the bounds are always tracked (the cover is measured before its flight starts), but the cover takes part
+    // only while [AuraHeroOriginRef.isEnabled] says so — a state the shared bounds observe, so the click turns it on in time.
     return with(sharedTransitionScope) {
-        noted.sharedBounds(
-            rememberSharedContentState(key = key),
+        this@auraSharedOrigin.then(AuraHeroOriginMark(origin)).sharedBounds(
+            rememberSharedContentState(key, origin),
             animatedVisibilityScope = animatedVisibilityScope,
             boundsTransform = AuraHeroBounds,
         )

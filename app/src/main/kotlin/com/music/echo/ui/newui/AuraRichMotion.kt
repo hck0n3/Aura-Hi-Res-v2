@@ -20,6 +20,12 @@ object AuraRichMotionValues {
     /** Row 1298: the cover's flight into the header — the tapped open of the player sheet's stiffness (row 1159), no bounce. */
     const val HERO_STIFFNESS = Spring.StiffnessMedium
 
+    /**
+     * …and a card's click opens a flight only for the page that appears within this long after it (ms): that page is composed on
+     * the next frame or a few later on a slow phone; a click that opened nothing is not taken by a page opened later otherwise.
+     */
+    const val HERO_PRESS_VALID_MS = 1000L
+
     /** Row 1300: how far a pressed card or button sinks — 4 % of its size… */
     const val PRESS_SINK_FRACTION = 0.04f
 

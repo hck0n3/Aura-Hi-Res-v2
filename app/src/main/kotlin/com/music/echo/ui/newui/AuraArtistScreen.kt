@@ -1127,6 +1127,7 @@ fun AuraArtistScreen(
                             blurMovingMedia = headerWidth == null,
                             topBlur = auraBitChordChrome(),
                             ratio = if (artistEditorial) AURA_ARTIST_EDITORIAL_PHOTO_RATIO else 1f,
+                            photoModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Artist, viewModel.artistId),
                         )
                     }
 
@@ -1900,6 +1901,11 @@ private fun AuraArtistHero(
     topBlur: Boolean = false,
     /** Row 1118: width ÷ height of the photo — the square of always, or the editorial page's lower one. */
     ratio: Float = 1f,
+    /**
+     * Row 1298 review: on the photo's whole box, before its parallax and its dissolve — the artist's circle grows into it with
+     * its video, its glass and its dissolve (the shared bounds cross-fade the circle out and the photo in, no broken frame).
+     */
+    photoModifier: Modifier = Modifier,
 ) {
     if (thumbnailUrl == null && backgroundVideoUrl == null) {
         // No portrait and no video: leave the status-bar clearance the top bar needs and nothing else,
@@ -1917,6 +1923,7 @@ private fun AuraArtistHero(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(ratio)
+                .then(photoModifier)
                 .graphicsLayer {
                     val scrolled = if (listState.firstVisibleItemIndex == 0) {
                         listState.firstVisibleItemScrollOffset.toFloat()
