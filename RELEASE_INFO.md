@@ -1,8 +1,27 @@
-# Aura Hi-Res v2.0.72-beta18 — Recuperar agudos, barra con forma de onda y recomendaciones que sí tienen que ver
+# Aura Hi-Res v2.0.72-beta19 — Letras correctas, nuevo sonido «Aura Universal Pro v2» y altavoz protegido
 
 Sobre la 2.0.71. Se instala encima de las betas anteriores, sin desinstalar nada, y conserva tus datos y tu sesión. Beta privada. Arriba lo nuevo de esta beta; debajo, lo que trajo cada beta anterior.
 
-## Beta 18 — lo nuevo
+## Beta 19 — lo nuevo
+
+- 1. **Nuevo sonido «Aura Universal Pro v2»:** ecualización nueva activada para todos, en «Míos» del ecualizador. Al elegirla también deja Ajustes ▸ Sonido como lo recomendamos.
+- 2. **«Recuperar agudos» activado por defecto.**
+- 3. **Altavoz protegido:** con el altavoz del teléfono o tablet, sin nada conectado, la música nunca suena más fuerte que el 80 % del volumen, aunque subas al máximo; así no distorsiona. La barra de volumen sigue igual.
+- 4. **Letras correctas:** solo se muestra la letra de la canción que suena; si un proveedor da la de otra canción, se busca en los demás, y si nadie la tiene no se muestra ninguna.
+- 5. **Letras más rápidas y bajo la portada en tablet y plegable.**
+- 6. **Transición DJ más suave:** la canción que entra ya no llega tan brillante ni hace distorsionar los agudos.
+- 7. **Discografías limpias:** ya no aparecen discos de otros artistas con nombre parecido, y los álbumes se abren completos.
+- 8. **Novedades fiables:** cada estreno abre el disco correcto, «Guardar al estrenarse» guarda el disco que marcaste y no se repiten avisos.
+- 9. **Cristal en las barras de abajo en todas las pantallas**, también dentro de Ajustes.
+- 10. **Ajustes con un solo fondo** y, en plegable y tablet, menús flotantes iguales a los del móvil.
+- 11. **Nube:** al iniciar sesión vuelves a la app sin quedarte en una pantalla en blanco, y la Biblioteca tiene un apartado «Nube».
+- 12. **Cola inteligente:** reacciona al instante a tus favoritos y bloqueos, tiene los botones «Conocidas · Equilibrado · Descubrir» y en Descubrir trae versiones en vivo y remixes.
+- 13. **Tu año en Aura:** con el estilo de Aura, y se puede compartir cada historia o verla a pantalla completa.
+- 14. **Listas sin texto en sus portadas:** el nombre y el tipo van fuera, debajo.
+- 15. **Barra con forma de onda más bonita.**
+- 16. **Ecualizador:** la ventana «Guardar preajuste» tiene el diseño nuevo.
+
+## Beta 18
 
 - 1. **Recuperar agudos (como el DSEE de Sony):** opción nueva en Ajustes ▸ Sonido ▸ Calidad de salida, apagada por defecto. Rehace los agudos que la compresión le quitó a una canción de baja calidad. Nunca toca los archivos sin pérdida (FLAC, WAV, ALAC).
 - 2. **Barra con la forma de onda:** nuevo estilo «Forma de onda» en Ajustes ▸ Apariencia ▸ Estilo de la barra; ves la forma de la canción y lo ya sonado en color.
