@@ -6,7 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -123,6 +122,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onPlaced
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.flow.first
 import iad1tya.echo.music.LocalPlayerConnection
@@ -196,6 +199,8 @@ import kotlinx.coroutines.launch
  * [underTvTopBar] (the TV, row 963): the ground and the sides' artwork run up under the TV's top bar, as its pages' do.
  * [fullWindow] (phone, tablet, foldable; row 1225): the stories own the whole window, edge to edge, and keep their words and
  * buttons off the system bars; every touch stays with them and the bars' icons follow the card in front.
+ * [mutedState] and [onSettled] (row 1225, review 2): the page that keeps the stories keeps their mute and the card at rest in
+ * its own saved state, so leaving the page and coming back opens them where they were, still muted.
  */
 @Composable
 internal fun AuraWrappedStories(
@@ -206,6 +211,8 @@ internal fun AuraWrappedStories(
     previewQueues: List<List<String>>,
     startIndex: Int,
     onClose: () -> Unit,
+    mutedState: MutableState<Boolean>? = null,
+    onSettled: (Int) -> Unit = {},
     fullWindow: Boolean = false,
     underTvTopBar: Boolean = false,
     fitToRoom: Boolean = false,
@@ -233,7 +240,8 @@ internal fun AuraWrappedStories(
     // ── Preview sound ────────────────────────────────────────────────────────────────────────────────────────────────
     val preview = rememberSongPreviewController()
     val hasPreview = remember(previewQueues) { previewQueues.any { it.isNotEmpty() } }
-    var muted by rememberSaveable { mutableStateOf(false) }
+    val ownMuted = rememberSaveable { mutableStateOf(false) }
+    var muted by (mutedState ?: ownMuted)
     var requested by remember { mutableStateOf<String?>(null) }
     // The app is not in front (ON_PAUSE … ON_RESUME: off screen, or under the share sheet): the card's clock stands still.
     var away by remember { mutableStateOf(false) }
@@ -279,6 +287,8 @@ internal fun AuraWrappedStories(
         }
     }
     val settledPage = pagerState.settledPage
+    val currentOnSettled by rememberUpdatedState(onSettled)
+    LaunchedEffect(settledPage) { currentOnSettled(settledPage) }
     LaunchedEffect(settledPage, muted) {
         val ids = previewQueues.getOrNull(settledPage).orEmpty()
         if (muted) {
@@ -329,7 +339,7 @@ internal fun AuraWrappedStories(
     // Row 1225: Share sends the story as it is drawn (each page's card and what is behind it, AuraWrappedShot.kt), read back
     // only when it is tapped, at the size of the stories' column. Review: the page at rest, never one half way through a
     // swipe or a turn (currentPage flips half way, and the page then sits off its place: a shifted, cut picture); the clock
-    // waits meanwhile.
+    // waits meanwhile, and every entrance is drawn at its end.
     val shots = remember { HashMap<Int, AuraWrappedPageShot>() }
     val frame = remember { AuraWrappedFrame() }
     val shoot: suspend () -> Bitmap? = remember(frame) {
@@ -337,6 +347,8 @@ internal fun AuraWrappedStories(
             shooting = true
             try {
                 snapshotFlow { pagerState.isScrollInProgress }.first { !it }
+                // Review 2: the card is read back as it ends, never half way through its entrance (LocalAuraWrappedFinished).
+                auraWrappedAfterDraw()
                 shots[pagerState.settledPage]?.let { auraWrappedShot(it, frame.at) }
             } finally {
                 shooting = false
@@ -392,7 +404,7 @@ internal fun AuraWrappedStories(
         // Row 1225 (review): edge to edge, the system bars' icons sit on the card in front: dark on its light colours, light
         // on the others. A column narrower than the window keeps the app's light icons (its sides, under the bars' ends, are
         // the dark ground).
-        if (fullWindow) AuraWrappedBarIcons(dark = storyWidth >= maxWidth && front.ink != Color.White)
+        if (fullWindow) AuraWrappedBarIcons(dark = storyWidth >= maxWidth && auraWrappedDarkBarIcons(front))
         Column(
             modifier = Modifier
                 .width(storyWidth)
@@ -514,10 +526,10 @@ internal fun AuraWrappedStories(
                     modifier = Modifier.fillMaxSize(),
                 ) { page ->
                     val settled = pagerState.settledPage == page
-                    val appear by animateFloatAsState(
+                    val appear by animateWrappedFloat(
                         targetValue = if (settled) 1f else 0f,
                         animationSpec = if (reducedMotion) snap() else tween(durationMillis = 420),
-                        label = "wrappedCard",
+                        finished = shooting,
                     )
                     val card = cards[page]
                     // Style B: the card's flat colour, its ink and its highlight, from the fixed palette in turn.
@@ -576,7 +588,11 @@ internal fun AuraWrappedStories(
                         ) {
                             AuraWrappedEcho(auraWrappedEchoWord(card, period, summary), swatch.ink)
                         }
-                        CompositionLocalProvider(LocalAuraWrappedSwatch provides swatch, LocalAuraWrappedCardShot provides cardShot) {
+                        CompositionLocalProvider(
+                            LocalAuraWrappedSwatch provides swatch,
+                            LocalAuraWrappedCardShot provides cardShot,
+                            LocalAuraWrappedFinished provides shooting,
+                        ) {
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -627,8 +643,8 @@ internal fun AuraWrappedStories(
 }
 
 /**
- * Row 1225 (review): dark status- and navigation-bar icons while [dark] (four of the eight card colours are light: yellow,
- * lime, pink, mint), light ones otherwise; when the stories close, the app's own (light icons: MainActivity's
+ * Row 1225 (review): dark status- and navigation-bar icons while [dark] (the cards whose ink is dark: coral, yellow, lime,
+ * pink, mint; [auraWrappedDarkBarIcons]), light ones otherwise; when the stories close, the app's own (light icons: MainActivity's
  * setSystemBarAppearance with its dark-only design). Set once per change of [dark], never per frame.
  */
 @Composable
@@ -752,6 +768,15 @@ internal val LocalAuraWrappedSwatch = staticCompositionLocalOf { AURA_WRAPPED_SW
 
 /** Row 1225 (review): the recorded drawing of the card being drawn, so the final card can leave its share pill out of it. */
 internal val LocalAuraWrappedCardShot = staticCompositionLocalOf<AuraWrappedLayer?> { null }
+
+/** Row 1225 (review 2): true while Share reads the story back: every entrance is drawn at its end ([animateWrappedFloat]). */
+internal val LocalAuraWrappedFinished = staticCompositionLocalOf { false }
+
+/**
+ * Row 1225 (review 2): the system bars' icons go dark exactly on the cards whose ink is the dark one (coral, yellow, lime, pink
+ * and mint: there the dark ink reads better than white, by the card's own contrast rule), light on the others.
+ */
+internal fun auraWrappedDarkBarIcons(swatch: AuraWrappedSwatch): Boolean = swatch.ink != Color.White
 
 /** The giant heavy type of style B: figures with even digits, tight lines. */
 private val AuraWrappedGiantStyle = TextStyle(
@@ -1067,13 +1092,35 @@ private fun AuraWrappedBackdrop(
     }
 }
 
+/**
+ * Row 1225 (review 2): a card's entrance value (its fade, slide, growth, count), [targetValue] reached with [animationSpec] —
+ * or at once while [finished]: Share reads the card back as it ends, never half way through (up to ≈1.4 s after it settles,
+ * the words were still faded and lower, the numbers still counting). Starts at its first target, as animateFloatAsState did;
+ * one finite animation per change, nothing while it is at its target.
+ */
+@Composable
+private fun animateWrappedFloat(
+    targetValue: Float,
+    animationSpec: AnimationSpec<Float>,
+    finished: Boolean = LocalAuraWrappedFinished.current,
+): State<Float> {
+    val value = remember { Animatable(targetValue) }
+    LaunchedEffect(targetValue, finished) {
+        if (finished) {
+            value.snapTo(targetValue)
+        } else if (value.value != targetValue) {
+            value.animateTo(targetValue, animationSpec)
+        }
+    }
+    return value.asState()
+}
+
 /** Fades and slides [content] in when its card settles, [order] steps after the first. Finite; snaps with reduced motion. */
 @Composable
 private fun AuraWrappedIn(order: Int, settled: Boolean, reducedMotion: Boolean, content: @Composable () -> Unit) {
-    val shown by animateFloatAsState(
+    val shown by animateWrappedFloat(
         targetValue = if (settled) 1f else 0f,
         animationSpec = if (reducedMotion) snap() else tween(durationMillis = 380, delayMillis = 90 * order),
-        label = "wrappedIn",
     )
     Box(
         Modifier.graphicsLayer {
@@ -1086,10 +1133,9 @@ private fun AuraWrappedIn(order: Int, settled: Boolean, reducedMotion: Boolean, 
 /** The card's big artwork, growing into place when the card settles ([shape]: style B frames it square). */
 @Composable
 private fun AuraWrappedHeroArt(art: AuraWrappedArt, size: Dp, settled: Boolean, reducedMotion: Boolean, shape: Shape? = null) {
-    val grown by animateFloatAsState(
+    val grown by animateWrappedFloat(
         targetValue = if (settled) 1f else 0.82f,
         animationSpec = if (reducedMotion) snap() else tween(durationMillis = 600),
-        label = "wrappedArt",
     )
     AuraCover(
         thumbnailUrl = art.url,
@@ -1280,10 +1326,9 @@ private fun AuraWrappedStoryCard(
     // Owner 2026-12-06 (row 964: «muy repetitivo y aburrido y simple»): every card has a picture of its own — a collage,
     // a chart, a clock, a podium, a calendar — beside its words on a wide window. The charts grow once, after the words,
     // when the card settles (finite, none with reduced motion), read only where they are drawn.
-    val grown by animateFloatAsState(
+    val grown by animateWrappedFloat(
         targetValue = if (settled) 1f else 0f,
         animationSpec = if (reducedMotion) snap() else tween(durationMillis = 900, delayMillis = 240),
-        label = "wrappedChart",
     )
     val progress = { grown }
     // Style B (row 1104): every card reads from its left edge, in its swatch's ink, the highlight in its pop colour.
@@ -1356,10 +1401,9 @@ private fun AuraWrappedStoryCard(
 
             is WrappedBuilder.Card.Minutes -> {
                 // The number counts up once, when the card settles.
-                val counted by animateFloatAsState(
+                val counted by animateWrappedFloat(
                     targetValue = if (settled) card.minutes.toFloat() else 0f,
                     animationSpec = if (reducedMotion) snap() else tween(durationMillis = 1200),
-                    label = "wrappedMinutes",
                 )
                 val shown = counted.toInt()
                 val timeline = remember(period, summary) { WrappedBuilder.timeline(period, summary) }

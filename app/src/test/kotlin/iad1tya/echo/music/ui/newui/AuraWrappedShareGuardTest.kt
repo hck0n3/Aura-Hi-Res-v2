@@ -1,5 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.ui.graphics.Color
+import iad1tya.echo.music.ui.theme.contrastRatio
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,7 +18,8 @@ import org.junit.Test
  * Fresh review: not a window of their own (a dialog window took the focus and held the screen at its high refresh rate for
  * the whole stories, row 899, and left out the app's tap haptics) but MainActivity's full-screen outlet in the activity's
  * window; the page at rest is the one read back; the final card's pill is left out of the picture; the bars' icons follow
- * the card.
+ * the card. Review 2: the card is read back with its entrance at its end (not faded, lower or still counting); the page keeps
+ * the stories' mute and card in its saved state and shows them only while it is in front.
  */
 class AuraWrappedShareGuardTest {
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
@@ -62,7 +65,8 @@ class AuraWrappedShareGuardTest {
     fun `Share sends the story on screen - what is behind the card and the whole card - and the text picture only as a fallback`() {
         val stories = code(main("ui/newui/AuraWrappedStories.kt"))
         assertTrue("the page at rest when Share is tapped, at the stories' size", stories.contains(
-            "snapshotFlow { pagerState.isScrollInProgress }.first { !it }\n                shots[pagerState.settledPage]?.let { auraWrappedShot(it, frame.at) }",
+            "snapshotFlow { pagerState.isScrollInProgress }.first { !it }\n                auraWrappedAfterDraw()\n" +
+                "                shots[pagerState.settledPage]?.let { auraWrappedShot(it, frame.at) }",
         ))
         assertFalse("never the page that flips half way through a swipe", stories.contains("shots[pagerState.currentPage]"))
         assertTrue("the card does not turn by itself while it is read back", stories.contains(
@@ -93,7 +97,7 @@ class AuraWrappedShareGuardTest {
         assertTrue("but is left out of the picture: read back as tapped, its press highlight or TV ring would be in it",
             stories.contains("Box(Modifier.onPlaced { cardShot?.unshared = it }) {\n            AuraWrappedShareButton("))
         assertTrue("measured against its own page's card", stories.contains(
-            "CompositionLocalProvider(LocalAuraWrappedSwatch provides swatch, LocalAuraWrappedCardShot provides cardShot) {",
+            "LocalAuraWrappedSwatch provides swatch,\n                            LocalAuraWrappedCardShot provides cardShot,",
         ) && stories.contains("val cardShot = LocalAuraWrappedCardShot.current"))
 
         val screen = code(main("ui/newui/AuraWrappedScreen.kt"))
@@ -127,9 +131,10 @@ class AuraWrappedShareGuardTest {
         assertEquals("no window of their own (row 899: it held the high refresh rate the whole stories)", 0,
             Regex("""\bDialog\(|DialogProperties""").findAll(screen).count())
         assertTrue("MainActivity's full-screen outlet, at a fixed place; in place only without it", screen.contains(
-            "if (!rememberAuraFullScreenPortal(AURA_WRAPPED_STORIES_PORTAL) { stories(true) }) stories(false)",
+            "if (inFront && !rememberAuraFullScreenPortal(AURA_WRAPPED_STORIES_PORTAL) { stories(true) }) stories(false)",
         ))
-        assertTrue(screen.contains("onClose = { storyStart = -1 },\n                        fullWindow = fullWindow,"))
+        assertTrue(screen.contains("onClose = { storyStart = -1 },\n                        mutedState = storyMuted,\n" +
+            "                        onSettled = { storyStart = it },\n                        fullWindow = fullWindow,"))
         assertEquals("Back is the stories' own: one close, one log", 0, Regex("""WRAPPED_STORY_CLOSE""").findAll(screen).count())
 
         val host = code(main("ui/newui/AuraOverlayHost.kt"))
@@ -174,7 +179,7 @@ class AuraWrappedShareGuardTest {
     fun `the bars' icons follow the card under them and are handed back when the stories close`() {
         val stories = code(main("ui/newui/AuraWrappedStories.kt"))
         assertTrue("dark on a light card spanning the window, light otherwise", stories.contains(
-            "if (fullWindow) AuraWrappedBarIcons(dark = storyWidth >= maxWidth && front.ink != Color.White)",
+            "if (fullWindow) AuraWrappedBarIcons(dark = storyWidth >= maxWidth && auraWrappedDarkBarIcons(front))",
         ))
         val icons = stories.substringAfter("private fun AuraWrappedBarIcons(dark: Boolean) {").substringBefore("\n}\n")
         assertTrue("the activity's window", icons.contains("val window = LocalActivity.current?.window ?: return"))
@@ -191,7 +196,12 @@ class AuraWrappedShareGuardTest {
     @Test
     fun `nothing per frame, nothing leaves the phone`() {
         val shot = code(main("ui/newui/AuraWrappedShot.kt"))
-        assertFalse("no loop or timer", Regex("""rememberInfiniteTransition|withFrameNanos|while \(|delay\(|repeat\(""").containsMatchIn(shot))
+        assertFalse("no loop or timer", Regex("""rememberInfiniteTransition|while \(|delay\(|repeat\(|for \(""").containsMatchIn(shot))
+        // Review 2: three frames, only after a tap, so the read-back holds the card as drawn at its end; nowhere else.
+        val wait = shot.substringAfter("internal suspend fun auraWrappedAfterDraw() {").substringBefore("\n}\n")
+        assertEquals("withFrameNanos { }\n    withFrameNanos { }\n    withFrameNanos { }",
+            wait.substringAfter("Snapshot.sendApplyNotifications()\n    ").trimEnd())
+        assertEquals("no frame waited anywhere else", 3, Regex("""withFrameNanos \{""").findAll(shot).count())
         for (word in listOf(
             "YouTube", "innertube", "OkHttp", "HttpURLConnection", "java.net.URL", "ktor", "imageLoader", "ImageRequest",
             "MediaStore", "Timber", "AppLogger", "Log.",
@@ -200,5 +210,64 @@ class AuraWrappedShareGuardTest {
         }
         val stories = code(main("ui/newui/AuraWrappedStories.kt"))
         assertFalse("the read-back is never in the stories' drawing", stories.contains("toImageBitmap"))
+    }
+
+    // ── Review 2 ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `the bars' icons go dark exactly on the cards whose ink is dark`() {
+        // The eight grounds and the dark ink as the stories declare them (read from the source, so the stories' file and its
+        // fonts are not loaded on the JVM), through the card's own ink rule (pinned by WrappedRedesignGuardTest) and this rule.
+        val stories = main("ui/newui/AuraWrappedStories.kt")
+        assertTrue("the rule: dark icons where the card's ink is the dark one", stories.contains(
+            "internal fun auraWrappedDarkBarIcons(swatch: AuraWrappedSwatch): Boolean = swatch.ink != Color.White",
+        ))
+        assertTrue(stories.contains(
+            "val ink: Color = if (contrastRatio(Color.White, ground) >= contrastRatio(AURA_WRAPPED_BLACK, ground)) Color.White else AURA_WRAPPED_BLACK",
+        ))
+        val black = Color(Regex("""private val AURA_WRAPPED_BLACK = Color\(0x([0-9A-Fa-f]{8})\)""").find(stories)!!.groupValues[1].toLong(16))
+        val list = stories.substringAfter("private val AURA_WRAPPED_SWATCHES = listOf(").substringBefore("\n)")
+        val grounds = Regex("""AuraWrappedSwatch\(Color\(0x([0-9A-Fa-f]{8})\)""").findAll(list).map { Color(it.groupValues[1].toLong(16)) }.toList()
+        assertEquals("eight cards", 8, grounds.size)
+        val dark = grounds.filter { g ->
+            val ink = if (contrastRatio(Color.White, g) >= contrastRatio(black, g)) Color.White else black
+            ink != Color.White
+        }.toSet()
+        // Coral, yellow, lime, pink and mint take the dark ink (5.7, 13.1, 14.6, 7.8 and 11.3 : 1, against 3.3, 1.4, 1.3, 2.4 and
+        // 1.7 : 1 for white); violet (the first card), blue and black take white.
+        assertEquals(setOf(Color(0xFFFF4D2E), Color(0xFFFFD23F), Color(0xFFC6F25A), Color(0xFFFF7AB6), Color(0xFF2FE0C5)), dark)
+        assertEquals("the first card shown is violet: light icons", Color(0xFF5B2CFF), grounds.first())
+        assertFalse(grounds.first() in dark)
+    }
+
+    @Test
+    fun `Share reads the card back at the end of its entrance, never half way through`() {
+        val stories = code(main("ui/newui/AuraWrappedStories.kt"))
+        assertEquals("every entrance can be finished at once", 0, Regex("""animateFloatAsState""").findAll(stories).count())
+        assertEquals("the card, its blocks, its artwork, its charts and its count", 5, Regex("""by animateWrappedFloat\(""").findAll(stories).count())
+        val helper = stories.substringAfter("private fun animateWrappedFloat(").substringBefore("\n}\n")
+        assertTrue("finished while Share reads it", helper.contains("finished: Boolean = LocalAuraWrappedFinished.current,"))
+        assertTrue("snapped to its end", helper.contains("if (finished) {\n            value.snapTo(targetValue)"))
+        assertTrue("otherwise one finite animation, none at its target", helper.contains(
+            "} else if (value.value != targetValue) {\n            value.animateTo(targetValue, animationSpec)",
+        ))
+        assertTrue("started at its first target, as before", helper.contains("val value = remember { Animatable(targetValue) }"))
+        assertTrue("the card's own rise too", stories.contains("animationSpec = if (reducedMotion) snap() else tween(durationMillis = 420),\n                        finished = shooting,"))
+        assertTrue("inside the card, through the page's locals", stories.contains("LocalAuraWrappedFinished provides shooting,"))
+    }
+
+    @Test
+    fun `the page keeps the stories' mute and card, and shows them only while it is in front`() {
+        val screen = code(main("ui/newui/AuraWrappedScreen.kt"))
+        assertTrue("in the page's own saved state", screen.contains("val storyMuted = rememberSaveable { mutableStateOf(false) }"))
+        assertTrue("opened afresh, unmuted", screen.contains("onStories = {\n                                storyMuted.value = false\n                                storyStart = it"))
+        assertTrue("only while this page is in front", screen.contains("val inFront = ownEntry == null || frontEntry?.id == ownEntry.id"))
+        assertTrue(screen.contains("val ownEntry = LocalLifecycleOwner.current as? NavBackStackEntry"))
+        assertTrue(screen.contains("val frontEntry by navController.currentBackStackEntryAsState()"))
+        val stories = code(main("ui/newui/AuraWrappedStories.kt"))
+        assertTrue("the mute is the page's when it gives one", stories.contains("var muted by (mutedState ?: ownMuted)"))
+        assertTrue("so leaving the app mutes it there", stories.contains("if (event == Lifecycle.Event.ON_STOP) {\n                requested = null\n                muted = true"))
+        assertTrue("the card at rest goes back to the page", stories.contains("LaunchedEffect(settledPage) { currentOnSettled(settledPage) }"))
+        assertTrue("the TV keeps its own", code(main("ui/tv/TvWrappedScreen.kt")).let { !it.contains("mutedState") && !it.contains("onSettled") })
     }
 }

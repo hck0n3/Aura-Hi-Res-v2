@@ -7,6 +7,8 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -111,6 +113,19 @@ internal suspend fun auraWrappedShot(page: AuraWrappedPageShot, frame: LayoutCoo
         canvas.restore()
         out
     }
+}
+
+/**
+ * Row 1225 (review 2): returns once what was just changed (the page at rest, its entrances at their end) has been drawn, so
+ * the layers hold it when they are read back. The change is sent at once; it is composed on the next frame, and its effects
+ * (the entrances' snap) run before the frame after, which draws it; the third frame comes after that draw. Three frames,
+ * only when Share is tapped: no loop.
+ */
+internal suspend fun auraWrappedAfterDraw() {
+    Snapshot.sendApplyNotifications()
+    withFrameNanos { }
+    withFrameNanos { }
+    withFrameNanos { }
 }
 
 /** A read-back layer is a hardware bitmap on most phones; a plain canvas can only draw a software copy. */

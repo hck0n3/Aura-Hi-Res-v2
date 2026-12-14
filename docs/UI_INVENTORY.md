@@ -1852,7 +1852,9 @@ Pantalla completa sin barra de navegación; todo se calcula en el móvil (sin IA
 Las historias (móvil, tableta y plegable; fila 1225) tapan toda la pantalla, de borde a borde, por encima del mini reproductor,
 la barra de navegación y la hoja del reproductor, en la misma ventana de la app (`AuraOverlayOutlet(auraFullScreenHost)` de
 `MainActivity.kt`; no es una ventana aparte); los iconos de la barra de estado y de navegación se ven oscuros sobre las
-tarjetas claras y vuelven a claros al cerrar. La TV no cambia.
+tarjetas de tinta oscura (coral, amarillo, lima, rosa y menta) y vuelven a claros al cerrar. Solo se ven mientras la página
+del resumen es la de delante (nunca tapan otra página) y, al volver a ella, siguen en la misma tarjeta y con el mismo silencio
+(abrirlas desde el centro las abre con sonido). La TV no cambia.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|

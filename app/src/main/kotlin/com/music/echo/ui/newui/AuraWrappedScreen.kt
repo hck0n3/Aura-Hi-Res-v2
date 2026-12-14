@@ -84,7 +84,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -163,6 +166,13 @@ fun AuraWrappedScreen(
         val stories = navController.previousBackStackEntry?.savedStateHandle?.remove<Boolean>(AURA_WRAPPED_OPEN_STORIES) == true
         mutableIntStateOf(if (stories) 0 else -1)
     }
+    // Row 1225 (review 2): the stories draw over the whole window, outside this page, so the page keeps their mute (the card
+    // at rest is storyStart) in its own saved state: back on this page, they open where they were, still muted.
+    val storyMuted = rememberSaveable { mutableStateOf(false) }
+    // And only while this page is the one in front: a link opened meanwhile (or any other page) is never covered by them.
+    val ownEntry = LocalLifecycleOwner.current as? NavBackStackEntry
+    val frontEntry by navController.currentBackStackEntryAsState()
+    val inFront = ownEntry == null || frontEntry?.id == ownEntry.id
     var showList by rememberSaveable { mutableStateOf(false) }
     // The genre whose list is open (owner 2026-12-06: one list per top genre); null = none.
     var openGenre by rememberSaveable { mutableStateOf<String?>(null) }
@@ -258,7 +268,10 @@ fun AuraWrappedScreen(
                             summary = summary,
                             photos = artistArt,
                             songs = songs,
-                            onStories = { storyStart = it },
+                            onStories = {
+                                storyMuted.value = false
+                                storyStart = it
+                            },
                             onOpenList = {
                                 ActionLog.tap(ActionId.WRAPPED_LIST_OPEN)
                                 showList = true
@@ -310,6 +323,8 @@ fun AuraWrappedScreen(
                         previewQueues = previewQueues,
                         startIndex = storyStart,
                         onClose = { storyStart = -1 },
+                        mutedState = storyMuted,
+                        onSettled = { storyStart = it },
                         fullWindow = fullWindow,
                     )
                 }
@@ -319,7 +334,7 @@ fun AuraWrappedScreen(
                 // outlet), never a window of their own: a dialog window takes the focus and held the screen at its high
                 // refresh rate for the whole stories (row 899), and left out the app's tap haptics. Back is the stories' own
                 // BackHandler: one close, one log.
-                if (!rememberAuraFullScreenPortal(AURA_WRAPPED_STORIES_PORTAL) { stories(true) }) stories(false)
+                if (inFront && !rememberAuraFullScreenPortal(AURA_WRAPPED_STORIES_PORTAL) { stories(true) }) stories(false)
             }
         }
     }
