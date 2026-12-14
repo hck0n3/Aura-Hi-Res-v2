@@ -415,8 +415,10 @@ class ArtistViewModel @Inject constructor(
 
     // Row 1039: the quality of the own albums that share title and year with another one on the page (Lauren Daigle's 8-clip bundle and
     // her album), so the shelves show the better edition ([ArtistDiscography.dedupe]). Review 2: at most [MAX_EDITION_READS] album reads
-    // a page (the better-edition searches' own reads included). Owner 2026-12-10: a lone shelved album iTunes already knows a track
-    // count for is read too — YouTube Music often lists only the clip bundle of that title, so "repeated titles only" never found it.
+    // a page for these probes. Owner 2026-12-10: a lone shelved album iTunes already knows a track count for is read too — YouTube Music
+    // often lists only the clip bundle of that title, so "repeated titles only" never found it. Row 1207: the better-edition searches
+    // read with their own [BETTER_EDITION_READS] — sharing this budget, the probes of a page with four floored albums (Lauren Daigle's)
+    // spent it all and the search for the failing bundle's real edition could read none of its hits.
     private val _editionQuality = MutableStateFlow<Map<String, AlbumQuality>>(emptyMap())
     val editionQuality: StateFlow<Map<String, AlbumQuality>> = _editionQuality
     private val editionsAsked = HashSet<String>()
@@ -431,8 +433,8 @@ class ArtistViewModel @Inject constructor(
     /**
      * Row 1039: probes the page's own albums that share title and year with another one, and lone shelved albums whose title iTunes
      * already lists with a track count (Lauren Daigle's only «Lauren Daigle» tile is the 8-clip bundle — never repeated). An album that
-     * fails gets its better edition looked for ([ArtistItemsViewModel.betterEdition], at most [MAX_BETTER_EDITION_SEARCHES] a page, in
-     * the same read budget).
+     * fails gets its better edition looked for ([ArtistItemsViewModel.betterEdition], at most [MAX_BETTER_EDITION_SEARCHES] a page; row
+     * 1207: each with its own [BETTER_EDITION_READS] album reads, never what the probes left).
      */
     fun probeEditions(sections: List<ArtistSection>) {
         val own = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
@@ -482,7 +484,8 @@ class ArtistViewModel @Inject constructor(
             for ((album, quality) in found) {
                 if (quality.basicOk || quality.songCount < 2 || album.browseId in AlbumEditions.all.value) continue
                 if (betterEditionsAsked.incrementAndGet() > MAX_BETTER_EDITION_SEARCHES) break
-                runCatching { ArtistItemsViewModel.betterEdition(album, quality, name, artistId, editionReads, MAX_EDITION_READS) }.getOrNull()
+                val searchReads = java.util.concurrent.atomic.AtomicInteger(0)
+                runCatching { ArtistItemsViewModel.betterEdition(album, quality, name, artistId, searchReads, BETTER_EDITION_READS) }.getOrNull()
                     ?.let { AlbumEditions.record(album, it) }
             }
         }
@@ -1496,8 +1499,11 @@ class ArtistViewModel @Inject constructor(
         // Round 4: pages of each own album / single shelf's «Ver todos» read to match Apple's releases without a search.
         private const val OWN_CATALOG_PAGES = 4
 
-        // Row 1039 (review 2): the album reads one artist page makes at most to show the better edition, every read counted.
+        // Row 1039 (review 2): the album reads one artist page makes at most to probe its own albums, every read counted.
         private const val MAX_EDITION_READS = 4
+        // Row 1207: the album reads of one better-edition search (its first three hits), as on the album page — its own, so the page's
+        // probes can never leave it none. At most MAX_BETTER_EDITION_SEARCHES × 3 more reads a page, only when an album failed.
+        private const val BETTER_EDITION_READS = 3
         // Row 1039 (review): the better-edition searches one page makes at most.
         private const val MAX_BETTER_EDITION_SEARCHES = 2
 

@@ -110,7 +110,10 @@ class ArtistItemsRegistryGuardTest {
         // Review 2 + owner 2026-12-10: repeated titles and lone shelved titles iTunes already floors, every read within one page budget.
         assertTrue(page.contains(".filter { editionReads.incrementAndGet() <= MAX_EDITION_READS }"))
         assertTrue(page.contains("it.browseId in repeatedIds || it.browseId in flooredIds"))
-        assertTrue(page.contains("ArtistItemsViewModel.betterEdition(album, quality, name, artistId, editionReads, MAX_EDITION_READS)"))
+        // Row 1207: each better-edition search reads with its own budget — sharing the probes' one, a page with four floored albums
+        // (Lauren Daigle's) left the search for her bundle's real edition no read at all.
+        assertTrue(page.contains("ArtistItemsViewModel.betterEdition(album, quality, name, artistId, searchReads, BETTER_EDITION_READS)"))
+        assertFalse(page.contains("ArtistItemsViewModel.betterEdition(album, quality, name, artistId, editionReads, MAX_EDITION_READS)"))
         assertTrue(page.contains("?.let { AlbumEditions.record(album, it) }"))
     }
 
