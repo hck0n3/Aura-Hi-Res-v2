@@ -331,7 +331,8 @@ class FullEditionTest {
         val search = FullEdition.songSearch
         val read = FullEdition.albumRead
         FullEdition.songSearch = { query -> calls += "search:$query"; songs }
-        FullEdition.albumRead = { id -> calls += "read:$id"; pages[id]?.let { FullEdition.keep(id, it) } }
+        // As [ArtistItemsViewModel.readEdition]: a page with no songs is no read (null), never kept.
+        FullEdition.albumRead = { id -> calls += "read:$id"; pages[id]?.takeIf { it.songs.isNotEmpty() }?.let { FullEdition.keep(id, it) } }
         try {
             return kotlinx.coroutines.runBlocking { block() }
         } finally {
@@ -398,7 +399,7 @@ class FullEditionTest {
     }
 
     @Test
-    fun `row 1262 third review - no turn for a candidate never tried is no failed read, and an empty page is a firm answer`() {
+    fun `row 1262 fourth review - an empty page is not judged and gives its turn back, no turn for one never tried is no failed read`() {
         val n = System.nanoTime()
         val b = album("MPREb_c$n")
         val other = listOf(Artist("Lauren Daigle", "UCanotherChannel000000000"))
@@ -407,42 +408,72 @@ class FullEditionTest {
         val v3 = album("MPREb_c3$n")
         val pages = mapOf(
             v1.browseId to FullEdition.Read(album(v1.browseId, artists = other), albumSongs), // another channel
-            // YouTube's page with no songs (an album gone, or not in this region): read, not a failure — never taken.
+            // A page with no songs (a structure the parser does not know gives none too): not judged, its turn given back.
             v2.browseId to FullEdition.Read(v2, emptyList()),
-            v3.browseId to FullEdition.Read(v3, albumSongs), // the budget (two reads) never reaches it
+            v3.browseId to FullEdition.Read(v3, albumSongs), // the full edition
         )
         val calls = java.util.Collections.synchronizedList(ArrayList<String>())
-        fun look() = FullEdition.Look(b.browseId, clip = true, songs = 8, floor = null, startedMs = 0)
+        val look = FullEdition.Look(b.browseId, clip = true, songs = 8, floor = null, startedMs = 0)
+        val near = withYouTube(pages, emptyList(), calls) {
+            FullEdition.nearHits(b, bundleSongs, "Lauren Daigle", channel, listOf(v1, v2, v3), null, look)
+        }
+        // The empty card spends no read: v3 is reached and taken, with no song search.
+        assertEquals(listOf("read:${v1.browseId}", "read:${v2.browseId}", "read:${v3.browseId}"), calls.toList())
+        assertTrue(near.found)
+        assertEquals(listOf(v1.browseId, v3.browseId), near.hits.map { it.first.browseId })
+        assertNull("never kept for the session", FullEdition.readOf(v2.browseId))
+        assertTrue(look.unread)
+        assertEquals(v3.browseId, FullEdition.answer(
+            Result.failure(IllegalStateException("no proven floor yet")), Result.success(near.hits), b, bundleSongs, channels, null,
+            look.unanswered, look.unread, FullEdition::readOf,
+        ).getOrNull()?.browseId)
+        // With nothing else to take, an empty page leaves the look «not judged» — never a «none» kept a day — on the retry too.
+        val e = album("MPREb_e$n")
+        val e1 = album("MPREb_e1$n")
+        val e2 = album("MPREb_e2$n")
+        val emptyPages = mapOf(e1.browseId to FullEdition.Read(e1, emptyList()), e2.browseId to FullEdition.Read(album(e2.browseId, artists = other), albumSongs))
+        repeat(2) {
+            val again = FullEdition.Look(e.browseId, clip = true, songs = 8, floor = null, startedMs = 0)
+            val hits = withYouTube(emptyPages, emptyList(), calls) {
+                FullEdition.nearHits(e, bundleSongs, "Lauren Daigle", channel, listOf(e1, e2), null, again)
+            }
+            assertEquals(listOf(e2.browseId), hits.hits.map { it.first.browseId })
+            assertTrue(again.unread)
+            assertEquals("not judged", FullEdition.answer(
+                Result.success(null), Result.success(hits.hits), e, bundleSongs, channels, null, again.unanswered, again.unread, FullEdition::readOf,
+            ).exceptionOrNull()?.message)
+        }
+        // A candidate never tried and left without a turn is no failed read: every one judged, a definite «none», on the retry too.
+        val f = album("MPREb_f$n")
+        val f1 = album("MPREb_f1$n")
+        val f2 = album("MPREb_f2$n")
+        val f3 = album("MPREb_f3$n")
+        val otherPages = listOf(f1, f2, f3).associate { it.browseId to FullEdition.Read(album(it.browseId, artists = other), albumSongs) }
         repeat(2) { attempt ->
             calls.clear()
-            val look = look()
-            val near = withYouTube(pages, emptyList(), calls) {
-                FullEdition.nearHits(b, bundleSongs, "Lauren Daigle", channel, listOf(v1, v2, v3), null, look)
+            val fl = FullEdition.Look(f.browseId, clip = true, songs = 8, floor = null, startedMs = 0)
+            val hits = withYouTube(otherPages, emptyList(), calls) {
+                FullEdition.nearHits(f, bundleSongs, "Lauren Daigle", channel, listOf(f1, f2, f3), null, fl)
             }
-            if (attempt == 0) assertEquals(listOf("read:${v1.browseId}", "read:${v2.browseId}", "search:Lauren Daigle Valuable"), calls.toList())
+            if (attempt == 0) assertEquals(listOf("read:${f1.browseId}", "read:${f2.browseId}", "search:Lauren Daigle Valuable"), calls.toList())
             else assertEquals("the retry asks nothing", emptyList<String>(), calls.toList())
-            assertFalse(near.found)
-            assertEquals(listOf(v1.browseId, v2.browseId), near.hits.map { it.first.browseId })
-            assertFalse(look.unread)
-            assertFalse(look.unanswered)
-            // Every candidate judged and none taken: a definite «none» (kept a day), on the first look and on the retry.
+            assertEquals(listOf(f1.browseId, f2.browseId), hits.hits.map { it.first.browseId })
+            assertFalse(fl.unread)
             val said = FullEdition.answer(
-                Result.failure(IllegalStateException("no proven floor yet")), Result.success(near.hits), b, bundleSongs, channels, null,
-                look.unanswered, look.unread, FullEdition::readOf,
+                Result.failure(IllegalStateException("no proven floor yet")), Result.success(hits.hits), f, bundleSongs, channels, null,
+                fl.unanswered, fl.unread, FullEdition::readOf,
             )
             assertTrue(said.isSuccess)
             assertNull(said.getOrNull())
         }
-        // The page read keeps an empty page as read (its verdict is not stored: an empty list is no AlbumQuality).
+        // The page read: an empty page is no read (as the simulated YouTube above gives it).
         val items = source("app/src/main/kotlin/com/music/echo/viewmodels/ArtistItemsViewModel.kt")
         val readEdition = items.substringAfter("internal suspend fun readEdition(").substringBefore("internal fun truncatedEdition(")
-        assertTrue(readEdition.contains("val page = YouTube.album(browseId).getOrNull() ?: return null"))
-        assertFalse(readEdition.contains("if (page.songs.isEmpty()) return null"))
-        assertTrue(items.contains("private fun cacheAlbumQuality(browseId: String, songs: List<SongItem>): AlbumQuality? =\n            if (songs.isEmpty()) null"))
+        assertTrue(readEdition.contains("val page = YouTube.album(browseId).getOrNull() ?: return null\n            if (page.songs.isEmpty()) return null"))
     }
 
     @Test
-    fun `row 1262 third review - the artist page prefers an edition it does not list yet`() {
+    fun `row 1262 third review - the artist page prefers an edition it does not list yet, never before an explicit one`() {
         val failing = ArtistItemsViewModel.qualityOf(bundleSongs)
         val quality = ArtistItemsViewModel.qualityOf(albumSongs)
         val deluxe = ArtistItemsViewModel.qualityOf(albumSongs + (300 to "Bonus") + (310 to "Bonus 2"))
@@ -453,9 +484,12 @@ class FullEditionTest {
         val judged = listOf(standard to quality, listedDeluxe to deluxe)
         assertEquals("MPREb_ldlx", ArtistItemsViewModel.preferredEdition(judged, failing, 23)?.browseId)
         assertEquals("MPREb_lstd", ArtistItemsViewModel.preferredEdition(judged, failing, 23) { it == "MPREb_ldlx" }?.browseId)
-        // Among those not listed, the explicit card first (row 486); a listed explicit one still shows on its own tile.
+        // The explicit card first (row 486), listed or not — fourth review: never a clean unlisted one before a listed explicit one (the
+        // choice is kept for the whole session); «not listed» only between editions of the same mark.
         assertEquals("MPREb_lexp", ArtistItemsViewModel.preferredEdition(judged + (explicit to quality), failing, 23) { it == "MPREb_ldlx" }?.browseId)
-        assertEquals("MPREb_lstd", ArtistItemsViewModel.preferredEdition(judged + (explicit to quality), failing, 23) { it != "MPREb_lstd" }?.browseId)
+        assertEquals("MPREb_lexp", ArtistItemsViewModel.preferredEdition(judged + (explicit to quality), failing, 23) { it != "MPREb_lstd" }?.browseId)
+        val explicitDeluxe = album("MPREb_lexpdlx").copy(explicit = true)
+        assertEquals("MPREb_lexp", ArtistItemsViewModel.preferredEdition(listOf(explicitDeluxe to deluxe, explicit to quality, standard to quality), failing, 23) { it == "MPREb_lexpdlx" }?.browseId)
         // Every accepted one listed: the best of them, as before.
         assertEquals("MPREb_ldlx", ArtistItemsViewModel.preferredEdition(judged, failing, 23) { true }?.browseId)
         val page = source("app/src/main/kotlin/com/music/echo/viewmodels/ArtistViewModel.kt")

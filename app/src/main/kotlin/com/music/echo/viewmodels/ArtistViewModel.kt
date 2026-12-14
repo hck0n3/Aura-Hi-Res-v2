@@ -538,7 +538,7 @@ class ArtistViewModel @Inject constructor(
                 searched++
                 val searchReads = java.util.concurrent.atomic.AtomicInteger(0)
                 val answer = runCatching {
-                    // Row 1262 (third review): an edition the page already lists only when no other one is accepted.
+                    // Row 1262 (third review): an edition the page already lists after one it does not, of the same explicit mark.
                     ArtistItemsViewModel.betterEditionAnswer(album, quality, name, artistId, searchReads, BETTER_EDITION_READS) { it in listedIds }
                 }.getOrElse { Result.failure(it) }
                 answer.getOrNull()?.let { AlbumEditions.record(album, it) }
