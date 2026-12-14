@@ -66,7 +66,8 @@ class NewDesignPlayerSpeakerFaceAndGroundGuardTest {
         assertTrue(palette.contains("get() = playerGroundTarget?.let { eased(fromPlayerGround, it, drawTransition) } ?: Ground"))
         assertTrue(palette.contains("val smooth = groundTransitionEase(nowMs - transitionStartMs)\n        if (smooth > drawTransition) drawTransition = smooth"))
         assertTrue("a cut lands at once", palette.contains("if (!ease && drawTransition < 1f) drawTransition = 1f"))
-        assertTrue("a skip starts from what is drawn", palette.contains("val player = PlayerGroundDrawn"))
+        // Row 1296: what is drawn before the split cards' darkening (PlayerGroundDrawn = that, darkened while the two cards show).
+        assertTrue("a skip starts from what is drawn", palette.contains("val player = playerGroundEased"))
         // One driver, a frame at a time, only while the ease runs (stepGroundTransition returns true at the end).
         assertTrue(palette.contains("while (!AuraPalette.stepGroundTransition(android.os.SystemClock.uptimeMillis())) {\n            withFrameMillis { }\n        }"))
         assertFalse("no 16 Hz timer", palette.contains("GROUND_TRANSITION_TICK_MS"))

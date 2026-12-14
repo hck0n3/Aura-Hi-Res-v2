@@ -47,7 +47,8 @@ class LoadedSongGroundGuardTest {
     fun `the screens' ground fades on every frame, read only while drawing, in its own layer`() {
         val palette = main("ui/newui/AuraPalette.kt")
         assertTrue(palette.contains("get() = pageGroundTarget?.let { eased(fromPageGround, it, drawTransition) } ?: PageGround"))
-        assertTrue("a new fade starts from what is drawn", palette.contains("val page = PageGroundDrawn"))
+        // Row 1296: what is drawn before the split cards' darkening (PageGroundDrawn = that, darkened while the two cards show).
+        assertTrue("a new fade starts from what is drawn", palette.contains("val page = pageGroundEased"))
         // Review 2: [GroundDrawn]'s own start too (and its bottom), on the flat new design; the old design keeps the composed one.
         assertTrue(palette.contains("val drawn = if (pageGroundTarget != null) drawTransition else transition\n" +
             "                    val ground = eased(fromGround, groundTarget, drawn)\n" +

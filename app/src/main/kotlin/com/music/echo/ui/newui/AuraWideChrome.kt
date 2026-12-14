@@ -3,7 +3,10 @@ package iad1tya.echo.music.ui.newui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -11,11 +14,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -141,6 +145,37 @@ val AuraSplitCardTopExtra: Dp = 6.dp
 val AuraSplitCardBottomExtra: Dp = 2.dp
 
 /**
+ * Row 1296 (owner 2026-12-14, unfolded foldable, «Opción 2 · Cada tarjeta con su color, los dos apagados hacia un oscuro
+ * común»): the mockup's values (`opcion-2.html`). Each card keeps its tone (the page's, the song's) pulled [AURA_SPLIT_CARD_DIM]
+ * of the way toward [AuraSplitCardDimBase]; the window around and between them is [AuraSplitFrameGround]; each card has a
+ * [AuraSplitCardEdgeWidth] edge of [AuraSplitCardEdge]. Only on the new design's deep ground ([AuraPalette.FlatGround]).
+ */
+val AuraSplitCardDimBase = Color(0xFF0C0D10)
+const val AURA_SPLIT_CARD_DIM = 0.45f
+val AuraSplitFrameGround = Color(0xFF07080A)
+val AuraSplitCardEdge = Color.White.copy(alpha = 0.10f)
+val AuraSplitCardEdgeWidth: Dp = 1.dp
+
+/** How far the two cards show (0 collapsed … 1), from the sheet's progress: the frame's alpha. Pure, for test. */
+fun auraSplitCardsShown(progress: Float): Float = ((progress - 0.15f) / 0.6f).coerceIn(0f, 1f)
+
+/**
+ * Row 1296: [tone] pulled [shown] × [AURA_SPLIT_CARD_DIM] of the way toward [AuraSplitCardDimBase], channel by channel in sRGB
+ * as the mockup mixes it. [shown] 0 = [tone] itself. Pure, for test.
+ */
+fun auraSplitCardTone(tone: Color, shown: Float): Color {
+    if (shown <= 0f) return tone
+    val f = AURA_SPLIT_CARD_DIM * shown.coerceAtMost(1f)
+    val base = AuraSplitCardDimBase
+    return Color(
+        red = tone.red + (base.red - tone.red) * f,
+        green = tone.green + (base.green - tone.green) * f,
+        blue = tone.blue + (base.blue - tone.blue) * f,
+        alpha = tone.alpha,
+    )
+}
+
+/**
  * Rectángulos de las dos tarjetas en una ventana de [width] × [height] px, en el orden (izquierda, derecha). Pura,
  * para test. La izquierda termina medio hueco antes del borde del panel y la derecha empieza medio hueco después, así
  * que el hueco entre ellas mide [gap] enteros y está centrado en el límite del panel.
@@ -210,6 +245,14 @@ fun AuraSplitCardsFrame(
     progress: () -> Float,
     modifier: Modifier = Modifier,
 ) {
+    // Row 1296: while this frame is composed the two cards' grounds darken with it ([AuraPalette.splitCardsShown], read only
+    // while drawing): the page and the player redraw on the frames of the sheet's flip, never at rest.
+    val currentProgress by rememberUpdatedState(progress)
+    DisposableEffect(Unit) {
+        val shown = { auraSplitCardsShown(currentProgress()) }
+        AuraPalette.splitCardsShown = shown
+        onDispose { if (AuraPalette.splitCardsShown === shown) AuraPalette.splitCardsShown = null }
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -232,14 +275,21 @@ fun AuraSplitCardsFrame(
                     addRoundRect(RoundRect(left, corner))
                     addRoundRect(RoundRect(right, corner))
                 }
-                // Row 1131: on the new design's deep ground the frame is that ground too, like the two cards it surrounds.
-                val depth = AuraGroundDepth()
+                // Row 1296: on the new design's deep ground the frame is the mockup's near-black (no longer row 1131's deep
+                // ground) and each card gets its thin edge, drawn just inside it.
+                val edge = Stroke(width = AuraSplitCardEdgeWidth.toPx())
+                val edgeCorner = CornerRadius(AuraSplitCardCorner.toPx() - edge.width / 2f)
+                val leftEdge = left.deflate(edge.width / 2f)
+                val rightEdge = right.deflate(edge.width / 2f)
                 onDrawBehind {
-                    val a = ((progress() - 0.15f) / 0.6f).coerceIn(0f, 1f)
-                    if (a > 0f) {
+                    val a = auraSplitCardsShown(progress())
+                    if (a > 0f && AuraPalette.FlatGround) {
+                        drawPath(frame, AuraSplitFrameGround, alpha = a)
+                        drawRoundRect(AuraSplitCardEdge, leftEdge.topLeft, leftEdge.size, cornerRadius = edgeCorner, style = edge, alpha = a)
+                        drawRoundRect(AuraSplitCardEdge, rightEdge.topLeft, rightEdge.size, cornerRadius = edgeCorner, style = edge, alpha = a)
+                    } else if (a > 0f) {
                         val ground = AuraPalette.GroundDrawn
                         drawPath(frame, ground, alpha = a)
-                        if (AuraPalette.FlatGround) clipPath(frame) { depth.draw(this, ground, alpha = a) }
                     }
                 }
             },

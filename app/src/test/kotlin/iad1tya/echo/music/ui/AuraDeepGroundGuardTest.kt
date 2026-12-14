@@ -47,7 +47,9 @@ class AuraDeepGroundGuardTest {
         // The player and its queue (they alone pass drawnBase; the mini pill does not), the split frame, the classic bar.
         assertTrue(main("ui/newui/AuraPlayer.kt").contains("val deepTone = remember(drawnBase) { drawnBase?.let { tone -> { if (AuraPalette.FlatGround) tone() else null } } }"))
         assertTrue(main("ui/newui/AuraPlayer.kt").contains("}.then(if (baseBrush == null && deepTone != null) AuraDeepGroundElement(deepTone) else Modifier),"))
-        assertTrue(main("ui/newui/AuraWideChrome.kt").contains("if (AuraPalette.FlatGround) clipPath(frame) { depth.draw(this, ground, alpha = a) }"))
+        // Row 1296 (owner 2026-12-14, «Opción 2»): on the deep ground the split frame is the mockup's near-black, no longer this
+        // depth (SplitCardsDarkenGuardTest).
+        assertTrue(main("ui/newui/AuraWideChrome.kt").contains("drawPath(frame, AuraSplitFrameGround, alpha = a)"))
         assertTrue(main("ui/component/AuraMaterialChrome.kt").contains(".then(if (depthPlate) Modifier.auraGroundDepthPlate { AuraPalette.GroundDrawn } else Modifier)"))
         // Review: a page that paints its own FLAT ground keeps a flat bar (no depth step at the bar's foot).
         assertTrue(main("ui/component/AuraMaterialChrome.kt").contains("val depthPlate = perFrame && deepGround"))
