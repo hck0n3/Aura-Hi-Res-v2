@@ -1160,6 +1160,10 @@ fun AuraQueue(
                                                     onOverride = { playerConnection.setStyleOverride(it) },
                                                     modifier = Modifier.padding(top = 8.dp),
                                                 )
+                                                AuraQueueModeRow(
+                                                    onPick = { playerConnection.setQueueMode(it) },
+                                                    modifier = Modifier.padding(top = 8.dp),
+                                                )
                                             }
                                         }
                                     }

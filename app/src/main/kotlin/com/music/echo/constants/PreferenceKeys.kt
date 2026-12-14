@@ -67,6 +67,8 @@ val KeepGenreLaneKey = booleanPreferencesKey("keepGenreLane")
 // per run), so opting in fixes that at negligible data cost. Read INSIDE GenreCache.enrich so its call
 // sites (MusicService, HomeViewModel) stay untouched.
 val GenreEnrichOnMobileKey = booleanPreferencesKey("genreEnrichOnMobile")
+// What the infinite queue leans towards (iad1tya.echo.music.reco.QueueMode.pref); absent = blend.
+val QueueModeKey = stringPreferencesKey("queueMode")
 // Scheduled Spotify playlist sync: how often to re-import (days; 0 = off) and which source ids (CSV).
 val SpotifyAutoSyncFreqDaysKey = intPreferencesKey("spotifyAutoSyncFreqDays")
 val SpotifyAutoSyncSourceIdsKey = stringPreferencesKey("spotifyAutoSyncSourceIds")

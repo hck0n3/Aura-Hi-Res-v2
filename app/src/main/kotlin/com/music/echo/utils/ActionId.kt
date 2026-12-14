@@ -918,6 +918,8 @@ enum class ActionId(val code: String) {
     // ── Follow the style (queue) ──
     STYLE_OPEN("UI.STYLE.OPEN"),
     STYLE_PICK("UI.STYLE.PICK"),
+    QUEUE_MODE_OPEN("UI.QUEUEMODE.OPEN"),
+    QUEUE_MODE_PICK("UI.QUEUEMODE.PICK"),
 
     // ── Lyrics in the player ──
     LYRINLINE_SEARCH("UI.LYRINLINE.SEARCH"),

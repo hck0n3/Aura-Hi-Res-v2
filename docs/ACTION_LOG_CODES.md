@@ -1183,6 +1183,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 |---|---|
 | `UI.STYLE.OPEN` | Abrir el menú «Seguir el estilo» (cola) |
 | `UI.STYLE.PICK` | Elegir una opción de «Seguir el estilo» |
+| `UI.QUEUEMODE.OPEN` | Abrir el selector Conocidas / Mezcla / Descubrir (cola) |
+| `UI.QUEUEMODE.PICK` | Elegir Conocidas, Mezcla o Descubrir |
 
 ### Letra en el reproductor
 
