@@ -307,7 +307,9 @@ object UpdateBannerRules {
      *   with its stamp — a ZIP's size follows the library's, so the biggest library survives a shrink, a wipe, a reinstall
      *   or lost settings with no stored size; an unknown size (0) never counts. Thirteenth review: a `.part` with no copy
      *   next to it (it may be an export cut short) never takes this place from a finished copy;
-     * - the [anchor] (the last full copy, if known and present), [keep] and [alsoKeep] with their stamps;
+     * - the [anchor] (the last full copy, if known and present), [biggest] (fourteenth review: the copy of the largest
+     *   library ever copied, by song count — on a provider with no sizes the only thing that knows it), [keep] and
+     *   [alsoKeep], with their stamps;
      * - at most [ORPHAN_PARTS_KEEP] `.part` files with no finished copy next to them: the largest of them first (a
      *   provider whose copies always fail leaves only those), then the newest.
      * [finished] false (the write made no finished copy): no finished copy and no `.part` with one goes — only orphan `.part`
@@ -319,6 +321,7 @@ object UpdateBannerRules {
         anchor: String? = null,
         alsoKeep: Set<String> = emptySet(),
         finished: Boolean = true,
+        biggest: String? = null,
     ): List<String> {
         val ours = files.keys.filter { backupStamp(it) != null }
         val withCopy = ours.filter(::isPreUpdateBackup).map { backupStamp(it)!! }.toSet()
@@ -329,7 +332,7 @@ object UpdateBannerRules {
         val largestCopy = largestOf(ours - orphans.toSet())
         val largestOrphan = largestOf(orphans)
         val keptStamps = withCopy.sortedDescending().take(BACKUP_KEEP).toSet() +
-            (listOfNotNull(largestCopy, anchor?.takeIf { it in files }) + keep + alsoKeep).mapNotNull(::backupStamp)
+            (listOfNotNull(largestCopy, anchor?.takeIf { it in files }, biggest?.takeIf { it in files }) + keep + alsoKeep).mapNotNull(::backupStamp)
         val orphansKept = (listOfNotNull(largestOrphan) + orphans.sortedByDescending { backupStamp(it)!! + "|" + it })
             .distinct().take(ORPHAN_PARTS_KEEP).toSet()
         return ours.filter { n ->
@@ -363,4 +366,11 @@ object UpdateBannerRules {
      * biggest library's copy, with its complete `.part` in the same stamp.
      */
     fun becomesReference(copy: String?, shrunk: Boolean): Boolean = copy != null && !shrunk
+
+    /**
+     * Fourteenth review of row 1244: whether the copy just written ([copy], null = none) is the copy of the largest library
+     * Aura has copied ([librarySize] songs against the stored [biggestSize]). The reference moves to any copy that did not
+     * shrink below half (1200 of 2000 does not), so on a provider with no sizes this name is what keeps the 2000-song copy.
+     */
+    fun becomesBiggest(copy: String?, librarySize: Int, biggestSize: Int): Boolean = copy != null && librarySize >= biggestSize
 }

@@ -37,6 +37,10 @@ val UpdatePostponedAtKey = longPreferencesKey("update_postponed_at")
 val UpdateBackupLastSizeKey = intPreferencesKey("update_backup_last_size")
 // Row 1244 (tenth review): the name of that last full, verified pre-update copy — never rotated out (twelfth review: with the five newest and the largest).
 val UpdateBackupAnchorKey = stringPreferencesKey("update_backup_anchor")
+// Row 1244 (fourteenth review): the library size (songs) and name of the copy of the LARGEST library copied before an update —
+// never rotated out, so a provider that reports no file sizes still keeps it.
+val UpdateBackupLargestSizeKey = intPreferencesKey("update_backup_largest_size")
+val UpdateBackupLargestNameKey = stringPreferencesKey("update_backup_largest_name")
 // Row 1244 (review): the build whose «Novedades» sheet is still owed (offline first start); 0 = none. Cleared when it is shown.
 val WhatsNewPendingCodeKey = intPreferencesKey("whats_new_pending_code")
 // Home shows ONLY taste-based suggestions (followed artists / history / favourites + YouTube's

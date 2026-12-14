@@ -11,6 +11,8 @@ import androidx.documentfile.provider.DocumentFile
 import iad1tya.echo.music.backup.AutoBackupEnabledKey
 import iad1tya.echo.music.backup.AutoBackupFolderKey
 import iad1tya.echo.music.constants.UpdateBackupAnchorKey
+import iad1tya.echo.music.constants.UpdateBackupLargestNameKey
+import iad1tya.echo.music.constants.UpdateBackupLargestSizeKey
 import iad1tya.echo.music.constants.UpdateBackupLastSizeKey
 import iad1tya.echo.music.db.MusicDatabaseEntryPoint
 import iad1tya.echo.music.utils.CrashHandler
@@ -97,7 +99,15 @@ object UpdateBackup {
         }
         // Twelfth review: UTC, so a clock change never makes a newer copy look older ([UpdateBannerRules.backupFileName]).
         val name = UpdateBannerRules.backupFileName(LocalDateTime.now(ZoneOffset.UTC).format(STAMP))
-        val prefs = ctx.dataStore.data.first()
+        // Fourteenth review: unreadable settings (an IOException) mean «the copy failed», never a crash before installing.
+        val prefs = try {
+            ctx.dataStore.data.first()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: java.io.IOException) {
+            Timber.tag(TAG).w("copy before the update: settings unreadable (%s)", e.javaClass.simpleName)
+            return@withContext Outcome.FAILED
+        }
         val shrunk = UpdateBannerRules.libraryShrunk(size, prefs[UpdateBackupLastSizeKey] ?: 0)
         val folder = if (prefs[AutoBackupEnabledKey] == true) {
             prefs[AutoBackupFolderKey]?.let { runCatching { DocumentFile.fromTreeUri(ctx, Uri.parse(it)) }.getOrNull() }
@@ -106,20 +116,38 @@ object UpdateBackup {
             null
         }
         val anchor = prefs[UpdateBackupAnchorKey]?.takeIf { it.isNotBlank() }
+        val biggest = prefs[UpdateBackupLargestNameKey]?.takeIf { it.isNotBlank() }
+        val biggestSize = prefs[UpdateBackupLargestSizeKey] ?: 0
         val target: UpdateBackupFlow.Folder? = folder?.let { SafFolder(ctx, it) }
             ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) legacyFolder(ctx) else null
         val result = when {
-            target != null -> UpdateBackupFlow.write(target, name, anchor)
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> writeMediaStore(ctx, name, anchor)
+            target != null -> UpdateBackupFlow.write(target, name, anchor, biggest)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> writeMediaStore(ctx, name, anchor, biggest)
             else -> UpdateBackupFlow.Result(null, false)
         }
         // Row 1176: only a copy of a library that did not shrink becomes the new reference (size and name), so the last full
         // copy keeps being protected while the library is shrunk. Twelfth review: «shrunk» decides nothing else. Thirteenth:
         // an unverified copy too (UpdateBannerRules.becomesReference) — its complete `.part` is kept with it.
-        if (UpdateBannerRules.becomesReference(result.copy, shrunk) && result.copy != null) {
-            ctx.dataStore.edit {
-                it[UpdateBackupLastSizeKey] = size
-                it[UpdateBackupAnchorKey] = result.copy
+        // Fourteenth review: and the copy of the largest library copied so far (song count) is remembered apart.
+        val reference = UpdateBannerRules.becomesReference(result.copy, shrunk)
+        val newBiggest = UpdateBannerRules.becomesBiggest(result.copy, size, biggestSize)
+        if ((reference || newBiggest) && result.copy != null) {
+            // The copy is already written: a failure to remember it (disk full right after the ZIP) never stops the install.
+            try {
+                ctx.dataStore.edit {
+                    if (reference) {
+                        it[UpdateBackupLastSizeKey] = size
+                        it[UpdateBackupAnchorKey] = result.copy
+                    }
+                    if (newBiggest) {
+                        it[UpdateBackupLargestSizeKey] = size
+                        it[UpdateBackupLargestNameKey] = result.copy
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: java.io.IOException) {
+                Timber.tag(TAG).w("copy before the update: its reference could not be saved (%s)", e.javaClass.simpleName)
             }
         }
         result.copy?.let { copy ->
@@ -229,7 +257,7 @@ object UpdateBackup {
     }
 
     /** Downloads/Aura on Android 10+ (MediaStore, no permission): IS_PENDING until the ZIP is complete, so always verified. */
-    private fun writeMediaStore(ctx: Context, name: String, anchor: String?): UpdateBackupFlow.Result {
+    private fun writeMediaStore(ctx: Context, name: String, anchor: String?, biggest: String?): UpdateBackupFlow.Result {
         val resolver = ctx.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val relativePath = Environment.DIRECTORY_DOWNLOADS + "/" + PUBLIC_SUBDIR + "/"
@@ -270,7 +298,7 @@ object UpdateBackup {
                     sizes[c.getString(1)] = if (c.isNull(2)) 0L else c.getLong(2)
                 }
             }
-            val gone = UpdateBannerRules.backupsToDelete(sizes, keep, anchor).toSet()
+            val gone = UpdateBannerRules.backupsToDelete(sizes, keep, anchor, biggest = biggest).toSet()
             rows.filter { it.second in gone }.forEach { (id, _) ->
                 runCatching { resolver.delete(android.content.ContentUris.withAppendedId(collection, id), null, null) }
             }

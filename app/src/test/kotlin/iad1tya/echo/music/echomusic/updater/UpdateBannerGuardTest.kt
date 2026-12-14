@@ -310,7 +310,6 @@ class UpdateBannerGuardTest {
         assertTrue(flow.contains("val part = folder.create(UpdateBannerRules.partialBackupName(name)) ?: return Result(null, false)"))
         assertEquals("both folders go through the tested flow, in one call", 1, Regex("UpdateBackupFlow\\.write\\(").findAll(backup).count())
         assertTrue(backup.contains("val target: UpdateBackupFlow.Folder? = folder?.let { SafFolder(ctx, it) }\n            ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) legacyFolder(ctx) else null"))
-        assertTrue(backup.contains("target != null -> UpdateBackupFlow.write(target, name, anchor)"))
         assertTrue(backup.contains("return FileFolder(ctx, File(base, PUBLIC_SUBDIR))"))
         assertFalse("no rotation outside the flow but MediaStore's", backup.contains("copyCheck("))
         // Ninth/tenth review: the complete `.part` goes only after a size-verified copy, and older copies only then; after an
@@ -330,10 +329,9 @@ class UpdateBannerGuardTest {
             assertFalse(source.contains("readTail"))
             assertFalse(source.contains("incomplete"))
         }
-        assertTrue(backup.contains("val gone = UpdateBannerRules.backupsToDelete(sizes, keep, anchor).toSet()"))
         assertTrue(backup.contains("sizes[c.getString(1)] = if (c.isNull(2)) 0L else c.getLong(2)"))
         assertTrue(flow.contains("val files = folder.names().associateWith { if (UpdateBannerRules.backupStamp(it) != null) folder.size(it) else 0L }"))
-        assertTrue("no rotation of finished copies after a failed one", flow.contains("UpdateBannerRules.backupsToDelete(files, keep, anchor, kept, finished = result.copy != null)"))
+        assertTrue("no rotation of finished copies after a failed one", flow.contains("UpdateBannerRules.backupsToDelete(files, keep, anchor, kept, finished = result.copy != null, biggest = biggest)"))
         assertEquals("rotation as the automatic copies", "const val BACKUP_KEEP = iad1tya.echo.music.backup.AutoBackupPolicy.KEEP",
             Regex("const val BACKUP_KEEP = [^\\n]+").find(main("echomusic/updater/UpdateBannerRules.kt"))!!.value)
         for (source in listOf(backup, flow)) assertFalse(source.contains("shrunk, verified"))
@@ -374,7 +372,20 @@ class UpdateBannerGuardTest {
         // and only a copy of a library that did not shrink replaces size and name.
         assertTrue(backup.contains("val shrunk = UpdateBannerRules.libraryShrunk(size, prefs[UpdateBackupLastSizeKey] ?: 0)"))
         // Thirteenth review: and an unverified one (a provider with no sizes), through the tested rule.
-        assertTrue(backup.contains("if (UpdateBannerRules.becomesReference(result.copy, shrunk) && result.copy != null) {\n            ctx.dataStore.edit {\n                it[UpdateBackupLastSizeKey] = size\n                it[UpdateBackupAnchorKey] = result.copy"))
+        assertTrue(backup.contains("val reference = UpdateBannerRules.becomesReference(result.copy, shrunk)"))
+        assertTrue(backup.contains("if (reference) {\n                        it[UpdateBackupLastSizeKey] = size\n                        it[UpdateBackupAnchorKey] = result.copy"))
+        // Fourteenth review: the largest library's copy is remembered apart and protected in every folder.
+        assertTrue(backup.contains("val newBiggest = UpdateBannerRules.becomesBiggest(result.copy, size, biggestSize)"))
+        assertTrue(backup.contains("if (newBiggest) {\n                        it[UpdateBackupLargestSizeKey] = size\n                        it[UpdateBackupLargestNameKey] = result.copy"))
+        assertTrue(backup.contains("target != null -> UpdateBackupFlow.write(target, name, anchor, biggest)"))
+        assertTrue(backup.contains("UpdateBannerRules.backupsToDelete(sizes, keep, anchor, biggest = biggest)"))
+        // Fourteenth review: a settings failure (disk full right after the ZIP) never crashes Aura before installing.
+        assertEquals("one settings write", 1, Regex("ctx\\.dataStore\\.edit \\{").findAll(backup).count())
+        val save = backup.after("if ((reference || newBiggest) && result.copy != null) {").before("result.copy?.let { copy ->")
+        assertTrue(save.indexOf("try {") in 0 until save.indexOf("ctx.dataStore.edit {"))
+        assertTrue(save.contains("} catch (e: kotlinx.coroutines.CancellationException) {\n                throw e\n            } catch (e: java.io.IOException) {"))
+        val read = backup.after("val prefs = try {").before("val shrunk = ")
+        assertTrue(read.contains("} catch (e: java.io.IOException) {") && read.contains("return@withContext Outcome.FAILED"))
         assertFalse(backup.contains("UpdateBackupShrunkCopyKey"))
         assertEquals(1, Regex("it\\[UpdateBackupLastSizeKey\\] = ").findAll(backup).count())
         assertEquals(1, Regex("it\\[UpdateBackupAnchorKey\\] = ").findAll(backup).count())

@@ -296,6 +296,15 @@ class UpdateBannerRulesTest {
         assertTrue(UpdateBannerRules.becomesReference("copy", shrunk = false))
         assertFalse(UpdateBannerRules.becomesReference("copy", shrunk = true))
         assertFalse(UpdateBannerRules.becomesReference(null, shrunk = false))
+        // Fourteenth review: the largest library's copy, by song count (an equal one replaces it: the newer copy).
+        assertTrue(UpdateBannerRules.becomesBiggest("copy", librarySize = 2_000, biggestSize = 0))
+        assertTrue(UpdateBannerRules.becomesBiggest("copy", 2_000, 2_000))
+        assertFalse(UpdateBannerRules.becomesBiggest("copy", 1_200, 2_000))
+        assertFalse(UpdateBannerRules.becomesBiggest(null, 3_000, 2_000))
+        val big = UpdateBannerRules.backupFileName("20261101120000")
+        val files = (listOf(big) + (2..9).map { UpdateBannerRules.backupFileName("2026120${it}120000") }).associateWith { 0L }
+        assertFalse(big in UpdateBannerRules.backupsToDelete(files, keep = UpdateBannerRules.backupFileName("20261209120000"), biggest = big))
+        assertTrue(big in UpdateBannerRules.backupsToDelete(files, keep = UpdateBannerRules.backupFileName("20261209120000")))
         assertTrue(UpdateBannerRules.libraryShrunk(librarySize = 40, lastFullSize = 100))
         assertFalse(UpdateBannerRules.libraryShrunk(60, 100))
         assertFalse("no reference yet", UpdateBannerRules.libraryShrunk(1, 0))
