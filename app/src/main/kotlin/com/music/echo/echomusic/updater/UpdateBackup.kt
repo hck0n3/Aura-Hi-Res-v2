@@ -12,13 +12,13 @@ import iad1tya.echo.music.backup.AutoBackupEnabledKey
 import iad1tya.echo.music.backup.AutoBackupFolderKey
 import iad1tya.echo.music.constants.UpdateBackupAnchorKey
 import iad1tya.echo.music.constants.UpdateBackupLastSizeKey
-import iad1tya.echo.music.constants.UpdateBackupShrunkCopyKey
 import iad1tya.echo.music.db.MusicDatabaseEntryPoint
 import iad1tya.echo.music.utils.CrashHandler
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.viewmodels.BackupRestoreViewModel
 import java.io.File
 import java.time.LocalDateTime
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -31,9 +31,9 @@ import timber.log.Timber
  * the licence), and it always lands where «Importar ▸ Importar desde archivo local» can pick it: the «Copia automática» folder
  * when that is on, otherwise the public Downloads/Aura folder (row 1244 review: a copy in the app's private storage could
  * not be restored from the app, died with an uninstall and swelled Android's own backup).
- * An empty or unreadable library writes nothing; a library under half its last copied size (row 1176) is copied and the
- * last full copy, with everything newer than it, is kept; otherwise only the newest pre-update copy stays (which files go
- * is [UpdateBannerRules.backupsToDelete]). Never while a restore runs (row 19).
+ * An empty or unreadable library writes nothing. Twelfth review: the folder keeps the newest copies, the largest one and the
+ * last full one, like the «Copia automática» (row 1176; which files go is [UpdateBannerRules.backupsToDelete]), whatever
+ * the library did. Never while a restore runs (row 19).
  */
 object UpdateBackup {
 
@@ -95,7 +95,8 @@ object UpdateBackup {
             Timber.tag(TAG).i("library empty; no copy before the update")
             return@withContext Outcome.SKIPPED
         }
-        val name = UpdateBannerRules.backupFileName(LocalDateTime.now().format(STAMP))
+        // Twelfth review: UTC, so a clock change never makes a newer copy look older ([UpdateBannerRules.backupFileName]).
+        val name = UpdateBannerRules.backupFileName(LocalDateTime.now(ZoneOffset.UTC).format(STAMP))
         val prefs = ctx.dataStore.data.first()
         val shrunk = UpdateBannerRules.libraryShrunk(size, prefs[UpdateBackupLastSizeKey] ?: 0)
         val folder = if (prefs[AutoBackupEnabledKey] == true) {
@@ -105,26 +106,19 @@ object UpdateBackup {
             null
         }
         val anchor = prefs[UpdateBackupAnchorKey]?.takeIf { it.isNotBlank() }
-        val previousShrunk = prefs[UpdateBackupShrunkCopyKey]?.takeIf { it.isNotBlank() }
         val target: UpdateBackupFlow.Folder? = folder?.let { SafFolder(ctx, it) }
             ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) legacyFolder(ctx) else null
         val result = when {
-            target != null -> UpdateBackupFlow.write(target, name, shrunk, anchor, previousShrunk)
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> writeMediaStore(ctx, name, shrunk, anchor, previousShrunk)
+            target != null -> UpdateBackupFlow.write(target, name, anchor)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> writeMediaStore(ctx, name, anchor)
             else -> UpdateBackupFlow.Result(null, false)
         }
         // Row 1176: only a VERIFIED copy of a library that did not shrink becomes the new reference (size and name), so the
-        // last full copy keeps being protected while the library is shrunk; a verified copy of the shrunk library is
-        // remembered so the next one replaces it (eleventh review) instead of piling up.
-        if (result.verified && result.copy != null) {
+        // last full copy keeps being protected while the library is shrunk. Twelfth review: «shrunk» decides nothing else.
+        if (result.verified && !shrunk && result.copy != null) {
             ctx.dataStore.edit {
-                if (!shrunk) {
-                    it[UpdateBackupLastSizeKey] = size
-                    it[UpdateBackupAnchorKey] = result.copy
-                    it.remove(UpdateBackupShrunkCopyKey)
-                } else {
-                    it[UpdateBackupShrunkCopyKey] = result.copy
-                }
+                it[UpdateBackupLastSizeKey] = size
+                it[UpdateBackupAnchorKey] = result.copy
             }
         }
         result.copy?.let { copy ->
@@ -234,7 +228,7 @@ object UpdateBackup {
     }
 
     /** Downloads/Aura on Android 10+ (MediaStore, no permission): IS_PENDING until the ZIP is complete, so always verified. */
-    private fun writeMediaStore(ctx: Context, name: String, shrunk: Boolean, anchor: String?, previousShrunk: String?): UpdateBackupFlow.Result {
+    private fun writeMediaStore(ctx: Context, name: String, anchor: String?): UpdateBackupFlow.Result {
         val resolver = ctx.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val relativePath = Environment.DIRECTORY_DOWNLOADS + "/" + PUBLIC_SUBDIR + "/"
@@ -260,15 +254,22 @@ object UpdateBackup {
         }.getOrNull() ?: name
         runCatching {
             // Only rows this app wrote are visible to it here (and only those it may delete): the user's own files are safe.
+            // Twelfth review: with the size MediaStore records (0 when unknown), so the largest copy is never rotated out.
             val rows = ArrayList<Pair<Long, String>>()
+            val sizes = LinkedHashMap<String, Long>()
             resolver.query(
                 collection,
-                arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME),
+                arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.SIZE),
                 "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} LIKE ?",
                 arrayOf(relativePath, "Aura_antes_de_actualizar_%"),
                 null,
-            )?.use { c -> while (c.moveToNext()) rows.add(c.getLong(0) to c.getString(1)) }
-            val gone = UpdateBannerRules.backupsToDelete(rows.map { it.second }, keep, shrunk, verified = true, anchor = anchor, previousShrunk = previousShrunk).toSet()
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    rows.add(c.getLong(0) to c.getString(1))
+                    sizes[c.getString(1)] = if (c.isNull(2)) 0L else c.getLong(2)
+                }
+            }
+            val gone = UpdateBannerRules.backupsToDelete(sizes, keep, anchor).toSet()
             rows.filter { it.second in gone }.forEach { (id, _) ->
                 runCatching { resolver.delete(android.content.ContentUris.withAppendedId(collection, id), null, null) }
             }

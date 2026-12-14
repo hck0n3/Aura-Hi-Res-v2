@@ -310,7 +310,7 @@ class UpdateBannerGuardTest {
         assertTrue(flow.contains("val part = folder.create(UpdateBannerRules.partialBackupName(name)) ?: return Result(null, false)"))
         assertEquals("both folders go through the tested flow, in one call", 1, Regex("UpdateBackupFlow\\.write\\(").findAll(backup).count())
         assertTrue(backup.contains("val target: UpdateBackupFlow.Folder? = folder?.let { SafFolder(ctx, it) }\n            ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) legacyFolder(ctx) else null"))
-        assertTrue(backup.contains("target != null -> UpdateBackupFlow.write(target, name, shrunk, anchor, previousShrunk)"))
+        assertTrue(backup.contains("target != null -> UpdateBackupFlow.write(target, name, anchor)"))
         assertTrue(backup.contains("return FileFolder(ctx, File(base, PUBLIC_SUBDIR))"))
         assertFalse("no rotation outside the flow but MediaStore's", backup.contains("copyCheck("))
         // Ninth/tenth review: the complete `.part` goes only after a size-verified copy, and older copies only then; after an
@@ -322,15 +322,23 @@ class UpdateBannerGuardTest {
             .contains("result = Result(target, verified = false)\n                    kept = setOfNotNull(target, part)"))
         assertTrue(flow.after("UpdateBannerRules.CopyCheck.FAILED -> {").before("val keep = result.copy ?: part")
             .contains("result = Result(null, verified = false)\n                    kept = setOf(part)"))
-        // Eighth review (row 1176): no file is judged by reading it (size or tail) before deciding what to delete; only names
-        // and the library's size decide, in the SAF folder, MediaStore and Android 8–9's folder.
+        // Eighth review (row 1176): no file is judged by reading it (its content or its tail) before deciding what to delete.
+        // Twelfth review: only names and the sizes the folder reports decide (keep five, the largest and the last full copy),
+        // the same rule in the SAF folder, MediaStore and Android 8–9's folder; the library's size no longer decides any.
         for (source in listOf(backup, flow)) {
             assertFalse(source.contains("FileChannel"))
             assertFalse(source.contains("readTail"))
             assertFalse(source.contains("incomplete"))
         }
-        assertTrue(backup.contains("UpdateBannerRules.backupsToDelete(rows.map { it.second }, keep, shrunk, verified = true, anchor = anchor, previousShrunk = previousShrunk)"))
-        assertTrue(flow.contains("UpdateBannerRules.backupsToDelete(folder.names(), keep, shrunk, result.verified, anchor, kept, previousShrunk)"))
+        assertTrue(backup.contains("val gone = UpdateBannerRules.backupsToDelete(sizes, keep, anchor).toSet()"))
+        assertTrue(backup.contains("sizes[c.getString(1)] = if (c.isNull(2)) 0L else c.getLong(2)"))
+        assertTrue(flow.contains("val files = folder.names().associateWith { if (UpdateBannerRules.backupStamp(it) != null) folder.size(it) else 0L }"))
+        assertTrue("no rotation of finished copies after a failed one", flow.contains("UpdateBannerRules.backupsToDelete(files, keep, anchor, kept, finished = result.copy != null)"))
+        assertEquals("rotation as the automatic copies", "const val BACKUP_KEEP = iad1tya.echo.music.backup.AutoBackupPolicy.KEEP",
+            Regex("const val BACKUP_KEEP = [^\\n]+").find(main("echomusic/updater/UpdateBannerRules.kt"))!!.value)
+        for (source in listOf(backup, flow)) assertFalse(source.contains("shrunk, verified"))
+        // UTC names: a clock change never makes a newer copy look older.
+        assertTrue(backup.contains("UpdateBannerRules.backupFileName(LocalDateTime.now(ZoneOffset.UTC).format(STAMP))"))
         assertTrue(backup.contains("LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), Uri.fromFile(File(dir, name)))"))
         // Ninth review: Android 8–9 — a failed rename after a finished ZIP keeps the temporary file (no delete on that path):
         // the rename gives null and the flow copies, keeping the part unless the copy is verified.
@@ -362,12 +370,11 @@ class UpdateBannerGuardTest {
             assertTrue(rules, xml.contains("path=\"./update_backup\" />"))
             assertTrue(rules, xml.contains("path=\"update_install_marker.xml\" />"))
         }
-        // Row 1176: a shrunk library keeps the last full copy, and never becomes the new reference. Tenth review: that copy's
-        // name is remembered, and only a VERIFIED copy of a library that did not shrink replaces size and name. Eleventh: a
-        // verified copy of the shrunk library is remembered apart, so the next one replaces it.
+        // Row 1176: a shrunk library never becomes the new reference. Tenth review: the last full copy's name is remembered,
+        // and only a VERIFIED copy of a library that did not shrink replaces size and name.
         assertTrue(backup.contains("val shrunk = UpdateBannerRules.libraryShrunk(size, prefs[UpdateBackupLastSizeKey] ?: 0)"))
-        assertTrue(backup.contains("if (result.verified && result.copy != null) {\n            ctx.dataStore.edit {\n                if (!shrunk) {\n                    it[UpdateBackupLastSizeKey] = size\n                    it[UpdateBackupAnchorKey] = result.copy\n                    it.remove(UpdateBackupShrunkCopyKey)\n                } else {\n                    it[UpdateBackupShrunkCopyKey] = result.copy"))
-        assertEquals(1, Regex("it\\[UpdateBackupShrunkCopyKey\\] = ").findAll(backup).count())
+        assertTrue(backup.contains("if (result.verified && !shrunk && result.copy != null) {\n            ctx.dataStore.edit {\n                it[UpdateBackupLastSizeKey] = size\n                it[UpdateBackupAnchorKey] = result.copy"))
+        assertFalse(backup.contains("UpdateBackupShrunkCopyKey"))
         assertEquals(1, Regex("it\\[UpdateBackupLastSizeKey\\] = ").findAll(backup).count())
         assertEquals(1, Regex("it\\[UpdateBackupAnchorKey\\] = ").findAll(backup).count())
         assertTrue(backup.contains("val anchor = prefs[UpdateBackupAnchorKey]?.takeIf { it.isNotBlank() }"))

@@ -33,12 +33,10 @@ val LastUpdateNotifiedTagKey = stringPreferencesKey("lastUpdateNotifiedTag")
 // Owner 2026-12-14: «Posponer» on the floating update card — the release postponed and when (epoch ms). New keys: never rename.
 val UpdatePostponedTagKey = stringPreferencesKey("update_postponed_tag")
 val UpdatePostponedAtKey = longPreferencesKey("update_postponed_at")
-// Row 1244 (review): library size of the last full pre-update copy (row 1176: a copy of a library under half of it keeps the old ones).
+// Row 1244 (review): library size of the last full pre-update copy (row 1176: a copy of a library under half of it never becomes the reference).
 val UpdateBackupLastSizeKey = intPreferencesKey("update_backup_last_size")
-// Row 1244 (tenth review): the name of that last full, verified pre-update copy — kept while the library is shrunk (row 1176).
+// Row 1244 (tenth review): the name of that last full, verified pre-update copy — never rotated out (twelfth review: with the five newest and the largest).
 val UpdateBackupAnchorKey = stringPreferencesKey("update_backup_anchor")
-// Row 1244 (eleventh review): the last verified pre-update copy of a SHRUNK library — the next one replaces it (row 1176).
-val UpdateBackupShrunkCopyKey = stringPreferencesKey("update_backup_shrunk_copy")
 // Row 1244 (review): the build whose «Novedades» sheet is still owed (offline first start); 0 = none. Cleared when it is shown.
 val WhatsNewPendingCodeKey = intPreferencesKey("whats_new_pending_code")
 // Home shows ONLY taste-based suggestions (followed artists / history / favourites + YouTube's

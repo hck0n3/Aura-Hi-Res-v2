@@ -251,12 +251,16 @@ object UpdateBannerRules {
     private const val BACKUP_SUFFIX = ".backup"
     private val BACKUP_NAME = Regex("^Aura_antes_de_actualizar_\\d{14}(?: \\(\\d+\\))?\\.backup$")
 
-    /** [stamp] = yyyyMMddHHmmss. */
+    /**
+     * [stamp] = yyyyMMddHHmmss. Twelfth review of row 1244: new names use UTC (a daylight-saving change, a trip or a fixed
+     * clock no longer makes a newer copy look older); names written before in local time keep the same format and parse
+     * alike. A one-time mix of both orders by up to a few hours, which is harmless: the largest copy is always kept.
+     */
     fun backupFileName(stamp: String): String = BACKUP_PREFIX + stamp + BACKUP_SUFFIX
 
     fun isPreUpdateBackup(name: String): Boolean = BACKUP_NAME.matches(name)
 
-    /** Eleventh review: the yyyyMMddHHmmss stamp of a pre-update copy or its `.part` (sortable as text); null for any other name. */
+    /** The yyyyMMddHHmmss stamp of a pre-update copy or its `.part` (sortable as text); null for any other name. */
     fun backupStamp(name: String): String? {
         val base = name.removeSuffix(PARTIAL_SUFFIX)
         if (!isPreUpdateBackup(base)) return null
@@ -293,48 +297,57 @@ object UpdateBannerRules {
     }
 
     /**
-     * Which of Aura's pre-update files (copies and `.part`, by name only — no file is read to decide) go after a copy was
-     * written ([keep]; [alsoKeep]: files that must stay with it). Never a file of any other name, never [keep]. Eleventh
-     * review of row 1244, simple rules that keep files when unsure:
-     * - [shrunk] (row 1176: the library is under half its last full copy's size): only with the last full copy ([anchor])
-     *   in this folder; it stays, and so does EVERYTHING newer than it (a later copy or `.part` may hold a bigger library
-     *   that was never verified); only files older than it go, plus, after a [verified] copy, the previous verified copy of
-     *   the shrunk library ([previousShrunk]), so a library trimmed on purpose keeps one copy, not one per update. No
-     *   [anchor], or one this folder does not hold: nothing at all is deleted.
-     * - not shrunk, [verified] copy: every other one goes (it is the new last full copy).
-     * - not shrunk, unverified or failed copy (a provider that reports no size, or a copy cut short): the copies of the
-     *   newest [UNVERIFIED_KEEP] stamps stay, the [anchor] stays and nothing newer than it goes; older stamps go, so a
-     *   provider that never verifies does not pile up one copy per update.
+     * Twelfth review of row 1244: which of Aura's pre-update files go after a write, as the «Copia automática» keeps its
+     * copies ([iad1tya.echo.music.backup.AutoBackupPolicy.KEEP], row 1176) — one simple rule for the SAF folder, MediaStore
+     * and Android 8–9, whatever the library did. [files]: every file in the folder with the size the folder reports for it
+     * (0 = unknown); only names of this pattern are ever deleted. A copy and its `.part` (same stamp) count as one.
+     * Kept:
+     * - the [BACKUP_KEEP] newest stamps that have a finished copy;
+     * - the LARGEST file (a ZIP's size follows the library's) with its stamp: the biggest library survives a shrink, a
+     *   wipe, a reinstall or lost settings, with no stored size; an unknown size (0) never counts as the largest. It may
+     *   be a `.part` (a complete one next to a copy cut short, or from a provider whose copies always fail);
+     * - the [anchor] (the last full copy, if known and present), [keep] and [alsoKeep] with their stamps;
+     * - at most [ORPHAN_PARTS_KEEP] `.part` files with no finished copy next to them: the largest file if it is one, then
+     *   the newest.
+     * [finished] false (the write made no finished copy): no finished copy and no `.part` with one goes — only orphan `.part`
+     * files beyond those kept, so a provider whose copies always fail does not pile them up.
      */
     fun backupsToDelete(
-        names: List<String>,
+        files: Map<String, Long>,
         keep: String,
-        shrunk: Boolean = false,
-        verified: Boolean = true,
         anchor: String? = null,
         alsoKeep: Set<String> = emptySet(),
-        previousShrunk: String? = null,
+        finished: Boolean = true,
     ): List<String> {
-        val ours = names.filter { backupStamp(it) != null }
-        val anchorStamp = anchor?.takeIf { it in names }?.let(::backupStamp)
-        if (shrunk) {
-            if (anchorStamp == null) return emptyList()
-            val kept = alsoKeep + keep + anchor
-            return ours.filter { n -> n !in kept && (backupStamp(n)!! < anchorStamp || (verified && n == previousShrunk)) }
-        }
-        val kept = alsoKeep + keep
-        if (verified) return ours.filter { it !in kept }
-        val newest = ours.mapNotNull(::backupStamp).distinct().sortedDescending().take(UNVERIFIED_KEEP).toSet()
+        val ours = files.keys.filter { backupStamp(it) != null }
+        val withCopy = ours.filter(::isPreUpdateBackup).map { backupStamp(it)!! }.toSet()
+        val largest = ours.filter { (files[it] ?: 0L) > 0L }.maxByOrNull { files.getValue(it) }
+        val orphans = ours.filter { isPartialBackup(it) && backupStamp(it) !in withCopy }
+        val keptStamps = withCopy.sortedDescending().take(BACKUP_KEEP).toSet() +
+            (listOfNotNull(largest?.takeIf { it !in orphans }, anchor?.takeIf { it in files }) + keep + alsoKeep).mapNotNull(::backupStamp)
+        val orphansKept = (listOfNotNull(largest?.takeIf { it in orphans }) + orphans.sortedByDescending { backupStamp(it)!! + "|" + it })
+            .distinct().take(ORPHAN_PARTS_KEEP).toSet()
         return ours.filter { n ->
-            val stamp = backupStamp(n)!!
-            n !in kept && n != anchor && stamp !in newest && (anchorStamp == null || stamp < anchorStamp)
+            when {
+                n == keep || n in alsoKeep -> false
+                n in orphans -> n !in orphansKept
+                !finished -> false
+                else -> backupStamp(n) !in keptStamps
+            }
         }
     }
 
-    /** How many of the newest copies (by stamp, a copy and its `.part` together) stay after an unverified or failed copy. */
-    const val UNVERIFIED_KEEP = 3
+    /** How many pre-update copies stay: the same as the automatic copies (row 1176). */
+    const val BACKUP_KEEP = iad1tya.echo.music.backup.AutoBackupPolicy.KEEP
 
-    /** Row 1176's rule, the same as the automatic copies' ([iad1tya.echo.music.backup.AutoBackupPolicy.isShrunk]). */
+    /** How many `.part` files with no finished copy next to them stay (each may be the only complete copy of its moment). */
+    const val ORPHAN_PARTS_KEEP = 3
+
+    /**
+     * Row 1176's rule, the same as the automatic copies' ([iad1tya.echo.music.backup.AutoBackupPolicy.isShrunk]). Twelfth
+     * review: it no longer decides any deletion ([backupsToDelete] keeps the largest copy instead); it only keeps a shrunk
+     * library's copy from becoming the reference (the last full copy, [UpdateBackup]'s anchor).
+     */
     fun libraryShrunk(librarySize: Int, lastFullSize: Int): Boolean =
         iad1tya.echo.music.backup.AutoBackupPolicy.isShrunk(librarySize, lastFullSize)
 }

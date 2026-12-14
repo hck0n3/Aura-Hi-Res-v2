@@ -40,11 +40,11 @@ object UpdateBackupFlow {
 
     /**
      * Writes the copy as `<name>.part`, then gives it its final name (rename, else a byte copy checked by
-     * [UpdateBannerRules.copyCheck]) and rotates ([UpdateBannerRules.backupsToDelete], which says what goes): never the
-     * copy just made, never the complete `.part` kept with an unverified or failed one, never [anchor] (the last full
-     * copy) nor, with a shrunk library, anything newer than it. [previousShrunk]: the last verified copy of the shrunk library.
+     * [UpdateBannerRules.copyCheck]) and rotates ([UpdateBannerRules.backupsToDelete], twelfth review: the newest copies,
+     * the largest one and [anchor], the last full copy): never the copy just made, never the complete `.part` kept with an
+     * unverified or failed one; after a failed one (no finished copy) no finished copy goes, only surplus orphan `.part`s.
      */
-    fun write(folder: Folder, name: String, shrunk: Boolean, anchor: String?, previousShrunk: String? = null): Result {
+    fun write(folder: Folder, name: String, anchor: String?): Result {
         val part = folder.create(UpdateBannerRules.partialBackupName(name)) ?: return Result(null, false)
         if (!folder.export(part)) {
             folder.delete(part)
@@ -81,7 +81,9 @@ object UpdateBackupFlow {
             }
         }
         val keep = result.copy ?: part
-        val gone = UpdateBannerRules.backupsToDelete(folder.names(), keep, shrunk, result.verified, anchor, kept, previousShrunk)
+        // The sizes the folder reports (metadata only, no file is read): the largest copy is never rotated out.
+        val files = folder.names().associateWith { if (UpdateBannerRules.backupStamp(it) != null) folder.size(it) else 0L }
+        val gone = UpdateBannerRules.backupsToDelete(files, keep, anchor, kept, finished = result.copy != null)
         gone.forEach { folder.delete(it) }
         return result
     }

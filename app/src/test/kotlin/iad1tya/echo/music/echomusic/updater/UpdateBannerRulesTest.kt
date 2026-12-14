@@ -172,49 +172,45 @@ class UpdateBannerRulesTest {
     }
 
     @Test
-    fun `with a shrunk library no earlier pre-update copy is ever deleted, whatever its content looks like`() {
-        // Eighth review (row 1176): no guess about a file's content (a cloud provider reporting size 0, a stream with no size,
-        // a copy that may be cut) can delete a copy — only its name and the library's size decide.
-        val keep = "Aura_antes_de_actualizar_20261214120000.backup"
-        val maybeCut = "Aura_antes_de_actualizar_20261213120000.backup"
-        val good = "Aura_antes_de_actualizar_20261201000000.backup"
-        val partial = UpdateBannerRules.partialBackupName("Aura_antes_de_actualizar_20261212000000.backup")
-        val folder = listOf(keep, maybeCut, good, partial, "mine.zip")
-        // Ninth review: shrunk deletes NOTHING, not even a `.part` — it may be the newest complete copy (Android closed Aura
-        // while it was being renamed or copied to its final name, next to a cut file with the final name).
-        assertEquals("shrunk: nothing goes", emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = keep, shrunk = true))
-        val killedMidCopy = listOf("Aura_antes_de_actualizar_20261210000000.backup", "Aura_antes_de_actualizar_20261210000000.backup.part")
-        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(killedMidCopy, keep = "Aura_antes_de_actualizar_20261214000000.backup", shrunk = true))
-        assertEquals("not shrunk: every earlier copy goes after a good one", listOf(maybeCut, good, partial), UpdateBannerRules.backupsToDelete(folder, keep = keep))
-        assertFalse("never the new copy", keep in UpdateBannerRules.backupsToDelete(folder, keep = keep))
-        assertFalse("never another file", "mine.zip" in UpdateBannerRules.backupsToDelete(folder, keep = keep))
+    fun `the newest five copies stay, plus the largest and the last full one, whatever the library did`() {
+        // Twelfth review of row 1244: one rule modelled on the «Copia automática» (KEEP = 5, row 1176), by name and size only.
+        val b = (1..9).map { UpdateBannerRules.backupFileName("2026120${it}120000") }
+        assertEquals(iad1tya.echo.music.backup.AutoBackupPolicy.KEEP, UpdateBannerRules.BACKUP_KEEP)
+        val sizes = linkedMapOf<String, Long>()
+        b.forEach { sizes[it] = 1000L }
+        sizes[b[1]] = 9000L // the biggest library, long ago
+        sizes["mine.zip"] = 99_000L
+        // After a copy: the five newest (b[4]..b[8]) + the largest (b[1]); never another file.
+        assertEquals(listOf(b[0], b[2], b[3]), UpdateBannerRules.backupsToDelete(sizes, keep = b[8]))
+        // The last full copy stays too.
+        assertEquals(listOf(b[2], b[3]), UpdateBannerRules.backupsToDelete(sizes, keep = b[8], anchor = b[0]))
+        // An unknown size (0) never counts as the largest over a known one, and is never kept by the size rule alone.
+        sizes[b[0]] = 0L
+        assertEquals(listOf(b[0], b[2], b[3]), UpdateBannerRules.backupsToDelete(sizes, keep = b[8]))
+        // All unknown: only the five newest.
+        val unknown = b.associateWith { 0L }
+        assertEquals(b.take(4), UpdateBannerRules.backupsToDelete(unknown, keep = b[8]))
     }
 
     @Test
-    fun `rotation after a copy - verified, unverified, shrunk with and without the last full copy`() {
-        val b = (1..4).map { UpdateBannerRules.backupFileName("2026120${it}120000") }
+    fun `a copy and its part count as one, and orphan parts stay bounded`() {
+        val b = (1..9).map { UpdateBannerRules.backupFileName("2026120${it}120000") }
         val p = b.map(UpdateBannerRules::partialBackupName)
-        val folder = listOf(b[0], b[1], p[1], b[2], p[3], "mine.zip")
-        // Verified, not shrunk: every older copy and part goes.
-        assertEquals(listOf(b[0], b[1], p[1], p[3]), UpdateBannerRules.backupsToDelete(folder, keep = b[2]))
-        // Unverified (or failed), eleventh review: the newest three stamps stay (a copy with its part), older ones go...
-        assertEquals(listOf(b[0]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], verified = false, alsoKeep = setOf(p[3])))
-        // ...but never the last full copy, nor anything newer than it.
-        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = b[2], verified = false, anchor = b[0], alsoKeep = setOf(p[3])))
-        assertEquals(listOf(b[0]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], verified = false, anchor = b[1], alsoKeep = setOf(p[3])))
-        // Shrunk with the last full copy known (row 1176): it stays, and so does everything newer than it — a later copy or
-        // part may hold a bigger library that was never verified; only older files go...
-        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true, anchor = b[0]))
-        assertEquals(listOf(b[0]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true, anchor = b[1]))
-        // ...plus, after a verified copy, the previous verified copy of the shrunk library (one copy, not one per update).
-        assertEquals(listOf(b[1]), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true, anchor = b[0], previousShrunk = b[1]))
-        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true, verified = false, anchor = b[0], previousShrunk = b[1], alsoKeep = setOf(p[3])))
-        // Shrunk with none known: nothing at all.
-        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = b[2], shrunk = true))
-        // Shrunk with a last full copy this folder does not hold (another folder chosen since, or deleted): nothing either.
-        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder - b[0], keep = b[2], shrunk = true, anchor = b[0]))
-        // Not shrunk: the anchor is no reason to keep anything.
-        assertTrue(b[0] in UpdateBannerRules.backupsToDelete(folder, keep = b[2], anchor = b[0]))
+        // b[2] was cut while copying (its complete part is the real one); five parts with no finished copy.
+        val files = linkedMapOf(b[2] to 100L, p[2] to 5000L, p[0] to 5000L, p[1] to 5000L, p[3] to 5000L, p[4] to 5000L, p[5] to 5000L, b[8] to 4000L)
+        val gone = UpdateBannerRules.backupsToDelete(files, keep = b[8])
+        // b[2] with its part: one of the five newest copies, and the largest file is its part — kept together.
+        assertFalse(b[2] in gone || p[2] in gone)
+        // Orphan parts: the three newest stay, older ones go...
+        assertEquals(listOf(p[0], p[1]), gone)
+        // ...unless the largest file is one of them: it takes the first of the three places.
+        val big = files + (p[0] to 9000L)
+        assertEquals(listOf(p[1], p[3]), UpdateBannerRules.backupsToDelete(big, keep = b[8]))
+        // After a write with no finished copy (failed): never a finished copy nor a part next to one; only surplus orphans.
+        val failed = UpdateBannerRules.backupsToDelete(files + (p[7] to 5000L), keep = p[7], finished = false)
+        assertEquals(listOf(p[0], p[1], p[3]), failed)
+        // Things that must stay with the copy just made are never touched.
+        assertFalse(p[1] in UpdateBannerRules.backupsToDelete(files, keep = b[8], alsoKeep = setOf(p[1])))
     }
 
     @Test
@@ -279,25 +275,23 @@ class UpdateBannerRulesTest {
     }
 
     @Test
-    fun `only the newest pre-update copy is kept, never another file`() {
+    fun `pre-update copies have their own names, and no other file is ever deleted`() {
         val name = UpdateBannerRules.backupFileName("20261214120000")
         assertEquals("Aura_antes_de_actualizar_20261214120000.backup", name)
         assertTrue(UpdateBannerRules.isPreUpdateBackup(name))
         assertTrue(UpdateBannerRules.isPreUpdateBackup("Aura_antes_de_actualizar_20261214120000 (1).backup"))
         assertFalse("the automatic copies are not ours", UpdateBannerRules.isPreUpdateBackup("Aura_auto_20261214120000.backup"))
+        // Never another file — the automatic copies included — whatever its size (twelfth review: up to five copies stay).
         val folder = listOf(name, "Aura_antes_de_actualizar_20261201000000.backup", "Aura_auto_20261214120000.backup", "mine.zip")
-        assertEquals(listOf("Aura_antes_de_actualizar_20261201000000.backup"), UpdateBannerRules.backupsToDelete(folder, keep = name))
-        // Row 1176: a library under half its last copied size deletes no earlier copy.
-        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = name, shrunk = true))
+        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder.associateWith { 1L }, keep = name))
         // Sixth review: a copy is written under a temporary name, and nothing else ending in .part is ever ours. Ninth review:
-        // a `.part` left behind may be complete, so it goes only after a good copy with a library that did not shrink.
+        // a `.part` left behind may be complete (twelfth: it stays like a copy).
         val partial = UpdateBannerRules.partialBackupName("Aura_antes_de_actualizar_20261210000000.backup")
         assertEquals("Aura_antes_de_actualizar_20261210000000.backup.part", partial)
         assertTrue(UpdateBannerRules.isPartialBackup(partial))
         assertFalse("a finished copy is not partial", UpdateBannerRules.isPreUpdateBackup(partial))
         assertFalse(UpdateBannerRules.isPartialBackup("mine.part"))
-        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder + partial + "mine.part", keep = name, shrunk = true))
-        assertEquals(listOf("Aura_antes_de_actualizar_20261201000000.backup", partial), UpdateBannerRules.backupsToDelete(folder + partial + "mine.part", keep = name))
+        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete((folder + partial + "mine.part").associateWith { 1L }, keep = name))
         assertTrue(UpdateBannerRules.libraryShrunk(librarySize = 40, lastFullSize = 100))
         assertFalse(UpdateBannerRules.libraryShrunk(60, 100))
         assertFalse("no reference yet", UpdateBannerRules.libraryShrunk(1, 0))
