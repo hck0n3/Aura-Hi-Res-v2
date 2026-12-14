@@ -177,6 +177,7 @@ class SpeakerVolumeCapWiringGuardTest {
         assertTrue(player.contains("AudioOffloadGate.BlockReason.SPEAKER_VOLUME_CAP ->"))
         assertTrue(player.contains("stringResource(R.string.audio_offload_disabled_by_speaker_volume_cap)"))
         // Review 5: this reason only pauses offload; the switch stays operable and shows the user's own choice.
+        assertTrue(player.contains("val offloadPausedOnSpeaker =\n        offloadBlock == iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.SPEAKER_VOLUME_CAP\n"))
         assertTrue(player.contains("val offloadSwitchLocked = offloadBlockedReason != null && !offloadPausedOnSpeaker"))
         assertTrue(player.contains("checked = if (offloadSwitchLocked) false else audioOffload,"))
         assertTrue(player.contains("enabled = !offloadSwitchLocked,"))
