@@ -96,4 +96,24 @@ class NoRepeatKeyTest {
         assertEquals(NoRepeatKey.versionOrNull("Hello (Live)", "Artist"), NoRepeatKey.versionOrNull("Artist - Hello (Live)", "ArtistVEVO"))
         assertNotEquals(NoRepeatKey.versionOrNull("Hello (Live)", "Artist"), NoRepeatKey.versionOrNull("Hello (Remix)", "Artist"))
     }
+
+    /** Row 1220, review 2026-12-14: the version is ONLY its marker, or the same live performance would come back in Descubrir. */
+    @Test
+    fun `en Descubrir, el mismo en vivo o remix con otra etiqueta sigue siendo uno`() {
+        val live = NoRepeatKey.versionOrNull("Hello (Live)", "Artist")
+        for (same in listOf("Hello (Official Live Video)", "Hello (Live Video)", "Hello (En Vivo Oficial)", "Hello (En Vivo)", "Hello (Ao Vivo)", "Hello - Live at Wembley")) {
+            assertEquals(same, live, NoRepeatKey.versionOrNull(same, "Artist"))
+        }
+        val remix = NoRepeatKey.versionOrNull("Hello (Remix)", "Artist")
+        assertEquals(remix, NoRepeatKey.versionOrNull("Hello (Official Remix)", "Artist"))
+        // Conservative: a remixer's name is dropped, every remix of the song is one version (never a repeat).
+        assertEquals(remix, NoRepeatKey.versionOrNull("Hello (Tiësto Remix)", "Artist"))
+        // a live remix is its own version
+        assertNotEquals(live, NoRepeatKey.versionOrNull("Hello (Live) [Remix]", "Artist"))
+        assertNotEquals(remix, NoRepeatKey.versionOrNull("Hello (Live) [Remix]", "Artist"))
+        // Conocidas / Equilibrado: the queue key folds all of them into the original, as before
+        for (t in listOf("Hello (Official Live Video)", "Hello (En Vivo Oficial)", "Hello (Official Remix)", "Hello (Tiësto Remix)", "Hello (Live) [Remix]")) {
+            assertEquals(t, queueKey("Hello"), queueKey(t))
+        }
+    }
 }
