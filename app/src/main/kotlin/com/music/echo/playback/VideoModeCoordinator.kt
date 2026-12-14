@@ -684,15 +684,9 @@ class VideoModeCoordinator(private val service: MusicService) {
             val attempt = attemptBefore ?: 0
             // T14: the first try of an id the next video's prefetch is resolving right now takes that prefetch's URL.
             val prefetched = if (attempt == 0) awaitNextVideoPrefetch(id) else null
-            // Row 1272 (review): that prefetch found nothing → its rungs are not walked again (it keeps InnerTube's error).
-            val walked = if (attempt == 0 && prefetched == null) speculativeFailureToSkip(id) else null
-            val outcome = prefetched?.let { LadderOutcome(it, null) }
-                ?: resolveVideoDownTheLadder(
-                    id,
-                    maxH,
-                    startAttempt = if (walked != null) firstRungAfterSpeculative else attempt,
-                    priorInnerTubeError = walked?.innerTubeError,
-                )
+            // Row 1272 (third review): a speculative resolve that found nothing does NOT shorten the ladder — it starts at
+            // `attempt` (0 on a first try) as always: the best picture and a video never lost outweigh the seconds saved.
+            val outcome = prefetched?.let { LadderOutcome(it, null) } ?: resolveVideoDownTheLadder(id, maxH, attempt)
             val resolved = outcome.resolved
             withContext(Dispatchers.Main) {
                 videoFallbackInFlight.remove(id)
@@ -780,13 +774,8 @@ class VideoModeCoordinator(private val service: MusicService) {
      *
      * Bloquea: llámese solo desde [Dispatchers.IO].
      */
-    private suspend fun resolveVideoDownTheLadder(
-        id: String,
-        maxH: Int?,
-        startAttempt: Int,
-        priorInnerTubeError: Throwable? = null,
-    ): LadderOutcome {
-        var innerTubeError: Throwable? = priorInnerTubeError
+    private suspend fun resolveVideoDownTheLadder(id: String, maxH: Int?, startAttempt: Int): LadderOutcome {
+        var innerTubeError: Throwable? = null
 
         fun pipePipe(exclude: Set<Int>, forceMuxed: Boolean): ResolvedVideo? =
             YTPlayerUtils.adaptiveVideoStreamNewPipe(id, service.connectivityManager, maxH, exclude, forceMuxed)
@@ -1384,19 +1373,14 @@ class VideoModeCoordinator(private val service: MusicService) {
                     videoItagForId[id] = picked.itag
                     if (picked.isMuxed) newPipeMuxedVideoIds.add(id) else newPipeMuxedVideoIds.remove(id)
                 } else {
-                    // Row 1272 (review): the same InnerTube call in its Diag form, so a failure keeps its cause (network or not).
-                    var inner = speculativeInnerTube(id, maxH)
-                    url = inner.getOrNull()
+                    url = runCatching { YTPlayerUtils.videoStreamUrl(id, service.connectivityManager, maxH) }.getOrNull()
                     // TV robustness: if 1080p came back empty, fall back to the default resolution (matches
                     // applyVideoToCurrent / prebuildNextVideoItem) so the pre-resolved URL is never black-screened.
                     if (url.isNullOrEmpty() && maxH != null) {
-                        inner = speculativeInnerTube(id, null)
-                        url = inner.getOrNull()
+                        url = runCatching { YTPlayerUtils.videoStreamUrl(id, service.connectivityManager, null) }.getOrNull()
                     }
                     if (!url.isNullOrEmpty()) {
                         newPipeMuxedVideoIds.remove(id)
-                    } else if (stamp == videoQualityStamp) {
-                        noteSpeculativeFailure(id, inner.exceptionOrNull())
                     }
                 }
                 val resolved = url
@@ -1435,44 +1419,6 @@ class VideoModeCoordinator(private val service: MusicService) {
 
     /** Row 1272: the current song's speculative URL resolve last launched ([prefetchCurrentVideoUrl]). */
     @Volatile private var currentVideoResolve: Pair<String, Job>? = null
-
-    /** Row 1272 (review): a speculative resolve that tried PipePipe and InnerTube and got no URL — when, and InnerTube's error. */
-    private class SpeculativeFailure(val atMs: Long, val innerTubeError: Throwable?)
-
-    private val speculativeFailures = java.util.concurrent.ConcurrentHashMap<String, SpeculativeFailure>()
-
-    /**
-     * Row 1272 (review): the rungs a failed speculative resolve already walked — PipePipe adaptive with this id's exclusions,
-     * then InnerTube — so the toggle that waited for it goes on from the next rung instead of walking them again (the
-     * entry used to cost both resolves one after the other).
-     */
-    private val firstRungAfterSpeculative: Int = generateSequence(0) { it + 1 }.first {
-        VideoFormatFallback.sourceForAttempt(it) !in setOf(
-            VideoFormatFallback.Source.PIPEPIPE_ADAPTIVE,
-            VideoFormatFallback.Source.PIPEPIPE_ADAPTIVE_EXCLUDING,
-            VideoFormatFallback.Source.INNERTUBE,
-        )
-    }
-
-    private suspend fun speculativeInnerTube(id: String, maxH: Int?): Result<String> =
-        runCatching { YTPlayerUtils.videoStreamUrlDiag(id, service.connectivityManager, maxH) }.getOrElse { Result.failure(it) }
-
-    private fun noteSpeculativeFailure(id: String, innerTubeError: Throwable?) {
-        speculativeFailures[id] = SpeculativeFailure(System.currentTimeMillis(), innerTubeError)
-    }
-
-    /**
-     * Row 1272 (review): the speculative failure the ladder may skip, consumed. Only one as recent as a URL it would have
-     * found ([VideoModePlanning.URL_CACHE_TTL_MS]) and never a network failure (row 1048: that says nothing about the
-     * formats — the whole ladder runs again).
-     */
-    private fun speculativeFailureToSkip(id: String): SpeculativeFailure? {
-        val failure = speculativeFailures.remove(id) ?: return null
-        if (System.currentTimeMillis() - failure.atMs > VideoModePlanning.URL_CACHE_TTL_MS) return null
-        val e = failure.innerTubeError
-        if (e is java.io.IOException || (e != null && PlaybackErrorClassifier.isConnectivityCause(e))) return null
-        return failure
-    }
 
     /**
      * T14: a skip to the next video while its prefetch is still resolving would extract the same video twice at once. Waits
@@ -1570,17 +1516,12 @@ class VideoModeCoordinator(private val service: MusicService) {
                     videoItagForId[id] = picked.itag
                     if (picked.isMuxed) newPipeMuxedVideoIds.add(id) else newPipeMuxedVideoIds.remove(id)
                 } else {
-                    // Row 1272 (review): as prefetchCurrentVideoUrl — the Diag form, and a failure is noted for the ladder.
-                    var inner = speculativeInnerTube(id, maxH)
-                    url = inner.getOrNull()
+                    url = runCatching { YTPlayerUtils.videoStreamUrl(id, service.connectivityManager, maxH) }.getOrNull()
                     if (url.isNullOrEmpty() && maxH != null) {
-                        inner = speculativeInnerTube(id, null)
-                        url = inner.getOrNull()
+                        url = runCatching { YTPlayerUtils.videoStreamUrl(id, service.connectivityManager, null) }.getOrNull()
                     }
                     if (!url.isNullOrEmpty()) {
                         newPipeMuxedVideoIds.remove(id)
-                    } else if (stamp == videoQualityStamp) {
-                        noteSpeculativeFailure(id, inner.exceptionOrNull())
                     }
                 }
                 val resolved = url

@@ -98,7 +98,7 @@ class TvVideoLoadGuardTest {
         assertTrue(
             "only the first try of an id; a retry with another format keeps the ladder",
             live.indexOf("val prefetched = if (attempt == 0) awaitNextVideoPrefetch(id) else null") in 0 until
-                live.indexOf("startAttempt = if (walked != null) firstRungAfterSpeculative else attempt,"),
+                live.indexOf("?: resolveVideoDownTheLadder(id, maxH, attempt)"),
         )
         // The queue and the player are never touched: the soft «Música» exit (row 389) needs a single tracked video item.
         for (banned in listOf("replaceMediaItem", "videoModeItems[", "prepare(", "_videoUrl.value =", "_videoMode.value =")) {

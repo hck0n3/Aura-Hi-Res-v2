@@ -1,7 +1,6 @@
 package iad1tya.echo.music.playback
 
 import java.io.File
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,28 +81,21 @@ class ScreenOffVideoPrefetchGuardTest {
     }
 
     @Test
-    fun `a toggle after a failed speculative resolve does not walk the same rungs again`() {
+    fun `a failed speculative resolve never shortens the ladder`() {
         val src = coordinator()
-        // Both speculative resolves note a real failure (both sources tried, same quality) with InnerTube's error.
-        assertEquals(2, Regex("""\} else if \(stamp == videoQualityStamp\) \{\n\s+noteSpeculativeFailure\(id, inner\.exceptionOrNull\(\)\)""").findAll(src).count())
-        assertEquals("the Diag form keeps the cause", 4, Regex("""inner = speculativeInnerTube\(id, (maxH|null)\)""").findAll(src).count())
-        // The skipped rungs are exactly the two calls those resolves make; derived from the ladder, no number written.
-        val rung = src.substringAfter("private val firstRungAfterSpeculative: Int = ").substringBefore("\n    }\n")
-        for (source in listOf("PIPEPIPE_ADAPTIVE,", "PIPEPIPE_ADAPTIVE_EXCLUDING,", "INNERTUBE,")) {
-            assertTrue(source, rung.contains("VideoFormatFallback.Source.$source"))
-        }
-        assertFalse(rung.contains("MUXED") || rung.contains("VP9"))
-        val skip = src.substringAfter("private fun speculativeFailureToSkip(id: String): SpeculativeFailure? {").substringBefore("\n    }\n")
-        assertTrue("consumed once", skip.contains("speculativeFailures.remove(id) ?: return null"))
-        assertTrue("only as recent as a URL it would have found", skip.contains("> VideoModePlanning.URL_CACHE_TTL_MS) return null"))
-        assertTrue("row 1048: a network failure walks the whole ladder again", skip.contains(
-            "if (e is java.io.IOException || (e != null && PlaybackErrorClassifier.isConnectivityCause(e))) return null",
-        ))
+        // Third review: skipping the rungs a failed speculative resolve had walked was tried and withdrawn — a flaky network
+        // reads as a format failure there (PipePipe swallows its errors), the note outlived a quality change or a login, and
+        // rung 3 is a 360p file with its own audio, or no video at all (row 1048). The first try always starts at rung 0.
         val live = src.substringAfter("internal fun applyVideoToCurrent(").substringBefore("/** Un formato de video resuelto.")
-        assertTrue(live.contains("val walked = if (attempt == 0 && prefetched == null) speculativeFailureToSkip(id) else null"))
-        assertTrue(live.contains("startAttempt = if (walked != null) firstRungAfterSpeculative else attempt,"))
-        assertTrue("its InnerTube error still reaches row 1048's check", live.contains("priorInnerTubeError = walked?.innerTubeError,"))
+        assertTrue(live.contains("val prefetched = if (attempt == 0) awaitNextVideoPrefetch(id) else null"))
+        assertTrue("the ladder starts where this id's attempts stand (0 on a first try)", live.contains(
+            "val outcome = prefetched?.let { LadderOutcome(it, null) } ?: resolveVideoDownTheLadder(id, maxH, attempt)",
+        ))
+        assertTrue(live.contains("val attempt = attemptBefore ?: 0"))
         val ladder = src.substringAfter("private suspend fun resolveVideoDownTheLadder(").substringBefore("fun pipePipe(")
-        assertTrue(ladder.contains("var innerTubeError: Throwable? = priorInnerTubeError"))
+        assertTrue("no InnerTube error carried in from elsewhere", ladder.contains("var innerTubeError: Throwable? = null"))
+        for (gone in listOf("speculativeFailures", "firstRungAfterSpeculative", "priorInnerTubeError", "noteSpeculativeFailure", "speculativeInnerTube")) {
+            assertFalse("withdrawn: $gone", src.contains(gone))
+        }
     }
 }
