@@ -198,26 +198,40 @@ object FollowedReleaseSave {
     /** Eighth review: YouTube's «no such album» — an HTTP 404 answer ([status]), never another 4xx (tenth review: an answer). */
     fun isNotFound(status: Int?): Boolean = status == 404
 
-    /** Eleventh review: a release's tries so far and the day ([LocalDate.toEpochDay]) of the last one (null: stored before). */
-    data class Tries(val count: Int, val day: Long?)
+    /**
+     * Eleventh review: a release's tries so far and the day ([LocalDate.toEpochDay]) of the last one (null: none, or stored before).
+     * Twelfth review: [lastStart], when a pass last started it (epoch milliseconds; null: never).
+     */
+    data class Tries(val count: Int, val day: Long?, val lastStart: Long? = null)
 
     /** Eleventh review: the tries after one more on [today]; null when one was already counted today (refreshes by hand never add up). */
     fun nextTry(previous: Tries?, today: Long): Tries? =
-        if (previous?.day == today) null else Tries((previous?.count ?: 0) + 1, today)
+        if (previous?.day == today) null else Tries((previous?.count ?: 0) + 1, today, previous?.lastStart)
 
-    /** Fifth review: the tries of each release ("playId\tcount\tday"; eleventh review: "playId\tcount" read too); an unreadable entry is dropped. */
+    /**
+     * Twelfth review: the order a pass takes the releases in, round-robin — never started first, then the one started longest ago
+     * (then the fewer tries). A release that can never be decided (a copy whose page always fails without a 404) goes behind the
+     * others once started: the pending ones all get a turn, the pass's read budget is never taken by the same rows.
+     */
+    fun order(due: List<ReleaseRadarItem>, tries: Map<String, Tries>): List<ReleaseRadarItem> =
+        due.sortedWith(compareBy({ tries[it.playId]?.lastStart ?: 0L }, { tries[it.playId]?.count ?: 0 }))
+
+    /**
+     * Fifth review: the tries of each release ("playId\tcount\tday\tlastStart", twelfth review, an empty field for none; the earlier
+     * "playId\tcount\tday" and "playId\tcount" read too); an unreadable entry is dropped.
+     */
     fun readTries(stored: Set<String>): Map<String, Tries> = stored.mapNotNull { entry ->
         val parts = entry.split('\t')
         val count = parts.getOrNull(1)?.toIntOrNull()
-        val day = parts.getOrNull(2)?.toLongOrNull()
-        if (parts[0].isEmpty() || count == null || parts.size !in 2..3 || (parts.size == 3 && day == null)) null
-        else parts[0] to Tries(count, day)
+        val longs = parts.drop(2).map { if (it.isEmpty()) null else it.toLongOrNull() ?: return@mapNotNull null }
+        if (parts[0].isEmpty() || count == null || parts.size !in 2..4) null
+        else parts[0] to Tries(count, longs.getOrNull(0), longs.getOrNull(1))
     }.toMap()
 
     /** Only the releases still due are kept. */
     fun writeTries(tries: Map<String, Tries>, due: List<ReleaseRadarItem>): Set<String> {
         val ids = due.mapTo(HashSet()) { it.playId }
-        return tries.filterKeys { it in ids }.mapTo(HashSet()) { (id, t) -> if (t.day == null) "$id\t${t.count}" else "$id\t${t.count}\t${t.day}" }
+        return tries.filterKeys { it in ids }.mapTo(HashSet()) { (id, t) -> "$id\t${t.count}\t${t.day ?: ""}\t${t.lastStart ?: ""}" }
     }
 
     /**

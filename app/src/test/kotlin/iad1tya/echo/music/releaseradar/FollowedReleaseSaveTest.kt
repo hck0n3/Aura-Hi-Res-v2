@@ -333,7 +333,7 @@ class FollowedReleaseSaveTest {
         assertTrue("one read before (cached) included", pass.contains("suspend fun page(albumId: String): AlbumPage? {\n            rowReads += albumId\n            if (pages.containsKey(albumId)) return pages[albumId]"))
         assertTrue("a read refused by the budget is none either", pass.contains(
             "if (reads >= FollowedReleaseSave.MAX_PAGE_READS) {\n                unanswered += albumId\n                return null"))
-        assertTrue("per row", pass.contains("rowReads.clear()\n            localFailed = false\n            val rowPage = page(row.playId)"))
+        assertTrue("per row", pass.contains("rowReads.clear()\n            localFailed = false\n"))
         assertTrue("the stored titles not read: the phone's", pass.contains("} else if (titled == null) {\n                    localFailed = true\n                    FollowedReleaseSave.Have.UNKNOWN"))
         assertTrue("a failed save: the phone's", pass.contains("if (have == FollowedReleaseSave.Have.NO) localFailed = true\n"))
         assertTrue(pass.contains(
@@ -353,20 +353,70 @@ class FollowedReleaseSaveTest {
         var t: FollowedReleaseSave.Tries? = null
         repeat(3) { FollowedReleaseSave.nextTry(t, today)?.let { t = it } }
         assertEquals(1, t?.count)
-        // The day goes with the count in the same preference; an entry of the earlier form still reads.
+        // Twelfth review: a try keeps the row's last start.
+        assertEquals(FollowedReleaseSave.Tries(1, today, 7L), FollowedReleaseSave.nextTry(FollowedReleaseSave.Tries(0, null, 7L), today))
+        // The day and the last start go with the count in the same preference; entries of the earlier forms still read.
         val stored = FollowedReleaseSave.writeTries(
-            mapOf("MPREb_a" to FollowedReleaseSave.Tries(2, today), "MPREb_b" to FollowedReleaseSave.Tries(1, null), "MPREb_gone" to FollowedReleaseSave.Tries(1, today)),
-            listOf(row("MPREb_a"), row("MPREb_b")),
+            mapOf(
+                "MPREb_a" to FollowedReleaseSave.Tries(2, today), "MPREb_b" to FollowedReleaseSave.Tries(1, null),
+                "MPREb_c" to FollowedReleaseSave.Tries(0, null, 1_700_000_000_000L), "MPREb_gone" to FollowedReleaseSave.Tries(1, today),
+            ),
+            listOf(row("MPREb_a"), row("MPREb_b"), row("MPREb_c")),
         )
-        assertEquals(setOf("MPREb_a\t2\t20000", "MPREb_b\t1"), stored)
+        assertEquals(setOf("MPREb_a\t2\t20000\t", "MPREb_b\t1\t\t", "MPREb_c\t0\t\t1700000000000"), stored)
         assertEquals(
-            mapOf("MPREb_a" to FollowedReleaseSave.Tries(2, today), "MPREb_b" to FollowedReleaseSave.Tries(1, null), "MPREb_old" to FollowedReleaseSave.Tries(2, null)),
-            FollowedReleaseSave.readTries(stored + "MPREb_old\t2" + "broken" + "x\tnope" + "y\t1\tnope" + "\t1" + "z\t1\t2\t3"),
+            mapOf(
+                "MPREb_a" to FollowedReleaseSave.Tries(2, today), "MPREb_b" to FollowedReleaseSave.Tries(1, null),
+                "MPREb_c" to FollowedReleaseSave.Tries(0, null, 1_700_000_000_000L),
+                "MPREb_old" to FollowedReleaseSave.Tries(2, null), "MPREb_old3" to FollowedReleaseSave.Tries(1, today),
+            ),
+            FollowedReleaseSave.readTries(
+                stored + "MPREb_old\t2" + "MPREb_old3\t1\t20000" + "broken" + "x\tnope" + "y\t1\tnope" + "\t1" + "z\t1\t2\t3\t4" + "w\t1\t2\tnope",
+            ),
         )
         val pass = main("releaseradar/ReleaseRadarWorker.kt").substringAfter("private suspend fun saveFollowedReleasesLocked(").substringBefore("\n    }\n")
         assertTrue(pass.contains("val today = LocalDate.now().toEpochDay()"))
         assertTrue(pass.contains("val next = if (isTry) FollowedReleaseSave.nextTry(tries[playId], today) else null\n            if (next == null) {\n                undecided++\n                continue"))
         assertTrue("no new preference key", pass.contains(".putStringSet(AUTO_SAVE_TRIES_KEY, FollowedReleaseSave.writeTries(tries, due))"))
+    }
+
+    @Test
+    fun `round-robin - a release that cannot be decided never holds the pending ones back`() {
+        // Twelfth review: a stuck row (a copy whose page always fails without a 404: never a try, count 0) that started last pass goes
+        // behind a pending row that never started.
+        val stuck = row("MPREb_stuck", day = today.minusDays(1))
+        val pending = row("MPREb_pending", day = today.minusDays(9))
+        assertEquals(listOf("MPREb_pending", "MPREb_stuck"),
+            FollowedReleaseSave.order(listOf(stuck, pending), mapOf("MPREb_stuck" to FollowedReleaseSave.Tries(0, null, 1_000L))).map { it.playId })
+        // Never started before any, started longest ago next; the same start (or none): fewer tries first.
+        val tries = mapOf(
+            "MPREb_a" to FollowedReleaseSave.Tries(0, null, 3_000L), "MPREb_b" to FollowedReleaseSave.Tries(0, null, 2_000L),
+            "MPREb_c" to FollowedReleaseSave.Tries(2, 1L, 2_000L), "MPREb_d" to FollowedReleaseSave.Tries(1, 1L),
+        )
+        assertEquals(listOf("MPREb_e", "MPREb_d", "MPREb_b", "MPREb_c", "MPREb_a"),
+            FollowedReleaseSave.order(listOf("a", "b", "c", "d", "e").map { row("MPREb_$it") }, tries).map { it.playId })
+        // N pending rows that are never decided, with the pass's budget for 2 of them (MAX_ROW_READS each): every one starts within
+        // ⌈N / 2⌉ passes, also behind two stuck rows that started first.
+        val perPass = FollowedReleaseSave.MAX_PAGE_READS / FollowedReleaseSave.MAX_ROW_READS
+        assertEquals(2, perPass)
+        for (n in listOf(1, 2, 5, 9)) {
+            val rows = listOf(row("MPREb_s1"), row("MPREb_s2")) + (1..n).map { row("MPREb_p$it") }
+            val state = HashMap<String, FollowedReleaseSave.Tries>()
+            val started = HashSet<String>()
+            val passes = (n + 2 + perPass - 1) / perPass
+            for (pass in 1..passes) {
+                FollowedReleaseSave.order(rows, state).take(perPass).forEach {
+                    started += it.playId
+                    state[it.playId] = (state[it.playId] ?: FollowedReleaseSave.Tries(0, null)).copy(lastStart = pass * 1_000L)
+                }
+            }
+            assertEquals("n=$n", rows.map { it.playId }.toSet(), started)
+        }
+        val pass = main("releaseradar/ReleaseRadarWorker.kt").substringAfter("private suspend fun saveFollowedReleasesLocked(").substringBefore("\n    }\n")
+        assertTrue(pass.contains("for (row in FollowedReleaseSave.order(due, tries)) {"))
+        assertTrue("every row started is stamped, counted or not", pass.contains(
+            "localFailed = false\n            tries[row.playId] = (tries[row.playId] ?: FollowedReleaseSave.Tries(0, null)).copy(lastStart = startedAt)\n            val rowPage = page(row.playId)"))
+        assertTrue("once a pass, in milliseconds", pass.contains("val startedAt = System.currentTimeMillis()"))
     }
 
     @Test
@@ -447,7 +497,7 @@ class FollowedReleaseSaveTest {
         assertTrue("saved only when it has none", pass.contains("if (have == FollowedReleaseSave.Have.NO &&\n                try {"))
         assertTrue("a row starts only with all its reads left", pass.contains(
             "if (reads + FollowedReleaseSave.MAX_ROW_READS > FollowedReleaseSave.MAX_PAGE_READS) {\n                undecided++\n                continue"))
-        assertTrue("the rows tried before go last", pass.contains("for (row in due.sortedBy { tries[it.playId]?.count ?: 0 }) {"))
+        assertFalse(pass.contains("due.sortedBy {"))
         assertTrue("by title among every stored album", pass.contains(
             "val titled = titleIndex(database)?.let { FollowedReleaseSave.storedTitled(row, found.album.title, it) }"))
         assertTrue("read once a pass", pass.contains("index ?: try {\n            FollowedReleaseSave.titleIndex(database.albumIdsAndTitles()).also { index = it }"))

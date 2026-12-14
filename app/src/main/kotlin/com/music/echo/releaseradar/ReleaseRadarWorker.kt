@@ -1582,8 +1582,10 @@ class ReleaseRadarWorker(
         var undecided = 0
         // Seventh review: the rows neither saved nor set aside; eleventh review: true when it is a try (FollowedReleaseSave.countsAsTry).
         val failed = ArrayList<Pair<String, Boolean>>()
-        // Tenth review: the rows tried before go after the others (one that cannot be decided never holds the older ones back).
-        for (row in due.sortedBy { tries[it.playId]?.count ?: 0 }) {
+        // Twelfth review: round-robin — the rows never started first, then the one started longest ago (one that cannot be decided
+        // never holds the others back); each row started is stamped with this pass's start.
+        val startedAt = System.currentTimeMillis()
+        for (row in FollowedReleaseSave.order(due, tries)) {
             // Fifth review (owner's order: an album taken out of the library is never put back): an album stored in the database is
             // one the user had in hand — saved (it is in the library), or opened, played or saved and taken out (Aura keeps no record
             // of which; the radar never stores one it does not save). When in doubt, not saved: it stays in Novedades to save by hand.
@@ -1605,6 +1607,7 @@ class ReleaseRadarWorker(
             }
             rowReads.clear()
             localFailed = false
+            tries[row.playId] = (tries[row.playId] ?: FollowedReleaseSave.Tries(0, null)).copy(lastStart = startedAt)
             val rowPage = page(row.playId)
             if (rowPage != null && FollowedReleaseSave.titleKey(rowPage.album.title).isBlank()) {
                 setAside += row.playId
