@@ -29,6 +29,8 @@ import iad1tya.echo.music.MainActivity
 import iad1tya.echo.music.R
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.di.ApplicationScope
+import iad1tya.echo.music.ui.newui.auraListArt
+import iad1tya.echo.music.ui.newui.auraListArtStored
 import iad1tya.echo.music.ui.utils.listCoverUrl
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -316,6 +318,7 @@ class PlaylistWidgetManager @Inject constructor(
                         name = playlist.playlist.name,
                         thumbnailUrl = playlist.thumbnails.firstOrNull(),
                         isLocal = playlist.playlist.isLocal,
+                        listArt = playlist.playlist.thumbnailUrl != null,
                     )
                 }
             },
@@ -447,7 +450,7 @@ class PlaylistWidgetManager @Inject constructor(
             views.setImageViewBitmap(
                 slot.artworkId,
                 item.thumbnailUrl
-                    ?.let { loadBitmap(it.listCoverUrl(), 180) }
+                    ?.let { loadBitmap(it.listCoverUrl(), 180, listArt = item.listArt) }
                     ?.let { getRoundedCornerBitmap(it, 30f) }
                     ?: getFallbackArtwork(item, 30f),
             )
@@ -535,6 +538,8 @@ class PlaylistWidgetManager @Inject constructor(
                                 title = item.title,
                                 thumbnailUrl = item.thumbnailUrl,
                                 fallbackIconRes = R.drawable.playlist_play,
+                                // Row 1236 third review: a pinned YouTube list's own picture.
+                                listArt = true,
                             ),
                         )
                     }
@@ -604,6 +609,7 @@ class PlaylistWidgetManager @Inject constructor(
             title = name,
             thumbnailUrl = thumbnailUrl,
             fallbackIconRes = R.drawable.playlist_play,
+            listArt = listArt,
         )
     }
 
@@ -637,15 +643,23 @@ class PlaylistWidgetManager @Inject constructor(
         }
     }
 
-    private suspend fun loadBitmap(uri: String, size: Int): Bitmap? = withContext(Dispatchers.IO) {
+    /**
+     * Row 1236 third review (owner: «No quiero cuadrícula en las listas», «Sí, en todas»): [listArt] = [uri] is a list's own
+     * picture, so YouTube's 2×2 collage comes as its first cover ([auraListArt]), as in the app — and, the whole one failing
+     * (offline), the picture as it is stored. One bitmap per widget update, never per frame.
+     */
+    private suspend fun loadBitmap(uri: String, size: Int, listArt: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
         try {
-            val request = ImageRequest.Builder(context)
-                .data(uri)
+            fun request(cut: Boolean) = ImageRequest.Builder(context)
                 .size(size, size)
                 .allowHardware(false)
                 .crossfade(false)
+                .apply { if (cut) auraListArt(uri, size) else data(uri) }
                 .build()
-            imageLoader.execute(request).image?.toBitmap()
+            (
+                imageLoader.execute(request(cut = listArt)).image
+                    ?: if (listArt && auraListArtStored(uri) != null) imageLoader.execute(request(cut = false)).image else null
+                )?.toBitmap()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -823,6 +837,8 @@ class PlaylistWidgetManager @Inject constructor(
         val name: String,
         val thumbnailUrl: String?,
         val isLocal: Boolean,
+        /** Row 1236: [thumbnailUrl] is the list's own picture (not its first song's cover standing in). */
+        val listArt: Boolean,
     )
 
     private data class SongSnapshot(
@@ -837,6 +853,8 @@ class PlaylistWidgetManager @Inject constructor(
         val title: String,
         val thumbnailUrl: String?,
         val fallbackIconRes: Int,
+        /** Row 1236: [thumbnailUrl] is a list's own picture: drawn as its first cover ([loadBitmap]). */
+        val listArt: Boolean = false,
     )
 
     private data class CardSlot(

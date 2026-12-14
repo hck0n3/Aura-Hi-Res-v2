@@ -547,10 +547,9 @@ fun AuraStableCoverImage(
     fun ImageRequest.Builder.cover(picture: String) =
         if (listArt && AuraCollage.requestUrl(picture) == picture) auraListArt(picture, decodeTo ?: AURA_LIST_ART_DEFAULT_PX) else data(picture)
     // Row 1236 second review: the list's picture as it is stored, next in the chain when the whole one fails (offline after the
-    // update, a saved `=s576` is the one in the disk cache: drawn as it is rather than no cover).
-    val storedListArt = remember(url, listArt) {
-        if (listArt) url?.let(::auraSpotifyMosaicFirst)?.takeIf { AuraCollage.requestUrl(it).let { whole -> whole != null && whole != it } } else null
-    }
+    // update, a saved `=s576` is the one in the disk cache: drawn as it is rather than no cover). Third review: a stand-in, so the
+    // whole one failing still schedules row 1003's one retry of it ([AuraCoverChain.of]).
+    val storedListArt = remember(url, listArt) { if (listArt) url?.let(::auraSpotifyMosaicFirst)?.let(::auraListArtStored) else null }
     // Row 1003 (owner 2026-12-06: «En cualquier lado que deba cargar portadas de mi app tiene que cargarlas»): EVERY request,
     // the first one included, goes through the chain (the original's steps, then [fallbackUrl]'s while no valid cover of this item
     // is on screen), each step a distinct request. When the original's steps all failed — whether the fallback loaded or nothing

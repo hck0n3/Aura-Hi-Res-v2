@@ -85,6 +85,7 @@ import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.auraGroundBrush
 import iad1tya.echo.music.ui.newui.auraListArt
+import iad1tya.echo.music.ui.newui.auraListArtStored
 import iad1tya.echo.music.ui.newui.bloomLobeColors
 import iad1tya.echo.music.ui.newui.bloomLobeGeometry
 import iad1tya.echo.music.ui.newui.extractAuraBloom
@@ -552,17 +553,19 @@ internal fun TvBackdrop(
                 .fillMaxHeight(heightFraction),
         ) { shown ->
             if (shown != null) {
+                val sized = shown.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)
+                // Row 1236 third review: the list's picture as it is stored once the whole one failed (offline: the one on the disk).
+                val stored = if (listArt) auraListArtStored(sized) else null
+                var wholeFailed by remember(stored) { mutableStateOf(false) }
                 AsyncImage(
                     model = ImageRequest.Builder(context)
-                        .apply {
-                            val sized = shown.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)
-                            if (listArt) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized)
-                        }
+                        .apply { if (listArt && !wholeFailed) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized) }
                         .crossfade(false)
                         .build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alpha = 0.85f,
+                    onError = { if (stored != null) wholeFailed = true },
                     modifier = Modifier
                         .fillMaxSize()
                         // Over the wash the fades cut the picture's alpha (DstOut), which needs a layer of its own.

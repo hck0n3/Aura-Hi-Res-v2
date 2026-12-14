@@ -118,6 +118,7 @@ import iad1tya.echo.music.ui.newui.AuraQualityBadge
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.auraArtworkEdge
 import iad1tya.echo.music.ui.newui.auraListArt
+import iad1tya.echo.music.ui.newui.auraListArtStored
 import iad1tya.echo.music.ui.newui.auraSpotifyMosaicFirst
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.LocalAuraFloatingChrome
@@ -1201,13 +1202,15 @@ fun ItemThumbnail(
             )
     ) {
         if (albumIndex == null) {
+            // Row 1236: Spotify's grid of a list is its first cover, always.
+            val shown = thumbnailUrl?.let(::auraSpotifyMosaicFirst)?.let { if (resize) it.resize(544, 544) else it }
+            // Row 1236 third review: the list's picture as it is stored once the whole one failed (offline after the update, the
+            // one in the disk cache) — drawn as it is rather than the error logo.
+            val stored = if (listArt) auraListArtStored(shown) else null
+            var wholeFailed by remember(stored) { mutableStateOf(false) }
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .apply {
-                        // Row 1236: Spotify's grid of a list is its first cover, always.
-                        val shown = thumbnailUrl?.let(::auraSpotifyMosaicFirst)?.let { if (resize) it.resize(544, 544) else it }
-                        if (listArt && shown != null) auraListArt(shown, 544) else data(shown)
-                    }
+                    .apply { if (listArt && shown != null && !wholeFailed) auraListArt(shown, 544) else data(shown) }
                     .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
@@ -1224,6 +1227,7 @@ fun ItemThumbnail(
                 placeholder = painterResource(R.drawable.ic_launcher_nobg),
                 error = painterResource(R.drawable.ic_launcher_nobg),
                 fallback = painterResource(R.drawable.ic_launcher_nobg),
+                onError = { if (stored != null) wholeFailed = true },
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(frameShape)
@@ -1298,6 +1302,7 @@ fun PlaylistThumbnail(
     // time — so on primary failure fall back to the song-cover mosaic instead of painting the
     // error logo. Keyed on the URL list: a genuinely new cover retries the primary.
     var primaryFailed by remember(thumbnails) { mutableStateOf(false) }
+    var wholeFailed by remember(thumbnails) { mutableStateOf(false) }
     val effectiveThumbnails =
         if (thumbnails.size == 1 && primaryFailed) fallbackThumbnails else thumbnails
 
@@ -1313,27 +1318,31 @@ fun PlaylistThumbnail(
         ) {
             placeHolder()
         }
-        else -> AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .apply {
-                    // Row 1236: Spotify's grid is its first cover, always; the list's own picture (never the songs' standing in) is cut.
-                    val shown = auraSpotifyMosaicFirst(effectiveThumbnails[0]).resize(544, 544)
-                    if (listArt && effectiveThumbnails === thumbnails) auraListArt(shown, 544) else data(shown)
-                }
-                .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .build(),
-            contentDescription = null,
-            contentScale = if (cropAlbumArt || effectiveThumbnails.size > 1) ContentScale.Crop else ContentScale.Fit,
-            placeholder = painterResource(R.drawable.ic_launcher_nobg),
-            error = painterResource(R.drawable.ic_launcher_nobg),
-            onError = { primaryFailed = true },
-            modifier = Modifier
-                .size(size)
-                .clip(frameShape)
-                .then(if (coverEdge) Modifier.auraArtworkEdge(frameShape) else Modifier)
-        )
+        else -> {
+            // Row 1236: Spotify's grid is its first cover, always; the list's own picture (never the songs' standing in) is cut.
+            val shown = auraSpotifyMosaicFirst(effectiveThumbnails[0]).resize(544, 544)
+            val own = listArt && effectiveThumbnails === thumbnails
+            // Row 1236 third review: when the whole one fails (offline after the update), the list's picture as it is stored — the one
+            // in the disk cache — before the songs' covers stand in.
+            val stored = if (own) auraListArtStored(shown) else null
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .apply { if (own && !wholeFailed) auraListArt(shown, 544) else data(shown) }
+                    .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
+                    .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
+                    .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
+                    .build(),
+                contentDescription = null,
+                contentScale = if (cropAlbumArt || effectiveThumbnails.size > 1) ContentScale.Crop else ContentScale.Fit,
+                placeholder = painterResource(R.drawable.ic_launcher_nobg),
+                error = painterResource(R.drawable.ic_launcher_nobg),
+                onError = { if (stored != null && !wholeFailed) wholeFailed = true else primaryFailed = true },
+                modifier = Modifier
+                    .size(size)
+                    .clip(frameShape)
+                    .then(if (coverEdge) Modifier.auraArtworkEdge(frameShape) else Modifier)
+            )
+        }
     }
 }
 

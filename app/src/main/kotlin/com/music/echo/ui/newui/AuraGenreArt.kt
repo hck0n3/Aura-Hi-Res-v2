@@ -50,9 +50,17 @@ internal fun AuraGenreArt(
     decodeTo: Int = 256,
     /** Owner 2026-12-04 («Como Apple Music», «sin letras»): false = the designed cover is the plain colour, no initial or note. */
     showInitial: Boolean = true,
+    /**
+     * Row 1236 third review: the [GenreArt.Art.Single] is the genre tile's artwork ([rememberAuraGenreArtUrl]) — Apple's, or the first
+     * list's OWN picture of the genre's page, whose 2×2 collage is drawn as its first cover like on the page it opens ([auraListArt];
+     * Apple's picture never has the collage's shape, so it is drawn as it comes). Never for the user's own song covers.
+     */
+    listArt: Boolean = false,
 ) {
     when (art) {
-        is GenreArt.Art.Single -> AuraCover(thumbnailUrl = art.url, size = size, seed = art.url, shape = shape, decodeTo = decodeTo, modifier = modifier)
+        is GenreArt.Art.Single -> AuraCover(
+            thumbnailUrl = art.url, size = size, seed = art.url, shape = shape, decodeTo = decodeTo, modifier = modifier, listArt = listArt,
+        )
         is GenreArt.Art.Mosaic -> Box(
             modifier
                 .size(size)
@@ -146,6 +154,8 @@ internal fun AuraGenreCoverCard(
         AuraGenreArt(
             art = art, size = width, seed = label, color = color, decodeTo = 512, showInitial = false,
             shape = if (bitChord) auraBitChordCardShape() else AuraShapes.Artwork,
+            // Row 1236 third review: no personal covers here — the picture is always the tile's artwork.
+            listArt = true,
         )
         Spacer(Modifier.height(10.dp))
         Text(

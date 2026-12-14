@@ -408,6 +408,8 @@ internal fun AuraGenreTile(
 ) {
     if (solid) {
         val art = remember(covers, imageUrl, label) { GenreArt.pick(covers, imageUrl, label) }
+        // Row 1236 third review: the tile's artwork (never a song cover of the user's) is a list's own picture: its first cover.
+        val tileArt = art is GenreArt.Art.Single && art.url == imageUrl
         Box(
             modifier = modifier
                 .sizeIn(minHeight = minHeight)
@@ -425,6 +427,7 @@ internal fun AuraGenreTile(
                 decodeTo = 128,
                 // Only Explorar's tiles are solid, and they never draw the letter (owner 2026-12-04, «sin letras»).
                 showInitial = false,
+                listArt = tileArt,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = if (compact) 8.dp else 14.dp, y = if (compact) 8.dp else 12.dp)
@@ -477,6 +480,8 @@ internal fun AuraGenreTile(
         contentAlignment = Alignment.CenterStart,
     ) {
         val art = remember(covers, imageUrl, label) { GenreArt.pick(covers, imageUrl, label) }
+        // Row 1236 third review: as the solid tile's.
+        val tileArt = art is GenreArt.Art.Single && art.url == imageUrl
         // Review 2026-12-04: on a narrow tile (two columns on a small phone, Inicio's small grid) the cover beside the name
         // shrinks, and when even then the name would be cut inside a word it goes behind the name instead.
         val measurer = rememberTextMeasurer()
@@ -501,7 +506,7 @@ internal fun AuraGenreTile(
                         overflow = AuraDefaultOverflow,
                         modifier = Modifier.weight(1f),
                     )
-                    AuraGenreArt(art = art, size = coverDp.dp, seed = label, color = color, decodeTo = 128, showInitial = showInitial)
+                    AuraGenreArt(art = art, size = coverDp.dp, seed = label, color = color, decodeTo = 128, showInitial = showInitial, listArt = tileArt)
                 }
             } else {
                 AuraGenreArt(
@@ -511,6 +516,7 @@ internal fun AuraGenreTile(
                     color = color,
                     decodeTo = 128,
                     showInitial = showInitial,
+                    listArt = tileArt,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .graphicsLayer { alpha = 0.35f },

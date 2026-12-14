@@ -446,7 +446,7 @@ internal suspend fun extractAuraBloom(
 ): AuraBloomEntry? {
     val source = auraSpotifyMosaicFirst(thumbnailUrl)
     val bitmap: Bitmap = withContext(Dispatchers.IO) {
-        val request = ImageRequest.Builder(context)
+        fun request(cut: Boolean) = ImageRequest.Builder(context)
             .data(source)
             // 100×100 + INEXACT is the request MainActivity already makes for the dynamic theme, and
             // the memory-cache key of a request without transformations does not include the size —
@@ -459,9 +459,14 @@ internal suspend fun extractAuraBloom(
             .networkCachePolicy(CachePolicy.ENABLED)
             .crossfade(false)
             // Row 1236 review: last, as it asks the collage whole (its own size) and cuts it down to the same 100 px.
-            .apply { if (listArt) auraListArt(source, 100) }
+            .apply { if (cut) auraListArt(source, 100) }
             .build()
-        context.imageLoader.execute(request).image?.toBitmap()
+        // Row 1236 third review: the whole picture failing (offline after the update), the list's picture as it is stored — the one
+        // on the disk — gives the colours rather than none.
+        (
+            context.imageLoader.execute(request(cut = listArt)).image
+                ?: if (listArt && auraListArtStored(source) != null) context.imageLoader.execute(request(cut = false)).image else null
+            )?.toBitmap()
     } ?: return null
 
     // Row 341 (owner 2026-10-07: "reflejar el color de las portadas exacto"): 24 buckets instead of 8, so

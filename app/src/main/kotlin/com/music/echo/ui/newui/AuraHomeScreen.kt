@@ -884,11 +884,12 @@ fun AuraHomeScreen(
                                 pins = pins,
                                 onPinClick = openYtItem,
                                 onPinLongClick = ytItemMenu,
-                                // Row 1123 (owner 2026-12-13, «B · Portada y negro»): on a phone, colour tiles (Top with the covers of
+                                // Row 1123 (owner 2026-12-13, «B · Portada y negro»): on a phone, colour tiles (Top with the cover of
                                 // «Lo más escuchado este mes», already loaded here), Sorpréndeme's row and the pins as covers.
+                                // Row 1236 third review: one cover, the first (no 2×2 of four).
                                 portada = phoneBitChord,
                                 topCovers = if (phoneBitChord) {
-                                    remember(monthTop) { monthTop.mapNotNull { song -> song.thumbnailUrl?.takeIf { it.isNotBlank() } }.take(4) }
+                                    remember(monthTop) { monthTop.mapNotNull { song -> song.thumbnailUrl?.takeIf { it.isNotBlank() } }.take(1) }
                                 } else emptyList(),
                                 modifier = Modifier
                                     .animateItem()

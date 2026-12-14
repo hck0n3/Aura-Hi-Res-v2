@@ -1618,7 +1618,7 @@ algo. Una captura de pantalla nunca muestra más de la mitad.
 > con …»** y el **▶ festoneado** (atenuado hasta que hay cola). **«Pedir música»**: fila entre separadores con la chispa en un
 > **círculo de cristal**, «Describe un momento y empieza a sonar» y › (el círculo de carga mientras busca; toda la fila abre la
 > misma hoja; solo con conexión). **Me gusta · Descargas · Top**: tres **baldosas de color** (rosa con la cuenta, turquesa con la
-> cuenta, y Top 50 con cuatro portadas de «Lo más escuchado este mes» —ámbar con su icono si hay menos—); cada una abre lo mismo
+> cuenta, y Top 50 con la primera portada de «Lo más escuchado este mes» —fila 1236; antes cuatro— o ámbar con su icono si no hay); cada una abre lo mismo
 > que su píldora. **Sorpréndeme**: fila con separador y su detalle («Mezcla de tu gusto», «Tu gusto · N nuevas» o «Algo al
 > azar»; círculo mientras elige, otro toque cancela). **«Fijadas en inicio»**: fila deslizable de **portadas de 104 dp** con la
 > chincheta en un círculo sólido y el nombre debajo, una vez (toque abre, pulsación larga = menú; sin fijadas no sale). **«Tu año
@@ -7545,9 +7545,10 @@ tal cual con la misma portada».
 | Segunda revisión: Biblioteca ▸ Fijados en vista de lista y en modo reordenar; menús de una lista (cabecera); filas y tarjetas clásicas de listas, también en «Añadir a lista»; página de género (su imagen y sus colores, cuando es la de su primera lista) | Un collage 2×2 de YouTube se ve como su primera portada; la cuadrícula de Spotify, como su primera portada. Sin conexión, una lista guardada cuya imagen aún no se descargó entera muestra la imagen guardada (puede ser la cuadrícula) en vez de solo el degradado. |
 | Lista de Spotify cuya portada es la cuadrícula de Spotify (`mosaic.scdn.co`), en cualquier pantalla | Revisión, por la orden «Sí, en todas»: se ve solo su primera portada, la de arriba a la izquierda. |
 | Portada elegida con el ✎, portada subida a YouTube, portadas diseñadas por YouTube Music (listas de éxitos, «Released», editoriales), portadas de Apple, álbumes, mixes y listas automáticas | Sin cambios: nunca se recortan (un collage de YouTube se reconoce exactamente por su forma y su tamaño, 1000×1000; nada se adivina). |
+| Tercera revisión: cabecera de Biblioteca del teléfono (la portada grande y cada casilla del mosaico 3×2); tarjeta y baldosas de género (Inicio, Buscar, Ánimos y géneros, TV); widget de listas; baldosa «Top» de Inicio; sin conexión, filas y tarjetas clásicas, cabecera del menú de una lista, fondo de la TV y colores de la página | La imagen propia de una lista de YouTube que es un collage 2×2 se ve como su primera portada (en la cabecera y el widget, nunca la de una canción que hace de suplente ni la de un álbum; en géneros, solo la imagen de la baldosa, no tus portadas). «Top» muestra una sola portada, la primera, en vez de un 2×2 de cuatro. Sin conexión, si la imagen entera no está descargada, se ve la imagen guardada (puede ser la cuadrícula) en vez del logo, y vuelve a pedirse entera cuando hay red. Android Auto sigue igual (la imagen la carga el coche). |
 
-Nada más se quita ni se oculta: títulos, botones, el ✎, el marco y sus colores siguen igual. Fuera de esta orden (no son listas): la
-tarjeta «Top» de Inicio, las portadas de géneros, «Tu año en Aura», la bienvenida y la cabecera 3×2 de Biblioteca.
+Nada más se quita ni se oculta: títulos, botones, el ✎, el marco y sus colores siguen igual. Fuera de esta orden (no son listas): «Tu
+año en Aura» y la bienvenida (la cabecera 3×2 de Biblioteca sigue siendo un mosaico de seis elementos; solo sus listas se recortan).
 
 ## Anexo 2026-12-14 (fila 1237): las listas de «Tu año en Aura» con el diseño de las listas de Aura — orden del dueño (no se quitó ni se ocultó nada)
 

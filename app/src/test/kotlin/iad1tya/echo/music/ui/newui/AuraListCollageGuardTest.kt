@@ -101,8 +101,18 @@ class AuraListCollageGuardTest {
         val whole = AuraCollage.requestUrl(collageGgpht)!!
         val chain = AuraCoverChain.of(collageGgpht, null, ask, asIs = collageGgpht)
         assertEquals(listOf(whole, collageGgpht), chain.steps)
-        assertEquals("both are the list's own picture", 2, chain.originalCount)
-        assertEquals(1, chain.after(0, painted = false))
+        // Third review: the stored one is a stand-in — the whole one failing is the original exhausted, so row 1003's one retry of
+        // the whole picture is scheduled even when the stored one loads from the disk (the grid does not stay after the network is back).
+        assertEquals("only the whole one is the original", 1, chain.originalCount)
+        assertTrue("its failure schedules the retry", chain.originalExhaustedAt(0))
+        assertEquals("nothing drawn: the stored one next", 1, chain.after(0, painted = false))
+        assertEquals("the retry of the whole one failing again keeps the stored one drawn", null, chain.after(0, painted = true))
+        assertFalse("the stand-in failing schedules nothing more", chain.originalExhaustedAt(1))
+        // A caller's fallback comes after it, and never repeats it.
+        val withFallback = AuraCoverChain.of(collageGgpht, "https://i.ytimg.com/vi/abc/hqdefault.jpg", ask, asIs = collageGgpht)
+        assertEquals(listOf(whole, collageGgpht, "https://i.ytimg.com/vi/abc/hqdefault.jpg", "https://i.ytimg.com/vi/abc/mqdefault.jpg", "https://i.ytimg.com/vi/abc/default.jpg"), withFallback.steps)
+        assertEquals(1, withFallback.originalCount)
+        assertEquals("the same picture as the original is no extra step", listOf(whole), AuraCoverChain.of(collageGgpht, null, ask, asIs = whole).steps)
         assertEquals("stored at 1200: one step", listOf(collage), AuraCoverChain.of(collage, null, ask, asIs = null).steps)
     }
 
@@ -113,6 +123,20 @@ class AuraListCollageGuardTest {
         assertFalse("no full-size transformation any more", src.contains("transformations(") || src.contains("Size.ORIGINAL"))
         val decoder = body(src, "internal class AuraCollageDecoder(")
         assertTrue("bounds first", decoder.contains("inJustDecodeBounds = true"))
+        // Third review (rule 7, memory): what Coil's own decoder does — a parallelism limit, the request's bitmap config honoured,
+        // and a quarter the region decoder cannot give cut from the whole picture instead of no cover.
+        assertTrue(decoder.contains("override suspend fun decode(): DecodeResult? = AURA_COLLAGE_PERMITS.withPermit { runInterruptible { decodeBytes() } }"))
+        assertTrue(src.contains("internal const val AURA_COLLAGE_PARALLELISM = 4") && src.contains("private val AURA_COLLAGE_PERMITS = Semaphore(AURA_COLLAGE_PARALLELISM)"))
+        assertTrue("the request's config, cut in software", decoder.contains("val software = if (asked == Bitmap.Config.HARDWARE) Bitmap.Config.ARGB_8888 else asked"))
+        assertTrue("RGB_565 where the loader allows it (low-end / light mode)",
+            decoder.contains("val config = if (options.allowRgb565 && software == Bitmap.Config.ARGB_8888 && bounds.outMimeType == \"image/jpeg\") {"))
+        assertTrue(decoder.contains("inPreferredConfig = config") && !decoder.contains("inPreferredConfig = Bitmap.Config.ARGB_8888"))
+        assertTrue("a hardware bitmap where asked", decoder.contains("val out = if (asked == Bitmap.Config.HARDWARE) image.copy(Bitmap.Config.HARDWARE, false)?.also { image.recycle() } ?: image else image"))
+        assertTrue("the region failing: cut from the whole picture",
+            decoder.contains("collage -> decodeQuarter(bytes, regionWidth, regionHeight, decodeOptions)\n                ?: decodeWhole(bytes, decodeOptions)?.let(::topLeftQuarter)"))
+        assertTrue("its size unread: whole, cut only if it is the collage",
+            decoder.contains("?.let { if (AuraCollage.isCollage(it.width, it.height)) topLeftQuarter(it) else it }"))
+        assertTrue(decoder.contains("Bitmap.createBitmap(picture, 0, 0, (picture.width / 2).coerceAtLeast(1), (picture.height / 2).coerceAtLeast(1))"))
         assertTrue(decoder.contains("val collage = AuraCollage.isCollage(width, height)"))
         assertTrue("only the quarter", decoder.contains("region.decodeRegion(Rect(0, 0, regionWidth, regionHeight), decodeOptions)"))
         assertTrue("subsampled", decoder.contains("inSampleSize = AuraCollage.sampleSize(maxOf(regionWidth, regionHeight), want)"))
@@ -154,10 +178,11 @@ class AuraListCollageGuardTest {
         assertTrue(image.contains("if (listArt && AuraCollage.requestUrl(picture) == picture) auraListArt(picture, decodeTo ?: AURA_LIST_ART_DEFAULT_PX) else data(picture)"))
         assertTrue("asked whole as the first step", image.contains("(if (listArt) AuraCollage.requestUrl(picture) else null) ?: if (decodeTo != null)"))
         // Second review (M4): the list's picture as it is stored is the next step (offline after the update: the one on the disk).
-        assertTrue(image.contains("val storedListArt = remember(url, listArt) {\n        if (listArt) url?.let(::auraSpotifyMosaicFirst)?.takeIf { AuraCollage.requestUrl(it).let { whole -> whole != null && whole != it } } else null\n    }"))
+        assertTrue(image.contains("val storedListArt = remember(url, listArt) { if (listArt) url?.let(::auraSpotifyMosaicFirst)?.let(::auraListArtStored) else null }"))
         assertTrue(image.contains("AuraCoverChain.of(url, fallbackUrl, ::requestData, asIs = storedListArt)"))
         val chain = main("ui/newui/AuraCoverChain.kt")
-        assertTrue("one more step of the original, asked as it is", chain.contains("val original = (stepsOf(url, request) + listOfNotNull(asIs?.takeIf { it.isNotBlank() })).distinct()"))
+        assertTrue("a stand-in after the original, asked as it is", chain.contains("val stored = listOfNotNull(asIs?.takeIf { it.isNotBlank() && it !in original })"))
+        assertTrue(chain.contains("return AuraCoverChain(original + stored + fallback, original.size)"))
         assertTrue("both requests of the chain", image.contains(".cover(shown)") && image.contains(".cover(current)"))
         assertFalse(image.contains(".data(shown)") || image.contains(".data(current)") || image.contains("transformations("))
         assertTrue("Spotify's grid → its first cover on every surface", image.contains("fun requestData(raw: String) = auraSpotifyMosaicFirst(raw).let {"))
@@ -186,8 +211,10 @@ class AuraListCollageGuardTest {
         assertEquals("the bloom and the flat ground", 2, bloom.split("listArt = AuraCoverFocus.isListArt(mediaId))").size - 1)
         val extract = bloom.substringAfter("internal suspend fun extractAuraBloom(").substringBefore(".build()")
         assertTrue(extract.contains("val source = auraSpotifyMosaicFirst(thumbnailUrl)") && extract.contains(".data(source)"))
-        val cut = extract.indexOf(".apply { if (listArt) auraListArt(source, 100) }")
+        val cut = extract.indexOf(".apply { if (cut) auraListArt(source, 100) }")
         assertTrue("after .size(100, 100), which would undo the whole-picture request", cut > extract.indexOf(".size(100, 100)"))
+        // Third review: offline, the stored picture gives the colours rather than none.
+        assertTrue(bloom.contains("?: if (listArt && auraListArtStored(source) != null) context.imageLoader.execute(request(cut = false)).image else null"))
     }
 
     @Test
@@ -224,7 +251,7 @@ class AuraListCollageGuardTest {
         assertEquals("the TV's card and quick tile", 2, components.split("listArt = tile.listArt,").size - 1)
         assertTrue(
             "the TV's backdrop: the same first cover",
-            components.contains("if (listArt) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized)"),
+            components.contains(".apply { if (listArt && !wholeFailed) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized) }"),
         )
         assertTrue(main("ui/tv/TvDesign.kt").contains("AuraCoverFocus.keyOf(coverUrl, listArt)"))
         val collection = main("ui/tv/TvCollectionScreens.kt")
@@ -244,9 +271,10 @@ class AuraListCollageGuardTest {
         val items = main("ui/component/Items.kt")
         assertEquals("YouTube's list rows and grid cards", 2, items.split("listArt = item is PlaylistItem,").size - 1)
         assertTrue(items.contains("val shown = thumbnailUrl?.let(::auraSpotifyMosaicFirst)?.let { if (resize) it.resize(544, 544) else it }"))
-        assertTrue(items.contains("if (listArt && shown != null) auraListArt(shown, 544) else data(shown)"))
+        assertTrue(items.contains(".apply { if (listArt && shown != null && !wholeFailed) auraListArt(shown, 544) else data(shown) }"))
         assertTrue("Spotify's grid always; the songs standing in never cut", items.contains("val shown = auraSpotifyMosaicFirst(effectiveThumbnails[0]).resize(544, 544)"))
-        assertTrue(items.contains("if (listArt && effectiveThumbnails === thumbnails) auraListArt(shown, 544) else data(shown)"))
+        assertTrue(items.contains("val own = listArt && effectiveThumbnails === thumbnails"))
+        assertTrue(items.contains(".apply { if (own && !wholeFailed) auraListArt(shown, 544) else data(shown) }"))
         assertTrue("a saved list's own picture", items.contains("fallbackThumbnails = playlist.songCovers,\n            listArt = playlist.playlist.thumbnailUrl != null,"))
         assertTrue(main("ui/menu/PlaylistMenu.kt").contains("fallbackThumbnails = playlist.songCovers,\n                listArt = playlist.playlist.thumbnailUrl != null,"))
         assertTrue(main("ui/component/NewMenuComponents.kt").contains("        listArt = listArt,\n        modifier = Modifier.size(MenuHeaderThumbSize),"))
@@ -305,5 +333,55 @@ class AuraListCollageGuardTest {
         val tv = main("ui/tv/TvArtistItemsScreen.kt")
         assertTrue(tv.contains("pageSongs.mapNotNull { it.thumbnail }.take(1)"))
         assertTrue(tv.contains("AuraCollectionCover(covers, size, listTitle)"))
+    }
+
+    @Test
+    fun `third review - offline, a list shows its stored picture where the whole one fails`() {
+        // M4 of the second review lived only in AuraStableCoverImage: the classic rows, grid cards, menus' header and the TV's
+        // backdrop asked only `=s1200` — offline after the update, the error logo where the saved `=s576` (on the disk) was.
+        assertEquals(collageGgpht, auraListArtStored(collageGgpht))
+        assertNull("asked as stored already: nothing else to try", auraListArtStored(collage))
+        assertNull("not the collage's shape", auraListArtStored(upload))
+        assertNull(auraListArtStored("https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"))
+        assertNull(auraListArtStored(null))
+        val items = main("ui/component/Items.kt")
+        val thumb = items.substringAfter("fun ItemThumbnail(").substringBefore("fun PlaylistThumbnail(")
+        assertTrue(thumb.contains("val stored = if (listArt) auraListArtStored(shown) else null"))
+        assertTrue(thumb.contains("var wholeFailed by remember(stored) { mutableStateOf(false) }"))
+        assertTrue(thumb.contains("onError = { if (stored != null) wholeFailed = true },"))
+        val playlist = items.substringAfter("fun PlaylistThumbnail(").substringBefore("fun BoxScope.OverlayPlayButton(")
+        assertTrue(playlist.contains("val stored = if (own) auraListArtStored(shown) else null"))
+        assertTrue("the stored one before the songs' covers stand in",
+            playlist.contains("onError = { if (stored != null && !wholeFailed) wholeFailed = true else primaryFailed = true },"))
+        val backdrop = main("ui/tv/TvComponents.kt").substringAfter("internal fun TvBackdrop(").substringBefore("internal fun <T> rememberTvDebounced(")
+        assertTrue(backdrop.contains("val stored = if (listArt) auraListArtStored(sized) else null") && backdrop.contains("onError = { if (stored != null) wholeFailed = true },"))
+    }
+
+    @Test
+    fun `third review - the Library heading, the genre cards, the widget and Inicio's Top draw one cover`() {
+        // D1: Biblioteca's heading (row 1124): a saved list's own picture is cut, a song's cover standing in never.
+        val hero = main("ui/newui/AuraLibraryHero.kt")
+        assertTrue(hero.contains("AuraLibraryHeroCover(playlist.id, it, listArt = playlist.playlist.thumbnailUrl != null)"))
+        assertTrue("an album's cover never", hero.contains("AuraLibraryHeroCover(album.id, it) }"))
+        assertEquals("the 3×2 mosaic and the single picture", 2, hero.split("listArt = listArt,").size - 1)
+        // D4: the genre card's picture (Apple's, or the first list's own picture of the genre's page), never the user's song covers.
+        val genre = main("ui/newui/AuraGenreArt.kt")
+        assertTrue(genre.contains("thumbnailUrl = art.url, size = size, seed = art.url, shape = shape, decodeTo = decodeTo, modifier = modifier, listArt = listArt,"))
+        assertTrue(genre.substringAfter("internal fun AuraGenreCoverCard(").contains("listArt = true,"))
+        val tile = main("ui/newui/AuraSearchTabs.kt").substringAfter("internal fun AuraGenreTile(").substringBefore("// ── 2. Sugerencias")
+        assertEquals("the solid tile and the plain one", 2, tile.split("val tileArt = art is GenreArt.Art.Single && art.url == imageUrl").size - 1)
+        assertEquals(3, tile.split("listArt = tileArt").size - 1)
+        assertTrue(main("ui/tv/TvBrowseScreens.kt").contains("decodeTo = 256, listArt = true)"))
+        // M5: the playlist widget — a list's own picture cut once per update; Android Auto's tree is loaded by the car (not here).
+        val widget = main("widget/PlaylistWidgetManager.kt")
+        assertTrue(widget.contains("listArt = playlist.playlist.thumbnailUrl != null,"))
+        assertTrue(widget.contains(".apply { if (cut) auraListArt(uri, size) else data(uri) }"))
+        assertTrue(widget.contains("?: if (listArt && auraListArtStored(uri) != null) imageLoader.execute(request(cut = false)).image else null"))
+        // M6: Inicio's «Top» card: one cover, the first.
+        val home = main("ui/newui/AuraHomeScreen.kt")
+        assertTrue(home.contains("monthTop.mapNotNull { song -> song.thumbnailUrl?.takeIf { it.isNotBlank() } }.take(1)"))
+        val card = main("ui/newui/AuraBitChordHome.kt").substringAfter("private fun AuraHomePortadaTileCard(").substringBefore("\n}\n")
+        assertTrue(card.contains("val cover = tile.covers.firstOrNull()"))
+        assertFalse("no 2×2", card.contains("chunked(2)") || card.contains("take(4)"))
     }
 }

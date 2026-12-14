@@ -12,8 +12,12 @@ import coil3.decode.Decoder
 import coil3.fetch.SourceFetchResult
 import coil3.request.ImageRequest
 import coil3.request.Options
+import coil3.request.allowRgb565
+import coil3.request.bitmapConfig
 import coil3.size.pxOrElse
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlin.math.roundToInt
 
 /*
@@ -84,42 +88,49 @@ private val SPOTIFY_MOSAIC = Regex("""^https://mosaic\.scdn\.co/\d+/([0-9a-f]{40
  * ([BitmapRegionDecoder]), subsampled to the largest power of two that keeps it at or above the size drawn — [targetPx], or the
  * cover's measured size when larger — and brought down to that size; a whole picture the same way. One decode per request on the
  * image loader's thread; the memory cache keeps the result: nothing per frame.
+ * Third review (rule 7, memory): what Coil's own decoder does too — at most [AURA_COLLAGE_PARALLELISM] decodes at once, the
+ * request's bitmap config honoured (RGB_565 for a JPEG where the loader allows it — low-end / light mode, App.kt — and a hardware
+ * bitmap where the request allows one, made from the cut picture), and a quarter the region decoder cannot give is cut from the
+ * whole picture (subsampled the same way) instead of losing the cover.
  */
 internal class AuraCollageDecoder(
     private val result: SourceFetchResult,
     private val options: Options,
     private val targetPx: Int,
 ) : Decoder {
-    override suspend fun decode(): DecodeResult? = runInterruptible {
+    override suspend fun decode(): DecodeResult? = AURA_COLLAGE_PERMITS.withPermit { runInterruptible { decodeBytes() } }
+
+    private fun decodeBytes(): DecodeResult? {
         val bytes = result.source.source().use { it.readByteArray() }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val width = bounds.outWidth
         val height = bounds.outHeight
-        if (width <= 0 || height <= 0) return@runInterruptible null
         val collage = AuraCollage.isCollage(width, height)
         val regionWidth = if (collage) width / 2 else width
         val regionHeight = if (collage) height / 2 else height
         val drawn = maxOf(options.size.width.pxOrElse { 0 }, options.size.height.pxOrElse { 0 })
         val want = maxOf(targetPx, drawn)
+        // The picture is cut and scaled in software; a hardware one, where asked, is made from the result (below).
+        val asked = options.bitmapConfig
+        val software = if (asked == Bitmap.Config.HARDWARE) Bitmap.Config.ARGB_8888 else asked
+        val config = if (options.allowRgb565 && software == Bitmap.Config.ARGB_8888 && bounds.outMimeType == "image/jpeg") {
+            Bitmap.Config.RGB_565
+        } else {
+            software
+        }
         val decodeOptions = BitmapFactory.Options().apply {
             inSampleSize = AuraCollage.sampleSize(maxOf(regionWidth, regionHeight), want)
-            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inPreferredConfig = config
         }
-        val decoded = (
-            if (collage) {
-                @Suppress("DEPRECATION")
-                BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)?.let { region ->
-                    try {
-                        region.decodeRegion(Rect(0, 0, regionWidth, regionHeight), decodeOptions)
-                    } finally {
-                        region.recycle()
-                    }
-                }
-            } else {
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
-            }
-            ) ?: return@runInterruptible null
+        val decoded = when {
+            // Its size could not be read: the picture whole, cut only if it is the collage.
+            width <= 0 || height <= 0 -> decodeWhole(bytes, BitmapFactory.Options().apply { inPreferredConfig = config })
+                ?.let { if (AuraCollage.isCollage(it.width, it.height)) topLeftQuarter(it) else it }
+            collage -> decodeQuarter(bytes, regionWidth, regionHeight, decodeOptions)
+                ?: decodeWhole(bytes, decodeOptions)?.let(::topLeftQuarter)
+            else -> decodeWhole(bytes, decodeOptions)
+        } ?: return null
         val longest = maxOf(decoded.width, decoded.height)
         val image = if (want <= 0 || longest <= want) {
             decoded
@@ -130,10 +141,37 @@ internal class AuraCollageDecoder(
                 (decoded.width * scale).roundToInt().coerceAtLeast(1),
                 (decoded.height * scale).roundToInt().coerceAtLeast(1),
                 true,
-            )
+            ).also { if (it !== decoded) decoded.recycle() }
         }
-        DecodeResult(image = image.asImage(), isSampled = maxOf(image.width, image.height) < maxOf(regionWidth, regionHeight))
+        val sampled = decodeOptions.inSampleSize > 1 || image !== decoded
+        val out = if (asked == Bitmap.Config.HARDWARE) image.copy(Bitmap.Config.HARDWARE, false)?.also { image.recycle() } ?: image else image
+        return DecodeResult(image = out.asImage(), isSampled = sampled)
     }
+
+    /** Only the collage's first cover, decoded from the picture; null when the region decoder cannot give it. */
+    private fun decodeQuarter(bytes: ByteArray, regionWidth: Int, regionHeight: Int, decodeOptions: BitmapFactory.Options): Bitmap? =
+        try {
+            @Suppress("DEPRECATION")
+            BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)?.let { region ->
+                try {
+                    region.decodeRegion(Rect(0, 0, regionWidth, regionHeight), decodeOptions)
+                } finally {
+                    region.recycle()
+                }
+            }
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+
+    private fun decodeWhole(bytes: ByteArray, decodeOptions: BitmapFactory.Options): Bitmap? =
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
+
+    /** The collage's first cover, cut from the whole picture in memory (the region decoder could not give it). */
+    private fun topLeftQuarter(picture: Bitmap): Bitmap =
+        Bitmap.createBitmap(picture, 0, 0, (picture.width / 2).coerceAtLeast(1), (picture.height / 2).coerceAtLeast(1))
+            .also { if (it !== picture) picture.recycle() }
 
     class Factory(private val targetPx: Int) : Decoder.Factory {
         override fun create(result: SourceFetchResult, options: Options, imageLoader: ImageLoader): Decoder =
@@ -143,6 +181,11 @@ internal class AuraCollageDecoder(
         override fun hashCode(): Int = targetPx
     }
 }
+
+/** At most this many list pictures decoded at once — Coil's own decoder's limit (rule 7: memory). */
+internal const val AURA_COLLAGE_PARALLELISM = 4
+
+private val AURA_COLLAGE_PERMITS = Semaphore(AURA_COLLAGE_PARALLELISM)
 
 /** The size a list's own picture is brought to when its caller names none. */
 internal const val AURA_LIST_ART_DEFAULT_PX = 512
@@ -161,6 +204,14 @@ internal fun ImageRequest.Builder.auraListArt(picture: String, targetPx: Int): I
 }
 
 private const val AURA_LIST_ART_CACHE_EXTRA = "auraListArt:v3"
+
+/**
+ * Row 1236 second/third review: [picture] as it is stored, when [auraListArt] asks it otherwise (a saved `…=s576`: the one in the
+ * disk cache). Asked as it is when the whole one fails — offline after the update — so the list shows its stored picture rather
+ * than no cover. Null when the request IS the stored picture (nothing else to try) or the picture is not of the collage's shape.
+ */
+internal fun auraListArtStored(picture: String?): String? =
+    picture?.takeIf { AuraCollage.requestUrl(it).let { whole -> whole != null && whole != it } }
 
 /**
  * Row 1236: the covers drawn under it are a list's OWN picture (its YouTube thumbnail), so [AuraCover] asks them through

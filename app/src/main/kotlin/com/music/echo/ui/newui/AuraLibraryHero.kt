@@ -43,21 +43,29 @@ private val AURA_LIBRARY_HERO_COMPACT_HEIGHT = 200.dp
 
 /**
  * The covers of the albums and playlists saved last (newest first by the date they were saved, the order of the library's own
- * «Fecha de creación» sort), one per picture, at most [AURA_LIBRARY_HERO_COVERS]: (seed, url). Pure.
+ * «Fecha de creación» sort), one per picture, at most [AURA_LIBRARY_HERO_COVERS]. Pure.
  */
-internal fun auraLibraryHeroCovers(albums: List<Album>, playlists: List<Playlist>): List<Pair<String, String>> {
+internal fun auraLibraryHeroCovers(albums: List<Album>, playlists: List<Playlist>): List<AuraLibraryHeroCover> {
     val fromAlbums = albums.mapNotNull { album ->
-        album.album.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { Triple(album.album.bookmarkedAt, album.id, it) }
+        album.album.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { album.album.bookmarkedAt to AuraLibraryHeroCover(album.id, it) }
     }
     val fromPlaylists = playlists.mapNotNull { playlist ->
-        playlist.thumbnails.firstOrNull()?.takeIf { it.isNotBlank() }?.let { Triple(playlist.playlist.bookmarkedAt, playlist.id, it) }
+        playlist.thumbnails.firstOrNull()?.takeIf { it.isNotBlank() }?.let {
+            playlist.playlist.bookmarkedAt to AuraLibraryHeroCover(playlist.id, it, listArt = playlist.playlist.thumbnailUrl != null)
+        }
     }
     return (fromAlbums + fromPlaylists)
         .sortedByDescending { it.first }
-        .distinctBy { it.third }
+        .distinctBy { it.second.url }
         .take(AURA_LIBRARY_HERO_COVERS)
-        .map { it.second to it.third }
+        .map { it.second }
 }
+
+/**
+ * One picture of the heading. Row 1236 (owner: «No quiero cuadrícula en las listas», «Sí, en todas»): [listArt] — the list's own
+ * picture (YouTube's 2×2 collage drawn as its first cover); never a song's cover standing in for a list without one, nor an album's.
+ */
+internal data class AuraLibraryHeroCover(val seed: String, val url: String, val listArt: Boolean = false)
 
 /**
  * The heading: [covers] (six as a 3×2 mosaic, fewer as the newest one alone) from the very top of the screen — pulled up by
@@ -67,7 +75,7 @@ internal fun auraLibraryHeroCovers(albums: List<Album>, playlists: List<Playlist
 @Composable
 internal fun AuraLibraryHero(
     title: String,
-    covers: List<Pair<String, String>>,
+    covers: List<AuraLibraryHeroCover>,
     pullUp: Dp,
     modifier: Modifier = Modifier,
     /** Row 1124: the compact hub's lower picture ([AURA_LIBRARY_HERO_COMPACT_HEIGHT]) instead of Inicio's share of the window. */
@@ -103,12 +111,13 @@ internal fun AuraLibraryHero(
                                 .fillMaxWidth()
                                 .weight(1f),
                         ) {
-                            row.forEach { (seed, url) ->
+                            row.forEach { (seed, url, listArt) ->
                                 AuraStableCoverImage(
                                     url = url,
                                     contentScale = ContentScale.Crop,
                                     seed = seed,
                                     decodeTo = 384,
+                                    listArt = listArt,
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight(),
@@ -118,12 +127,13 @@ internal fun AuraLibraryHero(
                     }
                 }
             } else {
-                val (seed, url) = covers.first()
+                val (seed, url, listArt) = covers.first()
                 AuraStableCoverImage(
                     url = url,
                     contentScale = ContentScale.Crop,
                     seed = seed,
                     decodeTo = 1024,
+                    listArt = listArt,
                     modifier = Modifier.fillMaxSize().then(dissolve),
                 )
             }

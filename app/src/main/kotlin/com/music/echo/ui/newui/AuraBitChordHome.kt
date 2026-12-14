@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -262,7 +261,7 @@ internal fun AuraBitChordQuickPills(
     modifier: Modifier = Modifier,
     /** Row 1123 (owner 2026-12-13, «B · Portada y negro», phone): colour tiles, Sorpréndeme's row and the pins' covers ([AuraHomePortadaQuickAccess]). */
     portada: Boolean = false,
-    /** Row 1123: the covers Top's tile draws ([portada]; with fewer than four, its colour and icon). */
+    /** Row 1123: the cover Top's tile draws, the first of these ([portada]; none: its colour and icon). Row 1236: one cover. */
     topCovers: List<String> = emptyList(),
 ) {
     val database = LocalDatabase.current
@@ -503,32 +502,29 @@ internal fun AuraHomePortadaQuickAccess(
     }
 }
 
-/** One colour tile: its icon at the top, its figure big and its name at the foot; Top with covers draws them under a shade. */
+/**
+ * One colour tile: its icon at the top, its figure big and its name at the foot; Top with a cover draws it under a shade.
+ * Row 1236 third review (owner: «No quiero cuadrícula en las listas», «Sí, en todas»): ONE cover — the first — never a 2×2 of
+ * four, as «Mi top»'s own header.
+ */
 @Composable
 private fun AuraHomePortadaTileCard(tile: AuraHomePortadaTile, modifier: Modifier) {
-    val collage = tile.covers.size >= 4
+    val cover = tile.covers.firstOrNull()
+    val covered = cover != null
     Box(
         modifier = modifier
             .clip(AuraHomePortadaTileShape)
             .background(tile.fill)
             .auraClickableInternal(onClick = tile.onClick, contentDescription = tile.clickLabel),
     ) {
-        if (collage) {
-            Column(Modifier.matchParentSize()) {
-                tile.covers.take(4).chunked(2).forEach { pair ->
-                    Row(Modifier.weight(1f).fillMaxWidth()) {
-                        pair.forEach { url ->
-                            AuraStableCoverImage(
-                                url = url,
-                                contentScale = ContentScale.Crop,
-                                decodeTo = 128,
-                                seed = url,
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                            )
-                        }
-                    }
-                }
-            }
+        if (cover != null) {
+            AuraStableCoverImage(
+                url = cover,
+                contentScale = ContentScale.Crop,
+                decodeTo = 256,
+                seed = cover,
+                modifier = Modifier.matchParentSize(),
+            )
             Box(
                 Modifier
                     .matchParentSize()
@@ -542,7 +538,7 @@ private fun AuraHomePortadaTileCard(tile: AuraHomePortadaTile, modifier: Modifie
                 .heightIn(min = AURA_PORTADA_TILE_HEIGHT)
                 .padding(12.dp),
         ) {
-            if (collage) {
+            if (covered) {
                 Spacer(Modifier.height(30.dp))
             } else {
                 AuraIconGlyph(icon = tile.icon, contentDescription = null, size = 30.dp, tint = Color.White)
