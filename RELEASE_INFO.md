@@ -1,8 +1,30 @@
-# Aura Hi-Res v2.0.72-beta16 — Tablet y plegable a lo grande, Ajustes como en el Mac y bienvenida nueva
+# Aura Hi-Res v2.0.72-beta17 — Transición DJ, letra bajo la portada, nube y copias que funcionan de verdad
 
 Sobre la 2.0.71. Se instala encima de las betas anteriores, sin desinstalar nada, y conserva tus datos y tu sesión. Beta privada. Arriba lo nuevo de esta beta; debajo, lo que trajo cada beta anterior.
 
-## Beta 16 — lo nuevo
+## Beta 17 — lo nuevo
+
+- 1. **Transición DJ:** al pasar de una canción a otra, la que se va pierde los agudos y la que entra recupera los graves poco a poco, como en una mezcla de DJ. Va junto al fundido y se puede apagar.
+- 2. **Letra letra por letra:** estilo nuevo «SimpMusic» en Ajustes ▸ Apariencia ▸ Letra; cada letra se ilumina justo cuando se canta.
+- 3. **Letra bajo la portada:** en el reproductor, desliza hacia arriba y debajo de los controles aparece la letra, con botón para verla a pantalla completa.
+- 4. **Más letras:** nuevo proveedor lrc.red, muchas palabra por palabra.
+- 5. **Portadas animadas más ligeras:** se descarga el vídeo del tamaño de tu pantalla, gasta menos datos y calienta menos.
+- 6. **Nube (OneDrive y Dropbox):** ya se puede conectar; antes siempre decía «Algo falló».
+- 7. **Restaurar una copia ya no cambia tus ajustes:** solo devuelve tu biblioteca, tus ecualizaciones y el tamaño de la pantalla.
+- 8. **Copias automáticas seguras:** si tu biblioteca se vacía o baja a menos de la mitad, tus copias buenas no se borran.
+- 9. **Elegir la carpeta de copias hace una copia al momento.**
+- 10. **Ajustes sin destello:** al tocar una opción la lista ya no vuelve arriba ni parpadea.
+- 11. **Tu avatar solo en Inicio.**
+- 12. **Menú ⋯ del reproductor ordenado:** lo más útil arriba, sin repetir lo que ya se ve en el reproductor; lo demás en «Más opciones».
+- 13. **Todas las ventanas flotantes con cristal**, y al elegir artista ves si ya lo sigues.
+- 14. **Desenfoque arriba al desplazarte** en Inicio, Novedades, Radio y Biblioteca.
+- 15. **Inicio según tus gustos.**
+- 16. **Portadas más grandes dentro del marco de las listas.**
+- 17. **Animaciones más fluidas:** el reproductor, la barra y las listas se traban menos.
+- 18. **Buscador de Ajustes completo:** encuentra cualquier opción, también dentro de los submenús.
+- 19. **Detalles:** bienvenida con los pasos a la vista, ecualizador con letra grande, tablet y pantallas muy anchas mejor ajustadas, y «Escuchar juntos» marca bien al anfitrión.
+
+## Beta 16
 
 - 1. **Tablet y plegable con tamaños de Apple Music:** portadas, artistas y vídeos más grandes, según el ancho de tu pantalla.
 - 2. **Álbumes y listas en pantalla grande:** la portada a la izquierda, los datos y botones al lado, y las canciones justo debajo.
