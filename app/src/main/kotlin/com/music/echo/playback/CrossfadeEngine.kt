@@ -1205,6 +1205,7 @@ internal fun MusicService.performCrossfadeSwap() {
     // re-open. With crossfade ON (the default here) every advance is a swap, so that was permanent.
     val swapPreviousMediaId = currentPlayingMediaId
     currentPlayingMediaId = nextPlayer.currentMediaItem?.mediaId
+    currentPlayingMediaId?.let { playStartContexts[it] = radioOriginContextId to (it in queueAddedIds) }
     // Registry 811: the swap skips onMediaItemTransition, so the stream tier exemption learns the song change here.
     if (swapPreviousMediaId != currentPlayingMediaId) streamTierOpens.trackChanged(currentPlayingMediaId)
     // The UI's song identity ALSO only has two writers, and the other one lives in onEvents behind

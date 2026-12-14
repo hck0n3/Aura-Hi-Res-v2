@@ -1725,15 +1725,18 @@ interface DatabaseDao {
     @Insert
     fun insert(outcome: PlayOutcomeEntity)
 
-    /** The newest [limit] rows of the smart queue's listening memory, newest first. */
-    @Query("SELECT * FROM play_outcome ORDER BY atMs DESC LIMIT :limit")
-    suspend fun recentPlayOutcomes(limit: Int): List<PlayOutcomeEntity>
+    /** The newest [limit] listens of songs the smart queue picked, newest first. */
+    @Query("SELECT * FROM play_outcome WHERE queuePicked = 1 ORDER BY atMs DESC LIMIT :limit")
+    suspend fun recentQueuePickedOutcomes(limit: Int): List<PlayOutcomeEntity>
 
     @Query("DELETE FROM play_outcome")
     fun clearPlayOutcomes()
 
-    /** Keeps only the newest [keep] rows: nothing reads further back. */
-    @Query("DELETE FROM play_outcome WHERE id NOT IN (SELECT id FROM play_outcome ORDER BY atMs DESC, id DESC LIMIT :keep)")
+    /** Keeps only the newest [keep] rows of each kind (queue-picked or not): nothing reads further back. */
+    @Query(
+        "DELETE FROM play_outcome WHERE id NOT IN (SELECT id FROM play_outcome WHERE queuePicked = 1 ORDER BY atMs DESC, id DESC LIMIT :keep) " +
+            "AND id NOT IN (SELECT id FROM play_outcome WHERE queuePicked = 0 ORDER BY atMs DESC, id DESC LIMIT :keep)",
+    )
     suspend fun prunePlayOutcomes(keep: Int)
 
     @Transaction

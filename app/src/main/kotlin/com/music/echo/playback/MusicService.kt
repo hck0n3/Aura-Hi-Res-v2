@@ -1501,7 +1501,7 @@ class MusicService :
      * The queue context each recent song STARTED in and whether the infinite queue had added it: by the time
      * its listen is recorded a new queue may already be set.
      */
-    private val playStartContexts: MutableMap<String, Pair<String?, Boolean>> = java.util.Collections.synchronizedMap(
+    internal val playStartContexts: MutableMap<String, Pair<String?, Boolean>> = java.util.Collections.synchronizedMap(
         object : java.util.LinkedHashMap<String, Pair<String?, Boolean>>(16, 0.75f, false) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String?, Boolean>>?): Boolean = size > 16
         }
@@ -6967,10 +6967,10 @@ class MusicService :
         val outcomes = runCatching {
             val rows = withContext(Dispatchers.IO) {
                 database.prunePlayOutcomes(iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_ROWS)
-                database.recentPlayOutcomes(iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_ROWS)
+                database.recentQueuePickedOutcomes(iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_ROWS)
             }
             iad1tya.echo.music.reco.QueueOutcomes.artistOutcomes(
-                rows.filter { it.queuePicked }.map {
+                rows.map {
                     iad1tya.echo.music.reco.QueueOutcomes.Outcome(it.artistName, it.atMs, it.listenedMs, it.durationMs)
                 },
                 now,
@@ -7348,7 +7348,7 @@ class MusicService :
             val deezerVote = if (m == null) 0 else listOf(deezerRelated, listenBrainzRelated).count { related ->
                 related.isNotEmpty() && m.artists.any { iad1tya.echo.music.reco.DeezerRelated.key(it.name) in related }
             }
-            val pull = TailRerank.pull(taste, coRel + deezerVote)
+            val pull = TailRerank.pull(taste, coRel)
             // See [deprioritized]: dominates every other term so a sunk off-context candidate can never be
             // lifted back into the head by the pull cap or the exploration quota.
             val sunk = if (m != null && m.id in deprioritized) 1000.0 else 0.0
@@ -7358,11 +7358,15 @@ class MusicService :
             ) 0.0 else iad1tya.echo.music.reco.VersionNoise.DEMOTION
             if (skipDemotion > 0.0) skipDemoted++
             if (versionDemotion > 0.0) versionDemoted++
-            val learned = m?.artists?.firstOrNull()?.name?.trim()?.lowercase()?.let { queueOutcomes[it] } ?: 0.0
+            // Only the infinite queue's own batches, like the focus; in «Descubrir» a well-received artist is not lifted
+            // back against it (row 1219), a badly received one still sinks.
+            val learned = if (!strictNoRepeat || keepOrder) 0.0
+            else (m?.artists?.firstOrNull()?.name?.trim()?.lowercase()?.let { queueOutcomes[it] } ?: 0.0)
+                .let { if (focus == SmartQueueFocus.DISCOVER) it.coerceAtMost(0.0) else it }
             val focusTerm = if (focus == SmartQueueFocus.BALANCED || m == null || p == null) 0.0
             else SmartQueueFocus.term(focus, SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist))
             val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm -
-                learned * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS
+                learned * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS - deezerVote * TailRerank.CO_REL_WEIGHT
             // NO-REPEAT: "heard" is now SESSION-WIDE ([sessionPlayedIds] — everything played OR appended this
             // session), broadened beyond the last-~120 [recentSnapshot] and the ~5-min DB [playedHistory].
             // Ronda 10: also caught by TITLE+artist ([sessionPlayedDedupKeys]) so a different upload of a
@@ -13126,6 +13130,7 @@ class MusicService :
     private fun recordPlayOutcome(mediaItem: MediaItem, listenedMs: Long) {
         val id = mediaItem.mediaId
         if (listenedMs <= 0 || id.isEmpty() || pauseListenHistoryHint || id in recentlyFailedSongs ||
+            consecutivePlaybackErr > 0 || consecutiveNoMusicSkips > 0 || player.playerError != null ||
             id in dislikeHandledHere || PlaybackOfflineSession.isActive ||
             (::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost) ||
             castConnectionHandler?.isCasting?.value == true || onlyShowingMirror
