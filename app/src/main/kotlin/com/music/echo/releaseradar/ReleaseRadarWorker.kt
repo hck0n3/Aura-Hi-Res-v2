@@ -183,14 +183,16 @@ class ReleaseRadarWorker(
      * (only those rows; their store artists are checked over the passes), until they have all expired. Second review: set aside, not
      * deleted — kept in [PARKED_KEY] and put back as they were once the store artist is proven ([RadarIdentity.provenAgain]: a «not
      * proven» is asked again after a week); an expired one is dropped. Best effort: a failure never fails the pass (rows 969, 1268 after).
+     * Third review: with the store artists not proven when it was set aside ([RadarIdentity.storeIdsOf]); only one of those proven later
+     * brings it back.
      */
     private suspend fun pruneUnproven(database: MusicDatabase, before: LocalDateTime, today: LocalDate) {
         try {
             val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
             val parked = RadarIdentity.unpark(prefs.getStringSet(PARKED_KEY, null).orEmpty())
-                .filterNot { ReleaseRadarRetention.isExpired(it, today) }
+                .filterNot { ReleaseRadarRetention.isExpired(it.row, today) }
             val back = parked.filter { RadarIdentity.provenAgain(it, identity) }
-            if (back.isNotEmpty()) database.insertNewReleasesIgnore(back)
+            if (back.isNotEmpty()) database.insertNewReleasesIgnore(back.map { it.row })
             val rows = database.releasesByDateDesc().first().filter { it.fetchedAt.isBefore(before) }
             val kept = database.albumsLikedByCreateDateAsc().first().mapTo(HashSet()) { it.album.id }
             database.upcomingReleases().first().filter { it.presaved }.forEach { card ->
@@ -198,7 +200,8 @@ class ReleaseRadarWorker(
                 card.youtubeBrowseId?.let { kept += it }
             }
             val gone = RadarIdentity.unprovenRows(rows, identity, before, kept)
-            prefs.edit().putStringSet(PARKED_KEY, RadarIdentity.park(parked - back.toSet() + gone)).apply()
+            val setAside = gone.map { RadarIdentity.Parked(it, RadarIdentity.storeIdsOf(it, identity)) }
+            prefs.edit().putStringSet(PARKED_KEY, RadarIdentity.park(parked - back.toSet() + setAside)).apply()
             if (gone.isNotEmpty()) database.deleteReleasesByIds(gone.map { it.id })
             // Counts only (rule 4).
             if (gone.isNotEmpty() || back.isNotEmpty()) Timber.tag(TAG).i("RADAR_IDENTITY_PRUNE rows=%d back=%d", gone.size, back.size)

@@ -71,9 +71,29 @@ object RadarIdentity {
         }
     }
 
-    /** Second review of row 1266: a set-aside row whose store artist was proven since for its channel goes back to «Estrenos». */
-    fun provenAgain(row: ReleaseRadarItem, verdicts: Map<String, Verdict>): Boolean =
-        storeOf(row)?.let { provenByChannel(verdicts)[it to row.artistId] } == true
+    /**
+     * Third review of row 1266: a row set aside, with the store artists not proven for its channel when it was set aside ([storeIds]):
+     * the row does not say which store artist brought it, so only one of THOSE proven later brings it back — not another artist of that
+     * store proven for the channel since (iTunes' majority artist of a name can change from one pass to the next).
+     */
+    data class Parked(val row: ReleaseRadarItem, val storeIds: Set<String>)
+
+    /** Third review of row 1266: [row]'s store artists with a verdict for its channel (all not proven, when [unprovenRows] took it). */
+    fun storeIdsOf(row: ReleaseRadarItem, verdicts: Map<String, Verdict>): Set<String> {
+        val store = storeOf(row) ?: return emptySet()
+        return verdicts.keys.mapNotNullTo(HashSet()) { key ->
+            key.split('\t').takeIf { it.size == 3 && it[0] == store && it[2] == row.artistId }?.get(1)
+        }
+    }
+
+    /**
+     * Second review of row 1266: a set-aside row goes back to «Estrenos» once its store artist is proven for its channel. Third review:
+     * only one of [Parked.storeIds]; an entry without them stays aside until it expires.
+     */
+    fun provenAgain(parked: Parked, verdicts: Map<String, Verdict>): Boolean {
+        val store = storeOf(parked.row) ?: return false
+        return parked.storeIds.any { verdicts[key(store, it, parked.row.artistId)]?.proven == true }
+    }
 
     private fun storeOf(row: ReleaseRadarItem): String? = when (row.source) {
         "spotify" -> SPOTIFY
@@ -93,23 +113,27 @@ object RadarIdentity {
 
     /**
      * Second review of row 1266: the set-aside rows as stored (`app_prefs`, one entry each, every column of the row; tabs, newlines and
-     * backslashes escaped), so a row can be put back as it was (its «seen» and first `fetchedAt` included).
+     * backslashes escaped), so a row can be put back as it was (its «seen» and first `fetchedAt` included). Third review: and its
+     * [Parked.storeIds], comma-separated, last.
      */
-    fun park(rows: Collection<ReleaseRadarItem>): Set<String> = rows.mapTo(HashSet()) { r ->
+    fun park(parked: Collection<Parked>): Set<String> = parked.mapTo(HashSet()) { (r, ids) ->
         listOf(
             r.id, r.artistId, r.title, r.artist, r.type, r.releaseDate.toString(), r.artworkUri.orEmpty(), r.source, r.playId,
-            r.fetchedAt.toString(), if (r.seen) "1" else "0",
+            r.fetchedAt.toString(), if (r.seen) "1" else "0", ids.sorted().joinToString(","),
         ).joinToString("\t") { it.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n") }
     }
 
-    /** [park]'s entries back as rows; an unreadable entry is dropped. */
-    fun unpark(stored: Set<String>): List<ReleaseRadarItem> = stored.mapNotNull { entry ->
+    /** [park]'s entries back; an unreadable entry is dropped, one without its store artists (11 columns) has none. */
+    fun unpark(stored: Set<String>): List<Parked> = stored.mapNotNull { entry ->
         val f = splitEscaped(entry)
-        if (f.size != 11 || f[0].isEmpty()) return@mapNotNull null
+        if ((f.size != 11 && f.size != 12) || f[0].isEmpty()) return@mapNotNull null
         runCatching {
-            ReleaseRadarItem(
-                id = f[0], artistId = f[1], title = f[2], artist = f[3], type = f[4], releaseDate = LocalDateTime.parse(f[5]),
-                artworkUri = f[6].ifEmpty { null }, source = f[7], playId = f[8], fetchedAt = LocalDateTime.parse(f[9]), seen = f[10] == "1",
+            Parked(
+                ReleaseRadarItem(
+                    id = f[0], artistId = f[1], title = f[2], artist = f[3], type = f[4], releaseDate = LocalDateTime.parse(f[5]),
+                    artworkUri = f[6].ifEmpty { null }, source = f[7], playId = f[8], fetchedAt = LocalDateTime.parse(f[9]), seen = f[10] == "1",
+                ),
+                f.getOrNull(11).orEmpty().split(',').filterTo(HashSet()) { it.isNotEmpty() },
             )
         }.getOrNull()
     }
