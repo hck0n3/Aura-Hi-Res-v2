@@ -2,6 +2,7 @@ package iad1tya.echo.music.playback
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -74,5 +75,25 @@ class NoRepeatKeyTest {
         assertEquals(queueKey("Hello", "Adele"), queueKey("Hello", "Adele & Someone"))
         assertEquals(queueKey("Hello", "Adele"), queueKey("Hello", "Adele, Someone"))
         assertNotEquals(queueKey("Hello", "Adele"), queueKey("Hello", "Lionel Richie"))
+    }
+
+    /** Row 1208 (owner 2026-12-14, «Solo en Descubrir»): the key that tells a live or remix version apart from its original. */
+    @Test
+    fun `en Descubrir, en vivo y remix son otra cancion, acustica y el empaquetado no`() {
+        val base = queueKey("Hello")
+        for (version in listOf("Hello (Live)", "Hello (En Vivo)", "Hello (Ao Vivo)", "Hello - Live at Wembley", "Hello [Remix]", "Hello - Remix")) {
+            val v = NoRepeatKey.versionOrNull(version, "Artist")
+            assertNotEquals(version, null, v)
+            assertNotEquals(version, base, v)
+            assertEquals("the queue key itself is unchanged: $version", base, queueKey(version))
+        }
+        assertNull(NoRepeatKey.versionOrNull("Hello", "Artist"))
+        assertNull(NoRepeatKey.versionOrNull("Hello (Acústico)", "Artist"))
+        assertNull(NoRepeatKey.versionOrNull("Hello (Official Video)", "Artist"))
+        assertNull(NoRepeatKey.versionOrNull("Adele - Hello (Letra)", "Adele"))
+        // the same live version in two uploads is still one song
+        assertEquals(NoRepeatKey.versionOrNull("Hello (Live)", "Artist"), NoRepeatKey.versionOrNull("Hello (Live) [Official Video]", "Artist"))
+        assertEquals(NoRepeatKey.versionOrNull("Hello (Live)", "Artist"), NoRepeatKey.versionOrNull("Artist - Hello (Live)", "ArtistVEVO"))
+        assertNotEquals(NoRepeatKey.versionOrNull("Hello (Live)", "Artist"), NoRepeatKey.versionOrNull("Hello (Remix)", "Artist"))
     }
 }

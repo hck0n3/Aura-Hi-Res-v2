@@ -1217,6 +1217,8 @@ class MusicService :
     @Volatile private var cachedEverPlayedIdsAt: Long = 0L
     @Volatile private var cachedEverPlayedKeys: Set<String>? = null
     @Volatile private var cachedEverPlayedKeysAt: Long = 0L
+    @Volatile private var cachedEverPlayedVersionKeys: Set<String>? = null
+    @Volatile private var cachedEverPlayedVersionKeysAt: Long = 0L
 
     // Active "mood" (a Home mood chip the user tapped). When set, the infinite radio SEEDS from the mood
     // (YouTube.home(params = moodParams) sections' songs) instead of the last song — still passed through
@@ -1505,6 +1507,23 @@ class MusicService :
         val md = metadata ?: return null
         return NoRepeatKey.queueOf(md.title, md.artists.firstOrNull()?.name)
     }
+    /** Row 1208: a live / remix version's own key ([NoRepeatKey.versionOrNull]); recorded beside [dedupKeyOrNull] in EVERY mode. */
+    internal fun MediaItem.versionKeyOrNull(): String? {
+        val md = metadata ?: return null
+        return NoRepeatKey.versionOrNull(md.title, md.artists.firstOrNull()?.name)
+    }
+    /**
+     * Row 1208 (owner 2026-12-14, «Solo en Descubrir»): the key a smart-queue candidate is compared with. Only in «Descubrir» a
+     * live / remix version of a heard song is its own song; the same video id is still caught by id everywhere.
+     */
+    internal fun MediaItem.noRepeatLookupKey(versionsApart: Boolean = queueFocusHint == SmartQueueFocus.DISCOVER): String? =
+        (if (versionsApart) versionKeyOrNull() else null) ?: dedupKeyOrNull()
+    /** Row 1208: a heard live / remix version is remembered as itself too, so «Descubrir» still never repeats IT. */
+    private fun rememberHeardVersion(md: iad1tya.echo.music.models.MediaMetadata?) {
+        val key = md?.let { NoRepeatKey.versionOrNull(it.title, it.artists.firstOrNull()?.name) } ?: return
+        sessionPlayedDedupKeys.add(key)
+        sessionHeardDedupKeys.add(key)
+    }
     @Volatile private var persistedNoRepeatIds: Set<String> = emptySet()
     @Volatile private var persistedNoRepeatKeys: Set<String> = emptySet()
     @Volatile private var persistedNoRepeatReady = false
@@ -1561,6 +1580,7 @@ class MusicService :
     private fun rememberQueuedItems(items: List<MediaItem>) {
         sessionPlayedIds.addAll(items.mapNotNull { it.mediaId.takeIf(String::isNotEmpty) })
         sessionPlayedDedupKeys.addAll(items.mapNotNull { it.dedupKeyOrNull() })
+        sessionPlayedDedupKeys.addAll(items.mapNotNull { it.versionKeyOrNull() }) // Row 1208
         // Row 1206: what the user queues is his, never re-ranked by the smart queue.
         items.forEach { smartTailIds.remove(it.mediaId) }
     }
@@ -6189,9 +6209,9 @@ class MusicService :
                 val split = laneStatus.mediaItemIndex.coerceIn(0, laneStatus.items.size - 1) + 1
                 val tail = laneStatus.items.subList(split, laneStatus.items.size)
                 val seenIds = laneStatus.items.subList(0, split).mapTo(HashSet()) { it.mediaId }
-                val seenKeys = laneStatus.items.subList(0, split).mapNotNullTo(HashSet()) { it.dedupKeyOrNull() }
+                val seenKeys = laneStatus.items.subList(0, split).mapNotNullTo(HashSet()) { it.noRepeatLookupKey() }
                 val kept = tail.filterNot { it.isHeardForSmartQueue(null) }.filter { item ->
-                    val key = item.dedupKeyOrNull()
+                    val key = item.noRepeatLookupKey()
                     item.mediaId !in seenIds && (key == null || key !in seenKeys) &&
                         seenIds.add(item.mediaId) && (key == null || seenKeys.add(key))
                 }
@@ -6324,6 +6344,7 @@ class MusicService :
             // started from. Records the full list regardless of the preload/normal branch above.
             sessionPlayedIds.addAll(initialStatus.items.mapNotNull { it.mediaId })
             sessionPlayedDedupKeys.addAll(initialStatus.items.mapNotNull { it.dedupKeyOrNull() })
+            sessionPlayedDedupKeys.addAll(initialStatus.items.mapNotNull { it.versionKeyOrNull() }) // Row 1208
 
             // Phase A #1/#6 — multi-seed pool: snapshot the collection's tracks so a later re-seed preserves its
             // artist/genre mix instead of collapsing to the single last song. Skip pure radios (YouTubeQueue) —
@@ -6782,6 +6803,7 @@ class MusicService :
                 player.addMediaItems(liveIndex + 1, toAppend)
                 sessionPlayedIds.addAll(toAppend.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
                 sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.dedupKeyOrNull() })
+                sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.versionKeyOrNull() }) // Row 1208
                 rememberSmartTail(toAppend) // Row 1206
                 _mixActive.value = true
                 if (initialStatus.title != null) queueTitle = initialStatus.title
@@ -6970,6 +6992,24 @@ class MusicService :
     }
 
     /**
+     * Row 1208: the live / remix versions in the play history as themselves ([NoRepeatKey.versionOrNull]), so «Descubrir»
+     * never brings back a version already heard. Only read in «Descubrir»; cached like [everPlayedKeys].
+     */
+    private suspend fun everPlayedVersionKeys(): Set<String> {
+        val now = System.currentTimeMillis()
+        cachedEverPlayedVersionKeys?.let { if (now - cachedEverPlayedVersionKeysAt < 5 * 60_000L) return it }
+        val keys = runCatching {
+            withContext(Dispatchers.IO) {
+                database.recentPlayedTitleArtists(NO_REPEAT_HISTORY_LIMIT)
+                    .mapNotNullTo(HashSet<String>()) { NoRepeatKey.versionOrNull(it.title, it.artist) }
+            }
+        }.getOrDefault(emptySet())
+        cachedEverPlayedVersionKeys = keys
+        cachedEverPlayedVersionKeysAt = now
+        return keys
+    }
+
+    /**
      * Ids and [NoRepeatKey]s of everything sitting in the live queue right now (played, current and
      * upcoming — including what the user queued by hand). PLAYER THREAD ONLY: callers capture it before
      * hopping to IO and hand the result to [orderedByTaste].
@@ -6982,6 +7022,7 @@ class MusicService :
             val mi = runCatching { player.getMediaItemAt(i) }.getOrNull() ?: continue
             if (mi.mediaId.isNotEmpty()) ids.add(mi.mediaId)
             mi.dedupKeyOrNull()?.let { keys.add(it) }
+            mi.versionKeyOrNull()?.let { keys.add(it) } // Row 1208
         }
         // The songs the next batch will FOLLOW (primary artists, oldest first), for the artist spacing at the seam.
         // Callers that replace the tail after the current song (appendSeed, autoplay chips) follow the CURRENT item
@@ -7067,6 +7108,9 @@ class MusicService :
         val playedHistory = recentlyPlayedIds()
         val everPlayed = if (strictNoRepeat) everPlayedIds() else emptySet()
         val playedKeyHistory = if (strictNoRepeat) everPlayedKeys() else emptySet()
+        // Row 1208: only the smart queue in «Descubrir» tells a live / remix version apart from its original.
+        val versionsApart = strictNoRepeat && queueFocusHint == SmartQueueFocus.DISCOVER
+        val playedVersionHistory = if (versionsApart) everPlayedVersionKeys() else emptySet()
         // Phase B #5 — read the cached co-relatedness counts ONCE here (NEVER per item): candidateId -> how many
         // liked-song anchors YouTube says it's related to. Empty on cold start / until the WiFi-gated graph fills.
         val coRelCounts = coRelMap()
@@ -7178,12 +7222,14 @@ class MusicService :
             // session), broadened beyond the last-~120 [recentSnapshot] and the ~5-min DB [playedHistory].
             // Ronda 10: also caught by TITLE+artist ([sessionPlayedDedupKeys]) so a different upload of a
             // song already heard (same name, different mediaId) counts as heard too.
-            val dedupKey = m?.let { NoRepeatKey.queueOf(it.title, it.artists.firstOrNull()?.name) }
+            val dedupKey = if (versionsApart) mi.noRepeatLookupKey(versionsApart = true)
+            else m?.let { NoRepeatKey.queueOf(it.title, it.artists.firstOrNull()?.name) }
             val heard = m != null && (
                 inSessionMemory(m.id) || m.id in recentSnapshot || m.id in playedHistory || m.id in everPlayed ||
                     inSessionKeys(dedupKey) ||
                     (strictNoRepeat && (m.id in persistedNoRepeatIds || dedupKey in persistedNoRepeatKeys)) ||
                     (strictNoRepeat && dedupKey in playedKeyHistory) ||
+                    (versionsApart && dedupKey in playedVersionHistory) ||
                     (queued != null && (m.id in queued.ids || dedupKey in queued.keys))
             )
             val orderKey = if (keepOrder) index.toDouble() + soft + sunk + skipDemotion + versionDemotion else key
@@ -7225,7 +7271,7 @@ class MusicService :
         val rankedUnheard = keyed.filterNot { it.third }.sortedBy { it.second }.map { it.first }.filter { mi ->
             val freshId = mi.mediaId.isEmpty() || batchIds.add(mi.mediaId)
             // Row 400: a list the user chose keeps its live / acoustic / remix versions (the queue's key folds them).
-            val k = if (strictNoRepeat) mi.dedupKeyOrNull()
+            val k = if (strictNoRepeat) mi.noRepeatLookupKey(versionsApart)
             else mi.metadata?.let { NoRepeatKey.of(it.title, it.artists.firstOrNull()?.name) }
             val freshKey = k == null || batchKeys.add(k)
             freshId && freshKey
@@ -7306,6 +7352,10 @@ class MusicService :
                 .collect { now ->
                     val before = last
                     last = now
+                    // Row 1208: the player-thread checks (isHeardForSmartQueue) only read the cache: load it once.
+                    if (now.third == SmartQueueFocus.DISCOVER && before?.third != SmartQueueFocus.DISCOVER) {
+                        scope.launch(Dispatchers.IO) { everPlayedVersionKeys() }
+                    }
                     if (before == null) return@collect
                     val tasteChanged = before.first != now.first || before.second != now.second
                     scheduleTasteReaction(before.second, before.third, invalidateTaste = tasteChanged)
@@ -7567,9 +7617,11 @@ class MusicService :
                     cachedEverPlayedIds?.contains(id) == true || queued?.ids?.contains(id) == true || id in sessionHeardIds
                 )
         ) return true
-        val key = dedupKeyOrNull() ?: return false
+        val versionsApart = queueFocusHint == SmartQueueFocus.DISCOVER
+        val key = noRepeatLookupKey(versionsApart) ?: return false
         return key in sessionPlayedDedupKeys || key in persistedNoRepeatKeys || queued?.keys?.contains(key) == true ||
-            cachedEverPlayedKeys?.contains(key) == true || key in sessionHeardDedupKeys
+            cachedEverPlayedKeys?.contains(key) == true || key in sessionHeardDedupKeys ||
+            (versionsApart && cachedEverPlayedVersionKeys?.contains(key) == true)
     }
 
     fun playNextAutomix(
@@ -7779,6 +7831,7 @@ class MusicService :
         contextCoverageSize += items.size
         sessionPlayedIds.addAll(items.mapNotNull { it.mediaId })
         sessionPlayedDedupKeys.addAll(items.mapNotNull { it.dedupKeyOrNull() })
+        sessionPlayedDedupKeys.addAll(items.mapNotNull { it.versionKeyOrNull() }) // Row 1208
         // Auditoría del algoritmo (ronda 9, dueño: "vela que nada sea placebo"): a diferencia de
         // appendSeed (la otra vía de "cola infinita"), esta función nunca reprogramaba el crossfade.
         // Si el reproductor llegaba a la última canción del primer lote de "pedir música" justo antes
@@ -8568,6 +8621,7 @@ class MusicService :
                 NoRepeatKey.queueOf(it.title, it.artists.firstOrNull()?.name)
             },
         )
+        rememberHeardVersion(mediaItem?.metadata ?: player.currentMetadata) // Row 1208
         // Automatic YouTube radio only: skip non-music uploads (tutorials/how-tos) with null musicVideoType.
         // Never skip user-tapped songs / playlists (YouTubeQueue without automaticRadio) — those often lack
         // a type when hydrated from DB and must still play.
@@ -9123,7 +9177,7 @@ class MusicService :
                         emptySet()
                     }
                     next = next.filterNot {
-                        inSessionMemory(it.mediaId) || (styleGateQueue && inSessionKeys(it.dedupKeyOrNull())) ||
+                        inSessionMemory(it.mediaId) || (styleGateQueue && inSessionKeys(it.noRepeatLookupKey())) ||
                             it.mediaId in playedBefore ||
                             // Owner 2026-10-06: a song known to be unavailable would only fail and skip.
                             iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(it.mediaId)
@@ -9166,7 +9220,7 @@ class MusicService :
                 val freshIds = HashSet<String>()
                 val freshKeys = HashSet<String>()
                 val fresh = mediaItems.filter { item ->
-                    val key = item.dedupKeyOrNull()
+                    val key = item.noRepeatLookupKey()
                     // A page of a list the user chose keeps every song of it: ids only (row 400).
                     !inSessionMemory(item.mediaId) && !(styleGateQueue && inSessionKeys(key)) &&
                         freshIds.add(item.mediaId) && (!styleGateQueue || key == null || freshKeys.add(key))
@@ -9176,6 +9230,7 @@ class MusicService :
                     player.addMediaItems(mediaItems)
                     sessionPlayedIds.addAll(mediaItems.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
                     sessionPlayedDedupKeys.addAll(mediaItems.mapNotNull { it.dedupKeyOrNull() })
+                    sessionPlayedDedupKeys.addAll(mediaItems.mapNotNull { it.versionKeyOrNull() }) // Row 1208
                     // Row 1206: a smart radio page (strict, as orderedByTaste above) is the smart queue's; a list the user chose is not.
                     if (styleGateQueue) rememberSmartTail(mediaItems, keepOrder = shapedPage)
                     // Ronda 10 (persistent) — see [radioOriginContextId]'s own doc comment.
@@ -9277,6 +9332,7 @@ class MusicService :
         }
         previousMediaItemIndex = player.currentMediaItemIndex
         player.currentMediaItem?.let { rememberRecentRadioId(it.mediaId, it.dedupKeyOrNull()) }
+        player.currentMediaItem?.let { if (it.mediaId.isNotBlank()) rememberHeardVersion(it.metadata) } // Row 1208
         // The exact-style gate and the queue's quick-skip memory track "the song that really plays" from
         // onMediaItemTransition — which a crossfade swap (the DEFAULT) never fires, so after every auto-advance
         // they still pointed at the song BEFORE: the next skip was attributed to the wrong song and timed from

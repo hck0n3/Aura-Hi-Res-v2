@@ -841,7 +841,7 @@ internal suspend fun MusicService.exactStyleFilter(
             learnFrom(playable.map { it.trackText() }, impliedStyle = impliedStyle.takeIf { requested != null })
             val fresh = playable.filter { mi ->
                 seen.add(mi.mediaId) &&
-                    mi.mediaId !in sessionPlayedIds && mi.dedupKeyOrNull() !in sessionPlayedDedupKeys &&
+                    mi.mediaId !in sessionPlayedIds && mi.noRepeatLookupKey() !in sessionPlayedDedupKeys &&
                     mi.mediaId !in playedBefore &&
                     !mi.isHeardForSmartQueue(null) &&
                     !iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(mi.mediaId)
