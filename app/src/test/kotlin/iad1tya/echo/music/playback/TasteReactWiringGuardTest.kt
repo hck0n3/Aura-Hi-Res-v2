@@ -97,4 +97,26 @@ class TasteReactWiringGuardTest {
         // songs appended while it waited were ordered with the new taste already: they never move twice
         assertTrue(react.contains("val shift = if (mi.mediaId in settled) 0.0 else soft - pullDelta + focusDelta"))
     }
+
+    /** Second review 2026-12-14: the shuffle re-draw mark survives a drop; a batch ordered with the OLD taste is not «settled». */
+    @Test
+    fun `a drop keeps the re-shuffle mark and only batches ordered after the change are settled`() {
+        val react = service.substringAfter("private suspend fun reactToTasteChange() {").substringBefore("\n    }\n")
+        val staleAt = react.indexOf("val shuffleStaleBefore = shuffleOrderStale")
+        assertTrue(staleAt in 0 until react.indexOf("applyQueueTarget(plan.target, emptyList())"))
+        assertTrue(react.contains("if (keepShuffleOrderAfterDrops(shuffleOrderBefore, plan.target)) shuffleOrderStale = shuffleStaleBefore"))
+        val keep = service.substringAfter("private fun keepShuffleOrderAfterDrops(").substringBefore("\n    }\n")
+        assertTrue("true only when the order was set back", keep.contains("setShuffleOrderAsItWas(order.toIntArray())\n        return true"))
+
+        val ordering = service.substringAfter("internal suspend fun List<MediaItem>.orderedByTaste(").substringBefore("\n    }\n")
+        val stamp = ordering.indexOf("val orderStartedAt = System.currentTimeMillis()")
+        assertTrue("stamped before the marks and the taste are read", stamp in 0 until ordering.indexOf("val disliked = runCatching { dislikeStore.snapshot() }"))
+        assertTrue(stamp < ordering.indexOf("val p = tasteProfile()"))
+        assertTrue(ordering.contains("unheard.forEach { if (it.mediaId.isNotEmpty()) smartOrderStartedAt[it.mediaId] = orderStartedAt }"))
+        val remember = service.substringAfter("internal fun rememberSmartTail(").substringBefore("\n    }\n")
+        assertTrue(remember.contains("if (tasteReactBaseline != null && startedAt > tasteChangedAt && mi.mediaId.isNotEmpty()) smartTailSettled.add(mi.mediaId)"))
+        val watch = service.substringAfter("private fun watchTasteReactions() {").substringBefore("\n    }\n")
+        assertTrue("only a real change moves the mark", watch.contains("tasteChangedAt = System.currentTimeMillis()"))
+        assertFalse(service.substringAfter("private fun scheduleTasteReaction(").substringBefore("\n    }\n").contains("tasteChangedAt ="))
+    }
 }

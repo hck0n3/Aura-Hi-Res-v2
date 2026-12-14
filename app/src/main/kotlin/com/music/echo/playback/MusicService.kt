@@ -1207,6 +1207,10 @@ class MusicService :
     // Smart songs appended while a re-rank waits: their batch was already ordered with the new taste, so they only leave on a
     // «No me gusta» and never move twice (player thread).
     private val smartTailSettled = HashSet<String>()
+    // Second review 2026-12-14: when the batch that brought each smart song STARTED being ordered ([orderedByTaste] reads the
+    // taste and the marks at its start), and the time of the latest taste change; only a batch started after it is settled.
+    private val smartOrderStartedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private var tasteChangedAt = 0L
 
     private class TasteReactBaseline(
         val taste: iad1tya.echo.music.reco.TasteProfile?,
@@ -1601,7 +1605,11 @@ class MusicService :
             smartTailGeneration = queueGeneration
         }
         items.forEach { if (it.mediaId.isNotEmpty()) smartTailIds[it.mediaId] = keepOrder }
-        if (tasteReactBaseline != null) items.forEach { if (it.mediaId.isNotEmpty()) smartTailSettled.add(it.mediaId) }
+        // Settled = its batch was ordered with the newest taste; one started before the change is re-ranked like the rest.
+        items.forEach { mi ->
+            val startedAt = smartOrderStartedAt.remove(mi.mediaId) ?: return@forEach
+            if (tasteReactBaseline != null && startedAt > tasteChangedAt && mi.mediaId.isNotEmpty()) smartTailSettled.add(mi.mediaId)
+        }
         if (smartTailIds.size > PERSISTED_NO_REPEAT_LIMIT) {
             val live = (0 until player.mediaItemCount).mapNotNullTo(HashSet()) { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
             smartTailIds.keys.retainAll(live)
@@ -7090,6 +7098,8 @@ class MusicService :
         val artistLock = if (exactStyle.chipSteered || activeMoodParams != null) null
         else iad1tya.echo.music.playlistimport.RequestArtistTargets.get(radioOriginContextId)
         if (size < 2 && !strictNoRepeat && artistLock == null) return this
+        // Row 1218 (second review): taken BEFORE the taste and the marks are read below; stamped on the smart batch it returns.
+        val orderStartedAt = System.currentTimeMillis()
         val disliked = runCatching { dislikeStore.snapshot() }
             .getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
         // Fila 462: the queue that follows the backing track of ONE song ("Pedir música" → "karaoke de X") must not bring more
@@ -7334,6 +7344,10 @@ class MusicService :
         // soft tail). Only when everything is already heard do we fall back to the heard tail — the last-resort
         // "never dead-end / never silence" guarantee. `index` still dominates each bucket's sort (relatedness
         // order preserved; taste only nudges — we filter, never re-sort).
+        if (strictNoRepeat) {
+            if (smartOrderStartedAt.size > PERSISTED_NO_REPEAT_LIMIT) smartOrderStartedAt.clear()
+            unheard.forEach { if (it.mediaId.isNotEmpty()) smartOrderStartedAt[it.mediaId] = orderStartedAt }
+        }
         return if (unheard.isNotEmpty() || strictNoRepeat) unheard else heardTail
     }
 
@@ -7373,6 +7387,8 @@ class MusicService :
                         scope.launch(Dispatchers.IO) { everPlayedVersionKeys() }
                     }
                     if (before == null) return@collect
+                    // A real change (not a follow-up or a resumed re-rank): batches ordered before it are not settled.
+                    tasteChangedAt = System.currentTimeMillis()
                     val tasteChanged = before.first != now.first || before.second != now.second
                     scheduleTasteReaction(before.second, before.third, invalidateTaste = tasteChanged)
                 }
@@ -7419,13 +7435,14 @@ class MusicService :
      * random places of the shuffle order (a heard song could become the next one). The order is set back as it was, minus
      * the dropped songs ([setShuffleOrderAsItWas], the offline edits' own call).
      */
-    private fun keepShuffleOrderAfterDrops(orderBefore: List<Int>?, target: IntArray) {
-        if (orderBefore == null || !player.shuffleModeEnabled) return
+    private fun keepShuffleOrderAfterDrops(orderBefore: List<Int>?, target: IntArray): Boolean {
+        if (orderBefore == null || !player.shuffleModeEnabled) return false
         val newIndex = HashMap<Int, Int>(target.size * 2)
         target.forEachIndexed { newI, oldI -> newIndex[oldI] = newI }
         val order = orderBefore.mapNotNull { newIndex[it] }
-        if (order.size != player.mediaItemCount || order.toHashSet().size != order.size) return
+        if (order.size != player.mediaItemCount || order.toHashSet().size != order.size) return false
         setShuffleOrderAsItWas(order.toIntArray())
+        return true
     }
 
     /**
@@ -7503,8 +7520,11 @@ class MusicService :
             return
         }
         val shuffleOrderBefore = if (player.shuffleModeEnabled && plan.dropped > 0) fullPlayOrder() else null
+        // Second review 2026-12-14: setShuffleOrderAsItWas clears [shuffleOrderStale], the mark a manual jump or an unabsorbed
+        // queue change left so the next crossfade boundary re-draws the order (rows 650/1015). Only the drop's own mark goes.
+        val shuffleStaleBefore = shuffleOrderStale
         if (!applyQueueTarget(plan.target, emptyList())) return
-        keepShuffleOrderAfterDrops(shuffleOrderBefore, plan.target)
+        if (keepShuffleOrderAfterDrops(shuffleOrderBefore, plan.target)) shuffleOrderStale = shuffleStaleBefore
         // Counts only (AGENTS.md rule 4).
         Timber.tag(TAG).i("TASTE_REACT reordered=%d dropped=%d", plan.reordered, plan.dropped)
         val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
