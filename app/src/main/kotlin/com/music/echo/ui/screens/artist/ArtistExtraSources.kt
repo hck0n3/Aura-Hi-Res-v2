@@ -291,6 +291,24 @@ object ArtistExtraSources {
         return shared >= 2 || (shared == 1 && minOf(source.size, own.size) <= 3)
     }
 
+    /**
+     * Row 1206 (owner 2026-12-14, «en las discografías me sigue agregando cosas que nada que ver»): [sameArtistCatalog] for what ADDS
+     * releases to his discography, without what measured namesakes of iTunes share by chance — one title («Runaway» of AURORA and of a
+     * house act Aurora, «La Culpa» of two Mora), a song named after themselves («Nova» of three Nova, «Angel») or an «Intro»: at least two
+     * titles in common, neither the artist's own name ([artistName]) nor an intro, outro, interlude or skit; one is enough only when it is
+     * all [sourceTitles] has (such a catalogue adds nothing). Nothing to compare is no proof: false.
+     */
+    internal fun provenSameArtist(sourceTitles: Collection<String>, ownTitles: Collection<String>, artistName: String): Boolean {
+        val source = sourceTitles.mapTo(HashSet()) { albumKey(displayTitle(it)) }.apply { remove("") }
+        val own = ownTitles.mapTo(HashSet()) { albumKey(displayTitle(it)) }.apply { remove("") }
+        val name = albumKey(artistName)
+        val shared = source.count { it in own && it != name && !NO_PROOF_TITLE.matches(it) }
+        return shared >= 2 || (shared == 1 && source.size == 1)
+    }
+
+    /** Row 1206: a title (as [albumKey]) many artists' records carry, so no proof of whose a catalogue is. */
+    private val NO_PROOF_TITLE = Regex("""(?:intro|outro|interlude|interludio|skit)(?: \d+)?""")
+
     /** Row 1039: the titles of the songs and releases on the page's own shelves (no guest shelf), for [sameArtistCatalog]. */
     internal fun ownTitlesOf(sections: List<ArtistSection>): List<String> =
         sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }

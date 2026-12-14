@@ -743,12 +743,12 @@ class ArtistViewModel @Inject constructor(
                 // Row 1039: Apple's, Spotify's and Deezer's releases complete the discography only when their catalogue is this artist's
                 // (found by name, a namesake's otherwise): titles in common with what YouTube Music lists as his.
                 val ownTitles = ArtistExtraSources.ownTitlesOf(sections) + ownCatalog.map { it.title }
-                val appleOwn = apple.takeIf { ArtistExtraSources.sameArtistCatalog(ArtistExtraSources.catalogTitles(it), ownTitles) }
+                val appleOwn = apple.takeIf { ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(it), ownTitles, name) }
                     ?: ArtistExtraSources.withoutReleases(apple)
                 val spotifyOwn = spotifyInfoCache[artistId]?.info
-                    ?.takeIf { ArtistExtraSources.sameArtistCatalog(ArtistExtraSources.catalogTitles(it), ownTitles) }
+                    ?.takeIf { ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(it), ownTitles, name) }
                 val deezerOwn = deezerReleasesCache[artistId].orEmpty()
-                    .takeIf { releases -> ArtistExtraSources.sameArtistCatalog(releases.map { it.name }, ownTitles) }
+                    .takeIf { releases -> ArtistExtraSources.provenSameArtist(releases.map { it.name }, ownTitles, name) }
                     .orEmpty()
                 val resolved = ArtistExtraSources.resolve(
                     apple = ArtistExtraSources.withSpotifyAppearsOn(
@@ -983,9 +983,10 @@ class ArtistViewModel @Inject constructor(
             val outcome = spotifyInfoCache[artistId] ?: return@launch
             // Row 1039: a namesake's profile (no titles in common with the artist's page) brings no latest release.
             val own = outcome.info?.takeIf {
-                ArtistExtraSources.sameArtistCatalog(
+                ArtistExtraSources.provenSameArtist(
                     ArtistExtraSources.catalogTitles(it),
                     ArtistExtraSources.ownTitlesOf(artistPage?.sections ?: page.sections),
+                    name,
                 )
             }
             val release = own?.latestRelease ?: return@launch settleNone()

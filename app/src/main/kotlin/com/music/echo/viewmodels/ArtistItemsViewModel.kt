@@ -330,6 +330,21 @@ fun homonymAlbumIds(albums: List<AlbumItem>, otherTitles: Collection<String>, ca
 }
 
 /**
+ * Row 1206 (owner 2026-12-14, «en las discografías me sigue agregando cosas que nada que ver»): of [hits] (iTunes' search by the artist's
+ * NAME, every store; each store keeps its most frequent artist id, [iTunesDiscography.filterHomonyms]) only those of an iTunes artist
+ * proven to be this one: its titles share titles with [ownTitles] (what YouTube Music lists as his) by
+ * [iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.provenSameArtist]. Measured: for «Kali» the US store's most frequent id is an
+ * indie-rock band (9 of 13 hits), not the Slovak rapper, whose page then got «Circles», «Lucy», «Addicted». A hit with no artist id, or of
+ * an id that proves nothing, completes nothing.
+ */
+internal fun provenCatalogue(hits: List<ItunesAlbumHit>, ownTitles: Collection<String>, artistName: String): List<ItunesAlbumHit> {
+    val proven = hits.filter { it.artistId != null }.groupBy { it.artistId }.filterValues { group ->
+        iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.provenSameArtist(group.map { it.title }, ownTitles, artistName)
+    }.keys
+    return hits.filter { it.artistId in proven }
+}
+
+/**
  * Row 1039: what the namesake rule knows of one artist — gathered by his page and its «Ver todos» lists, never a verdict: the verdict
  * is worked out again from all of it ([verdict]), so a list with more albums or a later catalogue may still decide.
  */
@@ -1355,8 +1370,13 @@ constructor(
         // several stores in parallel and merge — the US store, the device's local store, and the main
         // Spanish-speaking markets — so a Latin/regional artist's catalog (e.g. Alex Campos) isn't cut
         // short by the US store alone. Each store is one cheap request; only releases that ALSO resolve on
-        // YouTube are actually added, so extra stores can only make the list more complete, never add junk.
+        // YouTube are actually added — row 1206: and only those of an iTunes artist proven to be this one ([provenCatalogue]).
         val stores = listOf("us", systemRegionCode(), "mx", "es", "co", "ar", "cl").distinct()
+        // Row 1206: what YouTube Music lists as his — this list (no album the namesake rule hides) and his page's other items.
+        val evidence = artistId?.let { ArtistHomonyms.evidence(it) }
+        val ownItems = baseItems + evidence?.albums?.values.orEmpty()
+        val hiddenNamesakes = namesakeHidden(ownItems)
+        val ownTitles = ownItems.filter { it.id !in hiddenNamesakes }.map { it.title } + evidence?.others.orEmpty()
         val itunesMeta = stores
             // Row 1039 (review): through the session's shared answers, so the artist page's and this list's look ask each store once;
             // review 2: a store another screen is still asking is waited for a bounded time, then left out.
@@ -1367,6 +1387,7 @@ constructor(
             }
             .awaitAll()
             .flatten()
+            .let { hits -> provenCatalogue(hits, ownTitles, artistName) }
         // Two views of the SAME iTunes track counts, per normalized title (built by the pure, unit-tested
         // helpers at the top of this file — see DiscographyKeysTest):
         //  • expectedTracks = MAX across stores — the fullest known edition. Used ONLY to RANK candidates
