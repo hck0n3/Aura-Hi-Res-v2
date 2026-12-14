@@ -186,7 +186,7 @@ internal object AuraFrameColours {
 internal object AuraFrameGeometry {
     /**
      * The list's own cover, centred in the frame; two tilted, dimmed copies of it stand behind it (the «pila»). Row 1153: owner
-     * 2026-12-13, the covers inside the frame were too small — about two thirds of the side. Row 1206: owner 2026-12-14, no name
+     * 2026-12-13, the covers inside the frame were too small — about two thirds of the side. Row 1208: owner 2026-12-14, no name
      * inside («ya tienen su nombre afuera»), the cover takes that space — the largest that keeps the copies inside the frame and
      * the front cover under the mark's dots.
      */
@@ -201,7 +201,7 @@ internal object AuraFrameGeometry {
 
 /**
  * The frame, drawn inside [AuraCover]'s frame by [AuraGeneratedArt]: the colour shading down, the list's cover on a stack of two
- * tilted copies of itself, centred, and Aura's mark in the top-right corner (row 1091, «A · Pila»). Row 1206: no text inside —
+ * tilted copies of itself, centred, and Aura's mark in the top-right corner (row 1091, «A · Pila»). Row 1208: no text inside —
  * every card, row and header that draws it writes the list's name outside. Without [AuraGeneratedCover.lettering], only the
  * colour and the stack.
  */
@@ -226,7 +226,7 @@ internal fun AuraFramedArt(
     // Row 1002: a small cover (a list row, a small tile) keeps the mark, so it reads as the same frame.
     val mark = cover.lettering
     val stack = frame * AuraFrameGeometry.STACK
-    // Row 1206: no name under it, so the stack sits in the middle of the whole frame.
+    // Row 1208: no name under it, so the stack sits in the middle of the whole frame.
     val stackTop = (frame - stack) / 2
     val shape = RoundedCornerShape(frame * AuraFrameGeometry.STACK_CORNER)
     // One decode: the copies ask for the same image at the same size, so they share the cached bitmap.

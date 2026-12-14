@@ -164,7 +164,7 @@ class AuraFramedCoverGuardTest {
     @Test
     fun `no text inside the frame - the photo fills it, clear of the mark`() {
         // Row 1091, owner 2026-12-12 («A · Pila»); row 1153, owner 2026-12-13: «tienen que ser más grandes dentro del marco»; row
-        // 1206, owner 2026-12-14: «EN LAS MINIATURAS DE LAS PLAYLISTS NO LAS QUIERO CON TEXTO ADENTRO … APROVECHEMOS ESE ESPACIO CON
+        // 1208, owner 2026-12-14: «EN LAS MINIATURAS DE LAS PLAYLISTS NO LAS QUIERO CON TEXTO ADENTRO … APROVECHEMOS ESE ESPACIO CON
         // LA MINIATURA MÁS GRANDE DENTRO DE TODO EL MARCO» — bigger than row 1153's two thirds, centred in the whole square.
         val side = AuraFrameGeometry.STACK.toDouble()
         assertTrue(side in 0.76..0.80)

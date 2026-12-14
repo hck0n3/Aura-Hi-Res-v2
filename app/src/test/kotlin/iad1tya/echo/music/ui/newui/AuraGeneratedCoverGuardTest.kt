@@ -161,7 +161,7 @@ class AuraGeneratedCoverGuardTest {
         // Row 1049 (review): the frame of the wide header / old design's card is `headerFrame` (none in the new design); it tells
         // the frame about the ✎.
         assertTrue("the ✎ of the wide header", main("ui/newui/AuraLocalPlaylistScreen.kt").contains("generated = headerFrame.copy(buttonBottomEnd = editable),"))
-        // Row 1206 (owner 2026-12-14): the frame writes no name, so nothing of it can sit under the ✎ (AuraFramedCoverGuardTest).
+        // Row 1208 (owner 2026-12-14): the frame writes no name, so nothing of it can sit under the ✎ (AuraFramedCoverGuardTest).
         assertFalse(main("ui/newui/AuraFramedCover.kt").contains("text = cover.title"))
         // The ✎ (8 + 36 dp).
         assertTrue(AURA_GENERATED_BUTTON_CLEAR > 8.dp + 36.dp)
