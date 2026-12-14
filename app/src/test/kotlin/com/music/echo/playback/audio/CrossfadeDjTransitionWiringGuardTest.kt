@@ -91,6 +91,8 @@ class CrossfadeDjTransitionWiringGuardTest {
         val swap = engine.substringAfter("internal fun MusicService.performCrossfadeSwap()")
         val added = swap.indexOf("if (djOn) djInPlayer.addListener(djReleaseListener)")
         assertTrue(added >= 0 && added < swap.indexOf("crossfadeJob = scope.launch {"))
+        // Review 4: and before the service's own listener, so a skip turns the filter off as early as possible.
+        assertTrue(added < swap.indexOf("nextPlayer.addListener(this)"))
         assertTrue(swap.contains("var djInReleased = !djOn"))
         val listener = swap.substringAfter("val djReleaseListener = object : Player.Listener {").substringBefore("if (djOn) djInPlayer.addListener")
         assertTrue(listener.contains("override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = release()"))
@@ -101,10 +103,21 @@ class CrossfadeDjTransitionWiringGuardTest {
         val release = listener.substringAfter("private fun release() {").substringBefore("override fun")
         assertTrue(release.contains("djInReleased = true") && release.contains("djIn?.stop()"))
         assertTrue("the outgoing is not released", !release.contains("djOut"))
-        // The app's own in-song seeks are flagged (SponsorBlock is on by default and seeks the live player).
-        assertTrue(service.contains("internal inline fun internalSeek(seek: () -> Unit) {"))
+        // The app's own seeks are flagged (SponsorBlock is on by default and seeks the live player). Review 4: the
+        // flag drops on the next main-thread message, so a seek whose event media3 defers (seekTo inside a listener
+        // callback, as in error recovery) is still recognised.
+        assertTrue(service.contains("internal fun internalSeek(seek: () -> Unit) {"))
+        assertTrue(service.contains("internalSeekHandler.post { internalSeekDepth-- }"))
         assertTrue(service.contains("if (safeTarget > pos) internalSeek { player.seekTo(safeTarget) }"))
         assertTrue(service.contains("internalSeek { player.seekTo(target) }"))
+        // No bare app-internal seek left on the live player in the reload and recovery paths, nor in room sync.
+        assertEquals(3, Regex("""internalSeek \{ player\.seekTo\((currentIndex|player\.currentMediaItemIndex), currentPosition\) \}""").findAll(service).count())
+        val recovery = source("app/src/main/kotlin/com/music/echo/playback/PlaybackErrorRecovery.kt")
+        assertEquals(0, Regex("""^\s*player\.seekTo\(""", RegexOption.MULTILINE).findAll(recovery).count())
+        val room = source("app/src/main/kotlin/com/music/echo/listentogether/ListenTogetherPlaybackBridge.kt")
+        for (target in listOf("hold.position", "fromPosition", "action.positionMs")) {
+            assertTrue(target, room.contains("service.internalSeek { player.seekTo($target) }"))
+        }
         // A flush while the filter is set stays filtered (a speed or output change mid-sweep must not drop to dry).
         val processor = source("app/src/main/kotlin/com/music/echo/playback/audio/CrossfadeDjFilterAudioProcessor.kt")
         assertTrue(processor.contains("wet = if (filterType != FilterType.OFF) 1.0 else 0.0"))

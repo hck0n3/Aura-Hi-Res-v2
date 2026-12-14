@@ -293,7 +293,8 @@ class CrossfadeDjFilterAudioProcessorTest {
     fun `the limiter turns the overshoot down instead of clipping it, keeping the waveform`() {
         // Review 3 of row 1180: the previous memoryless tanh knee was soft clipping. With a fixed 50 Hz high-pass the
         // master overshoots to 1.44; the same input at half scale stays under the ceiling, so 2x its output is the
-        // unlimited waveform. Python port: residual 0.45 % with the peak limiter, 6.6 % with the tanh knee.
+        // unlimited waveform. Python port: residual 0.14 % with the lookahead peak limiter (0.45 % without the
+        // lookahead), 6.6 % with the tanh knee.
         val x = bassHeavy()
         val hp = CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS
         val full = filteredLeft(C.ENCODING_PCM_FLOAT, x, hp) { 50f }
@@ -316,6 +317,54 @@ class CrossfadeDjFilterAudioProcessorTest {
             assertEquals("16-bit sample $i", f[i], s[i], 1.0 / 32768)
         }
         assertTrue("peak kept (the old knee gave 0.86)", s.maxOf { kotlin.math.abs(it) } > 0.875)
+    }
+
+    @Test
+    fun `a master peaking above the ceiling comes out of a transparent filter untouched`() {
+        // Review 4 of row 1180: the threshold was the -1 dBTP ceiling alone, below the peaks of most commercial masters
+        // (-0.1 to -0.5 dBFS), so a 0.98 master lost ~0.8 dB from the first instants of every fade, with pumping. Now
+        // the limiter only takes back what the filter adds over the dry peak. Python port: identical sample by sample.
+        val x = DoubleArray(rate / 2) { (0.98 * sin(2 * PI * 1_000 * it / rate) * 32768).roundToInt() / 32768.0 }
+        val lp = CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS
+        for (cutoff in listOf(20_000f, 16_000f)) {
+            val f = filteredLeft(C.ENCODING_PCM_FLOAT, x, lp) { cutoff }
+            val s = filteredLeft(C.ENCODING_PCM_16BIT, x, lp) { cutoff }
+            val half = filteredLeft(C.ENCODING_PCM_FLOAT, DoubleArray(x.size) { x[it] * 0.5 }, lp) { cutoff }
+            for (i in f.indices) {
+                assertEquals("$cutoff Hz, float sample $i, against the linear reference", 2 * half[i], f[i], 1e-6)
+                assertEquals("$cutoff Hz, 16-bit sample $i", f[i], s[i], 1.0 / 32768)
+            }
+            assertTrue("$cutoff Hz: the master's level is kept", s.maxOf { kotlin.math.abs(it) } > 0.97)
+        }
+    }
+
+    /** Longest run of consecutive samples within [tolerance] of the signal's own peak. */
+    private fun longestRunAtPeak(y: DoubleArray, tolerance: Double): Int {
+        val peak = y.maxOf { kotlin.math.abs(it) }
+        var best = 0
+        var run = 0
+        for (v in y) {
+            run = if (kotlin.math.abs(v) >= peak - tolerance) run + 1 else 0
+            best = maxOf(best, run)
+        }
+        return best
+    }
+
+    @Test
+    fun `the limiter turns down ahead of a peak inside the block instead of flattening its rising edge`() {
+        // Review 4 of row 1180: with an instant attack and no lookahead, every rising sample above the ceiling was
+        // scaled to exactly the ceiling: 80 Hz bursts under a 25 Hz high-pass sat flat on it for 30 samples, in float and
+        // in 16-bit (Python port). Looking ahead inside each block, the gain is already down when the peak arrives: 1 sample at the top,
+        // over the whole signal (onsets included; the same with 256- and 4096-frame blocks in the port).
+        val x = DoubleArray(rate) { if ((it / (rate / 10)) % 2 == 0) 0.85 * sin(2 * PI * 80 * it / rate) else 0.0 }
+        val hp = CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS
+        val f = filteredLeft(C.ENCODING_PCM_FLOAT, x, hp) { 25f }
+        val s = filteredLeft(C.ENCODING_PCM_16BIT, x, hp) { 25f }
+        val ceiling = CrossfadeDjFilterAudioProcessor.CEILING
+        assertTrue("the limiter works here", f.maxOf { kotlin.math.abs(it) } > ceiling - 1e-3)
+        assertTrue(f.maxOf { kotlin.math.abs(it) } <= ceiling + 1e-7)
+        assertTrue("float: flat at the top for ${longestRunAtPeak(f, 1e-5)} samples", longestRunAtPeak(f, 1e-5) <= 2)
+        assertTrue("16-bit: flat at the top for ${longestRunAtPeak(s, 0.0)} samples", longestRunAtPeak(s, 0.0) <= 2)
     }
 
     @Test

@@ -28,8 +28,9 @@ import kotlin.math.sin
  *    [RAMP_SECONDS]; the filter keeps running until the dry side is back at full. A stream that starts (or restarts
  *    after a flush) while the filter is set is filtered from its first sample: the incoming player is armed before it
  *    decodes, and a skip or seek on it releases the filter before that flush (CrossfadeEngine).
- *  - The filtered side goes through a peak limiter ([limiterGain]) toward the app's -1 dBTP ceiling, float and
- *    16-bit alike: the high-pass can overshoot full scale and the EQ's native limiter does not always run after it.
+ *  - The filtered side goes through a lookahead peak limiter ([requiredGain], [limit]), float and 16-bit alike: the
+ *    high-pass can overshoot full scale and the EQ's native limiter does not always run after it. It only takes back
+ *    what the filter adds above the dry peak (never below the app's -1 dBTP ceiling), with no added latency.
  *    The dry side is never touched; NaN/infinite float input reads as 0.
  *  - No tempo, pitch or length change: one output frame per input frame.
  *
@@ -66,10 +67,13 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     private var appliedType = FilterType.OFF
     private var appliedCutoff = -1f
     private var state = DoubleArray(0) // per channel: s1 x1 x2 y1 y2, s2 x1 x2 y1 y2
-    private var dryFrame = DoubleArray(0)
-    private var wetFrame = DoubleArray(0)
-    private var limiterPeak = 0.0 // held/decaying peak of the filtered side, all channels linked
-    private var limiterHold = 0 // frames left before limiterPeak may decay
+    private var dryBlock = DoubleArray(0) // one block, interleaved, grown on demand (only while filtering)
+    private var wetBlock = DoubleArray(0)
+    private var gainBlock = DoubleArray(0) // per frame
+    private var dryPeak = 0.0 // held/decaying dry peak, all channels linked: the limiter's threshold floor
+    private var dryPeakHold = 0
+    private var limiterGain = 1.0 // gain applied to the filtered side, carried across blocks
+    private var limiterGainHold = 0
     private var b0 = 1.0
     private var b1 = 0.0
     private var b2 = 0.0
@@ -101,7 +105,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
             passThrough = inputBuffer
             return
         }
-        if (frames == 0 || state.size != channels * STATE_PER_CHANNEL || wetFrame.size != channels) {
+        if (frames == 0 || state.size != channels * STATE_PER_CHANNEL) {
             passThrough = inputBuffer
             return
         }
@@ -117,41 +121,57 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         val start = inputBuffer.position()
         if (!running) {
             for (c in 0 until channels) prime(c, read(inputBuffer, start + c * bytesPerSample, isFloat), type)
-            limiterPeak = 0.0
-            limiterHold = 0
+            resetLimiter()
             running = true
         }
         val target = if (requested == FilterType.OFF) 0.0 else 1.0
         val step = 1.0 / (RAMP_SECONDS * format.sampleRate)
-        val holdFrames = (format.sampleRate / CrossfadeDjSweep.HIGH_PASS_END_HZ).roundToInt()
-        val release = exp(-1.0 / (RAMP_SECONDS * format.sampleRate))
-        var mix = wet
         val size = frames * frameBytes
-        val out = replaceOutputBuffer(size)
+        // The whole block is filtered first so the limiter can look ahead inside it (no added latency).
+        val samples = frames * channels
+        if (wetBlock.size < samples) {
+            dryBlock = DoubleArray(samples)
+            wetBlock = DoubleArray(samples)
+        }
+        if (gainBlock.size < frames) gainBlock = DoubleArray(frames)
+        val hold = holdFrames(format.sampleRate)
+        val release = releaseCoefficient(format.sampleRate)
         var pos = start
+        var i = 0
+        for (f in 0 until frames) {
+            var peakDry = 0.0
+            var peakWet = 0.0
+            for (c in 0 until channels) {
+                val x = read(inputBuffer, pos, isFloat)
+                val w = process(c, x)
+                dryBlock[i] = x
+                wetBlock[i] = w
+                peakDry = maxOf(peakDry, abs(x))
+                peakWet = maxOf(peakWet, abs(w))
+                i++
+                pos += bytesPerSample
+            }
+            gainBlock[f] = requiredGain(peakDry, peakWet, hold, release)
+        }
+        limit(frames, format.sampleRate, hold, release)
+        var mix = wet
+        val out = replaceOutputBuffer(size)
+        i = 0
         for (f in 0 until frames) {
             mix = if (mix < target) minOf(target, mix + step) else maxOf(target, mix - step)
-            var peak = 0.0
+            val gain = gainBlock[f]
             for (c in 0 until channels) {
-                val x = read(inputBuffer, pos + c * bytesPerSample, isFloat)
-                val w = process(c, x)
-                dryFrame[c] = x
-                wetFrame[c] = w
-                peak = maxOf(peak, abs(w))
-            }
-            val gain = limiterGain(peak, holdFrames, release)
-            for (c in 0 until channels) {
-                val x = dryFrame[c]
-                val y = x + mix * (wetFrame[c] * gain - x)
+                val x = dryBlock[i]
+                val y = x + mix * (wetBlock[i] * gain - x)
+                i++
                 if (isFloat) {
                     out.putFloat(y.toFloat())
                 } else {
-                    // Dry (in range) and the limited filtered side (at most the ceiling) mix to an in-range sample:
-                    // the clamp is a guard that no sample reaches.
+                    // Dry (in range) and the limited filtered side (at most the dry peak or the ceiling, never past
+                    // 32767) mix to an in-range sample: the clamp is a guard that no sample reaches.
                     out.putShort((y * PCM16_SCALE).roundToInt().coerceIn(-32768, 32767).toShort())
                 }
             }
-            pos += frameBytes
         }
         wet = mix
         if (requested == FilterType.OFF && mix <= 0.0) running = false
@@ -179,15 +199,9 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         // releases the filter first (CrossfadeEngine), so that flush finds it OFF. The biquads restart from the
         // signal level (prime) on the next block.
         wet = if (filterType != FilterType.OFF) 1.0 else 0.0
-        limiterPeak = 0.0
-        limiterHold = 0
-        val channels = inputAudioFormat.channelCount.coerceAtLeast(0)
-        val size = channels * STATE_PER_CHANNEL
+        resetLimiter()
+        val size = inputAudioFormat.channelCount.coerceAtLeast(0) * STATE_PER_CHANNEL
         if (state.size != size) state = DoubleArray(size) else state.fill(0.0)
-        if (wetFrame.size != channels) {
-            dryFrame = DoubleArray(channels)
-            wetFrame = DoubleArray(channels)
-        }
     }
 
     override fun onReset() {
@@ -196,10 +210,10 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         wet = 0.0
         filterType = FilterType.OFF
         state = DoubleArray(0)
-        dryFrame = DoubleArray(0)
-        wetFrame = DoubleArray(0)
-        limiterPeak = 0.0
-        limiterHold = 0
+        dryBlock = DoubleArray(0)
+        wetBlock = DoubleArray(0)
+        gainBlock = DoubleArray(0)
+        resetLimiter()
     }
 
     /** A NaN or infinite float sample reads as 0, so it can never latch into the biquad memory. */
@@ -209,31 +223,84 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         return if (v.isFinite()) v.toDouble() else 0.0
     }
 
+    private fun resetLimiter() {
+        dryPeak = 0.0
+        dryPeakHold = 0
+        limiterGain = 1.0
+        limiterGainHold = 0
+    }
+
+    /** Frames a peak (dry or gain reduction) is held: one period of the lowest frequency the sweep lets through. */
+    private fun holdFrames(sampleRate: Int): Int = (sampleRate / CrossfadeDjSweep.HIGH_PASS_END_HZ).roundToInt()
+
+    private fun releaseCoefficient(sampleRate: Int): Double = exp(-1.0 / (RAMP_SECONDS * sampleRate))
+
     /**
-     * Peak limiter on the filtered side, float and 16-bit alike (review 3 of row 1180). The high-pass can push a loud
-     * song's peaks past full scale (~1.85 on a bass-heavy master), and the EQ's native limiter does not always run
-     * after this filter. Instead of shaping each sample (soft clipping, which distorts), the whole frame is turned
-     * down by `ceiling / peak`, so the waveform keeps its shape:
-     *  - attack is instant (no lookahead): the frame that peaks is already scaled to at most the ceiling, so no sample
-     *    ever reaches full scale;
-     *  - the peak is held for [holdFrames] = one period of 20 Hz ([CrossfadeDjSweep.HIGH_PASS_END_HZ], the lowest
-     *    frequency the sweep lets through), so the gain does not ripple inside a bass cycle (that would be distortion
-     *    again);
-     *  - then it releases with the same 100 ms time constant as the dry/filtered ramps ([RAMP_SECONDS]): slow enough
-     *    not to pump on bass, fast enough to give the level back within the fade.
-     * While the held peak is at or under the app's -1 dBTP ceiling ([CEILING], row 912) the gain is exactly 1: a song
-     * that never overshoots passes unchanged.
+     * Gain one frame of the filtered side needs (reviews 3 and 4 of row 1180). The limiter only takes back what the
+     * filter ADDS: its threshold is the dry signal's own held peak, never below the app's -1 dBTP ceiling ([CEILING],
+     * row 912) and never past 16-bit full scale ([TOP]). A master peaking at -0.2 dBFS keeps its -0.2 dBFS through a
+     * transparent filter; only an overshoot above both is turned down. The dry peak is held and released like the
+     * gain (see [limit]), so it does not ripple inside a bass cycle.
      */
-    private fun limiterGain(peak: Double, holdFrames: Int, release: Double): Double {
-        if (peak >= limiterPeak) {
-            limiterPeak = peak
-            limiterHold = holdFrames
-        } else if (limiterHold > 0) {
-            limiterHold--
+    private fun requiredGain(peakDry: Double, peakWet: Double, hold: Int, release: Double): Double {
+        if (peakDry >= dryPeak) {
+            dryPeak = peakDry
+            dryPeakHold = hold
+        } else if (dryPeakHold > 0) {
+            dryPeakHold--
         } else {
-            limiterPeak = maxOf(peak, limiterPeak * release)
+            dryPeak = maxOf(peakDry, dryPeak * release)
         }
-        return if (limiterPeak > CEILING) CEILING / limiterPeak else 1.0
+        val threshold = minOf(TOP, maxOf(CEILING, dryPeak))
+        return if (peakWet > threshold) threshold / peakWet else 1.0
+    }
+
+    /**
+     * Turns the per-frame required gains in [gainBlock] into the gain applied, in place. The whole frame is scaled
+     * (channels linked), so the waveform keeps its shape instead of being clipped:
+     *  - Lookahead inside the block, no added latency: going backwards, each reduction is held for
+     *    [ATTACK_SECONDS] before its peak and then eased off over another [ATTACK_SECONDS] at most, so the gain is already
+     *    down when the peak arrives and the rising edge is not flattened at the threshold. 2 ms: long enough to cover
+     *    the part of a bass wave above the threshold before its peak (about 1 ms at 80 Hz) and to spread the gain
+     *    change so it does not click; short enough to fit many times in one decoder buffer (~20 ms for AAC/Opus), so
+     *    only a peak in the first 2 ms of a block, which cannot be seen from the previous one, falls back to an
+     *    instant drop.
+     *  - Going forwards, a reduction is held for one period of 20 Hz ([CrossfadeDjSweep.HIGH_PASS_END_HZ], the lowest
+     *    frequency the sweep lets through) so the gain does not ripple inside a bass cycle (that would be distortion),
+     *    then released with the 100 ms time constant of the dry/filtered ramps ([RAMP_SECONDS]): slow enough not to
+     *    pump on bass, fast enough to give the level back within the fade. Hold and release carry across blocks.
+     * The gain never exceeds what each frame requires, so no sample passes the threshold; with nothing to take back
+     * it is exactly 1.
+     */
+    private fun limit(frames: Int, sampleRate: Int, hold: Int, release: Double) {
+        val attackFrames = (ATTACK_SECONDS * sampleRate).roundToInt().coerceAtLeast(1)
+        val attackStep = 1.0 / attackFrames
+        var ahead = 1.0
+        var aheadHold = 0
+        for (f in frames - 1 downTo 0) {
+            val need = gainBlock[f]
+            if (need <= ahead) {
+                ahead = need
+                aheadHold = attackFrames
+            } else if (aheadHold > 0) {
+                aheadHold--
+            } else {
+                ahead = minOf(need, ahead + attackStep)
+            }
+            gainBlock[f] = ahead
+        }
+        for (f in 0 until frames) {
+            val allowed = gainBlock[f]
+            if (allowed <= limiterGain) {
+                limiterGain = allowed
+                limiterGainHold = hold
+            } else if (limiterGainHold > 0) {
+                limiterGainHold--
+            } else {
+                limiterGain = minOf(allowed, 1.0 - (1.0 - limiterGain) * release)
+            }
+            gainBlock[f] = limiterGain
+        }
     }
 
     /** RBJ cookbook, Q = Butterworth; both cascaded stages share the coefficients. */
@@ -282,7 +349,13 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         private const val BUTTERWORTH_Q = 0.7071067811865476
         private const val PCM16_SCALE = 32768.0
 
-        /** The most the filtered side puts out: the app's -1 dBTP ceiling (row 912). */
+        /** The limiter's lowest threshold: the app's -1 dBTP ceiling (row 912). */
         internal val CEILING = CrossfadeMath.LIMITED_PEAK_LINEAR.toDouble()
+
+        /** The limiter's highest threshold: 16-bit full scale (32767), the same in float. */
+        internal const val TOP = 32767.0 / PCM16_SCALE
+
+        /** Limiter lookahead inside a block (see [limit] for why 2 ms). */
+        const val ATTACK_SECONDS = 0.002
     }
 }

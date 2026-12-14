@@ -1196,19 +1196,6 @@ internal fun MusicService.performCrossfadeSwap() {
         }
     })
 
-    nextPlayer.removeListener(secondaryPlayerListener)
-    nextPlayer.addListener(this)
-
-
-    try {
-        (mediaSession as MediaSession).player = player
-    } catch (e: Exception) {
-        timber.log.Timber.e(e, "Failed to swap player in MediaSession")
-    }
-    // Row 723: external equalizers follow the incoming player's session; the outgoing one stays announced while it fades.
-    syncAudioEffectSessions()
-    runCatching { writeMemoryLine("xfade-swap") } // row 949: both players alive, counts only
-
     // Row 1180 («Transición DJ»): low-pass on the outgoing song, high-pass on the incoming one, each on its own clock.
     // Switched off since the incoming was armed: both go back to dry (each filter ramps, never a jump).
     val djOn = crossfadeDjHint && !fidelityModeHint
@@ -1222,7 +1209,8 @@ internal fun MusicService.performCrossfadeSwap() {
     // or a user seek/skip, on the incoming player releases ITS filter (dry ramp) and ends its sweep; the outgoing keeps
     // its low-pass to the end of its own fade (snapping it back to full band would put it on top of the chosen song).
     // The app's own in-song seeks (SponsorBlock, instant silence skip; [MusicService.internalSeek]) are not a release.
-    // Added here, before the job starts, so no event slips between the swap and the first loop turn.
+    // Added here, before the service's own listener and before the fade job starts (review 4), so no event slips
+    // between the swap and the first loop turn, and a skip turns the filter off as early as possible before its flush.
     val djInPlayer = player
     var djInReleased = !djOn
     val djReleaseListener = object : Player.Listener {
@@ -1250,6 +1238,19 @@ internal fun MusicService.performCrossfadeSwap() {
         }
     }
     if (djOn) djInPlayer.addListener(djReleaseListener)
+
+    nextPlayer.removeListener(secondaryPlayerListener)
+    nextPlayer.addListener(this)
+
+
+    try {
+        (mediaSession as MediaSession).player = player
+    } catch (e: Exception) {
+        timber.log.Timber.e(e, "Failed to swap player in MediaSession")
+    }
+    // Row 723: external equalizers follow the incoming player's session; the outgoing one stays announced while it fades.
+    syncAudioEffectSessions()
+    runCatching { writeMemoryLine("xfade-swap") } // row 949: both players alive, counts only
 
     crossfadeJob = scope.launch {
         val configured = crossfadeDuration.toLong()

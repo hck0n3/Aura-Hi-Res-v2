@@ -905,18 +905,22 @@ class MusicService :
     internal val playerDjFilters = java.util.WeakHashMap<Player, iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor>()
     // Row 1180: the «Transición DJ» switch (default ON), read where a fade arms the filters (main thread).
     @Volatile internal var crossfadeDjHint: Boolean = true
-    // Row 1180 (review 3): > 0 while the app makes its own in-song seek (SponsorBlock, instant silence skip). ExoPlayer
-    // reports a seek's discontinuity synchronously inside seekTo() when called outside a listener callback, so the
-    // crossfade's release listener can tell these from a user seek. Main thread only.
+    // Row 1180 (reviews 3 and 4): > 0 while an app-initiated seek's events can still arrive (SponsorBlock, silence skip,
+    // stream reloads and error recovery, Listen Together room sync), so the crossfade's release listener can tell them
+    // from a user seek. ExoPlayer reports a seek inside seekTo() itself, except when seekTo() runs inside another
+    // listener callback (error recovery): then the event is queued until that callback returns, still within the same
+    // main-thread message (media3 ListenerSet.flushEvents). So the count goes back down on the NEXT main-thread message,
+    // not when seekTo() returns. Main thread only.
     internal var internalSeekDepth = 0
+    private val internalSeekHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
-    /** Row 1180 (review 3): runs an app-initiated seek that must not end the incoming song's «Transición DJ» sweep. */
-    internal inline fun internalSeek(seek: () -> Unit) {
+    /** Row 1180 (reviews 3 and 4): runs an app-initiated seek that must not end the incoming song's «Transición DJ» sweep. */
+    internal fun internalSeek(seek: () -> Unit) {
         internalSeekDepth++
         try {
             seek()
         } finally {
-            internalSeekDepth--
+            internalSeekHandler.post { internalSeekDepth-- }
         }
     }
 
@@ -3244,7 +3248,7 @@ class MusicService :
 
                     
                     player.stop()
-                    player.seekTo(currentIndex, currentPosition)
+                    internalSeek { player.seekTo(currentIndex, currentPosition) } // row 1180: not a user seek
                     player.prepare()
                     if (wasPlaying) {
                         player.play()
@@ -4381,7 +4385,7 @@ class MusicService :
                 // Row 828 (S-003): the seek alone kept the cached URL; dropping it makes prepare() resolve afresh. Bytes stay.
                 player.currentMediaItem?.mediaId?.let { songUrlCache.remove(it) }
                 val currentPosition = player.currentPosition
-                player.seekTo(player.currentMediaItemIndex, currentPosition)
+                internalSeek { player.seekTo(player.currentMediaItemIndex, currentPosition) } // row 1180: not a user seek
             }
             player.prepare()
             // If playback was PAUSED by the network dead-end (not by the user), resume now that connectivity is
@@ -9197,7 +9201,7 @@ class MusicService :
             songUrlCache.remove(mediaId)
 
             player.stop()
-            player.seekTo(currentIndex, currentPosition)
+            internalSeek { player.seekTo(currentIndex, currentPosition) } // row 1180: not a user seek
             player.prepare()
             if (wasPlaying) player.play()
 

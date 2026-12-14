@@ -911,7 +911,7 @@ class ListenTogetherPlaybackBridge @javax.inject.Inject constructor(
             trimEnd?.cancel()
             trimEnd = null
             if (action is SyncAction.Resync) {
-                player.seekTo(action.positionMs)
+                service.internalSeek { player.seekTo(action.positionMs) } // row 1180: room sync, not a local user seek
                 seeked = true
             }
 
@@ -1420,7 +1420,9 @@ class ListenTogetherPlaybackBridge @javax.inject.Inject constructor(
         try {
             if (session.state.value.isHost) hostHoldingForStart = true
             if (player.playWhenReady) player.pause()
-            if (kotlin.math.abs(player.currentPosition - hold.position) > SyncCorrection.IN_SYNC_MS) player.seekTo(hold.position)
+            if (kotlin.math.abs(player.currentPosition - hold.position) > SyncCorrection.IN_SYNC_MS) {
+                service.internalSeek { player.seekTo(hold.position) } // row 1180: room sync, not a local user seek
+            }
         } finally {
             remoteDepth.decrementAndGet()
         }
@@ -1447,7 +1449,9 @@ class ListenTogetherPlaybackBridge @javax.inject.Inject constructor(
         if (!hosting && pausedLocally) return@remoteOnMain true
         remoteDepth.incrementAndGet()
         try {
-            if (kotlin.math.abs(player.currentPosition - fromPosition) > SyncCorrection.IN_SYNC_MS) player.seekTo(fromPosition)
+            if (kotlin.math.abs(player.currentPosition - fromPosition) > SyncCorrection.IN_SYNC_MS) {
+                service.internalSeek { player.seekTo(fromPosition) } // row 1180: room sync, not a local user seek
+            }
             if (hosting && !player.playWhenReady) ownSyncStartEdge.set(true)
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
             player.play()
