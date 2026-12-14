@@ -7,7 +7,7 @@ Sobre la 2.0.71. Se instala encima de las betas anteriores, sin desinstalar nada
 - 1. **Nuevo sonido «Aura Universal Pro v2»:** ecualización nueva activada para todos, en «Míos» del ecualizador. Al elegirla también deja Ajustes ▸ Sonido como lo recomendamos.
 - 2. **«Recuperar agudos» activado por defecto.**
 - 3. **Altavoz protegido:** con el altavoz del teléfono o tablet, sin nada conectado, la música nunca suena más fuerte que el 80 % del volumen, aunque subas al máximo; así no distorsiona. La barra de volumen sigue igual.
-- 4. **Letras correctas:** solo se muestra la letra de la canción que suena; si un proveedor da la de otra canción, se busca en los demás, y si nadie la tiene no se muestra ninguna.
+- 4. **Letras correctas:** solo se muestra la letra de la canción que suena; si un proveedor da la de otra canción, se busca en los demás, y si nadie la tiene no se muestra ninguna. Si ya tenías guardada una letra equivocada, toca ⋮ ▸ «Cargar de nuevo» en esa canción.
 - 5. **Letras más rápidas y bajo la portada en tablet y plegable.**
 - 6. **Transición DJ más suave:** la canción que entra ya no llega tan brillante ni hace distorsionar los agudos.
 - 7. **Discografías limpias:** ya no aparecen discos de otros artistas con nombre parecido, y los álbumes se abren completos.
