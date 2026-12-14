@@ -65,6 +65,9 @@ class AuraWrappedSharedStyleGuardTest {
         assertTrue(card.contains("AuraCoverCard("))
         assertTrue(card.contains("badge = { AuraWrappedListArt(entries = entries, size = width, art = art) },"))
         assertTrue(card.contains("fullTitle = true,") && card.contains("subtitleLines = 2,"))
+        // Review of row 1207: the ring the list cover drew on the car / a d-pad box (no AuraTvFocusScope on this page).
+        assertTrue(card.contains("val isTvOrCar = rememberIsTvOrCar()"))
+        assertTrue(card.contains("modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),"))
         // The list page and the TV keep their cover, with the same square.
         val cover = screen.substringAfter("internal fun AuraWrappedListCover(").substringBefore("\n}\n")
         assertTrue(cover.contains("AuraWrappedListArt(entries = entries, size = size, art = art)"))

@@ -1831,8 +1831,11 @@ private fun AuraWrappedListCard(
     onClick: () -> Unit,
     art: (@Composable (Dp) -> Unit)? = null,
 ) {
+    // Row 1207 review: the focus ring the list cover drew on the car / a d-pad box; the page has no AuraTvFocusScope.
+    val isTvOrCar = rememberIsTvOrCar()
     AuraCoverCard(
         title = title,
+        modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
         subtitle = subtitle,
         thumbnailUrl = null,
         seed = title,
