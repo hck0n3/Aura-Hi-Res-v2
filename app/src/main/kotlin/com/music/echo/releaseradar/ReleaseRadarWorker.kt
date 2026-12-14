@@ -1490,9 +1490,9 @@ class ReleaseRadarWorker(
      * [FollowedReleaseSave.due] gives are saved through «Guardar al estrenarse»'s own save ([saveAlbumToLibrary], without its
      * download-on-like: the owner asked to save, not to download; an album already in the library is left as it is; nothing is ever
      * removed). Called by this pass only, no work of its own; with «Ahorro de datos» on, it waits for an unmetered network (row 994, as
-     * [RadarPlaylist]). An album that could not be read is tried again next pass — fifth review: up to
-     * [FollowedReleaseSave.MAX_TRIES] passes (sixth review: a network failure is not counted), then left unsaved (when in doubt, not
-     * saved: it stays in Novedades to save by hand). One at a
+     * [RadarPlaylist]). A release that could not be decided is tried again next pass — fifth review: up to
+     * [FollowedReleaseSave.MAX_TRIES] passes (sixth review: a network failure is not counted; tenth review: any other reason is), then
+     * left unsaved (when in doubt, not saved: it stays in Novedades to save by hand). One at a
      * time ([AUTO_SAVE_LOCK]).
      */
     private suspend fun saveFollowedReleases(database: MusicDatabase, disliked: (ReleaseRadarItem) -> Boolean): Unit = try {
@@ -1534,18 +1534,16 @@ class ReleaseRadarWorker(
         // library copy whose stored facts do not say it all — at most MAX_PAGE_READS a pass (rule 7); the rest wait for the next pass.
         val pages = HashMap<String, AlbumPage?>()
         var reads = 0
-        var outOfReads = false
         // Sixth review: a read the network failed is no reason to give a release up (a train, a network that blocks YouTube). Eighth
-        // review: only YouTube's «no such album» (HTTP 404) is a definite answer — a 401/403/429 fails every read alike.
+        // review: only a page or YouTube's «no such album» (HTTP 404) is an answer — a 401/403/429 fails every read alike. Tenth
+        // review: the albums each row read (its own and its copies'), to tell whether the network failed one of them.
         val offline = HashSet<String>()
-        val notFound = HashSet<String>()
+        val rowReads = HashSet<String>()
         var answered = 0
         suspend fun page(albumId: String): AlbumPage? {
+            rowReads += albumId
             if (pages.containsKey(albumId)) return pages[albumId]
-            if (reads >= FollowedReleaseSave.MAX_PAGE_READS) {
-                outOfReads = true
-                return null
-            }
+            if (reads >= FollowedReleaseSave.MAX_PAGE_READS) return null
             reads++
             val result = YouTube.album(albumId)
             val error = result.exceptionOrNull()
@@ -1555,9 +1553,8 @@ class ReleaseRadarWorker(
             if (FollowedReleaseSave.isNetworkError(error)) offline += albumId
             val status = generateSequence(error) { it.cause }.take(8)
                 .firstNotNullOfOrNull { (it as? io.ktor.client.plugins.ResponseException)?.response?.status?.value }
-            if (FollowedReleaseSave.isNotFound(status)) notFound += albumId
             return result.getOrNull().also {
-                if (it != null) answered++
+                if (it != null || FollowedReleaseSave.isNotFound(status)) answered++
                 pages[albumId] = it
             }
         }
@@ -1579,14 +1576,11 @@ class ReleaseRadarWorker(
         val saved = ArrayList<String>()
         val setAside = ArrayList<String>()
         var undecided = 0
-        // Seventh review: the rows whose read failed (not the network's fault), decided after the loop — with every read of the pass
-        // known (before or after); true: YouTube said the album does not exist (404), or it could not be saved.
+        // Seventh review: the rows neither saved nor set aside, decided after the loop — with every read of the pass known (before or
+        // after); true: the network failed one of its reads.
         val failed = ArrayList<Pair<String, Boolean>>()
-        for (row in due) {
-            if (outOfReads) {
-                undecided++
-                continue
-            }
+        // Tenth review: the rows tried before go after the others (one that cannot be decided never holds the older ones back).
+        for (row in due.sortedBy { tries[it.playId] ?: 0 }) {
             // Fifth review (owner's order: an album taken out of the library is never put back): an album stored in the database is
             // one the user had in hand — saved (it is in the library), or opened, played or saved and taken out (Aura keeps no record
             // of which; the radar never stores one it does not save). When in doubt, not saved: it stays in Novedades to save by hand.
@@ -1595,7 +1589,23 @@ class ReleaseRadarWorker(
                 setAside += row.playId
                 continue
             }
+            // Tenth review: a title with no letter or digit («-», «÷», «+») has no key to compare its other editions by: when in doubt,
+            // not saved.
+            if (FollowedReleaseSave.titleKey(row.title).isBlank()) {
+                setAside += row.playId
+                continue
+            }
+            // Tenth review: a row starts only with all the reads it may take left (its page and its copies'): none is cut halfway.
+            if (reads + FollowedReleaseSave.MAX_ROW_READS > FollowedReleaseSave.MAX_PAGE_READS) {
+                undecided++
+                continue
+            }
+            rowReads.clear()
             val rowPage = page(row.playId)
+            if (rowPage != null && FollowedReleaseSave.titleKey(rowPage.album.title).isBlank()) {
+                setAside += row.playId
+                continue
+            }
             val have: FollowedReleaseSave.Have? = rowPage?.let { found ->
                 val rowAlbum = factsOf(found)
                 val songs = if (FollowedReleaseSave.isSingle(rowAlbum)) found.songs.map { it.id } else emptyList()
@@ -1621,54 +1631,44 @@ class ReleaseRadarWorker(
                             a.album.isLocal,
                         )
                     }
-                    // One stored without its artist is read from YouTube, never taken by its title alone (eighth review); ninth review: a
-                    // 404 is no copy, any other failure leaves the row undecided, more than MAX_COPY_READS to read is a try.
+                    // One stored without its artist is read from YouTube, never taken by its title alone (eighth review); tenth review: one
+                    // not read (a 404 too) or more than MAX_COPY_READS to read leave the row undecided.
                     val copies = (FollowedReleaseSave.copiesOf(row, found.album.title, library) + stored).distinctBy { it.id }
-                    FollowedReleaseSave.haveCopy(row, rowAlbum, copies) { id ->
-                        page(id)?.let { FollowedReleaseSave.PageRead.Read(factsOf(it)) }
-                            ?: if (id in notFound) FollowedReleaseSave.PageRead.Gone else FollowedReleaseSave.PageRead.Failed
-                    }
+                    FollowedReleaseSave.haveCopy(row, rowAlbum, copies) { id -> page(id)?.let { factsOf(it) } }
                 }
             }
-            when (have) {
-                // A release already in the library as another copy is remembered too — taken out later, it is not saved again.
-                FollowedReleaseSave.Have.YES -> setAside += row.playId
-                FollowedReleaseSave.Have.NO -> if (
-                    try {
-                        saveAlbumToLibrary(database, row.playId, download = false, known = rowPage)
-                    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        false
-                    }
-                ) {
-                    saved += row.playId
-                    tries -= row.playId
-                    // Seventh review: on disk at once — a pass cancelled at its next row does not lose the mark (taken out of the
-                    // library, it is not saved again).
-                    prefs.edit().putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved + setAside, rows, parked)).commit()
-                    // Fifth review: what this pass saved is in the library for the next rows (one album, two rows).
-                    rowPage?.let { libraryAlbums += FollowedReleaseSave.LibraryAlbum(row.playId, it.album.title, factsOf(it)) }
-                    library = FollowedReleaseSave.libraryByTitle(libraryAlbums)
-                } else {
-                    // Seventh review: not saved (a database failure): a try, whatever the network.
-                    failed += row.playId to true
-                }
-                // Ninth review: too many copies to read — a try (when in doubt, not saved).
-                FollowedReleaseSave.Have.TOO_MANY -> failed += row.playId to true
-                // A copy (or the stored albums) could not be read: asked again next pass, never a try.
-                FollowedReleaseSave.Have.UNKNOWN -> undecided++
-                // The row's own page: the read budget spent or the network — asked again, never counted; otherwise a failure.
-                null -> when {
-                    outOfReads || row.playId in offline -> undecided++
-                    else -> failed += row.playId to (row.playId in notFound)
-                }
+            // A release already in the library as another copy is remembered too — taken out later, it is not saved again.
+            if (have == FollowedReleaseSave.Have.YES) {
+                setAside += row.playId
+                continue
             }
+            if (have == FollowedReleaseSave.Have.NO &&
+                try {
+                    saveAlbumToLibrary(database, row.playId, download = false, known = rowPage)
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    false
+                }
+            ) {
+                saved += row.playId
+                tries -= row.playId
+                // Seventh review: on disk at once — a pass cancelled at its next row does not lose the mark (taken out of the library,
+                // it is not saved again).
+                prefs.edit().putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved + setAside, rows, parked)).commit()
+                // Fifth review: what this pass saved is in the library for the next rows (one album, two rows).
+                rowPage?.let { libraryAlbums += FollowedReleaseSave.LibraryAlbum(row.playId, it.album.title, factsOf(it)) }
+                library = FollowedReleaseSave.libraryByTitle(libraryAlbums)
+                continue
+            }
+            // Tenth review: neither saved nor set aside, whatever the reason (its page or a copy's not read, a 404 too; too many copies;
+            // the stored titles not read; the save failed).
+            failed += row.playId to rowReads.any { it in offline }
         }
-        // A failed read counts against MAX_TRIES (then left unsaved for good) only when the server answered: it said the album does not
-        // exist, or another read of this pass answered (sixth review: never a network failure).
-        for ((playId, refused) in failed) {
-            if (!FollowedReleaseSave.countsAsTry(networkFailed = false, answeredThisPass = answered, notFound = refused)) {
+        // Tenth review: a try (then, after MAX_TRIES, left unsaved for good) unless the network failed one of its reads or no read of
+        // the pass was answered.
+        for ((playId, networkFailed) in failed) {
+            if (!FollowedReleaseSave.countsAsTry(networkFailed, answeredThisPass = answered)) {
                 undecided++
                 continue
             }

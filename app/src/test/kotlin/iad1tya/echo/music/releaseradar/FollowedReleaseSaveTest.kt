@@ -168,10 +168,8 @@ class FollowedReleaseSaveTest {
         assertEquals(listOf("MPREb_ig"), FollowedReleaseSave.copiesOf(row("MPREb_new", title = "Insta"), "Instagram", library).map { it.id })
     }
 
-    /** A page read in a test: the facts given, «no such album» for an id starting «gone», else a failed read. */
-    private fun read(pages: Map<String, FollowedReleaseSave.AlbumFacts>, id: String): FollowedReleaseSave.PageRead =
-        pages[id]?.let { FollowedReleaseSave.PageRead.Read(it) }
-            ?: if (id.startsWith("gone")) FollowedReleaseSave.PageRead.Gone else FollowedReleaseSave.PageRead.Failed
+    /** A page read in a test: the facts given, else not read (a 404 or any other failure: tenth review, the same doubt). */
+    private fun read(pages: Map<String, FollowedReleaseSave.AlbumFacts>, id: String): FollowedReleaseSave.AlbumFacts? = pages[id]
 
     @Test
     fun `the first copy that is the release ends the search, and a page is read only when the library cannot tell`() {
@@ -236,7 +234,7 @@ class FollowedReleaseSaveTest {
         assertEquals(Have.NO, have(listOf(lib("MPREb_shell", "Nadie Sabe", unknown)), mapOf("MPREb_shell" to facts(1, artists = listOf("Otro"), ids = listOf("UCo")))))
         assertEquals(listOf("MPREb_shell"), reads)
         assertEquals(Have.YES, have(listOf(lib("MPREb_shell2", "Nadie Sabe", facts(0, artists = emptyList()))), mapOf("MPREb_shell2" to facts(22, ids = listOf("UCbb")))))
-        // Not readable (or the budget spent): undecided this pass — asked again, not set aside for good by it.
+        // Not readable: undecided this pass — a try (tenth review), set aside after MAX_TRIES, never saved.
         assertEquals(Have.UNKNOWN, have(listOf(lib("MPREb_shell3", "Nadie Sabe", unknown))))
         // Those that tell come first: the shell is not read when an edition already decides.
         reads.clear()
@@ -250,26 +248,44 @@ class FollowedReleaseSaveTest {
     }
 
     @Test
-    fun `a copy YouTube says does not exist is none, one that fails leaves the row undecided, too many is a try`() {
+    fun `a copy not read - a 404 too - or too many to read leave the row undecided`() {
         val row = row("MPREb_new", artist = "Bad Bunny", title = "Nadie Sabe")
         val reads = ArrayList<String>()
         fun have(copies: List<FollowedReleaseSave.LibraryAlbum>, pages: Map<String, FollowedReleaseSave.AlbumFacts> = emptyMap()) =
             FollowedReleaseSave.haveCopy(row, facts(22), copies) { id -> reads += id; read(pages, id) }
-        // Ninth review: a 404 on a copy is no copy; a 401/403/429, 5xx or the network: undecided, never a try.
-        assertEquals(Have.NO, have(listOf(lib("gone1", "Nadie Sabe", unknown))))
-        assertEquals(Have.UNKNOWN, have(listOf(lib("gone1", "Nadie Sabe", unknown), lib("MPREb_429", "Nadie Sabe", unknown))))
-        // At most MAX_COPY_READS copies read for a row: «Greatest Hits» against eleven imports of other artists' is a try, not 12 reads.
+        // Tenth review: the user took the shell «Nadie Sabe» (MPREb_old) out, the label took it down (404) and put it up again as
+        // MPREb_new — the 404 is no proof there is no copy: undecided, never saved.
+        assertEquals(Have.UNKNOWN, have(listOf(lib("MPREb_old", "Nadie Sabe", unknown))))
+        // The first copy not read ends the search (nothing more read for a row that cannot be saved this pass).
+        reads.clear()
+        assertEquals(Have.UNKNOWN, have(listOf(lib("MPREb_old", "Nadie Sabe", unknown), lib("MPREb_429", "Nadie Sabe", unknown))))
+        assertEquals(listOf("MPREb_old"), reads)
+        // At most MAX_COPY_READS copies read for a row: «Greatest Hits» against eleven imports of other artists' is undecided, not 12 reads.
         reads.clear()
         val imports = (1..11).map { lib("MPREb_gh$it", "Greatest Hits", unknown) }
         val others = imports.associate { it.id to facts(15, artists = listOf("Otro ${it.id}"), ids = listOf("UC${it.id}")) }
-        assertEquals(Have.TOO_MANY, have(imports, others))
+        assertEquals(Have.UNKNOWN, have(imports, others))
         assertEquals(FollowedReleaseSave.MAX_COPY_READS, reads.size)
         assertEquals(4, FollowedReleaseSave.MAX_COPY_READS)
         // Within the cap it decides; one found within it still counts.
         assertEquals(Have.NO, have(imports.take(4), others))
         assertEquals(Have.YES, have(imports.take(3) + lib("MPREb_his", "Greatest Hits", unknown), others + ("MPREb_his" to facts(22))))
-        // A failure within the cap: undecided (never a try), even past it.
         assertEquals(Have.UNKNOWN, have(imports.take(2) + lib("MPREb_fail", "Greatest Hits", unknown) + imports.drop(2), others))
+        // A row takes at most its page and MAX_COPY_READS copies'; a pass always has room for two of them.
+        assertEquals(5, FollowedReleaseSave.MAX_ROW_READS)
+        assertTrue(2 * FollowedReleaseSave.MAX_ROW_READS <= FollowedReleaseSave.MAX_PAGE_READS)
+    }
+
+    @Test
+    fun `a title with no letter or digit has no key - its row is set aside, never saved`() {
+        for (title in listOf("-", "=", "÷", "+", "×", "...", " ")) assertTrue(title, FollowedReleaseSave.titleKey(title).isBlank())
+        for (title in listOf("X", "30", "Tú", "봄날")) assertFalse(title, FollowedReleaseSave.titleKey(title).isBlank())
+        val pass = main("releaseradar/ReleaseRadarWorker.kt").substringAfter("private suspend fun saveFollowedReleasesLocked(").substringBefore("\n    }\n")
+        assertTrue("the store's title", pass.contains(
+            "if (FollowedReleaseSave.titleKey(row.title).isBlank()) {\n                setAside += row.playId\n                continue"))
+        assertTrue("YouTube's title", pass.contains(
+            "if (rowPage != null && FollowedReleaseSave.titleKey(rowPage.album.title).isBlank()) {\n                setAside += row.playId\n                continue"))
+        assertTrue("before anything is compared", pass.indexOf("FollowedReleaseSave.titleKey(rowPage.album.title).isBlank()") < pass.indexOf("val have:"))
     }
 
     @Test
@@ -299,17 +315,15 @@ class FollowedReleaseSaveTest {
     }
 
     @Test
-    fun `a failed read is a try only when the network works and was not at fault`() {
+    fun `an undecided pass is a try whatever the reason, unless the network failed or nothing answered`() {
+        // Tenth review: one rule — neither saved nor set aside, and the network did not fail one of its reads, and some read of the pass
+        // was answered (a page or a 404): a try.
         assertTrue(FollowedReleaseSave.countsAsTry(networkFailed = false, answeredThisPass = 1))
         assertFalse(FollowedReleaseSave.countsAsTry(networkFailed = true, answeredThisPass = 5))
-        assertFalse(FollowedReleaseSave.countsAsTry(networkFailed = false, answeredThisPass = 0))
-        // Seventh review: YouTube said «no such album» (or the save failed): the server answered, even as the pass's only read.
-        assertTrue(FollowedReleaseSave.countsAsTry(networkFailed = false, answeredThisPass = 0, notFound = true))
-        assertFalse(FollowedReleaseSave.countsAsTry(networkFailed = true, answeredThisPass = 3, notFound = true))
-        // Eighth review: only a 404 — an expired cookie (401/403) or a throttled hour (429) fails every read alike and never counts.
+        assertFalse("an expired cookie or a throttled hour on every read", FollowedReleaseSave.countsAsTry(networkFailed = false, answeredThisPass = 0))
+        // Eighth review: only a 404 is an answer among the failures — a 401/403 or a 429 fails every read alike.
         assertTrue(FollowedReleaseSave.isNotFound(404))
         for (status in listOf(400, 401, 403, 429, 500, null)) assertFalse("$status", FollowedReleaseSave.isNotFound(status))
-        assertFalse(FollowedReleaseSave.countsAsTry(networkFailed = false, answeredThisPass = 0, notFound = FollowedReleaseSave.isNotFound(429)))
         assertTrue(FollowedReleaseSave.isNetworkError(java.net.UnknownHostException("x")))
         assertTrue(FollowedReleaseSave.isNetworkError(RuntimeException(java.net.SocketTimeoutException("x"))))
         assertFalse(FollowedReleaseSave.isNetworkError(IllegalStateException("NOT_FOUND")))
@@ -359,13 +373,22 @@ class FollowedReleaseSaveTest {
         // Eighth review: the stored editions go with the library's copies (one without its artist is read).
         assertTrue("another edition stored", pass.contains(
             "val copies = (FollowedReleaseSave.copiesOf(row, found.album.title, library) + stored).distinctBy { it.id }\n                    FollowedReleaseSave.haveCopy(row, rowAlbum, copies) { id ->"))
-        assertTrue("a 404 is no copy, any other failure undecided", pass.contains(
-            "?: if (id in notFound) FollowedReleaseSave.PageRead.Gone else FollowedReleaseSave.PageRead.Failed"))
-        assertTrue("a copy that could not be read is never a try", pass.contains("FollowedReleaseSave.Have.UNKNOWN -> undecided++"))
-        assertTrue("too many copies to read is one", pass.contains("FollowedReleaseSave.Have.TOO_MANY -> failed += row.playId to true"))
+        assertTrue("a copy not read, a 404 too, leaves the row undecided", pass.contains(
+            "FollowedReleaseSave.haveCopy(row, rowAlbum, copies) { id -> page(id)?.let { factsOf(it) } }"))
+        assertFalse(pass.contains("PageRead"))
+        assertTrue("set aside only when it has it", pass.contains(
+            "if (have == FollowedReleaseSave.Have.YES) {\n                setAside += row.playId\n                continue"))
+        assertTrue("saved only when it has none", pass.contains("if (have == FollowedReleaseSave.Have.NO &&\n                try {"))
+        assertTrue("anything else: a try unless the network failed one of its reads", pass.contains(
+            "            failed += row.playId to rowReads.any { it in offline }\n        }\n"))
+        assertTrue("each row's reads", pass.contains("rowReads.clear()\n            val rowPage = page(row.playId)"))
+        assertTrue(pass.contains("suspend fun page(albumId: String): AlbumPage? {\n            rowReads += albumId"))
+        assertTrue("a row starts only with all its reads left", pass.contains(
+            "if (reads + FollowedReleaseSave.MAX_ROW_READS > FollowedReleaseSave.MAX_PAGE_READS) {\n                undecided++\n                continue"))
+        assertTrue("the rows tried before go last", pass.contains("for (row in due.sortedBy { tries[it.playId] ?: 0 }) {"))
         assertTrue("by title among every stored album", pass.contains(
             "val titled = titleIndex(database)?.let { FollowedReleaseSave.storedTitled(row, found.album.title, it) }"))
-        assertTrue("an incomplete lookup never saves", pass.contains("} else if (titled == null) {\n                    FollowedReleaseSave.Have.UNKNOWN"))
+        assertTrue("an incomplete lookup never saves (a try)", pass.contains("} else if (titled == null) {\n                    FollowedReleaseSave.Have.UNKNOWN"))
         assertTrue("read once a pass", pass.contains("index ?: try {\n            FollowedReleaseSave.titleIndex(database.albumIdsAndTitles()).also { index = it }"))
         assertTrue(pass.contains("val byTitle = titled.mapNotNull { database.album(it).first() }"))
         assertTrue("and by the artist's stored albums", pass.contains(".flatMap { database.artistAlbumsPreview(it, Int.MAX_VALUE).first() }"))
@@ -377,28 +400,27 @@ class FollowedReleaseSaveTest {
         assertFalse("no marker lets the option past a removal", pass.contains("radarStored"))
         assertFalse(worker.contains("release_radar_auto_save_stored"))
         assertTrue("its mark on disk right after each save", pass.contains(
-            "saved += row.playId\n                    tries -= row.playId\n                    // Seventh review: on disk at once"))
+            "saved += row.playId\n                tries -= row.playId\n                // Seventh review: on disk at once"))
         assertTrue(pass.contains("prefs.edit().putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved + setAside, rows, parked)).commit()"))
         assertTrue("a cancel is never swallowed", pass.contains(
-            "} catch (e: kotlin.coroutines.cancellation.CancellationException) {\n                        throw e\n                    } catch (e: Exception) {\n                        false"))
+            "} catch (e: kotlin.coroutines.cancellation.CancellationException) {\n                    throw e\n                } catch (e: Exception) {\n                    false"))
         assertFalse(pass.contains("runCatching { saveAlbumToLibrary"))
-        assertTrue("a save that failed is a try", pass.contains("} else {\n                    // Seventh review: not saved (a database failure): a try, whatever the network.\n                    failed += row.playId to true"))
         assertTrue("nor in a read", pass.contains("if (error is kotlin.coroutines.cancellation.CancellationException) throw error"))
         assertTrue(pass.contains("if (FollowedReleaseSave.isNetworkError(error)) offline += albumId"))
-        assertTrue("YouTube's «no such album», a 404 only", pass.contains("if (FollowedReleaseSave.isNotFound(status)) notFound += albumId"))
+        assertTrue("a page or YouTube's «no such album» (a 404 only) is an answer", pass.contains(
+            "if (it != null || FollowedReleaseSave.isNotFound(status)) answered++"))
         assertFalse(pass.contains("ClientRequestException"))
-        assertTrue("a network failure is never a try", pass.contains(
-            "null -> when {\n                    outOfReads || row.playId in offline -> undecided++\n                    else -> failed += row.playId to (row.playId in notFound)"))
-        assertTrue("decided with every read of the pass known", pass.indexOf("for ((playId, refused) in failed) {") > pass.lastIndexOf("page(id)?.let { FollowedReleaseSave.PageRead.Read(factsOf(it)) }").also { assertTrue(it > 0) })
-        assertTrue(pass.contains("if (!FollowedReleaseSave.countsAsTry(networkFailed = false, answeredThisPass = answered, notFound = refused)) {"))
-        assertTrue("pages read a pass are bounded", pass.contains("if (reads >= FollowedReleaseSave.MAX_PAGE_READS) {\n                outOfReads = true"))
+        assertFalse(pass.contains("notFound"))
+        assertTrue("decided with every read of the pass known", pass.indexOf("for ((playId, networkFailed) in failed) {") > pass.lastIndexOf("page(id)?.let { factsOf(it) }").also { assertTrue(it > 0) })
+        assertTrue(pass.contains("if (!FollowedReleaseSave.countsAsTry(networkFailed, answeredThisPass = answered)) {\n                undecided++\n                continue"))
+        assertTrue("pages read a pass are bounded", pass.contains("if (reads >= FollowedReleaseSave.MAX_PAGE_READS) return null"))
         assertTrue("by the store's title and YouTube's", pass.contains("FollowedReleaseSave.copiesOf(row, found.album.title, library)"))
         assertTrue("a single's songs already his", pass.contains("database.getSongsByIds(songs).any { it.song.liked || it.song.inLibrary != null }"))
         assertTrue("given up after MAX_TRIES passes, never saved", pass.contains(
             "if (count >= FollowedReleaseSave.MAX_TRIES) {\n                tries -= playId\n                setAside += playId"))
-        assertTrue("the budget spent is not a failure", pass.contains("outOfReads || row.playId in offline -> undecided++"))
+        assertFalse(pass.contains("outOfReads"))
         assertTrue("saved this pass: in the library for the next rows", pass.contains(
-            "rowPage?.let { libraryAlbums += FollowedReleaseSave.LibraryAlbum(row.playId, it.album.title, factsOf(it)) }\n                    library = FollowedReleaseSave.libraryByTitle(libraryAlbums)"))
+            "rowPage?.let { libraryAlbums += FollowedReleaseSave.LibraryAlbum(row.playId, it.album.title, factsOf(it)) }\n                library = FollowedReleaseSave.libraryByTitle(libraryAlbums)"))
         assertTrue(pass.contains(".putStringSet(AUTO_SAVE_TRIES_KEY, FollowedReleaseSave.writeTries(tries, due))"))
         // Owner asked to SAVE, not to download: the no-download branch is the bookmark (and account save) alone.
         val save = worker.substringAfter("private suspend fun saveAlbumToLibrary(").substringBefore("\n    }\n")

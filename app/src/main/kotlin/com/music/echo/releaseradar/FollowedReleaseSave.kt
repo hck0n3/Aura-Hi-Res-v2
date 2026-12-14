@@ -30,7 +30,7 @@ object FollowedReleaseSave {
     /** Fifth review: at most this many YouTube album pages read by one pass (rule 7); the rest wait for the next pass. */
     const val MAX_PAGE_READS = 12
 
-    /** Fifth review: a release whose page (or a needed copy's) could not be read this many passes is left unsaved for good. */
+    /** Fifth review: a release left undecided this many passes (tenth review: whatever the reason) is left unsaved for good. */
     const val MAX_TRIES = 3
 
     /** Fifth review: up to this many songs, a single: its songs already liked or in the library mean the user has it. */
@@ -112,52 +112,40 @@ object FollowedReleaseSave {
         return gap <= 2 || gap * 5 <= maxOf(a, b)
     }
 
-    /** Ninth review: what a copy's YouTube page read gave — its facts, «no such album» (HTTP 404), or nothing (any other failure). */
-    sealed interface PageRead {
-        data class Read(val facts: AlbumFacts) : PageRead
-        data object Gone : PageRead
-        data object Failed : PageRead
-    }
-
     /**
-     * Ninth review: whether the library or the database already has [row]'s release. [YES]/[NO]: decided. [UNKNOWN]: a copy could not
-     * be read (network, 401/403/429, 5xx, the pass's read budget) — undecided this pass, never a try. [TOO_MANY]: more than
-     * [MAX_COPY_READS] copies to read — counted as a try (then left unsaved: when in doubt, not saved).
+     * Ninth review: whether the library or the database already has [row]'s release. [YES]/[NO]: decided. [UNKNOWN] (tenth review):
+     * a copy's page could not be read — whatever the failure, a 404 too (a label can take an album down and put it up again under
+     * another id: the user's removal must hold) — or more than [MAX_COPY_READS] to read; in doubt, never saved (a try).
      */
-    enum class Have { YES, NO, UNKNOWN, TOO_MANY }
+    enum class Have { YES, NO, UNKNOWN }
 
     /** Ninth review: at most this many copies' pages read for one row (rule 7; one row never takes the whole pass's budget). */
     const val MAX_COPY_READS = 4
+
+    /** Tenth review: the most reads one row can take — its own page and [MAX_COPY_READS] copies'; a row starts only with them left. */
+    const val MAX_ROW_READS = 1 + MAX_COPY_READS
 
     /**
      * Fifth review: whether the library already has [row]'s release — the first copy that is it ends the search (each page read is a
      * request: rule 7). An album of the device's files ([LibraryAlbum.isLocal]) has no page: sixth review, it is compared by what its
      * tags gave (artist, year, songs; unknown is no difference). Eighth review: [copies] are the library's and the other albums stored
      * in the database (saved or not); one stored without its artist (a Spotify import, a device sync's shell, a compilation) is
-     * compared by its YouTube page ([read]), never by its title alone — those come last. Ninth review: a copy YouTube says does not
-     * exist (404) is no copy; one that could not be read leaves the row [Have.UNKNOWN]; past [MAX_COPY_READS], [Have.TOO_MANY].
+     * compared by its YouTube page ([read]; null: not read), never by its title alone — those come last. Tenth review: the first that
+     * cannot be read, or one past [MAX_COPY_READS], leaves the row [Have.UNKNOWN].
      */
-    inline fun haveCopy(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copies: List<LibraryAlbum>, read: (String) -> PageRead): Have {
-        var unread = false
+    inline fun haveCopy(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copies: List<LibraryAlbum>, read: (String) -> AlbumFacts?): Have {
         var reads = 0
         for (copy in copies.sortedBy { needsPage(it) }) {
             val facts = if (!needsPage(copy)) {
                 copy.facts
             } else {
-                if (reads == MAX_COPY_READS) return if (unread) Have.UNKNOWN else Have.TOO_MANY
+                if (reads == MAX_COPY_READS) return Have.UNKNOWN
                 reads++
-                when (val page = read(copy.id)) {
-                    is PageRead.Read -> page.facts
-                    PageRead.Gone -> null
-                    PageRead.Failed -> {
-                        unread = true
-                        null
-                    }
-                }
+                read(copy.id) ?: return Have.UNKNOWN
             }
-            if (facts != null && sameRelease(row, rowAlbum, facts)) return Have.YES
+            if (sameRelease(row, rowAlbum, facts)) return Have.YES
         }
-        return if (unread) Have.UNKNOWN else Have.NO
+        return Have.NO
     }
 
     /** Eighth review: a copy stored without its artist that YouTube can tell about (not an album of the device's files). */
@@ -186,15 +174,15 @@ object FollowedReleaseSave {
     }
 
     /**
-     * Sixth review: a failed read counts against [MAX_TRIES] only when it was no network failure ([networkFailed]) and the server
-     * answered — another read of this pass did, before or after ([answeredThisPass]), or YouTube said this album does not exist
-     * ([notFound]: eighth review, an HTTP 404 only — a 401/403/429, an expired cookie or a throttled hour, fails every read alike and
-     * never counts by itself; also a save that failed). On a train or behind a network that blocks YouTube, nothing is given up.
+     * Tenth review of row 1268: a pass that neither saved nor set aside a release — whatever the reason: its page or a copy's not read,
+     * too many copies, the stored titles not read, the save failed — counts against [MAX_TRIES], unless the network failed one of its
+     * reads ([networkFailed]) or no read of the pass was answered ([answeredThisPass]: a page, or YouTube's «no such album», a 404 —
+     * a 401/403/429, an expired cookie or a throttled hour, fails every read alike). On a train or behind a network that blocks
+     * YouTube, nothing is given up.
      */
-    fun countsAsTry(networkFailed: Boolean, answeredThisPass: Int, notFound: Boolean = false): Boolean =
-        !networkFailed && (notFound || answeredThisPass > 0)
+    fun countsAsTry(networkFailed: Boolean, answeredThisPass: Int): Boolean = !networkFailed && answeredThisPass > 0
 
-    /** Eighth review: YouTube's «no such album» — an HTTP 404 answer ([status]), never another 4xx. */
+    /** Eighth review: YouTube's «no such album» — an HTTP 404 answer ([status]), never another 4xx (tenth review: an answer). */
     fun isNotFound(status: Int?): Boolean = status == 404
 
     /** Sixth review: a network failure (as [RadarPlaylist]'s): an [java.io.IOException] in the cause chain. */
