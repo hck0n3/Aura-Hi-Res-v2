@@ -58,12 +58,6 @@ object CrossfadePlanning {
      * it just can no longer jump the gun on audible endings. */
     const val QUIET_TIER_EXTRA_WINDOW_MS = 0L
 
-    /** Row 1260 («algunas canciones … tienen un mínimo espacio de silencio»): the TRUE-silence tier only (≤ ~−42 dBFS,
-     * inaudible — row 208's quiet tier keeps [QUIET_TIER_EXTRA_WINDOW_MS]) may fire this far past the fade window, once
-     * [SILENCE_TIER_NEAR_END_MIN_MS] of silence was measured. Before, a tail shorter than fade + 7 s never fired early. */
-    const val SILENCE_TIER_EXTRA_WINDOW_MS = 6_000L
-    const val SILENCE_TIER_NEAR_END_MIN_MS = 1_500L
-
     /** Floor for any scheduled tail recheck (also the recheck granularity of the READY-wait). */
     const val MIN_RECHECK_DELAY_MS = 250L
 
@@ -195,14 +189,6 @@ object CrossfadePlanning {
     fun tailFireWindowMs(crossfadeDurationMs: Long): Long =
         crossfadeDurationMs + QUIET_TIER_EXTRA_WINDOW_MS
 
-    /** Row 1260 — the window from the real end where the TRUE-silence tier fires after [SILENCE_TIER_NEAR_END_MIN_MS]. */
-    fun silenceTierWindowMs(crossfadeDurationMs: Long): Long =
-        crossfadeDurationMs + SILENCE_TIER_EXTRA_WINDOW_MS
-
-    /** Row 1260 — how long until the playhead enters [silenceTierWindowMs] (0 when already inside). */
-    fun silenceTierWindowDelayMs(durationMs: Long, currentPositionMs: Long, crossfadeDurationMs: Long): Long =
-        (durationMs - silenceTierWindowMs(crossfadeDurationMs) - currentPositionMs).coerceAtLeast(0L)
-
     /**
      * Region 5 — tail-tier decision. [silentNow] = true silence (≥3.5s under ~−42 dBFS);
      * otherwise the episode is the quiet "musical end" tier (≥2.5s under ~−25 dBFS).
@@ -236,20 +222,8 @@ object CrossfadePlanning {
                 val remaining = durationMs - currentPositionMs
                 if (remaining > fireWindowMs && silenceDurationMs < FAR_SILENCE_PERSISTENCE_MS) {
                     if (!isPlaying) return TailDecision.Hold
-                    // Row 1260: inside the silence window a shorter run already fires; outside, recheck no later
-                    // than the moment the playhead enters it.
-                    val silenceWindowMs = silenceTierWindowMs(crossfadeDurationMs)
-                    if (remaining <= silenceWindowMs && silenceDurationMs >= SILENCE_TIER_NEAR_END_MIN_MS) {
-                        return TailDecision.Fire
-                    }
-                    val untilWindowMs = if (remaining > silenceWindowMs) {
-                        remaining - silenceWindowMs
-                    } else {
-                        SILENCE_TIER_NEAR_END_MIN_MS - silenceDurationMs
-                    }
                     return TailDecision.Recheck(
-                        minOf(FAR_SILENCE_PERSISTENCE_MS - silenceDurationMs, untilWindowMs)
-                            .coerceAtLeast(MIN_RECHECK_DELAY_MS)
+                        (FAR_SILENCE_PERSISTENCE_MS - silenceDurationMs).coerceAtLeast(MIN_RECHECK_DELAY_MS)
                     )
                 }
             }

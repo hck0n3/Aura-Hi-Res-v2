@@ -56,7 +56,7 @@ class SilenceDetectorAudioProcessor(
     // seconds, while a musical caesura (grand pause before a finale, breakdown gap) is usually shorter —
     // 3.5s filters most of those from triggering an early fade over a real ending.
     @Volatile
-    var tailMinSilenceDurationUs: Long = DEFAULT_TAIL_MIN_SILENCE_US
+    var tailMinSilenceDurationUs: Long = 3_500_000L
 
     @Volatile
     private var consecutiveSilentFrames: Long = 0
@@ -360,9 +360,6 @@ class SilenceDetectorAudioProcessor(
     }
 
     companion object {
-        /** The tail-mode silence run; row 1260 lowers it near the very end of a song only (MusicService.scheduleCrossfade). */
-        const val DEFAULT_TAIL_MIN_SILENCE_US = 3_500_000L
-
         private val EMPTY_BUFFER: ByteBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
 
         // ~-25 dBFS normalized (1843/32768): the radio-automation "musical end" band — mastered fade-outs

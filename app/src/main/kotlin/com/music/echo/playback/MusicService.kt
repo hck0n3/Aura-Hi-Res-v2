@@ -1134,6 +1134,7 @@ class MusicService :
     internal val leadSilenceHintMs = HashMap<String, Long>()
     // Row 1260: the tail memory is also kept on disk (TailSilenceHintStore), loaded once at start; writes wait for that.
     internal var tailSilenceHintsLoaded = false
+    internal val tailSilenceHintDurationMs = HashMap<String, Long>() // row 1260: the duration each tail was learnt on
     internal val tailSilenceHintWriteDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     // LEAD-HINT TRUST: the intro measurement is only meaningful if counting started at the song's REAL
@@ -2062,6 +2063,7 @@ class MusicService :
         // A crossfade keeps a second/fading player audible: pause every one, as the foreground-refusal path does.
         runCatching { player.pause() }
         secondaryPlayer?.let { runCatching { it.pause() } }
+        markCrossfadeOutPaused() // row 1260: resumes with the incoming
         fadingPlayer?.let { runCatching { it.pause() } }
         Timber.tag(TAG).i("SLEEP_TIMER fired, playback paused")
     }
@@ -2896,6 +2898,7 @@ class MusicService :
                     // "playing with no notification, no transport, reapable" state, just for ~9s.
                     // Pause only: no change to the fade timing, curve or swap logic.
                     secondaryPlayer?.pause()
+                    markCrossfadeOutPaused() // row 1260: resumes with the incoming
                     fadingPlayer?.pause()
                 }.onFailure {
                     // media3 asserts the application thread on every call. If this listener is ever
@@ -13999,6 +14002,8 @@ class MusicService :
 
     internal var lastCrossfadeTraceKey: String? = null
     internal var lastArmedTraceKey: String? = null // row 1260: `armed` once per song and player
+    // Row 1260: when the crossfade's outgoing player was paused for the crossfade (0 = it was not); only that one resumes.
+    internal var crossfadeOutPausedAtMs = 0L
 
 
 

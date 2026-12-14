@@ -349,11 +349,7 @@ internal fun MusicService.scheduleCrossfade() {
     tailQuietRecheckJob = null
     // Tail-silence detection is only valid inside the fade window this call is about to (re)compute —
     // disarm on every (re)schedule (track change, seek, queue change) so a stale arm can't fire.
-    playerSilenceProcessors[player]?.let {
-        it.tailDetectEnabled = false
-        // Row 1260: the shorter near-end silence run is re-applied below only while the playhead is inside its window.
-        it.tailMinSilenceDurationUs = SilenceDetectorAudioProcessor.DEFAULT_TAIL_MIN_SILENCE_US
-    }
+    playerSilenceProcessors[player]?.tailDetectEnabled = false
     // Release any incoming player we preloaded for a transition that's no longer happening (user
     // skipped, seeked, queue changed) so we never leak a second ExoPlayer.
     if (!isCrossfading) {
@@ -464,7 +460,10 @@ internal fun MusicService.scheduleCrossfade() {
     // Clamped so a bad hint can never pull the trigger absurdly early; no hint → live tail tiers
     // below remain the first-play path.
     val tailHint = CrossfadePlanning.effectiveTailHint(
-        rawHintMs = targetMediaId?.let { tailSilenceHintMs[it] } ?: 0L,
+        // Row 1260: only on the duration it was learnt on (another version of the same id must not be cut by it).
+        rawHintMs = targetMediaId?.takeIf {
+            TailSilenceHintStore.durationMatches(tailSilenceHintDurationMs[it], player.duration)
+        }?.let { tailSilenceHintMs[it] } ?: 0L,
         durationMs = player.duration,
         crossfadeDurationMs = crossfadeDuration.toLong()
     )
@@ -529,19 +528,6 @@ internal fun MusicService.scheduleCrossfade() {
             leadHintTrustedForArmedTrack = false
         }
         it.tailDetectEnabled = true
-        // Row 1260: inside the last (fade + 6 s) a TRUE-silence run of 1.5 s is enough (tailTierDecision has the same
-        // window). One timer per (re)schedule, no polling; a silence already measured when the window opens is judged then.
-        val proc = it
-        val nearEndThresholdUs = CrossfadePlanning.SILENCE_TIER_NEAR_END_MIN_MS * 1_000L
-        val windowDelayMs = CrossfadePlanning.silenceTierWindowDelayMs(
-            player.duration, player.currentPosition, crossfadeDuration.toLong()
-        )
-        crossfadeTailArmJob = scope.launch {
-            delay(windowDelayMs)
-            if (playerSilenceProcessors[player] !== proc || !proc.tailDetectEnabled) return@launch
-            proc.tailMinSilenceDurationUs = nearEndThresholdUs
-            if (proc.isCurrentlySilent()) onTailSilenceDetected()
-        }
     }
 
     // Row 1260: once per song and player — when the fade is due, when the incoming starts loading, and the learnt tail.
@@ -616,10 +602,17 @@ internal fun MusicService.storeTailHint(mediaId: String?, hintMs: Long, duration
     if (mediaId == null) return
     val changed = when (CrossfadePlanning.classifyTailHint(hintMs, durationMs)) {
         CrossfadePlanning.TailHintAction.Ignore -> return
-        CrossfadePlanning.TailHintAction.ClearEntry -> tailSilenceHintMs.remove(mediaId) != null
+        CrossfadePlanning.TailHintAction.ClearEntry -> {
+            tailSilenceHintDurationMs.remove(mediaId)
+            tailSilenceHintMs.remove(mediaId) != null
+        }
         CrossfadePlanning.TailHintAction.Store -> {
-            if (tailSilenceHintMs.size > 400) tailSilenceHintMs.clear()
-            tailSilenceHintMs.put(mediaId, hintMs) != hintMs
+            if (tailSilenceHintMs.size > 400) {
+                tailSilenceHintMs.clear()
+                tailSilenceHintDurationMs.clear()
+            }
+            val durationChanged = tailSilenceHintDurationMs.put(mediaId, durationMs) != durationMs
+            (tailSilenceHintMs.put(mediaId, hintMs) != hintMs) || durationChanged
         }
     }
     if (changed) persistTailSilenceHints()
@@ -629,7 +622,11 @@ internal fun MusicService.storeTailHint(mediaId: String?, hintMs: Long, duration
  *  saved memory was loaded (a write then would replace it with the few entries learnt meanwhile). */
 internal fun MusicService.persistTailSilenceHints() {
     if (!tailSilenceHintsLoaded) return
-    val snapshot = HashMap(tailSilenceHintMs)
+    val snapshot = HashMap<String, TailSilenceHintStore.Hint>()
+    for ((id, ms) in tailSilenceHintMs) {
+        val dur = tailSilenceHintDurationMs[id] ?: continue
+        snapshot[id] = TailSilenceHintStore.Hint(ms, dur)
+    }
     val file = filesDir.resolve(TailSilenceHintStore.FILE_NAME)
     scope.launch(tailSilenceHintWriteDispatcher) {
         runCatching { TailSilenceHintStore.write(file, snapshot) }
@@ -644,9 +641,11 @@ internal fun MusicService.loadTailSilenceHints() {
         val saved = withContext(Dispatchers.IO) {
             runCatching { TailSilenceHintStore.read(file) }.getOrDefault(emptyMap())
         }
-        for ((id, ms) in saved) {
+        for ((id, hint) in saved) {
             if (tailSilenceHintMs.size > 400) break
-            tailSilenceHintMs.putIfAbsent(id, ms)
+            if (tailSilenceHintMs.containsKey(id)) continue
+            tailSilenceHintMs[id] = hint.tailMs
+            tailSilenceHintDurationMs[id] = hint.durationMs
         }
         tailSilenceHintsLoaded = true
     }
@@ -743,9 +742,7 @@ internal fun MusicService.onTailSilenceDetected() {
     // — anchoring 5s before THAT would cut real music on later plays). trailing ≈ remaining + run; the
     // sink buffer skews it ≤~0.5s toward "earlier", which can only trim threshold-level noise. The EOS
     // snapshot in cleanupCrossfade refines this with the exact value when the decoder reached EOS.
-    // Row 1260: a run shorter than the old 3.5 s (the near-end window) fires the fade but is NOT learnt — music could
-    // follow such a pause, and a learnt hint is applied on every later play (now across sessions too).
-    if (silentNow && proc.silenceDurationUs() >= SilenceDetectorAudioProcessor.DEFAULT_TAIL_MIN_SILENCE_US) {
+    if (silentNow) {
         val dur = player.duration
         if (dur != C.TIME_UNSET) {
             storeTailHint(
@@ -1179,6 +1176,18 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     }
 }
 
+/**
+ * Row 1260: the crossfade's outgoing player is about to be paused for the crossfade (the pause mirror, the sleep timer,
+ * a refused foreground start). Marked only while it still means to play — a player already parked at the end of its
+ * item must not be told to play() again on resume (it would start its next item).
+ */
+internal fun MusicService.markCrossfadeOutPaused() {
+    val fp = fadingPlayer ?: return
+    if (isCrossfading && fp.playWhenReady && crossfadeOutPausedAtMs == 0L) {
+        crossfadeOutPausedAtMs = android.os.SystemClock.elapsedRealtime()
+    }
+}
+
 internal fun MusicService.performCrossfadeSwap() {
     isCrossfading = true
     val nextPlayer = secondaryPlayer ?: return
@@ -1264,37 +1273,48 @@ internal fun MusicService.performCrossfadeSwap() {
     }
 
 
+    crossfadeOutPausedAtMs = 0L
     player.addListener(object : Player.Listener {
-        // Row 1260: when the outgoing was paused by this mirror (0 = it was not), for the `out-resumed` line.
-        private var outPausedAtMs = 0L
-
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isCrossfading && fadingPlayer != null) {
-                if (isPlaying) {
-                    // Only what this mirror paused: an outgoing that kept playing through a rebuffer may already be
-                    // parked at the end of its item (pauseAtEndOfMediaItems), and play() would start the next one.
-                    if (outPausedAtMs != 0L) {
-                        fadingPlayer?.play()
-                        traceCrossfade("out-resumed", "pausedMs=${android.os.SystemClock.elapsedRealtime() - outPausedAtMs}")
-                        outPausedAtMs = 0L
-                    }
-                } else if (!CrossfadePlanning.isTransientIncomingStall(
-                        playWhenReady = player.playWhenReady,
-                        playbackState = player.playbackState,
-                        suppressed = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
-                    )
-                ) {
-                    // A real pause (user, focus loss, noisy route, error, end) pauses both. A rebuffer of the incoming
-                    // (a SponsorBlock seek past its intro mid-fade) no longer freezes the outgoing: each ramp runs on its
-                    // own clock (dual-clock loop below), so the outgoing keeps sounding instead of a 50-300 ms hole.
+        // Row 1260: the pause mirror is judged on every change that can stop the incoming — not only isPlaying, which
+        // stays false through a rebuffer, so a user pause / focus loss DURING that rebuffer fires no isPlaying event.
+        private fun mirror() {
+            if (!isCrossfading || fadingPlayer == null) {
+                player.removeListener(this)
+                return
+            }
+            if (player.isPlaying) {
+                // Only what was paused for the crossfade ([crossfadeOutPausedAtMs]): an outgoing that kept playing
+                // through a rebuffer may already be parked at the end of its item (pauseAtEndOfMediaItems), and
+                // play() would start the next one.
+                if (crossfadeOutPausedAtMs != 0L) {
+                    fadingPlayer?.play()
+                    traceCrossfade("out-resumed", "pausedMs=${android.os.SystemClock.elapsedRealtime() - crossfadeOutPausedAtMs}")
+                    crossfadeOutPausedAtMs = 0L
+                }
+            } else if (!CrossfadePlanning.isTransientIncomingStall(
+                    playWhenReady = player.playWhenReady,
+                    playbackState = player.playbackState,
+                    suppressed = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+                )
+            ) {
+                // A real pause (user, focus loss, noisy route, error, end) pauses both. A rebuffer of the incoming
+                // (a SponsorBlock seek past its intro mid-fade) no longer freezes the outgoing: each ramp runs on its
+                // own clock (dual-clock loop below), so the outgoing keeps sounding instead of a 50-300 ms hole.
+                if (fadingPlayer?.playWhenReady == true) {
+                    markCrossfadeOutPaused()
                     fadingPlayer?.pause()
-                    if (outPausedAtMs == 0L) outPausedAtMs = android.os.SystemClock.elapsedRealtime()
                     traceCrossfade("out-paused-by-in", "state=${player.playbackState} pwr=${if (player.playWhenReady) 1 else 0}")
                 }
-            } else {
-                player.removeListener(this)
             }
         }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) = mirror()
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = mirror()
+
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) = mirror()
+
+        override fun onPlaybackStateChanged(playbackState: Int) = mirror()
     })
 
     // Row 1180 («Transición DJ»): low-pass on the outgoing song, high-pass on the incoming one, each on its own clock.
@@ -1467,6 +1487,10 @@ internal fun MusicService.performCrossfadeSwap() {
                 }
             }
             runCatching { cleanupCrossfade() }
+            // Row 1260 (review D1): re-arm for the song now playing alone. The swap-end scheduleCrossfade ran while
+            // isCrossfading was true, so a row-903 «album in order» verdict landing during the fade re-armed nothing and
+            // the trigger armed at the swap would crossfade A1→A2. Not on cancellation (onDestroy): nothing to arm then.
+            if (isActive) runCatching { scheduleCrossfade() }
         }
     }
 }
@@ -1518,6 +1542,7 @@ internal fun MusicService.cleanupCrossfade() {
     }
     fadingPlayer?.release()
     fadingPlayer = null
+    crossfadeOutPausedAtMs = 0L // row 1260
     syncAudioEffectSessions() // row 723: the released outgoing player's session is closed for external equalizers
     isCrossfading = false
     _isCrossfading.value = false // observation-only mirror for the UI; does not alter the swap

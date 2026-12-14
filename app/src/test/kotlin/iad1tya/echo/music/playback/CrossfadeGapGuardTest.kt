@@ -29,55 +29,75 @@ class CrossfadeGapGuardTest {
     private fun fn(signature: String): String = engine.substringAfter(signature).substringBefore("\n}\n")
 
     @Test
-    fun `the tail memory is written when it changes and loaded once at start`() {
+    fun `the tail memory is written when it changes, loaded once at start, and only used on its own duration`() {
         val store = fn("internal fun MusicService.storeTailHint(")
         assertTrue(store.contains("tailSilenceHintMs.remove(mediaId) != null"))
-        assertTrue(store.contains("tailSilenceHintMs.put(mediaId, hintMs) != hintMs"))
+        assertTrue(store.contains("tailSilenceHintDurationMs.remove(mediaId)"))
+        assertTrue(store.contains("val durationChanged = tailSilenceHintDurationMs.put(mediaId, durationMs) != durationMs"))
+        assertTrue(store.contains("(tailSilenceHintMs.put(mediaId, hintMs) != hintMs) || durationChanged"))
         assertTrue(store.contains("if (changed) persistTailSilenceHints()"))
-        assertTrue("same bound as before", store.contains("if (tailSilenceHintMs.size > 400) tailSilenceHintMs.clear()"))
+        assertTrue("same bound as before", store.contains("if (tailSilenceHintMs.size > 400) {"))
         val persist = fn("internal fun MusicService.persistTailSilenceHints() {")
         assertTrue("never over the saved memory before it is loaded", persist.contains("if (!tailSilenceHintsLoaded) return"))
         assertTrue(persist.contains("scope.launch(tailSilenceHintWriteDispatcher)"))
+        assertTrue(persist.contains("snapshot[id] = TailSilenceHintStore.Hint(ms, dur)"))
         assertTrue(service.contains("internal val tailSilenceHintWriteDispatcher = Dispatchers.IO.limitedParallelism(1)"))
         val load = fn("internal fun MusicService.loadTailSilenceHints() {")
         assertTrue(load.contains("withContext(Dispatchers.IO)"))
-        assertTrue("a value learnt live wins", load.contains("tailSilenceHintMs.putIfAbsent(id, ms)"))
+        assertTrue("a value learnt live wins", load.contains("if (tailSilenceHintMs.containsKey(id)) continue"))
+        assertTrue(load.contains("tailSilenceHintDurationMs[id] = hint.durationMs"))
         assertTrue(service.contains("loadPersistedSongUrlCache()\n        loadTailSilenceHints() // row 1260"))
+        // Review M4: another version of the same id (another duration) never gets the hint.
+        val schedule = fn("internal fun MusicService.scheduleCrossfade() {")
+        assertTrue(schedule.contains("TailSilenceHintStore.durationMatches(tailSilenceHintDurationMs[it], player.duration)"))
     }
 
     @Test
-    fun `the silence tier gets 1_5s inside the last fade plus 6s, re-armed on every schedule`() {
-        assertEquals(6_000L, CrossfadePlanning.SILENCE_TIER_EXTRA_WINDOW_MS)
-        assertEquals(1_500L, CrossfadePlanning.SILENCE_TIER_NEAR_END_MIN_MS)
+    fun `part 1b was dropped - the silence detector and the tail tiers are as before row 1260`() {
         val detector = source("app/src/main/kotlin/com/music/echo/playback/audio/SilenceDetectorAudioProcessor.kt")
-        assertTrue("the default run is unchanged", detector.contains("const val DEFAULT_TAIL_MIN_SILENCE_US = 3_500_000L"))
-        assertTrue(detector.contains("var tailMinSilenceDurationUs: Long = DEFAULT_TAIL_MIN_SILENCE_US"))
-        val schedule = fn("internal fun MusicService.scheduleCrossfade() {")
-        val reset = schedule.indexOf("it.tailMinSilenceDurationUs = SilenceDetectorAudioProcessor.DEFAULT_TAIL_MIN_SILENCE_US")
-        val lower = schedule.indexOf("proc.tailMinSilenceDurationUs = nearEndThresholdUs")
-        assertTrue("reset first, lowered only in the window", reset in 0 until lower)
-        assertTrue(schedule.contains("crossfadeTailArmJob = scope.launch {\n            delay(windowDelayMs)"))
-        assertTrue(schedule.contains("if (proc.isCurrentlySilent()) onTailSilenceDetected()"))
-        // A shorter near-end run fires but is never learnt into the (persisted) tail memory.
+        assertTrue(detector.contains("var tailMinSilenceDurationUs: Long = 3_500_000L"))
+        assertFalse(detector.contains("DEFAULT_TAIL_MIN_SILENCE_US"))
+        assertFalse("nothing changes the detector's run at runtime", engine.contains("tailMinSilenceDurationUs"))
+        assertFalse(engine.contains("crossfadeTailArmJob = scope.launch"))
         val handler = fn("internal fun MusicService.onTailSilenceDetected() {")
-        assertTrue(handler.contains("if (silentNow && proc.silenceDurationUs() >= SilenceDetectorAudioProcessor.DEFAULT_TAIL_MIN_SILENCE_US) {"))
+        assertTrue(handler.contains("    if (silentNow) {\n        val dur = player.duration"))
+        val planning = source("app/src/main/kotlin/com/music/echo/playback/CrossfadePlanning.kt")
+        assertFalse(planning.contains("SILENCE_TIER"))
         // Row 208 untouched: the quiet tier still only fires inside the fade window.
         assertEquals(0L, CrossfadePlanning.QUIET_TIER_EXTRA_WINDOW_MS)
     }
 
     @Test
-    fun `a rebuffer of the incoming does not pause the outgoing, a real pause still does`() {
+    fun `a rebuffer of the incoming does not pause the outgoing, any real pause still does`() {
         val swap = fn("internal fun MusicService.performCrossfadeSwap() {")
-        val listener = swap.substringAfter("player.addListener(object : Player.Listener {").substringBefore("    })")
+        val listener = swap.substringAfter("player.addListener(object : Player.Listener {").substringBefore("\n    })")
         assertTrue(listener.contains("} else if (!CrossfadePlanning.isTransientIncomingStall("))
         assertTrue(listener.contains("playWhenReady = player.playWhenReady,"))
         assertTrue(listener.contains("suppressed = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,"))
+        // Review D2: a pause / focus loss / suppression / error DURING a rebuffer fires no isPlaying event.
+        for (cb in listOf(
+            "override fun onIsPlayingChanged(isPlaying: Boolean) = mirror()",
+            "override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = mirror()",
+            "override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) = mirror()",
+            "override fun onPlaybackStateChanged(playbackState: Int) = mirror()",
+        )) {
+            assertTrue(cb, listener.contains(cb))
+        }
         val pause = listener.indexOf("fadingPlayer?.pause()")
         assertTrue(pause > listener.indexOf("isTransientIncomingStall("))
-        assertTrue("resumes only what it paused", listener.contains("if (outPausedAtMs != 0L) {\n                        fadingPlayer?.play()"))
+        // Review M5: marked only while the outgoing still means to play (not parked at the end of its item).
+        assertTrue(listener.contains("if (fadingPlayer?.playWhenReady == true) {\n                    markCrossfadeOutPaused()\n                    fadingPlayer?.pause()"))
+        val mark = fn("internal fun MusicService.markCrossfadeOutPaused() {")
+        assertTrue(mark.contains("if (isCrossfading && fp.playWhenReady && crossfadeOutPausedAtMs == 0L) {"))
+        assertTrue("resumes only what was paused for it", listener.contains("if (crossfadeOutPausedAtMs != 0L) {\n                    fadingPlayer?.play()"))
         assertTrue(listener.contains("traceCrossfade(\"out-paused-by-in\", \"state=\${player.playbackState} pwr="))
         assertTrue(listener.contains("traceCrossfade(\"out-resumed\", \"pausedMs="))
         assertTrue("still detaches after the fade", listener.contains("player.removeListener(this)"))
+        // The sleep timer and a refused foreground start pause the outgoing directly: they mark it too.
+        assertTrue(service.contains("markCrossfadeOutPaused() // row 1260: resumes with the incoming\n        fadingPlayer?.let { runCatching { it.pause() } }"))
+        assertTrue(service.contains("markCrossfadeOutPaused() // row 1260: resumes with the incoming\n                    fadingPlayer?.pause()"))
+        assertTrue(swap.contains("crossfadeOutPausedAtMs = 0L\n    player.addListener(object : Player.Listener {"))
+        assertTrue(fn("internal fun MusicService.cleanupCrossfade() {").contains("crossfadeOutPausedAtMs = 0L // row 1260"))
     }
 
     @Test
@@ -98,6 +118,12 @@ class CrossfadeGapGuardTest {
         val arm = begin.lastIndexOf("scheduleCrossfade()")
         assertTrue(cancels in 0 until arm)
         assertTrue("it is the last statement", begin.substring(arm).trim() == "scheduleCrossfade()")
+        // Review D1: and again once the fade is over, so a row-903 verdict that landed during the fade is applied.
+        val swap = fn("internal fun MusicService.performCrossfadeSwap() {")
+        val fin = swap.substringAfter("runCatching { cleanupCrossfade() }")
+        assertTrue(fin.contains("if (isActive) runCatching { scheduleCrossfade() }"))
+        // Row 903's own guard pin stays as it was.
+        assertTrue(engine.contains("if (verdict && !isCrossfading) scheduleCrossfade()"))
     }
 
     @Test
