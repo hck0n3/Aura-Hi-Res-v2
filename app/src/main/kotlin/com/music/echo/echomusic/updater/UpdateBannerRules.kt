@@ -124,31 +124,70 @@ object UpdateBannerRules {
      * confirmed session stays INACTIVE and is protected only by reaching 0.9.
      * Below 0.8 it was never committed: an orphan left by a process that died while writing, still «active» because only
      * close() deactivates it (fifth review) — abandonable. Waiting for the user is (inactive, 0.8) on 10–11 and 13–14, but
-     * (inactive, 0.9) on Android 12/12L, the same state as a confirmed install there (sixth review). Two things settle it:
-     * [waitingForUser] — the card got Android's «confirm» answer for this session and saw no movement since (on 12 an
-     * abandon after the confirmed install was handed over is ignored by the system anyway: «Ignoring abandon after commit
-     * relinquished control») — and [committedAgoMs] — the time since Aura committed it; past [staleAfterMs] (the caller
-     * passes PackageManager.MAXIMUM_VERIFICATION_TIMEOUT, the longest the system waits for the verifier) a session still
-     * there is no install in progress. A clock set back (negative age) or an unknown age protects it.
+     * (inactive, 0.9) on Android 12/12L ([waitsParsed]), the same state as a confirmed install there (sixth review).
+     * Two things settle that, and NEITHER ever touches an active session nor one past the point where Android waits for
+     * the user (0.9 on 12/12L, 0.8 elsewhere) — seventh review: an active session at 0.8 is a confirmed one on Android 14:
+     * - [waitingForUser]: the card got Android's «confirm» answer for this session and saw no movement since
+     *   ([sessionMovedAfterConfirm]); on 11–12 an abandon after the confirmed install was handed over is ignored by the
+     *   system anyway («Ignoring abandon after commit relinquished control»);
+     * - [stale] ([sessionStale]): the session predates this build, or was committed in an earlier boot, or longer ago than
+     *   the system's longest verifier wait.
      */
     fun mayAbandon(
         active: Boolean,
         progress: Float,
         waitingForUser: Boolean = false,
-        committedAgoMs: Long? = null,
-        staleAfterMs: Long = Long.MAX_VALUE,
-    ): Boolean = waitingForUser ||
-        !(installing(progress) || (active && progress >= COMMITTED)) ||
-        (committedAgoMs != null && committedAgoMs >= staleAfterMs)
+        stale: Boolean = false,
+        waitsParsed: Boolean = false,
+    ): Boolean {
+        if (!(installing(progress) || (active && progress >= COMMITTED))) return true
+        val atUserPoint = !active && progress <= (if (waitsParsed) PARSED else SESSION_WRITTEN) + 0.01f
+        return atUserPoint && (waitingForUser || stale)
+    }
 
     /** The session progress once committed (the client's part, 0.8, complete). */
     private const val COMMITTED = SESSION_WRITTEN - 0.01f
 
+    /** The session progress once the system parsed the APK (0.8 + 0.5 × 0.2). */
+    private const val PARSED = 0.9f
+
+    /** Where and when Aura committed a session: its own build, the device's boot count and the time since that boot. */
+    data class SessionMark(val versionCode: Int, val boot: Int, val elapsedMs: Long)
+
     /**
-     * Sixth review: a session's answer that would open the system installer screen (any failure but «closed» or «blocked»)
-     * only does so while the card is on screen; postponed or hidden, the card just goes back to «Instalar».
+     * Seventh review of row 1244: a session that is no install in progress, measured without the wall clock (a clock moved
+     * forward must not age a session, one moved back must not keep it forever). [mark] null = Aura has no mark for that
+     * session (data cleared, or committed by a build before this rule): then only its creation time ([createdAgoMs],
+     * Android's own SessionInfo.getCreatedMillis) can tell. A session from an OLDER build than [now] predates the current
+     * package install; one from another boot was not carried on by anything (an install in progress lives in the
+     * system's memory, the session file outlives it); otherwise its age since the commit on the device's monotonic clock.
+     * An unknown boot count (-1) falls back on that clock alone: lower now than at the commit = a reboot happened, and
+     * after a reboot it can only UNDER-count, which protects the session a little longer, never less.
      */
-    fun openInstallerOnFailure(cardVisible: Boolean): Boolean = cardVisible
+    fun sessionStale(mark: SessionMark?, now: SessionMark, createdAgoMs: Long?, staleAfterMs: Long): Boolean {
+        if (mark != null && mark.versionCode in 1 until now.versionCode) return true
+        if (mark == null || mark.elapsedMs <= 0L) return createdAgoMs != null && createdAgoMs >= staleAfterMs
+        if (mark.boot >= 0 && now.boot >= 0 && mark.boot != now.boot) return true
+        if (now.elapsedMs < mark.elapsedMs) return true
+        return now.elapsedMs - mark.elapsedMs >= staleAfterMs
+    }
+
+    /**
+     * Seventh review of row 1244: did the session move on after Android asked the user to confirm it? Android publishes the
+     * parsed progress (0.9) once per install pass (computeProgressLocked(forcePublish = true)); on Android 12/12L the first
+     * pass already parsed BEFORE asking ([parsedAtPending], read from the system when the «confirm» answer arrived), so
+     * that first 0.9 can reach Aura after the answer and must not count. A confirmation shows as one more 0.9 than were
+     * due before the answer, or (Android 14) as the session turning active again after it went inactive ([reactivated]).
+     */
+    fun sessionMovedAfterConfirm(installingPublishes: Int, parsedAtPending: Boolean, reactivated: Boolean): Boolean =
+        reactivated || installingPublishes > (if (parsedAtPending) 1 else 0)
+
+    /**
+     * A session's answer that would open the system installer screen (any failure but «closed» or «blocked») only does so
+     * while the card is on screen (sixth review) and Aura is in front (seventh review: on Android 8–9 a failure in the
+     * background would put the installer over another app); otherwise the card just goes back to «Instalar».
+     */
+    fun openInstallerOnFailure(cardVisible: Boolean, resumed: Boolean): Boolean = cardVisible && resumed
 
     /** Row 1244 (third review): an answer counts only for the session the card is waiting for. */
     fun resultApplies(resultSessionId: Int, currentSessionId: Int): Boolean = currentSessionId > 0 && resultSessionId == currentSessionId
@@ -208,10 +247,24 @@ object UpdateBannerRules {
     /**
      * Only the newest pre-update copy is kept: every OTHER file of that name pattern goes, never a file of any other name.
      * [shrunk] (row 1176): the library is under half its last copied size, so nothing earlier is deleted. Temporary copies
-     * left by an unfinished write ([isPartialBackup]) always go: they are not copies of the library.
+     * left by an unfinished write ([isPartialBackup]) always go, and so do [incomplete] pre-update copies (seventh review: a
+     * copy cut short whose ZIP never got its end record, [zipComplete]): neither is a copy of the library.
      */
-    fun backupsToDelete(names: List<String>, keep: String, shrunk: Boolean = false): List<String> =
-        names.filter { it != keep && (isPartialBackup(it) || (!shrunk && isPreUpdateBackup(it))) }
+    fun backupsToDelete(names: List<String>, keep: String, shrunk: Boolean = false, incomplete: Set<String> = emptySet()): List<String> =
+        names.filter {
+            it != keep && (isPartialBackup(it) || (isPreUpdateBackup(it) && (it in incomplete || !shrunk)))
+        }
+
+    /** Length of a ZIP's end-of-central-directory record with no comment (what ZipOutputStream writes last). */
+    const val ZIP_END_LENGTH = 22
+
+    /**
+     * Seventh review: whether [tail] (the file's last [ZIP_END_LENGTH] bytes) is the end record a finished ZIP carries
+     * («PK\u0005\u0006», comment length 0). A copy cut short before the end has no such record.
+     */
+    fun zipComplete(tail: ByteArray): Boolean =
+        tail.size == ZIP_END_LENGTH && tail[0] == 0x50.toByte() && tail[1] == 0x4b.toByte() && tail[2] == 0x05.toByte() &&
+            tail[3] == 0x06.toByte() && tail[20] == 0.toByte() && tail[21] == 0.toByte()
 
     /** Row 1176's rule, the same as the automatic copies' ([iad1tya.echo.music.backup.AutoBackupPolicy.isShrunk]). */
     fun libraryShrunk(librarySize: Int, lastFullSize: Int): Boolean =

@@ -94,30 +94,74 @@ object UpdateBackup {
 
     /**
      * Sixth review of row 1244: written under a temporary name ([UpdateBannerRules.partialBackupName]) and renamed once the
-     * ZIP is complete — Android may close Aura in the middle of it, and a cut copy must never be the newest one. A provider
-     * that cannot rename gets the copy written again under its final name.
+     * ZIP is complete — Android may close Aura in the middle of it, and a cut copy must never be the newest one.
+     * Seventh review: a provider that cannot rename gets the finished bytes copied to the final name (no second export of
+     * the library, rule 7), checked by size before the temporary file goes; a copy cut short there has no ZIP end record
+     * and is removed by the next copy ([UpdateBannerRules.zipComplete]). Earlier copies go only after a good one.
      */
     private fun writeToFolder(ctx: Context, dir: DocumentFile, name: String, shrunk: Boolean): Outcome {
-        var file = runCatching { dir.createFile(MIME, UpdateBannerRules.partialBackupName(name)) }.getOrNull() ?: return Outcome.FAILED
-        if (runCatching { BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), file.uri) }.isFailure) {
-            runCatching { file.delete() }
+        val part = runCatching { dir.createFile(MIME, UpdateBannerRules.partialBackupName(name)) }.getOrNull() ?: return Outcome.FAILED
+        if (runCatching { BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), part.uri) }.isFailure) {
+            runCatching { part.delete() }
             return Outcome.FAILED
         }
-        if (!runCatching { file.renameTo(name) }.getOrDefault(false)) {
-            runCatching { file.delete() }
-            file = runCatching { dir.createFile(MIME, name) }.getOrNull() ?: return Outcome.FAILED
-            if (runCatching { BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), file.uri) }.isFailure) {
-                runCatching { file.delete() }
-                return Outcome.FAILED
-            }
-        }
+        val file = if (runCatching { part.renameTo(name) }.getOrDefault(false)) part else copyFinished(ctx, dir, part, name)
+        if (file == null) return Outcome.FAILED
         val keep = runCatching { file.name }.getOrNull() ?: name
         runCatching {
             val files = dir.listFiles().filter { it.isFile }
-            val gone = UpdateBannerRules.backupsToDelete(files.mapNotNull { it.name }, keep, shrunk).toSet()
+            val names = files.mapNotNull { it.name }
+            val incomplete = files.filter { f ->
+                val n = f.name ?: return@filter false
+                n != keep && UpdateBannerRules.isPreUpdateBackup(n) && !zipComplete(ctx, f.uri)
+            }.mapNotNull { it.name }.toSet()
+            val gone = UpdateBannerRules.backupsToDelete(names, keep, shrunk, incomplete).toSet()
             files.filter { f -> f.name?.let { it in gone } == true }.forEach { it.delete() }
         }
         return Outcome.WRITTEN
+    }
+
+    /**
+     * The finished [part] copied byte for byte to [name]; null (both removed) when the copy failed or is not the same size.
+     * A copy cut short by Android closing Aura keeps the final name until the next copy removes it ([zipComplete]).
+     */
+    private fun copyFinished(ctx: Context, dir: DocumentFile, part: DocumentFile, name: String): DocumentFile? {
+        val target = runCatching { dir.createFile(MIME, name) }.getOrNull()
+        val copied = target != null && runCatching {
+            val resolver = ctx.contentResolver
+            val written = (resolver.openInputStream(part.uri) ?: throw java.io.IOException("no source")).use { input ->
+                (resolver.openOutputStream(target.uri) ?: throw java.io.IOException("no target")).use { input.copyTo(it) }
+            }
+            // The size the provider reports for the finished file, when it reports one (some report 0).
+            val source = part.length()
+            written > 0L && (source <= 0L || written == source)
+        }.getOrDefault(false)
+        runCatching { part.delete() }
+        if (!copied) {
+            target?.let { runCatching { it.delete() } }
+            return null
+        }
+        return target
+    }
+
+    /** Whether the file at [uri] ends with a finished ZIP's end record (reads its last 22 bytes only). */
+    private fun zipComplete(ctx: Context, uri: Uri): Boolean = runCatching {
+        ctx.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            java.io.FileInputStream(pfd.fileDescriptor).channel.use { ch -> UpdateBannerRules.zipComplete(readTail(ch)) }
+        } ?: true
+    }.getOrDefault(true)
+
+    private fun readTail(ch: java.nio.channels.FileChannel): ByteArray {
+        val size = ch.size()
+        if (size < UpdateBannerRules.ZIP_END_LENGTH) return ByteArray(0)
+        val buf = java.nio.ByteBuffer.allocate(UpdateBannerRules.ZIP_END_LENGTH)
+        var pos = size - UpdateBannerRules.ZIP_END_LENGTH
+        while (buf.hasRemaining()) {
+            val n = ch.read(buf, pos)
+            if (n <= 0) break
+            pos += n
+        }
+        return if (buf.hasRemaining()) ByteArray(0) else buf.array()
     }
 
     /** Downloads/Aura: MediaStore on Android 10+ (no permission); before it the public folder, or Aura's own one ([usesAppFolder]). */
@@ -187,7 +231,11 @@ object UpdateBackup {
             return Outcome.FAILED
         }
         val names = dir.listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()
-        UpdateBannerRules.backupsToDelete(names, keep = name, shrunk = shrunk).forEach { runCatching { File(dir, it).delete() } }
+        val incomplete = names.filter { n ->
+            n != name && UpdateBannerRules.isPreUpdateBackup(n) &&
+                !runCatching { java.io.FileInputStream(File(dir, n)).channel.use { UpdateBannerRules.zipComplete(readTail(it)) } }.getOrDefault(true)
+        }.toSet()
+        UpdateBannerRules.backupsToDelete(names, keep = name, shrunk = shrunk, incomplete = incomplete).forEach { runCatching { File(dir, it).delete() } }
         return Outcome.WRITTEN
     }
 }

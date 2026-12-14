@@ -127,7 +127,10 @@ class UpdateBannerGuardTest {
         assertTrue(banner.contains("openSystemInstaller(context, File(it.filePath))"))
         // Sixth review of row 1244: only while the card is on screen — postponed or hidden, the installer never pops up.
         assertTrue(banner.after("is UpdateSessionInstaller.Result.Failed -> {").before("openSystemInstaller(context, File(it.filePath))")
-            .contains("if (UpdateBannerRules.openInstallerOnFailure(cardVisible)) {"))
+            .contains("if (UpdateBannerRules.openInstallerOnFailure(cardVisible, resumed)) {"))
+        // Seventh review: and with Aura in front, read at the moment of the failure.
+        assertTrue(banner.after("is UpdateSessionInstaller.Result.Failed -> {").before("UpdateBannerRules.openInstallerOnFailure(cardVisible, resumed)")
+            .contains("val resumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)"))
         assertTrue(banner.contains("val cardVisible by androidx.compose.runtime.rememberUpdatedState(offer != null && shown && !postponed)"))
         assertTrue(banner.contains("visible = offer != null && shown && !postponed,"))
         assertTrue(banner.contains("setDataAndType(uri, \"application/vnd.android.package-archive\")"))
@@ -141,7 +144,16 @@ class UpdateBannerGuardTest {
         // clock alone (a confirmed install of a big APK takes longer than any wait).
         assertTrue(resume.contains("val progress = withContext(Dispatchers.IO) { UpdateSessionInstaller.sessionProgress(context, sessionId) }"))
         assertTrue(resume.contains("if (UpdateBannerRules.installStalled(awaitingUser, sessionMoved, progress)) {\n                        step = UpdateBannerRules.Step.STALLED"))
-        assertTrue(banner.contains("is UpdateSessionInstaller.Result.PendingUser -> {\n                    awaitingUser = true"))
+        val pending = banner.after("is UpdateSessionInstaller.Result.PendingUser -> {").before("is UpdateSessionInstaller.Result.Aborted ->")
+        assertTrue(pending.contains("awaitingUser = true\n                    sessionMoved = false\n                    checkMoved()"))
+        // Seventh review: Android 12's parsed state is read from the system when the answer arrives (not from callbacks that
+        // may come late), and movement is judged per session by the pure rule; a repeated 0.9 alone never moves it.
+        assertTrue(pending.indexOf("UpdateSessionInstaller.sessionProgress(context, result.sessionId)") in 0 until pending.indexOf("awaitingUser = true"))
+        assertTrue(pending.contains("watch.parsedAtPending = progress != null && UpdateBannerRules.installing(progress)"))
+        assertTrue(banner.contains("if (UpdateBannerRules.sessionMovedAfterConfirm(watch.installingPublishes, parsed, watch.reactivated)) {"))
+        assertTrue(banner.contains("if (UpdateBannerRules.installing(progress)) watch.installingPublishes += 1"))
+        assertTrue(banner.contains("if (!active) watch.wentInactive = true else if (watch.wentInactive) watch.reactivated = true"))
+        assertFalse("no callback moves the session by itself", banner.contains("moved()"))
         // Fourth review: the wait is Aura's time on screen (cancelled on pause, decides only while resumed), a session that
         // moves on brings «Instalando…» back, and a session the system is installing is never abandoned.
         assertTrue(banner.contains("if (event == Lifecycle.Event.ON_PAUSE) {\n                stallCheck?.cancel()"))
@@ -152,8 +164,18 @@ class UpdateBannerGuardTest {
         // Sixth review: the running-install check before the copy uses the same rule, and the age bound is the system's own
         // longest verifier wait, measured from the commit marker of THAT session.
         assertTrue(installer.contains("val running = ownSessions(ctx).firstOrNull { !mayAbandon(ctx, it, waitingForUser, now) }?.sessionId ?: -1"))
-        assertTrue(installer.contains("staleAfterMs = PackageManager.MAXIMUM_VERIFICATION_TIMEOUT,"))
-        assertTrue(installer.contains("val committedAt = if (marker.getInt(MARKER_SESSION, -1) == old.sessionId) marker.getLong(MARKER_AT, 0L) else 0L"))
+        // Seventh review: staleness from build, boot count and elapsedRealtime (never the wall clock for a marked session),
+        // and Android 12/12L only as the version that waits for the user after parsing.
+        assertTrue(installer.contains("stale = UpdateBannerRules.sessionStale(mark, now, createdAgo, PackageManager.MAXIMUM_VERIFICATION_TIMEOUT),"))
+        assertTrue(installer.contains("val mark = if (marker.getInt(MARKER_SESSION, -1) == old.sessionId) {"))
+        assertTrue(installer.contains("waitsParsed = Build.VERSION.SDK_INT == Build.VERSION_CODES.S || Build.VERSION.SDK_INT == Build.VERSION_CODES.S_V2,"))
+        assertTrue(installer.contains("elapsedMs = android.os.SystemClock.elapsedRealtime(),"))
+        assertTrue(installer.contains("android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)"))
+        assertTrue(installer.contains(".putInt(MARKER_VERSION_CODE, mark.versionCode).putInt(MARKER_BOOT, mark.boot).putLong(MARKER_ELAPSED, mark.elapsedMs)"))
+        // The new build's receiver clears only its own keys: the session's mark outlives the update.
+        val replaced = installer.after("class UpdateReplacedReceiver : BroadcastReceiver() {")
+        assertTrue(replaced.contains("prefs.edit().remove(UpdateSessionInstaller.MARKER_TARGET).remove(UpdateSessionInstaller.MARKER_AT).apply()"))
+        assertFalse(replaced.contains(".clear()"))
         assertTrue(installer.contains(".putInt(MARKER_SESSION, sessionId).commit()"))
         // The session Android asked to confirm and that did not move is passed down, read BEFORE install() resets the flags.
         assertTrue(banner.contains("if (awaitingUser && !sessionMoved) UpdateSessionInstaller.currentSessionId else -1"))
@@ -210,11 +232,17 @@ class UpdateBannerGuardTest {
     @Test
     fun `the copy before installing is the backup screen's own ZIP and never replaces a good copy with an empty one`() {
         val backup = main("echomusic/updater/UpdateBackup.kt")
-        // SAF (temporary name, and again under the final name only where the provider cannot rename), MediaStore, Android 8–9.
-        assertEquals(4, Regex("BackupRestoreViewModel\\.LibraryBackupZip\\.write\\(ctx, MusicDatabaseEntryPoint\\.get\\(ctx\\), ").findAll(backup).count())
+        // SAF, MediaStore, Android 8–9: one export each (seventh review: a provider that cannot rename gets the finished bytes
+        // copied, never a second export of the library).
+        assertEquals(3, Regex("BackupRestoreViewModel\\.LibraryBackupZip\\.write\\(ctx, MusicDatabaseEntryPoint\\.get\\(ctx\\), ").findAll(backup).count())
         // Sixth review of row 1244: a copy cut short by Android closing Aura is never named like a finished one.
         assertTrue(backup.contains("dir.createFile(MIME, UpdateBannerRules.partialBackupName(name))"))
-        assertTrue(backup.contains("if (!runCatching { file.renameTo(name) }.getOrDefault(false)) {"))
+        assertTrue(backup.contains("val file = if (runCatching { part.renameTo(name) }.getOrDefault(false)) part else copyFinished(ctx, dir, part, name)"))
+        val copy = backup.after("private fun copyFinished(").before("private fun zipComplete(")
+        assertFalse(copy.contains("LibraryBackupZip"))
+        assertTrue(copy.contains("written > 0L && (source <= 0L || written == source)"))
+        // A cut copy (no ZIP end record) is removed by the next copy, in the SAF folder and in Android 8–9's.
+        assertEquals(2, Regex("UpdateBannerRules\\.backupsToDelete\\([^\\n]*incomplete").findAll(backup).count())
         assertTrue(backup.contains("LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), Uri.fromFile(partial))\n            if (!partial.renameTo(target)) throw java.io.IOException(\"rename failed\")"))
         assertTrue(backup.contains("put(MediaStore.Downloads.IS_PENDING, 1)"))
         assertTrue(backup.contains("if (size == 0) {"))

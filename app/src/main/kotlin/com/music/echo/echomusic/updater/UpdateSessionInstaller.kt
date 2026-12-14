@@ -62,20 +62,36 @@ object UpdateSessionInstaller {
 
     /**
      * Whether [old] may be abandoned ([UpdateBannerRules.mayAbandon]). [waitingForUser]: the session the card knows is
-     * waiting for the user's confirmation (-1: none). Its age comes from the marker [install] writes before committing
-     * (sixth review); the bound is the system's own longest verifier wait, PackageManager.MAXIMUM_VERIFICATION_TIMEOUT.
+     * waiting for the user's confirmation (-1: none). Whether it is stale comes from the mark [install] writes before
+     * committing (seventh review: build, boot count and monotonic clock, never the wall clock); the bound is the system's
+     * own longest verifier wait, PackageManager.MAXIMUM_VERIFICATION_TIMEOUT. Only Android 12/12L waits for the user AFTER
+     * parsing ([UpdateBannerRules.mayAbandon]'s waitsParsed; AOSP android-12.0.0_r34 and 12.1.0_r1).
      */
-    private fun mayAbandon(ctx: Context, old: PackageInstaller.SessionInfo, waitingForUser: Int, now: Long): Boolean {
+    private fun mayAbandon(ctx: Context, old: PackageInstaller.SessionInfo, waitingForUser: Int, now: UpdateBannerRules.SessionMark): Boolean {
         val marker = ctx.getSharedPreferences(MARKER_PREFS, Context.MODE_PRIVATE)
-        val committedAt = if (marker.getInt(MARKER_SESSION, -1) == old.sessionId) marker.getLong(MARKER_AT, 0L) else 0L
+        val mark = if (marker.getInt(MARKER_SESSION, -1) == old.sessionId) {
+            UpdateBannerRules.SessionMark(marker.getInt(MARKER_VERSION_CODE, 0), marker.getInt(MARKER_BOOT, -1), marker.getLong(MARKER_ELAPSED, 0L))
+        } else {
+            null
+        }
+        // Only for a session Aura has no mark for: Android's own creation time (wall clock, API 30+).
+        val createdAgo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) System.currentTimeMillis() - old.createdMillis else null
         return UpdateBannerRules.mayAbandon(
             active = old.isActive,
             progress = old.progress,
             waitingForUser = waitingForUser != -1 && old.sessionId == waitingForUser,
-            committedAgoMs = if (committedAt > 0L) now - committedAt else null,
-            staleAfterMs = PackageManager.MAXIMUM_VERIFICATION_TIMEOUT,
+            stale = UpdateBannerRules.sessionStale(mark, now, createdAgo, PackageManager.MAXIMUM_VERIFICATION_TIMEOUT),
+            waitsParsed = Build.VERSION.SDK_INT == Build.VERSION_CODES.S || Build.VERSION.SDK_INT == Build.VERSION_CODES.S_V2,
         )
     }
+
+    /** This build, this boot and the time since it — what [install] marks a session with and what it is compared to. */
+    private fun markNow(ctx: Context): UpdateBannerRules.SessionMark = UpdateBannerRules.SessionMark(
+        versionCode = BuildConfig.VERSION_CODE,
+        boot = runCatching { android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1) }
+            .getOrDefault(-1),
+        elapsedMs = android.os.SystemClock.elapsedRealtime(),
+    )
 
     private fun ownSessions(ctx: Context): List<PackageInstaller.SessionInfo> = runCatching {
         ctx.packageManager.packageInstaller.mySessions.filter { it.appPackageName == ctx.packageName }
@@ -88,7 +104,7 @@ object UpdateSessionInstaller {
      */
     fun runningSession(context: Context, waitingForUser: Int = -1): Int {
         val ctx = context.applicationContext
-        val now = System.currentTimeMillis()
+        val now = markNow(ctx)
         val running = ownSessions(ctx).firstOrNull { !mayAbandon(ctx, it, waitingForUser, now) }?.sessionId ?: -1
         if (running != -1) currentSessionId = running
         return running
@@ -102,7 +118,7 @@ object UpdateSessionInstaller {
     fun abandonOwnSessions(context: Context, waitingForUser: Int = -1): Boolean {
         val ctx = context.applicationContext
         val installer = ctx.packageManager.packageInstaller
-        val now = System.currentTimeMillis()
+        val now = markNow(ctx)
         var installing = -1
         ownSessions(ctx).forEach { old ->
             if (mayAbandon(ctx, old, waitingForUser, now)) {
@@ -164,8 +180,15 @@ object UpdateSessionInstaller {
     internal const val MARKER_PREFS = "update_install_marker"
     internal const val MARKER_TARGET = "target"
     internal const val MARKER_AT = "at"
-    /** Sixth review: which session [MARKER_AT] belongs to, so a session's age since its commit is known after a restart. */
+    /**
+     * Sixth/seventh reviews: which session the mark belongs to, and where and when it was committed (build, boot count,
+     * elapsedRealtime), so its age is known after a restart. [UpdateReplacedReceiver] clears only its own keys
+     * ([MARKER_TARGET], [MARKER_AT]): these outlive an update, so a session from an older build is known as such.
+     */
     internal const val MARKER_SESSION = "session"
+    internal const val MARKER_VERSION_CODE = "version_code"
+    internal const val MARKER_BOOT = "boot"
+    internal const val MARKER_ELAPSED = "elapsed"
 
     /** How long after committing a session a «package replaced» still counts as this card's install. */
     internal const val MARKER_WINDOW_MS = 60L * 60L * 1000L
@@ -211,8 +234,10 @@ object UpdateSessionInstaller {
                 val pending = PendingIntent.getBroadcast(ctx, sessionId, intent, flags)
                 // Read by UpdateReplacedReceiver in the new build: Android closes Aura to apply the update, so the user is
                 // told. Written synchronously and BEFORE the commit: the process may be gone right after it.
+                val mark = markNow(ctx)
                 ctx.getSharedPreferences(MARKER_PREFS, Context.MODE_PRIVATE).edit()
                     .putString(MARKER_TARGET, version).putLong(MARKER_AT, System.currentTimeMillis())
+                    .putInt(MARKER_VERSION_CODE, mark.versionCode).putInt(MARKER_BOOT, mark.boot).putLong(MARKER_ELAPSED, mark.elapsedMs)
                     .putInt(MARKER_SESSION, sessionId).commit()
                 currentSessionId = sessionId
                 session.commit(pending.intentSender)
@@ -273,7 +298,9 @@ class UpdateReplacedReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val prefs = context.getSharedPreferences(UpdateSessionInstaller.MARKER_PREFS, Context.MODE_PRIVATE)
         val at = prefs.getLong(UpdateSessionInstaller.MARKER_AT, 0L)
-        prefs.edit().clear().apply()
+        // Seventh review of row 1244: only this receiver's own keys. The session's mark stays, so a session of Aura's that
+        // survived an update done another way is known to predate this build and can be abandoned.
+        prefs.edit().remove(UpdateSessionInstaller.MARKER_TARGET).remove(UpdateSessionInstaller.MARKER_AT).apply()
         val age = System.currentTimeMillis() - at
         if (at <= 0L || age !in 0L until UpdateSessionInstaller.MARKER_WINDOW_MS) return
         Timber.tag(UpdateSessionInstaller.TAG).i("update applied: now=%s", BuildConfig.VERSION_NAME)

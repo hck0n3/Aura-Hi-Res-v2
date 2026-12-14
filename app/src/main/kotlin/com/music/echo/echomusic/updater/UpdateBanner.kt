@@ -124,7 +124,21 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
     // Android asked the user to confirm the current session, and whether that session moved on since (installing).
     var awaitingUser by remember { mutableStateOf(false) }
     var sessionMoved by remember { mutableStateOf(false) }
+    // Seventh review of row 1244: what Android reported about the current session (main thread only).
+    val watch = remember { SessionWatch() }
     val tag = offer?.tag
+
+    // A confirmed session moves on: «Instalando…» stays, or comes back after «La instalación no terminó» (fourth review:
+    // confirmed from Recents). Seventh review: only movement AFTER the «confirm» answer counts
+    // ([UpdateBannerRules.sessionMovedAfterConfirm]), never the 0.9 Android 12 published before it and delivered late.
+    fun checkMoved() {
+        val parsed = watch.parsedAtPending ?: return
+        if (!awaitingUser || sessionMoved) return
+        if (UpdateBannerRules.sessionMovedAfterConfirm(watch.installingPublishes, parsed, watch.reactivated)) {
+            sessionMoved = true
+            if (step == UpdateBannerRules.Step.STALLED) step = UpdateBannerRules.Step.INSTALLING
+        }
+    }
 
     DisposableEffect(tag) {
         if (tag == null) {
@@ -187,14 +201,23 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
             when (result) {
                 is UpdateSessionInstaller.Result.Success -> Unit
                 is UpdateSessionInstaller.Result.PendingUser -> {
+                    // Seventh review: the system's own progress at this moment (not the callbacks, which may come late)
+                    // says whether Android 12 had already parsed before asking.
+                    val progress = withContext(Dispatchers.IO) { UpdateSessionInstaller.sessionProgress(context, result.sessionId) }
+                    if (result.sessionId != UpdateSessionInstaller.currentSessionId) return@collect
+                    watch.track(result.sessionId)
+                    watch.parsedAtPending = progress != null && UpdateBannerRules.installing(progress)
                     awaitingUser = true
                     sessionMoved = false
+                    checkMoved()
                 }
                 is UpdateSessionInstaller.Result.Aborted -> step = UpdateBannerRules.Step.NONE
                 is UpdateSessionInstaller.Result.Blocked -> step = UpdateBannerRules.Step.BLOCKED
                 is UpdateSessionInstaller.Result.Failed -> {
                     step = UpdateBannerRules.Step.NONE
-                    if (UpdateBannerRules.openInstallerOnFailure(cardVisible)) {
+                    // Seventh review: and only with Aura in front, checked now (Android 8–9 would put it over another app).
+                    val resumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    if (UpdateBannerRules.openInstallerOnFailure(cardVisible, resumed)) {
                         (download as? UpdateBannerRules.Download.Done)?.let { openSystemInstaller(context, File(it.filePath)) }
                     }
                 }
@@ -203,24 +226,24 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
     }
 
     // Row 1244 (third review): Android's own session events (no polling). After the user confirms, the session installs:
-    // its progress passes 0.8 or it turns active, so the card keeps «Instalando…» instead of calling it stalled — and goes
-    // back to «Instalando…» if it had already said «La instalación no terminó» (fourth review: confirmed from Recents).
+    // the install pass publishes the parsed progress again (10–14) and, on 14, the session turns active again — counted per
+    // session here and judged by [checkMoved].
     DisposableEffect(Unit) {
         val installer = context.packageManager.packageInstaller
-        fun moved() {
-            sessionMoved = true
-            if (step == UpdateBannerRules.Step.STALLED) step = UpdateBannerRules.Step.INSTALLING
-        }
         val callback = object : android.content.pm.PackageInstaller.SessionCallback() {
             override fun onCreated(sessionId: Int) = Unit
             override fun onBadgingChanged(sessionId: Int) = Unit
             override fun onActiveChanged(sessionId: Int, active: Boolean) {
-                if (active && awaitingUser && sessionId == UpdateSessionInstaller.currentSessionId) moved()
+                if (sessionId != UpdateSessionInstaller.currentSessionId) return
+                watch.track(sessionId)
+                if (!active) watch.wentInactive = true else if (watch.wentInactive) watch.reactivated = true
+                checkMoved()
             }
             override fun onProgressChanged(sessionId: Int, progress: Float) {
-                if (awaitingUser && sessionId == UpdateSessionInstaller.currentSessionId && UpdateBannerRules.installing(progress)) {
-                    moved()
-                }
+                if (sessionId != UpdateSessionInstaller.currentSessionId) return
+                watch.track(sessionId)
+                if (UpdateBannerRules.installing(progress)) watch.installingPublishes += 1
+                checkMoved()
             }
             override fun onFinished(sessionId: Int, success: Boolean) = Unit
         }
@@ -410,6 +433,29 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
                 }
             },
         )
+    }
+}
+
+/**
+ * Seventh review of row 1244: what Android's session callbacks reported for ONE session (counters start again when the
+ * card's session changes). Touched only on the main thread (callbacks on the main Handler, the result collector on Main).
+ */
+private class SessionWatch {
+    var sessionId = -1
+        private set
+    var installingPublishes = 0
+    var wentInactive = false
+    var reactivated = false
+    /** Null until Android's «confirm» answer for this session arrived. */
+    var parsedAtPending: Boolean? = null
+
+    fun track(id: Int) {
+        if (id == sessionId) return
+        sessionId = id
+        installingPublishes = 0
+        wentInactive = false
+        reactivated = false
+        parsedAtPending = null
     }
 }
 

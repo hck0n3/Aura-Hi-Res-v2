@@ -112,18 +112,81 @@ class UpdateBannerRulesTest {
         assertTrue(UpdateBannerRules.mayAbandon(active = true, progress = 0f))
         assertTrue(UpdateBannerRules.mayAbandon(active = true, progress = 0.5f))
         // Sixth review: on Android 12/12L a session waiting for the user is (inactive, 0.9), like a confirmed one on 12–13.
-        // The card's own knowledge (Android asked to confirm it, nothing moved since) lets it go...
-        assertTrue(UpdateBannerRules.mayAbandon(active = false, progress = 0.9f, waitingForUser = true))
-        // ...and so does its age past the system's longest verifier wait; younger, unknown or a clock set back: protected.
+        // The card's own knowledge (Android asked to confirm it, nothing moved since) or a stale mark lets it go there...
+        assertTrue(UpdateBannerRules.mayAbandon(active = false, progress = 0.9f, waitingForUser = true, waitsParsed = true))
+        assertTrue(UpdateBannerRules.mayAbandon(active = false, progress = 0.9f, stale = true, waitsParsed = true))
+        assertFalse("12: fresh and not known to wait", UpdateBannerRules.mayAbandon(false, 0.9f, waitsParsed = true))
+        // ...seventh review: but never an ACTIVE session (confirmed on Android 14) nor one past the point where Android waits
+        // for the user (0.9 is a confirmed install on 10–11 and 13–14), however old or «waiting» the card thinks it is.
+        assertFalse("14: confirmed, active again", UpdateBannerRules.mayAbandon(active = true, progress = 0.8f, waitingForUser = true, stale = true))
+        assertFalse(UpdateBannerRules.mayAbandon(active = true, progress = 0.9f, waitingForUser = true, stale = true, waitsParsed = true))
+        assertFalse("13: confirmed, inactive at 0.9", UpdateBannerRules.mayAbandon(active = false, progress = 0.9f, waitingForUser = true, stale = true, waitsParsed = false))
+        assertFalse("12: past its wait point", UpdateBannerRules.mayAbandon(active = false, progress = 0.95f, waitingForUser = true, stale = true, waitsParsed = true))
+    }
+
+    @Test
+    fun `a session is stale by build, boot or monotonic age, never by the wall clock`() {
         val hour = 60L * 60L * 1000L
-        assertTrue(UpdateBannerRules.mayAbandon(false, 0.9f, committedAgoMs = hour, staleAfterMs = hour))
-        assertTrue(UpdateBannerRules.mayAbandon(true, 0.8f, committedAgoMs = hour + 1, staleAfterMs = hour))
-        assertFalse(UpdateBannerRules.mayAbandon(false, 0.9f, committedAgoMs = hour - 1, staleAfterMs = hour))
-        assertFalse(UpdateBannerRules.mayAbandon(false, 0.9f, committedAgoMs = null, staleAfterMs = hour))
-        assertFalse(UpdateBannerRules.mayAbandon(false, 0.9f, committedAgoMs = -5_000L, staleAfterMs = hour))
-        // A failure opens the system installer screen only while the card is on screen (not postponed nor hidden).
-        assertTrue(UpdateBannerRules.openInstallerOnFailure(cardVisible = true))
-        assertFalse(UpdateBannerRules.openInstallerOnFailure(cardVisible = false))
+        val now = UpdateBannerRules.SessionMark(versionCode = 1000, boot = 7, elapsedMs = 5 * hour)
+        fun stale(mark: UpdateBannerRules.SessionMark?, createdAgo: Long? = null) = UpdateBannerRules.sessionStale(mark, now, createdAgo, hour)
+        assertFalse("same build, same boot, 59 min", stale(UpdateBannerRules.SessionMark(1000, 7, 5 * hour - (hour - 60_000L))))
+        assertTrue("same build, same boot, 1 h", stale(UpdateBannerRules.SessionMark(1000, 7, 4 * hour)))
+        assertTrue("committed by an older build: predates this install", stale(UpdateBannerRules.SessionMark(999, 7, 5 * hour - 1)))
+        assertFalse("a newer build's mark (downgrade) is not «older»", stale(UpdateBannerRules.SessionMark(1001, 7, 5 * hour - 1)))
+        assertTrue("another boot: no install carries on across a reboot", stale(UpdateBannerRules.SessionMark(1000, 6, 5 * hour - 1)))
+        // Boot count unknown: the monotonic clock alone — lower than at the commit means a reboot; otherwise it can only
+        // under-count (protects longer, never less).
+        assertTrue(stale(UpdateBannerRules.SessionMark(1000, -1, 6 * hour)))
+        assertFalse(stale(UpdateBannerRules.SessionMark(1000, -1, 5 * hour - 1)))
+        // No mark (data cleared, or an earlier build's mark without these fields): only Android's creation time.
+        assertFalse(stale(null))
+        assertFalse(stale(null, createdAgo = hour - 1))
+        assertTrue(stale(null, createdAgo = hour))
+        assertFalse("a clock set back", stale(null, createdAgo = -5_000L))
+        assertTrue(stale(UpdateBannerRules.SessionMark(0, -1, 0L), createdAgo = hour))
+    }
+
+    @Test
+    fun `only movement after the confirm answer counts, never Android 12's earlier 0,9 delivered late`() {
+        // 10–11, 13–14: nothing parsed before asking; the confirmed pass publishes 0.9 once.
+        assertFalse(UpdateBannerRules.sessionMovedAfterConfirm(installingPublishes = 0, parsedAtPending = false, reactivated = false))
+        assertTrue(UpdateBannerRules.sessionMovedAfterConfirm(1, parsedAtPending = false, reactivated = false))
+        // 12/12L: the first pass already published 0.9 — before the answer, or (race) after it: it never counts.
+        assertFalse("first 0.9, early or late", UpdateBannerRules.sessionMovedAfterConfirm(1, parsedAtPending = true, reactivated = false))
+        assertTrue("the confirmed pass publishes it again", UpdateBannerRules.sessionMovedAfterConfirm(2, parsedAtPending = true, reactivated = false))
+        // 14: active again after going inactive.
+        assertTrue(UpdateBannerRules.sessionMovedAfterConfirm(0, parsedAtPending = false, reactivated = true))
+    }
+
+    @Test
+    fun `the system installer opens on a failure only with the card on screen and Aura in front`() {
+        assertTrue(UpdateBannerRules.openInstallerOnFailure(cardVisible = true, resumed = true))
+        assertFalse("postponed or hidden", UpdateBannerRules.openInstallerOnFailure(cardVisible = false, resumed = true))
+        assertFalse("Aura in the background (Android 8–9: over another app)", UpdateBannerRules.openInstallerOnFailure(cardVisible = true, resumed = false))
+    }
+
+    @Test
+    fun `a copy cut short is never kept as a copy, and good earlier copies stay`() {
+        val bytes = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(bytes).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("song.db"))
+            zip.write(ByteArray(4096) { it.toByte() })
+            zip.closeEntry()
+        }
+        val whole = bytes.toByteArray()
+        fun tail(b: ByteArray) = if (b.size < UpdateBannerRules.ZIP_END_LENGTH) ByteArray(0) else b.copyOfRange(b.size - UpdateBannerRules.ZIP_END_LENGTH, b.size)
+        assertTrue(UpdateBannerRules.zipComplete(tail(whole)))
+        assertFalse("cut before the end record", UpdateBannerRules.zipComplete(tail(whole.copyOf(whole.size - 10))))
+        assertFalse(UpdateBannerRules.zipComplete(tail(whole.copyOf(whole.size / 2))))
+        assertFalse(UpdateBannerRules.zipComplete(ByteArray(0)))
+        val keep = "Aura_antes_de_actualizar_20261214120000.backup"
+        val cut = "Aura_antes_de_actualizar_20261213120000.backup"
+        val good = "Aura_antes_de_actualizar_20261201000000.backup"
+        val folder = listOf(keep, cut, good, "mine.zip")
+        // Row 1176 (shrunk): the good earlier copy stays, the cut one goes; never another file, never the new copy.
+        assertEquals(listOf(cut), UpdateBannerRules.backupsToDelete(folder, keep = keep, shrunk = true, incomplete = setOf(cut)))
+        assertEquals(listOf(cut, good), UpdateBannerRules.backupsToDelete(folder, keep = keep, incomplete = setOf(cut)))
+        assertEquals(emptyList<String>(), UpdateBannerRules.backupsToDelete(folder, keep = keep, shrunk = true, incomplete = setOf(keep, "mine.zip")))
     }
 
     @Test
