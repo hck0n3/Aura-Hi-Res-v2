@@ -174,23 +174,30 @@ class AppearsOnCompletionGuardTest {
         val items = read("viewmodels/ArtistItemsViewModel.kt")
         assertTrue(
             items.contains(
-                "(guestEntry?.additions.orEmpty() + guestEntry?.takeIf { it.records }?.rule?.let { rule -> artistId?.let { ArtistViewModel.guestFindsOf(it, rule) } }.orEmpty())",
+                "(guestEntry?.additions.orEmpty() + guestEntry?.takeIf { it.records }?.let { guestRule() }?.let { rule -> artistId?.let { ArtistViewModel.guestFindsOf(it, rule) } }.orEmpty())",
             ),
         )
         val screen = read("ui/newui/AuraArtistScreen.kt")
-        assertTrue(screen.contains("val guestFinds = guestRule?.let { ArtistViewModel.guestFindsOf(artistId, it) }.orEmpty()"))
+        assertTrue(screen.contains("val guestFinds = guestSections?.let { ArtistViewModel.guestFindsOf(artistId, ArtistViewModel.guestRuleOf(artistId, it)) }.orEmpty()"))
         assertTrue(screen.contains("ArtistExtraSources.withAdditions(gridItems, guestFinds),"))
         // Fourth review: never one the page keeps off its guest shelf — brought back, or found as the list / grid is scrolled.
         assertTrue(page.contains("                .filter(rule::admits)\n"))
-        assertTrue(screen.contains("                ArtistExtraSources.GuestShelfRule(pageSections),\n"))
-        assertTrue(
-            screen.contains("val guestRule = if (ArtistExtraSources.isRecordsGuestShelf(section)) ArtistExtraSources.GuestShelfRule(pageSections) else null"),
-        )
-        assertTrue(screen.contains("                guestRule = guestRule,\n"))
-        assertTrue(items.contains("val found = page.found.filterNot { hideExplicit && it.explicit }.filter { guestEntry?.rule?.admits(it) != false }"))
+        assertTrue(screen.contains("ArtistExtraSources.isRecordsGuestShelf(section),\n                pageSections,\n"))
+        assertTrue(screen.contains("val guestSections = pageSections.takeIf { ArtistExtraSources.isRecordsGuestShelf(section) }"))
+        assertTrue(screen.contains("                guestSections = guestSections,\n"))
+        assertTrue(items.contains("val found = page.found.filterNot { hideExplicit && it.explicit }.filter { rule?.admits(it) != false }"))
         val grid = read("ui/newui/AuraAlbumGridScreens.kt")
-        assertTrue(grid.contains("val guestRule: ArtistExtraSources.GuestShelfRule? = ArtistSectionBuffer.guestRule"))
-        assertTrue(grid.contains(".filter { section.guestRule?.admits(it) != false }"))
+        assertTrue(grid.contains("val guestSections: List<ArtistSection>? = ArtistSectionBuffer.guestSections"))
+        assertTrue(grid.contains("admits = { !(hideExplicit && it.explicit) && rule?.admits(it) != false },"))
+        // Fifth review: the rule is read when used — the page's shelves as drawn plus the releases its pass added since (no snapshot).
+        assertTrue(items.contains("return guestEntry?.sections?.let { ArtistViewModel.guestRuleOf(id, it) }"))
+        assertTrue(items.contains("        val rule = guestRule()\n        var batches = 0\n"))
+        assertTrue(grid.contains("iad1tya.echo.music.viewmodels.ArtistViewModel.guestRuleOf(id, drawn)"))
+        assertTrue(page.contains("val own = listOfNotNull(artistExtrasCache[artistId], progressExtras[artistId])"))
+        assertTrue(page.contains("                        noteProgressExtras(artistId, partial)\n"))
+        // Fifth review: the grid goes on past finds it turns away, within the cap, and its end is watched with its size.
+        assertTrue(grid.contains("ArtistGuestBacklog.goOn("))
+        assertTrue(grid.contains("Triple(nearEnd, continuation, loadingMore) to (if (section.guestArtistId != null) items.size else 0)"))
         // merge keeps its guests off the shelves with the very same rule.
         assertTrue(read("ui/screens/artist/ArtistExtraSources.kt").contains("val appearsOn = extras.appearsOn.filter(GuestShelfRule(out)::admits)"))
         // D2 (rule 7): the list's end in sight runs at most MAX_EMPTY_BATCHES batches with nothing new, then stops.

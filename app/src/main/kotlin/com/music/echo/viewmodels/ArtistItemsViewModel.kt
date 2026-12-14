@@ -1013,10 +1013,16 @@ constructor(
         artistId?.let { ArtistSectionBuffer.guestListOf(it) }?.takeIf { it.isList(browseId, params) }
     @Volatile private var guestList: Boolean = guestEntry != null
     // Third review: with what its «Ver todo» found as it was scrolled ([ArtistViewModel.guestFindsOf]), until the page's next pass shows it.
-    // Fourth review: only what the page's guest-shelf rule admits ([ArtistSectionBuffer.GuestList.rule]).
+    // Fourth review: only what the page's guest-shelf rule admits ([guestRule]).
     private val guestAdditions: List<YTItem> =
-        (guestEntry?.additions.orEmpty() + guestEntry?.takeIf { it.records }?.rule?.let { rule -> artistId?.let { ArtistViewModel.guestFindsOf(it, rule) } }.orEmpty())
+        (guestEntry?.additions.orEmpty() + guestEntry?.takeIf { it.records }?.let { guestRule() }?.let { rule -> artistId?.let { ArtistViewModel.guestFindsOf(it, rule) } }.orEmpty())
             .distinctBy { it.id }
+
+    /** Row 1239 (fifth review): the page's guest-shelf rule now — its shelves as drawn and its latest releases; null with no page. */
+    private fun guestRule(): iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.GuestShelfRule? {
+        val id = artistId ?: return null
+        return guestEntry?.sections?.let { ArtistViewModel.guestRuleOf(id, it) }
+    }
 
     // Row 971: the view counts of the artist-page shelf this list was opened from. Empty for any other list.
     private val shelfViewCounts: Map<String, String> =
@@ -2567,12 +2573,13 @@ constructor(
         // Second review (D3): a page whose finds the list already shows adds nothing — the next one is asked at once. Third review (rule
         // 7): those batches count as finding nothing — at most [ArtistGuestBacklog.MAX_EMPTY_BATCHES] batches with nothing new per call,
         // then the list stops (its next opening goes on).
+        val rule = guestRule()
         var batches = 0
         while (batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES) {
             val page = ArtistGuestBacklog.next(id, ArtistGuestBacklog.MAX_EMPTY_BATCHES - batches)
             batches += page.batches
             // Fourth review: never one the page keeps off its guest shelf (one of his own, a collaboration it shows by title).
-            val found = page.found.filterNot { hideExplicit && it.explicit }.filter { guestEntry?.rule?.admits(it) != false }
+            val found = page.found.filterNot { hideExplicit && it.explicit }.filter { rule?.admits(it) != false }
             var added = false
             itemsPage.update { current ->
                 val before = current?.items.orEmpty()

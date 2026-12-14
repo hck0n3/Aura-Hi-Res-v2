@@ -112,6 +112,35 @@ class ArtistGuestBacklogTest {
     }
 
     @Test
+    fun `fifth review - a grid whose finds are turned away goes on with the batches left, then stops instead of stalling`() = runBlocking {
+        val asked = Collections.synchronizedList(ArrayList<Int>())
+        // Record 1 is his own co-lead single (turned away by the page's rule); record 20 is a real collaboration, in the second batch.
+        ArtistGuestBacklog.offer("UCh", (1..100).map(::guest), { album ->
+            val n = album.appleId.drop(1).toInt()
+            asked += n
+            true to yt(n).takeIf { n == 1 || n == 20 }
+        })
+        val own = yt(1).id
+        val admits: (AlbumItem) -> Boolean = { it.id != own }
+        val shown = listOf<com.music.innertube.models.YTItem>(yt(0))
+        val first = ArtistGuestBacklog.next("UCh")
+        assertTrue("the first page found only his own single", first.more && first.found.map { it.id } == listOf(own))
+        val (items, more) = ArtistGuestBacklog.goOn("UCh", first, shown, admits, ArtistExtraSources::withAdditions)
+        assertEquals("the real one is added, not his single", listOf(yt(0).id, yt(20).id), items.map { it.id })
+        assertTrue("something new: the grid may ask again", more)
+        assertEquals(2 * ArtistGuestBacklog.BATCH, asked.size)
+        // Only turned-away finds: at most MAX_EMPTY_BATCHES batches in all, then no «more» — never a loading cell that adds nothing.
+        asked.clear()
+        ArtistGuestBacklog.offer("UCi", (1..100).map(::guest), { album -> asked += album.appleId.drop(1).toInt(); true to yt(1) })
+        val firstOwn = ArtistGuestBacklog.next("UCi")
+        val (same, again) = ArtistGuestBacklog.goOn("UCi", firstOwn, shown, admits, ArtistExtraSources::withAdditions)
+        assertEquals(shown, same)
+        assertFalse(again)
+        assertEquals(ArtistGuestBacklog.BATCH * ArtistGuestBacklog.MAX_EMPTY_BATCHES, asked.size)
+        assertTrue("the next opening goes on", ArtistGuestBacklog.hasMore("UCi"))
+    }
+
+    @Test
     fun `second review D1 - leaving the list mid-page loses no record, and a search that throws keeps its own`() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         val started = CompletableDeferred<Unit>()

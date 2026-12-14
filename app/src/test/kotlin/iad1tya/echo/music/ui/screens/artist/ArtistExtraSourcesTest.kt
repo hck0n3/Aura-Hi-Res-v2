@@ -1312,6 +1312,22 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `row 1239 fifth review - a single the pass matched after Ver todo opened is still his, never a guest`() {
+        // «Ver todo» opened while the pass was still adding Apple's singles: the shelves drawn then lack «Te Boté (Remix)».
+        val drawn = listOf(
+            ArtistSection("Sencillos", listOf(album("MPREb_x", "Otra", 2019, "Bad Bunny")), null),
+            ArtistSection("Aparece en", listOf(song("s_other")), null),
+        )
+        val own = album("MPREb_tb", "Te Boté (Remix)", 2018, "Nio García", "Casper Mágico", "Bad Bunny")
+        val found = album("MPREb_tb2", "Te Boté (Remix)", 2018, "Nio García", "Bad Bunny")
+        assertTrue("with the snapshot alone it slipped in", ArtistExtraSources.GuestShelfRule(drawn).admits(found))
+        val rule = ArtistExtraSources.GuestShelfRule(drawn, ownReleases = listOf(own))
+        assertFalse(rule.admits(found))
+        assertFalse(rule.admits(own))
+        assertTrue(rule.admits(album("MPREb_g", "Colaboración", 2021, "Marcos Witt")))
+    }
+
+    @Test
     fun `a playlist read that got no answer (429, 5xx, network) builds nothing and is asked again`() = runBlocking {
         val vida = playlistCases().first { it.appleTitle == "VIDA" }
         val memo = ArtistExtraSources.MatchMemo()

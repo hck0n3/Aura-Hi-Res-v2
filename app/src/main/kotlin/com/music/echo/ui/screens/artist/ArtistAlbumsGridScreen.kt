@@ -94,14 +94,15 @@ object ArtistSectionBuffer {
      * never completed with, nor counted as, his discography — and the stores' guests that page added to the shelf ([additions], shown
      * in that list only; review D1: never in his own lists). [records]: the shelf of records the stores' guests join, not YouTube Music's
      * playlist-only «Featured on» ([ArtistExtraSources.isRecordsGuestShelf]) — only that list goes on with them ([ArtistGuestBacklog]).
-     * Fourth review: [rule], the page's guest-shelf rule, for what the list adds beyond that shelf.
+     * Fourth review: [sections], the page's shelves as drawn, whose guest-shelf rule ([ArtistExtraSources.GuestShelfRule]) what the list
+     * adds beyond that shelf follows — fifth review: read when used, with the page's latest releases.
      */
     class GuestList(
         val browseId: String,
         val params: String?,
         val additions: List<YTItem>,
         val records: Boolean = true,
-        val rule: ArtistExtraSources.GuestShelfRule? = null,
+        val sections: List<com.music.innertube.pages.ArtistSection>? = null,
     ) {
         /**
          * Whether the list opened with [browseId] and [params] is this one (a missing params may come back as the text "null"). Second
@@ -178,14 +179,19 @@ object ArtistSectionBuffer {
     /** Owner-approved «Videos musicales»: the grid shows the artist page's music videos shelf — a tap plays in video mode. */
     var musicVideos: Boolean = false
 
-    /** Row 1239 (fourth review): the page's guest-shelf rule for what an «Aparece en» grid adds beyond its shelf; null for any other. */
-    var guestRule: ArtistExtraSources.GuestShelfRule? = null
+    /** Row 1239 (fourth review): the page's shelves as drawn, for what an «Aparece en» grid adds beyond its shelf; null for any other. */
+    var guestSections: List<com.music.innertube.pages.ArtistSection>? = null
 
-    fun open(title: String, items: List<YTItem>, musicVideos: Boolean = false, guestRule: ArtistExtraSources.GuestShelfRule? = null) {
+    fun open(
+        title: String,
+        items: List<YTItem>,
+        musicVideos: Boolean = false,
+        guestSections: List<com.music.innertube.pages.ArtistSection>? = null,
+    ) {
         this.title = title
         this.items = items
         this.musicVideos = musicVideos
-        this.guestRule = guestRule
+        this.guestSections = guestSections
         val officialVideos = title.equals("Videos oficiales", ignoreCase = true)
         if (officialVideos) {
             continuation = videoSearchContinuation

@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.screens.artist
 
 import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.YTItem
 import iad1tya.echo.music.utils.AppleMusicArtistPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -108,5 +109,29 @@ object ArtistGuestBacklog {
             val left = synchronized(entry.pending) { entry.pending.isNotEmpty() }
             Page(found.distinctBy { it.id }, more = left && !failed && found.isNotEmpty(), batches = batches)
         }
+    }
+
+    /**
+     * Row 1239 (fifth review, rule 7): one end-of-list sighting of a list that took [first] — [items] with what it found that the list
+     * [admits] ([add]: how it adds them). While nothing new was added and the backlog has more, the next page with the batches left, up
+     * to [MAX_EMPTY_BATCHES] in all ([first]'s included). The items, and whether the list may ask again: after something new, or with
+     * batches left — never a «more» that adds nothing while its end stays in sight.
+     */
+    suspend fun goOn(
+        artistId: String,
+        first: Page,
+        items: List<YTItem>,
+        admits: (AlbumItem) -> Boolean,
+        add: (List<YTItem>, List<AlbumItem>) -> List<YTItem>,
+    ): Pair<List<YTItem>, Boolean> {
+        var page = first
+        var batches = first.batches
+        var out = add(items, first.found.filter(admits))
+        while (out.size == items.size && page.more && batches < MAX_EMPTY_BATCHES) {
+            page = next(artistId, MAX_EMPTY_BATCHES - batches)
+            batches += page.batches
+            out = add(out, page.found.filter(admits))
+        }
+        return out to (page.more && (out.size > items.size || batches < MAX_EMPTY_BATCHES))
     }
 }

@@ -320,15 +320,20 @@ object ArtistExtraSources {
      * (an album or a song: studio vs live edition, album vs song), not one of the artist's own shelves' items (row 319: by id, or the
      * same title with its lead among the own copy's credits — a co-lead single Apple files as «Appears On»). [merge]'s rule; fourth
      * review: also for what «Aparece en» «Ver todo» adds outside the page (found as it is scrolled, or brought back), against the page's
-     * shelves as drawn. Pure.
+     * shelves as drawn. Fifth review: plus [ownReleases], the stores' releases his page added to his own shelves since those were drawn
+     * (a pass still running). Pure.
      */
-    class GuestShelfRule(sections: List<ArtistSection>) {
+    class GuestShelfRule(sections: List<ArtistSection>, ownReleases: List<YTItem> = emptyList()) {
         private val shownGuests = guestKeysOf(sections)
         private val ownIds = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMapTo(HashSet()) { section -> section.items.map { it.id } }
-        private val ownByKey = ownCopiesByTitle(sections)
+            .apply { ownReleases.mapTo(this) { it.id } }
+        private val ownByKey = ownCopiesByTitle(sections + ArtistSection(OWN_RELEASES, ownReleases, null))
 
         fun admits(item: YTItem): Boolean = albumKey(item.title) !in shownGuests && item.id !in ownIds && !isOnOwnShelf(item, ownByKey)
     }
+
+    // Row 1239 (fifth review): the title [GuestShelfRule] files [GuestShelfRule]'s own releases under — no guest shelf's.
+    private const val OWN_RELEASES = "aura_own_releases"
 
     /**
      * Row 1221 (fifth review, owner 2026-12-14: «cosas que nada que ver»): [artists] (a YouTube Music release's or song's credit) are

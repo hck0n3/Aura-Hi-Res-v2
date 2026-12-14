@@ -2585,7 +2585,7 @@ internal fun auraArtistOpenSectionAll(
             artistId,
             ArtistSectionBuffer.GuestList(
                 guestMore.browseId, guestMore.params, sectionItems.filter { it.id in storeGuests }, ArtistExtraSources.isRecordsGuestShelf(section),
-                ArtistExtraSources.GuestShelfRule(pageSections),
+                pageSections,
             ),
         )
     }
@@ -2633,13 +2633,13 @@ internal fun auraArtistOpenSectionAll(
         } else {
             // Row 1239 (third review): an «Aparece en» grid with what it found as it was scrolled, until the page's next pass shows it.
             // Fourth review: only what the page's guest-shelf rule admits, here and as it is scrolled.
-            val guestRule = if (ArtistExtraSources.isRecordsGuestShelf(section)) ArtistExtraSources.GuestShelfRule(pageSections) else null
-            val guestFinds = guestRule?.let { ArtistViewModel.guestFindsOf(artistId, it) }.orEmpty()
+            val guestSections = pageSections.takeIf { ArtistExtraSources.isRecordsGuestShelf(section) }
+            val guestFinds = guestSections?.let { ArtistViewModel.guestFindsOf(artistId, ArtistViewModel.guestRuleOf(artistId, it)) }.orEmpty()
             ArtistSectionBuffer.open(
                 section.title,
                 ArtistExtraSources.withAdditions(gridItems, guestFinds),
                 musicVideos = ArtistMusicVideos.isMusicVideosShelf(section),
-                guestRule = guestRule,
+                guestSections = guestSections,
             )
             // Row 1239 (review): an «Aparece en» grid goes on with the records its page left unmatched, as it is scrolled.
             if (ArtistExtraSources.isRecordsGuestShelf(section) && ArtistGuestBacklog.hasMore(artistId)) {

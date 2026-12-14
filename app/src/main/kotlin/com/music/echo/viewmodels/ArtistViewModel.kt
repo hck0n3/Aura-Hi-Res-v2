@@ -914,7 +914,11 @@ class ArtistViewModel @Inject constructor(
                     ownCatalog = ownCatalog,
                     memo = appleMatchMemo,
                     // Round 4: each item shows up in its shelf as soon as it is matched.
-                    onProgress = { partial -> _artistExtras.value = base?.let { partial + it } ?: partial },
+                    onProgress = { partial ->
+                        _artistExtras.value = base?.let { partial + it } ?: partial
+                        // Row 1239 (fifth review): the releases this pass adds to his shelves, for «Aparece en»'s rule ([guestRuleOf]).
+                        noteProgressExtras(artistId, partial)
+                    },
                     // Round 5 («si en YouTube un usuario normal lo subió como álbum o como playlist, agrégalo»): a release YouTube Music
                     // has no album for is looked for among the playlists (users' and YouTube Music's own), checked against Apple's songs.
                     // Round 7: the community lists (as the owner searches them: by the album's title, then with the artist), then — only
@@ -1810,6 +1814,25 @@ class ArtistViewModel @Inject constructor(
             val placed = artistExtrasCache[artistId]?.appearsOn.orEmpty().mapTo(HashSet()) { it.id }
             return guestRecordsByArtist[artistId]?.foundIn(appleMatchMemo).orEmpty().filterNot { it.id in placed }
                 .filter(rule::admits)
+        }
+
+        // Row 1239 (fifth review): by artist id, the latest shelves a running pass published ([guestRuleOf]); bounded as [guestKeys].
+        private val progressExtras = java.util.concurrent.ConcurrentHashMap<String, ArtistExtraSources.Extras>()
+
+        private fun noteProgressExtras(artistId: String, extras: ArtistExtraSources.Extras) {
+            if (progressExtras.size >= 200 && !progressExtras.containsKey(artistId)) progressExtras.clear()
+            progressExtras[artistId] = extras
+        }
+
+        /**
+         * Row 1239 (fifth review): the guest-shelf rule of [artistId]'s page — its shelves as drawn when «Ver todo» opened ([drawn]) and
+         * the releases the stores added to his own shelves since ([artistExtrasCache], and what a pass still running published): a single
+         * of his matched after that tap is his, never a guest record. Built when a page of the list is added or it opens, never per frame.
+         */
+        internal fun guestRuleOf(artistId: String, drawn: List<com.music.innertube.pages.ArtistSection>): ArtistExtraSources.GuestShelfRule {
+            val own = listOfNotNull(artistExtrasCache[artistId], progressExtras[artistId])
+                .flatMap { it.albums + it.singles + it.compilations + it.liveAlbums }
+            return ArtistExtraSources.GuestShelfRule(drawn, own)
         }
 
         private fun noteGuestKeys(artistId: String, keys: Collection<String>) {

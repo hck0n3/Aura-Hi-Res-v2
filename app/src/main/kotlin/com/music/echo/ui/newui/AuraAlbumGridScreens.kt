@@ -185,8 +185,9 @@ internal class AuraArtistSectionGridState : ViewModel() {
     // Row 1239 (review): an artist page's «Aparece en» grid that goes on with the records the page left unmatched ([ArtistGuestBacklog]).
     val guestArtistId: String? = ArtistSectionBuffer.liveAlbumsArtistId.takeIf { ArtistSectionBuffer.continuation == ArtistGuestBacklog.MORE }
 
-    // Row 1239 (fourth review): what that grid adds is only what the page's guest-shelf rule admits.
-    val guestRule: ArtistExtraSources.GuestShelfRule? = ArtistSectionBuffer.guestRule
+    // Row 1239 (fourth review): what that grid adds is only what the page's guest-shelf rule admits. Fifth review: the page's shelves as
+    // drawn, the rule read when a page is loaded ([iad1tya.echo.music.viewmodels.ArtistViewModel.guestRuleOf]: with its latest releases).
+    val guestSections: List<ArtistSection>? = ArtistSectionBuffer.guestSections
 }
 
 /**
@@ -351,17 +352,31 @@ internal fun AuraArtistSectionGridLoadMore(gridState: LazyGridState, section: Au
     LaunchedEffect(gridState) {
         snapshotFlow {
             val nearEnd = gridState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }
-            Triple(nearEnd, continuation, loadingMore)
-        }.collect { (shouldLoadMore, token, busy) ->
+            // Row 1239 (fifth review): an «Aparece en» grid keyed on its size too — one whose end stays in sight after a page that added
+            // something (TV, a grid that fits the screen) asks for the next one.
+            Triple(nearEnd, continuation, loadingMore) to (if (section.guestArtistId != null) items.size else 0)
+        }.collect { (key, _) ->
+            val (shouldLoadMore, token, busy) = key
             if (!shouldLoadMore || token == null || busy) return@collect
             // Row 1239 (review): the «Aparece en» grid's next records, a page at a time (not bound by the video search's cap).
             if (token == ArtistGuestBacklog.MORE) {
                 loadingMore = true
                 try {
                     val page = section.guestArtistId?.let { ArtistGuestBacklog.next(it) }
-                    val found = page?.found.orEmpty().filterNot { hideExplicit && it.explicit }.filter { section.guestRule?.admits(it) != false }
-                    val merged = ArtistExtraSources.withAdditions(items, found)
-                    val next = ArtistGuestBacklog.MORE.takeIf { page?.more == true }
+                    // Fifth review: a page whose finds the rule turns away (or the grid has) adds nothing — the next one, with the
+                    // batches left ([ArtistGuestBacklog.goOn]); after them with nothing new, the grid stops (its next opening goes on).
+                    val id = section.guestArtistId
+                    val rule = id?.let { section.guestSections?.let { drawn -> iad1tya.echo.music.viewmodels.ArtistViewModel.guestRuleOf(id, drawn) } }
+                    val (merged, more) = if (id != null && page != null) {
+                        ArtistGuestBacklog.goOn(
+                            id, page, items,
+                            admits = { !(hideExplicit && it.explicit) && rule?.admits(it) != false },
+                            add = ArtistExtraSources::withAdditions,
+                        )
+                    } else {
+                        items to false
+                    }
+                    val next = ArtistGuestBacklog.MORE.takeIf { more }
                     items = merged
                     continuation = next
                     if (ArtistSectionBuffer.continuation == ArtistGuestBacklog.MORE) {
