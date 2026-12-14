@@ -1125,6 +1125,8 @@ class MusicService :
     // silence" would make later plays seek past REAL music. Set at the arm/reset site, checked at store.
     internal var leadHintTrustedForArmedTrack = false
     @Volatile internal var keepGenreLaneHint: Boolean = true
+    /** Row 1207: «Conocidas · Equilibrado · Descubrir» (SmartQueueFocusKey); BALANCED = the order before the control existed. */
+    @Volatile internal var queueFocusHint: SmartQueueFocus = SmartQueueFocus.BALANCED
     @Volatile private var persistentQueueHint: Boolean = true
     @Volatile private var historyDurationMsHint: Float = 30000f
     @Volatile private var pauseListenHistoryHint: Boolean = false
@@ -1202,6 +1204,7 @@ class MusicService :
         val taste: iad1tya.echo.music.reco.TasteProfile?,
         val coRel: Map<String, Int>?,
         val disliked: iad1tya.echo.music.dislike.DislikeStore.Disliked,
+        val focus: SmartQueueFocus,
     )
 
     // Bounded, cached set of song ids the user has RECENTLY PLAYED (from the on-device event history), so the
@@ -3807,6 +3810,7 @@ class MusicService :
                 }
                 fadeOnManualChangeHint = prefs[iad1tya.echo.music.constants.FadeOnManualChangeKey] ?: true
                 keepGenreLaneHint = prefs[KeepGenreLaneKey] ?: true
+                queueFocusHint = SmartQueueFocus.of(prefs[iad1tya.echo.music.constants.SmartQueueFocusKey])
                 persistentQueueHint = prefs[PersistentQueueKey] ?: true
                 historyDurationMsHint = (prefs[HistoryDuration]?.times(1000f)) ?: 30000f
                 pauseListenHistoryHint = prefs[PauseListenHistoryKey] ?: false
@@ -7049,6 +7053,9 @@ class MusicService :
             m.id !in disliked.songs && m.artists.none { it.id != null && it.id in disliked.artists }
         }
         val p = tasteProfile() // may be null (no taste yet) → pure relatedness order, still recency/dislike-filtered
+        // Row 1207: «Conocidas · Descubrir» only orders the smart queue's own batches (strict), never a page already ordered by
+        // its queue nor a list the user chose. BALANCED (the default) adds 0 to every key: the order of before.
+        val focus = if (strictNoRepeat && !keepOrder) queueFocusHint else SmartQueueFocus.BALANCED
         // "Already heard" now has TWO memories: the last ~120 in-session transitions ([recentRadioIds]) AND the
         // broader on-device listening history ([recentlyPlayedIds], cached ~5 min). A song in EITHER is excluded
         // from the primary radio pool and kept only as a fallback TAIL — so the infinite queue stops resurfacing
@@ -7164,7 +7171,9 @@ class MusicService :
             ) 0.0 else iad1tya.echo.music.reco.VersionNoise.DEMOTION
             if (skipDemotion > 0.0) skipDemoted++
             if (versionDemotion > 0.0) versionDemoted++
-            val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion
+            val focusTerm = if (focus == SmartQueueFocus.BALANCED || m == null || p == null) 0.0
+            else SmartQueueFocus.term(focus, SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist))
+            val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm
             // NO-REPEAT: "heard" is now SESSION-WIDE ([sessionPlayedIds] — everything played OR appended this
             // session), broadened beyond the last-~120 [recentSnapshot] and the ~5-min DB [playedHistory].
             // Ronda 10: also caught by TITLE+artist ([sessionPlayedDedupKeys]) so a different upload of a
@@ -7279,7 +7288,8 @@ class MusicService :
     /**
      * Row 1206 (owner 2026-12-14: «la sensibilidad explícita de Apple Music ante tus favoritos y bloqueos para refinar la cola al
      * instante»): a like / unlike (any screen, any device: the liked set in the database), a «No me gusta», a «Menos de esto» or
-     * an artist block (local or synced: [dislikeStore]) re-ranks the smart queue's upcoming songs at once ([reactToTasteChange]).
+     * an artist block (local or synced: [dislikeStore]) re-ranks the smart queue's upcoming songs at once ([reactToTasteChange]),
+     * and so does a new «Conocidas · Equilibrado · Descubrir» choice (row 1207, no taste rebuild for it).
      * The first emission of each source is the baseline; afterwards every emission is a real change (distinct).
      */
     private fun watchTasteReactions() {
@@ -7288,21 +7298,32 @@ class MusicService :
                 .map { ids -> ids.toSet() }
                 .distinctUntilChanged()
                 .flowOn(Dispatchers.IO)
-            var last: Pair<Set<String>, iad1tya.echo.music.dislike.DislikeStore.Disliked>? = null
-            combine(likes, dislikeStore.disliked.distinctUntilChanged().flowOn(Dispatchers.IO)) { l, d -> l to d }.collect { now ->
-                val before = last
-                last = now
-                if (before == null) return@collect
-                scheduleTasteReaction(before.second)
-            }
+            val focus = dataStore.data
+                .map { SmartQueueFocus.of(it[iad1tya.echo.music.constants.SmartQueueFocusKey]) }
+                .distinctUntilChanged()
+            var last: Triple<Set<String>, iad1tya.echo.music.dislike.DislikeStore.Disliked, SmartQueueFocus>? = null
+            combine(likes, dislikeStore.disliked.distinctUntilChanged().flowOn(Dispatchers.IO), focus) { l, d, f -> Triple(l, d, f) }
+                .collect { now ->
+                    val before = last
+                    last = now
+                    if (before == null) return@collect
+                    val tasteChanged = before.first != now.first || before.second != now.second
+                    scheduleTasteReaction(before.second, before.third, invalidateTaste = tasteChanged)
+                }
         }
     }
 
     /** Player thread. Debounced: a burst of taps is one re-rank, measured against what the queue was ordered with before it. */
-    private fun scheduleTasteReaction(previousDisliked: iad1tya.echo.music.dislike.DislikeStore.Disliked) {
-        if (tasteReactBaseline == null) tasteReactBaseline = TasteReactBaseline(cachedTaste, cachedCoRel, previousDisliked)
+    private fun scheduleTasteReaction(
+        previousDisliked: iad1tya.echo.music.dislike.DislikeStore.Disliked,
+        previousFocus: SmartQueueFocus,
+        invalidateTaste: Boolean,
+    ) {
+        if (tasteReactBaseline == null) {
+            tasteReactBaseline = TasteReactBaseline(cachedTaste, cachedCoRel, previousDisliked, previousFocus)
+        }
         // The next batch is ordered with the new taste too, not with one up to 5 minutes old.
-        tasteInvalidatedAt = System.currentTimeMillis()
+        if (invalidateTaste) tasteInvalidatedAt = System.currentTimeMillis()
         tasteReactJob?.cancel()
         tasteReactJob = scope.launch(SilentHandler) {
             delay(TASTE_REACT_DEBOUNCE_MS)
@@ -7327,6 +7348,7 @@ class MusicService :
         val coRel = coRelMap()
         val disliked = runCatching { dislikeStore.snapshot() }
             .getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+        val focus = queueFocusHint
         // Back on the player thread: read, plan and apply in this one turn, so nothing else changes the queue in between.
         tasteReactBaseline = null
         if (!playerInitialized.value || smartTailGeneration != queueGeneration) return
@@ -7355,7 +7377,13 @@ class MusicService :
                     oldCoRel = oldCoRel[m.id] ?: 0,
                     newCoRel = coRel[m.id] ?: 0,
                 )
-                TailRerank.Slot(i, smart = true, fixed = i == next, drop = drop, shift = soft - pullDelta)
+                // Row 1207: the «Conocidas · Descubrir» term as orderedByTaste adds it (not on a page ordered by its queue).
+                val focusDelta = if (keepOrder || taste == null) 0.0 else {
+                    val knownNow = SmartQueueFocus.isKnown(names, taste::isKnownArtist)
+                    val knownBefore = base.taste?.let { SmartQueueFocus.isKnown(names, it::isKnownArtist) } ?: knownNow
+                    SmartQueueFocus.term(focus, knownNow) - SmartQueueFocus.term(base.focus, knownBefore)
+                }
+                TailRerank.Slot(i, smart = true, fixed = i == next, drop = drop, shift = soft - pullDelta + focusDelta)
             }
         }
         val plan = TailRerank.plan(player.mediaItemCount, slots, reorder = !player.shuffleModeEnabled) ?: return

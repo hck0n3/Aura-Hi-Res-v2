@@ -64,6 +64,8 @@ val DislikedItemsKey = stringPreferencesKey("dislikedItems")
 // "Mantener el estilo": keep autoplay in the same lane as what's playing (e.g. Christian -> Christian,
 // not jumping to secular). On by default; best-effort keyword heuristic, never dead-ends playback.
 val KeepGenreLaneKey = booleanPreferencesKey("keepGenreLane")
+// Row 1207: «Conocidas · Equilibrado · Descubrir» of the smart queue (SmartQueueFocus name). Missing = Equilibrado = before.
+val SmartQueueFocusKey = stringPreferencesKey("smartQueueFocus")
 // Allow GenreCache to fetch artist genres from iTunes over MOBILE data too. Default OFF = WiFi-only,
 // today's exact behaviour — without opting in, mobile-only users never populate the genre cache and the
 // smart queue's genre steering stays silently dead for them. The requests are tiny (~1 KB each, bounded
