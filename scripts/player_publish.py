@@ -60,9 +60,36 @@ def write_outputs(**values):
             f.write("".join(f"{k}={str(v).replace(chr(10), ' ')}\n" for k, v in values.items()))
 
 
+def actor_refusal(env=None):
+    """None, or why this run may not publish. On GitHub Actions only the repository owner himself may have started it.
+    This lives in the script, not only in the workflow, because a dispatch can name ANY ref: old branches and tags carry
+    player-publish.yml / player-autoheal.yml without the owner guard, and all of them run main's copy of this script
+    (row 1202, review 2). The new autoheal robot does not come through here (player_autoheal.py calls attempt())."""
+    env = os.environ if env is None else env
+    if not env.get("GITHUB_ACTIONS"):
+        return None
+    actor = env.get("GITHUB_TRIGGERING_ACTOR", "").strip().lower()
+    owner = env.get("GITHUB_REPOSITORY_OWNER", "").strip().lower()
+    if not actor or not owner or actor != owner:
+        return f"only the repository owner may publish by hand (triggered by: {actor or 'unknown'})"
+    return None
+
+
 def main():
     """The manual «Publicar» button: the owner's own decision. The EJS check (b) must PASS and a FAIL always blocks; a stream
     check that could not be run (INCONCLUSIVE) does not block here, but is said loudly (output and Telegram)."""
+    refusal = actor_refusal()
+    if refusal:
+        print(f"REFUSED {refusal}")
+        write_outputs(outcome="manual_refused", hash="", why=refusal, stream="")
+        return 1
+    try:
+        lib_path, core_path = pc.reference_solver()
+    except Exception as e:  # noqa: BLE001
+        why = f"the pinned yt-dlp reference is not available ({e})"
+        print(f"REFUSED {why}")
+        write_outputs(outcome="manual_refused", hash="", why=why, stream="")
+        return 1
     try:
         h, url = pw.find_current_player()
     except Exception as e:  # noqa: BLE001
@@ -80,7 +107,6 @@ def main():
         write_outputs(outcome="manual_already", hash=h, why="", stream="")
         return 0
     js = pw.fetch(url)
-    lib_path, core_path = pc.reference_solver()
     outcome, why, cand, stream = attempt(h, js, entries, lib_path, core_path, allow_inconclusive=True)
     if outcome in ("refused", "held"):
         print(f"{outcome.upper()} {h}: {why}")

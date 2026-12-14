@@ -14,6 +14,7 @@ Values are never guessed (AGENTS.md): the client persona is read from the app's 
 repository's tests already use, and nothing here writes player_configs.json.
 """
 import glob
+import hashlib
 import json
 import os
 import random
@@ -30,7 +31,7 @@ import player_extract as px
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 VERIFY = os.path.join(ROOT, "scripts", "verify", "player_verify.mjs")
-BUNDLED_SOLVER = os.path.join(ROOT, "app", "src", "main", "assets", "solver")
+REFERENCE_PIN = os.path.join(ROOT, "scripts", "verify", "ejs-reference.txt")
 CLIENTS_KT = os.path.join(ROOT, "innertube", "src", "main", "kotlin", "com", "music", "innertube", "models", "YouTubeClient.kt")
 
 PASS, FAIL, INCONCLUSIVE = "PASS", "FAIL", "INCONCLUSIVE"
@@ -62,20 +63,36 @@ def challenge_inputs(player_hash, n_count=24, sig_count=12, extra_n=(), extra_si
 
 # ── yt-dlp's EJS (the reference) ─────────────────────────────────────────────────────────────────────────────────────────────
 
-def reference_solver(wheel_dir=None):
-    """(lib, core) paths. From the pinned yt-dlp-ejs wheel in [wheel_dir] (scripts/verify/ejs-reference.txt), else the app's
-    bundled copy (only for local runs: the bundled copy may be older than what yt-dlp ships)."""
-    wheel_dir = wheel_dir or os.environ.get("EJS_WHEEL_DIR")
-    if wheel_dir:
-        wheels = sorted(glob.glob(os.path.join(wheel_dir, "yt_dlp_ejs-*.whl")))
-        if not wheels:
-            raise RuntimeError("no yt-dlp-ejs wheel in " + wheel_dir)
+class NoReference(RuntimeError):
+    """The pinned yt-dlp reference is not there. Nothing may be judged without it."""
+
+
+def pinned_wheel_sha256(pin=REFERENCE_PIN):
+    with open(pin, encoding="utf-8") as f:
+        m = re.search(r"(?m)^yt-dlp-ejs==\S+ --hash=sha256:([0-9a-f]{64})$", f.read())
+    if not m:
+        raise NoReference("scripts/verify/ejs-reference.txt has no pin line")
+    return m.group(1)
+
+
+def reference_solver(wheel_dir=None, pin=REFERENCE_PIN):
+    """(lib, core) paths of the PINNED yt-dlp-ejs wheel in [wheel_dir] (or $EJS_WHEEL_DIR), whose sha256 must be the one in
+    scripts/verify/ejs-reference.txt. Raises NoReference otherwise. Never the app's bundled copy: comparing Aura with Aura's own
+    solver proves nothing (row 1202, review 2)."""
+    wheel_dir = wheel_dir or os.environ.get("EJS_WHEEL_DIR", "").strip()
+    if not wheel_dir:
+        raise NoReference("EJS_WHEEL_DIR is not set: the pinned yt-dlp reference was not downloaded")
+    want = pinned_wheel_sha256(pin)
+    for wheel in sorted(glob.glob(os.path.join(wheel_dir, "yt_dlp_ejs-*.whl"))):
+        with open(wheel, "rb") as f:
+            if hashlib.sha256(f.read()).hexdigest() != want:
+                continue
         out = os.path.join(wheel_dir, "x")
-        with zipfile.ZipFile(wheels[-1]) as z:
+        with zipfile.ZipFile(wheel) as z:
             z.extractall(out)
         base = os.path.join(out, "yt_dlp_ejs", "yt", "solver")
         return os.path.join(base, "lib.min.js"), os.path.join(base, "core.min.js")
-    return os.path.join(BUNDLED_SOLVER, "yt.solver.lib.js"), os.path.join(BUNDLED_SOLVER, "yt.solver.core.js")
+    raise NoReference("no yt-dlp-ejs wheel with the pinned sha256 in " + wheel_dir)
 
 
 def ejs_stdin(lib, core, data):

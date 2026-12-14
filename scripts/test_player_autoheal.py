@@ -112,6 +112,15 @@ class RunTest(Tmp):
         self.assertEqual(out[0], "removed")
         self.assertEqual(self.read(), [OLD])
 
+    def test_without_the_pinned_reference_the_robot_judges_nothing(self):
+        def missing():
+            raise pc.NoReference("EJS_WHEEL_DIR is not set")
+        self.write([LIVE, OLD])
+        self.assertEqual(self.go(solver=missing, recheck_fn=lambda *a, **k: ("removed", "x"))[0], "error")
+        self.write([OLD])
+        self.assertEqual(self.go(solver=missing, attempt=lambda *a: ("publish", "x", dict(LIVE), pc.PASS))[0], "error")
+        self.assertEqual(self.read(), [OLD])
+
     def test_a_failing_hand_made_entry_stays(self):
         self.write([LIVE, OLD])
         self.assertEqual(self.go(recheck_fn=lambda h, js, e, l, c, refetch: ("manual_fail", "differs"))[0], "manual_fail")
@@ -140,6 +149,15 @@ class PostcheckTest(Tmp):
     def go(self, text, verdict, robot=True, refetch=lambda: "FRESH"):
         return ah.postcheck("abcdef12", "js", "o/r", "sha1", configs=self.configs, solver=lambda: ("l", "c"),
                             fetch_raw=lambda repo, sha: text, check=check_returning(verdict), is_robot=lambda e: robot, refetch=refetch)
+
+    def test_without_the_pinned_reference_nothing_is_taken_back(self):
+        self.write([LIVE, OLD])
+        served = json.dumps([LIVE, OLD])
+        out = ah.postcheck("abcdef12", "js", "o/r", "sha1", configs=self.configs,
+                           solver=lambda: (_ for _ in ()).throw(pc.NoReference("missing")), fetch_raw=lambda repo, sha: served,
+                           check=check_returning(pc.FAIL), is_robot=lambda e: True, refetch=lambda: "FRESH")
+        self.assertEqual(out[0], "postcheck_inconclusive")
+        self.assertEqual(self.read(), [LIVE, OLD])
 
     def test_the_live_file_is_read_by_sha(self):
         seen = []

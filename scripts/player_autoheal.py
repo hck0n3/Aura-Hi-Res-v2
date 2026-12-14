@@ -251,7 +251,10 @@ def run(configs=CONFIGS, player_dir=None, find=pw.find_current_player, fetch=pw.
     if player_dir:
         with open(os.path.join(player_dir, f"player-{h}.js"), "w", encoding="utf-8") as f:
             f.write(js)
-    lib_path, core_path = solver()
+    try:
+        lib_path, core_path = solver()
+    except Exception as e:  # noqa: BLE001
+        return "error", h, f"the pinned yt-dlp reference is not available ({type(e).__name__})", ""
     if live is not None:
         outcome, why = recheck_fn(h, js, live, lib_path, core_path, refetch=lambda: fetch(cache_busted(url)))
         if outcome == "removed":
@@ -291,7 +294,10 @@ def postcheck(h, js, repo, sha, configs=CONFIGS, solver=pc.reference_solver, fet
         return "postcheck_inconclusive", "the published file is not readable JSON"
     if served is None:
         return "postcheck_inconclusive", "the published file has no entry for this player"
-    lib_path, core_path = solver()
+    try:
+        lib_path, core_path = solver()
+    except Exception as e:  # noqa: BLE001
+        return "postcheck_inconclusive", f"the pinned yt-dlp reference is not available ({type(e).__name__})"
     verdict, why, _, _ = check(js, served, pc.challenge_inputs(h), lib_path, core_path)
     if verdict == pc.PASS:
         return "published", why
