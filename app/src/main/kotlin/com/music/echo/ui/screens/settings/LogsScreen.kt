@@ -88,7 +88,7 @@ fun LogsScreen(
     // Cards, no Material3SettingsGroup/Items.kt row to inherit the skin from automatically).
     // Row 1137: on «C · Dial» the log's panel is a group's opaque plate.
     val skin = rememberAuraPanelSkin().dialPlates()
-    // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
+    // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
     val deepSettings = skin.darkGround && auraOnSettingsDeepGround()
     val ground = if (deepSettings) Color.Transparent else if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
 

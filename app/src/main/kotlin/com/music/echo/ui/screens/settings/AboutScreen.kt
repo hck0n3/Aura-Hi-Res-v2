@@ -216,7 +216,7 @@ fun AboutScreen(
     val skin = rememberAuraPanelSkin().dialPlates()
     // The redesign's ground. Only on a dark theme: on a light one `darkGround` is false and the page
     // keeps `surface`, exactly as today.
-    // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
+    // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
     val deepSettings = skin.darkGround && auraOnSettingsDeepGround()
     val ground = if (deepSettings) Color.Transparent else if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
     Scaffold(

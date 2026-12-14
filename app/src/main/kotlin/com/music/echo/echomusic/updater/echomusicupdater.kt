@@ -323,7 +323,7 @@ fun UpdateScreen(navController: NavHostController) {
     val wideWindow = iad1tya.echo.music.ui.utils.isWideLayoutWindow(window.widthDp, window.heightDp)
     val twoPane = wideWindow && status is EchoUpdateStatus.Available &&
         iad1tya.echo.music.ui.newui.auraPaneWidthDp() >= iad1tya.echo.music.ui.newui.AURA_EXPANDED_MIN_WIDTH_DP
-    // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): in Ajustes' right pane, on the deep ground, the screen lets the
+    // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): in Ajustes' right pane, on the deep ground, the screen lets the
     // index's ground show; its bar and its foot wear the bar plate.
     val deepSettings = premium && iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround()
     val ground = if (deepSettings) Color.Transparent else if (premium) AuraPalette.Ground else MaterialTheme.colorScheme.background

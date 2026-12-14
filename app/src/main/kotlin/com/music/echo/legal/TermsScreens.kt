@@ -419,7 +419,7 @@ private fun LegalReaderScreen(
     val listState = rememberLazyListState()
     // Row 1137: on «C · Dial» the text sits on a group's opaque plate (read before the reader's own scheme).
     val dial = iad1tya.echo.music.ui.component.auraSettingsDialOn()
-    // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the reader lets the index's ground show.
+    // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the reader lets the index's ground show.
     val deepSettings = iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround()
     val ground = if (deepSettings) Color.Transparent else AuraPalette.Ground
 

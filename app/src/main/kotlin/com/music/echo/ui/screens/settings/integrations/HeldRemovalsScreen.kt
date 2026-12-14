@@ -57,7 +57,7 @@ fun HeldRemovalsScreen(
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     val skin: AuraPanelSkin = rememberAuraPanelSkin()
-    // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
+    // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
     val deepSettings = skin.darkGround && auraOnSettingsDeepGround()
     val ground = if (deepSettings) Color.Transparent else if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
     val held by DeviceSyncHub.heldRemovals.collectAsState()
@@ -122,7 +122,7 @@ fun HeldRemovalsScreen(
         }
 
         iad1tya.echo.music.ui.component.AuraTopAppBar(
-            deepGround = deepSettings, // Row 1131 review: a flat ground keeps a flat bar; row 1206: on the Ajustes deep ground, its depth.
+            deepGround = deepSettings, // Row 1131 review: a flat ground keeps a flat bar; row 1213: on the Ajustes deep ground, its depth.
             title = { Text(stringResource(R.string.device_sync_held_title)) },
             navigationIcon = {
                 IconButton(

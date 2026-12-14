@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row 1206 (owner 2026-12-14): «QUE EL MISMO FONDO DEGRADADO LO MUESTRE EN TODOS LOS AJUSTES, PORQUE CUANDO TOCO UNA DE LAS OPCIONES
+ * Row 1213 (owner 2026-12-14): «QUE EL MISMO FONDO DEGRADADO LO MUESTRE EN TODOS LOS AJUSTES, PORQUE CUANDO TOCO UNA DE LAS OPCIONES
  * QUE MUESTRA LOS AJUSTES EN EL LADO DERECHO NO COINCIDE CON EL MISMO COLOR; TODO TIENE QUE COINCIDIR».
  *  (1) Twelve screens Ajustes shows painted the flat cover tone over the whole screen (no fade to black): on the new design's
  *      deep ground, standing on the Ajustes ground, they are transparent and their bar wears the depth plate.

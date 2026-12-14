@@ -40,7 +40,7 @@ class AuraDeepGroundGuardTest {
         assertTrue(fill.contains("    if (AuraPalette.FlatGround) {\n        // Row 1131"))
         // Row 1148: the tone and its depth are painted by AuraDeepGroundElement from its cached layer (AuraDeepGroundCacheGuardTest).
         assertTrue("the tone on the per-frame ease of row 1065", bloom.contains("private val AuraPageDeepTone: () -> Color? = { if (AuraPalette.FlatGround) AuraPalette.PageGroundDrawn else null }"))
-        // Row 1206: the light of the one ground under both panes of Ajustes when one is shared; its own width elsewhere.
+        // Row 1213: the light of the one ground under both panes of Ajustes when one is shared; its own width elsewhere.
         assertTrue(bloom.contains("cached.record {\n                    drawRect(ground)\n                    depth.draw(this, ground, groundWidth = if (shared.isNaN()) size.width else shared, offsetX = offsetX)\n                }"))
         assertTrue(bloom.contains("if (!AuraPalette.FlatGround || top != bottom) return null"))
         assertTrue("plates over the ground", bloom.contains("if (AuraPalette.FlatGround) {\n                if (sharedWidth == null) {\n                    depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0])"))
@@ -53,7 +53,7 @@ class AuraDeepGroundGuardTest {
         assertTrue(main("ui/component/AuraMaterialChrome.kt").contains("val depthPlate = perFrame && deepGround"))
         listOf("ui/screens/PodcastScreen.kt", "ui/screens/recognition/RecognitionHistoryScreen.kt")
             .forEach { assertTrue(it, main(it).contains("deepGround = false,")) }
-        // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): these keep their flat ground and flat bar except on the Ajustes
+        // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): these keep their flat ground and flat bar except on the Ajustes
         // deep ground, where the ground is the index's and the bar wears its depth (SettingsOneGroundGuardTest).
         listOf(
             "ui/screens/ListenTogetherScreen.kt", "ui/screens/settings/UptimeScreen.kt",

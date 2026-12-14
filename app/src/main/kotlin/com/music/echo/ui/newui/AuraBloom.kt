@@ -690,7 +690,7 @@ internal class AuraDeepGroundNode(var tone: () -> Color?) :
     private var recordedTone = Color.Unspecified
     private var recordedSize = Size.Unspecified
 
-    // Row 1206: where this ground sits in the window, for a ground that is part of a wider one ([LocalAuraSharedGroundWidth]).
+    // Row 1213: where this ground sits in the window, for a ground that is part of a wider one ([LocalAuraSharedGroundWidth]).
     private var left = 0f
     private var recordedShared = Float.NaN
     private var recordedLeft = 0f
@@ -718,7 +718,7 @@ internal class AuraDeepGroundNode(var tone: () -> Color?) :
         val ground = tone()
         val cached = layer
         if (ground != null && cached != null) {
-            // Row 1206: on the two-pane Ajustes every ground lights the one ground under both panes (NaN: its own width).
+            // Row 1213: on the two-pane Ajustes every ground lights the one ground under both panes (NaN: its own width).
             val shared = currentValueOf(LocalAuraSharedGroundWidth)?.toPx() ?: Float.NaN
             val offsetX = if (shared.isNaN()) 0f else left
             if (ground != recordedTone || size != recordedSize || !shared.equals(recordedShared) || offsetX != recordedLeft) {
@@ -853,7 +853,7 @@ internal fun Modifier.auraGroundDepthPlate(tone: () -> Color): Modifier {
     val groundHeight = with(androidx.compose.ui.platform.LocalDensity.current) { auraWindowInfo().heightDp.dp.toPx() }
     // Row 1148 review: the light stays centred on the plate itself — the pane width is overridden for inner panes (Ajustes'
     // right pane, detail columns), so a window-x offset put the light at the plate's edge there.
-    // Row 1206 (owner 2026-12-14): on the two-pane Ajustes the light is the one of the ground under both panes, so a bar of
+    // Row 1213 (owner 2026-12-14): on the two-pane Ajustes the light is the one of the ground under both panes, so a bar of
     // the right pane continues the index's ground instead of lighting a second centre ([LocalAuraSharedGroundWidth]).
     val sharedWidth = with(androidx.compose.ui.platform.LocalDensity.current) { LocalAuraSharedGroundWidth.current?.toPx() }
     val depth = remember { AuraGroundDepth() }
@@ -873,7 +873,7 @@ internal fun Modifier.auraGroundDepthPlate(tone: () -> Color): Modifier {
 }
 
 /**
- * Row 1206 (owner 2026-12-14, «que el mismo fondo degradado lo muestre en todos los ajustes… cuando toco una de las opciones que
+ * Row 1213 (owner 2026-12-14, «que el mismo fondo degradado lo muestre en todos los ajustes… cuando toco una de las opciones que
  * muestra los ajustes en el lado derecho no coincide con el mismo color; todo tiene que coincidir»): the width of the ONE ground
  * the screens stand on, from the window's left edge, where a screen covers only part of it — the two panes of Ajustes
  * (`AuraSettingsIndexHost`), whose ground the shell (or the index itself) paints under both panes. The deep grounds and plates

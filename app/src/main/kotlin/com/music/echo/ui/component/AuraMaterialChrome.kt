@@ -126,7 +126,7 @@ fun AuraTopAppBar(
 }
 
 /**
- * Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): [AuraTopAppBar]'s plate on the new design's deep ground — the ground
+ * Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): [AuraTopAppBar]'s plate on the new design's deep ground — the ground
  * at 94 % with its depth — behind a page's own Material bar when the page stands on the Ajustes ground
  * (`auraOnSettingsDeepGround`); the bar's container is transparent then. [on] false: the modifier as it was.
  */
