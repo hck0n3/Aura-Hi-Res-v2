@@ -114,6 +114,13 @@ object AuraUniversalProV2 {
     private val RESTORED_EQ_FILES = setOf("echo_eq_prefs.xml", "nanosonic_eq_profiles.xml", "eq_device_profiles.xml")
 
     /**
+     * Whether the «EQ por dispositivo» assignments move to it: always on the update; after a restore only when the backup brought
+     * `eq_device_profiles` ([deviceProfilesRestored]), since otherwise they are the ones the user chose on this device.
+     */
+    fun movesDeviceAssignments(reason: String, deviceProfilesRestored: Boolean): Boolean =
+        reason == "update" || deviceProfilesRestored
+
+    /**
      * The `eq_device_profiles` entries that assign a saved profile to an output («EQ por dispositivo»): String values, except the
      * Auto-EQ correction lines (`autoeq:<output>`, also Strings). Those not already on this profile, so the defaults move them to it:
      * otherwise the next output callback plays the old profile over them.

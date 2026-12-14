@@ -2592,6 +2592,9 @@ class MusicService :
     private fun applyEqForCurrentOutput() {
         if (!::eqProfileRepository.isInitialized || !::equalizerService.isInitialized) return
         scope.launch {
+            // Row 1253: the first callback comes right at registration, while App may still be applying this start's EQ defaults;
+            // reading the assignment before they move it would play the old profile over them for the whole session.
+            kotlinx.coroutines.withTimeoutOrNull(3_000) { iad1tya.echo.music.App.eqStartupDefaultsDone.await() }
             val store = iad1tya.echo.music.eq.data.EqDeviceProfileStore
             // Feature off or no assignment → leave the live EQ exactly as the user left it.
             // Never call equalizerService.disable() / putBoolean("enabled", false) from this path.

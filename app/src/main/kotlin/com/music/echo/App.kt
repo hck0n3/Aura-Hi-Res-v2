@@ -202,7 +202,11 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         }
 
         applicationScope.launch {
-            initializeSettings()
+            try {
+                initializeSettings()
+            } finally {
+                eqStartupDefaultsDone.complete(Unit) // row 1253: also when it threw before the EQ defaults
+            }
             observeSettingsChanges()
         }
 
@@ -817,6 +821,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // Row 1228 (owner 2026-12-14): «Aura Universal Pro v2» + his Sound settings for everyone, once. MUST run after
         // migrateUniversalProDefaults20261201 and every older EQ/Sound writer so none of them can undo it.
         migrateUniversalProV2Defaults20261214(settings)
+        eqStartupDefaultsDone.complete(Unit)
 
         migrateLegacyIcon(settings)
         val locale = Locale.getDefault()
@@ -1772,12 +1777,14 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
      * An Auto-EQ correction stage is left as it is (it stacks on top). Stamped only on success, so a failure retries.
      * Row 1253 (owner: «sí o sí»): once more on this update (20261215 stamp, also where 20261214 is set), and again on the start
      * after a restore of EQ files from before it ([AuraUniversalProV2.restoredEqPredatesDefaults]); «EQ por dispositivo»
-     * assignments move to it, or the next output callback would play the old profile.
+     * assignments move to it, or the next output callback would play the old profile. After a restore only the EQ part, and the
+     * assignments only when the backup brought them. [eqStartupDefaultsDone] holds MusicService's first output callback until here.
      */
     private suspend fun migrateUniversalProV2Defaults20261214(settings: androidx.datastore.preferences.core.Preferences) {
+        val restorePending = settings[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] == true
         val reason = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2.applyReason(
             updateApplied = settings[iad1tya.echo.music.constants.UniversalProV2Defaults20261215AppliedKey] == true,
-            restorePending = settings[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] == true,
+            restorePending = restorePending,
         ) ?: return
         val applied = runCatching {
             val v2 = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2
@@ -1810,14 +1817,20 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 types.forEachIndexed { i, t -> putInt("gtype_$i", t) }
                 putBoolean(v2.APPLIED_MARKER, true)
             }.commit()
-            val devicePrefs = applicationContext.getSharedPreferences("eq_device_profiles", Context.MODE_PRIVATE)
-            val moved = v2.deviceAssignmentsToMove(devicePrefs.all)
-            if (moved.isNotEmpty()) devicePrefs.edit().apply { moved.forEach { putString(it, v2.ID) } }.commit()
-            v2.applySoundSettings(applicationContext)
+            // A restore brings back only EQ files (never the settings DataStore, row 15): it redoes only what it brought.
+            if (v2.movesDeviceAssignments(reason, settings[iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey] == true)) {
+                val devicePrefs = applicationContext.getSharedPreferences("eq_device_profiles", Context.MODE_PRIVATE)
+                val moved = v2.deviceAssignmentsToMove(devicePrefs.all)
+                if (moved.isNotEmpty()) devicePrefs.edit().apply { moved.forEach { putString(it, v2.ID) } }.commit()
+            }
+            if (reason == "update") v2.applySoundSettings(applicationContext)
             dataStore.edit {
                 it[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] = true
                 it[iad1tya.echo.music.constants.UniversalProV2Defaults20261215AppliedKey] = true
-                it.remove(iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey)
+                if (restorePending) {
+                    it.remove(iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey)
+                    it.remove(iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey)
+                }
             }
             Timber.i("UNIVERSAL_PRO_V2_DEFAULTS applied reason=$reason")
             true
@@ -2700,6 +2713,12 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
     }
 
     companion object {
+        /**
+         * Row 1253: completed once this start's EQ defaults ([migrateUniversalProV2Defaults20261214]) ran, or failed, so
+         * MusicService's first output callback cannot write an old per-device profile over them (it waits for this, bounded).
+         */
+        val eqStartupDefaultsDone = kotlinx.coroutines.CompletableDeferred<Unit>()
+
         /** Bump when adding a new one-time default set so it re-seeds for everyone (and after restore). */
         const val CURRENT_SEED_VERSION = 6
 

@@ -342,6 +342,22 @@ class BackupRestoreViewModel @Inject constructor(
             //          failure never aborts the restart. ----
             if (prefsTemps.isNotEmpty()) {
                 runCatching {
+                    // Row 1253: an EQ from before «Aura Universal Pro v2» is coming back; the next start applies it again. Decided
+                    // from the extracted files BEFORE writing them, so a write failing halfway still gets it re-applied.
+                    val v2 = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2
+                    if (v2.restoredEqPredatesDefaults(
+                            prefsTemps.keys,
+                            prefsTemps["echo_eq_prefs.xml"]?.readText(),
+                            prefsTemps["nanosonic_eq_profiles.xml"]?.readText(),
+                        )
+                    ) {
+                        withContext(kotlinx.coroutines.NonCancellable) {
+                            context.dataStore.edit {
+                                it[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] = true
+                                it[iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey] = "eq_device_profiles.xml" in prefsTemps
+                            }
+                        }
+                    }
                     // EQ presets etc. live at <dataDir>/shared_prefs/<name>.xml. Overwriting the XML is
                     // picked up on the next launch (the process restarts below).
                     val spDir = java.io.File(context.dataDir, "shared_prefs").apply { mkdirs() }
@@ -351,18 +367,6 @@ class BackupRestoreViewModel @Inject constructor(
                         }
                     }
                     Timber.tag("RESTORE").i("Restored ${prefsTemps.size} EQ/appearance pref file(s)")
-                    // Row 1253: an EQ from before «Aura Universal Pro v2» came back; the next start applies it again.
-                    val v2 = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2
-                    if (v2.restoredEqPredatesDefaults(
-                            prefsTemps.keys,
-                            prefsTemps["echo_eq_prefs.xml"]?.readText(),
-                            prefsTemps["nanosonic_eq_profiles.xml"]?.readText(),
-                        )
-                    ) {
-                        withContext(kotlinx.coroutines.NonCancellable) {
-                            context.dataStore.edit { it[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] = true }
-                        }
-                    }
                 }.onFailure { Timber.tag("RESTORE").w(it, "shared_prefs restore failed (non-fatal)") }
             }
 

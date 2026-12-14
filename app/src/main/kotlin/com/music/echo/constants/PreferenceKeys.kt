@@ -1379,6 +1379,9 @@ val UniversalProV2Defaults20261215AppliedKey = booleanPreferencesKey("universal_
 /** Row 1253: set by a restore that brought back EQ files from before «Aura Universal Pro v2»; the next start applies it again. */
 val UniversalProV2ReapplyAfterRestoreKey = booleanPreferencesKey("universal_pro_v2_reapply_after_restore")
 
+/** Row 1253: with [UniversalProV2ReapplyAfterRestoreKey], the restore also brought `eq_device_profiles` (its assignments move to v2). */
+val UniversalProV2RestoredDeviceProfilesKey = booleanPreferencesKey("universal_pro_v2_restored_device_profiles")
+
 /** Mastering: TPDF dither + noise shaping on the 16-bit output. Default ON (inaudible, cleaner quiet passages). */
 val OutputDitherEnabledKey = booleanPreferencesKey("mastering_output_dither_enabled")
 

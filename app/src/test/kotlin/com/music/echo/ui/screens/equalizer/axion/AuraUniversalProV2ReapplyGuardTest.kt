@@ -43,6 +43,14 @@ class AuraUniversalProV2ReapplyGuardTest {
     }
 
     @Test
+    fun `a restore redoes only what the backup brought - the assignments only with eq_device_profiles`() {
+        assertTrue(v2.movesDeviceAssignments("update", deviceProfilesRestored = false))
+        assertTrue(v2.movesDeviceAssignments("update", deviceProfilesRestored = true))
+        assertTrue(v2.movesDeviceAssignments("restore", deviceProfilesRestored = true))
+        assertFalse("assignments chosen on this device after the update stay", v2.movesDeviceAssignments("restore", deviceProfilesRestored = false))
+    }
+
+    @Test
     fun `a backup from before it is applied over, one made after it is respected`() {
         val all = setOf("echo_eq_prefs.xml", "nanosonic_eq_profiles.xml", "eq_device_profiles.xml", "echomusic_settings.xml")
         // His case: the old EQ came back.
@@ -87,23 +95,36 @@ class AuraUniversalProV2ReapplyGuardTest {
         val keys = main("constants/PreferenceKeys.kt")
         assertTrue(keys.contains("val UniversalProV2Defaults20261215AppliedKey = booleanPreferencesKey(\"universal_pro_v2_defaults_20261215_applied\")"))
         assertTrue(keys.contains("val UniversalProV2ReapplyAfterRestoreKey = booleanPreferencesKey(\"universal_pro_v2_reapply_after_restore\")"))
+        assertTrue(keys.contains("val UniversalProV2RestoredDeviceProfilesKey = booleanPreferencesKey(\"universal_pro_v2_restored_device_profiles\")"))
         val m = main("App.kt").substringAfter("private suspend fun migrateUniversalProV2Defaults20261214(").substringBefore("\n    }\n")
         assertTrue(m.contains(
-            "val reason = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2.applyReason(\n" +
+            "val restorePending = settings[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] == true\n" +
+                "        val reason = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2.applyReason(\n" +
                 "            updateApplied = settings[iad1tya.echo.music.constants.UniversalProV2Defaults20261215AppliedKey] == true,\n" +
-                "            restorePending = settings[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] == true,\n" +
+                "            restorePending = restorePending,\n" +
                 "        ) ?: return\n",
         ))
         assertFalse("the old stamp alone no longer skips it", m.contains("UniversalProV2Defaults20261214AppliedKey] == true) return"))
         assertTrue(m.contains("putBoolean(v2.APPLIED_MARKER, true)\n            }.commit()"))
-        assertTrue(m.contains("val devicePrefs = applicationContext.getSharedPreferences(\"eq_device_profiles\", Context.MODE_PRIVATE)"))
-        assertTrue(m.contains("val moved = v2.deviceAssignmentsToMove(devicePrefs.all)"))
-        assertTrue(m.contains("if (moved.isNotEmpty()) devicePrefs.edit().apply { moved.forEach { putString(it, v2.ID) } }.commit()"))
+        // A restore brings only EQ files: the assignments move only when it brought them, the Sound settings only on the update.
+        assertTrue(m.contains(
+            "            if (v2.movesDeviceAssignments(reason, settings[iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey] == true)) {\n" +
+                "                val devicePrefs = applicationContext.getSharedPreferences(\"eq_device_profiles\", Context.MODE_PRIVATE)\n" +
+                "                val moved = v2.deviceAssignmentsToMove(devicePrefs.all)\n" +
+                "                if (moved.isNotEmpty()) devicePrefs.edit().apply { moved.forEach { putString(it, v2.ID) } }.commit()\n" +
+                "            }\n" +
+                "            if (reason == \"update\") v2.applySoundSettings(applicationContext)\n",
+        ))
+        assertEquals(1, Regex("""v2\.applySoundSettings\(""").findAll(m).count())
+        // The restore flags go only when this start read them (a restore during it is applied on the next one).
         assertTrue(m.contains(
             "            dataStore.edit {\n" +
                 "                it[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] = true\n" +
                 "                it[iad1tya.echo.music.constants.UniversalProV2Defaults20261215AppliedKey] = true\n" +
-                "                it.remove(iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey)\n" +
+                "                if (restorePending) {\n" +
+                "                    it.remove(iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey)\n" +
+                "                    it.remove(iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey)\n" +
+                "                }\n" +
                 "            }\n" +
                 "            Timber.i(\"UNIVERSAL_PRO_V2_DEFAULTS applied reason=\$reason\")\n",
         ))
@@ -118,7 +139,7 @@ class AuraUniversalProV2ReapplyGuardTest {
     }
 
     @Test
-    fun `the restore flags a backup from before it, after writing the EQ files, never from the settings file`() {
+    fun `the restore flags a backup from before it, before writing the EQ files, never from the settings file`() {
         val vm = main("viewmodels/BackupRestoreViewModel.kt")
         val applyPrefs = vm.substringAfter("// ---- 3b.").substringBefore("cleanupRestoreTemps(")
         assertTrue(applyPrefs.contains(
@@ -129,15 +150,49 @@ class AuraUniversalProV2ReapplyGuardTest {
                 "                        )\n" +
                 "                    ) {\n" +
                 "                        withContext(kotlinx.coroutines.NonCancellable) {\n" +
-                "                            context.dataStore.edit { it[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] = true }\n",
+                "                            context.dataStore.edit {\n" +
+                "                                it[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] = true\n" +
+                "                                it[iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey] = \"eq_device_profiles.xml\" in prefsTemps\n",
         ))
-        assertTrue("after the files are written", applyPrefs.indexOf("Restored \${prefsTemps.size} EQ/appearance pref file(s)") <
-            applyPrefs.indexOf("v2.restoredEqPredatesDefaults("))
+        // From the extracted temp files, before the write loop: a write failing halfway still gets it re-applied.
+        val flag = applyPrefs.indexOf("v2.restoredEqPredatesDefaults(")
+        assertTrue(flag >= 0)
+        assertTrue("before the files are written", flag < applyPrefs.indexOf("prefsTemps.forEach { (fileName, temp) ->"))
+        assertTrue(flag < applyPrefs.indexOf("Restored \${prefsTemps.size} EQ/appearance pref file(s)"))
         assertFalse(applyPrefs.contains("settingsTemp"))
         // The three EQ files it looks at are the ones the backup carries.
         val whitelist = vm.substringAfter("private val EQ_APPEARANCE_PREFS = listOf(").substringBefore("\n        )")
         for (name in listOf("\"nanosonic_eq_profiles\"", "\"echo_eq_prefs\"", "\"eq_device_profiles\"")) assertTrue(name, whitelist.contains(name))
         // And the profile list is the one EQProfileRepository writes, under that name.
         assertTrue(main("eq/data/EQProfileRepository.kt").contains("\"nanosonic_eq_profiles\","))
+    }
+
+    @Test
+    fun `MusicService's first output callback waits for this start's EQ defaults, bounded`() {
+        val app = main("App.kt")
+        assertTrue(app.contains("        val eqStartupDefaultsDone = kotlinx.coroutines.CompletableDeferred<Unit>()\n"))
+        // Completed right after the defaults, and in a finally so a start that threw before them never leaves it open.
+        assertTrue(app.contains("        migrateUniversalProV2Defaults20261214(settings)\n        eqStartupDefaultsDone.complete(Unit)\n"))
+        assertTrue(app.contains(
+            "        applicationScope.launch {\n" +
+                "            try {\n" +
+                "                initializeSettings()\n" +
+                "            } finally {\n" +
+                "                eqStartupDefaultsDone.complete(Unit)",
+        ))
+        val service = main("playback/MusicService.kt")
+        val eq = service.substringAfter("private fun applyEqForCurrentOutput() {").substringBefore("\n    }\n")
+        val wait = "kotlinx.coroutines.withTimeoutOrNull(3_000) { iad1tya.echo.music.App.eqStartupDefaultsDone.await() }"
+        assertTrue(eq.contains("        scope.launch {\n            // Row 1253"))
+        val at = eq.indexOf(wait)
+        assertTrue("it waits", at >= 0)
+        // Before it reads the output and its assignment, and before every write.
+        for (later in listOf("store.currentOutputKey(this@MusicService)", "store.assignedProfileId(this@MusicService, key)",
+            "eqProfileRepository.setActiveProfile(profile.id)", "applyDeviceAutoEq(key")) {
+            assertTrue(later, at < eq.indexOf(later))
+        }
+        // No suspension between reading and writing the output → profile pair (row 1228).
+        val pair = eq.substring(eq.indexOf("val key = store.currentOutputKey"), eq.indexOf("lastOutputProfileAssignment = key to profile?.id"))
+        assertFalse(pair.contains("await") || pair.contains("withContext") || pair.contains("delay("))
     }
 }
