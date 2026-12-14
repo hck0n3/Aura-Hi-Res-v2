@@ -212,6 +212,11 @@ fun NavGraphBuilder.navigationBuilder(
         if (rememberIsTvShell()) TvScaled { TvFavoriteAlbumsScreen(navController) } else iad1tya.echo.music.ui.newui.FavoriteAlbumsScreenHost(navController)
     }
 
+    // Row 1207: Biblioteca ▸ «Nube», the songs of the folders chosen in Ajustes ▸ Nube.
+    composable("cloud_library") {
+        iad1tya.echo.music.ui.newui.CloudLibraryScreenHost(navController)
+    }
+
     composable("release_radar") {
         ReleaseRadarScreen(navController)
     }

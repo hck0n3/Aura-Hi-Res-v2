@@ -229,6 +229,7 @@ Todas en `app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt`.
 | 70 | `ambient_mode` | `AmbientModeScreen` | `:553` | sí (menú de la cola) |
 | 71 | `settings/content/hidden` | `HiddenItemsScreen` («Ocultos», fila 811) | `:439` | sí (Ajustes > Contenido > Inicio y descubrimiento) |
 | 71b | `settings/cloud` | `ui/screens/settings/CloudAccountsScreen.kt` `CloudAccountsScreen` («Nube (OneDrive y Dropbox)», fila 890) | NavigationBuilder | sí (Ajustes ▸ Cuentas y sincronización; en pantalla ancha, en el panel derecho) |
+| 71c | `cloud_library` | `ui/newui/AuraCloudLibraryScreen.kt` `CloudLibraryScreenHost` («Nube» de Biblioteca, fila 1207) | NavigationBuilder | sí (Biblioteca ▸ atajo «Nube», tras «Local») |
 
 ## 1.5 Barra superior del esqueleto
 
@@ -7390,3 +7391,17 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > nombre no se pierde: todas las tarjetas, filas y cabeceras que dibujan el marco (Biblioteca, fijados, Inicio, Buscar, artista,
 > Novedades, páginas de lista y TV) ya lo escriben debajo o al lado, y así sigue. Una lista vacía muestra el color, la pila sin
 > foto y la marca. Nada más se quita ni se oculta.
+
+## Anexo 2026-12-14 (fila 1207): Biblioteca ▸ «Nube» — se añade, no se quitó ni se ocultó nada
+
+Petición del dueño: «necesito que en la biblioteca haya un apartado para esa música de nube, que se sincronice desde allí».
+La música de la nube ya estaba en la Biblioteca (artistas, álbumes, búsqueda, fila 891) pero sin un sitio propio; Local sigue
+siendo solo lo del móvil (fila 855). Los nueve atajos de siempre siguen en su sitio y con sus interruptores; el nuevo va el último.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Atajo **«Nube»** (icono de nube) → `cloud_library` | Biblioteca > atajos del inicio (todas las formas del inicio: «C · Compacto sólido», cuadrícula, filas de BitChord) | `ui/newui/AuraLibraryTabs.kt` (lista `shortcuts`, tras «Local») | navegación | ocasional | siempre (sin interruptor propio); la TV no lo lleva |
+| Página **«Nube»**: portada, título, Aleatorio / Reproducir / ⋯ (Añadir a la cola, Descargar), buscar, selección, ⋯ de cada canción y las canciones de las carpetas elegidas por título; tocar una la reproduce desde la nube (o desde su descarga) | Biblioteca ▸ Nube | `ui/newui/AuraCloudLibraryScreen.kt` (`AuraSongCollectionScaffold`, la misma forma que Descargado, En caché y Mi top) | acción primaria | ocasional | con canciones de la nube |
+| Tarjeta **«Sincronizar»** — «Busca canciones nuevas en las carpetas elegidas» · «Buscando tu música en la nube…» con indicador · «N canciones en tu nube» (+ «Algunas carpetas no se pudieron leer; se conserva lo que había.») · «Algo falló. Inténtalo de nuevo.»; también tirando de la lista hacia abajo | Biblioteca ▸ Nube | `ui/newui/AuraCloudLibraryScreen.kt` `AuraCloudCard` | acción primaria | ocasional | con al menos una carpeta elegida; deshabilitada mientras busca (también si la búsqueda se lanzó desde Ajustes ▸ Nube) |
+| Tarjeta **«Nube (OneDrive y Dropbox)»** — «Elegir carpetas de música» → Ajustes ▸ Nube | Biblioteca ▸ Nube | `ui/newui/AuraCloudLibraryScreen.kt` `AuraCloudCard` | navegación | rara | con carpetas elegidas o con canciones |
+| Estado vacío: «Conecta tu OneDrive o tu Dropbox y elige tus carpetas de música para ver aquí la música de tu nube.» + **«Nube (OneDrive y Dropbox)»** → Ajustes ▸ Nube, o «Aún no hay canciones de tu nube. Toca Sincronizar para buscarlas en tus carpetas.» (con la tarjeta «Sincronizar» debajo) | Biblioteca ▸ Nube | `ui/newui/AuraCloudLibraryScreen.kt` | acción primaria | rara | sin canciones de la nube |

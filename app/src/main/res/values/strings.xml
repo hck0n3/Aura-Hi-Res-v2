@@ -956,6 +956,9 @@
     <string name="cloud_return_failed_title">The sign-in did not go through</string>
     <string name="cloud_return_failed_body">Go back to Aura to see what happened and try again.</string>
     <string name="cloud_return_back">Back to Aura</string>
+    <string name="cloud_library_title">Cloud</string>
+    <string name="cloud_library_setup">Connect your OneDrive or Dropbox and choose your music folders to see your cloud music here.</string>
+    <string name="cloud_library_empty">No songs from your cloud yet. Tap Sync to look for them in your folders.</string>
     <string name="artist_source_phone">On your phone</string>
     <string name="artist_source_cloud">In your cloud</string>
     <string name="artist_live_albums">Live albums</string>

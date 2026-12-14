@@ -891,6 +891,9 @@
     <string name="cloud_return_failed_title">No se pudo iniciar sesión</string>
     <string name="cloud_return_failed_body">Vuelve a Aura para ver qué pasó e intentarlo de nuevo.</string>
     <string name="cloud_return_back">Volver a Aura</string>
+    <string name="cloud_library_title">Nube</string>
+    <string name="cloud_library_setup">Conecta tu OneDrive o tu Dropbox y elige tus carpetas de música para ver aquí la música de tu nube.</string>
+    <string name="cloud_library_empty">Aún no hay canciones de tu nube. Toca Sincronizar para buscarlas en tus carpetas.</string>
     <string name="artist_source_phone">En tu móvil</string>
     <string name="artist_source_cloud">En tu nube</string>
     <string name="artist_live_albums">Álbumes en vivo</string>

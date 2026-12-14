@@ -90,6 +90,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -649,6 +650,8 @@ fun AuraLibraryHub(
     val favoriteAlbumsLabel = stringResource(R.string.favorite_albums)
     val podcastsLabel = stringResource(R.string.podcasts)
     val localLabel = stringResource(R.string.filter_local)
+    val cloudLibraryLabel = stringResource(R.string.cloud_library_title)
+    val cloudLibraryIcon = ImageVector.vectorResource(R.drawable.cloud)
     // The tiles obey the same toggles as the classic UI (F9: every appearance setting must work in the new UI too).
     val shortcuts = buildList<AuraLibraryShortcut> {
         if (showLiked) add(AuraLibraryShortcut(AuraIcons.HeartFilled, likedLabel) { navController.navigate("auto_playlist/liked") })
@@ -667,6 +670,9 @@ fun AuraLibraryHub(
         // Owner request: Local must be visible the moment Biblioteca opens — it switches to the LOCAL chip in place (same
         // embedded LocalSongScreen, same scan sheet — no second route, no second screen).
         add(AuraLibraryShortcut(AuraIcons.Device, localLabel, onOpenLocal))
+        // Row 1207 (owner 2026-12-14: «en la biblioteca haya un apartado para esa música de nube»): the cloud's songs, next to Local
+        // (which stays what is on the phone, row 855).
+        add(AuraLibraryShortcut(cloudLibraryIcon, cloudLibraryLabel) { ActionLog.tap(ActionId.LIB_CLOUD); navController.navigate("cloud_library") })
     }
 
     val isRefreshing by viewModel.isRefreshing.collectAsState()
