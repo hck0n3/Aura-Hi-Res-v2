@@ -140,11 +140,16 @@ class CloudRepository @Inject constructor(
         var out = RcResponses.configOut(job.output)
         var asked = 0
         var failure = CloudFailure.OTHER
+        var stepErrors = 0
         while (out.state.isNotEmpty()) {
-            // Row 1234: a step with no question carries rclone's Error; only its HTTP status and the reason are logged.
+            // Row 1235: a step with no question carries rclone's Error; only its HTTP status and the reason are logged.
             if (out.error.isNotEmpty()) {
-                failure = CloudLoginPolicy.classify(out.error)
+                failure = CloudLoginPolicy.classifyStep(out.error)
                 val status = CloudLoginPolicy.httpStatusOf(out.error)
+                if (++stepErrors >= CloudLoginPolicy.MAX_STEP_ERRORS) {
+                    Timber.tag(TAG).w("cloud: %s sign-in step failed twice (%s, http=%d)", provider.label, failure, status)
+                    return on(CloudLoginEvent.Fail(failure))
+                }
                 Timber.tag(TAG).w("cloud: %s sign-in step reported a problem (%s, http=%d)", provider.label, failure, status)
             }
             val question = out.question

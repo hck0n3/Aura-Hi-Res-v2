@@ -176,7 +176,7 @@ object RcResponses {
 
     /**
      * fs.ConfigOut reshaped by rc: an empty [state] means the config is finished. [result] is what rclone passes on to
-     * [state] when there is no question (row 1234).
+     * [state] when there is no question (row 1235).
      */
     data class ConfigOut(val state: String, val question: ConfigQuestion?, val error: String, val result: String = "")
 

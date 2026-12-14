@@ -162,7 +162,7 @@ object CloudLoginPolicy {
     }
 
     /**
-     * Row 1234: what Aura sends back for [out]. A question gets [answer]; a step with no question gets its own `Result`, as
+     * Row 1235: what Aura sends back for [out]. A question gets [answer]; a step with no question gets its own `Result`, as
      * rclone's own config loop does (fs/config/ui.go `backendConfig`, v1.76.0). rclone's `BackendConfig` only stops at
      * such a step when it carries an `Error` (fs/backend_config.go), e.g. OneDrive's `ConfigError("choose_type", …)` when
      * the chosen drive does not answer: going on starts the drive choice again. null = Aura has no answer.
@@ -172,9 +172,30 @@ object CloudLoginPolicy {
         return answer(provider, question)
     }
 
-    /** Row 1234: the HTTP status in rclone's error text («HTTP error 403 (…)», lib/rest), or -1. Only this is ever logged. */
+    /** Row 1235: the HTTP status in rclone's error text («HTTP error 403 (…)», lib/rest), or -1. Only this is ever logged. */
     fun httpStatusOf(rcError: String): Int =
         Regex("""HTTP error (\d{3})""").find(rcError)?.groupValues?.get(1)?.toInt() ?: -1
+
+    /**
+     * Row 1235 (review): an error rclone's config hands back at a step (after the browser) carries the provider's whole
+     * answer — its body, request ids, the drive id — so [classify]'s markers could match by chance («401» in a GUID, a 403
+     * «Access denied» on the drive although the user granted access). Only the HTTP status decides; with no status, the
+     * network markers (rclone could not reach the provider).
+     */
+    fun classifyStep(rcError: String): CloudFailure {
+        val status = httpStatusOf(rcError)
+        return when {
+            status == 401 -> CloudFailure.RECONNECT
+            status == -1 && NETWORK_MARKERS.any { it in rcError.lowercase() } -> CloudFailure.NO_NETWORK
+            else -> CloudFailure.OTHER
+        }
+    }
+
+    /**
+     * Row 1235 (review): a step error makes rclone start the drive choice again, and Aura picks the same drive; a second
+     * error is final (no more round trips to the provider for an answer that will not change).
+     */
+    const val MAX_STEP_ERRORS = 2
 
     /** The user's own OneDrive (personal or business) before any SharePoint library. */
     fun pickDrive(examples: List<Pair<String, String>>): String? =
