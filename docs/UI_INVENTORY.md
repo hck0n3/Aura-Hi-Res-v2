@@ -7429,5 +7429,5 @@ siendo solo lo del móvil (fila 855). Los nueve atajos de siempre siguen en su s
 > marcado, además se guarda en la biblioteca). Si todavía no está, sigue diciendo «No disponible aún» hasta 7 días, como antes.
 > Mismos botones, mismo aspecto, nada se quita ni se oculta.
 
-> **Fila 1207 (2026-12-14), Novedades ▸ «Próximamente» (tarjetas de Spotify):** si Spotify adelanta la fecha de un disco o sale
+> **Fila 1216 (2026-12-14), Novedades ▸ «Próximamente» (tarjetas de Spotify):** si Spotify adelanta la fecha de un disco o sale
 > antes, la tarjeta toma la fecha nueva y se va el día real en lugar de seguir con la vieja. Nada se quita ni se oculta.
