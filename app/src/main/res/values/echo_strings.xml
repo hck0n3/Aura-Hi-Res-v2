@@ -1592,7 +1592,8 @@
     <string name="device_sync_status_off">Not paired</string>
     <string name="device_sync_status_connecting">Connecting…</string>
     <string name="device_sync_status_connected">Connected · %1$d devices</string>
-    <string name="device_sync_status_retrying">Retrying in %1$d s</string>
+    <string name="device_sync_status_retrying">Retrying…</string>
+    <string name="device_sync_status_waiting_network">No connection, waiting for a network</string>
     <string name="device_sync_devices">Your devices</string>
     <string name="device_sync_this_device">This device</string>
     <string name="device_sync_privacy">The code never leaves this device: the server only sees a fingerprint of it. While paired, the server does see what you are playing (titles, artists and covers).</string>

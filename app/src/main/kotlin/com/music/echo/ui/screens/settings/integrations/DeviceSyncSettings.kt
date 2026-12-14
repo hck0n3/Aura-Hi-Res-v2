@@ -177,7 +177,9 @@ fun DeviceSyncSettings(
         DeviceSyncHub.Connection.Off -> stringResource(R.string.device_sync_status_off)
         DeviceSyncHub.Connection.Connecting -> stringResource(R.string.device_sync_status_connecting)
         DeviceSyncHub.Connection.Connected -> stringResource(R.string.device_sync_status_connected, devices.size.coerceAtLeast(1))
-        is DeviceSyncHub.Connection.Retrying -> stringResource(R.string.device_sync_status_retrying, c.inSeconds)
+        // Row 1276: the wait is not counted down any more, so the text names no seconds.
+        is DeviceSyncHub.Connection.Retrying -> stringResource(R.string.device_sync_status_retrying)
+        DeviceSyncHub.Connection.WaitingForNetwork -> stringResource(R.string.device_sync_status_waiting_network)
     }
     val codeCopied = stringResource(R.string.device_sync_code_copied)
     val libraryText = when (val s = libraryStatus) {

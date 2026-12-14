@@ -494,7 +494,8 @@
     <string name="device_sync_status_off">Sin emparejar</string>
     <string name="device_sync_status_connecting">Conectando…</string>
     <string name="device_sync_status_connected">Conectado · %1$d dispositivos</string>
-    <string name="device_sync_status_retrying">Reintentando en %1$d s</string>
+    <string name="device_sync_status_retrying">Reintentando…</string>
+    <string name="device_sync_status_waiting_network">Sin conexión, esperando red</string>
     <string name="device_sync_devices">Tus dispositivos</string>
     <string name="device_sync_this_device">Este dispositivo</string>
     <string name="device_sync_privacy">El código nunca sale de este dispositivo: el servidor solo ve una huella suya. Mientras estés emparejado, el servidor sí ve lo que suena (títulos, artistas y portadas).</string>

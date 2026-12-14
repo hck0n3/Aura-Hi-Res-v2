@@ -36,9 +36,35 @@ class SyncRetryQuietGuardTest {
     @Test
     fun `no attempt starts without a network and the wait for one is event driven`() {
         val b = backoff()
-        val net = b.indexOf("iad1tya.echo.music.utils.NetworkState.online.first { it }")
-        assertTrue("waits for a network after the backoff, before the next attempt", net > b.indexOf("withTimeoutOrNull(wait * 1_000L)"))
+        val gate = b.indexOf("if (!woken && !iad1tya.echo.music.utils.NetworkState.online.value) {")
+        assertTrue("checks for a network after the backoff, before the next attempt", gate > b.indexOf("withTimeoutOrNull(wait * 1_000L) { wake.receive() }"))
+        assertTrue("says so instead of a frozen countdown", b.indexOf("state.value = DeviceSyncHub.Connection.WaitingForNetwork") > gate)
         assertFalse(b.contains("delay("))
+    }
+
+    @Test
+    fun `the wait for a network can always end without a network event`() {
+        val b = backoff()
+        // Review fix: `online` reads false on a Bluetooth/USB tether that has internet; a wait only a network event could end
+        // left sync off for good there. The user coming back (wake) or another backoff of the same length also ends it.
+        assertTrue(b.contains("val woken = withTimeoutOrNull(wait * 1_000L) { wake.receive() } != null"))
+        val netWait = b.substringAfter("state.value = DeviceSyncHub.Connection.WaitingForNetwork")
+        assertTrue(netWait.contains("withTimeoutOrNull(wait * 1_000L) {"))
+        assertTrue(netWait.contains("merge(iad1tya.echo.music.utils.NetworkState.online.filter { it }.map { }, wake.receiveAsFlow()).first()"))
+        assertFalse("no unbounded wait for the network", b.contains("NetworkState.online.first { it }"))
+    }
+
+    @Test
+    fun `the status names no frozen seconds`() {
+        val ui = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/settings/integrations/DeviceSyncSettings.kt").readText()
+        assertTrue(ui.contains("is DeviceSyncHub.Connection.Retrying -> stringResource(R.string.device_sync_status_retrying)\n"))
+        assertTrue(ui.contains("DeviceSyncHub.Connection.WaitingForNetwork -> stringResource(R.string.device_sync_status_waiting_network)"))
+        for (dir in listOf("values", "values-es", "values-es-rUS")) {
+            val xml = File(root, "app/src/main/res/$dir/echo_strings.xml").readText()
+            val retrying = xml.substringAfter("<string name=\"device_sync_status_retrying\">").substringBefore("</string>")
+            assertFalse("$dir: no seconds placeholder", retrying.contains("%"))
+            assertTrue("$dir: waiting-for-network text", xml.contains("<string name=\"device_sync_status_waiting_network\">"))
+        }
     }
 
     @Test

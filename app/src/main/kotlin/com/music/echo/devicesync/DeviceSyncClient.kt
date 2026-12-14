@@ -7,7 +7,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -84,8 +88,16 @@ class DeviceSyncClient(private val scope: CoroutineScope) {
                 wake.tryReceive() // a wake-up sent while connected is not for this wait
                 // Row 1276: one wait, not a 1 Hz countdown; and no attempt without a network — the next one starts when it returns.
                 state.value = DeviceSyncHub.Connection.Retrying(wait)
-                withTimeoutOrNull(wait * 1_000L) { wake.receive() }
-                iad1tya.echo.music.utils.NetworkState.online.first { it }
+                val woken = withTimeoutOrNull(wait * 1_000L) { wake.receive() } != null
+                // Row 1276 (review): `online` only counts Wi-Fi, mobile, Ethernet and VPN, so a Bluetooth or USB tether reads
+                // «offline» with internet. The wait for a network therefore also ends when the user comes back ([reconnectNow])
+                // or after another backoff of the same length — never a wait that only a network event can end.
+                if (!woken && !iad1tya.echo.music.utils.NetworkState.online.value) {
+                    state.value = DeviceSyncHub.Connection.WaitingForNetwork
+                    withTimeoutOrNull(wait * 1_000L) {
+                        merge(iad1tya.echo.music.utils.NetworkState.online.filter { it }.map { }, wake.receiveAsFlow()).first()
+                    }
+                }
             }
         }
     }

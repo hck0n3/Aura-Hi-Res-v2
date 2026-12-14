@@ -46,6 +46,9 @@ object DeviceSyncHub {
         data object Connecting : Connection
         data object Connected : Connection
         data class Retrying(val inSeconds: Int) : Connection
+
+        /** Row 1276: no network after the backoff; the next attempt waits for one (or the user, or another backoff). */
+        data object WaitingForNetwork : Connection
     }
 
     val connection = MutableStateFlow<Connection>(Connection.Off)
