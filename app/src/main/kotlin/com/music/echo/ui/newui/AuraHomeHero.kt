@@ -362,6 +362,9 @@ private val AuraHeroPlayShape = GenericShape { size, _ ->
     close()
 }
 
+/** Row 1294: the same scalloped ▶ for «Pedir música»'s «Empezar» on its full-screen page ([AuraMusicRequestPortadaPage]). */
+internal val AuraHomePlayShape: androidx.compose.ui.graphics.Shape get() = AuraHeroPlayShape
+
 /**
  * «Tu sonido de hoy» (Levyra's `DefaultSoundtrackCard`, with Aura's data, actions and palette): the photo from the top of the
  * screen (under the status bar) fading into [AuraPalette.Ground]; on it, the account's actions pill (the shared
@@ -508,6 +511,9 @@ private const val AURA_HERO_PHOTO_MAX_PX = 2048
 
 /** The ▶ while there is nothing to play yet (Material's disabled content alpha, as `AuraBitChordArtist.kt`'s DISABLED_ALPHA). */
 private const val AURA_HERO_PLAY_WAITING_ALPHA = 0.38f
+
+/** Row 1294: that same dimming on «Pedir música»'s «Empezar» while there is no text to send. */
+internal const val AURA_HOME_PLAY_WAITING_ALPHA = AURA_HERO_PLAY_WAITING_ALPHA
 
 /**
  * The photo, crossfaded in once when it loads, at the hero's own size in pixels [px] — or at the player cover's smaller sizes

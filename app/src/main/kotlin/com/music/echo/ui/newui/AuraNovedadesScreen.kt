@@ -2239,7 +2239,7 @@ private fun NovedadesPortadaFeatured(
  * [label] null = a round button with the icon alone, named by [description]. 40 dp to the eye, 48 dp to the touch.
  */
 @Composable
-private fun NovedadesPortadaButton(
+internal fun NovedadesPortadaButton(
     icon: ImageVector,
     label: String?,
     description: String,

@@ -220,6 +220,30 @@ fun AuraMusicRequestCard(
         )
     }
 
+    // Row 1294 (owner 2026-12-14, «Opción 1 · Portada y negro a pantalla completa»): with Inicio B on a phone the request opens as a
+    // whole page in the activity's own window (row 1225's full-screen host) instead of the sheet: the same state, results, history
+    // and calls. With no such host (outside MainActivity), and on every other device and size, the sheet below as before.
+    if (sheetOpen && portada && rememberAuraFullScreenPortal(AURA_MUSIC_REQUEST_PAGE_PORTAL) {
+            AuraMusicRequestPortadaPage(
+                state = state,
+                last = last,
+                onSave = viewModel::saveLastAsPlaylist,
+                onRemoveSong = viewModel::removeFromLast,
+                onDismissLast = viewModel::dismissLast,
+                onCancel = viewModel::reset,
+                onNeedAlternate = viewModel::loadAlternate,
+                onSaveAlternate = viewModel::saveAlternateAsPlaylist,
+                contextForAlternate = viewModel::contextForAlternate,
+                onDismiss = {
+                    // As the sheet: closing does not cancel a search under way.
+                    if (state !is MusicRequestUiState.Working) viewModel.reset()
+                    sheetOpen = false
+                },
+                onRequest = viewModel::request,
+            )
+        }
+    ) return
+
     // The sheet keeps its own look: Inicio's BitChord measurements (row 1031) stop at its entrance.
     if (sheetOpen) CompositionLocalProvider(LocalAuraBitChordHome provides false) {
         AuraMusicRequestSheet(
@@ -1215,6 +1239,17 @@ private val REQUEST_CARD_SPRING = spring<androidx.compose.ui.unit.IntSize>(
     dampingRatio = Spring.DampingRatioNoBouncy,
     stiffness = Spring.StiffnessMediumLow,
 )
+
+/** Row 1294: the card's song row and its height spring, for the full-screen page ([AuraMusicRequestPortadaPage]). */
+@Composable
+internal fun AuraMusicRequestSongRow(
+    song: MediaMetadata,
+    big: Boolean,
+    onClick: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+) = AuraRequestSongRow(song = song, big = big, onClick = onClick, trailing = trailing)
+
+internal val AuraMusicRequestCardSpring = REQUEST_CARD_SPRING
 
 /** Una sugerencia: su texto y, si lo lleva, el dato que se mete en él (el artista que suena). */
 internal class MusicRequestSuggestion(val res: Int, val arg: String? = null)
