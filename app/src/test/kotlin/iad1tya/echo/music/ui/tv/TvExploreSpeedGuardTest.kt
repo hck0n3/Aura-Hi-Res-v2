@@ -47,7 +47,8 @@ class TvExploreSpeedGuardTest {
         val components = main("ui/tv/TvComponents.kt")
         val wash = components.substringAfter("private fun TvCoverWash(").substringBefore("private fun tvWashRaster(")
         // Seeded from the memo, so Inicio opened again draws its wash from the first frame.
-        assertTrue(wash.contains("produceState<AuraBloomEntry?>(memo?.let { tvWashColours[it] }, memo) {"))
+        // Row 1236 sixth review: also re-keyed once when the list's whole picture is back after its retry (the memo is read first).
+        assertTrue(wash.contains("produceState<AuraBloomEntry?>(memo?.let { tvWashColours[it] }, memo, again) {"))
         // Row 1236 fourth review: memoised per artwork AND per cut (a list's own picture gives its first cover's colours).
         assertTrue(wash.contains("val memo = url?.let { AuraCoverFocus.keyOf(it, listArt) }"))
         // A remembered artwork is never decoded again; a new one is read as before (row 940) and only a real result is kept.

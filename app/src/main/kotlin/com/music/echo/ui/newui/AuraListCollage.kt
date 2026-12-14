@@ -28,7 +28,7 @@ import coil3.request.bitmapConfig
 import coil3.size.pxOrElse
 import iad1tya.echo.music.utils.NetworkState
 import iad1tya.echo.music.utils.PhotoRetryGate
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -230,11 +230,14 @@ internal fun auraListArtStored(picture: String?): String? =
     picture?.takeIf { AuraCollage.requestUrl(it).let { whole -> whole != null && whole != it } }
 
 /**
- * Row 1236 fourth/fifth review: the one retry of a list's whole picture after its [auraListArtStored] picture stood in, for the
- * covers outside [AuraStableCoverImage] (the classic rows and cards, a list menu's header, the TV's backdrop). Row 1003's rule:
- * the whole one is asked ONCE more when the network comes back (its epoch changed since the whole request STARTED, so a change
- * during a request that hung is not missed), or when the cover is recomposed after the wait while ONLINE (offline the time path
- * never fires: the retry would fail at once and be spent). No timer, no loop. Pure, for test.
+ * Row 1236 fourth/fifth/sixth review: the one retry of a list's whole picture after its [auraListArtStored] picture stood in, for
+ * the covers outside [AuraStableCoverImage] (the classic rows and cards, a list menu's header, the TV's backdrop). Row 1003's rule:
+ * the whole one is asked ONCE more when the network comes back — its epoch changed since the whole request STARTED (a change
+ * during a request that hung is not missed), or the internet came back on the same network ([internet] seen false after the
+ * failure, then true: Android validated it again, or the app's own check was answered) — or when the cover is recomposed after
+ * the wait WITH internet. [NetworkState.online] is optimistic on purpose (data with no coverage, a wifi with no internet or behind
+ * a portal still read online), so it never decides here: the retry would fail at once and be spent. And never before the stored
+ * picture has stood in ([standInDone]: painted or failed too), so the retry keeps it on screen. No timer, no loop. Pure, for test.
  */
 internal data class AuraListArtRetry(
     /** The stored picture this state is for: another one starts afresh ([forStored]). */
@@ -242,34 +245,55 @@ internal data class AuraListArtRetry(
     /** The whole picture failed: the stored one is asked. */
     val failed: Boolean = false,
     val failedAtMs: Long = 0L,
+    /** The network epoch when the failed whole request STARTED (the one at the failure if its start was not seen). */
     val failedEpoch: Long = 0L,
+    /** The internet was seen missing at or after the failure: its return is a reason to retry. */
+    val internetLost: Boolean = false,
+    /** The stored picture's own request ended (painted, or failed too): the retry may replace it. */
+    val standInDone: Boolean = false,
     /** The one retry was spent. */
     val retried: Boolean = false,
-    /** The network epoch when the current whole request started; null before it starts. */
-    val startEpoch: Long? = null,
 ) {
     /** This state for [picture]: the same one, or a fresh one when the cover's stored picture changed. */
     fun forStored(picture: String?): AuraListArtRetry = if (picture == stored) this else AuraListArtRetry(stored = picture)
 
-    /** The whole picture's request started at [epoch] (its `onLoading`); a request of the stored one changes nothing. */
-    fun started(epoch: Long): AuraListArtRetry = if (failed) this else copy(startEpoch = epoch)
+    /** The whole picture's request, started at [startEpoch], failed (its `onError`) at [nowMs], with or without [internet]. */
+    fun wholeFailed(nowMs: Long, startEpoch: Long?, epochNow: Long, internet: Boolean): AuraListArtRetry =
+        if (failed || stored == null) {
+            this
+        } else {
+            copy(failed = true, failedAtMs = nowMs, failedEpoch = startEpoch ?: epochNow, internetLost = !internet, standInDone = false)
+        }
 
-    /** The whole picture's request failed (its `onError`) at [nowMs]; the network then is the one of its start. */
-    fun wholeFailed(nowMs: Long, epochNow: Long): AuraListArtRetry =
-        if (failed || stored == null) this else copy(failed = true, failedAtMs = nowMs, failedEpoch = startEpoch ?: epochNow)
+    /** The stored picture's request ended (its `onSuccess`, or its `onError`). */
+    fun standInEnded(): AuraListArtRetry = if (failed && !standInDone) copy(standInDone = true) else this
 
-    /** Whether the one retry is due: the network changed since the failed request started, or [waitMs] went by while [online]. */
-    fun retryDue(nowMs: Long, epochNow: Long, online: Boolean, waitMs: Long): Boolean =
-        failed && !retried && stored != null && (epochNow != failedEpoch || online && nowMs - failedAtMs >= waitMs)
+    /** The network was read again: [internet] missing after the failure is remembered, so its return retries. */
+    fun sawInternet(internet: Boolean): AuraListArtRetry = if (failed && !internet && !internetLost) copy(internetLost = true) else this
+
+    /** Whether the one retry is due now. */
+    fun retryDue(nowMs: Long, epochNow: Long, internet: Boolean, waitMs: Long): Boolean =
+        failed && !retried && stored != null && standInDone &&
+            (epochNow != failedEpoch || internet && (internetLost || nowMs - failedAtMs >= waitMs))
 
     /** The retry: the whole one is asked again, never a second time. */
-    fun retry(): AuraListArtRetry = copy(failed = false, retried = true, startEpoch = null)
+    fun retry(): AuraListArtRetry = copy(failed = false, retried = true)
+
+    companion object {
+        /**
+         * Internet, as precisely as [NetworkState] knows it: Android validated the default network and the app's own check did
+         * not find it without internet on this network ([NetworkState.lackedInternetEpoch]).
+         */
+        fun internet(validated: Boolean, lackedInternetEpoch: Long?, epoch: Long): Boolean =
+            validated && lackedInternetEpoch != epoch
+    }
 }
 
 /**
  * [AuraListArtRetry] held for one cover. [standInKey]: the memory-cache key of the stored picture once drawn, so the whole one's
  * retry keeps it on screen while it loads (`placeholderMemoryCacheKey`; [retrying]: the caller drops its own placeholder then)
- * instead of the logo or a blank backdrop (row 940).
+ * instead of the logo or a blank backdrop (row 940). The epoch a request started on is a plain field, never observed: every
+ * list cover's `onLoading` writes it, and a snapshot write there would recompose each row once more while scrolling.
  */
 @Stable
 internal class AuraListArtWhole internal constructor(
@@ -287,19 +311,41 @@ internal class AuraListArtWhole internal constructor(
     /** The whole one is being asked again over the stored one already drawn. */
     val retrying: Boolean get() = !state.failed && state.retried && standInKey != null
 
-    /** A request's `onLoading`. */
+    /** The whole one is drawn after its retry (the TV's wash reads its colours again then). */
+    val recovered: Boolean get() = !state.failed && state.retried
+
+    /** Not snapshot state on purpose: read only when the request fails. */
+    private var startEpoch: Long? = null
+
+    /** A request's `onLoading`: the whole one's start is noted, nothing observed is written. */
     fun started() {
-        holder.value = state.started(NetworkState.epoch.value)
+        if (!state.failed) startEpoch = NetworkState.epoch.value
     }
 
-    /** The whole picture's request failed (its `onError`). */
+    /** A request's `onError`: the whole one's failure, or the stored one's (which then stood in as far as it could). */
     fun markFailed() {
-        holder.value = state.wholeFailed(SystemClock.elapsedRealtime(), NetworkState.epoch.value)
+        val now = state
+        holder.value = if (now.failed) {
+            now.standInEnded()
+        } else {
+            now.wholeFailed(SystemClock.elapsedRealtime(), startEpoch, NetworkState.epoch.value, internetNow())
+        }
+        retryIfDue()
     }
 
     /** A request's `onSuccess`: the stored picture's key is kept while it is the one drawn. */
     fun painted(key: MemoryCache.Key?) {
-        if (state.failed) standInKey = key
+        val now = state
+        if (!now.failed) return
+        standInKey = key
+        holder.value = now.standInEnded()
+        retryIfDue()
+    }
+
+    /** The network was read again ([rememberAuraListArtWhole]'s one collector while the stored picture stands in). */
+    internal fun networkChanged() {
+        holder.value = state.sawInternet(internetNow())
+        retryIfDue()
     }
 
     internal fun retryIfDue() {
@@ -307,11 +353,20 @@ internal class AuraListArtWhole internal constructor(
         val due = now.retryDue(
             nowMs = SystemClock.elapsedRealtime(),
             epochNow = NetworkState.epoch.value,
-            online = NetworkState.online.value,
+            internet = internetNow(),
             waitMs = PhotoRetryGate.RETRY_AFTER_MS,
         )
-        if (due) holder.value = now.retry()
+        if (due) {
+            startEpoch = null
+            holder.value = now.retry()
+        }
     }
+
+    private fun internetNow(): Boolean = AuraListArtRetry.internet(
+        validated = NetworkState.validated.value,
+        lackedInternetEpoch = NetworkState.lackedInternetEpoch.value,
+        epoch = NetworkState.epoch.value,
+    )
 }
 
 /** [AuraListArtWhole] for a cover whose list picture as stored is [stored] (null: nothing to fall back to, nothing retried). */
@@ -321,9 +376,10 @@ internal fun rememberAuraListArtWhole(stored: String?): AuraListArtWhole {
     val whole = remember(holder, stored) { AuraListArtWhole(holder, stored) }
     val state = whole.state
     if (state.failed && !state.retried && state.stored != null) {
+        // Event-driven only: a new network, Android's verdict on it, or the app's own internet check (no polling).
         LaunchedEffect(whole, state.failedAtMs) {
-            NetworkState.epoch.first { it != state.failedEpoch }
-            whole.retryIfDue()
+            combine(NetworkState.epoch, NetworkState.validated, NetworkState.lackedInternetEpoch) { _, _, _ -> }
+                .collect { whole.networkChanged() }
         }
         SideEffect { whole.retryIfDue() }
     }

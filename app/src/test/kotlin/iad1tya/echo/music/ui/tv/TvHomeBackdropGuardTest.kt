@@ -77,7 +77,7 @@ class TvHomeBackdropGuardTest {
     fun `the wash is the artwork's colours painted once, and the picture dissolves into it`() {
         val components = main("ui/tv/TvComponents.kt")
         val backdrop = components.substringAfter("internal fun TvBackdrop(").substringBefore("internal fun <T> rememberTvDebounced(")
-        assertTrue(backdrop.contains("if (wash) TvCoverWash(url, listArt)"))
+        assertTrue(backdrop.contains("if (wash) TvCoverWash(url, listArt, washAgain)"))
         // The same fades cut the picture's own alpha over the wash (a layer of its own), and cover it elsewhere as before.
         assertTrue(backdrop.contains("Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)"))
         assertTrue(backdrop.contains("val fade = if (wash) BlendMode.DstOut else BlendMode.SrcOver"))

@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -545,7 +546,10 @@ internal fun TvBackdrop(
                 },
             ),
     ) {
-        if (wash) TvCoverWash(url, listArt)
+        // Row 1236 sixth review: bumped once when the list's whole picture is drawn after its retry, so the wash reads its colours
+        // again (they may have come off the stored 2×2 while it stood in) — one re-read, never per frame.
+        var washAgain by remember { mutableIntStateOf(0) }
+        if (wash) TvCoverWash(url, listArt, washAgain)
         // Row 1236 fourth review: the picture and whether it is a list's own travel together, so the outgoing one of a crossfade
         // keeps its own cut.
         Crossfade(
@@ -574,7 +578,12 @@ internal fun TvBackdrop(
                     alpha = 0.85f,
                     // Row 1236 fifth review: the retry keeps the stored picture on screen while it loads (row 940: never a blank backdrop).
                     onLoading = { if (stored != null) whole.started() },
-                    onSuccess = { if (stored != null) whole.painted(it.result.memoryCacheKey) },
+                    onSuccess = {
+                        if (stored != null) {
+                            whole.painted(it.result.memoryCacheKey)
+                            if (wash && whole.recovered && shownArt == url?.let { now -> now to listArt }) washAgain++
+                        }
+                    },
                     onError = { if (stored != null) whole.markFailed() },
                     modifier = Modifier
                         .fillMaxSize()
@@ -630,11 +639,12 @@ internal fun <T> rememberTvDebounced(value: T, delayMs: Long = TV_BACKDROP_DEBOU
  * are read, or if they cannot be, the last ones stay: never a flash of the flat ground.
  */
 @Composable
-private fun TvCoverWash(url: String?, listArt: Boolean = false) {
+private fun TvCoverWash(url: String?, listArt: Boolean = false, again: Int = 0) {
     val context = LocalContext.current
     // Row 1236 fourth review: a list's own picture gives its first cover's colours ([extractAuraBloom]'s `listArt`), memoised apart.
     val memo = url?.let { AuraCoverFocus.keyOf(it, listArt) }
-    val colours by produceState<AuraBloomEntry?>(memo?.let { tvWashColours[it] }, memo) {
+    // Row 1236 sixth review: [again] re-reads them (TvBackdrop: the whole picture back after its retry); the last ones stay meanwhile.
+    val colours by produceState<AuraBloomEntry?>(memo?.let { tvWashColours[it] }, memo, again) {
         val art = url ?: return@produceState
         val key = memo ?: return@produceState
         tvWashColours[key]?.let { value = it; return@produceState }

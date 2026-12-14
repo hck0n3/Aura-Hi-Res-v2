@@ -394,10 +394,18 @@ class AuraListCollageGuardTest {
         // M5 (fifth review: the wiring; the rule itself is tested on [AuraListArtRetry] below).
         val src = main("ui/newui/AuraListCollage.kt")
         val remembered = src.substringAfter("internal fun rememberAuraListArtWhole(").substringBefore("\n}\n")
-        assertTrue("the network back", remembered.contains("NetworkState.epoch.first { it != state.failedEpoch }"))
+        // Sixth review: woken by a new network, Android's verdict on it, or the app's own internet check — never by a clock.
+        assertTrue(
+            "the network back",
+            remembered.contains("combine(NetworkState.epoch, NetworkState.validated, NetworkState.lackedInternetEpoch) { _, _, _ -> }\n                .collect { whole.networkChanged() }"),
+        )
         assertTrue(remembered.contains("SideEffect { whole.retryIfDue() }"))
         assertFalse("no timer, no polling", remembered.contains("delay(") || remembered.contains("while (") || remembered.contains("Handler"))
-        assertTrue("offline never spends it", src.contains("online = NetworkState.online.value,"))
+        // Fifth/sixth review: no retry without internet; the optimistic [NetworkState.online] never decides it.
+        val whole = src.substringAfter("internal class AuraListArtWhole internal constructor(").substringBefore("\n}\n")
+        assertTrue(whole.contains("internet = internetNow(),"))
+        assertTrue(whole.contains("validated = NetworkState.validated.value,\n        lackedInternetEpoch = NetworkState.lackedInternetEpoch.value,"))
+        assertFalse("not the optimistic signal", whole.contains("NetworkState.online"))
         // D1: a saved list pinned to Inicio from its menu is a LOCAL_PLAYLIST pin: cut as the saved list itself is.
         val widget = main("widget/PlaylistWidgetManager.kt")
         assertTrue(widget.contains("listArt = snapshot.playlists.firstOrNull { it.id == item.id }?.listArt == true,"))
@@ -406,7 +414,7 @@ class AuraListCollageGuardTest {
         assertTrue(widget.contains("?.let { loadBitmap(auraSpotifyMosaicFirst(it).listCoverUrl(), 180, listArt = item.listArt) }"))
         // D3: the TV's Inicio backdrop and its wash follow the focused card's own flag.
         val components = main("ui/tv/TvComponents.kt")
-        assertTrue(components.contains("if (wash) TvCoverWash(url, listArt)"))
+        assertTrue(components.contains("if (wash) TvCoverWash(url, listArt, washAgain)"))
         assertTrue("the flag travels with its picture", components.contains("targetState = url?.let { it to listArt },"))
         assertTrue(components.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt, onStoredPicture = { standIn = true })"))
         assertTrue(main("ui/tv/TvHomeScreen.kt").contains("wash = true, listArt = backdropListArt)"))
@@ -419,34 +427,33 @@ class AuraListCollageGuardTest {
         val wait = 30_000L
         val fresh = AuraListArtRetry().forStored(stored)
         // The epoch is the one of the request's START: a network change while it hung is seen.
-        val failed = fresh.started(epoch = 4).wholeFailed(nowMs = 1_000, epochNow = 5)
+        val failed = fresh.wholeFailed(nowMs = 1_000, startEpoch = 4, epochNow = 5, internet = true).standInEnded()
         assertTrue(failed.failed)
         assertEquals("captured at start", 4L, failed.failedEpoch)
-        assertTrue("the network changed since it started", failed.retryDue(nowMs = 1_001, epochNow = 5, online = true, waitMs = wait))
+        assertTrue("the network changed since it started", failed.retryDue(nowMs = 1_001, epochNow = 5, internet = true, waitMs = wait))
+        assertEquals("its start unseen: the one at the failure", 5L, fresh.wholeFailed(nowMs = 1_000, startEpoch = null, epochNow = 5, internet = true).failedEpoch)
         // Without a network change nor the wait, nothing.
-        val still = fresh.started(epoch = 5).wholeFailed(nowMs = 1_000, epochNow = 5)
-        assertFalse(still.retryDue(nowMs = 1_000 + wait - 1, epochNow = 5, online = true, waitMs = wait))
-        assertTrue("the wait, online", still.retryDue(nowMs = 1_000 + wait, epochNow = 5, online = true, waitMs = wait))
-        // Offline the time path never fires (the retry would fail at once and be spent); the network coming back still does.
-        assertFalse(still.retryDue(nowMs = 1_000 + 10 * wait, epochNow = 5, online = false, waitMs = wait))
-        assertTrue(still.retryDue(nowMs = 1_000 + 10 * wait, epochNow = 6, online = false, waitMs = wait))
+        val still = fresh.wholeFailed(nowMs = 1_000, startEpoch = 5, epochNow = 5, internet = true).standInEnded()
+        assertFalse(still.retryDue(nowMs = 1_000 + wait - 1, epochNow = 5, internet = true, waitMs = wait))
+        assertTrue("the wait, with internet", still.retryDue(nowMs = 1_000 + wait, epochNow = 5, internet = true, waitMs = wait))
+        // Without internet the time path never fires (the retry would fail at once and be spent); the network coming back still does.
+        assertFalse(still.retryDue(nowMs = 1_000 + 10 * wait, epochNow = 5, internet = false, waitMs = wait))
+        assertTrue(still.retryDue(nowMs = 1_000 + 10 * wait, epochNow = 6, internet = false, waitMs = wait))
         // One retry only: the retried whole one failing again keeps the stored one, for good.
         val retried = still.retry()
         assertFalse(retried.failed)
         assertTrue(retried.retried)
-        assertEquals("a new start is read for the retry", null, retried.startEpoch)
-        val again = retried.started(epoch = 6).wholeFailed(nowMs = 50_000, epochNow = 7)
+        val again = retried.wholeFailed(nowMs = 50_000, startEpoch = 6, epochNow = 7, internet = true).standInEnded().sawInternet(false)
         assertTrue(again.failed)
-        assertFalse(again.retryDue(nowMs = 50_000 + 10 * wait, epochNow = 9, online = true, waitMs = wait))
-        // A stored request's own start or failure changes nothing once the whole one failed.
-        assertEquals(still, still.started(epoch = 9))
-        assertEquals(still, still.wholeFailed(nowMs = 99_000, epochNow = 9))
+        assertFalse(again.retryDue(nowMs = 50_000 + 10 * wait, epochNow = 9, internet = true, waitMs = wait))
+        // The stored request's own failure, once the whole one failed, changes nothing but its end.
+        assertEquals(still, still.wholeFailed(nowMs = 99_000, startEpoch = 9, epochNow = 9, internet = true))
         // Another stored picture (the cover shows another list): a fresh state; the same one keeps it.
         assertEquals(AuraListArtRetry(stored = "https://yt3.ggpht.com/other=s576"), again.forStored("https://yt3.ggpht.com/other=s576"))
         assertEquals(again, again.forStored(stored))
         // Nothing to fall back to: never failed, never retried.
-        val none = AuraListArtRetry().forStored(null).wholeFailed(nowMs = 1, epochNow = 1)
-        assertFalse(none.failed || none.retryDue(nowMs = 1 + wait, epochNow = 2, online = true, waitMs = wait))
+        val none = AuraListArtRetry().forStored(null).wholeFailed(nowMs = 1, startEpoch = 1, epochNow = 1, internet = true).standInEnded()
+        assertFalse(none.failed || none.retryDue(nowMs = 1 + wait, epochNow = 2, internet = true, waitMs = wait))
         // Wiring: the retry keeps the stored picture under the whole one (no logo, no blank backdrop — row 940).
         val src = main("ui/newui/AuraListCollage.kt")
         assertTrue(src.contains("whole.standInKey?.takeIf { whole.retrying }?.let { placeholderMemoryCacheKey(it) } ?: this"))
@@ -454,6 +461,56 @@ class AuraListCollageGuardTest {
         assertEquals(2, items.split("placeholder = if (whole.retrying) null else painterResource(R.drawable.ic_launcher_nobg),").size - 1)
         assertEquals("started at its start, the stored one's key kept", 2, items.split("onLoading = { if (stored != null) whole.started() },\n                onSuccess = { if (stored != null) whole.painted(it.result.memoryCacheKey) },").size - 1)
         val tv = main("ui/tv/TvComponents.kt")
-        assertTrue(tv.contains("onLoading = { if (stored != null) whole.started() },\n                    onSuccess = { if (stored != null) whole.painted(it.result.memoryCacheKey) },"))
+        assertTrue(
+            tv.contains(
+                "onLoading = { if (stored != null) whole.started() },\n                    onSuccess = {\n                        if (stored != null) {\n                            whole.painted(it.result.memoryCacheKey)",
+            ),
+        )
+    }
+
+    @Test
+    fun `sixth review - internet, not the optimistic online, and never before the stored picture stood in`() {
+        val wait = 30_000L
+        // Internet: Android validated the network AND the app's own check did not find it without internet on this network.
+        assertTrue(AuraListArtRetry.internet(validated = true, lackedInternetEpoch = null, epoch = 3))
+        assertTrue("an old network's verdict", AuraListArtRetry.internet(validated = true, lackedInternetEpoch = 2, epoch = 3))
+        assertFalse("data with no coverage, a wifi without internet", AuraListArtRetry.internet(validated = false, lackedInternetEpoch = null, epoch = 3))
+        assertFalse("the app's own check", AuraListArtRetry.internet(validated = true, lackedInternetEpoch = 3, epoch = 3))
+        val fresh = AuraListArtRetry().forStored(collageGgpht)
+        // Failed without internet: nothing until it comes back — then at once, on the same network (no new epoch), no wait.
+        val noInternet = fresh.wholeFailed(nowMs = 1_000, startEpoch = 5, epochNow = 5, internet = false).standInEnded()
+        assertTrue(noInternet.internetLost)
+        assertFalse(noInternet.retryDue(nowMs = 1_000 + 10 * wait, epochNow = 5, internet = false, waitMs = wait))
+        assertTrue("coverage back on the same network", noInternet.retryDue(nowMs = 1_001, epochNow = 5, internet = true, waitMs = wait))
+        // Failed with internet, then it went (seen by the collector) and came back: at once too.
+        val withInternet = fresh.wholeFailed(nowMs = 1_000, startEpoch = 5, epochNow = 5, internet = true).standInEnded()
+        assertFalse(withInternet.retryDue(nowMs = 1_001, epochNow = 5, internet = true, waitMs = wait))
+        val lost = withInternet.sawInternet(false)
+        assertTrue(lost.internetLost)
+        assertEquals("seen once", lost, lost.sawInternet(false))
+        assertEquals("internet still there changes nothing", withInternet, withInternet.sawInternet(true))
+        assertTrue(lost.retryDue(nowMs = 1_001, epochNow = 5, internet = true, waitMs = wait))
+        assertEquals("nothing failed, nothing seen", fresh, fresh.sawInternet(false))
+        // Never before the stored picture's own request ended (painted, or failed too): the retry keeps it on screen.
+        val hanging = fresh.wholeFailed(nowMs = 1_000, startEpoch = 4, epochNow = 5, internet = true)
+        assertFalse(hanging.standInDone)
+        assertFalse("the network changed, the stored one not drawn yet", hanging.retryDue(nowMs = 1_001, epochNow = 6, internet = true, waitMs = wait))
+        assertTrue(hanging.standInEnded().retryDue(nowMs = 1_001, epochNow = 6, internet = true, waitMs = wait))
+        assertEquals("only once failed", fresh, fresh.standInEnded())
+        // The retry, failing again, never retries: not with internet back, nor a new network.
+        val spent = lost.retry().wholeFailed(nowMs = 9_000, startEpoch = 5, epochNow = 5, internet = false).standInEnded()
+        assertFalse(spent.retryDue(nowMs = 9_000 + 10 * wait, epochNow = 8, internet = true, waitMs = wait))
+        // Wiring: a request's start is a plain field (every list cover's onLoading: no second recomposition per row); the stand-in's
+        // paint or failure, and the network collector, check the retry again; the TV's wash reads its colours again once it is back.
+        val src = main("ui/newui/AuraListCollage.kt")
+        val whole = src.substringAfter("internal class AuraListArtWhole internal constructor(").substringBefore("\n}\n")
+        assertTrue(whole.contains("private var startEpoch: Long? = null"))
+        assertTrue(whole.contains("fun started() {\n        if (!state.failed) startEpoch = NetworkState.epoch.value\n    }"))
+        assertFalse("nothing observed written at a start", whole.substringAfter("fun started() {").substringBefore("\n    }").contains("holder.value"))
+        assertTrue(whole.contains("standInKey = key\n        holder.value = now.standInEnded()\n        retryIfDue()"))
+        assertTrue(whole.contains("now.standInEnded()\n        } else {"))
+        val tv = main("ui/tv/TvComponents.kt")
+        assertTrue(tv.contains("if (wash && whole.recovered && shownArt == url?.let { now -> now to listArt }) washAgain++"))
+        assertTrue(tv.contains("produceState<AuraBloomEntry?>(memo?.let { tvWashColours[it] }, memo, again) {"))
     }
 }
