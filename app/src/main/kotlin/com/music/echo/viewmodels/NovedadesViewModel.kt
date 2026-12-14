@@ -257,9 +257,11 @@ constructor(
                             val date = runCatching {
                                 album.releaseDate?.take(10)?.let { LocalDate.parse(it) }
                             }.getOrNull() ?: return@mapNotNull null
-                            if (!date.isAfter(today)) return@mapNotNull null
                             val id = album.id.ifBlank { "${artist.id}|${album.name}" }
                             val prev = existing[id]
+                            // Row 1207: a card already stored takes the date Spotify gives now (out early, or moved), so it leaves
+                            // «Próximamente» on the real day instead of waiting for the old one; only future releases are added.
+                            if (!date.isAfter(today) && prev == null) return@mapNotNull null
                             UpcomingReleaseEntity(
                                 id = id,
                                 artistId = artist.id,

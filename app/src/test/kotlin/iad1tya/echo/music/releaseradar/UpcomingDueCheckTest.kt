@@ -134,6 +134,8 @@ class UpcomingDueCheckTest {
         assertTrue(vm.contains("fun onUpcomingArtistOpened(item: UpcomingReleaseEntity) = ReleaseRadarWorker.forgetDueCheck(context, item.id)"))
         val screen = kt("ui/newui/AuraNovedadesScreen.kt")
         assertEquals(2, Regex("""viewModel\.onUpcomingArtistOpened\(item\); navController\.navigate\(route\)""").findAll(screen).count())
+        // Row 1207: Spotify's card takes the date Spotify gives now.
+        assertTrue(vm.contains("if (!date.isAfter(today) && prev == null) return@mapNotNull null"))
     }
 
     @Test
