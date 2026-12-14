@@ -121,11 +121,15 @@ object CloudLoginPolicy {
     fun keepWaitingAfterDeadline(sinceFirstLateLook: Long, codeReceived: Boolean): Boolean =
         sinceFirstLateLook < if (codeReceived) EXCHANGE_GRACE_MS else LATE_GRACE_MS
 
+    /** Row 1235: OneDrive drives Aura tries, one per refusal, at most. */
+    const val MAX_DRIVE_CANDIDATES = 3
+
     /**
-     * Questions rclone may still ask after the browser (OneDrive: which drive); more is a loop, and fails. Row 1235: each
-     * drive candidate costs at most a question and a refused step, so 2 × [MAX_DRIVE_CANDIDATES].
+     * Questions rclone may still ask after the browser (OneDrive: which drive); more is a loop, and fails. Row 1235: the
+     * most a sign-in needs is three drive candidates — question, refused step, question, refused step, question — that is
+     * 2 × [MAX_DRIVE_CANDIDATES] − 1 = 5 (the third refusal ends the sign-in through [stepErrorLimit] first).
      */
-    const val MAX_QUESTIONS = 6
+    const val MAX_QUESTIONS = 2 * MAX_DRIVE_CANDIDATES - 1
 
     /**
      * OneDrive read-only scopes (rclone's `access_scopes`; v1.76.0 lists "Files.Read Files.Read.All Sites.Read.All
@@ -158,13 +162,13 @@ object CloudLoginPolicy {
 
     /**
      * The answer to a question rclone stopped at, or null when Aura has none (the sign-in then fails, never loops).
-     * [tried]: the drives already offered in this sign-in (row 1235).
+     * [refused]: the drives the provider refused in this sign-in (row 1235).
      */
-    fun answer(provider: CloudProvider, question: RcResponses.ConfigQuestion, tried: Set<String> = emptySet()): String? =
+    fun answer(provider: CloudProvider, question: RcResponses.ConfigQuestion, refused: Set<String> = emptySet()): String? =
         when (question.name) {
             "config_is_local", "config_drive_ok" -> "true"
             "config_type" -> if (provider == CloudProvider.ONEDRIVE) "onedrive" else null
-            "config_driveid" -> nextDrive(question.examples, tried)
+            "config_driveid" -> nextDrive(question.examples, refused)
             else -> null
         }
 
@@ -174,9 +178,9 @@ object CloudLoginPolicy {
      * such a step when it carries an `Error` (fs/backend_config.go), e.g. OneDrive's `ConfigError("choose_type", …)` when
      * the chosen drive does not answer: going on starts the drive choice again. null = Aura has no answer.
      */
-    fun reply(provider: CloudProvider, out: RcResponses.ConfigOut, tried: Set<String> = emptySet()): String? {
+    fun reply(provider: CloudProvider, out: RcResponses.ConfigOut, refused: Set<String> = emptySet()): String? {
         val question = out.question ?: return out.result
-        return answer(provider, question, tried)
+        return answer(provider, question, refused)
     }
 
     /** Row 1235: the HTTP status in rclone's error text («HTTP error 403 (…)», lib/rest), or -1. Only this is ever logged. */
@@ -204,8 +208,11 @@ object CloudLoginPolicy {
      */
     const val MAX_STEP_ERRORS = 2
 
-    /** Row 1235: OneDrive drives Aura tries, one per refusal, at most. */
-    const val MAX_DRIVE_CANDIDATES = 3
+    /**
+     * Row 1235 (review): the drive itself refused (Microsoft's 400 «ObjectHandle is Invalid», 404): the next candidate is
+     * offered. A 5xx, a 429 or no answer says nothing about the drive: the same one is offered again.
+     */
+    fun isDriveRefusal(httpStatus: Int): Boolean = httpStatus == 400 || httpStatus == 404
 
     /**
      * Row 1235: step errors allowed before the sign-in ends: one try per drive candidate ([driveCount], up to
@@ -219,18 +226,23 @@ object CloudLoginPolicy {
      * "<name> (<driveType>)", and appends the default drive (`/me/drive`) only when its id is not listed: nothing marks the
      * default one. A personal account can list several «(personal)» drives of which only «OneDrive» opens its root (rclone
      * forum, «Help choosing config_driveid for Onedrive remote», 2025-12: Bundles_…, ODCMetadataArchive, OneDrive…), so
-     * «OneDrive (personal)» goes first, then the user's own drives (personal or business), then any SharePoint library.
+     * the drive named «OneDrive» (personal or business) goes first, then the user's other own drives. A SharePoint library is
+     * never a retry: only when the account has no own drive at all is the first choice taken, as before (row 890).
      */
     fun driveCandidates(examples: List<Pair<String, String>>): List<String> {
         val own = examples.filter { (_, help) -> help.endsWith("(personal)") || help.endsWith("(business)") }
-        return (examples.filter { (_, help) -> help == "OneDrive (personal)" } + own + examples)
-            .map { it.first }.filter { it.isNotEmpty() }.distinct().take(MAX_DRIVE_CANDIDATES)
+        val ranked = if (own.isEmpty()) {
+            examples.take(1)
+        } else {
+            own.filter { (_, help) -> help == "OneDrive (personal)" || help == "OneDrive (business)" } + own
+        }
+        return ranked.map { it.first }.filter { it.isNotEmpty() }.distinct().take(MAX_DRIVE_CANDIDATES)
     }
 
-    /** Row 1235: the best candidate the provider has not refused yet; the best one again when all were tried. */
-    fun nextDrive(examples: List<Pair<String, String>>, tried: Set<String>): String? {
+    /** Row 1235: the best candidate the provider has not refused yet; the best one again when all were refused. */
+    fun nextDrive(examples: List<Pair<String, String>>, refused: Set<String>): String? {
         val candidates = driveCandidates(examples)
-        return candidates.firstOrNull { it !in tried } ?: candidates.firstOrNull()
+        return candidates.firstOrNull { it !in refused } ?: candidates.firstOrNull()
     }
 
     /** The user's own OneDrive (personal or business) before any SharePoint library. */

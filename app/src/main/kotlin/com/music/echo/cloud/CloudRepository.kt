@@ -141,14 +141,20 @@ class CloudRepository @Inject constructor(
         var asked = 0
         var failure = CloudFailure.OTHER
         var stepFailures = 0
-        // Row 1235: drives already offered (ids stay in memory, never in the log) and how many candidates there are.
-        val triedDrives = mutableSetOf<String>()
+        // Row 1235: drives the provider refused (ids stay in memory, never in the log), the one just offered, and how many
+        // candidates there are.
+        val refusedDrives = mutableSetOf<String>()
+        var offeredDrive: String? = null
         var driveCount = 0
         while (out.state.isNotEmpty()) {
             // Row 1235: a step with no question carries rclone's Error; only its HTTP status and the reason are logged.
             if (out.error.isNotEmpty()) {
-                failure = CloudLoginPolicy.classifyStep(out.error)
+                // Once a step said «sign in again» (401), that stays the reason.
+                if (failure != CloudFailure.RECONNECT) failure = CloudLoginPolicy.classifyStep(out.error)
                 val status = CloudLoginPolicy.httpStatusOf(out.error)
+                val drive = offeredDrive
+                if (drive != null && CloudLoginPolicy.isDriveRefusal(status)) refusedDrives += drive
+                offeredDrive = null
                 if (++stepFailures >= CloudLoginPolicy.stepErrorLimit(driveCount)) {
                     Timber.tag(TAG).w("cloud: %s sign-in step failed %d times (%s, http=%d)", provider.label, stepFailures, failure, status)
                     return on(CloudLoginEvent.Fail(failure))
@@ -156,7 +162,7 @@ class CloudRepository @Inject constructor(
                 Timber.tag(TAG).w("cloud: %s sign-in step reported a problem (%s, http=%d)", provider.label, failure, status)
             }
             val question = out.question
-            val answer = CloudLoginPolicy.reply(provider, out, triedDrives)
+            val answer = CloudLoginPolicy.reply(provider, out, refusedDrives)
             if (answer == null || ++asked > CloudLoginPolicy.MAX_QUESTIONS) {
                 // The option name is rclone's own constant (e.g. config_driveid), never the user's data.
                 Timber.tag(TAG).w("cloud: %s sign-in question not answered (%s, asked=%d)", provider.label, question?.name, asked)
@@ -165,7 +171,7 @@ class CloudRepository @Inject constructor(
             if (question?.name == "config_driveid") {
                 val candidates = CloudLoginPolicy.driveCandidates(question.examples)
                 driveCount = candidates.size
-                triedDrives += answer
+                offeredDrive = answer
                 Timber.tag(TAG).i("cloud: %s drive candidate %d/%d", provider.label, candidates.indexOf(answer) + 1, question.examples.size)
             }
             out = RcResponses.configOut(client.call(RcRequests.continueConfig(provider.remoteName, out.state, answer, parameters)))
