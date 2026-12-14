@@ -971,6 +971,10 @@
     <string name="album_critics_byline">— %1$s, %2$s</string>
     <string name="album_critics_credit">Review quoted on Wikipedia · CC BY-SA 4.0</string>
     <string name="album_critics_open_article">View article</string>
+    <string name="album_full_edition_opened">Opened the full edition</string>
+    <string name="album_full_edition_see_other">See the other one</string>
+    <string name="album_full_edition_available">There is a full edition (%1$d songs)</string>
+    <string name="album_full_edition_open">Open</string>
     <string name="album_apple_audio_label">On Apple Music: %1$s</string>
     <string name="artist_bio_source_spotify">Source: Spotify</string>
     <string name="artist_bio_source_deezer">Source: Deezer</string>

@@ -510,6 +510,8 @@ class ArtistViewModel @Inject constructor(
             val found = known + local + toRead.mapNotNull { album -> ArtistItemsViewModel.fetchAlbumQuality(album.browseId)?.let { album to it } }
             if (found.isNotEmpty()) _editionQuality.update { it + found.map { (album, quality) -> album.browseId to quality } }
             if (name.isEmpty()) return@launch
+            var searched = 0
+            var recorded = 0
             for ((album, quality) in found) {
                 if (!quality.clipBundle || quality.songCount < 2 || album.browseId in AlbumEditions.all.value) continue
                 // Row 1222 (fourth review): no proven floor yet (his catalogue or his page's own shelves still on their way) — no search
@@ -524,14 +526,21 @@ class ArtistViewModel @Inject constructor(
                     continue
                 }
                 if (betterEditionsAsked.incrementAndGet() > MAX_BETTER_EDITION_SEARCHES) break
+                searched++
                 val searchReads = java.util.concurrent.atomic.AtomicInteger(0)
                 val answer = runCatching {
                     ArtistItemsViewModel.betterEditionAnswer(album, quality, name, artistId, searchReads, BETTER_EDITION_READS)
                 }.getOrElse { Result.failure(it) }
                 answer.getOrNull()?.let { AlbumEditions.record(album, it) }
+                if (answer.getOrNull() != null) recorded++
                 // Without an answer (no network, a hit not judged) the next run may ask again, within the page's searches.
                 if (answer.isFailure) editionsAsked -= album.browseId
             }
+            // Row 1262: what the artist page did about its albums' editions (counts only).
+            timber.log.Timber.i(
+                "EDITION probe candidates=%d known=%d local=%d read=%d bundles=%d searched=%d found=%d",
+                candidates.size, known.size, local.size, toRead.size, found.count { it.second.clipBundle }, searched, recorded,
+            )
         }
     }
 

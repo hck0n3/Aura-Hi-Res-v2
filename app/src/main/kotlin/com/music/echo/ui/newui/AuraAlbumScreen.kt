@@ -244,6 +244,9 @@ fun AuraAlbumScreen(
     val betterEdition by viewModel.betterEdition.collectAsState()
     val lookingForBetterEdition by viewModel.lookingForBetterEdition.collectAsState()
     val swapping = rememberAlbumSwap(navController, viewModel.albumId, betterEdition)
+    // Row 1262: this page took a bundle's place («Ver la otra» opens that one as itself), or its full edition came late («Abrir»).
+    val openedInsteadOf by viewModel.openedInsteadOf.collectAsState()
+    val lateEdition by viewModel.lateEdition.collectAsState()
 
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     // Ahorro de datos, exactly as the classic screen reads it: video songs hidden and the album canvas
@@ -478,6 +481,33 @@ fun AuraAlbumScreen(
             },
         ) {
             if (album != null && album.songs.isNotEmpty()) {
+                val late = lateEdition?.takeIf { it.second > 0 && it.first.browseId != album.album.id }
+                val other = openedInsteadOf
+                if (late != null || other != null) {
+                    item(key = "aura_album_edition_notice", contentType = "aura_album_edition_notice") {
+                        if (late != null) {
+                            AlbumEditionNotice(
+                                text = stringResource(R.string.album_full_edition_available, late.second),
+                                action = stringResource(R.string.album_full_edition_open),
+                                onAction = {
+                                    ActionLog.tap(ActionId.ALBUM_EDITION_OPEN)
+                                    navController.navigateOnce("album/${late.first.browseId}")
+                                },
+                                modifier = Modifier.animateItem(),
+                            )
+                        } else if (other != null) {
+                            AlbumEditionNotice(
+                                text = stringResource(R.string.album_full_edition_opened),
+                                action = stringResource(R.string.album_full_edition_see_other),
+                                onAction = {
+                                    ActionLog.tap(ActionId.ALBUM_EDITION_OTHER)
+                                    navController.navigateOnce("album/$other?asIs=true")
+                                },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                }
                 if (filteredSongs.isNotEmpty()) {
                     if (!bitChordRelease) item(key = "aura_album_songs_label", contentType = "aura_album_songs_label") {
                         AuraSectionHeader(
@@ -1898,6 +1928,25 @@ private fun AlbumWikipediaSourceLine(url: String) {
             .clickable(role = androidx.compose.ui.semantics.Role.Button) { runCatching { uriHandler.openUri(url) } }
             .tvFocusable(rememberIsTvOrCar(), AuraShapes.Pill, scaleFocused = 1f)
             .padding(top = 2.dp),
+    )
+}
+
+/** Row 1262: one line on the album page — what happened with its full edition — and its action, in the accent colour. */
+@Composable
+private fun AlbumEditionNotice(text: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
+    Text(
+        text = buildAnnotatedString {
+            append(text)
+            append(" · ")
+            withStyle(SpanStyle(color = AuraPalette.Teal)) { append(action) }
+        },
+        style = AuraType.NavLabel,
+        color = AuraPalette.OnGroundMuted,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAction)
+            .tvFocusable(rememberIsTvOrCar(), AuraShapes.Pill, scaleFocused = 1f),
     )
 }
 

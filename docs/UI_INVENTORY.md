@@ -7551,3 +7551,7 @@ Sin cambios: los accesos de arriba de la página (la ficha «Canciones» con sus
 > recopilatorio («Various Artists» / «Varios artistas»). Siguen saliendo solo los que existen en YouTube Music. Su «Ver todo»,
 > cuando abre la lista de YouTube Music, también muestra al final los discos que la página añadió de Apple Music y Spotify, y ya no
 > añade álbumes propios del artista que no son colaboraciones. Nada se quita ni se oculta.
+> **Fila 1262 (2026-12-14), página del álbum:** una línea nueva, arriba de las canciones, solo cuando pasa algo con la edición
+> completa de un álbum de recortes o recortado: «Se abrió la edición completa · Ver la otra» (abre la que se sustituyó, tal cual)
+> o, si la edición completa se encontró tarde, «Hay una edición completa (N canciones) · Abrir». Sin ella la página es la de
+> siempre. En la TV no aparece. Nada se quita ni se oculta.

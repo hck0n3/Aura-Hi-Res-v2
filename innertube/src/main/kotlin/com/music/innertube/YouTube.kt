@@ -358,12 +358,11 @@ object YouTube {
                     onHeader?.invoke(albumItem)
                     albumSongs(playlistId, albumItem).getOrThrow()
                 } else emptyList(),
-                otherVersions = response.contents.twoColumnBrowseResultsRenderer.secondaryContents?.sectionListRenderer?.contents
-                    ?.find { it.musicCarouselShelfRenderer?.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs?.any { it.text.contains("versions", ignoreCase = true) } == true }
-                    ?.musicCarouselShelfRenderer?.contents
-                    ?.mapNotNull { it.musicTwoRowItemRenderer }
-                    ?.mapNotNull(NewReleaseAlbumPage::fromMusicTwoRowItemRenderer)
-                    .orEmpty(),
+                // Aura row 1262: in any language («Otras versiones» was never found with `contains("versions")`).
+                otherVersions = AlbumPage.otherVersions(
+                    response.contents.twoColumnBrowseResultsRenderer.secondaryContents?.sectionListRenderer?.contents,
+                    albumItem,
+                ),
                 releasesForYou = response.contents.twoColumnBrowseResultsRenderer.secondaryContents?.sectionListRenderer?.contents
                     ?.find { it.musicCarouselShelfRenderer?.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs?.any { it.text.contains("releases", ignoreCase = true) || it.text.contains("more from", ignoreCase = true) } == true }
                     ?.musicCarouselShelfRenderer?.contents

@@ -1,0 +1,271 @@
+package iad1tya.echo.music.viewmodels
+
+import com.music.innertube.YouTube
+import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.SongItem
+import com.music.innertube.models.YTItem
+import iad1tya.echo.music.utils.CompletedDataStore
+import iad1tya.echo.music.utils.iTunesDiscography
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import timber.log.Timber
+import kotlin.math.ceil
+
+/**
+ * Row 1262 (owner 2026-12-14, beta 19, third report: «Lauren Daigle» still opens her 8-clip TikTok bundle; «El problema no solo pasa con
+ * ese artista, así que quiero una solución general»). What the album page ([AlbumViewModel]) uses to open the full edition of a bundle
+ * of clips or a cut edition, whatever screen opened it, without needing the artist's iTunes catalogue to prove it:
+ * - the candidates, cheapest first ([nearHits]): the bundle's own «Otras versiones» (no search), then the album of its longest song (one
+ *   song search); the album search of row 1222 only after them ([ArtistItemsViewModel.readEditionHits]);
+ * - the rule that takes one ([accepts]): same release, his channel, real songs, more songs than the bundle, and the bundle's songs in it;
+ * - the answer kept on the phone ([write], [restore]): an edition found opens at once on the next days; «none» is asked again after
+ *   [RECHECK_MS];
+ * - the diagnosis lines (`EDITION …`, ids and numbers only — AGENTS rule 4).
+ */
+object FullEdition {
+    /** An album read for the look: its page's album (artists with their channels, year) and its songs ((seconds, title)). */
+    data class Read(val album: AlbumItem, val songs: List<Pair<Int, String>>)
+
+    /** A «none» kept on the phone is asked again after a day (owner: not frozen). */
+    const val RECHECK_MS = 24 * 60 * 60_000L
+
+    /** The median song a real album has at least, in seconds — the quality check's own ([ArtistItemsViewModel.qualityOf]). */
+    private const val REAL_TRACK_S = 90
+
+    /**
+     * An edition with fewer than 60 % of the songs of its known iTunes floor ([floor], [isComplete]'s share): a cut upload. False with
+     * no floor (nothing is read for it).
+     */
+    fun truncated(songCount: Int, floor: Int?): Boolean = floor != null && floor > 0 && songCount < ceil(floor * 0.6).toInt()
+
+    /**
+     * [hit] may be [bundle]'s full edition: another album of the same release ([AlbumEditions.sameRelease]: title, liveness, version
+     * words, year ±1 — a hit without a year is not rejected for it) and no instrumental one for a vocal album. Pure.
+     */
+    fun candidate(bundle: AlbumItem, hit: AlbumItem): Boolean =
+        hit.browseId != bundle.browseId && AlbumEditions.sameRelease(bundle, hit, yearOptional = true) &&
+            (isInstrumentalTitle(bundle.title) || !isInstrumentalTitle(hit.title))
+
+    /**
+     * Of a song search's [items], the albums (ids, at most two) of a song of [bundle]'s release that is not the bundle's: titled as the
+     * bundle (no instrumental, remix or live album), at least [REAL_TRACK_S] long, credited to one of [channels] when it names a channel.
+     */
+    fun songAlbums(bundle: AlbumItem, items: List<YTItem>, channels: Set<String>): List<String> =
+        items.filterIsInstance<SongItem>().filter { song ->
+            val album = song.album ?: return@filter false
+            album.id != bundle.browseId && (song.duration ?: 0) >= REAL_TRACK_S &&
+                sameTitle(bundle.title, album.name) &&
+                (song.artists.none { it.id != null } || song.artists.any { it.id in channels })
+        }.map { it.album!!.id }.distinct().take(2)
+
+    private fun sameTitle(bundle: String, other: String): Boolean {
+        val title = iTunesDiscography.normalizeTitle(bundle)
+        return title.isNotBlank() && iTunesDiscography.normalizeTitle(other) == title &&
+            matchesLiveness(other, reconKey(bundle)) &&
+            AlbumEditions.versionMarkers(other) == AlbumEditions.versionMarkers(bundle) &&
+            (isInstrumentalTitle(bundle) || !isInstrumentalTitle(other))
+    }
+
+    /** The title of [songs]' longest song (the one a song search finds best); null when none is timed. */
+    fun longestTrack(songs: List<Pair<Int, String>>): String? =
+        songs.filter { it.first > 0 && it.second.isNotBlank() }.maxByOrNull { it.first }?.second
+
+    /**
+     * [read] is [bundle]'s full edition ([bundleSongs]: its songs, (seconds, title)) — without the artist's iTunes catalogue: another
+     * album of the same release ([candidate]), credited to one of [channels] (his channel), a median song of at least [REAL_TRACK_S],
+     * more songs than the bundle, at least 60 % of [floor] when it is known, and at least 80 % of the bundle's song titles in it.
+     * Pure.
+     */
+    fun accepts(bundle: AlbumItem, bundleSongs: List<Pair<Int, String>>, channels: Set<String>, read: Read, floor: Int?): Boolean {
+        if (!candidate(bundle, read.album)) return false
+        if (read.album.artists.orEmpty().none { it.id != null && it.id in channels }) return false
+        val timed = read.songs.map { it.first }.filter { it > 0 }.sorted()
+        if (timed.isEmpty() || timed[timed.size / 2] < REAL_TRACK_S) return false
+        if (read.songs.size <= bundleSongs.size) return false
+        if (floor != null && floor > 0 && truncated(read.songs.size, floor)) return false
+        // Always the bundle's songs too: a «(Christmas Edition)» of the same title and as many songs is another record.
+        val own = read.songs.mapTo(HashSet()) { iTunesDiscography.normalizeTitle(it.second) }
+        val wanted = bundleSongs.map { iTunesDiscography.normalizeTitle(it.second) }.filter { it.isNotBlank() }
+        return wanted.isNotEmpty() && wanted.count { it in own } * 5 >= wanted.size * 4
+    }
+
+    /** What one look gathered, for its log line. */
+    class Look(val albumId: String, val clip: Boolean, val songs: Int, val floor: Int?, val startedMs: Long) {
+        /** Where each candidate came from (by browse id): `otherVersions`, `song` or `search`. */
+        val sources = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        /** A search the look needed was not answered: no definite «none». */
+        @Volatile var unanswered = false
+    }
+
+    /** The near candidates ([nearHits]) and whether one is already the full edition (then no album search is made). */
+    class Near(val hits: List<Pair<AlbumItem, AlbumQuality?>>, val found: Boolean)
+
+    // The session's reads (by browse id) and song-search answers (by the bundle's id): a retry of the look costs nothing again.
+    private val reads = java.util.concurrent.ConcurrentHashMap<String, Read>()
+    private val songHits = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    private val budgets = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+
+    fun readOf(browseId: String): Read? = reads[browseId]
+
+    internal fun keep(browseId: String, read: Read): Read {
+        if (reads.size >= 300) reads.clear()
+        reads[browseId] = read
+        return read
+    }
+
+    /** The album reads one bundle's looks share for the session (its retries included). */
+    fun budget(albumId: String): java.util.concurrent.atomic.AtomicInteger {
+        if (budgets.size >= 300) budgets.clear()
+        return budgets.getOrPut(albumId) { java.util.concurrent.atomic.AtomicInteger(0) }
+    }
+
+    /** [browseId] read within [reads]' budget of [maxReads] ([ArtistItemsViewModel.readEdition]); a read that failed gives its turn back. */
+    internal suspend fun read(browseId: String, reads: java.util.concurrent.atomic.AtomicInteger, maxReads: Int): Read? {
+        readOf(browseId)?.let { return it }
+        if (reads.incrementAndGet() > maxReads) {
+            reads.decrementAndGet()
+            return null
+        }
+        return ArtistItemsViewModel.readEdition(browseId).also { if (it == null) reads.decrementAndGet() }
+    }
+
+    /**
+     * The cheapest candidates of [bundle] ([songs]: its songs), read: those of its own «Otras versiones» ([versions], no search) and,
+     * when none of them is its full edition, the albums of its longest song (one song search, kept for the session). [floor]: its known
+     * iTunes floor, if any.
+     */
+    internal suspend fun nearHits(
+        bundle: AlbumItem,
+        songs: List<Pair<Int, String>>,
+        artistName: String,
+        artistId: String,
+        versions: List<AlbumItem>,
+        reads: java.util.concurrent.atomic.AtomicInteger,
+        maxReads: Int,
+        floor: Int?,
+        look: Look?,
+    ): Near = coroutineScope {
+        val channels = ArtistChannels.of(artistId) + artistId
+        fun found(hits: List<Pair<AlbumItem, AlbumQuality?>>) =
+            hits.any { (hit, _) -> readOf(hit.browseId)?.let { accepts(bundle, songs, channels, it, floor) } == true }
+        val near = versions.filter { candidate(bundle, it) }.distinctBy { it.browseId }.take(3)
+        near.forEach { look?.sources?.putIfAbsent(it.browseId, "otherVersions") }
+        val first = near.map { hit ->
+            async { read(hit.browseId, reads, maxReads); hit to ArtistItemsViewModel.knownAlbumQuality(hit.browseId) }
+        }.awaitAll()
+        if (found(first)) return@coroutineScope Near(first, true)
+        val track = longestTrack(songs) ?: return@coroutineScope Near(first, false)
+        val ids = songHits[bundle.browseId] ?: YouTube.search("$artistName $track", YouTube.SearchFilter.FILTER_SONG).getOrNull()
+            ?.let { page -> songAlbums(bundle, page.items, channels).also { if (songHits.size >= 300) songHits.clear(); songHits[bundle.browseId] = it } }
+        if (ids == null) look?.unanswered = true
+        val known = first.mapTo(HashSet()) { it.first.browseId }
+        val second = ids.orEmpty().filter { it !in known }.map { id ->
+            async {
+                look?.sources?.putIfAbsent(id, "song")
+                read(id, reads, maxReads)?.album?.let { album -> album to ArtistItemsViewModel.knownAlbumQuality(id) }
+            }
+        }.awaitAll()
+        // A song's album that could not be read has no item to list: the look has not judged everything.
+        if (second.any { it == null }) look?.unanswered = true
+        val all = first + second.filterNotNull()
+        Near(all, found(all))
+    }
+
+    /**
+     * The look's answer: the edition [proven] by row 1222's rule (the iTunes floor), else the first of [hits] [accepts] takes (its read
+     * album, [read]); a definite «none» when every hit was judged and every search answered ([unanswered]: not), or when [proven]
+     * already said so; else [proven]'s failure (asked again). Pure.
+     */
+    fun answer(
+        proven: Result<AlbumItem?>,
+        hits: Result<List<Pair<AlbumItem, AlbumQuality?>>>,
+        bundle: AlbumItem,
+        bundleSongs: List<Pair<Int, String>>,
+        channels: Set<String>,
+        floor: Int?,
+        unanswered: Boolean,
+        read: (String) -> Read?,
+    ): Result<AlbumItem?> {
+        proven.getOrNull()?.let { found -> return Result.success(read(found.browseId)?.album ?: found) }
+        val list = hits.getOrElse { return proven }
+        list.firstNotNullOfOrNull { (hit, _) -> read(hit.browseId)?.takeIf { accepts(bundle, bundleSongs, channels, it, floor) }?.album }
+            ?.let { return Result.success(it) }
+        if (unanswered) return Result.failure(IllegalStateException("song search not answered"))
+        if (proven.isSuccess || list.all { (hit, _) -> read(hit.browseId) != null }) return Result.success<AlbumItem?>(null)
+        return proven
+    }
+
+    // ── The answer kept on the phone, per bundle ([CompletedDataStore], the app's cache; nothing of the user's). ──
+
+    @Serializable
+    private data class Kept(val v: Int, val album: String, val at: Long, val found: AlbumItem? = null)
+
+    private const val VERSION = 1
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun fileName(albumId: String): String = "edition~$albumId"
+
+    /** [albumId]'s answer as kept: [found] (null = none) read at [at] (wall clock, ms). */
+    fun encode(albumId: String, found: AlbumItem?, at: Long): String = json.encodeToString(Kept.serializer(), Kept(VERSION, albumId, at, found))
+
+    /**
+     * What the phone says about [albumId] at [nowMs]: the edition kept, or «none» (`null` in the pair) while it is younger than
+     * [RECHECK_MS]; null when there is nothing to use (no entry, another version, a «none» to ask again). Pure.
+     */
+    fun decode(albumId: String, text: String, nowMs: Long): Pair<AlbumItem?, Long>? {
+        val kept = runCatching { json.decodeFromString(Kept.serializer(), text) }.getOrNull() ?: return null
+        if (kept.v != VERSION || kept.album != albumId) return null
+        if (kept.found != null) return kept.found to kept.at
+        return if (nowMs - kept.at in 0 until RECHECK_MS) null to kept.at else null
+    }
+
+    fun write(disk: CompletedDataStore, albumId: String, found: AlbumItem?, nowMs: Long) {
+        disk.write(fileName(albumId), encode(albumId, found, nowMs))
+    }
+
+    /**
+     * Before [albumId]'s page reads anything: an edition the phone keeps for it opens at once ([AlbumEditions.restore]), and a recent
+     * «none» counts as answered until [RECHECK_MS] after it ([AlbumEditions.noteAnswered]). File I/O.
+     */
+    fun restore(disk: CompletedDataStore, albumId: String, nowMs: Long, nowElapsedMs: Long) {
+        val text = disk.read(fileName(albumId)) ?: return
+        val (found, at) = decode(albumId, text, nowMs) ?: return
+        if (found != null) {
+            AlbumEditions.restore(albumId, found)
+            Timber.i("EDITION kept album=%s answer=found:%s", albumId, found.browseId)
+        } else {
+            AlbumEditions.noteAnswered(albumId, nowElapsedMs - (nowMs - at))
+            Timber.i("%s", skipLine(albumId, "kept_none"))
+        }
+    }
+
+    // ── Diagnosis (app.log, shared by the user): ids and numbers only. ──
+
+    /** The look's line: `EDITION look album=… clip=… songs=… floor=… hits=… candidates=… source=… answer=… elapsedMs=… within=…`. */
+    fun lookLine(look: Look, hits: Int, candidates: Int, answer: Result<AlbumItem?>?, nowMs: Long, within: Boolean): String {
+        val found = answer?.getOrNull()
+        val said = when {
+            answer == null -> "fail:cut"
+            found != null -> "found:${found.browseId}"
+            answer.isSuccess -> "none"
+            else -> "fail:" + reasonOf(answer.exceptionOrNull()?.message)
+        }
+        val source = found?.let { look.sources[it.browseId] ?: "search" } ?: "-"
+        return "EDITION look album=${look.albumId} clip=${look.clip} songs=${look.songs} floor=${look.floor ?: "-"} hits=$hits " +
+            "candidates=$candidates source=$source answer=$said elapsedMs=${nowMs - look.startedMs} within=$within"
+    }
+
+    private fun reasonOf(message: String?): String = when (message) {
+        "no proven floor yet" -> "no_floor"
+        "search not answered" -> "search"
+        "not judged" -> "not_judged"
+        "song search not answered" -> "song_search"
+        else -> "error"
+    }
+
+    fun skipLine(albumId: String, reason: String): String = "EDITION skip album=$albumId reason=$reason"
+}

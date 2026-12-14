@@ -43,6 +43,8 @@ internal fun NavController.replaceAlbum(currentAlbumId: String, albumId: String)
     if (!isAlbumPage(here.destination.route, here.arguments?.getString("albumId"), currentAlbumId)) return false
     val below = previousBackStackEntry
     if (below != null && isAlbumPage(below.destination.route, below.arguments?.getString("albumId"), albumId)) return popBackStack()
+    // Row 1262: the page that opens says it took this one's place, with the way to open this one as itself.
+    iad1tya.echo.music.viewmodels.AlbumEditions.noteSwap(currentAlbumId, albumId)
     navigate("album/$albumId") { popUpTo(here.destination.id) { inclusive = true } }
     return true
 }

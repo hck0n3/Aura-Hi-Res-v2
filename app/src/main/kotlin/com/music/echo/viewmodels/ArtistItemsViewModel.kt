@@ -586,9 +586,10 @@ object AlbumEditions {
 
     /**
      * Review 2: [replacement] is the same release as [failing] — the same normalized title (no containment: «Greatest Hits» is not
-     * «Greatest Hits, Vol. 2»), the same liveness, and a year at most one apart (known, when [failing]'s is).
+     * «Greatest Hits, Vol. 2»), the same liveness, and a year at most one apart (known, when [failing]'s is). Row 1262: [yearOptional]
+     * — a [replacement] without a year is not rejected for it (a search result or a shelf card that does not show one).
      */
-    fun sameRelease(failing: AlbumItem, replacement: AlbumItem): Boolean {
+    fun sameRelease(failing: AlbumItem, replacement: AlbumItem, yearOptional: Boolean = false): Boolean {
         val title = iTunesDiscography.normalizeTitle(failing.title)
         if (title.isBlank() || iTunesDiscography.normalizeTitle(replacement.title) != title) return false
         if (!matchesLiveness(replacement.title, reconKey(failing.title))) return false
@@ -596,7 +597,7 @@ object AlbumEditions {
         // another record of it — never the edition a failing «X» opens.
         if (versionMarkers(replacement.title) != versionMarkers(failing.title)) return false
         val year = failing.year ?: return true
-        val other = replacement.year ?: return false
+        val other = replacement.year ?: return yearOptional
         return abs(other - year) <= 1
     }
 
@@ -607,17 +608,38 @@ object AlbumEditions {
     private val VERSION_WORDS =
         Regex("(?i)\\b(remix(?:es)?|sped[\\s-]*up|speed[\\s-]*up|slowed|reverb|nightcore|8d|a\\s*cappella|acapella|karaoke|instrumental)\\b")
 
-    fun record(failing: AlbumItem, replacement: AlbumItem) {
+    fun record(failing: AlbumItem, found: AlbumItem) {
+        // Row 1262: an edition whose page shows no year is taken by its title, channel and songs ([FullEdition.accepts]) — the failing
+        // album's year stands for it, as [withBetter] already shows it.
+        val replacement = if (found.year == null) found.copy(year = failing.year) else found
         if (replacement.browseId == failing.browseId || !sameRelease(failing, replacement)) return
         better.update { (if (it.size >= 300) emptyMap() else it) + (failing.browseId to replacement) }
     }
+
+    /** Row 1262: the edition the phone kept for [browseId] ([FullEdition.restore]; judged when it was found). */
+    fun restore(browseId: String, replacement: AlbumItem) {
+        if (replacement.browseId == browseId) return
+        better.update { (if (it.size >= 300) emptyMap() else it) + (browseId to replacement) }
+    }
+
+    // Row 1262: the album page that opened its full edition in place of a bundle ([noteSwap], by the edition's id → the bundle's): that
+    // page says so once, with the way back to the other one ([takeSwap]).
+    private val swaps = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun noteSwap(fromAlbumId: String, toAlbumId: String) {
+        if (swaps.size >= 300) swaps.clear()
+        swaps[toAlbumId] = fromAlbumId
+    }
+
+    fun takeSwap(albumId: String): String? = swaps.remove(albumId)
 
     // Review 4: the albums the album page has a definite answer for (found or none), those it is looking for now, and when a look
     // that ended without an answer (no network, a hit not judged) did — asked again on the next open, not sooner than [LOOK_BACKOFF_MS];
     // one cut off by leaving the page is asked again on the next open. Review 5: after [MAX_UNANSWERED_RETRIES] retries without an
     // answer, none for the session. An album opened as itself («Otras versiones») carries that in its own route (`asIs`), not here
     // (review 8: and a queue started from it, in its saved source page: [asIsSourceRoute]).
-    private val looked = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    // Row 1262: when each definite answer came (elapsed ms): a «none» is asked again [FullEdition.RECHECK_MS] later, not frozen.
+    private val looked = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val looking = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     private val unanswered = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Int>>()
     const val LOOK_BACKOFF_MS = 30_000L
@@ -647,7 +669,7 @@ object AlbumEditions {
      * (the second look of one load of the page, after its first ended without an answer) is not held by that wait.
      */
     fun startLook(browseId: String, nowMs: Long, retry: Boolean = false): Boolean {
-        if (browseId in looked) return false
+        looked[browseId]?.let { at -> if (nowMs - at < FullEdition.RECHECK_MS) return false else looked.remove(browseId) }
         if (!retry && unanswered[browseId]?.let { nowMs - it.first < LOOK_BACKOFF_MS } == true) return false
         if (looking.size >= 300) looking.clear()
         return looking.add(browseId)
@@ -663,13 +685,18 @@ object AlbumEditions {
         if (cutOff && !answered) return
         val misses = if (answered) 0 else (unanswered[browseId]?.second ?: 0) + 1
         if (answered || misses > MAX_UNANSWERED_RETRIES) {
-            if (looked.size >= 300) looked.clear()
-            looked += browseId
-            unanswered.remove(browseId)
+            noteAnswered(browseId, nowMs)
         } else {
             if (unanswered.size >= 300) unanswered.clear()
             unanswered[browseId] = nowMs to misses
         }
+    }
+
+    /** Row 1262: [browseId] had a definite answer at [atMs] (elapsed): no look before [FullEdition.RECHECK_MS] after it. */
+    fun noteAnswered(browseId: String, atMs: Long) {
+        if (looked.size >= 300) looked.clear()
+        looked[browseId] = atMs
+        unanswered.remove(browseId)
     }
 
     /**
@@ -1201,6 +1228,22 @@ constructor(
             return cacheAlbumQuality(browseId, songs)
         }
 
+        /**
+         * Row 1262: [browseId]'s page for a full-edition look — its album (artists with their channels, year) and songs ([FullEdition.Read],
+         * kept for the session) — its verdict stored as [fetchAlbumQuality]'s. Null when it could not be read or came back empty.
+         */
+        internal suspend fun readEdition(browseId: String): FullEdition.Read? {
+            FullEdition.readOf(browseId)?.let { return it }
+            val page = YouTube.album(browseId).getOrNull() ?: return null
+            if (page.songs.isEmpty()) return null
+            cacheAlbumQuality(browseId, page.songs)
+            return FullEdition.keep(browseId, FullEdition.Read(page.album, page.songs.map { (it.duration ?: 0) to it.title }))
+        }
+
+        /** Row 1262: [album] (its [songCount] songs) is a cut edition of its title — under 60 % of the iTunes floor already known. No network. */
+        internal fun truncatedEdition(album: AlbumItem, songCount: Int, artistName: String, artistId: String): Boolean =
+            FullEdition.truncated(songCount, editionFloor(album, artistName, artistId))
+
         /** Row 1039: the session's verdict on one album, when it was already probed (no network); null when unknown. */
         internal fun knownAlbumQuality(browseId: String): AlbumQuality? = albumQualityCache[browseId]
 
@@ -1306,6 +1349,10 @@ constructor(
          * Row 1222 (fifth review): the album page's search for [album]'s other edition and its candidates' verdicts, read at the same
          * time (at most [maxReads] reads; a known verdict costs none) — run while the floor is still being made ready, so the answer comes
          * within the page's wait. A failure when the search did not answer.
+         *
+         * Row 1262: cheapest first — the bundle's own «Otras versiones» ([versions]) and the album of its longest song ([songs])
+         * ([FullEdition.nearHits]); the album search only when none of them is its full edition, and a hit of it without a year is not
+         * rejected for that. Every hit is read whole ([readEdition]) so [FullEdition.accepts] can judge it; [reads] is shared by them all.
          */
         internal suspend fun readEditionHits(
             album: AlbumItem,
@@ -1313,19 +1360,29 @@ constructor(
             artistId: String,
             reads: java.util.concurrent.atomic.AtomicInteger,
             maxReads: Int,
+            versions: List<AlbumItem> = emptyList(),
+            songs: List<Pair<Int, String>> = emptyList(),
+            look: FullEdition.Look? = null,
         ): Result<List<Pair<AlbumItem, AlbumQuality?>>> = coroutineScope {
+            val near = FullEdition.nearHits(
+                album, songs, artistName, artistId, versions, reads, maxReads, editionFloor(album, artistName, artistId), look,
+            )
+            if (near.found) return@coroutineScope Result.success(near.hits)
             val hits = editionHitsCache[album.browseId] ?: run {
                 val page = YouTube.search(editionQuery(artistName, album), YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
                     ?: return@coroutineScope Result.failure(IllegalStateException("search not answered"))
-                editionCandidates(album, page.items, artistName, artistId).also {
+                editionCandidates(album, page.items, artistName, artistId, yearOptional = true).also {
                     if (editionHitsCache.size >= 300) editionHitsCache.clear()
                     editionHitsCache[album.browseId] = it
                 }
             }
+            val nearIds = near.hits.mapTo(HashSet()) { it.first.browseId }
             Result.success(
-                hits.map { hit ->
+                near.hits + hits.filter { it.browseId !in nearIds }.map { hit ->
                     async {
-                        hit to (albumQualityCache[hit.browseId] ?: if (reads.incrementAndGet() <= maxReads) fetchAlbumQuality(hit.browseId) else null)
+                        look?.sources?.putIfAbsent(hit.browseId, "search")
+                        FullEdition.read(hit.browseId, reads, maxReads)
+                        hit to albumQualityCache[hit.browseId]
                     }
                 }.awaitAll(),
             )
@@ -1348,14 +1405,21 @@ constructor(
         /**
          * Row 1222 (review): of a search's [items], the first three that may be [album]'s other edition: another album, the same release
          * ([AlbumEditions.sameRelease]: title, liveness, version words, year ±1), no instrumental one for a vocal album, credited to the
-         * artist ([artistId] or [artistName]) when it names anyone. Pure.
+         * artist ([artistId] or [artistName]) when it names anyone. Pure. Row 1262: [yearOptional] — a hit without a year (the album
+         * page's own search) is not rejected for it.
          */
-        internal fun editionCandidates(album: AlbumItem, items: List<YTItem>, artistName: String, artistId: String): List<AlbumItem> {
+        internal fun editionCandidates(
+            album: AlbumItem,
+            items: List<YTItem>,
+            artistName: String,
+            artistId: String,
+            yearOptional: Boolean = false,
+        ): List<AlbumItem> {
             val instrumental = INSTRUMENTAL.containsMatchIn(album.title)
             return items
                 .filterIsInstance<AlbumItem>()
                 .filter { hit ->
-                    hit.browseId != album.browseId && AlbumEditions.sameRelease(album, hit) &&
+                    hit.browseId != album.browseId && AlbumEditions.sameRelease(album, hit, yearOptional) &&
                         (instrumental || !INSTRUMENTAL.containsMatchIn(hit.title)) &&
                         creditedAlbum(hit.artists, ArtistChannels.of(artistId), artistName)
                 }

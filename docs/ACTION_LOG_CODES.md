@@ -2132,6 +2132,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.ALBUM.MORE_FROM_ARTIST_ALL` | Álbum: cabecera de «Más de <artista>» (abre su discografía) |
 | `UI.ALBUM.DESCRIPTION` | Desplegar / plegar la descripción del álbum |
 | `UI.ALBUM.RETRY` | «Reintentar» (álbum) |
+| `UI.ALBUM.EDITION_OTHER` | «Se abrió la edición completa · Ver la otra»: abre tal cual el álbum de recortes que se sustituyó (fila 1262) |
+| `UI.ALBUM.EDITION_OPEN` | «Hay una edición completa (N canciones) · Abrir»: abre la edición completa hallada tarde (fila 1262) |
 
 ### Página de artista
 

@@ -20,6 +20,8 @@ class DiscographyLogPrivacyGuardTest {
         "app/src/main/kotlin/com/music/echo/viewmodels/AlbumViewModel.kt",
         "app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistExtraSources.kt",
         "app/src/main/kotlin/com/music/echo/utils/iTunesDiscography.kt",
+        // Row 1262: the album page's full-edition look.
+        "app/src/main/kotlin/com/music/echo/viewmodels/FullEdition.kt",
     )
 
     private fun read(path: String): String {
