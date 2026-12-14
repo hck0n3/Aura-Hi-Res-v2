@@ -189,7 +189,7 @@
                 <data android:host="tidal-callback" />
             </intent-filter>
 
-            <!-- Row 1206: «Volver a Aura» on the page the cloud sign-in (OneDrive / Dropbox) ends on in the browser. -->
+            <!-- Row 1211: «Volver a Aura» on the page the cloud sign-in (OneDrive / Dropbox) ends on in the browser. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 

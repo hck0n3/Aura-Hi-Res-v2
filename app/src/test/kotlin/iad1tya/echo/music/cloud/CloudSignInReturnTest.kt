@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 1206 (owner 2026-12-14: «me salió "SUCCESS ALL DONE PLEASE GO BACK TO RCLONE" … en una pantalla llana y no
+ * Registry row 1211 (owner 2026-12-14: «me salió "SUCCESS ALL DONE PLEASE GO BACK TO RCLONE" … en una pantalla llana y no
  * pasó de allí»). After the provider's consent the browser showed rclone's own page and nothing brought Aura back.
  */
 class CloudSignInReturnTest {
@@ -71,7 +71,7 @@ class CloudSignInReturnTest {
             }
         }
         val manifest = File(root, "app/src/main/AndroidManifest.xml").readText()
-        val filter = manifest.substringAfter("<!-- Row 1206:").substringBefore("</intent-filter>")
+        val filter = manifest.substringAfter("<!-- Row 1211:").substringBefore("</intent-filter>")
         for (line in listOf(
             "<action android:name=\"android.intent.action.VIEW\" />",
             "<category android:name=\"android.intent.category.BROWSABLE\" />",
@@ -91,7 +91,7 @@ class CloudSignInReturnTest {
 
     @Test
     fun `a sign-in finished while Aura was held still is not thrown away as too slow`() {
-        val wait = main("cloud/CloudRepository.kt").substringAfter("private suspend fun awaitJob(").substringBefore("\n    /** Row 1206: the page")
+        val wait = main("cloud/CloudRepository.kt").substringAfter("private suspend fun awaitJob(").substringBefore("\n    /** Row 1211: the page")
         val loopEnd = wait.indexOf("delay(CloudLoginPolicy.POLL_MS)\n        }")
         val lastLook = wait.indexOf("val last = RcResponses.jobStatus(client.call(RcRequests.jobStatus(jobId)))")
         assertTrue(loopEnd > 0 && lastLook > loopEnd)

@@ -3501,7 +3501,7 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        // Row 1206: «Volver a Aura» on the page the cloud sign-in ends on (echomusic://cloud-signin, CloudLoginReturnPage). Arriving
+        // Row 1211: «Volver a Aura» on the page the cloud sign-in ends on (echomusic://cloud-signin, CloudLoginReturnPage). Arriving
         // here closed the browser tab above (singleTask); the sign-in goes on in Ajustes ▸ Nube, shown (the same entry if open).
         if (uri.scheme == "echomusic" && uri.host.equals("cloud-signin", ignoreCase = true)) {
             runCatching { navController.navigateToReentryTarget("settings/cloud") }
