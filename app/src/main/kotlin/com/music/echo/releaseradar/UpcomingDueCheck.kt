@@ -99,20 +99,25 @@ object UpcomingDueCheck {
     /** Apple's and YouTube Music's durations of one song may differ by this much (each rounded to the second, and a fade). */
     const val SONG_TOLERANCE_S = 2
 
+    /** Third review of row 1215: how many songs iTunes may leave out of a release's list and the songs still prove it (measured: 1). */
+    const val MAX_APPLE_SONGS_MISSING = 1
+
     /**
      * The proof (review of row 1215, second review measured on 80 real releases): Apple's songs ([appleMs], `kind` song only — its
      * [appleTrackCount] counts [appleVideos] music videos too) against the YouTube Music album's ([ytSeconds]). Every song needs its
      * length, and every Apple song a YouTube Music song within [SONG_TOLERANCE_S] (sorted; each used once). Apple's list complete (as
      * many songs as its count without the videos): YouTube Music has exactly that many. Apple's list short (iTunes left a song out:
-     * «Pisteando Con La Regida, Vol. 4», 18 tracks, 17 songs): YouTube Music has between Apple's songs and that count. An older album
-     * of that name, a deluxe edition, a part 2, a remix or the title-track single of an album all fail it. No Apple song: not this
-     * proof ([sameWithoutSongs]).
+     * «Pisteando Con La Regida, Vol. 4», 18 tracks, 17 songs): at most [MAX_APPLE_SONGS_MISSING] missing, and YouTube Music still has
+     * the WHOLE count (third review: a pre-order lists only the songs already out — the title single of a 12-song album the eve before
+     * is 1 of 12, and the earlier single «X» on the artist page would have passed). An older album of that name, a deluxe edition, a
+     * part 2, a remix or the title-track single of an album all fail it. No Apple song: not this proof ([sameWithoutSongs]).
      */
     fun sameSongs(appleTrackCount: Int, appleMs: List<Int>, appleVideos: Int, ytSeconds: List<Int?>): Boolean {
         val songCount = appleTrackCount - appleVideos.coerceAtLeast(0)
         if (songCount <= 0 || appleMs.isEmpty() || appleMs.size > songCount) return false
+        if (appleMs.size < songCount - MAX_APPLE_SONGS_MISSING) return false
         if (appleMs.any { it <= 0 } || ytSeconds.any { it == null || it <= 0 }) return false
-        if (ytSeconds.size !in appleMs.size..songCount) return false
+        if (ytSeconds.size != songCount) return false
         val apple = appleMs.map { (it + 500) / 1000 }.sorted()
         val yt = ytSeconds.map { it!! }.sorted()
         // Sorted on both sides, the first YouTube Music song still free that fits is the right pair (intervals of one width).
@@ -154,8 +159,10 @@ object UpcomingDueCheck {
 
     /**
      * Second review of row 1215: whether one YouTube Music album proves the card. A song greyed out on its page (not out yet in the
-     * user's country — the eve counts too) is no proof: the release would not play. Apple's songs when it gave any ([sameSongs]),
-     * else [sameWithoutSongs].
+     * user's country — the eve counts too) is no proof: the release would not play. Third review: neither is a page that says it has
+     * more songs ([ytDeclaredCount], the header's «12 songs») than it lists — YouTube Music's parser drops a row with no video or no
+     * length, the unreleased songs of a pre-release album — nor a Single / EP page for an Apple album. Apple's songs when it gave any
+     * ([sameSongs]), else [sameWithoutSongs].
      */
     fun proves(
         cardTitle: String,
@@ -165,11 +172,15 @@ object UpcomingDueCheck {
         yt: AlbumItem,
         ytSongs: List<Pair<Int?, Boolean>>,
         ytTypeText: String?,
+        ytDeclaredCount: Int?,
     ): Boolean {
         if (ytSongs.isEmpty() || ytSongs.any { (_, unavailable) -> unavailable }) return false
+        if (ytDeclaredCount != null && ytDeclaredCount != ytSongs.size) return false
         val seconds = ytSongs.map { it.first }
         return if (apple != null && apple.songsMs.isNotEmpty()) {
-            sameSongs(release.trackCount, apple.songsMs, apple.videos, seconds)
+            val appleAlbum = kindOf(ReleaseRadarMatching.releaseType(null, release.trackCount, release.rawTitle)) == null
+            !(appleAlbum && ReleaseRadarMatching.youTubeHeaderType(ytTypeText) != null) &&
+                sameSongs(release.trackCount, apple.songsMs, apple.videos, seconds)
         } else {
             (apple == null || apple.videos == 0) &&
                 sameWithoutSongs(cardTitle, cardDay, release.trackCount, release.rawTitle, yt, seconds.size, ytTypeText)
@@ -193,6 +204,18 @@ object UpcomingDueCheck {
 
     /** Second review of row 1215: a card with no answer (artist page or Apple failed, or Apple's cool-down) is asked again this soon. */
     const val NO_ANSWER_RECHECK_MS = 5 * 60 * 1000L
+
+    /**
+     * Third review of row 1215: the cards that take the short mark — no answer came for them: their artist page failed (not in
+     * [pageAnswered]), Apple's lookup failed or was cooling down ([appleUnanswered]), or an album page failed and none proved it
+     * ([albumUnanswered]). A card Apple answered WITHOUT (an id replaced at release, not sold here) is not one: asking sooner cannot help.
+     */
+    fun unansweredCards(
+        looked: Set<String>,
+        pageAnswered: Set<String>,
+        appleUnanswered: Collection<String>,
+        albumUnanswered: Collection<String>,
+    ): Set<String> = (looked - pageAnswered) + appleUnanswered + albumUnanswered
 
     /** The mark that makes [due] wait only [NO_ANSWER_RECHECK_MS] instead of [RECHECK_MS]. */
     fun shortMark(nowMs: Long): Long = nowMs - RECHECK_MS + NO_ANSWER_RECHECK_MS

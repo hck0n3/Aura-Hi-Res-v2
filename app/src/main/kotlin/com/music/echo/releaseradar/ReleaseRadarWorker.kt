@@ -126,7 +126,7 @@ class ReleaseRadarWorker(
         if (notify) RadarPlaylist.refreshIfDue(context) else RadarPlaylist.launchIfDue(context)
     }
 
-    private suspend fun runLocked(): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun runLocked(): Boolean = withContext(Dispatchers.IO + PassCaller(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])) {
         val database = EntryPointAccessors
             .fromApplication(context.applicationContext, ReleaseRadarEntryPoint::class.java)
             .database()
@@ -263,7 +263,12 @@ class ReleaseRadarWorker(
                     insertNewReleasesIgnore(apple.rows)
                 }
                 if (apple.dropUpcomingIds.isNotEmpty()) deleteUpcomingByIds(apple.dropUpcomingIds)
-                if (apple.upcoming.isNotEmpty()) upsertUpcomingReleases(apple.upcoming)
+                if (apple.upcoming.isNotEmpty()) {
+                    // Third review of row 1215: a card a «Próximamente» check turned into a radar row while this pass ran is not put back.
+                    val out = releasesByIds(apple.upcoming.map { ReleaseRadarMatching.dedupeKey(it.artistName, it.title) }.distinct())
+                    val stillUpcoming = AppleReleases.withoutReleased(apple.upcoming, out)
+                    if (stillUpcoming.isNotEmpty()) upsertUpcomingReleases(stillUpcoming)
+                }
             }
             if (apple.rows.isNotEmpty()) prefs.edit().putBoolean(HAD_RELEASES_KEY, true).apply()
             val appleNewCount = apple.rows.count { it.id !in existingIds && it.playId !in heldAlbums && !DislikeMatch.isDisliked(disliked, it, dislikedNames) }
@@ -296,8 +301,8 @@ class ReleaseRadarWorker(
             sourceAnswered
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             // Second review of row 1215: WorkManager cancels the pass (battery saver: 6 of 6 in a shared log) and [run]'s `also` never
-            // runs: the check asked meanwhile is handed to the app's scope, which waits for this pass's lock to go.
-            runPendingDueCheck(context)
+            // runs: the check asked meanwhile is handed to the app's scope, which waits for the cancelled caller to end (its lock let go).
+            runPendingDueCheck(context, after = coroutineContext[PassCaller]?.job)
             throw e
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Release radar run failed")
@@ -976,16 +981,25 @@ class ReleaseRadarWorker(
             val appleIdOf = { card: UpcomingReleaseEntity -> card.id.removePrefix(AppleReleases.UPCOMING_ID_PREFIX) }
             val releases = HashMap<String, AppleReleases.Release>()
             val tracks = HashMap<String, AppleReleases.Tracks>()
+            // Third review of row 1215: the Apple ids no answer came for (cool-down, a failed request) — not those Apple answered without.
+            val appleUnanswered = HashSet<String>()
+            if (candidates.isNotEmpty() && limited) appleUnanswered += candidates.map { appleIdOf(it.first) }
             if (candidates.isNotEmpty() && !limited) {
                 val session = AppleReleases.ItunesSession(iad1tya.echo.music.utils.systemRegionCode())
                 for (batch in candidates.map { appleIdOf(it.first) }.distinct().chunked(AppleReleases.LOOKUP_BATCH)) {
-                    val body = session.get("lookup", mapOf("id" to batch.joinToString(","), "entity" to "song", "limit" to "200")) ?: continue
-                    AppleReleases.parseLookup(body)?.forEach { releases[it.appleId] = it }
+                    val body = session.get("lookup", mapOf("id" to batch.joinToString(","), "entity" to "song", "limit" to "200"))
+                    val answered = body?.let(AppleReleases::parseLookup)
+                    if (body == null || answered == null) {
+                        appleUnanswered += batch
+                        continue
+                    }
+                    answered.forEach { releases[it.appleId] = it }
                     AppleReleases.parseTracks(body)?.let { tracks.putAll(it) }
                 }
                 if (session.limited) prefs.edit().putLong(APPLE_LIMITED_AT_KEY, System.currentTimeMillis()).apply()
             }
             // 3. The proof on the YouTube Music album (one album page per candidate): its songs, none greyed out.
+            val albumUnanswered = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
             val found = coroutineScope {
                 candidates.map { (card, albums) ->
                     async {
@@ -994,20 +1008,30 @@ class ReleaseRadarWorker(
                         val day = AppleReleases.dayOf(card)
                         semaphore.withPermit {
                             albums.firstOrNull { yt ->
-                                val page = YouTube.album(yt.browseId).getOrNull() ?: return@firstOrNull false
+                                val page = YouTube.album(yt.browseId).getOrNull()
+                                if (page == null) {
+                                    albumUnanswered += card.id
+                                    return@firstOrNull false
+                                }
                                 UpcomingDueCheck.proves(
                                     card.title, day, release, apple, yt,
-                                    page.songs.map { it.duration to it.unavailable }, page.typeText,
+                                    page.songs.map { it.duration to it.unavailable }, page.typeText, page.declaredSongCount,
                                 )
                             }
                         }?.let { Triple(card, it, release) }
                     }
                 }.awaitAll().filterNotNull()
             }
-            // Second review of row 1215: a card nobody answered for (its artist page, or Apple: cool-down, no answer) is asked again in
-            // a few minutes, not on every entry (row 1102's limit, rule 7) nor 30 min later.
+            // Second review of row 1215: a card nobody answered for (its artist page, Apple's cool-down or a failed lookup, an album page
+            // that failed) is asked again in a few minutes, not on every entry (row 1102's limit, rule 7) nor 30 min later. Third review:
+            // a card Apple answered WITHOUT (an id replaced at release, not sold here) takes the normal mark: asking sooner cannot help.
             val looked = byArtist.flatMap { (_, artistCards) -> artistCards.map { it.id } }.toSet()
-            val unanswered = (looked - checked) + candidates.filter { releases[appleIdOf(it.first)] == null }.map { it.first.id }
+            val unanswered = UpcomingDueCheck.unansweredCards(
+                looked = looked,
+                pageAnswered = checked,
+                appleUnanswered = candidates.filter { appleIdOf(it.first) in appleUnanswered }.map { it.first.id },
+                albumUnanswered = albumUnanswered - found.mapTo(HashSet()) { it.first.id },
+            )
             synchronized(DUE_MARKS_LOCK) {
                 val forgotten = dueForgottenAt.filterValues { it > startGeneration }.keys
                 val current = AppleReleases.readAnsweredAt(prefs.getStringSet(DUE_CHECKED_AT_KEY, null).orEmpty())
@@ -1020,11 +1044,8 @@ class ReleaseRadarWorker(
                 // Checks run one at a time ([drainDueChecks]): every later one starts above this generation, so none needs these.
                 dueForgottenAt.clear()
             }
-            // Second review of row 1215: the radar row of the same key. An OLDER album of that name (a single weeks before the album) gives
-            // way to the release; another album of the same days keeps the card (no insert, no delete).
-            val held = radar.associateBy { it.id }
-            val rows = found.mapNotNull { (card, yt, release) ->
-                val row = ReleaseCandidate(
+            val proven = found.map { (card, yt, release) ->
+                card to ReleaseCandidate(
                     title = card.title,
                     artist = card.artistName,
                     date = AppleReleases.dayOf(card),
@@ -1034,20 +1055,34 @@ class ReleaseRadarWorker(
                     followed = true,
                     type = ReleaseRadarMatching.releaseType(null, release.trackCount, release.rawTitle),
                 ).toEntity(card.artistId)
-                val slot = UpcomingDueCheck.slotFor(held[row.id], row.playId, UpcomingDueCheck.earlierPlayIds(card, radar))
-                if (slot == UpcomingDueCheck.Slot.TAKEN) null else Triple(card, row, slot)
+            }
+            if (proven.isEmpty()) {
+                Timber.tag(TAG).i("RADAR_DUE checked=%d candidates=%d found=0", checked.size, candidates.size)
+                return@withContext 0
+            }
+            // Second review of row 1215: the radar row of the same key. An OLDER album of that name (a single weeks before the album) gives
+            // way to the release; another album of the same days keeps the card (no insert, no delete). Third review: decided on the table
+            // as it is inside the transaction (a pass may have written meanwhile), and a card goes only if its row really is there after.
+            var rows: List<Pair<UpcomingReleaseEntity, ReleaseRadarItem>> = emptyList()
+            database.withTransaction {
+                val before = releasesByIds(proven.map { it.second.id }).associateBy { it.id }
+                val slots = proven.map { (card, row) ->
+                    Triple(card, row, UpcomingDueCheck.slotFor(before[row.id], row.playId, UpcomingDueCheck.earlierPlayIds(card, before.values.toList())))
+                }
+                // Only the row of the same key is replaced: no other row's «seen» changes (row 674).
+                val replaced = slots.filter { it.third == UpcomingDueCheck.Slot.REPLACE }.map { it.second }
+                if (replaced.isNotEmpty()) upsertReleases(replaced)
+                val inserted = slots.filter { it.third == UpcomingDueCheck.Slot.FREE }.map { it.second }
+                if (inserted.isNotEmpty()) insertNewReleasesIgnore(inserted)
+                val after = releasesByIds(proven.map { it.second.id }).associateBy { it.id }
+                rows = slots.filter { it.third != UpcomingDueCheck.Slot.TAKEN && after[it.second.id]?.playId == it.second.playId }
+                    .map { it.first to it.second }
+                val done = rows.map { it.first }.filterNot { it.presaved }.map { it.id }
+                if (done.isNotEmpty()) deleteUpcomingByIds(done)
             }
             if (rows.isEmpty()) {
                 Timber.tag(TAG).i("RADAR_DUE checked=%d candidates=%d found=0", checked.size, candidates.size)
                 return@withContext 0
-            }
-            database.withTransaction {
-                // Only the row of the same key is replaced: no other row's «seen» changes (row 674).
-                val replaced = rows.filter { it.third == UpcomingDueCheck.Slot.REPLACE }.map { it.second }
-                if (replaced.isNotEmpty()) upsertReleases(replaced)
-                insertNewReleasesIgnore(rows.filter { it.third != UpcomingDueCheck.Slot.REPLACE }.map { it.second })
-                val done = rows.map { it.first }.filterNot { it.presaved }.map { it.id }
-                if (done.isNotEmpty()) deleteUpcomingByIds(done)
             }
             prefs.edit().putBoolean(HAD_RELEASES_KEY, true).apply()
             savePresaved(database, rows.map { it.first }.filter { it.presaved }, rows.map { it.second }, today)
@@ -1271,16 +1306,28 @@ class ReleaseRadarWorker(
 
         /**
          * Review of row 1215: the end of a pass — a check asked while it ran runs now. Second review: also from a pass cancelled
-         * half-way, still holding its lock: the app's scope waits for the lock to go (a pass queued behind it runs first and asks again
-         * itself), never the cancelled coroutine.
+         * half-way, still holding its lock: the app's scope waits for [after] (the cancelled caller, [PassCaller]) to end, never the
+         * cancelled coroutine. Third review: it waits without taking [PASS_LOCK] (a pass queued behind runs and asks again itself).
          */
-        internal fun runPendingDueCheck(context: Context) {
+        internal fun runPendingDueCheck(context: Context, after: kotlinx.coroutines.Job? = null) {
             if (!synchronized(DUE_STATE) { duePending }) return
             val app = context.applicationContext
+            if (after == null) {
+                startDrain(app)
+                return
+            }
             app.applicationScope.launch {
-                PASS_LOCK.withLock { }
+                after.join()
                 startDrain(app)
             }
+        }
+
+        /**
+         * Third review of row 1215: the job that called [Pass.run], carried into [Pass.runLocked] — it ends only after the pass let go of
+         * [PASS_LOCK]. Waiting for it never takes the lock, so [passRunning] (registry 998) never reads «a pass» with no pass.
+         */
+        private class PassCaller(val job: kotlinx.coroutines.Job?) : kotlin.coroutines.AbstractCoroutineContextElement(PassCaller) {
+            companion object Key : kotlin.coroutines.CoroutineContext.Key<PassCaller>
         }
 
         /** Row 1215: «Ir al artista» on a card — back on Novedades, that card is looked for again whatever [UpcomingDueCheck.RECHECK_MS] says. */

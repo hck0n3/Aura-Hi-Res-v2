@@ -192,7 +192,7 @@ class UpcomingDueCheckTest {
         assertEquals(17 to 0, vol4.songsMs.size to vol4.videos)
         val vol4Yt = vol4.songsMs.map { (it + 500) / 1000 }
         assertTrue("YouTube Music's 18, the missing one among them", UpcomingDueCheck.sameSongs(18, vol4.songsMs, 0, vol4Yt + 190))
-        assertTrue("or the same 17", UpcomingDueCheck.sameSongs(18, vol4.songsMs, 0, vol4Yt))
+        assertFalse("third review: YouTube Music must have the whole count", UpcomingDueCheck.sameSongs(18, vol4.songsMs, 0, vol4Yt))
         assertFalse("never more than Apple's count", UpcomingDueCheck.sameSongs(18, vol4.songsMs, 0, vol4Yt + 190 + 191))
         assertFalse("every Apple song must be there", UpcomingDueCheck.sameSongs(18, vol4.songsMs, 0, vol4Yt.drop(1) + 900))
         // Maluma - Hits Pa' Siempre (28) and Patient Zero - Single (3): no song at all.
@@ -207,19 +207,19 @@ class UpcomingDueCheckTest {
     fun `without Apple's songs the exact title, year, type and count prove it`() {
         val three = List(3) { 200 to false }
         val r = release(3, "Patient Zero - Single")
-        assertTrue(UpcomingDueCheck.proves("Patient Zero", today, r, null, album("p", "Patient Zero"), three, "Single"))
+        assertTrue(UpcomingDueCheck.proves("Patient Zero", today, r, null, album("p", "Patient Zero"), three, "Single", null))
         assertFalse("the guest credit apart is not enough here",
-            UpcomingDueCheck.proves("Patient Zero (feat. Y)", today, r, null, album("p", "Patient Zero"), three, "Single"))
+            UpcomingDueCheck.proves("Patient Zero (feat. Y)", today, r, null, album("p", "Patient Zero"), three, "Single", null))
         assertFalse("no year on the page",
-            UpcomingDueCheck.proves("Patient Zero", today, r, null, album("p", "Patient Zero", year = null), three, "Single"))
-        assertFalse("another count", UpcomingDueCheck.proves("Patient Zero", today, r, null, album("p", "Patient Zero"), three.drop(1), "Single"))
-        assertFalse("an album, not the single", UpcomingDueCheck.proves("Patient Zero", today, r, null, album("p", "Patient Zero"), three, "Album"))
+            UpcomingDueCheck.proves("Patient Zero", today, r, null, album("p", "Patient Zero", year = null), three, "Single", null))
+        assertFalse("another count", UpcomingDueCheck.proves("Patient Zero", today, r, null, album("p", "Patient Zero"), three.drop(1), "Single", null))
+        assertFalse("an album, not the single", UpcomingDueCheck.proves("Patient Zero", today, r, null, album("p", "Patient Zero"), three, "Album", null))
         val hits = release(28, "Maluma - Hits Pa' Siempre")
         assertTrue(UpcomingDueCheck.proves(
-            "Maluma - Hits Pa' Siempre", today, hits, null, album("h", "Maluma - Hits Pa' Siempre"), List(28) { 200 to false }, "Album",
+            "Maluma - Hits Pa' Siempre", today, hits, null, album("h", "Maluma - Hits Pa' Siempre"), List(28) { 200 to false }, "Album", null,
         ))
         assertFalse("Apple's count holds videos it did not list",
-            UpcomingDueCheck.proves("Patient Zero", today, r, AppleReleases.Tracks(emptyList(), 1), album("p", "Patient Zero"), three, "Single"))
+            UpcomingDueCheck.proves("Patient Zero", today, r, AppleReleases.Tracks(emptyList(), 1), album("p", "Patient Zero"), three, "Single", null))
     }
 
     @Test
@@ -227,10 +227,55 @@ class UpcomingDueCheckTest {
         val r = release(1, "Instagram (feat. Blessd & Wisin) - Single")
         val apple = AppleReleases.Tracks(listOf(269_533), 0)
         val yt = album("i", "Instagram")
-        assertTrue(UpcomingDueCheck.proves("Instagram (feat. Blessd & Wisin)", today, r, apple, yt, listOf(270 to false), "Single"))
-        assertFalse(UpcomingDueCheck.proves("Instagram (feat. Blessd & Wisin)", today, r, apple, yt, listOf(270 to true), "Single"))
-        assertFalse(UpcomingDueCheck.proves("Instagram (feat. Blessd & Wisin)", today, r, apple, yt, emptyList(), "Single"))
-        assertFalse(UpcomingDueCheck.proves("Instagram", today, release(1), null, yt, listOf(270 to true), "Single"))
+        assertTrue(UpcomingDueCheck.proves("Instagram (feat. Blessd & Wisin)", today, r, apple, yt, listOf(270 to false), "Single", null))
+        assertFalse(UpcomingDueCheck.proves("Instagram (feat. Blessd & Wisin)", today, r, apple, yt, listOf(270 to true), "Single", null))
+        assertFalse(UpcomingDueCheck.proves("Instagram (feat. Blessd & Wisin)", today, r, apple, yt, emptyList(), "Single", null))
+        assertFalse(UpcomingDueCheck.proves("Instagram", today, release(1), null, yt, listOf(270 to true), "Single", null))
+    }
+
+    @Test
+    fun `a pre-order's short list never lets the earlier single prove the album`() {
+        // The eve of a 12-song album «X»: Apple lists only the title single already out (1 song); the artist page shows the earlier
+        // single «X» the radar never held.
+        val albumRelease = release(12, "X")
+        val preOrder = AppleReleases.Tracks(listOf(213_825), 0)
+        assertFalse(UpcomingDueCheck.sameSongs(12, listOf(213_825), 0, listOf(214)))
+        assertFalse(UpcomingDueCheck.proves("X", today, albumRelease, preOrder, album("s", "X"), listOf(214 to false), "Single", 1))
+        assertFalse("not even with twelve songs on the page: eleven of Apple's are unknown",
+            UpcomingDueCheck.sameSongs(12, listOf(213_825), 0, List(12) { 214 }))
+        // Eleven of twelve listed (one left out, as measured): the album page with all twelve proves it.
+        val eleven = List(11) { 180_000 + it * 10_000 }
+        val twelve = eleven.map { (it + 500) / 1000 } + 300
+        val r12 = release(12, "X")
+        assertTrue(UpcomingDueCheck.proves("X", today, r12, AppleReleases.Tracks(eleven, 0), album("a", "X"), twelve.map { it to false }, null, 12))
+        assertFalse("the header says more songs than the page lists (unreleased rows dropped)",
+            UpcomingDueCheck.proves("X", today, r12, AppleReleases.Tracks(eleven, 0), album("a", "X"), twelve.map { it to false }, null, 13))
+        assertFalse("a Single page never proves an Apple album",
+            UpcomingDueCheck.proves("X", today, r12, AppleReleases.Tracks(eleven, 0), album("a", "X"), twelve.map { it to false }, "Single", 12))
+        assertTrue("an EP page proves an Apple EP",
+            UpcomingDueCheck.proves("X", today, release(12, "X - EP"), AppleReleases.Tracks(eleven, 0), album("a", "X"), twelve.map { it to false }, "EP", 12))
+    }
+
+    @Test
+    fun `only a failed request takes the short mark`() {
+        val looked = setOf("apple:1", "apple:2", "apple:3", "apple:4")
+        // 1: artist page failed. 2: Apple's lookup failed or cooled down. 3: Apple answered without it. 4: an album page failed.
+        assertEquals(setOf("apple:1", "apple:2", "apple:4"),
+            UpcomingDueCheck.unansweredCards(looked, setOf("apple:2", "apple:3", "apple:4"), listOf("apple:2"), listOf("apple:4")))
+    }
+
+    @Test
+    fun `a pass does not put back a card a check turned into a radar row`() {
+        val converted = card("apple:1", "Instagram", today)
+        val albumCard = card("apple:2", "Real Hasta La Muerte II", today.plusDays(3))
+        val rows = listOf(
+            ReleaseRadarItem("anuelaa|instagram", "", "Instagram", "Anuel AA", "single", today.atStartOfDay(), source = "apple", playId = "p"),
+            ReleaseRadarItem("anuelaa|realhastalamuerteii", "", "Real Hasta La Muerte II", "Anuel AA", "single",
+                today.minusDays(20).atStartOfDay(), source = "spotify", playId = "s"),
+        )
+        assertEquals("an older single of the album's name keeps the album's card", listOf(albumCard),
+            AppleReleases.withoutReleased(listOf(converted, albumCard), rows))
+        assertEquals(listOf(converted, albumCard), AppleReleases.withoutReleased(listOf(converted, albumCard), emptyList()))
     }
 
     @Test
@@ -318,12 +363,18 @@ class UpcomingDueCheckTest {
         assertTrue(check.contains("\"entity\" to \"song\""))
         assertTrue(check.contains("AppleReleases.parseTracks(body)?.let { tracks.putAll(it) }"))
         // Second review: greyed-out songs count against the proof.
-        assertTrue(check.contains("page.songs.map { it.duration to it.unavailable }, page.typeText,"))
+        assertTrue(check.contains("page.songs.map { it.duration to it.unavailable }, page.typeText, page.declaredSongCount,"))
+        // Third review: the slot is decided on the table inside the transaction, and a card goes only if its row is there after.
+        val tx = check.substringAfter("database.withTransaction {").substringBefore("prefs.edit().putBoolean(HAD_RELEASES_KEY, true)")
+        assertTrue(tx.indexOf("val before = releasesByIds(proven.map { it.second.id }).associateBy { it.id }") in 0 until tx.indexOf("upsertReleases(replaced)"))
         assertTrue("a radar row of the key holding another album of the same days keeps the card",
-            check.contains("if (slot == UpcomingDueCheck.Slot.TAKEN) null else Triple(card, row, slot)"))
+            tx.contains("rows = slots.filter { it.third != UpcomingDueCheck.Slot.TAKEN && after[it.second.id]?.playId == it.second.playId }"))
+        assertTrue(tx.indexOf("val after = releasesByIds(") < tx.indexOf("deleteUpcomingByIds(done)"))
+        assertTrue("an Apple answer without the id is a normal mark", check.contains("if (body == null || answered == null) {\n                        appleUnanswered += batch"))
+        assertTrue(check.contains("albumUnanswered += card.id"))
         val write = check.substringAfter("database.withTransaction {").substringBefore("prefs.edit().putBoolean(HAD_RELEASES_KEY, true)")
         assertTrue("an older album of the key gives way, only that row",
-            write.contains("val replaced = rows.filter { it.third == UpcomingDueCheck.Slot.REPLACE }.map { it.second }"))
+            write.contains("val replaced = slots.filter { it.third == UpcomingDueCheck.Slot.REPLACE }.map { it.second }"))
         assertTrue(write.contains("if (replaced.isNotEmpty()) upsertReleases(replaced)"))
         assertFalse("no other row's seen changes (row 674)", write.contains("markAllReleasesSeen") || write.contains("seen = "))
         assertTrue("«Ir al artista» during the check wins", check.contains("dueForgottenAt.filterValues { it > startGeneration }.keys"))
@@ -347,9 +398,14 @@ class UpcomingDueCheckTest {
         assertTrue("after the pass let go of its lock", run.indexOf("}.also {") < run.indexOf("runPendingDueCheck(context)"))
         // Second review: a pass cancelled half-way (WorkManager, battery saver) hands the pending check to the app's scope.
         val pass = worker.substringAfter("private suspend fun runLocked()").substringBefore("private suspend fun gatherSpotify(")
-        assertTrue(pass.contains("runPendingDueCheck(context)\n            throw e\n        } catch (e: Exception) {\n            Timber.tag(TAG).e(e, \"Release radar run failed\")"))
+        assertTrue(pass.contains("runPendingDueCheck(context, after = coroutineContext[PassCaller]?.job)\n            throw e\n        } catch (e: Exception) {\n            Timber.tag(TAG).e(e, \"Release radar run failed\")"))
+        assertTrue(worker.contains("private suspend fun runLocked(): Boolean = withContext(Dispatchers.IO + PassCaller(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])) {"))
+        // Third review: a pass's Apple step does not put back a card a check converted meanwhile.
+        assertTrue(pass.contains("val stillUpcoming = AppleReleases.withoutReleased(apple.upcoming, out)"))
+        assertFalse(pass.contains("if (apple.upcoming.isNotEmpty()) upsertUpcomingReleases(apple.upcoming)"))
         val pending = worker.substringAfter("internal fun runPendingDueCheck(context: Context) {").substringBefore("fun forgetDueCheck(")
-        assertTrue(pending.contains("app.applicationScope.launch {\n                PASS_LOCK.withLock { }\n                startDrain(app)"))
+        assertTrue(pending.contains("app.applicationScope.launch {\n                after.join()\n                startDrain(app)"))
+        assertFalse("waiting never takes the pass lock (registry 998)", pending.substringBefore("private class PassCaller").contains("PASS_LOCK.withLock"))
         val forget = worker.substringAfter("fun forgetDueCheck(context: Context, cardId: String) {").substringBefore("\n        }\n")
         assertTrue(forget.contains("synchronized(DUE_MARKS_LOCK)"))
         assertTrue(forget.contains("dueForgottenAt[cardId] = dueForgetGeneration.incrementAndGet()"))

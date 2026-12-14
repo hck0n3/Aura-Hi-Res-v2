@@ -1,5 +1,6 @@
 package iad1tya.echo.music.releaseradar
 
+import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import iad1tya.echo.music.db.entities.UpcomingReleaseEntity
 import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
 import iad1tya.echo.music.utils.AppleMusicAlbumPage
@@ -206,6 +207,20 @@ object AppleReleases {
                 isAppleUpcoming(row) -> key !in others && !dayOf(row).isBefore(oldest)
                 else -> dayOf(row).isAfter(today)
             }
+        }
+    }
+
+    /**
+     * Third review of row 1215: the Apple cards a pass is about to write back, without those whose release a «Próximamente» check
+     * turned into a radar row meanwhile ([rows] of their keys) — the rule [visibleUpcoming] hides them by: a row of the same key from
+     * the card's day − 1 on. An older single of the album's name keeps the album's card.
+     */
+    fun withoutReleased(cards: List<UpcomingReleaseEntity>, rows: List<ReleaseRadarItem>): List<UpcomingReleaseEntity> {
+        val released = HashMap<String, LocalDate>()
+        for (row in rows) released.merge(ReleaseRadarMatching.dedupeKey(row.artist, row.title), row.releaseDate.toLocalDate()) { a, b -> maxOf(a, b) }
+        return cards.filterNot { card ->
+            val key = ReleaseRadarMatching.dedupeKey(card.artistName, card.title)
+            !key.startsWith("|") && !key.endsWith("|") && released[key]?.let { !it.isBefore(dayOf(card).minusDays(1)) } == true
         }
     }
 

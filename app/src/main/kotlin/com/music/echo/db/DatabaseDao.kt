@@ -2554,6 +2554,10 @@ interface DatabaseDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertNewReleasesIgnore(items: List<ReleaseRadarItem>)
 
+    /** Row 1215 (third review): the radar rows of these keys, read inside a transaction (what is really there before and after a write). */
+    @Query("SELECT * FROM release_radar WHERE id IN (:ids)")
+    suspend fun releasesByIds(ids: List<String>): List<ReleaseRadarItem>
+
     /**
      * Owner 2026-12-12 (Biblioteca ▸ Listas, «La que más escuchas»): the lists whose songs were played longest since [since]
      * (epoch ms), most first. A song in several lists counts for each; a song twice in one list, once.
