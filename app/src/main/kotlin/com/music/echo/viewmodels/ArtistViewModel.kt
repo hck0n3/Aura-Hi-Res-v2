@@ -1871,10 +1871,10 @@ class ArtistViewModel @Inject constructor(
                         .filter { section -> section.items.isNotEmpty() }
 
                     val filteredPage = page.copy(sections = filteredSections)
+                    channelIds(filteredPage)
                     // Row 1221 (fourth review): a page kept on the phone also holds the «Aparece en» the app built (its «feat.» search:
                     // other artists' songs) — never YouTube's own, so never the namesake evidence or the proof.
                     sentSections = if (kept == null) filteredSections else filteredSections.filterNot { isAppearsOnSectionTitle(it.title) }
-                    channelIds(filteredPage)
                     artistPage = filteredPage
                     // Row 1221 (third review): the namesake evidence and the editions' floors from the shelves YouTube sent, now that they
                     // are known — a page painted from the phone before ran them without (its shelves may compare equal, so the screen's
