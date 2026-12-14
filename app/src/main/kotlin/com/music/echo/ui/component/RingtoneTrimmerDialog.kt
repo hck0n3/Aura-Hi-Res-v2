@@ -16,6 +16,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.compose.ui.res.stringResource
 import iad1tya.echo.music.R
+import iad1tya.echo.music.playback.audio.SpeakerVolumeCap
 import iad1tya.echo.music.utils.makeTimeString
 import kotlinx.coroutines.delay
 import iad1tya.echo.music.utils.ActionId
@@ -41,6 +42,8 @@ fun RingtoneTrimmerDialog(
             repeatMode = Player.REPEAT_MODE_OFF
         }
     }
+    // Row 1229 (review 2): on the phone speaker the ringtone preview obeys the same 80 % cap as the music.
+    LaunchedEffect(exoPlayer) { SpeakerVolumeCap.gain.collect { exoPlayer.volume = it } }
 
     var isPlaying by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }

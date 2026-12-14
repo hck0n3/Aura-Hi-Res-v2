@@ -784,6 +784,7 @@ class MusicService :
             val devices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             val deviceInfo = devices.find { it.id == deviceId }
             player.setPreferredAudioDevice(deviceInfo)
+            instantVideoPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229: paused pre-player, not yet published
             preferredDeviceId = deviceId
             speakerVolumeCap.onOutputChanged() // row 1229
         }
@@ -11784,6 +11785,18 @@ class MusicService :
                     true,
                     safeVolumeAppliedGain(lastAppliedGain * lastAppliedMakeup),
                 )
+            }
+            // Row 1229 (review 2): the output picked in the app, set before prepare() as the crossfade does with its
+            // secondary (CrossfadeEngine), so the published player plays where the speaker cap measures and its
+            // AudioTrack is never rebuilt at the swap (row 421).
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                preferredDeviceId?.let { id ->
+                    runCatching {
+                        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                            .find { it.id == id }
+                            ?.let { pre.setPreferredAudioDevice(it) }
+                    }
+                }
             }
             pre.prepare()
             instantVideoPlayer = pre

@@ -28,6 +28,7 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.cloud.BestSourcePolicy
 import iad1tya.echo.music.constants.AudioQuality
+import iad1tya.echo.music.playback.audio.SpeakerVolumeCap
 import iad1tya.echo.music.utils.YTPlayerUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +64,7 @@ class SongPreviewController(
 
     private var exoPlayer: ExoPlayer? = null
     private var resolveJob: Job? = null
+    private var speakerCapJob: Job? = null
     private var mainWasPlaying = false
 
     /**
@@ -282,6 +284,8 @@ class SongPreviewController(
     fun release() {
         resolveJob?.cancel()
         resolveJob = null
+        speakerCapJob?.cancel()
+        speakerCapJob = null
         exoPlayer?.release()
         exoPlayer = null
         val resume = mainWasPlaying
@@ -367,7 +371,7 @@ class SongPreviewController(
                 )
                 repeatMode = Player.REPEAT_MODE_OFF
                 // Approximates Safe Volume headroom so a hot-mastered preview isn't jarringly louder than the just-paused (attenuated) main playback; preview player only, main audio chain untouched.
-                volume = 0.85f
+                volume = PREVIEW_VOLUME * SpeakerVolumeCap.gain.value
                 // Natural end (song plays to completion) or a playback error (e.g. googlevideo 403) must
                 // stop the preview so the main player is resumed — otherwise it stays paused forever.
                 // NOTE: the CONTROLLER's stop() must be called explicitly — a bare stop() here resolves
@@ -388,7 +392,15 @@ class SongPreviewController(
                     }
                 })
             }
-            .also { exoPlayer = it }
+            .also { player ->
+                exoPlayer = player
+                // Row 1229 (review 2): on the phone speaker the preview obeys the same 80 % cap as the music.
+                speakerCapJob = scope.launch { SpeakerVolumeCap.gain.collect { player.volume = PREVIEW_VOLUME * it } }
+            }
+    }
+
+    private companion object {
+        const val PREVIEW_VOLUME = 0.85f
     }
 }
 

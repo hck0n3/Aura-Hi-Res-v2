@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
@@ -29,6 +30,10 @@ import timber.log.Timber
  * the system output switcher with Bluetooth headphones or a car still connected counts as the speaker. Only when that is
  * unknown (Android 12 and older, nothing picked in the app) the connected outputs decide, by the row 919 priority
  * ([OutputClassifier.route]) minus Bluetooth SCO: an HFP-only watch or headset carries calls, never media.
+ *
+ * The cut is measured at the system's music index only while the system's media route ([systemRouteIsSpeaker]) is the
+ * speaker too: that index belongs to the system route's device (review 2, [SpeakerVolumeCap.speakerIndex]). With the
+ * speaker picked in the app while Bluetooth or a cable holds the system route, the speaker is taken at its loudest index.
  *
  * Below Android 9 there is no per-index dB figure (`getStreamVolumeDb`), so there is no honest way to know the cut: the
  * gain stays 1 and one INFO line says so.
@@ -88,34 +93,42 @@ class SpeakerVolumeCapController(
         if (playbackCallbackRegistered) runCatching { audioManager?.unregisterAudioPlaybackCallback(playbackCallback) }
         playbackCallbackRegistered = false
         SpeakerVolumeCap.publishAttenuating(false)
+        SpeakerVolumeCap.publishGain(1f)
     }
 
     private fun recompute() {
-        val onSpeaker = onPhoneSpeaker()
-        val cutDb = if (onSpeaker) speakerCutDb() else 0.0
+        val systemOnSpeaker = systemRouteIsSpeaker()
+        val onSpeaker = runCatching { routedDeviceType() }.getOrNull()?.let { SpeakerVolumeCap.isPhoneSpeaker(it) } ?: systemOnSpeaker
+        val cutDb = if (onSpeaker) speakerCutDb(systemOnSpeaker) else 0.0
         val gain = SpeakerVolumeCap.gainFor(cutDb)
         log(onSpeaker, if (gain < 1f) cutDb else 0.0)
         SpeakerVolumeCap.publishAttenuating(gain < 1f)
+        SpeakerVolumeCap.publishGain(gain)
         if (gain == lastGain) return
         lastGain = gain
         onGain(gain)
     }
 
-    private fun onPhoneSpeaker(): Boolean {
-        runCatching { routedDeviceType() }.getOrNull()?.let { return SpeakerVolumeCap.isPhoneSpeaker(it) }
+    /** Where the system sends media, and so whose index `getStreamVolume(STREAM_MUSIC)` is. */
+    private fun systemRouteIsSpeaker(): Boolean {
         val am = audioManager ?: return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { am.getAudioDevicesForAttributes(MEDIA_ATTRIBUTES).firstOrNull()?.type }.getOrNull()
+                ?.let { return SpeakerVolumeCap.isPhoneSpeaker(it) }
+        }
         val outputs = runCatching { am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList() }.getOrDefault(emptyList())
         val candidates = outputs.filter { it.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
             .mapNotNull { d -> OutputClassifier.categoryOf(context, d)?.let { OutputClassifier.Candidate(d.type, it) } }
         return OutputClassifier.route(candidates) == OutputCategory.PHONE_SPEAKER
     }
 
-    private fun speakerCutDb(): Double {
+    private fun speakerCutDb(systemOnSpeaker: Boolean): Double {
         val am = audioManager ?: return 0.0
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return 0.0
-        val index = runCatching { am.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrNull() ?: return 0.0
+        val systemIndex = runCatching { am.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrNull() ?: return 0.0
         val max = runCatching { am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrNull() ?: return 0.0
         val min = runCatching { am.getStreamMinVolume(AudioManager.STREAM_MUSIC) }.getOrNull() ?: return 0.0
+        val index = SpeakerVolumeCap.speakerIndex(systemIndex, max, systemOnSpeaker)
         val cap = SpeakerVolumeCap.capIndex(min, max)
         if (index <= cap) return 0.0
         return SpeakerVolumeCap.attenuationDb(index, cap, speakerDb(am, index), speakerDb(am, cap))
@@ -144,5 +157,9 @@ class SpeakerVolumeCapController(
 
     private companion object {
         const val TAG = "SpeakerVolumeCap"
+        val MEDIA_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
     }
 }

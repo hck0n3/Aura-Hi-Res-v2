@@ -81,12 +81,18 @@ class SpeakerVolumeCapWiringGuardTest {
         // Review of row 1229: the media route, not the connected devices — «Este teléfono» picked in the output switcher
         // with Bluetooth still connected is the speaker. The service's answer: the device picked in the app, else the
         // platform's media route (Android 13+).
-        assertTrue(controller.contains("val onSpeaker = onPhoneSpeaker()"))
-        assertTrue(controller.contains("runCatching { routedDeviceType() }.getOrNull()?.let { return SpeakerVolumeCap.isPhoneSpeaker(it) }"))
+        assertTrue(controller.contains("val onSpeaker = runCatching { routedDeviceType() }.getOrNull()?.let { SpeakerVolumeCap.isPhoneSpeaker(it) } ?: systemOnSpeaker"))
         val routed = service.substringAfter("private fun routedOutputDeviceType(): Int? = runCatching {").substringBefore("}.getOrNull()")
         assertTrue(routed.contains("preferred != null -> preferred.type"))
         assertTrue(routed.contains("Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> audioManager.getAudioDevicesForAttributes("))
         assertTrue(routed.contains(".setUsage(android.media.AudioAttributes.USAGE_MEDIA)"))
+        // The system's media route: whose index STREAM_MUSIC reports (review 2), and the answer when the service has none.
+        assertTrue(controller.contains("val systemOnSpeaker = systemRouteIsSpeaker()"))
+        assertTrue(controller.contains("runCatching { am.getAudioDevicesForAttributes(MEDIA_ATTRIBUTES).firstOrNull()?.type }.getOrNull()"))
+        assertTrue(controller.contains(".setUsage(AudioAttributes.USAGE_MEDIA)"))
+        // Review 3: no wrap of the sink's output provider, no per-track route reader.
+        assertFalse(service.contains("setAudioOutputProvider("))
+        assertFalse(service.contains("OwnAudioRoute"))
         // Unknown route (Android 12 and older): the connected outputs by the row 919 priority, minus HFP-only SCO.
         assertTrue(controller.contains("val candidates = outputs.filter { it.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO }"))
         assertTrue(controller.contains("return OutputClassifier.route(candidates) == OutputCategory.PHONE_SPEAKER"))
@@ -95,7 +101,10 @@ class SpeakerVolumeCapWiringGuardTest {
         assertTrue(controller.contains("override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {\n            recompute()"))
         assertTrue(controller.contains("audioManager?.registerAudioPlaybackCallback(playbackCallback, null)"))
         assertTrue(controller.contains("audioManager?.unregisterAudioPlaybackCallback(playbackCallback)"))
-        assertTrue(controller.contains("val cutDb = if (onSpeaker) speakerCutDb() else 0.0"))
+        assertTrue(controller.contains("val cutDb = if (onSpeaker) speakerCutDb(systemOnSpeaker) else 0.0"))
+        // Review 2: STREAM_MUSIC's index is the system route's device's; off that route the speaker is taken at its max.
+        assertTrue(controller.contains("val index = SpeakerVolumeCap.speakerIndex(systemIndex, max, systemOnSpeaker)"))
+        assertTrue(cap.contains("if (systemRouteIsSpeaker) systemIndex else maxIndex"))
         assertTrue(controller.contains("am.getStreamVolumeDb(AudioManager.STREAM_MUSIC, index, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)"))
         assertTrue(controller.contains("val cap = SpeakerVolumeCap.capIndex(min, max)"))
         assertTrue(controller.contains("SpeakerVolumeCap.attenuationDb(index, cap, speakerDb(am, index), speakerDb(am, cap))"))
@@ -105,6 +114,35 @@ class SpeakerVolumeCapWiringGuardTest {
             assertFalse(text.contains("adjustStreamVolume"))
             assertFalse(text.contains("player.volume ="))
         }
+    }
+
+    @Test
+    fun `the instant video pre-player gets the output picked in the app before it prepares, as the crossfade does`() {
+        // Review 3 (row 421): set before prepare(), never on the live AudioTrack at the swap.
+        val prepare = service.substringAfter("private fun prepareInstantPlayer(").substringBefore("instantVideoPlayer = pre")
+        val setDevice = prepare.indexOf("?.let { pre.setPreferredAudioDevice(it) }")
+        assertTrue(setDevice >= 0)
+        assertTrue(prepare.indexOf("pre.prepare()") > setDevice)
+        val swap = service.substringAfter("internal fun tryInstantVideoSwap(): Boolean {").substringBefore("\n    }\n")
+        assertFalse(swap.contains("setPreferredAudioDevice"))
+        // A device picked while the pre-player waits reaches it too.
+        assertTrue(service.substringAfter("fun setPreferredAudioDevice(deviceId: Int?) {").substringBefore("\n    }\n")
+            .contains("instantVideoPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229"))
+        assertTrue(engine.contains("?.let { sec.setPreferredAudioDevice(it) }"))
+    }
+
+    @Test
+    fun `the previews outside the service's sink obey the cap through their own volume`() {
+        assertTrue(cap.contains("val gain: StateFlow<Float> = gainState.asStateFlow()"))
+        assertTrue(controller.contains("SpeakerVolumeCap.publishGain(gain)"))
+        assertTrue(controller.contains("SpeakerVolumeCap.publishGain(1f)"))
+        val preview = source("app/src/main/kotlin/com/music/echo/ui/screens/playlist/SongPreviewController.kt")
+        assertTrue(preview.contains("volume = PREVIEW_VOLUME * SpeakerVolumeCap.gain.value"))
+        assertTrue(preview.contains("speakerCapJob = scope.launch { SpeakerVolumeCap.gain.collect { player.volume = PREVIEW_VOLUME * it } }"))
+        assertTrue(preview.contains("speakerCapJob?.cancel()"))
+        assertTrue(preview.contains("const val PREVIEW_VOLUME = 0.85f"))
+        val ringtone = source("app/src/main/kotlin/com/music/echo/ui/component/RingtoneTrimmerDialog.kt")
+        assertTrue(ringtone.contains("LaunchedEffect(exoPlayer) { SpeakerVolumeCap.gain.collect { exoPlayer.volume = it } }"))
     }
 
     @Test

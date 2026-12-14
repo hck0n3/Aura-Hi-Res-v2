@@ -98,6 +98,30 @@ class SpeakerVolumeCapTest {
     }
 
     @Test
+    fun `the system's index is measured only when the system route is the speaker too, else the loudest one`() {
+        // Review 2: STREAM_MUSIC's index belongs to the system route's device; with Aura forced onto the speaker while
+        // Bluetooth holds the system route, the speaker is taken at its max index, so it can never pass 80 %.
+        assertEquals(9, SpeakerVolumeCap.speakerIndex(systemIndex = 9, maxIndex = 15, systemRouteIsSpeaker = true))
+        assertEquals(15, SpeakerVolumeCap.speakerIndex(systemIndex = 9, maxIndex = 15, systemRouteIsSpeaker = false))
+        assertEquals(15, SpeakerVolumeCap.speakerIndex(systemIndex = 0, maxIndex = 15, systemRouteIsSpeaker = false))
+        // At that worst-case index the cut is the full dB(max) - dB(idx80) of the speaker's own curve.
+        val cap = SpeakerVolumeCap.capIndex(0, 15)
+        val index = SpeakerVolumeCap.speakerIndex(systemIndex = 3, maxIndex = 15, systemRouteIsSpeaker = false)
+        assertEquals(6.0, SpeakerVolumeCap.attenuationDb(index, cap, 0.0, -6.0), 1e-9)
+    }
+
+    @Test
+    fun `the players outside the sink read a sane gain`() {
+        SpeakerVolumeCap.publishGain(0.5f)
+        assertEquals(0.5f, SpeakerVolumeCap.gain.value, 0f)
+        SpeakerVolumeCap.publishGain(Float.NaN)
+        assertEquals(1f, SpeakerVolumeCap.gain.value, 0f)
+        SpeakerVolumeCap.publishGain(2f)
+        assertEquals(1f, SpeakerVolumeCap.gain.value, 0f)
+        SpeakerVolumeCap.publishGain(1f)
+    }
+
+    @Test
     fun `the sink volume is the player's volume times the cap, every writer included`() {
         val v = SpeakerVolumeCap.SinkVolume()
         assertEquals(1f, v.onRequested(1f), 0f)

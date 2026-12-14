@@ -46,6 +46,16 @@ object SpeakerVolumeCap {
         return (indexDb - capDb).coerceAtLeast(0.0)
     }
 
+    /**
+     * The speaker index to measure the cut at (review 2 of row 1229). `getStreamVolume(STREAM_MUSIC)` is the index of the
+     * device the SYSTEM sends media to; when Aura plays on the speaker while the system route is another device (the
+     * app's own device sheet with Bluetooth or a cable connected, Samsung's separate app sound) that index is the other
+     * device's, and there is no public way to read the speaker's. Then the honest bound is the worst case, the speaker at
+     * [maxIndex]: it can never pass the 80 % level, at the cost of sounding quieter than that if its own index is lower.
+     */
+    fun speakerIndex(systemIndex: Int, maxIndex: Int, systemRouteIsSpeaker: Boolean): Int =
+        if (systemRouteIsSpeaker) systemIndex else maxIndex
+
     /** The phone's own speaker as a routed media device (the safe variant included). */
     fun isPhoneSpeaker(deviceType: Int): Boolean =
         deviceType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || deviceType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE
@@ -114,5 +124,18 @@ object SpeakerVolumeCap {
 
     internal fun publishAttenuating(on: Boolean) {
         attenuatingState.value = on
+    }
+
+    private val gainState = MutableStateFlow(1f)
+
+    /**
+     * The cap's gain (1 = no cut), for the players outside the service's sink: the song preview and the ringtone preview
+     * multiply it into their own `volume`, which media3 also sets on their AudioTrack. Written only by
+     * [SpeakerVolumeCapController]; 1 while the service is not running.
+     */
+    val gain: StateFlow<Float> = gainState.asStateFlow()
+
+    internal fun publishGain(value: Float) {
+        gainState.value = sanitize(value)
     }
 }
