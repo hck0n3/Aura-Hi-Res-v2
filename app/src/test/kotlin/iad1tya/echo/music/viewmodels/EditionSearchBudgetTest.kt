@@ -102,9 +102,13 @@ class EditionSearchBudgetTest {
         assertTrue(list.contains("buildFloorTracks(ArtistHomonyms.provenKnownCatalogue(artistId, artistName).map { it.title to it.trackCount })"))
         assertTrue(list.contains("val hits = editionCandidates(album, page.items, artistName, artistId)"))
         assertTrue(list.contains("acceptsEdition(quality, failing, floor)"))
-        assertTrue(list.contains("val album = pickEdition(matches, floorTracks[target], target) { albumQualityCache[it] }"))
+        assertTrue(list.contains("val album = pickEdition(matches, floorTracks[target], target, target in itunesAlbums) { albumQualityCache[it] }"))
+        assertTrue(list.contains("val itunesAlbums: Set<String> = buildAlbumTitles(itunesPairs)"))
+        // Third review: with no proven floor the album page records no other edition (nor spends a search on it).
+        assertTrue(list.contains("if (floor == null) {\n                return if (ArtistHomonyms.knownCatalogue(artistName).isEmpty()) {"))
+        assertTrue(list.contains("floor != null && isComplete(quality, floor) && quality!!.songCount >= failing.songCount"))
         // Second review: nor is a single the last resort for an album; an album with unknown durations is read, not judged.
-        assertTrue(list.contains("val lastResort = matches.firstOrNull { !singleForAlbum(it, floorTracks[target]) }?.let { key to (it as YTItem) }"))
+        assertTrue(list.contains("val lastResort = matches.firstOrNull { !singleForAlbum(it, target in itunesAlbums) }?.let { key to (it as YTItem) }"))
         assertTrue(list.contains("if (songs.size < 2 || songs.any { it.first <= 0 }) null else cacheAlbumVerdict(browseId, qualityOf(songs))"))
         val search = File(root, "innertube/src/main/kotlin/com/music/innertube/pages/SearchPage.kt").readText()
         assertTrue(search.contains("typeText = secondaryLine.getOrNull(0)?.firstOrNull()?.text,"))
@@ -144,6 +148,9 @@ class EditionSearchBudgetTest {
         assertTrue(ArtistItemsViewModel.acceptsEdition(ArtistItemsViewModel.qualityOf(album), failing, floor))
         assertFalse("an unread hit is no edition", ArtistItemsViewModel.acceptsEdition(null, failing, floor))
         assertFalse("not the bundle again", ArtistItemsViewModel.acceptsEdition(failing, failing, floor))
+        // Third review: no proven floor (the album opened without his page: no proof), no edition — a 10-of-23 upload would pass.
+        assertFalse(ArtistItemsViewModel.acceptsEdition(ArtistItemsViewModel.qualityOf(album.take(10)), failing, null))
+        assertFalse(ArtistItemsViewModel.acceptsEdition(ArtistItemsViewModel.qualityOf(album), failing, null))
         // Found, it is recorded: the tile on the artist page and the album page open the album.
         AlbumEditions.record(bundleTile, albumTile)
         assertEquals(albumTile.browseId, AlbumEditions.openId(bundleTile.browseId))
@@ -166,14 +173,14 @@ class EditionSearchBudgetTest {
         // Phase A probed the bundle (it fails); the album and the single are not known yet.
         val known = mapOf(bundleTile.browseId to ArtistItemsViewModel.qualityOf(bundle))
         val matches = listOf(xmas, bundleTile, albumTile)
-        assertEquals(albumTile, pickEdition(matches, floor, target) { known[it] })
+        assertEquals(albumTile, pickEdition(matches, floor, target, true) { known[it] })
         // Before, the first hit not known to fail was taken: the single, which then failed the floor and left the bundle the best.
         assertEquals(xmas, matches.firstOrNull { known[it.browseId] == null })
         // An edition known to pass is taken first, wherever it stands.
         val passed = known + (albumTile.browseId to ArtistItemsViewModel.qualityOf(album))
-        assertEquals(albumTile, pickEdition(listOf(bundleTile, xmas, albumTile), floor, target) { passed[it] })
+        assertEquals(albumTile, pickEdition(listOf(bundleTile, xmas, albumTile), floor, target, true) { passed[it] })
         // Every hit known to fail: none (the community lists are looked at).
-        assertEquals(null, pickEdition(listOf(bundleTile), floor, target) { known[it] })
+        assertEquals(null, pickEdition(listOf(bundleTile), floor, target, true) { known[it] })
         // The list shows one «Lauren Daigle» 2023: the album, in the bundle's place.
         val listed = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupeReleases(listOf(bundleTile, tile("MPREb_luc", "Look Up Child", 2018), albumTile)) {
             editionRank(passed[it.browseId])
@@ -209,19 +216,24 @@ class EditionSearchBudgetTest {
         val single = tile("MPREb_single", "Lauren Daigle", 2023).copy(typeText = "Single")
         val typedAlbum = albumTile.copy(typeText = "Album")
         val known = mapOf(bundleTile.browseId to ArtistItemsViewModel.qualityOf(bundle))
-        assertEquals(typedAlbum, pickEdition(listOf(single, bundleTile, typedAlbum), floor, target) { known[it] })
-        assertTrue(singleForAlbum(single, floor))
-        assertTrue(singleForAlbum(single.copy(typeText = "Sencillo"), floor))
+        assertTrue("iTunes lists «Lauren Daigle» as an album", target in buildAlbumTitles(itunes))
+        assertEquals(typedAlbum, pickEdition(listOf(single, bundleTile, typedAlbum), floor, target, true) { known[it] })
+        assertTrue(singleForAlbum(single, true))
+        assertTrue(singleForAlbum(single.copy(typeText = "Sencillo"), true))
         // Only the single left: none (the community lists are looked at), never the single.
-        assertEquals(null, pickEdition(listOf(single, bundleTile), floor, target) { known[it] })
-        // A release iTunes counts as a single (up to 3 songs) still takes YouTube's single; an unknown type excludes nothing.
-        assertFalse(singleForAlbum(single, 3))
-        assertFalse(singleForAlbum(single.copy(typeText = "シングル"), floor))
-        assertEquals(single, pickEdition(listOf(single), 1, target) { null })
+        assertEquals(null, pickEdition(listOf(single, bundleTile), floor, target, true) { known[it] })
+        // Third review: by iTunes' naming, not a song count — an EP of 5 YouTube types «Single» may be its edition; an unknown type
+        // excludes nothing.
+        val ep = listOf("Look Up Child (Remixes) - EP" to 5)
+        assertTrue(buildAlbumTitles(ep).isEmpty())
+        assertFalse(singleForAlbum(single, false))
+        assertEquals(single, pickEdition(listOf(single), 5, target, false) { null })
+        assertFalse(singleForAlbum(single.copy(typeText = "シングル"), true))
+        assertEquals(single, pickEdition(listOf(single), 1, target, false) { null })
         // Among exact titles known to pass, the one with more songs.
         val small = tile("MPREb_small", "Lauren Daigle", 2023)
         val passed = mapOf(small.browseId to AlbumQuality(23, true), albumTile.browseId to AlbumQuality(25, true))
-        assertEquals(albumTile, pickEdition(listOf(small, albumTile), floor, target) { passed[it] })
+        assertEquals(albumTile, pickEdition(listOf(small, albumTile), floor, target, true) { passed[it] })
     }
 
     @Test

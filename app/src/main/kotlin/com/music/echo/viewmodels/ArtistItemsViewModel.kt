@@ -767,8 +767,14 @@ fun looksLikeClipBundle(durations: List<Int>): Boolean {
  * Christmas» (iTunes, 2026); taken first, it would be the only hit probed, fail the floor of 23, and leave the 8-clip bundle as the
  * best of the group.
  */
-internal fun pickEdition(matches: List<AlbumItem>, floor: Int?, target: String, quality: (String) -> AlbumQuality?): AlbumItem? {
-    val ordered = matches.filterNot { singleForAlbum(it, floor) }.sortedWith(
+internal fun pickEdition(
+    matches: List<AlbumItem>,
+    floor: Int?,
+    target: String,
+    albumRelease: Boolean,
+    quality: (String) -> AlbumQuality?,
+): AlbumItem? {
+    val ordered = matches.filterNot { singleForAlbum(it, albumRelease) }.sortedWith(
         compareByDescending<AlbumItem> { iTunesDiscography.normalizeTitle(it.title) == target }
             .thenByDescending { quality(it.browseId)?.songCount ?: 0 },
     )
@@ -777,16 +783,25 @@ internal fun pickEdition(matches: List<AlbumItem>, floor: Int?, target: String, 
 }
 
 /**
- * Row 1222 (second review): [hit] is a single YouTube Music offers for a release iTunes knows with [floor] ≥ 4 songs (an EP or an
- * album; Apple calls a release of up to 3 a single). The normalized title drops «- Single» and YouTube titles its singles without it, so
- * a same-titled single ties with the album as an exact match; it is never the album's edition. The type is the search line's first
- * word ([AlbumItem.typeText]), known in English and Spanish ([iad1tya.echo.music.releaseradar.ReleaseRadarMatching.youTubeHeaderType]);
- * in another language nothing is excluded (its song count then decides, once read).
+ * Row 1222 (second review): [hit] is a single YouTube Music offers for an ALBUM of iTunes ([albumRelease]: [buildAlbumTitles]). The
+ * normalized title drops «- Single» and YouTube titles its singles without it, so a same-titled single ties with the album as an exact
+ * match; it is never the album's edition. The type is the search line's first word ([AlbumItem.typeText]), known in English and Spanish
+ * ([iad1tya.echo.music.releaseradar.ReleaseRadarMatching.youTubeHeaderType]); in another language nothing is excluded (its song count
+ * then decides, once read). Third review: by iTunes' own naming, no song-count threshold — an EP («X (Remixes) - EP», 5 songs) that
+ * YouTube types «Single» may still be its edition.
  */
-internal fun singleForAlbum(hit: AlbumItem, floor: Int?): Boolean =
-    floor != null && floor >= 4 &&
+internal fun singleForAlbum(hit: AlbumItem, albumRelease: Boolean): Boolean =
+    albumRelease &&
         iad1tya.echo.music.releaseradar.ReleaseRadarMatching.youTubeHeaderType(hit.typeText) ==
         iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_SINGLE
+
+/**
+ * Row 1222 (third review): the normalized titles iTunes lists as an album — a release of that title not marked «- EP» or «- Single»
+ * ([isEpOrSingle]) in its name.
+ */
+fun buildAlbumTitles(itunesMeta: List<Pair<String, Int>>): Set<String> =
+    itunesMeta.filterNot { (raw, _) -> isEpOrSingle(raw) }
+        .mapNotNullTo(HashSet()) { (raw, _) -> iTunesDiscography.normalizeTitle(raw).takeIf { it.isNotBlank() } }
 
 /**
  * Row 1222 (review): the order the artist page reads its edition [candidates] in, within its few reads: a title the page lists twice
@@ -1181,11 +1196,20 @@ constructor(
             reads: java.util.concurrent.atomic.AtomicInteger,
             maxReads: Int,
         ): Result<AlbumItem?> {
+            // Row 1221 (review): the floor only from an iTunes artist proven to be this one — never a namesake's track count.
+            val floor = buildFloorTracks(ArtistHomonyms.provenKnownCatalogue(artistId, artistName).map { it.title to it.trackCount })[plainKey(reconKey(album.title))]
+            // Row 1222 (third review): no proven floor, no replacement (an album opened with his page never seen has no proof; a 10-of-23
+            // upload would pass) — asked again later while his iTunes catalogue is not read yet, a definite «none» once it is.
+            if (floor == null) {
+                return if (ArtistHomonyms.knownCatalogue(artistName).isEmpty()) {
+                    Result.failure(IllegalStateException("no proven floor yet"))
+                } else {
+                    Result.success(null)
+                }
+            }
             val page = YouTube.search(editionQuery(artistName, album), YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
                 ?: return Result.failure(IllegalStateException("search not answered"))
             val hits = editionCandidates(album, page.items, artistName, artistId)
-            // Row 1221 (review): the floor only from an iTunes artist proven to be this one — never a namesake's track count.
-            val floor = buildFloorTracks(ArtistHomonyms.provenKnownCatalogue(artistId, artistName).map { it.title to it.trackCount })[plainKey(reconKey(album.title))]
             var unjudged = false
             val found = hits.firstOrNull { hit ->
                 val quality = albumQualityCache[hit.browseId]
@@ -1216,9 +1240,12 @@ constructor(
                 .take(3)
         }
 
-        /** Row 1222: a read edition ([quality]) replaces [failing] — complete against [floor] and at least as many songs. Pure. */
+        /**
+         * Row 1222: a read edition ([quality]) replaces [failing] — complete against [floor] and at least as many songs. Pure. Third
+         * review: never without a floor (an unproven catalogue): any edition of ≥ 8 good songs would pass for a 23-song album.
+         */
         internal fun acceptsEdition(quality: AlbumQuality?, failing: AlbumQuality, floor: Int?): Boolean =
-            isComplete(quality, floor) && quality!!.songCount >= failing.songCount
+            floor != null && isComplete(quality, floor) && quality!!.songCount >= failing.songCount
 
         /**
          * The ONLY writer of [albumQualityCache]. Turns an already-fetched track list into a verdict and stores it
@@ -1386,7 +1413,7 @@ constructor(
                                 (first.items + more).filterIsInstance<SongItem>()
                             }.orEmpty()
                             val extra = iad1tya.echo.music.ui.screens.artist.ArtistDiscography
-                                .missingSongs(baseItems.filterIsInstance<SongItem>(), found, name)
+                                .missingSongs(baseItems.filterIsInstance<SongItem>(), found, name, artistIds = setOfNotNull(artistId?.takeIf { it.startsWith("UC") }))
                                 .filterExplicit(hideExplicit)
                                 .filterVideoSongs(hideVideoSongs)
                                 .let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
@@ -1546,6 +1573,8 @@ constructor(
         // instrumental YouTube candidates (a real instrumental album is not a karaoke duplicate). Matched
         // AFTER normalization, so a parenthesised "(Instrumental)" edition cannot whitelist the studio title.
         val itunesInstrumental: Set<String> = buildInstrumentalTitles(itunesPairs)
+        // Row 1222 (third review): the titles iTunes lists as albums — only for those is YouTube's «Single» never the edition.
+        val itunesAlbums: Set<String> = buildAlbumTitles(itunesPairs)
         val itunes = itunesMeta.map { it.title }.distinct()
         // Ronda 9 (dueño): "que se apegue al orden de las discografías de iTunes y Apple Music" — see
         // buildReleaseDates. Used only at final assembly, below, to ORDER the published list.
@@ -1681,8 +1710,8 @@ constructor(
                     // Row 1039: not just the first hit — an edition this session already probed as failing (Lauren Daigle's 8-clip
                     // bundle, filed under the album's own title) is skipped for one that passed or is not known yet; when every hit is
                     // known to fail, the community-playlist fallback below still runs, and the first hit stays the last resort.
-                    val album = pickEdition(matches, floorTracks[target], target) { albumQualityCache[it] }
-                    val lastResort = matches.firstOrNull { !singleForAlbum(it, floorTracks[target]) }?.let { key to (it as YTItem) }
+                    val album = pickEdition(matches, floorTracks[target], target, target in itunesAlbums) { albumQualityCache[it] }
+                    val lastResort = matches.firstOrNull { !singleForAlbum(it, target in itunesAlbums) }?.let { key to (it as YTItem) }
                     if (album != null) {
                         // Quality is gated later during reconciliation (Phase C/D), so a truncated album
                         // hit here can still lose to a full community upload for the same title.

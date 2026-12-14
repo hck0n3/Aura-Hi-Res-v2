@@ -234,4 +234,58 @@ class DiscographyIdentityTest {
         ArtistHomonyms.noteProof("UCplain_proof_1221", listOf(lithuanian))
         assertEquals(setOf("Dešimties Metų Istorija"), ArtistHomonyms.proofTitles("UCplain_proof_1221"))
     }
+
+    private fun credit(id: String, title: String, vararg artists: Pair<String, String?>) =
+        com.music.innertube.models.SongItem(id = id, title = title, artists = artists.map { com.music.innertube.models.Artist(it.first, it.second) }, thumbnail = "")
+
+    @Test
+    fun `row 1221 third review - a song is his by his channel id, or by a whole name, never by part of one`() {
+        val disc = iad1tya.echo.music.ui.screens.artist.ArtistDiscography
+        val mora = setOf("UCmora")
+        // A search for «feat. Mora» also brings Morat's songs; for «feat. Kali», Kali Uchis'.
+        assertFalse(disc.guestOf(credit("m1", "Besos En Guerra", "Morat" to "UCmorat", "Juanes" to "UCjuanes"), mora, "Mora"))
+        assertFalse(disc.guestOf(credit("k1", "telepatía", "Kali Uchis" to "UCuchis"), setOf("UCkali"), "Kali"))
+        assertTrue(disc.guestOf(credit("m2", "Memorias", "Jhayco" to "UCjhayco", "Mora" to "UCmora"), mora, "Mora"))
+        // A namesake with the same name but another channel is not him; his own song is no guest.
+        assertFalse(disc.guestOf(credit("m3", "Otra", "DJ X" to "UCdjx", "Mora" to "UCotherMora"), mora, "Mora"))
+        assertFalse(disc.guestOf(credit("m4", "La Inocente", "Mora" to "UCmora", "Feid" to "UCfeid"), mora, "Mora"))
+        // No ids at all: a whole credited name, or the «feat.» part of the title.
+        assertTrue(disc.guestOf(credit("n1", "Song", "Someone & Mora" to null), mora, "Mora"))
+        assertFalse(disc.guestOf(credit("n2", "Song", "Someone & Morat" to null), mora, "Mora"))
+        assertTrue(disc.guestOf(credit("n3", "Song (feat. Mora)", "Someone" to null), mora, "Mora"))
+        assertFalse(disc.guestOf(credit("n4", "Song (feat. Morat)", "Someone" to null), mora, "Mora"))
+        assertFalse("ids present: the title is not looked at", disc.guestOf(credit("n5", "Song (feat. Mora)", "Someone" to "UCsomeone"), mora, "Mora"))
+        assertTrue(disc.namedIn(listOf("Lil Nas X, Billy Ray Cyrus"), "Lil Nas X"))
+        assertTrue(disc.namedIn(listOf("Wisin y Yandel & Daddy Yankee"), "Wisin y Yandel"))
+        assertFalse(disc.namedIn(listOf("Kali Uchis"), "Kali"))
+        // «Ver todos» of his songs: the band «KALI» is not the rapper Kali; with no id known, by name as before.
+        val band = credit("b1", "Desire", "KALI" to "UCkaliBand")
+        val his = credit("r1", "Na ceste", "Kali" to "UCkali")
+        assertEquals(listOf("r1"), disc.missingSongs(emptyList(), listOf(band, his), "Kali", artistIds = setOf("UCkali")).map { it.id })
+        assertEquals(listOf("b1", "r1"), disc.missingSongs(emptyList(), listOf(band, his), "Kali").map { it.id })
+    }
+
+    @Test
+    fun `row 1221 third review - the app's guest shelf, its videos and the namesake evidence follow the same rule`() {
+        val page = read("viewmodels/ArtistViewModel.kt")
+        assertTrue(page.contains("?.filter { s -> iad1tya.echo.music.ui.screens.artist.ArtistDiscography.guestOf(s, channelIds(page), artistName) }"))
+        assertFalse(page.contains("it.name.contains(artistName, ignoreCase = true)"))
+        assertTrue(page.contains("v.isVideoSong && iad1tya.echo.music.ui.screens.artist.ArtistDiscography.creditsArtist(v.artists, channelIds(page), artistName)"))
+        assertTrue(page.contains("iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer.videoSearchArtistIds = channelIds(page)"))
+        // A guest shelf kept on the phone by an older version is filtered again, live and painted from the phone.
+        assertTrue(page.contains("val filteredSections = creditedGuests(page.sections, page)"))
+        assertTrue(page.contains("sections = creditedGuests(persisted.sections, persisted)"))
+        assertTrue(page.contains("creditedGuests(persisted.sections, persisted).find { it.title.equals(\"Aparece en\", ignoreCase = true) }"))
+        assertTrue(page.contains("}.filter { it !is SongItem || iad1tya.echo.music.ui.screens.artist.ArtistDiscography.guestCredits(it, channelIds(page), artistName) }"))
+        // The namesake evidence (which also decides what proves a store's catalogue) from the shelves YouTube sent only, and the evidence
+        // and the editions' floors run again once those are known.
+        assertTrue(page.contains("fun checkNamesakes(drawn: List<ArtistSection>, artistName: String?) {\n        val sections = sentSections"))
+        assertTrue(page.contains("checkNamesakes(filteredSections, filteredPage.artist.title)\n                    probedSections?.let { probeEditions(it) }"))
+        assertTrue(page.contains("    fun probeEditions(sections: List<ArtistSection>) {\n        probedSections = sections"))
+        val grid = read("ui/screens/artist/ArtistAlbumsGridScreen.kt")
+        assertTrue(grid.contains("(artist.isNullOrBlank() || ArtistDiscography.creditsArtist(v.artists, artistIds, artist)) &&"))
+        assertFalse(grid.contains("it.name.contains(artist, ignoreCase = true)"))
+        assertTrue(read("viewmodels/ArtistItemsViewModel.kt").contains(
+            ".missingSongs(baseItems.filterIsInstance<SongItem>(), found, name, artistIds = setOfNotNull(artistId?.takeIf { it.startsWith(\"UC\") }))"))
+    }
 }

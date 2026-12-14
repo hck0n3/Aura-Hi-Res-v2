@@ -67,10 +67,14 @@ object ArtistSectionBuffer {
     var searchQuery: String? = null
     var artistNameFilter: String? = null
 
+    /** Row 1221 (third review): the channel ids of the artist [artistNameFilter] names — a namesake's video is never his. */
+    var artistIdsFilter: Set<String> = emptySet()
+
     /** Stashed by [iad1tya.echo.music.viewmodels.ArtistViewModel] when synthesizing Videos oficiales. */
     var videoSearchContinuation: String? = null
     var videoSearchQuery: String? = null
     var videoSearchArtistFilter: String? = null
+    var videoSearchArtistIds: Set<String> = emptySet()
 
     /**
      * Owner 2026-12-03 («álbumes en vivo… sin ponerlos repetidos»): the «Álbumes en vivo» of the artist page [liveAlbumsArtistId] that
@@ -120,10 +124,12 @@ object ArtistSectionBuffer {
             continuation = videoSearchContinuation
             searchQuery = videoSearchQuery
             artistNameFilter = videoSearchArtistFilter
+            artistIdsFilter = videoSearchArtistIds
         } else {
             continuation = null
             searchQuery = null
             artistNameFilter = null
+            artistIdsFilter = emptySet()
         }
     }
 
@@ -154,6 +160,7 @@ suspend fun loadArtistVideoSearchContinuation(
     continuation: String,
     artistNameFilter: String?,
     hideExplicit: Boolean,
+    artistIds: Set<String> = ArtistSectionBuffer.artistIdsFilter,
 ): Pair<List<YTItem>, String?> = withContext(Dispatchers.IO) {
     val page = YouTube.searchContinuation(continuation).getOrNull()
         ?: return@withContext currentItems to null
@@ -162,7 +169,8 @@ suspend fun loadArtistVideoSearchContinuation(
         .filterIsInstance<SongItem>()
         .filter { v ->
             v.isVideoSong &&
-                (artist.isNullOrBlank() || v.artists.any { it.name.contains(artist, ignoreCase = true) }) &&
+                // Row 1221 (third review): his by channel id, or by a whole name — not «Morat» on Mora's page.
+                (artist.isNullOrBlank() || ArtistDiscography.creditsArtist(v.artists, artistIds, artist)) &&
                 (!hideExplicit || !v.explicit)
         }
     val merged = (currentItems + added).distinctBy { it.id }.take(ArtistSectionBuffer.MAX_SEARCH_ITEMS)

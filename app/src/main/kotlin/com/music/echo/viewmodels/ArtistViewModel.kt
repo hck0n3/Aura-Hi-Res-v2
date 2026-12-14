@@ -444,6 +444,7 @@ class ArtistViewModel @Inject constructor(
      * ([AlbumQuality.clipBundle]) is searched for, as on the album page: a real one failing for a short «Reprise» is not.
      */
     fun probeEditions(sections: List<ArtistSection>) {
+        probedSections = sections
         val own = sections.filterNot { iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(it.title) }
         val albums = own.flatMap { it.items }.filterIsInstance<com.music.innertube.models.AlbumItem>().distinctBy { it.browseId }
         val repeated = albums.groupBy { iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(it.title) + "|" + (it.year ?: 0) }
@@ -526,11 +527,16 @@ class ArtistViewModel @Inject constructor(
     private var namesakeCatalogueAsked = false
 
     /**
-     * Row 1039: adds the albums and the other items the page shows ([sections]: its shelves as drawn, the stores' releases included)
-     * to the artist's namesake evidence and, when a suspect waits for his iTunes catalogue, has it read
-     * ([ArtistHomonyms.requestCatalogue]: shared, paced, never parked behind this page) — once a page.
+     * Row 1039: adds the albums and the other items the page shows to the artist's namesake evidence and, when a suspect waits for his
+     * iTunes catalogue, has it read ([ArtistHomonyms.requestCatalogue]: shared, paced, never parked behind this page) — once a page.
+     * Row 1221 (third review): from the shelves YouTube Music sent for his channel only ([sentSections]; nothing until they are known —
+     * the live page calls this again), never the shelves as drawn ([drawn]): that evidence also decides what proves whose a store's catalogue is
+     * ([ArtistHomonyms.proofTitles]), and «Videos oficiales» or «Aparece en» built by the app hold another artist's titles. The screen
+     * still hides from the shelves as drawn ([ArtistHomonyms.withoutHidden] adds them itself).
      */
-    fun checkNamesakes(sections: List<ArtistSection>, artistName: String?) {
+    @Suppress("UNUSED_PARAMETER")
+    fun checkNamesakes(drawn: List<ArtistSection>, artistName: String?) {
+        val sections = sentSections
         val own = ArtistHomonyms.ownAlbums(sections)
         if (own.isEmpty()) return
         if (namesakeTimer == null) {
@@ -969,6 +975,35 @@ class ArtistViewModel @Inject constructor(
      * adds any («Aparece en», «Videos oficiales», the stores' shelves): the only ones that prove whose a store's catalogue is.
      */
     @Volatile private var sentSections: List<ArtistSection> = emptyList()
+
+    /** Row 1221 (third review): this artist's channel ids — the one navigated to, the page's own and the one it resolved to. */
+    private fun channelIds(page: ArtistPage?): Set<String> =
+        (listOfNotNull(artistId, resolvedChannelIds[artistId]) + listOfNotNull(page?.artist?.id, page?.artist?.channelId))
+            .filterTo(HashSet()) { it.isNotBlank() }
+
+    /**
+     * Row 1221 (third review): [sections] with each guest shelf's songs credited to this artist only ([iad1tya.echo.music.ui.screens
+     * .artist.ArtistDiscography.guestCredits]); its albums and lists stay (YouTube Music's own). A shelf left with nothing goes.
+     */
+    private fun creditedGuests(sections: List<ArtistSection>, page: ArtistPage): List<ArtistSection> {
+        val name = page.artist.title.trim()
+        if (name.isEmpty()) return sections
+        val ids = channelIds(page)
+        return sections.mapNotNull { section ->
+            if (!iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(section.title)) return@mapNotNull section
+            val kept = section.items.filter {
+                it !is SongItem || iad1tya.echo.music.ui.screens.artist.ArtistDiscography.guestCredits(it, ids, name)
+            }
+            when {
+                kept.size == section.items.size -> section
+                kept.isEmpty() -> null
+                else -> section.copy(items = kept)
+            }
+        }
+    }
+
+    // Row 1221 (third review): the shelves the screen last asked [probeEditions] about, asked again once the page's own proof is known.
+    private var probedSections: List<ArtistSection>? = null
 
     /**
      * Round 4: the artist's own releases YouTube Music has beyond the page's shelves — each own album / single shelf's «Ver todos» list
@@ -1713,10 +1748,10 @@ class ArtistViewModel @Inject constructor(
                     noteLibraryArtistName(it.artist.title)
                 }
                     ?: ArtistPageCache.load(context, artistId)?.let { persisted ->
-                        persisted.sections.find { it.title.equals("Aparece en", ignoreCase = true) }?.let { appearsOnRaw[artistId] = it }
+                        creditedGuests(persisted.sections, persisted).find { it.title.equals("Aparece en", ignoreCase = true) }?.let { appearsOnRaw[artistId] = it }
                         if (artistPage == null) {
                             val filtered = persisted.copy(
-                                sections = persisted.sections
+                                sections = creditedGuests(persisted.sections, persisted)
                                     .map { s -> s.copy(items = iad1tya.echo.music.utils.UnavailableSongs.playableOnly(s.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts))) }
                                     .filter { s -> s.items.isNotEmpty() }
                             )
@@ -1790,7 +1825,9 @@ class ArtistViewModel @Inject constructor(
             while (!loaded && attempt < 3 && isActive) {
             withContext(Dispatchers.IO) { (kept?.let { Result.success(it) } ?: YouTube.artist(effectiveArtistId)) }
                 .onSuccess { page ->
-                    val filteredSections = page.sections
+                    // Row 1221 (third review): a guest shelf kept on the phone by an older version (its «feat.» search credited by part of
+                    // a name: Morat on Mora's page) is filtered again as a new one is.
+                    val filteredSections = creditedGuests(page.sections, page)
                         .map { section ->
                             section.copy(items = iad1tya.echo.music.utils.UnavailableSongs.playableOnly(section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts)))
                         }
@@ -1799,6 +1836,11 @@ class ArtistViewModel @Inject constructor(
                     val filteredPage = page.copy(sections = filteredSections)
                     sentSections = filteredSections
                     artistPage = filteredPage
+                    // Row 1221 (third review): the namesake evidence and the editions' floors from the shelves YouTube sent, now that they
+                    // are known — a page painted from the phone before ran them without (its shelves may compare equal, so the screen's
+                    // effects would not run again).
+                    checkNamesakes(filteredSections, filteredPage.artist.title)
+                    probedSections?.let { probeEditions(it) }
                     noteLibraryArtistName(filteredPage.artist.title)
                     pageCache[artistId] = filteredPage
                     loaded = true
@@ -1859,19 +1901,9 @@ class ArtistViewModel @Inject constructor(
                                                     YouTube.search(q, YouTube.SearchFilter.FILTER_SONG)
                                                         .getOrNull()?.items
                                                         ?.filterIsInstance<com.music.innertube.models.SongItem>()
-                                                        ?.filter { s ->
-                                                            val credited = s.artists.any {
-                                                                it.name.contains(artistName, ignoreCase = true)
-                                                            }
-                                                            val inTitle = s.title.contains(artistName, ignoreCase = true) &&
-                                                                (s.title.contains("feat", ignoreCase = true) ||
-                                                                    s.title.contains("ft.", ignoreCase = true) ||
-                                                                    s.title.contains("with ", ignoreCase = true))
-                                                            (credited || inTitle) &&
-                                                                s.artists.firstOrNull()
-                                                                    ?.name
-                                                                    ?.equals(artistName, ignoreCase = true) != true
-                                                        }
+                                                        // Row 1221 (third review): his by channel id, or by a whole credited name — the
+                                                        // search for «feat. Mora» also brings Morat's songs, «feat. Kali» Kali Uchis'.
+                                                        ?.filter { s -> iad1tya.echo.music.ui.screens.artist.ArtistDiscography.guestOf(s, channelIds(page), artistName) }
                                                         ?.take(15)
                                                         .orEmpty()
                                                 }
@@ -1881,7 +1913,8 @@ class ArtistViewModel @Inject constructor(
                                 }.orEmpty()
                                 fromFeatSearch.distinctBy { it.id }
                             }
-                        }.take(60)
+                        }.filter { it !is SongItem || iad1tya.echo.music.ui.screens.artist.ArtistDiscography.guestCredits(it, channelIds(page), artistName) }
+                            .take(60)
                         val items = guests.filter { !hideExplicit || !it.explicit }
                         if (items.isEmpty()) return@launch
                         withContext(Dispatchers.Main) {
@@ -1932,7 +1965,8 @@ class ArtistViewModel @Inject constructor(
                         val videos = searchResult.items
                             .filterIsInstance<com.music.innertube.models.SongItem>()
                             .filter { v ->
-                                v.isVideoSong && v.artists.any { it.name.contains(artistName, ignoreCase = true) }
+                                // Row 1221 (third review): by his channel id, or a whole credited name — never part of one.
+                                v.isVideoSong && iad1tya.echo.music.ui.screens.artist.ArtistDiscography.creditsArtist(v.artists, channelIds(page), artistName)
                             }
                             .filter { !hideExplicit || !it.explicit }
                             .distinctBy { it.id }
@@ -1948,6 +1982,7 @@ class ArtistViewModel @Inject constructor(
                                 artistName
                             iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer.videoSearchArtistFilter =
                                 artistName
+                            iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer.videoSearchArtistIds = channelIds(page)
                             artistPage = current.copy(
                                 sections = current.sections + com.music.innertube.pages.ArtistSection(
                                     title = "Videos oficiales",

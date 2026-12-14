@@ -31,16 +31,73 @@ object ArtistDiscography {
         found: List<com.music.innertube.models.SongItem>,
         artistName: String,
         limit: Int = 60,
+        artistIds: Set<String> = emptySet(),
     ): List<com.music.innertube.models.SongItem> {
         val wanted = fold(artistName)
         if (wanted.isEmpty()) return emptyList()
         fun titleKey(s: com.music.innertube.models.SongItem) = fold(s.title) + "|" + fold(s.artists.firstOrNull()?.name.orEmpty())
         val seenIds = listed.mapTo(HashSet()) { it.id }
         val seenTitles = listed.mapTo(HashSet()) { titleKey(it) }
+        // Row 1221 (third review): by his channel id when the hit's credit carries ids — the band «KALI» is no song of the rapper Kali.
         return found.filter { song ->
-            song.artists.any { fold(it.name) == wanted } && seenIds.add(song.id) && seenTitles.add(titleKey(song))
+            creditsArtist(song.artists, artistIds, artistName) && seenIds.add(song.id) && seenTitles.add(titleKey(song))
         }.take(limit)
     }
+
+    /**
+     * Row 1221 (third review, owner 2026-12-14: «cosas que nada que ver»): [artists] (a song's or video's credit) names THIS artist. When
+     * the credit carries channel ids, only by his ([artistIds]: his page's ids) — a namesake shares the name, never the channel. With no
+     * id at all (or none of his known: [artistIds] empty, as before), by a whole credited name equal to [artistName] (accents, case and punctuation aside): a credit is split at its «,», «&»,
+     * «x», «y», «and», «with», «con», «feat.» — never a part of a name («Morat» is not «Mora», «Kali Uchis» is not «Kali»). Pure.
+     */
+    internal fun creditsArtist(artists: List<com.music.innertube.models.Artist>, artistIds: Set<String>, artistName: String): Boolean {
+        if (artistIds.isNotEmpty() && artists.any { !it.id.isNullOrBlank() }) return artists.any { it.id != null && it.id in artistIds }
+        return namedIn(artists.map { it.name }, artistName)
+    }
+
+    /**
+     * Row 1221 (third review): a guest song of a search for «feat. <artist>» credits him — in its credit ([creditsArtist]), or, when its
+     * credit carries no channel id, in the «feat.» part of its title by a whole name ([titleCredits]); and it is not his own (he is not
+     * its first artist). Pure.
+     */
+    internal fun guestOf(song: com.music.innertube.models.SongItem, artistIds: Set<String>, artistName: String): Boolean =
+        guestCredits(song, artistIds, artistName) && !leads(song.artists, artistIds, artistName)
+
+    /** Row 1221 (third review): he is the first credited artist of [artists] — by id, or by the first name of an unlinked credit. */
+    private fun leads(artists: List<com.music.innertube.models.Artist>, artistIds: Set<String>, artistName: String): Boolean {
+        val first = artists.firstOrNull() ?: return false
+        if (artistIds.isNotEmpty() && artists.any { !it.id.isNullOrBlank() }) return first.id != null && first.id in artistIds
+        val wanted = fold(artistName)
+        return fold(first.name) == wanted || fold(first.name.split(NAME_LIST_SPLIT).first()) == wanted
+    }
+
+    /** Row 1221 (third review): [guestOf] without the «not his own» part — what a guest shelf kept on the phone is filtered again by. */
+    internal fun guestCredits(song: com.music.innertube.models.SongItem, artistIds: Set<String>, artistName: String): Boolean {
+        val noIds = artistIds.isEmpty() || song.artists.none { !it.id.isNullOrBlank() }
+        return creditsArtist(song.artists, artistIds, artistName) || (noIds && titleCredits(song.title, artistName))
+    }
+
+    private val NAME_LIST_SPLIT = Regex("""\s*(?:,|&|/|\bfeat\.?|\bft\.?|\bfeaturing\b)\s*""", RegexOption.IGNORE_CASE)
+
+    private val CREDIT_SPLIT =
+        Regex("""\s*(?:,|&|\+|/|\bx\b|\by\b|\band\b|\bwith\b|\bcon\b|\bfeat\.?|\bft\.?|\bfeaturing\b)\s*""", RegexOption.IGNORE_CASE)
+
+    /** Row 1221 (third review): one of [credits], whole or split at its separators, is [artistName] (as [fold]). */
+    internal fun namedIn(credits: List<String>, artistName: String): Boolean {
+        val wanted = fold(artistName)
+        if (wanted.isEmpty()) return false
+        // First at the list's own separators («Lil Nas X, Billy Ray Cyrus»; «Wisin y Yandel & …»), then at every one.
+        return credits.any { credit ->
+            fold(credit) == wanted || credit.split(NAME_LIST_SPLIT).any { fold(it) == wanted } || credit.split(CREDIT_SPLIT).any { fold(it) == wanted }
+        }
+    }
+
+    private val TITLE_CREDIT =
+        Regex("""(?:[(\[]\s*(?:feat\.?|ft\.?|featuring|with|con)\s+([^)\]]+)[)\]])|(?:\s(?:feat\.?|ft\.?|featuring)\s+(.+)$)""", RegexOption.IGNORE_CASE)
+
+    /** Row 1221 (third review): the «(feat. …)» / «ft. …» part of [title] names [artistName] as a whole credit ([namedIn]). */
+    internal fun titleCredits(title: String, artistName: String): Boolean =
+        TITLE_CREDIT.findAll(title).any { m -> namedIn(listOf(m.groupValues[1].ifEmpty { m.groupValues[2] }), artistName) }
 
     /**
      * [items] without the repeated releases; every other kind of item (songs, videos, playlists, artists) is only de-duplicated by id, as
