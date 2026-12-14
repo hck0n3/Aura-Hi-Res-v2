@@ -1268,6 +1268,17 @@ class VideoModeCoordinator(private val service: MusicService) {
         if (service.player.currentMediaItem?.mediaId == waiting) prefetchCurrentVideoUrl()
     }
 
+    /** Row 1272: at most one waiter; it parks on the visibility flag (no polling) and re-runs every guard. */
+    private var visibleWaiter: Job? = null
+
+    private fun prefetchWhenVisible() {
+        if (visibleWaiter?.isActive == true) return
+        visibleWaiter = service.scope.launch {
+            iad1tya.echo.music.utils.AppForeground.visible.first { it }
+            prefetchCurrentVideoUrl()
+        }
+    }
+
     internal fun prefetchCurrentVideoUrl() {
         // A toggle-to-video is only possible from audio; when already in video mode the swap has run.
         if (service._videoMode.value) return
@@ -1275,6 +1286,12 @@ class VideoModeCoordinator(private val service: MusicService) {
         if (service.dataSaverEnabled) return
         // Heat: never start speculative cipher work on a thermally throttled device.
         if (iad1tya.echo.music.utils.ThermalManager.isHot.value) return
+        // Row 1272: no toggle is possible with the app off screen; the current song is resolved when it comes back.
+        if (!iad1tya.echo.music.utils.AppForeground.visible.value) {
+            prefetchWhenVisible()
+            return
+        }
+        if ((service.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isInteractive == false) return
         // Do not contend with the live audio resolve (loader thread) for shared WebView mutexes. A busy audio
         // resolve used to END the attempt for this track for good (the only trigger was the track transition,
         // which is exactly when the next song's audio is resolving) — so the toggle later paid a cold,
