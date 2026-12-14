@@ -1,7 +1,8 @@
 // Aura Hi-Res «edge» Worker. Three small jobs, no accounts, no user identifiers:
 //   1) GET  /v1/config           signed remote switches + one notice (the app verifies the signature; unsigned = ignored)
 //      PUT  /v1/admin/config     (ADMIN_TOKEN) set them
-//   2) cron                      watches YouTube's player and e-mails you once when it changes
+//   2) cron                      watches YouTube's player and e-mails you once when it changes; with GH_DISPATCH_TOKEN it also
+//                                starts the «Player autoheal» GitHub workflow (workflow_dispatch) every 30 minutes
 //   8) POST /v1/diag             the user pressed «Enviar registro»: stores the log 7 days, returns a short case code
 //      GET  /v1/diag/<code>      (ADMIN_TOKEN) read it
 // Nothing here downloads or runs code on the phones: a flag only turns on or off code the app already has.
@@ -230,6 +231,38 @@ export async function sendAlert(env, subject, text, doFetch = fetch, info = {}) 
     }
   }
   return false; // not configured: the change stays pending and is retried
+}
+
+// GitHub's own cron runs the autoheal workflow only now and then (5 runs in 3 days, 2026-12); this cron is every 30 minutes.
+// Not exported: workerd refuses a module whose named exports are plain strings (the Worker would not start).
+const AUTOHEAL_REPO = "hck0n3/Aura-Hi-Res-v2";
+const AUTOHEAL_WORKFLOW = "player-autoheal.yml";
+
+/**
+ * Starts the autoheal workflow on main. Needs the secret GH_DISPATCH_TOKEN: a fine-grained token for this one repository with
+ * «Actions: Read and write» and nothing else (it can start workflows, not change code). Without it, nothing happens. Returns
+ * "skipped" | "dispatched" | "failed:<status>"; it never throws, so the watcher next to it always runs. Only the workflow's own
+ * fixed input travels: no user data, and the Worker still never resolves songs nor sends code to the phones.
+ */
+export async function triggerAutoheal(env, doFetch = fetch) {
+  const token = String(env.GH_DISPATCH_TOKEN || "").trim();
+  if (!token) return "skipped";
+  try {
+    const res = await doFetch(`https://api.github.com/repos/${AUTOHEAL_REPO}/actions/workflows/${AUTOHEAL_WORKFLOW}/dispatches`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "application/vnd.github+json",
+        "x-github-api-version": "2022-11-28",
+        "user-agent": "aura-edge-worker",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ ref: "main", inputs: { source: "cloudflare" } }),
+    });
+    return res.status === 204 ? "dispatched" : `failed:${res.status}`;
+  } catch {
+    return "failed:network";
+  }
 }
 
 // ── 4) Last.fm style tags, shared ────────────────────────────────────────────────────────────────────────────────────────────
@@ -661,5 +694,6 @@ export default {
   },
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(watchYoutube(env));
+    ctx.waitUntil(triggerAutoheal(env));
   },
 };

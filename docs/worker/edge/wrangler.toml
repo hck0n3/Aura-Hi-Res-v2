@@ -20,6 +20,8 @@ crons = ["*/30 * * * *"]
 # Secrets (wrangler secret put …):
 #   SIGNING_KEY  PKCS8 private key printed by `npm run keygen`
 #   ADMIN_TOKEN  a long random string only you know
+#   GH_DISPATCH_TOKEN  optional: GitHub fine-grained token, ONLY repository hck0n3/Aura-Hi-Res-v2, ONLY «Actions: Read and write».
+#                      The */30 cron then starts the «Player autoheal» workflow (workflow_dispatch). Without it the cron only watches.
 # Optional email alert (verify the address once in Cloudflare ▸ Email Routing, then uncomment):
 # [[send_email]]
 # name = "ALERT"

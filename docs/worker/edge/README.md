@@ -23,7 +23,7 @@ La clave **pública** va a la app (`EDGE_PUBLIC_KEY` en `edge/EdgeConfig.kt`; pa
 | `PUT /v1/admin/config` | tú (`Authorization: Bearer ADMIN_TOKEN`) | `{flags:{letras:false}, notice:{id,titulo,texto,hasta}, minVersion}`. Solo se guardan los flags de la lista cerrada. |
 | `POST /v1/diag` | la app, **solo si el usuario pulsa «Enviar registro»** | cuerpo ≤ 1 MB, 7 días, 6 por IP y hora → `{code}` |
 | `GET /v1/diag/<code>` | tú | el registro |
-| cron `*/30` | — | mira si YouTube cambió el id del reproductor y avisa **una vez** por correo |
+| cron `*/30` | — | mira si YouTube cambió el id del reproductor y avisa **una vez** por correo; con `GH_DISPATCH_TOKEN`, además arranca el robot «Player autoheal» de GitHub |
 
 Ejemplo para apagar una función sin publicar versión:
 ```
@@ -31,6 +31,35 @@ curl -X PUT https://TU-WORKER/v1/admin/config -H "Authorization: Bearer $ADMIN_T
   -d '{"flags":{"letras":false},"notice":{"id":"mant-1","titulo":"Aviso","texto":"Mantenimiento esta noche","hasta":0}}'
 ```
 Flags válidos: `cola_inteligente, portadas_animadas, pedir_musica, letras, sync_dispositivos, sync_biblioteca, radar_lanzamientos, copia_nube`. **La reproducción y la licencia no tienen flag.**
+
+## Arrancar el robot de auto-reparación cada 30 minutos (fila 1202)
+El cron de GitHub ejecuta «Player autoheal» muy de vez en cuando (5 veces en 3 días); este Worker lo arranca cada 30 minutos
+con `workflow_dispatch`. El cron de GitHub se queda de respaldo. Sin el secreto, el Worker no hace nada nuevo.
+
+1. **El token** (en GitHub): tu foto ▸ *Settings* ▸ *Developer settings* ▸ *Personal access tokens* ▸ *Fine-grained tokens* ▸
+   *Generate new token*. *Resource owner*: `hck0n3`. *Repository access*: *Only select repositories* ▸ `Aura-Hi-Res-v2`.
+   *Permissions* ▸ *Repository permissions* ▸ **Actions: Read and write** y nada más (GitHub añade solo *Metadata: Read-only*).
+   Ponle caducidad (p. ej. 1 año) y apúntala.
+   Por qué este permiso y no otro: con él solo se pueden arrancar, cancelar o borrar ejecuciones de workflows; **no** se puede
+   cambiar código ni crear etiquetas. (`repository_dispatch` necesitaría *Contents: write*, que sí deja subir código a `main`.)
+   Si alguna vez se filtrara: bórralo en esa misma página y crea otro.
+2. **El despliegue**, desde tu copia local (la que tiene el id real de KV en `wrangler.toml`; no lo cambies por el del repo):
+   ```
+   cd docs/worker/edge
+   # trae solo el código nuevo, sin tocar tu wrangler.toml:
+   git fetch origin && git checkout origin/<rama> -- src/index.js
+   npm test                                     # debe terminar con «fail 0»
+   npx wrangler secret put GH_DISPATCH_TOKEN    # pega el token del paso 1
+   npx wrangler deploy
+   ```
+3. **Comprobarlo**: en GitHub ▸ *Actions* ▸ *Player autoheal* debe aparecer una ejecución nueva en la siguiente media hora
+   (lanzada por ti, con `source = cloudflare`). El workflow tiene que estar ya en `main` (GitHub solo arranca workflows de la
+   rama principal); hasta entonces GitHub contesta que no existe y no pasa nada.
+4. **Volver atrás**: `npx wrangler rollback` (vuelve a la versión anterior del Worker), o `npx wrangler secret delete GH_DISPATCH_TOKEN`
+   (el Worker sigue igual y deja de arrancar el robot).
+
+El Worker sigue sin resolver canciones y sin mandar código a los móviles: solo pide a GitHub que ejecute un workflow que ya
+existe. Para apagar el robot sin tocar el Worker: variable `AUTOHEAL_ENABLED` = `false` en GitHub (ver la fila 1202).
 
 ## Aviso del vigilante por Telegram (recomendado)
 Crea un bot con `@BotFather` (`/newbot`), escríbele un mensaje, y guarda `TELEGRAM_TOKEN` y `TELEGRAM_CHAT` (tu id de chat) con `npx wrangler secret put`. `POST /v1/admin/test-alert` debe responder `"sent":true` y llegarte el mensaje al móvil.

@@ -5,7 +5,7 @@ import { Miniflare } from "miniflare";
 import { webcrypto as c } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { extractPlayerId, sanitizeConfig, watchYoutube, sendAlert, artistTags, normalizeArtist, sanitizeCanvas, canvasGet, canvasPut, validCanvasKey, askGet, askPut, sanitizeAsk, validAskKey, backupPut, backupGet, backupList, backupDelete, sanitizeJudge, judgeMessages, parseJudge, judgeRun, aiText, FLAGS } from "../src/index.js";
+import worker, { triggerAutoheal, extractPlayerId, sanitizeConfig, watchYoutube, sendAlert, artistTags, normalizeArtist, sanitizeCanvas, canvasGet, canvasPut, validCanvasKey, askGet, askPut, sanitizeAsk, validAskKey, backupPut, backupGet, backupList, backupDelete, sanitizeJudge, judgeMessages, parseJudge, judgeRun, aiText, FLAGS } from "../src/index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const b64 = (buf) => Buffer.from(buf).toString("base64");
@@ -101,6 +101,61 @@ test("watcher: a failed alert is retried, an unreachable page is not a change", 
   assert.equal(env.EDGE.m.get("yt:player"), "aaaaaaaa", "kept so the next run alerts again");
   assert.equal(await watchYoutube(env, async () => { throw new Error("down"); }, async () => true), "unreachable");
   assert.equal(extractPlayerId("nothing"), null);
+});
+
+test("autoheal trigger: without GH_DISPATCH_TOKEN nothing is sent", async () => {
+  let calls = 0;
+  assert.equal(await triggerAutoheal({}, async () => { calls++; return { status: 204 }; }), "skipped");
+  assert.equal(await triggerAutoheal({ GH_DISPATCH_TOKEN: "  \n" }, async () => { calls++; return { status: 204 }; }), "skipped");
+  assert.equal(calls, 0);
+});
+
+test("autoheal trigger: workflow_dispatch of player-autoheal.yml on main, token trimmed, fixed input only", async () => {
+  let seen;
+  const fakeFetch = async (url, init) => { seen = { url, init, body: JSON.parse(init.body) }; return { status: 204 }; };
+  assert.equal(await triggerAutoheal({ GH_DISPATCH_TOKEN: "github_pat_x\r\n" }, fakeFetch), "dispatched");
+  assert.equal(seen.url, "https://api.github.com/repos/hck0n3/Aura-Hi-Res-v2/actions/workflows/player-autoheal.yml/dispatches");
+  assert.equal(seen.init.method, "POST");
+  assert.equal(seen.init.headers.authorization, "Bearer github_pat_x");
+  assert.equal(seen.init.headers.accept, "application/vnd.github+json");
+  assert.ok(seen.init.headers["user-agent"], "GitHub refuses API calls without a User-Agent");
+  assert.deepEqual(seen.body, { ref: "main", inputs: { source: "cloudflare" } });
+});
+
+test("autoheal trigger: a refusal or a dead network is reported, never thrown", async () => {
+  assert.equal(await triggerAutoheal({ GH_DISPATCH_TOKEN: "t" }, async () => ({ status: 403 })), "failed:403");
+  assert.equal(await triggerAutoheal({ GH_DISPATCH_TOKEN: "t" }, async () => { throw new Error("down"); }), "failed:network");
+});
+
+test("autoheal trigger: the workflow it starts accepts exactly that dispatch (GitHub answers 422 to an unknown input)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const wf = readFileSync(path.join(here, "../../../../.github/workflows/player-autoheal.yml"), "utf8");
+  assert.match(wf, /\n  workflow_dispatch:\n    inputs:\n      source:\n/);
+  assert.match(wf, /\n  schedule:\n/, "GitHub's own schedule stays as a backup");
+});
+
+test("cron: the YouTube watcher still runs, and the trigger runs next to it", async () => {
+  const realFetch = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    if (String(url).startsWith("https://api.github.com/")) return new Response(null, { status: 204 });
+    return new Response("x https://www.youtube.com/s/player/aaaaaaaa/player_ias.vflset/en_US/base.js y", { status: 200 });
+  };
+  try {
+    for (const [extra, github] of [[{}, 0], [{ GH_DISPATCH_TOKEN: "t" }, 1]]) {
+      urls.length = 0;
+      const env = memEnv(extra);
+      const pending = [];
+      await worker.scheduled({ cron: "*/30 * * * *" }, env, { waitUntil: (p) => pending.push(p) });
+      await Promise.all(pending);
+      assert.equal(env.EDGE.m.get("yt:player"), "aaaaaaaa", "watcher stored the player");
+      assert.equal(urls.filter((u) => u.startsWith("https://api.github.com/")).length, github);
+      assert.ok(urls.includes("https://www.youtube.com/iframe_api"));
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 test("/v1/pubkey returns exactly the public key that verifies the signatures", async () => {
