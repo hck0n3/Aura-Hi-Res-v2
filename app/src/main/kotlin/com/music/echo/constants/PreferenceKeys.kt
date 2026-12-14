@@ -30,6 +30,9 @@ val WelcomeDoneKey = booleanPreferencesKey("welcome_v2_done")
 val WelcomeNotificationsDeclinedKey = booleanPreferencesKey("welcome_v2_notifications_declined")
 // Last release tag the weekly update-check worker already notified about (notify once per version).
 val LastUpdateNotifiedTagKey = stringPreferencesKey("lastUpdateNotifiedTag")
+// Owner 2026-12-14: «Posponer» on the floating update card — the release postponed and when (epoch ms). New keys: never rename.
+val UpdatePostponedTagKey = stringPreferencesKey("update_postponed_tag")
+val UpdatePostponedAtKey = longPreferencesKey("update_postponed_at")
 // Home shows ONLY taste-based suggestions (followed artists / history / favourites + YouTube's
 // algorithm on those). When true, the generic "From the community" and "Mood & genres" browse
 // sections are hidden so nothing unrelated to the user's taste appears.

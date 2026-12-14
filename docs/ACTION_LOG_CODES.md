@@ -1982,6 +1982,21 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.UPDATE.DIRECT_DOWNLOAD` | «Descarga directa» (abre GitHub) |
 | `UI.UPDATE.LINK` | Tocar un enlace de las notas de versión |
 
+### Tarjeta flotante de actualización y «Novedades» tras actualizar (dueño 2026-12-14)
+
+| Código | Acción |
+|---|---|
+| `UI.UPDCARD.UPDATE` | Tarjeta flotante: «Actualizar» (empieza la descarga) |
+| `UI.UPDCARD.POSTPONE` | Tarjeta flotante: «Posponer» (la oculta un día salvo que salga una versión más nueva) |
+| `UI.UPDCARD.NOTES` | Tarjeta flotante: «Novedades» / «Ocultar» |
+| `UI.UPDCARD.CANCEL` | Tarjeta flotante: «Cancelar» la descarga |
+| `UI.UPDCARD.INSTALL` | Tarjeta flotante: «Instalar» (copia de seguridad y luego instalación) |
+| `UI.UPDCARD.INSTALL_ANYWAY` | Tarjeta flotante: «Instalar igualmente» (la copia de seguridad falló) |
+| `UI.UPDCARD.PERMISSION` | Tarjeta flotante: «Permitir» (abre «Instalar apps desconocidas») |
+| `UI.UPDCARD.RETRY` | Tarjeta flotante: «Reintentar» (descarga o instalación bloqueada) |
+| `UI.WHATSNEW.ALL` | Hoja «Novedades de la <versión>»: «Ver todas las novedades» |
+| `UI.WHATSNEW.CLOSE` | Hoja «Novedades de la <versión>»: «Cerrar» (o tocar fuera / atrás) |
+
 ### Pantalla de novedades de la versión
 
 | Código | Acción |

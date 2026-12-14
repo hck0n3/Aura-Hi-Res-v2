@@ -311,7 +311,8 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 
 ### `WelcomeDialog` — el recorrido («tour») de la bienvenida
 Se muestra **solo en la primera ejecución** (`MainActivity.kt`: `welcomeWillShow = lastOpenedVersionCode == -1`; en una
-actualización solo se adelanta la versión guardada, sin diálogo). En una instalación nueva sale AL LLEGAR A INICIO, al final
+actualización se adelanta la versión guardada y, desde la fila 1244, sale la hoja **«Novedades de la <versión>»** de §1.16, no
+este recorrido). En una instalación nueva sale AL LLEGAR A INICIO, al final
 de la bienvenida (fila 209 e: `pendingWelcomeTour`); a quien no se le debe la bienvenida (instalación anterior a ella o que ya
 llegó a «Listo») le sale directamente. **Todo el texto es hardcoded en español**, salvo una viñeta. Son **4 páginas** con
 cabecera «Aura Hi-Res Player» + versión, un icono, el título de la página y su texto, y el contador «N / 4».
@@ -577,6 +578,28 @@ teclado.
 | Metadatos (fecha, tamaño), imagen, descripción con enlaces, changelog agregado, barra de descarga | Actualizar > cuerpo | `echomusic/updater/echomusicupdater.kt:471-560` | informativo | ocasional | solo con actualización disponible |
 | **«Registro de cambios»** + chips de versión + tirar para refrescar + badge «En caché» | Registro de cambios | `echomusic/changelog/changelogscreen.kt:278-453` | navegación | rara | siempre |
 | Diálogo «Información de la actualización» + **«Aceptar»** | Ajustes > Actualizaciones > ⓘ | `echomusic/component/UpdateInfoDialog.kt:92-166` | informativo | rara | al tocar el icono ⓘ |
+
+### Tarjeta flotante de actualización y «Novedades» tras actualizar — NUEVO 2026-12-14, fila 1244
+
+**Desde la fila 1244 el arranque ya NO abre la pantalla «Actualizar»:** si hay versión nueva sale esta tarjeta abajo. La pantalla
+sigue entera (Ajustes ▸ Actualizaciones y el aviso de la notificación la abren igual que antes) y comparte con la tarjeta la misma
+descarga. Textos en `res/values*/updater_strings.xml` (`update_card_*`, `whats_new_sheet_*`), con español.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Tarjeta de cristal: icono, «Nueva versión disponible» (o el estado), «<versión> · <tamaño>» y una línea de texto por fase | Cualquier pantalla, abajo, sobre el mini reproductor | `echomusic/updater/UpdateBanner.kt` (`UpdateBannerHost`, `UpdateCard`) · alojada en `MainActivity.kt` (`UpdateBannerHost(offer = startupUpdateOffer, …)`) | informativo | ocasional | hay versión nueva al arrancar, no pospuesta, sin la bienvenida, con el reproductor cerrado, fuera de PiP y fuera de la pantalla «Actualizar» |
+| **«Novedades» / «Ocultar»** — despliega hasta 12 líneas de las notas de la versión | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UpdateCard`, `ActionId.UPDCARD_NOTES`) | navegación | ocasional | si la versión trae notas |
+| **«Posponer»** — oculta esa versión 1 día; una versión más nueva sale enseguida | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_POSTPONE`) · regla `UpdateBannerRules.isPostponed` | acción secundaria | ocasional | antes de instalar y tras un fallo |
+| **«Actualizar»** — empieza la descarga (solo al tocarlo) | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_UPDATE`) | acción primaria | ocasional | versión ofrecida sin descargar |
+| Barra de progreso real «X de Y MB» + «NN %» / «Esperando conexión…» | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UpdateCard`) | informativo | ocasional | mientras descarga |
+| **«Cancelar»** — para la descarga | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_CANCEL`) | acción secundaria | ocasional | mientras descarga |
+| **«Instalar»** — copia de la biblioteca y luego instala (sin preguntar cuando Android lo permite) | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_INSTALL`) · `UpdateBackup.kt`, `UpdateSessionInstaller.kt` | acción primaria | ocasional | descarga lista y comprobada |
+| «Guardando copia de seguridad…» / «Instalando…» | Tarjeta | `echomusic/updater/UpdateBanner.kt` | informativo | ocasional | durante la instalación |
+| **«Permitir»** — abre el permiso «instalar apps desconocidas» | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_PERMISSION`) | navegación | rara | Android 8+ sin el permiso |
+| **«Instalar igualmente»** | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_INSTALL_ANYWAY`) | acción primaria | rara | si la copia de la biblioteca falló |
+| **«Reintentar»** | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_RETRY`) | acción primaria | rara | descarga fallida o instalación bloqueada (p. ej. «Bloqueador automático» de Samsung) |
+| Aviso «la firma no coincide» | Tarjeta | `echomusic/updater/UpdateBanner.kt` | informativo | rara | el APK descargado no está firmado como Aura |
+| Hoja **«Novedades de la <versión>»** con las viñetas de la release, **«Ver todas las novedades»** (abre «Registro de cambios») y **«Cerrar»** | Al abrir por primera vez la versión instalada | `echomusic/changelog/WhatsNewAfterUpdateSheet.kt` (`WHATSNEW_ALL`, `WHATSNEW_CLOSE`) · `MainActivity.kt` (`whatsNewPending`) | informativo | rara | solo tras actualizar (nunca en la primera instalación), si la release trae notas, sin la bienvenida ni el aviso legal delante |
 
 # 2. REPRODUCTOR
 

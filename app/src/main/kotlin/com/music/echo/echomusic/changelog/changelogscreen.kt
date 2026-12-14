@@ -149,36 +149,7 @@ fun ChangelogScreen(
                         val desc = changelogData.optString("description", null)
                         val imageUrl = changelogData.optString("image", null)
                         val warning = changelogData.optString("warning", null)
-                        val changelogArray = changelogData.optJSONArray("changelog")
-                        
-                        val sections = mutableListOf<ChangelogSection>()
-                        if (changelogArray != null) {
-                            for (i in 0 until changelogArray.length()) {
-                                val sectionObj = changelogArray.optJSONObject(i)
-                                if (sectionObj != null) {
-                                    val title = sectionObj.optString("title", "")
-                                    val itemsArray = sectionObj.optJSONArray("items")
-                                    val items = mutableListOf<String>()
-                                    if (itemsArray != null) {
-                                        for (j in 0 until itemsArray.length()) {
-                                            items.add(itemsArray.getString(j))
-                                        }
-                                    }
-                                    if (title.isNotBlank() || items.isNotEmpty()) {
-                                        sections.add(ChangelogSection(title, items))
-                                    }
-                                } else {
-                                    
-                                    val item = changelogArray.optString(i, "")
-                                    if (item.isNotBlank()) {
-                                        if (sections.isEmpty() || sections[0].title.isNotBlank()) {
-                                            sections.add(0, ChangelogSection("", mutableListOf()))
-                                        }
-                                        (sections[0].items as MutableList<String>).add(item)
-                                    }
-                                }
-                            }
-                        }
+                        val sections = parseChangelogSections(changelogData.optJSONArray("changelog"))
                         
                         saveChangelogToCache(context, tag, sections, imageUrl, desc, warning)
                         withContext(Dispatchers.Main) {
@@ -473,6 +444,70 @@ fun ChangelogScreen(
 data class ChangelogSection(val title: String, val items: List<String>)
 data class ReleaseMetadata(val tagName: String, val name: String, val date: String, val imageUrl: String?)
 data class CachedChangelogData(val sections: List<ChangelogSection>, val image: String?, val description: String?, val warning: String?)
+
+/** The `changelog` array of a release's changelog.json, as this screen shows it (also read by the «Novedades» sheet). */
+internal fun parseChangelogSections(changelogArray: JSONArray?): List<ChangelogSection> {
+    val sections = mutableListOf<ChangelogSection>()
+    if (changelogArray != null) {
+        for (i in 0 until changelogArray.length()) {
+            val sectionObj = changelogArray.optJSONObject(i)
+            if (sectionObj != null) {
+                val title = sectionObj.optString("title", "")
+                val itemsArray = sectionObj.optJSONArray("items")
+                val items = mutableListOf<String>()
+                if (itemsArray != null) {
+                    for (j in 0 until itemsArray.length()) {
+                        items.add(itemsArray.getString(j))
+                    }
+                }
+                if (title.isNotBlank() || items.isNotEmpty()) {
+                    sections.add(ChangelogSection(title, items))
+                }
+            } else {
+
+                val item = changelogArray.optString(i, "")
+                if (item.isNotBlank()) {
+                    if (sections.isEmpty() || sections[0].title.isNotBlank()) {
+                        sections.add(0, ChangelogSection("", mutableListOf()))
+                    }
+                    (sections[0].items as MutableList<String>).add(item)
+                }
+            }
+        }
+    }
+    return sections
+}
+
+/**
+ * The sections of [tag]'s changelog.json, from this screen's cache or from the release (then cached, as the screen does);
+ * null when neither has it. Blocking: call it off the main thread.
+ */
+fun loadReleaseChangelog(context: Context, tag: String): List<ChangelogSection>? {
+    loadChangelogFromCache(context, tag)?.let { return it.sections }
+    return try {
+        val connection = URL("https://github.com/hck0n3/Aura-Hi-Res-v2/releases/download/$tag/changelog.json")
+            .openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
+        connection.setRequestProperty("User-Agent", "echomusic-Changelog-App")
+        connection.setRequestProperty("Accept", "application/json")
+        if (connection.responseCode != 200) return null
+        val changelogData = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        val sections = parseChangelogSections(changelogData.optJSONArray("changelog"))
+        saveChangelogToCache(
+            context,
+            tag,
+            sections,
+            changelogData.optString("image", null),
+            changelogData.optString("description", null),
+            changelogData.optString("warning", null),
+        )
+        sections
+    } catch (e: Exception) {
+        Log.w("ChangelogCache", "Release changelog unavailable: ${e.javaClass.simpleName}")
+        null
+    }
+}
 
 private fun cleanupOldChangelogCache(context: Context, currentVersionTag: String) {
     try {

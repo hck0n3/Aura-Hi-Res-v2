@@ -1981,6 +1981,10 @@ class MainActivity : ComponentActivity() {
 
                 val (lastOpenedVersionCode, setLastOpenedVersionCode) = rememberPreference(iad1tya.echo.music.constants.LastOpenedVersionCodeKey, -1)
                 var showWelcomeDialog by remember { mutableStateOf(false) }
+                // The «Novedades» sheet owed on this first start of an updated build (saveable: the key has already advanced).
+                var whatsNewPending by rememberSaveable { mutableStateOf(false) }
+                // The release the startup check found, for the floating update card.
+                var startupUpdateOffer by remember { mutableStateOf<iad1tya.echo.music.echomusic.updater.UpdateOffer?>(null) }
                 // The welcome tour pending its "de ÚLTIMO" moment (fires on arrival at home).
                 var pendingWelcomeTour by remember { mutableStateOf(false) }
                 val onboardingArtistsDone by rememberPreference(iad1tya.echo.music.constants.OnboardingArtistsDoneKey, false)
@@ -2037,7 +2041,11 @@ class MainActivity : ComponentActivity() {
                             navController.navigate(iad1tya.echo.music.ui.screens.welcome.WELCOME_CONNECT_ROUTE)
                         }
                     } else if (lastOpenedVersionCode < BuildConfig.VERSION_CODE) {
-                        // Silently advance the version code on update without interrupting the user.
+                        // Owner 2026-12-14: on the first start of an updated build, «Novedades de la <versión>» (read before the
+                        // key advances, which it still does once and here).
+                        if (iad1tya.echo.music.echomusic.updater.UpdateBannerRules.whatsNewDue(lastOpenedVersionCode, BuildConfig.VERSION_CODE)) {
+                            whatsNewPending = true
+                        }
                         setLastOpenedVersionCode(BuildConfig.VERSION_CODE)
                     }
                 }
@@ -2080,8 +2088,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // When a newer release is on GitHub: notify (once per tag) and open the update screen
-                // so the user never has to dig for it. Skipped while welcome/changelog is due this launch.
+                // When a newer release is on GitHub: notify (once per tag) and offer it in the floating update card (owner
+                // 2026-12-14: it no longer opens the update screen by itself). Skipped while welcome/changelog is due this launch.
                 LaunchedEffect(Unit) {
                     // Offline and first: an update flag / notification left from a release that is now INSTALLED must not
                     // keep announcing it (owner 2026-10-19: «de la nada dice que tiene actualizaciones disponibles»).
@@ -2095,9 +2103,11 @@ class MainActivity : ComponentActivity() {
                     kotlinx.coroutines.delay(2200)
                     val deferred = kotlinx.coroutines.CompletableDeferred<Pair<Boolean, String>>()
                     var checkFailed = false
+                    var offer: iad1tya.echo.music.echomusic.updater.UpdateOffer? = null
                     checkForUpdate(
                         context = this@MainActivity,
-                        onSuccess = { tag, isAvailable, _, _, _, _, _, _, _ ->
+                        onSuccess = { tag, isAvailable, changelog, size, sizeBytes, _, _, _, apkUrl ->
+                            if (isAvailable) offer = iad1tya.echo.music.echomusic.updater.UpdateOffer(tag, changelog, size, sizeBytes, apkUrl)
                             deferred.complete(isAvailable to tag)
                         },
                         onError = { checkFailed = true; deferred.complete(false to "") },
@@ -2169,11 +2179,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    runCatching {
-                        navController.navigate("settings/update") {
-                            launchSingleTop = true
-                        }
-                    }
+                    startupUpdateOffer = offer
                 }
 
                 DisposableEffect(Unit) {
@@ -3104,6 +3110,15 @@ class MainActivity : ComponentActivity() {
                     // Online songs only play from that menu, so nothing played. The menu now
                     // composes LAST = on top: a menu opened while the page is visible covers it,
                     // exactly like the ModalBottomSheet era when both were separate windows.
+                    // Owner 2026-12-14: the floating update card, above the mini player and the bar, under the menus and the
+                    // windows; never over the welcome, the open player, the picture-in-picture or the update screen itself.
+                    iad1tya.echo.music.echomusic.updater.UpdateBannerHost(
+                        offer = startupUpdateOffer,
+                        shown = !welcomeWillShow && !showWelcomeDialog && !inPipMode &&
+                            !playerBottomSheetState.isExpanded && currentRoute != "update",
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+
                     // Row 1024: a menu or page opened from the expanded player, or from Buscar, keeps today's type.
                     iad1tya.echo.music.ui.newui.AuraKeepTodayFace(keep = playerBottomSheetState.isExpanded || inAuraSearchRoute) {
                     BottomSheetPage(
@@ -3239,6 +3254,16 @@ class MainActivity : ComponentActivity() {
                         iad1tya.echo.music.legal.PrivacyPolicyUpdateNotice(
                             onSeen = { setPolicySeenVersion(iad1tya.echo.music.legal.PrivacyPolicyInfo.POLICY_VERSION) },
                             onRead = { navController.navigate("settings/privacy_policy") },
+                        )
+                    }
+
+                    if (whatsNewPending && !welcomeWillShow && !showWelcomeDialog && !policyNoticeOwed) {
+                        iad1tya.echo.music.echomusic.changelog.WhatsNewAfterUpdateSheet(
+                            onDone = { whatsNewPending = false },
+                            onOpenAll = {
+                                whatsNewPending = false
+                                runCatching { navController.navigate("settings/changelog") }
+                            },
                         )
                     }
 

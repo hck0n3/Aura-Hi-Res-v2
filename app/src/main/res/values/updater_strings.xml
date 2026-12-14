@@ -84,4 +84,26 @@
     <string name="update_files_freed">Freed %s</string>
     <string name="update_files_need_consent">Some files are in Downloads from another app — Android will ask you to allow deleting them</string>
     <string name="update_files_left_behind">Some files could not be deleted. Remove them from the Files app (Downloads)</string>
+    <string name="update_card_title_available">New version available</string>
+    <string name="update_card_version_size">%1$s · %2$s MB</string>
+    <string name="update_card_notes_show">What\'s new</string>
+    <string name="update_card_notes_hide">Hide</string>
+    <string name="update_card_postpone">Postpone</string>
+    <string name="update_card_update">Update</string>
+    <string name="update_card_waiting">Waiting for a connection…</string>
+    <string name="update_card_progress">%1$s of %2$s MB</string>
+    <string name="update_card_ready_body">Music will stop for a moment while it installs. A copy of your library is saved first.</string>
+    <string name="update_card_permission_title">One permission needed</string>
+    <string name="update_card_permission_body">Allow Aura to install apps so it can install its update.</string>
+    <string name="update_card_permission_allow">Allow</string>
+    <string name="update_card_backing_up">Saving a backup…</string>
+    <string name="update_card_backup_failed_title">Couldn\'t save the backup</string>
+    <string name="update_card_backup_failed_body">You can install anyway; your library is not touched.</string>
+    <string name="update_card_install_anyway">Install anyway</string>
+    <string name="update_card_installing">Installing…</string>
+    <string name="update_card_installing_body">Music will stop for a moment.</string>
+    <string name="update_card_blocked_title">Android blocked the installation</string>
+    <string name="update_card_blocked_body">A phone protection may be on (on Samsung, «Auto Blocker»). Turn it off for a moment and tap Retry.</string>
+    <string name="whats_new_sheet_title">What\'s new in %1$s</string>
+    <string name="whats_new_sheet_all">See all changes</string>
 </resources>

@@ -68,4 +68,26 @@
     <string name="update_files_freed">Se liberaron %s</string>
     <string name="update_files_need_consent">Hay archivos en Descargas de otra app: Android te pedirá permiso para borrarlos</string>
     <string name="update_files_left_behind">Algunos archivos no se pudieron borrar. Quítalos desde la app Archivos (Descargas)</string>
+    <string name="update_card_title_available">Nueva versión disponible</string>
+    <string name="update_card_version_size">%1$s · %2$s MB</string>
+    <string name="update_card_notes_show">Novedades</string>
+    <string name="update_card_notes_hide">Ocultar</string>
+    <string name="update_card_postpone">Posponer</string>
+    <string name="update_card_update">Actualizar</string>
+    <string name="update_card_waiting">Esperando conexión…</string>
+    <string name="update_card_progress">%1$s de %2$s MB</string>
+    <string name="update_card_ready_body">La música se detendrá un momento mientras se instala. Antes se guarda una copia de tu biblioteca.</string>
+    <string name="update_card_permission_title">Falta un permiso</string>
+    <string name="update_card_permission_body">Permite que Aura instale apps para poder instalar su actualización.</string>
+    <string name="update_card_permission_allow">Permitir</string>
+    <string name="update_card_backing_up">Guardando copia de seguridad…</string>
+    <string name="update_card_backup_failed_title">No se pudo guardar la copia</string>
+    <string name="update_card_backup_failed_body">Puedes instalar igualmente; tu biblioteca no se toca.</string>
+    <string name="update_card_install_anyway">Instalar igualmente</string>
+    <string name="update_card_installing">Instalando…</string>
+    <string name="update_card_installing_body">La música se detendrá un momento.</string>
+    <string name="update_card_blocked_title">Android bloqueó la instalación</string>
+    <string name="update_card_blocked_body">Puede ser una protección del teléfono (en Samsung, «Bloqueador automático»). Desactívala un momento y toca Reintentar.</string>
+    <string name="whats_new_sheet_title">Novedades de la %1$s</string>
+    <string name="whats_new_sheet_all">Ver todas las novedades</string>
 </resources>
