@@ -1098,6 +1098,7 @@ class MusicService :
     // silence" would make later plays seek past REAL music. Set at the arm/reset site, checked at store.
     internal var leadHintTrustedForArmedTrack = false
     @Volatile internal var keepGenreLaneHint: Boolean = true
+    @Volatile internal var queueExternalSourcesHint: Boolean = true
     @Volatile internal var queueModeHint: iad1tya.echo.music.reco.QueueMode = iad1tya.echo.music.reco.QueueMode.BLEND
     @Volatile private var persistentQueueHint: Boolean = true
     @Volatile private var historyDurationMsHint: Float = 30000f
@@ -3748,6 +3749,7 @@ class MusicService :
                 }
                 fadeOnManualChangeHint = prefs[iad1tya.echo.music.constants.FadeOnManualChangeKey] ?: true
                 keepGenreLaneHint = prefs[KeepGenreLaneKey] ?: true
+                queueExternalSourcesHint = prefs[iad1tya.echo.music.constants.QueueExternalSourcesKey] ?: true
                 queueModeHint = iad1tya.echo.music.reco.QueueMode.fromPref(prefs[iad1tya.echo.music.constants.QueueModeKey])
                 persistentQueueHint = prefs[PersistentQueueKey] ?: true
                 historyDurationMsHint = (prefs[HistoryDuration]?.times(1000f)) ?: 30000f
@@ -7060,6 +7062,20 @@ class MusicService :
         // liked-song anchors YouTube says it's related to. Empty on cold start / until the WiFi-gated graph fills.
         val coRelCounts = coRelMap()
         val queueOutcomes = queueOutcomes()
+        // Deezer's second opinion ([iad1tya.echo.music.reco.DeezerRelated]), for the infinite queue only: what is
+        // stored is read once per batch; what is missing is asked for in the background and counts from the next batch.
+        val deezerSeeds = if (!strictNoRepeat || !queueExternalSourcesHint) emptyList() else listOfNotNull(
+            radioAnchorMetadata?.artists?.firstOrNull()?.name,
+            currentMediaMetadata.value?.artists?.firstOrNull()?.name,
+        ).distinct()
+        val deezerRelated = if (deezerSeeds.isEmpty()) emptySet() else runCatching {
+            withContext(Dispatchers.IO) { iad1tya.echo.music.reco.DeezerRelated.relatedOf(this@MusicService, deezerSeeds) }
+        }.getOrDefault(emptySet())
+        if (deezerSeeds.isNotEmpty()) {
+            scope.launch(Dispatchers.IO + SilentHandler) {
+                runCatching { iad1tya.echo.music.reco.DeezerRelated.ensure(this@MusicService, deezerSeeds) }
+            }
+        }
         // Genre-aware continuation — ONE bounded additive nudge toward the FINISHED context's profile
         // ([iad1tya.echo.music.reco.ContextProfile.steerTerm], clamped [-4, +6]), same class as the #5
         // co-rel pull and the #7 soft push. Only while an AUTOMATIC continuation is running
@@ -7154,7 +7170,10 @@ class MusicService :
             // Assertiveness (owner): taste weight raised so anchor artists/genres win more often against
             // raw YouTube relatedness, still capped so a favorite cannot scramble a short page.
             val jitter = if (p == null) 0.0 else rnd.nextDouble() * 1.0
-            val pull = (taste * 5.5 + coRel * 2.5).coerceAtMost(10.0)
+            val deezerVote = if (m != null && deezerRelated.isNotEmpty() &&
+                m.artists.any { iad1tya.echo.music.reco.DeezerRelated.key(it.name) in deezerRelated }
+            ) 1 else 0
+            val pull = (taste * 5.5 + (coRel + deezerVote) * 2.5).coerceAtMost(10.0)
             // See [deprioritized]: dominates every other term so a sunk off-context candidate can never be
             // lifted back into the head by the pull cap or the exploration quota.
             val sunk = if (m != null && m.id in deprioritized) 1000.0 else 0.0

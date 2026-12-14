@@ -78,6 +78,13 @@ object GenreCache {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
+    /** Whether a small background lookup may go out now: on WiFi always, on mobile data only if the user allows it. */
+    suspend fun mayUseNetwork(context: Context): Boolean {
+        if (isWifi(context)) return true
+        val allowMobile = context.dataStore.data.first()[GenreEnrichOnMobileKey] ?: true
+        return allowMobile && hasInternet(context)
+    }
+
     /**
      * Fill in genres for [artistNames] we don't know yet. Safe to call often (it skips known artists and
      * bounds the work).

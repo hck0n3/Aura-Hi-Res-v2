@@ -69,6 +69,8 @@ val KeepGenreLaneKey = booleanPreferencesKey("keepGenreLane")
 val GenreEnrichOnMobileKey = booleanPreferencesKey("genreEnrichOnMobile")
 // What the infinite queue leans towards (iad1tya.echo.music.reco.QueueMode.pref); absent = blend.
 val QueueModeKey = stringPreferencesKey("queueMode")
+// Infinite queue: ask Deezer which artists are similar (only an artist name leaves the phone). Default ON (owner 2026-12-14).
+val QueueExternalSourcesKey = booleanPreferencesKey("queueExternalSources")
 // Scheduled Spotify playlist sync: how often to re-import (days; 0 = off) and which source ids (CSV).
 val SpotifyAutoSyncFreqDaysKey = intPreferencesKey("spotifyAutoSyncFreqDays")
 val SpotifyAutoSyncSourceIdsKey = stringPreferencesKey("spotifyAutoSyncSourceIds")

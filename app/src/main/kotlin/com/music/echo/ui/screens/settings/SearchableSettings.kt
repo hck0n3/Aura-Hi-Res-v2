@@ -541,6 +541,8 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.liquid_glass_surface_opacity_desc), "Liquid Glass", "settings/appearance/liquidglass"),
             Triple(stringResource(R.string.enable_spotify_lyrics), "Contenido", "settings/content"),
             Triple(stringResource(R.string.enable_spotify_lyrics_desc), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.queue_external_sources), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.queue_external_sources_desc), "Contenido", "settings/content"),
             Triple(stringResource(R.string.genre_enrich_on_mobile), "Contenido", "settings/content"),
             Triple(stringResource(R.string.genre_enrich_on_mobile_desc), "Contenido", "settings/content"),
             Triple(stringResource(R.string.offline_auto_setting_title), "Contenido", "settings/content"),

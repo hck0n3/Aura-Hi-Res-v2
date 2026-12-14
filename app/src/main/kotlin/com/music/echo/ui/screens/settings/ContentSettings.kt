@@ -295,6 +295,10 @@ fun ContentSettings(
         iad1tya.echo.music.constants.GenreEnrichOnMobileKey,
         defaultValue = true
     )
+    val (queueExternalSources, onQueueExternalSourcesChange) = rememberPreference(
+        iad1tya.echo.music.constants.QueueExternalSourcesKey,
+        defaultValue = true
+    )
     val (offlineMode, onOfflineModeChange) = rememberPreference(
         iad1tya.echo.music.constants.OfflineModeKey,
         defaultValue = false
@@ -1597,6 +1601,27 @@ fun ContentSettings(
                         )
                     },
                     onClick = { onGenreEnrichOnMobileChange(!genreEnrichOnMobile) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.wifi_proxy),
+                    title = { Text(stringResource(R.string.queue_external_sources)) },
+                    description = { Text(stringResource(R.string.queue_external_sources_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = queueExternalSources,
+                            onCheckedChange = onQueueExternalSourcesChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (queueExternalSources) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onQueueExternalSourcesChange(!queueExternalSources) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.shuffle),
