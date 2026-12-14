@@ -47,6 +47,28 @@ class AuraListStaggerGuardTest {
     }
 
     @Test
+    fun `a row that leaves mid-entrance ends shown and never replays - review of row 1302`() {
+        val stagger = main("ui/newui/AuraListStagger.kt")
+        val node = stagger.substringAfter("private class AuraStaggerNode(").substringBefore("\n}\n")
+        // Reused or reattached: it never asks for a place again.
+        assertTrue(node.contains("if (claimed) {"))
+        assertTrue(node.indexOf("claimed = true") in 0 until node.indexOf("val order = scope.claim()"))
+        // Detached or reset in the middle: settled fully shown and placed without the layer when it comes back.
+        assertTrue(node.contains("override fun onDetach() = settle()"))
+        assertTrue(node.contains("override fun onReset() = settle()"))
+        assertTrue(node.contains("anim.floatValue = 1f\n        progress = null\n        settled = true"))
+        assertTrue(node.contains("settled = false\n                invalidateMeasurement()"))
+    }
+
+    @Test
+    fun `a page shown without the entrance never plays it later - review of row 1302`() {
+        val stagger = main("ui/newui/AuraListStagger.kt")
+        val remembered = stagger.substringAfter("internal fun rememberAuraStagger(").substringBefore("\n}\n")
+        assertTrue(remembered.contains("if (!enabled && !played.value) SideEffect { played.value = true }"))
+        assertTrue(remembered.contains("return scope.takeIf { enabled }"))
+    }
+
+    @Test
     fun `the browsing pages have it, Inicio and Buscar do not`() {
         val hero = main("ui/newui/AuraSharedTransition.kt").substringAfter("fun ProvideNavSharedTransition(").substringBefore("\n}\n")
         assertTrue(hero.contains("val entrance = rememberAuraStagger(enabled = rich && stagger)"))

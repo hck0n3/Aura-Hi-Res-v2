@@ -1,12 +1,14 @@
 package iad1tya.echo.music.ui.newui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -19,6 +21,7 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateMeasurement
 import androidx.compose.ui.unit.Constraints
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -72,6 +75,9 @@ internal fun rememberAuraStagger(enabled: Boolean): AuraStaggerScope? {
     val played = rememberSaveable { mutableStateOf(false) }
     val frames = rememberCoroutineScope()
     val scope = remember(played, frames) { AuraStaggerScope(played, frames) }
+    // Review of row 1302: a page shown without the entrance (the switch off: battery saver, «Quitar animaciones», lean mode)
+    // has had its entrance — the switch coming on later (the saver ends, Atrás back to it) never flashes its rows away.
+    if (!enabled && !played.value) SideEffect { played.value = true }
     return scope.takeIf { enabled }
 }
 
@@ -92,21 +98,48 @@ private data class AuraStaggerElement(val scope: AuraStaggerScope) : ModifierNod
 
 private class AuraStaggerNode(var scope: AuraStaggerScope) : Modifier.Node(), LayoutModifierNode {
     /** Null = not part of the entrance: placed as it always was, without a layer. */
-    private var progress: Animatable<Float, AnimationVector1D>? = null
+    private var progress: MutableFloatState? = null
+
+    // A node asks for its place once in its life: a lazy list reusing it, or a row coming back on screen, never replays.
+    private var claimed = false
+
+    // It left in the middle of its entrance and was settled: placed without the layer again when it comes back.
+    private var settled = false
 
     override fun onAttach() {
-        if (progress != null) return
+        if (claimed) {
+            if (settled) {
+                settled = false
+                invalidateMeasurement()
+            }
+            return
+        }
+        claimed = true
         val order = scope.claim()
         if (order < 0) return
-        val anim = Animatable(0f)
+        val anim = mutableFloatStateOf(0f)
         progress = anim
         coroutineScope.launch {
             delay(auraStaggerDelayMs(order))
-            anim.animateTo(
-                1f,
-                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = AuraRichMotionValues.STAGGER_STIFFNESS),
-            )
+            animate(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = AuraRichMotionValues.STAGGER_STIFFNESS),
+            ) { value, _ -> anim.floatValue = value }
         }
+    }
+
+    // Review of row 1302: a row that leaves in the middle of its entrance (a fling, the lazy list taking its node back) has its
+    // coroutine cancelled; it ends where the entrance would have — fully shown — never frozen invisible or half faded.
+    override fun onDetach() = settle()
+
+    override fun onReset() = settle()
+
+    private fun settle() {
+        val anim = progress ?: return
+        anim.floatValue = 1f
+        progress = null
+        settled = true
     }
 
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
