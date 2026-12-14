@@ -8,10 +8,11 @@ import org.junit.Test
 
 /**
  * Row 1260 — «Algunas canciones en la transición estilo DJ tienen un mínimo espacio de silencio, no todas». Source
- * guard for the four causes: the tail memory is kept on disk, the true-silence tier gets its own near-end window
- * (row 208's quiet tier is not touched), a rebuffer of the incoming no longer pauses the outgoing, a SOURCE_UPDATE no
- * longer throws the preloaded incoming away, the next fade is armed at the swap, and each transition leaves one
- * diagnosable line (ids and numbers only).
+ * guard for the four causes: the tail memory is kept on disk (used only on the duration it was learnt on), a rebuffer
+ * of the incoming no longer pauses the outgoing while every real pause still does, a SOURCE_UPDATE no longer throws
+ * the preloaded incoming away, the next fade is armed at the swap and again after the fade, and each transition leaves
+ * one diagnosable line (ids and numbers only). Part 1b (a near-end window for the true-silence tier) was removed in
+ * review — it could bury real endings (row 208) — and a test here pins that the detector and the tiers are as before.
  */
 class CrossfadeGapGuardTest {
 
@@ -50,6 +51,11 @@ class CrossfadeGapGuardTest {
         // Review M4: another version of the same id (another duration) never gets the hint.
         val schedule = fn("internal fun MusicService.scheduleCrossfade() {")
         assertTrue(schedule.contains("TailSilenceHintStore.durationMatches(tailSilenceHintDurationMs[it], player.duration)"))
+        // Review 2, M1: the waveform kept in WaveSeekStore draws the tail flat only on the same duration as well.
+        val wave = source("app/src/main/kotlin/com/music/echo/playback/waveseek/WaveSeekRuntime.kt")
+            .substringAfter("private fun keep(").substringBefore("\n    }\n")
+        assertTrue(wave.contains("TailSilenceHintStore.durationMatches(service.tailSilenceHintDurationMs[mediaId], durationMs)"))
+        assertFalse("no unchecked read", wave.contains("val tailMs = service.tailSilenceHintMs[mediaId] ?: 0L"))
     }
 
     @Test

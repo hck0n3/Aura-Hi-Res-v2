@@ -127,7 +127,9 @@ class WaveSeekWiringGuardTest {
         assertFalse("no main-thread item marks", runtime.contains("markItemChange"))
         assertTrue(runtime.contains("WaveSeekRules.retiringCapture("))
         assertTrue("a capture handed to another stream during the copy is refused", runtime.contains("if (bins.generation != generation || bins.stream != stream) return"))
-        assertTrue(runtime.contains("val tailMs = service.tailSilenceHintMs[mediaId] ?: 0L"))
+        // Row 1201 still draws the known tail flat; row 1260 (review 2) only on the duration it was learnt on.
+        assertTrue(runtime.contains("service.tailSilenceHintMs[mediaId] ?: 0L"))
+        assertTrue(runtime.contains("TailSilenceHintStore.durationMatches(service.tailSilenceHintDurationMs[mediaId], durationMs)"))
         val tap = source("$waveseek/WaveSeekTap.kt")
         assertFalse(tap.contains("markItemChange"))
         val offset = tap.substringAfter("fun onStreamOffset(offsetUs: Long) {").substringBefore("\n    }\n")

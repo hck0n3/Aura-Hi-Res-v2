@@ -4,6 +4,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import iad1tya.echo.music.playback.MusicService
+import iad1tya.echo.music.playback.TailSilenceHintStore
 import java.util.WeakHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +98,10 @@ object WaveSeekRuntime {
         // Known silence (row 1201, review 1): with crossfade on, the silent tail is never played, so it is not held
         // against the song's coverage and is drawn flat. Main-thread maps, read here on the main thread.
         val leadMs = service.leadSilenceHintMs[mediaId] ?: 0L
-        val tailMs = service.tailSilenceHintMs[mediaId] ?: 0L
+        // Row 1260: the tail memory persists across sessions; only the duration it was learnt on may flatten the end.
+        val tailMs = if (TailSilenceHintStore.durationMatches(service.tailSilenceHintDurationMs[mediaId], durationMs)) {
+            service.tailSilenceHintMs[mediaId] ?: 0L
+        } else 0L
         val app = service.applicationContext
         scope.launch {
             if (WaveSeekStore.contains(app, mediaId, durationMs)) return@launch

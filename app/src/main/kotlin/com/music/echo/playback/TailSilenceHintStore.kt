@@ -12,7 +12,8 @@ import kotlin.math.abs
  * through a temporary file only when the map changes (a song with a tail of 2 s or more, or a stale entry cleared).
  * The song's duration is kept with its tail and a hint is only used while the playing duration matches it
  * ([durationMatches]): the same id can be another version (local file vs stream, another source), and a tail learnt
- * on one would cut real music on the other. Lines without a duration (the first beta of this row) are dropped.
+ * on one would cut real music on the other. Lines without a duration (the format of
+ * this row's first commit, which never reached a beta) are dropped.
  * Nothing here is logged.
  */
 object TailSilenceHintStore {
