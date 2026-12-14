@@ -3,6 +3,8 @@ package iad1tya.echo.music.ui.newui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -30,6 +32,15 @@ import kotlinx.coroutines.withContext
 internal class AuraWrappedLayer(val layer: GraphicsLayer) {
     /** Where the recorded drawing sits (set on placement), so the pieces line up as on the screen. */
     var at: LayoutCoordinates? = null
+
+    /** The recorded drawing itself (set on placement): what [unshared] is measured against. */
+    var drawn: LayoutCoordinates? = null
+
+    /**
+     * Review: a part of the drawing left out of the shared picture (the final card's «Compartir como imagen» pill, read back
+     * the moment it is tapped, with its press highlight or the TV's focus ring on it); what is behind it shows there.
+     */
+    var unshared: LayoutCoordinates? = null
 }
 
 @Composable
@@ -58,8 +69,8 @@ internal fun Modifier.auraWrappedRecord(layer: GraphicsLayer): Modifier = this.d
 /**
  * The story of [page] as a picture, at the size of the stories' column on the screen ([frame]; the page itself if it is not
  * placed): the card's colour (the bar and the song line sit on it too), what is behind the card, and the card, whole
- * ([AuraWrappedShotLayout.fit]). Null when the page was never drawn (the caller then falls back to the text picture). Main
- * thread for the read-back, the rest off it.
+ * ([AuraWrappedShotLayout.fit]) and without its [AuraWrappedLayer.unshared] part. Null when the page was never drawn (the
+ * caller then falls back to the text picture). Main thread for the read-back, the rest off it.
  */
 internal suspend fun auraWrappedShot(page: AuraWrappedPageShot, frame: LayoutCoordinates?): Bitmap? {
     val pageAt = page.back.at?.takeIf { it.isAttached } ?: return null
@@ -70,9 +81,20 @@ internal suspend fun auraWrappedShot(page: AuraWrappedPageShot, frame: LayoutCoo
     val room = frameAt.localPositionOf(roomAt, Offset.Zero)
     val roomSize = roomAt.size
     val size = frameAt.size
+    val hole = page.card.drawn?.takeIf { it.isAttached }?.let { drawn ->
+        page.card.unshared?.takeIf { it.isAttached }?.let { drawn.localBoundingBoxOf(it, clipBounds = false) }
+    }
     val back = page.back.layer.toImageBitmap().asAndroidBitmap()
-    val card = page.card.layer.toImageBitmap().asAndroidBitmap()
+    val shown = page.card.layer.toImageBitmap().asAndroidBitmap()
     return withContext(Dispatchers.Default) {
+        val card = if (hole == null) {
+            shown
+        } else {
+            shown.copy(Bitmap.Config.ARGB_8888, true).also {
+                val clear = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+                Canvas(it).drawRect(hole.left, hole.top, hole.right, hole.bottom, clear)
+            }
+        }
         val out = createBitmap(size.width, size.height)
         val canvas = Canvas(out)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)

@@ -122,6 +122,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onPlaced
+import androidx.activity.compose.LocalActivity
+import androidx.core.view.WindowCompat
+import kotlinx.coroutines.flow.first
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.stats.GenreArt
@@ -192,7 +195,7 @@ import kotlinx.coroutines.launch
  * and a card still taller than its room is drawn smaller, whole, instead of cut. The phone keeps the scroll.
  * [underTvTopBar] (the TV, row 963): the ground and the sides' artwork run up under the TV's top bar, as its pages' do.
  * [fullWindow] (phone, tablet, foldable; row 1225): the stories own the whole window, edge to edge, and keep their words and
- * buttons off the system bars.
+ * buttons off the system bars; every touch stays with them and the bars' icons follow the card in front.
  */
 @Composable
 internal fun AuraWrappedStories(
@@ -259,8 +262,9 @@ internal fun AuraWrappedStories(
             }
         }
     }
-    // The mini player stays under the stories: if the user's own music starts again there (paused → playing), the stories
-    // give way: the preview stops, the stories turn muted and nothing pauses that music again until the user unmutes.
+    // On the phone the stories cover the mini player (row 1225), but the user's own music can still start again from outside
+    // them (the notification, the lock screen, a headset): when it does (paused → playing), the stories give way: the preview
+    // stops, the stories turn muted and nothing pauses that music again until the user unmutes.
     val playerConnection = LocalPlayerConnection.current
     LaunchedEffect(playerConnection, preview) {
         val playing = playerConnection?.isPlaying ?: return@LaunchedEffect
@@ -293,15 +297,17 @@ internal fun AuraWrappedStories(
     var clockPage by remember { mutableIntStateOf(-1) }
     var held by remember { mutableStateOf(false) }
     var clockDone by remember { mutableStateOf(false) }
+    // Row 1225 (review): while Share reads the story back, the card does not turn by itself under it.
+    var shooting by remember { mutableStateOf(false) }
     val turning = timed && pagerState.isScrollInProgress
-    LaunchedEffect(timed, settledPage, held, away, turning) {
+    LaunchedEffect(timed, settledPage, held, away, turning, shooting) {
         if (!timed) return@LaunchedEffect
         if (clockPage != settledPage) {
             clockPage = settledPage
             clock.snapTo(0f)
             clockDone = false
         }
-        if (held || away || turning) return@LaunchedEffect
+        if (held || away || turning || shooting) return@LaunchedEffect
         val left = ((1f - clock.value) * AURA_WRAPPED_STORY_MILLIS).toInt()
         if (left <= 0) {
             clockDone = true
@@ -321,11 +327,21 @@ internal fun AuraWrappedStories(
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     // Row 1225: Share sends the story as it is drawn (each page's card and what is behind it, AuraWrappedShot.kt), read back
-    // only when it is tapped, for the page on screen at that moment, at the size of the stories' column.
+    // only when it is tapped, at the size of the stories' column. Review: the page at rest, never one half way through a
+    // swipe or a turn (currentPage flips half way, and the page then sits off its place: a shifted, cut picture); the clock
+    // waits meanwhile.
     val shots = remember { HashMap<Int, AuraWrappedPageShot>() }
     val frame = remember { AuraWrappedFrame() }
     val shoot: suspend () -> Bitmap? = remember(frame) {
-        suspend { shots[pagerState.currentPage]?.let { auraWrappedShot(it, frame.at) } }
+        suspend {
+            shooting = true
+            try {
+                snapshotFlow { pagerState.isScrollInProgress }.first { !it }
+                shots[pagerState.settledPage]?.let { auraWrappedShot(it, frame.at) }
+            } finally {
+                shooting = false
+            }
+        }
     }
 
     BoxWithConstraints(
@@ -341,6 +357,10 @@ internal fun AuraWrappedStories(
                     Modifier
                 },
             )
+            // Row 1225 (review): [fullWindow] puts the stories in the activity's own window, over the app's pages, the mini
+            // player and the bars: a touch where they have no button stays with them, never with what is under them. It
+            // only watches (nothing consumed): the cards, the swipe and the buttons keep their gestures.
+            .then(if (fullWindow) Modifier.pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } } else Modifier)
             .background(AuraPalette.Ground),
     ) {
         // A view of the stories' own holds the screen on, never the window's flag: the lyrics, Modo Ambiente and the player's
@@ -369,6 +389,10 @@ internal fun AuraWrappedStories(
         val chromeFade = if (reducedMotion) snap<Color>() else tween<Color>(durationMillis = 300)
         val chromeGround by animateColorAsState(front.ground, chromeFade, label = "wrappedGround")
         val chromeInk by animateColorAsState(front.ink, chromeFade, label = "wrappedInk")
+        // Row 1225 (review): edge to edge, the system bars' icons sit on the card in front: dark on its light colours, light
+        // on the others. A column narrower than the window keeps the app's light icons (its sides, under the bars' ends, are
+        // the dark ground).
+        if (fullWindow) AuraWrappedBarIcons(dark = storyWidth >= maxWidth && front.ink != Color.White)
         Column(
             modifier = Modifier
                 .width(storyWidth)
@@ -380,7 +404,7 @@ internal fun AuraWrappedStories(
                     drawRect(chromeGround, topLeft = Offset(0f, -bar), size = Size(size.width, size.height + bar))
                 }
                 .onPlaced { frame.at = it }
-                // Row 1225 (owner 2026-12-14: «la interfaz no se ve en pantalla completa»): in a window of their own
+                // Row 1225 (owner 2026-12-14: «la interfaz no se ve en pantalla completa»): over the whole window
                 // ([fullWindow]: phone, tablet, foldable) the card's colour runs to the screen's edges, under the system
                 // bars, and only the buttons, the card and the song line keep off those bars and the camera cut-out.
                 .then(if (fullWindow) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier),
@@ -552,7 +576,7 @@ internal fun AuraWrappedStories(
                         ) {
                             AuraWrappedEcho(auraWrappedEchoWord(card, period, summary), swatch.ink)
                         }
-                        CompositionLocalProvider(LocalAuraWrappedSwatch provides swatch) {
+                        CompositionLocalProvider(LocalAuraWrappedSwatch provides swatch, LocalAuraWrappedCardShot provides cardShot) {
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -572,6 +596,7 @@ internal fun AuraWrappedStories(
                                         .heightIn(min = viewport)
                                         .then(if (fitToRoom) Modifier.auraWrappedFitRoom() else Modifier)
                                         // The card whole, as drawn: what Share sends (row 1225), even when it scrolls here.
+                                        .onPlaced { cardShot.drawn = it }
                                         .auraWrappedRecord(cardShot.layer)
                                         .padding(horizontal = 28.dp, vertical = 24.dp),
                                 ) {
@@ -597,6 +622,25 @@ internal fun AuraWrappedStories(
             // The song that is sounding, named. Its room is kept while none is, so the card above does not jump; the id is
             // read inside it, so a new song redraws that line and not the stories.
             if (hasPreview) AuraWrappedSounding(chromeInk) { WrappedHub.songNamed(summary, preview.currentPreviewId.takeUnless { muted }) }
+        }
+    }
+}
+
+/**
+ * Row 1225 (review): dark status- and navigation-bar icons while [dark] (four of the eight card colours are light: yellow,
+ * lime, pink, mint), light ones otherwise; when the stories close, the app's own (light icons: MainActivity's
+ * setSystemBarAppearance with its dark-only design). Set once per change of [dark], never per frame.
+ */
+@Composable
+private fun AuraWrappedBarIcons(dark: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window, dark) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = dark
+        controller.isAppearanceLightNavigationBars = dark
+        onDispose {
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
         }
     }
 }
@@ -705,6 +749,9 @@ internal fun auraWrappedSwatch(page: Int): AuraWrappedSwatch = AURA_WRAPPED_SWAT
 
 /** The swatch of the card being drawn, for its texts and its charts. */
 internal val LocalAuraWrappedSwatch = staticCompositionLocalOf { AURA_WRAPPED_SWATCHES.first() }
+
+/** Row 1225 (review): the recorded drawing of the card being drawn, so the final card can leave its share pill out of it. */
+internal val LocalAuraWrappedCardShot = staticCompositionLocalOf<AuraWrappedLayer?> { null }
 
 /** The giant heavy type of style B: figures with even digits, tight lines. */
 private val AuraWrappedGiantStyle = TextStyle(
@@ -2459,8 +2506,13 @@ private fun AuraWrappedFinal(
             AuraWrappedStoryDetail(stringResource(R.string.wrapped_final_personality, stringResource(auraPersonalityName(card.personality))))
         }
     }
+    val cardShot = LocalAuraWrappedCardShot.current
     val share: @Composable () -> Unit = {
-        AuraWrappedShareButton(spec = auraWrappedShareSpec(card, period, summary, photos), pill = true, pillFill = ink, pillInk = swatch.ground, shot = shot)
+        // Row 1225 (review): the pill is left out of the shared picture (AuraWrappedShot.kt): it is read back the moment it is
+        // tapped, with its press highlight (or the TV's focus ring) still on it.
+        Box(Modifier.onPlaced { cardShot?.unshared = it }) {
+            AuraWrappedShareButton(spec = auraWrappedShareSpec(card, period, summary, photos), pill = true, pillFill = ink, pillInk = swatch.ground, shot = shot)
+        }
         AuraWrappedStoryDetail(stringResource(R.string.wrapped_share_note))
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {

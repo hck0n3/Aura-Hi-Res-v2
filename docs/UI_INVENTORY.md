@@ -1849,6 +1849,10 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 ### «Tu año en Aura» / «Tu mes» (`wrapped/{periodo}`, NUEVO 2026-11-27, fila 910)
 
 Pantalla completa sin barra de navegación; todo se calcula en el móvil (sin IA ni red). Funciona sin conexión.
+Las historias (móvil, tableta y plegable; fila 1225) tapan toda la pantalla, de borde a borde, por encima del mini reproductor,
+la barra de navegación y la hoja del reproductor, en la misma ventana de la app (`AuraOverlayOutlet(auraFullScreenHost)` de
+`MainActivity.kt`; no es una ventana aparte); los iconos de la barra de estado y de navegación se ven oscuros sobre las
+tarjetas claras y vuelven a claros al cerrar. La TV no cambia.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
@@ -1856,7 +1860,7 @@ Pantalla completa sin barra de navegación; todo se calcula en el móvil (sin IA
 | Barra de progreso *(un segmento por tarjeta; TalkBack: «Tarjeta N de M»)* | Resumen > arriba | `AuraWrappedStories.kt` (`AuraWrappedStories`) | informativo | constante | con tarjetas |
 | Tarjetas, en orden: **Tu año en Aura / Tu mes en Aura** + año o mes + «Toca o desliza para seguir» · **Escuchaste N minutos** + «Reproducciones · Días con música · Canciones · Artistas» · **Tus artistas / canciones / álbumes / géneros más escuchados** (top 5 con su tiempo) · **Tu día con más música** · **Tu racha más larga** (N días seguidos + fechas) · **Artistas que descubriste** · **Tu personalidad musical** (Búho nocturno, Madrugador, Fan incondicional, Explorador, Maratoniano o Todoterreno, con su frase) · **resumen final** | Resumen > tarjeta | `AuraWrappedStories.kt` (`AuraWrappedStoryCard`) · datos `stats/WrappedBuilder.kt` | informativo | ocasional | géneros solo si el móvil los conoce; racha solo si es de 2 días o más; artistas descubiertos solo si hay |
 | Pasar tarjeta: **deslizar**, **tocar** el tercio izquierdo (anterior) o el resto (siguiente); mando: **← / →** y **OK** | Resumen | `AuraWrappedStories.kt` (`AuraWrappedStories`) | navegación | constante | siempre; con «menos movimiento», sin animación |
-| **«Compartir como imagen»** + «Hecho en tu móvil. Solo sale de él esta imagen, y solo si la compartes.» | Resumen > tarjeta final | `AuraWrappedStories.kt` (`AuraWrappedFinal`) · botón `AuraWrappedScreen.kt` (`AuraWrappedShareButton`) · imagen `AuraWrappedShot.kt` (respaldo: `utils/WrappedImage.kt`) | acción primaria | rara | solo en la tarjeta final; abre el menú de compartir del sistema (la imagen va en la caché privada de la app, un único archivo que se sobrescribe; nunca en Imágenes ni en la galería) |
+| **«Compartir como imagen»** + «Hecho en tu móvil. Solo sale de él esta imagen, y solo si la compartes.» | Resumen > tarjeta final | `AuraWrappedStories.kt` (`AuraWrappedFinal`) · botón `AuraWrappedScreen.kt` (`AuraWrappedShareButton`) · imagen `AuraWrappedShot.kt` (respaldo: `utils/WrappedImage.kt`) | acción primaria | rara | solo en la tarjeta final; abre el menú de compartir del sistema (la imagen va en la caché privada de la app, un único archivo que se sobrescribe; nunca en Imágenes ni en la galería). La imagen es la historia tal como se ve, ya quieta, sin la propia píldora (fila 1225) |
 | **«Aún no hay suficiente música»** + texto con el mínimo (10 reproducciones y 30 minutos) + lo que hay | Resumen | `AuraWrappedScreen.kt` (`AuraWrappedTooLittle`) | informativo | rara | con menos de 10 reproducciones o 30 minutos en el periodo |
 
 ## 13.3 Cuenta

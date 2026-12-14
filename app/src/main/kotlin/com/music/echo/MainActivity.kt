@@ -2403,8 +2403,13 @@ class MainActivity : ComponentActivity() {
                     } else {
                         null
                     }
+                    // Row 1225: the full-screen pages (the «Tu año en Aura» stories) compose in this window at their own
+                    // outlet, glass or not: no window of their own, so the refresh rate's rest (row 899), the root's tap
+                    // haptics and dispatchTouchEvent's safety net keep working while they are open.
+                    val auraFullScreenHost = remember { iad1tya.echo.music.ui.newui.AuraOverlayHostState() }
                     androidx.compose.runtime.CompositionLocalProvider(
                         iad1tya.echo.music.ui.newui.LocalAuraOverlayHost provides auraOverlayHost,
+                        iad1tya.echo.music.ui.newui.LocalAuraFullScreenHost provides auraFullScreenHost,
                         iad1tya.echo.music.ui.newui.LocalShellHazeState provides shellHazeState,
                         iad1tya.echo.music.ui.newui.LocalPlayerSheetHazeState provides playerSheetHazeState,
                         // DYNAMIC: the player's own source while its sheet is expanded (the menu
@@ -3103,6 +3108,10 @@ class MainActivity : ComponentActivity() {
                             .align(Alignment.BottomCenter)
                             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
                     )
+
+                    // Row 1225: the full-screen pages, edge to edge over the page, the bars, the mini player, the player
+                    // sheet and the menus; under the floating windows below, so a dialog opened meanwhile shows above.
+                    iad1tya.echo.music.ui.newui.AuraOverlayOutlet(auraFullScreenHost)
 
                     // Floating windows (dialogs) LAST: above the page, the menu and the player sheet,
                     // and a sibling of the haze source so their glass samples like the mini pill's.

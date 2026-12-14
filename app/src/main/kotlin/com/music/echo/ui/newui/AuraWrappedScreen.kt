@@ -83,8 +83,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.imageLoader
@@ -303,17 +301,7 @@ fun AuraWrappedScreen(
 
             if (done != null && ready != null && summary != null && storyStart >= 0) {
                 val previewQueues = remember(ready.cards, summary) { auraWrappedPreviewQueues(ready.cards, summary) }
-                // Row 1225 (owner 2026-12-14: «la interfaz no se ve en pantalla completa»): the stories get a window of their
-                // own over the whole screen. Inside this page they sat between the status bar and the mini player (or the
-                // wide window's bar), which the app draws over its pages. Back in that window is the stories' own
-                // BackHandler (the dialog's dispatcher); onDismissRequest is the same close, should the dialog take it.
-                Dialog(
-                    onDismissRequest = {
-                        ActionLog.tap(ActionId.WRAPPED_STORY_CLOSE)
-                        storyStart = -1
-                    },
-                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-                ) {
+                val stories: @Composable (Boolean) -> Unit = { fullWindow ->
                     AuraWrappedStories(
                         period = done.period,
                         cards = ready.cards,
@@ -322,9 +310,16 @@ fun AuraWrappedScreen(
                         previewQueues = previewQueues,
                         startIndex = storyStart,
                         onClose = { storyStart = -1 },
-                        fullWindow = true,
+                        fullWindow = fullWindow,
                     )
                 }
+                // Row 1225 (owner 2026-12-14: «la interfaz no se ve en pantalla completa»): the stories take the whole window,
+                // edge to edge, above the mini player and the bars (inside this page they sat between the status bar and the
+                // mini player, or the wide window's bar). Composed in the activity's own window (MainActivity's full-screen
+                // outlet), never a window of their own: a dialog window takes the focus and held the screen at its high
+                // refresh rate for the whole stories (row 899), and left out the app's tap haptics. Back is the stories' own
+                // BackHandler: one close, one log.
+                if (!rememberAuraFullScreenPortal(AURA_WRAPPED_STORIES_PORTAL) { stories(true) }) stories(false)
             }
         }
     }
@@ -361,6 +356,9 @@ internal val AuraWrappedBig: TextStyle
 
 /** Set on Inicio's back-stack entry by the Home card's «¡Vamos allá!»: the screen opens on the stories, once (phone and TV). */
 internal const val AURA_WRAPPED_OPEN_STORIES = "wrapped_open_stories"
+
+/** Row 1225: the stories' fixed place at MainActivity's full-screen outlet (the only page there). */
+private const val AURA_WRAPPED_STORIES_PORTAL = 1L
 
 /**
  * What each story plays under it (its #1's songs, [WrappedHub.previewQueues]): online and phone songs, a cloud song never (the

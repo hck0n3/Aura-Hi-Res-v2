@@ -31,6 +31,13 @@ internal class AuraOverlayEntry(val id: Long, val content: @Composable () -> Uni
 val LocalAuraOverlayHost = staticCompositionLocalOf<AuraOverlayHostState?> { null }
 
 /**
+ * Row 1225: the pages that take the whole activity window, edge to edge, above the page, the mini player, the bars and
+ * the player sheet (the «Tu año en Aura» stories). Provided by MainActivity always, glass or not; its outlet sits under the
+ * glass dialogs' one, so a dialog that opens meanwhile still shows above.
+ */
+val LocalAuraFullScreenHost = staticCompositionLocalOf<AuraOverlayHostState?> { null }
+
+/**
  * True inside a real dialog / sheet WINDOW. An overlay opened from there must stay a window: the host
  * lives in the activity window, which draws UNDER any dialog window.
  */
@@ -60,6 +67,24 @@ internal fun rememberAuraOverlayPortal(content: @Composable () -> Unit): Boolean
     if (host == null || LocalInsideDialogWindow.current) return false
     val latest = rememberUpdatedState(content)
     val id = remember { nextOverlayId.incrementAndGet() }
+    DisposableEffect(host, id) {
+        val entry = AuraOverlayEntry(id) { latest.value() }
+        host.entries.add(entry)
+        onDispose { host.entries.remove(entry) }
+    }
+    return true
+}
+
+/**
+ * Row 1225: registers [content] with [LocalAuraFullScreenHost] for as long as the caller stays composed, under the fixed
+ * [id] the caller owns (so the page's saved state comes back when the activity is re-created). Returns false (and
+ * registers nothing) when there is no such host, so the caller composes in place.
+ */
+@Composable
+internal fun rememberAuraFullScreenPortal(id: Long, content: @Composable () -> Unit): Boolean {
+    val host = LocalAuraFullScreenHost.current
+    if (host == null || LocalInsideDialogWindow.current) return false
+    val latest = rememberUpdatedState(content)
     DisposableEffect(host, id) {
         val entry = AuraOverlayEntry(id) { latest.value() }
         host.entries.add(entry)
