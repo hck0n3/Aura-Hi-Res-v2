@@ -90,9 +90,20 @@ class AuraPlayerLyricsCardGuardTest {
     fun `a translation never leaves the spinner behind, nor outlives its song, nor is cut by a view that did not start it`() {
         val helper = main("lyrics/LyricsTranslationHelper.kt")
         val translate = helper.substringAfter("    fun translateLyrics(").substringBefore("    private fun isOnline(")
-        assertTrue(translate.contains("val generation = ++translationGeneration\n        inFlightSongId = songId.ifEmpty { null }\n        translationJobScope = scope"))
+        // Review 3: the new generation, its fields and «Translating» under the lock BEFORE the old job is cancelled.
+        assertTrue(translate.contains("val (generation, previous) = synchronized(jobLock) {\n            val next = ++translationGeneration\n            inFlightSongId = songId.ifEmpty { null }\n            translationJobScope = scope\n            _status.value = TranslationStatus.Translating"))
+        assertTrue(translate.indexOf("next to translationJob\n        }\n        previous?.cancel()") > 0)
+        assertFalse(translate.contains("        translationJob?.cancel()\n        _status.value = TranslationStatus.Translating"))
         assertTrue(translate.contains("} finally {"))
-        assertTrue(translate.contains("if (translationGeneration == generation) {\n                    inFlightSongId = null\n                    translationJobScope = null\n                    if (_status.value is TranslationStatus.Translating) _status.value = TranslationStatus.Idle"))
+        assertTrue(translate.contains("synchronized(jobLock) {\n                    if (translationGeneration == generation) {\n                        inFlightSongId = null\n                        translationJobScope = null\n                        if (_status.value is TranslationStatus.Translating) _status.value = TranslationStatus.Idle"))
+        // Review 3: a view that waited for another view's translation gets its lines too (also a 90-99 % answer).
+        assertEquals("cache hit, streaming, final answer", 3, Regex("""publishLines\(\n\s*generation, songId, lyrics\.size, targetLanguage, mode,""").findAll(translate).count())
+        assertTrue(helper.contains("if (translationGeneration != generation) return"))
+        val lyrics = main("ui/component/Lyrics.kt")
+        val reader = lyrics.substringAfter("LyricsTranslationHelper.liveTranslation.collect { live ->").substringBefore("\n    }\n")
+        assertTrue(reader.contains("if (live == null || live.songId != songId || live.lineCount != lines.size) return@collect"))
+        assertTrue(reader.contains("live.lines.forEach { (index, text) -> lines.getOrNull(index)?.translatedTextFlow?.value = text }"))
+        assertTrue("after the database load", lyrics.indexOf("LyricsTranslationHelper.loadTranslationsFromDatabase(\n                lyrics = lines,") < lyrics.indexOf("LyricsTranslationHelper.liveTranslation.collect"))
         assertTrue(translate.contains("if (!isCompositionActive || error is kotlinx.coroutines.CancellationException) {"))
         assertTrue(helper.contains("songId != null && inFlightSongId == songId && translationJob?.isActive == true"))
         assertTrue(helper.contains("if (translationJob?.isActive == true && translationJobScope !== viewScope) return\n        cancelTranslation()"))
@@ -120,6 +131,8 @@ class AuraPlayerLyricsCardGuardTest {
         val connection = card.substringAfter("internal class AuraPlayerScrollConnection(")
         assertEquals("both sheet branches hold the content", 2, Regex("""holdSheet\(\)\n            sheet\.dispatchRawDelta\(available\.y\)""").findAll(connection).count())
         assertTrue(connection.contains("if (available.y < 0f && !sheetFollows && queueMayOpen()) {"))
+        // Review 3: only a finger hands a drag over (a wheel or trackpad has no release or fling to end it).
+        assertTrue(connection.contains("if (!pressed && !queueFollows && !sheetFollows) return Offset.Zero\n        if (available.y < 0f && !sheetFollows && queueMayOpen()) {"))
         assertTrue(connection.contains("queue.performFling(-available.y, null)"))
         // The same destructive dismiss as the sheet's own drag end (BottomSheet.kt: `state.performFling(velocity, onDismiss)`).
         assertTrue(connection.contains("sheet.performFling(-available.y, onDismiss)\n            releaseSheet()"))

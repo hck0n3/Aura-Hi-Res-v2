@@ -646,6 +646,18 @@ fun Lyrics(
             )
         }
     }
+
+    // Row 1196 (review 3): a translation of THIS song that another lyrics view started (the card, the full screen — this one
+    // found it running and did not start its own) reaches these lines too, line by line, including a 90-99 % answer the
+    // database never stores. After the database load above (declared first, same keys + song), so it is not wiped by it.
+    LaunchedEffect(lines, lyricsEntity, effectiveTranslateTarget, translateMode, currentSong?.id) {
+        val songId = currentSong?.id ?: return@LaunchedEffect
+        LyricsTranslationHelper.liveTranslation.collect { live ->
+            if (live == null || live.songId != songId || live.lineCount != lines.size) return@collect
+            if (live.targetLanguage != effectiveTranslateTarget || live.mode != translateMode) return@collect
+            live.lines.forEach { (index, text) -> lines.getOrNull(index)?.translatedTextFlow?.value = text }
+        }
+    }
     
     
     LaunchedEffect(showLyrics, lines.size) {

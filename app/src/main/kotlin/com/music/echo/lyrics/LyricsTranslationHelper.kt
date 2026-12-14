@@ -262,6 +262,47 @@ object LyricsTranslationHelper {
     private var inFlightSongId: String? = null
     @Volatile
     private var translationJobScope: CoroutineScope? = null
+
+    /**
+     * Review 3: guards [translationGeneration], [inFlightSongId], [translationJobScope] and the status a job writes when it ends.
+     * [translateLyrics] (main thread) takes the new generation, its fields and «Translating» under it BEFORE cancelling the old
+     * job, and a job's `finally` (IO thread) checks and clears under it — so an old job can never clear the new one's.
+     */
+    private val jobLock = Any()
+
+    /**
+     * Review 3 (row 1196): the lines of the translation running or last finished, for one song, by lyric line index. A lyrics
+     * view of that song that did not start it (it found it already running, `isTranslating`) reads its lines from here, also
+     * a 90-99 % answer that is shown but never saved to the database.
+     */
+    class LiveTranslation(
+        val songId: String,
+        val lineCount: Int,
+        val targetLanguage: String,
+        val mode: String,
+        val lines: Map<Int, String>,
+    )
+
+    private val _liveTranslation = MutableStateFlow<LiveTranslation?>(null)
+    val liveTranslation: StateFlow<LiveTranslation?> = _liveTranslation.asStateFlow()
+
+    /** Publishes [lines] (line index → text) of the job [generation] for [songId], unless a newer job took over. */
+    private fun publishLines(
+        generation: Int,
+        songId: String,
+        lineCount: Int,
+        targetLanguage: String,
+        mode: String,
+        lines: List<Pair<Int, String>>,
+    ) {
+        if (songId.isEmpty() || lines.isEmpty()) return
+        synchronized(jobLock) {
+            if (translationGeneration != generation) return
+            val current = _liveTranslation.value
+            val base = if (current != null && current.songId == songId && current.lineCount == lineCount) current.lines else emptyMap()
+            _liveTranslation.value = LiveTranslation(songId, lineCount, targetLanguage, mode, base + lines)
+        }
+    }
     @Volatile
     private var isCompositionActive = true
 
@@ -343,6 +384,7 @@ object LyricsTranslationHelper {
 
     fun triggerClearTranslations() {
         _hasActiveTranslations.value = false
+        _liveTranslation.value = null
         _clearTranslationsTrigger.tryEmit(Unit)
     }
 
@@ -471,11 +513,17 @@ object LyricsTranslationHelper {
         database: MusicDatabase? = null,
         keyless: Boolean = false,
     ) {
-        translationJob?.cancel()
-        _status.value = TranslationStatus.Translating
-        val generation = ++translationGeneration
-        inFlightSongId = songId.ifEmpty { null }
-        translationJobScope = scope
+        // Review 3: the new job's generation, fields and status first, THEN the old job is cancelled — its `finally` then sees
+        // a newer generation and leaves them alone, whichever thread it ends on.
+        val (generation, previous) = synchronized(jobLock) {
+            val next = ++translationGeneration
+            inFlightSongId = songId.ifEmpty { null }
+            translationJobScope = scope
+            _status.value = TranslationStatus.Translating
+            _liveTranslation.value = null
+            next to translationJob
+        }
+        previous?.cancel()
 
         
         lyrics.forEach { it.translatedTextFlow.value = null }
@@ -519,6 +567,10 @@ object LyricsTranslationHelper {
                             lyrics[originalIndex].translatedTextFlow.value = cachedTranslations[idx]
                         }
                     }
+                    publishLines(
+                        generation, songId, lyrics.size, targetLanguage, mode,
+                        nonEmptyEntries.mapIndexedNotNull { idx, (originalIndex, _) -> cachedTranslations.getOrNull(idx)?.let { originalIndex to it } },
+                    )
                     _hasActiveTranslations.value = true
                     _status.value = TranslationStatus.Success
 
@@ -686,6 +738,12 @@ object LyricsTranslationHelper {
                                             lyrics[originalIndex].translatedTextFlow.value = translation
                                         }
                                     }
+                                    publishLines(
+                                        generation, songId, lyrics.size, targetLanguage, mode,
+                                        partialResult.mapIndexedNotNull { idx, translation ->
+                                            if (idx < nonEmptyEntries.size && translation.isNotBlank()) nonEmptyEntries[idx].first to translation else null
+                                        },
+                                    )
                                     _status.value = TranslationStatus.Translating
                                 }
                             }
@@ -777,6 +835,10 @@ object LyricsTranslationHelper {
                                 lyrics[originalIndex].translatedTextFlow.value = translatedLines[idx]
                             }
                         }
+                        publishLines(
+                            generation, songId, lyrics.size, targetLanguage, mode,
+                            nonEmptyEntries.mapIndexedNotNull { idx, (originalIndex, _) -> translatedLines.getOrNull(idx)?.let { originalIndex to it } },
+                        )
                         _hasActiveTranslations.value = true
                         _status.value = TranslationStatus.Success
                     } else {
@@ -804,10 +866,12 @@ object LyricsTranslationHelper {
             } finally {
                 // Row 1196 (review 2): however this job ends — cancelled with the view or the song included — it never leaves
                 // «Traduciendo…» behind (a cancellation writes no status above), unless a newer translation took over.
-                if (translationGeneration == generation) {
-                    inFlightSongId = null
-                    translationJobScope = null
-                    if (_status.value is TranslationStatus.Translating) _status.value = TranslationStatus.Idle
+                synchronized(jobLock) {
+                    if (translationGeneration == generation) {
+                        inFlightSongId = null
+                        translationJobScope = null
+                        if (_status.value is TranslationStatus.Translating) _status.value = TranslationStatus.Idle
+                    }
                 }
             }
         }

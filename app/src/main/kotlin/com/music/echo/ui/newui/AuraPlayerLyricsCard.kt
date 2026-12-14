@@ -258,6 +258,10 @@ internal class AuraPlayerScrollConnection(
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         if (source != NestedScrollSource.UserInput) return Offset.Zero
+        // Review 3: only a finger hands a drag over. A mouse wheel or a trackpad also arrives as UserInput, but with no press,
+        // release or fling to end it, so it would leave the sheet held (or the queue half way): it only scrolls the page, as
+        // the body did nothing with it before the page scrolled.
+        if (!pressed && !queueFollows && !sheetFollows) return Offset.Zero
         if (available.y < 0f && !sheetFollows && queueMayOpen()) {
             queueFollows = true
             queue.dispatchRawDelta(available.y)
