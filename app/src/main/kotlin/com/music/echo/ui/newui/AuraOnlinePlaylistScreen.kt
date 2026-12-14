@@ -427,6 +427,8 @@ fun AuraOnlinePlaylistScreen(
             } else {
                 if (!isSearching || bitChordRelease) {
                     item(key = "aura_op_header", contentType = "aura_op_header") {
+                        // Row 1298 third review: the picture of the cover whose press opened the page (null otherwise).
+                        val openingPicture = auraHeroOpening(AuraSharedHeroKind.Playlist)?.picture
                         // Row 1236: the header's covers are the list's own YouTube picture: a 2×2 collage is cut to its first
                         // cover, a single picture is drawn as it comes.
                         androidx.compose.runtime.CompositionLocalProvider(LocalAuraListArt provides true) {
@@ -443,7 +445,10 @@ fun AuraOnlinePlaylistScreen(
                                 shufflePlayedSet = shufflePlayedSet,
                                 heardIds = heardIds,
                                 listState = if (headerWidth != null) headerListState else lazyListState,
-                                modifier = Modifier.animateItem(),
+                                // Row 1298 third review: after a press, the header takes the provisional one's place at once — no fade in
+                                // from nothing over it (the loading item leaves without one).
+                                modifier = if (openingPicture != null) Modifier.animateItem(fadeInSpec = null) else Modifier.animateItem(),
+                                openingPicture = openingPicture,
                             )
                         }
                     }
@@ -1022,7 +1027,6 @@ internal fun rememberAuraOnlinePlaylistShuffle(
     }
 }
 
-@OptIn(ExperimentalHazeApi::class)
 /**
  * Row 1298 second review: the provisional release header of a list page a cover's press opened, while the list loads — the
  * tapped picture as that cover asked for it in the sleeve, with the destination of its flight (the real sleeve takes it over),
@@ -1063,6 +1067,7 @@ private fun AuraOnlinePlaylistOpeningHeader(opening: AuraHeroOrigin.Flight) {
     )
 }
 
+@OptIn(ExperimentalHazeApi::class)
 @Composable
 private fun AuraOnlinePlaylistHeader(
     playlist: PlaylistItem,
@@ -1079,6 +1084,11 @@ private fun AuraOnlinePlaylistHeader(
     /** Row 1044: what the new design's hero follows for its parallax (the Spotify list page's [AuraAlbumHero]). */
     listState: androidx.compose.foundation.lazy.LazyListState? = null,
     modifier: Modifier = Modifier,
+    /**
+     * Row 1298 third review: the picture of the cover whose press opened the page, null otherwise. It stays over the sleeve until
+     * the sleeve's own picture is on screen: the provisional header hands over without the empty gradient between.
+     */
+    openingPicture: AuraHeroOrigin.Picture? = null,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -1119,6 +1129,8 @@ private fun AuraOnlinePlaylistHeader(
     }
 
     if (LocalAuraBitChordRelease.current) {
+        // Row 1298 third review: once the sleeve's own picture is on screen, the press's picture leaves for good.
+        var sleeveShown by remember { mutableStateOf(false) }
         // Row 1030: BitChord's release header. Row 1080 (row 1049(2): the owner disliked the whole frame as a preview): the
         // sleeve shows the list's own cover, never the frame.
         val onShuffleClick = rememberAuraOnlinePlaylistShuffle(
@@ -1150,6 +1162,8 @@ private fun AuraOnlinePlaylistHeader(
                     thumbnailUrl = playlist.thumbnail,
                     side = side,
                     seed = playlist.id,
+                    onShown = if (openingPicture != null) ({ sleeveShown = true }) else null,
+                    overlay = if (openingPicture != null && !sleeveShown) ({ AuraHeroOpeningPicture(openingPicture, Modifier.fillMaxSize()) }) else null,
                 )
             },
             // Row 1298: the list's cover grows here from the one tapped.

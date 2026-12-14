@@ -476,6 +476,8 @@ fun AuraCover(
     generated: AuraGeneratedCover? = null,
     /** Row 1236: [thumbnailUrl] is a list's own picture: YouTube's 2×2 collage is drawn as its first cover ([auraListArt]). */
     listArt: Boolean = LocalAuraListArt.current,
+    /** Row 1298 third review: see [AuraStableCoverImage.onShown] (a hero's real header hands over from the provisional picture). */
+    onShown: (() -> Unit)? = null,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val effectiveUrl = youtubeCoverOrFallback(seed, thumbnailUrl)
@@ -510,6 +512,7 @@ fun AuraCover(
                 modifier = Modifier.fillMaxSize(),
                 fallbackUrl = youtubeCoverOrFallback(seed, null),
                 listArt = listArt,
+                onShown = onShown,
             )
         }
         overlay?.invoke(this)
@@ -537,6 +540,11 @@ fun AuraStableCoverImage(
     listArt: Boolean = false,
     /** Row 1304: called when a picture of the item is on screen (the mini player's flying cover waits for it). */
     onShown: (() -> Unit)? = null,
+    /**
+     * Row 1298 third review: only what the caches hold, never the network (rows 989/993) — a picture already drawn on screen
+     * ([AuraHeroOpeningPicture]); nothing when it is gone.
+     */
+    cacheOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     val identity = seed?.takeIf { it.isNotBlank() } ?: url
@@ -612,6 +620,7 @@ fun AuraStableCoverImage(
                 model = ImageRequest.Builder(context)
                     .cover(shown)
                     .crossfade(false)
+                    .apply { if (cacheOnly) networkCachePolicy(coil3.request.CachePolicy.DISABLED) }
                     .build(),
                 contentDescription = null,
                 contentScale = contentScale,
@@ -637,6 +646,7 @@ fun AuraStableCoverImage(
                 model = ImageRequest.Builder(context)
                     .cover(current)
                     .crossfade(false)
+                    .apply { if (cacheOnly) networkCachePolicy(coil3.request.CachePolicy.DISABLED) }
                     .build(),
                 contentDescription = null,
                 contentScale = contentScale,

@@ -240,4 +240,47 @@ class AuraHeroTransitionGuardTest {
         val card = main("ui/newui/AuraArtistItemsScreen.kt").substringAfter("internal fun AuraSimilarArtistCard(").substringBefore("\n}\n")
         assertTrue(card.contains("imageModifier = Modifier.auraSharedCoverElement(AuraSharedHeroKind.Artist, item.id),"))
     }
+
+    @Test
+    fun `the real header takes over from the provisional one without an empty frame`() {
+        // Row 1298 third review: the press's picture (the provisional header's very request, from the caches only) stays over the
+        // real cover until that one's own picture is on screen; nothing of it without a press.
+        val hero = main("ui/newui/AuraSharedTransition.kt")
+        val handover = hero.substringAfter("internal fun AuraHeroOpeningPicture(").substringBefore("\n}\n")
+        assertTrue(handover.contains("decodeTo = picture.decodeTo,") && handover.contains("listArt = picture.listArt,"))
+        assertTrue("never the network (rows 989/993)", handover.contains("cacheOnly = true,"))
+        val content = main("ui/newui/AuraContent.kt")
+        val image = content.substringAfter("fun AuraStableCoverImage(").substringBefore("/** Upgrade ytimg URLs")
+        assertTrue(image.contains("cacheOnly: Boolean = false,"))
+        assertEquals(2, image.split(".apply { if (cacheOnly) networkCachePolicy(coil3.request.CachePolicy.DISABLED) }").size - 1)
+        val cover = content.substringAfter("fun AuraCover(").substringBefore("\n}\n")
+        assertTrue(cover.contains("onShown: (() -> Unit)? = null,"))
+        assertTrue(cover.contains("listArt = listArt,\n                onShown = onShown,"))
+        val sleeve = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraReleaseSleeveCover(").substringBefore("\n}\n")
+        assertTrue(sleeve.contains("onShown = onShown,"))
+        val artist = main("ui/newui/AuraArtistScreen.kt")
+        val call = artist.substringAfter("                        AuraArtistHero(\n").substringBefore("\n                        )\n")
+        assertTrue(call.contains("openingPicture = auraHeroOpening(AuraSharedHeroKind.Artist)?.picture,"))
+        val photo = artist.substringAfter("private fun AuraArtistHero(").substringBefore("\n}\n")
+        assertTrue(photo.contains("onShown = if (openingPicture != null) ({ photoShown = true }) else null,"))
+        assertTrue(photo.contains("overlay = if (openingPicture != null && !photoShown) ({ AuraHeroOpeningPicture(openingPicture, Modifier.fillMaxSize()) }) else null,"))
+        val list = main("ui/newui/AuraOnlinePlaylistScreen.kt")
+        val item = list.substringAfter("item(key = \"aura_op_header\", contentType = \"aura_op_header\") {").substringBefore("item(key = ")
+        assertTrue(item.contains("val openingPicture = auraHeroOpening(AuraSharedHeroKind.Playlist)?.picture"))
+        assertTrue("no fade in from nothing after a press; the fade of today otherwise",
+            item.contains("modifier = if (openingPicture != null) Modifier.animateItem(fadeInSpec = null) else Modifier.animateItem(),"))
+        val header = list.substringAfter("private fun AuraOnlinePlaylistHeader(").substringBefore("\n}\n")
+        assertTrue(header.contains("onShown = if (openingPicture != null) ({ sleeveShown = true }) else null,"))
+        assertTrue(header.contains("overlay = if (openingPicture != null && !sleeveShown) ({ AuraHeroOpeningPicture(openingPicture, Modifier.fillMaxSize()) }) else null,"))
+    }
+
+    @Test
+    fun `each annotation and each KDoc sits on its own function`() {
+        val list = main("ui/newui/AuraOnlinePlaylistScreen.kt")
+        assertTrue(list.contains("@OptIn(ExperimentalHazeApi::class)\n@Composable\nprivate fun AuraOnlinePlaylistHeader("))
+        assertFalse(list.contains("@OptIn(ExperimentalHazeApi::class)\n/**"))
+        val artist = main("ui/newui/AuraArtistScreen.kt")
+        assertTrue(artist.contains("fades without recomposing, which is what keeps scrolling an artist off the thermal budget.\n */\n@OptIn(ExperimentalHazeApi::class)\n@Composable\nprivate fun AuraArtistHero("))
+        assertTrue(artist.contains("which the photo takes over when it arrives.\n */\n@Composable\nprivate fun AuraArtistOpeningPhoto("))
+    }
 }

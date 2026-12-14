@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.node.ModifierNodeElement
 
 /**
@@ -309,6 +310,24 @@ internal fun auraHeroOpening(kind: AuraSharedHeroKind): AuraHeroOrigin.Flight? {
         return null
     }
     return LocalAuraHeroOpenedBy.current?.takeIf { it.picture != null && AuraHeroOrigin.opensKind(it, kind) }
+}
+
+/**
+ * Row 1298 third review: the provisional picture again, the very request the provisional header drew (in the memory cache), from
+ * the caches only — laid over the real header's cover until that one's own picture is on screen ([AuraCover.onShown]), so the
+ * handover never shows the cover's empty gradient. Nothing when the caches no longer hold it: the real header's own loading.
+ */
+@Composable
+internal fun AuraHeroOpeningPicture(picture: AuraHeroOrigin.Picture, modifier: Modifier = Modifier) {
+    AuraStableCoverImage(
+        url = picture.url,
+        contentScale = ContentScale.Crop,
+        modifier = modifier,
+        decodeTo = picture.decodeTo,
+        seed = picture.url,
+        listArt = picture.listArt,
+        cacheOnly = true,
+    )
 }
 
 /** Row 1298 second review: the provisional header's destination — the same key the real header takes over ([auraHeroOpening]). */

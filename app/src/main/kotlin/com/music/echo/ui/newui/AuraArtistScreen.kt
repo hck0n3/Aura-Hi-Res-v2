@@ -1135,6 +1135,7 @@ fun AuraArtistScreen(
                             topBlur = auraBitChordChrome(),
                             ratio = if (artistEditorial) AURA_ARTIST_EDITORIAL_PHOTO_RATIO else 1f,
                             photoModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Artist, viewModel.artistId),
+                            openingPicture = auraHeroOpening(AuraSharedHeroKind.Artist)?.picture,
                         )
                     }
 
@@ -1873,19 +1874,6 @@ private fun AuraArtistTopFade(
     )
 }
 
-// ── Hero ──────────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * The artist's full-bleed portrait, its Apple-Music background video and the scrim that hands the
- * image over to the ground.
- *
- * [backgroundVideoUrl] is resolved by the CALLER, not here: the header has to know the same answer in
- * order to hide the small artist video while this clip is playing, so a single hoisted lookup feeds
- * both and a second [AppleMusicArtistBackgroundProvider] call is never issued.
- *
- * The parallax is a DRAW-phase read of the list offset inside [graphicsLayer]: the hero translates and
- * fades without recomposing, which is what keeps scrolling an artist off the thermal budget.
- */
 /**
  * Row 1298 second review: the provisional photo of an artist page a cover's press opened, while the artist loads — the tapped
  * picture as that cover asked for it, on the box the photo will have ([AuraArtistHero]: full width, [ratio], its dissolve) and
@@ -1916,6 +1904,19 @@ private fun AuraArtistOpeningPhoto(opening: AuraHeroOrigin.Flight, ratio: Float)
     }
 }
 
+// ── Hero ──────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The artist's full-bleed portrait, its Apple-Music background video and the scrim that hands the
+ * image over to the ground.
+ *
+ * [backgroundVideoUrl] is resolved by the CALLER, not here: the header has to know the same answer in
+ * order to hide the small artist video while this clip is playing, so a single hoisted lookup feeds
+ * both and a second [AppleMusicArtistBackgroundProvider] call is never issued.
+ *
+ * The parallax is a DRAW-phase read of the list offset inside [graphicsLayer]: the hero translates and
+ * fades without recomposing, which is what keeps scrolling an artist off the thermal budget.
+ */
 @OptIn(ExperimentalHazeApi::class)
 @Composable
 private fun AuraArtistHero(
@@ -1943,6 +1944,11 @@ private fun AuraArtistHero(
      * its video, its glass and its dissolve (the shared bounds cross-fade the circle out and the photo in, no broken frame).
      */
     photoModifier: Modifier = Modifier,
+    /**
+     * Row 1298 third review: the picture of the cover whose press opened the page ([auraHeroOpening]), null otherwise. It stays over
+     * the photo until the photo's own picture is on screen: the provisional photo hands over without the empty gradient between.
+     */
+    openingPicture: AuraHeroOrigin.Picture? = null,
 ) {
     if (thumbnailUrl == null && backgroundVideoUrl == null) {
         // No portrait and no video: leave the status-bar clearance the top bar needs and nothing else,
@@ -1996,6 +2002,8 @@ private fun AuraArtistHero(
             // Lean mode (registry 395): no blur sampling, a smaller decode — the hero keeps its scrim and its dissolve.
             val lean = rememberLeanMode()
             Box(modifier = Modifier.fillMaxSize().then(if (lean) Modifier else Modifier.hazeSource(heroHaze))) {
+                // Row 1298 third review: once the photo's own picture is on screen, the press's picture leaves for good.
+                var photoShown by remember { mutableStateOf(false) }
                 AuraCover(
                     thumbnailUrl = thumbnailUrl,
                     size = heroWidth,
@@ -2003,6 +2011,8 @@ private fun AuraArtistHero(
                     shape = RectangleShape,
                     decodeTo = if (lean) 640 else 1200,
                     ratio = ratio,
+                    onShown = if (openingPicture != null) ({ photoShown = true }) else null,
+                    overlay = if (openingPicture != null && !photoShown) ({ AuraHeroOpeningPicture(openingPicture, Modifier.fillMaxSize()) }) else null,
                 )
 
                 val videoUrl = backgroundVideoUrl

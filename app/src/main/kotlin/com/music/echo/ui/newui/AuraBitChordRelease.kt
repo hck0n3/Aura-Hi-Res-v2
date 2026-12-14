@@ -348,6 +348,8 @@ internal fun AuraReleaseSleeveCover(
     side: Dp,
     seed: String?,
     generated: AuraGeneratedCover? = null,
+    /** Row 1298 third review: see [AuraCover.onShown]. */
+    onShown: (() -> Unit)? = null,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     AuraCover(
@@ -359,6 +361,7 @@ internal fun AuraReleaseSleeveCover(
         decodeTo = if (iad1tya.echo.music.utils.rememberLeanMode()) 640 else 1080,
         fillBleed = true,
         generated = generated,
+        onShown = onShown,
         overlay = overlay,
     )
 }
