@@ -12,10 +12,11 @@ import iad1tya.echo.music.utils.dataStore
 import kotlin.math.abs
 
 /**
- * Row 1228 (owner 2026-12-14): «Aura Universal Pro v2», his profile in «Míos» — the 10-band curve of his screenshot (every band
- * «Auto», preamp 0.0 dB) and the Sound settings that go with it. The ONE source of both: App.migrateUniversalProV2Defaults20261214
- * applies them to everyone once, and AxionEqViewModel.applySavedProfile writes [applySoundSettings] when this profile is picked.
- * The settings also travel inside the profile ([effects]), so «EQ por dispositivo» and an exported/imported copy bring them too.
+ * Row 1228 (owner 2026-12-14): «Aura Universal Pro v2», his profile (shown in «Preajustes audiófilos», row 1270) — the 10-band
+ * curve of his screenshot (every band «Auto», preamp 0.0 dB) and the Sound settings that go with it. The ONE source of both:
+ * App.migrateUniversalProV2Defaults20261214 applies them to everyone once, and AxionEqViewModel.applySavedProfile writes
+ * [applySoundSettings] when this profile is picked. The settings also travel inside the profile ([effects]), so «EQ por
+ * dispositivo» and an exported/imported copy bring them too.
  */
 object AuraUniversalProV2 {
     const val ID = "aura_universal_pro_v2"
@@ -41,8 +42,8 @@ object AuraUniversalProV2 {
     )
 
     /**
-     * Row 1234 (owner 2026-12-14): what its chip in «Preajustes audiófilos» applies — the copy in «Míos» its chip there applies,
-     * or [profile] when the user deleted that copy.
+     * Row 1234 (owner 2026-12-14): what its chip in «Preajustes audiófilos» applies — its stored copy (a custom profile that «Míos»
+     * no longer lists, row 1270), or [profile] when there is none.
      */
     fun profileIn(customProfiles: List<SavedEQProfile>): SavedEQProfile =
         customProfiles.firstOrNull { it.id == ID } ?: profile()

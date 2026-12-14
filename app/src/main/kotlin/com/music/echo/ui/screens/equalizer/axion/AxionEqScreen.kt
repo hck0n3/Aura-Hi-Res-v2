@@ -1174,8 +1174,8 @@ private fun ColumnScope.EqMainContent(
     }
 
     // Factory presets drive/show the 10-band GRAPHIC curve only — hidden in PARAMETRIC mode where they'd be inaudible
-    // and misleading; the saved ones show in both modes, as before.
-    // Row 1270: «Míos» without «Aura Universal Pro v2» (it shows in «Preajustes audiófilos»); its chips there keep customProfiles.
+    // and misleading; the saved ones show in both modes, as before. Row 1270: «Aura Universal Pro v2» shows in both (picking it
+    // switches to GRAPHIC itself, applySavedProfile), and «Míos» goes without it; its chips keep customProfiles (its stored copy).
     val mineProfiles = remember(customProfiles) { AuraUniversalProV2.mine(customProfiles) }
     EqPresetsRow(
         skin = skin,
@@ -1185,7 +1185,7 @@ private fun ColumnScope.EqMainContent(
         enabled = graphicEnabled,
         customCount = mineProfiles.size,
         onPresetClick = { viewModel.applyPreset(it) },
-        // Row 1234: the same call as its chip in «Míos».
+        // Row 1234: the same call as any saved profile's chip in «Míos».
         onUniversalProV2Click = { viewModel.applySavedProfile(AuraUniversalProV2.profileIn(customProfiles)) },
         onOpenAll = { openSheet = EqSheetKind.PRESETS },
     )
@@ -1297,17 +1297,17 @@ private fun ColumnScope.EqMainContent(
 
     when (openSheet) {
         EqSheetKind.PRESETS -> EqSheetWindow(onDismiss = { openSheet = null }) {
-            if (eqMode == EqMode.GRAPHIC) {
-                FactoryPresetGrid(
-                    skin = skin,
-                    // Same frozen-selection rule as the presets row (#181).
-                    bandGains = selectionGains,
-                    enabled = graphicEnabled,
-                    onPresetClick = { viewModel.applyPreset(it) },
-                    // Row 1234: the same call as its chip in «Míos».
-                    onUniversalProV2Click = { viewModel.applySavedProfile(AuraUniversalProV2.profileIn(customProfiles)) },
-                )
-            }
+            // Row 1270: in PARAMETRIC only its «Aura Universal Pro v2» entry.
+            FactoryPresetGrid(
+                skin = skin,
+                // Same frozen-selection rule as the presets row (#181).
+                bandGains = selectionGains,
+                enabled = graphicEnabled,
+                factoryPresets = eqMode == EqMode.GRAPHIC,
+                onPresetClick = { viewModel.applyPreset(it) },
+                // Row 1234: the same call as any saved profile's chip in «Míos».
+                onUniversalProV2Click = { viewModel.applySavedProfile(AuraUniversalProV2.profileIn(customProfiles)) },
+            )
             if (mineProfiles.isNotEmpty()) {
                 CustomPresetRow(
                     customProfiles = mineProfiles,
@@ -2039,7 +2039,8 @@ private fun EqFadersFold(skin: AuraPanelSkin, content: @Composable () -> Unit) {
 
 /**
  * The presets as one row (row 1132): «Preajustes» with «Todos (N) · Míos (M)» — the sheet with every factory preset, its
- * description and the saved ones with ✎ — and the factory presets as one sliding row of chips (Gráfico only).
+ * description and the saved ones with ✎ — and the factory presets as one sliding row of chips (Gráfico only; row 1270: «Aura
+ * Universal Pro v2» in both modes, so the row always shows).
  */
 @Composable
 private fun EqPresetsRow(
@@ -2052,8 +2053,6 @@ private fun EqPresetsRow(
     onUniversalProV2Click: () -> Unit,
     onOpenAll: () -> Unit,
 ) {
-    // As before: in Paramétrico only the saved presets show, and nothing when there are none.
-    if (!graphic && customCount == 0) return
     val tv = iad1tya.echo.music.ui.utils.rememberAuraTvFocus()
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2077,7 +2076,7 @@ private fun EqPresetsRow(
                     .padding(horizontal = 8.dp),
             ) {
                 Text(
-                    text = if (graphic) "Todos (${FactoryPreset.entries.size + 1}) · Míos ($customCount)" else "Míos ($customCount)",
+                    text = if (graphic) "Todos (${FactoryPreset.entries.size + 1}) · Míos ($customCount)" else "Todos (1) · Míos ($customCount)",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = skin.accent,
@@ -2086,37 +2085,36 @@ private fun EqPresetsRow(
                 )
             }
         }
-        if (graphic) {
-            // The match rule is the same as the sheet's grid (eqFactoryPresetMatch, registry #181), on the frozen gains.
-            val selectedPreset = eqFactoryPresetMatch(selectionGains)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                // Row 1234 (owner 2026-12-14): «Aura Universal Pro v2» first; no factory preset is within 1 dB of it in every
-                // band, so it never shows selected together with one.
-                EqPresetChip(
-                    skin = skin,
-                    name = AuraUniversalProV2.NAME,
-                    selected = AuraUniversalProV2.matches(selectionGains),
-                    enabled = enabled,
-                    tv = tv,
-                    onClick = { ActionLog.tap(ActionId.EQ_PROFILE_APPLY); onUniversalProV2Click() },
-                )
-                FactoryPreset.entries.forEach { preset ->
-                    key(preset) {
-                        EqPresetChip(
-                            skin = skin,
-                            name = preset.displayName,
-                            selected = selectedPreset == preset,
-                            enabled = enabled,
-                            tv = tv,
-                            onClick = { ActionLog.tap(ActionId.EQ_PRESET); onPresetClick(preset) },
-                        )
-                    }
+        // The match rule is the same as the sheet's grid (eqFactoryPresetMatch, registry #181), on the frozen gains.
+        val selectedPreset = if (graphic) eqFactoryPresetMatch(selectionGains) else null
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Row 1234 (owner 2026-12-14): «Aura Universal Pro v2» first; no factory preset is within 1 dB of it in every
+            // band, so it never shows selected together with one.
+            EqPresetChip(
+                skin = skin,
+                name = AuraUniversalProV2.NAME,
+                selected = AuraUniversalProV2.matches(selectionGains),
+                enabled = enabled,
+                tv = tv,
+                onClick = { ActionLog.tap(ActionId.EQ_PROFILE_APPLY); onUniversalProV2Click() },
+            )
+            // Row 1270: in Paramétrico only its chip (its tap switches to Gráfico itself).
+            if (graphic) FactoryPreset.entries.forEach { preset ->
+                key(preset) {
+                    EqPresetChip(
+                        skin = skin,
+                        name = preset.displayName,
+                        selected = selectedPreset == preset,
+                        enabled = enabled,
+                        tv = tv,
+                        onClick = { ActionLog.tap(ActionId.EQ_PRESET); onPresetClick(preset) },
+                    )
                 }
             }
         }
@@ -2694,6 +2692,7 @@ private fun FactoryPresetGrid(
     skin: AuraPanelSkin,
     bandGains: FloatArray,
     enabled: Boolean,
+    factoryPresets: Boolean,
     onPresetClick: (FactoryPreset) -> Unit,
     onUniversalProV2Click: () -> Unit,
 ) {
@@ -2706,7 +2705,8 @@ private fun FactoryPresetGrid(
     // Derived from the CANONICAL enum order on purpose: several curves can match within the 0.5 dB
     // tolerance (FLAT matches anything near zero), so the winner must not depend on display order.
     // The match rule itself lives in eqFactoryPresetMatch (pure, JVM-tested — registry #181).
-    val selectedPreset = eqFactoryPresetMatch(bandGains)
+    // Row 1270: [factoryPresets] false (Paramétrico) = only the «Aura Universal Pro v2» entry, no grid and no description.
+    val selectedPreset = if (factoryPresets) eqFactoryPresetMatch(bandGains) else null
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
@@ -2756,7 +2756,7 @@ private fun FactoryPresetGrid(
                 )
             }
         }
-        FlowRow(
+        if (factoryPresets) FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

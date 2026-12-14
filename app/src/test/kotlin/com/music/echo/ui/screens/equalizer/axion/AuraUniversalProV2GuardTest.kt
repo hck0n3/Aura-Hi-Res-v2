@@ -328,4 +328,34 @@ class AuraUniversalProV2GuardTest {
         assertTrue(main("ui/screens/equalizer/axion/AxionEqViewModel.kt").contains("profiles.filter { it.isCustom && it.id != \"echo_tuning\" }"))
         assertTrue(main("ui/screens/equalizer/axion/AuraUniversalProV2.kt").contains("if (profilesXml?.contains(ID) == true) return false"))
     }
+
+    @Test
+    fun `row 1270 - in Paramétrico its preset entry still shows (row and sheet), and picking it switches to Gráfico itself`() {
+        // Its tap is a 10-band saved profile, which applySavedProfile loads in GRAPHIC mode: unlike the factory presets, it is not
+        // inaudible in Paramétrico.
+        assertEquals(EqConstants.BAND_COUNT, AuraUniversalProV2.bands().size)
+        val apply = main("ui/screens/equalizer/axion/AxionEqViewModel.kt")
+            .substringAfter("fun applySavedProfile(profile: SavedEQProfile) {").substringBefore("\n    }\n")
+        assertTrue(apply.contains("if (profile.bands.size != EqConstants.BAND_COUNT) {"))
+        assertTrue(apply.substringAfter("} else {").contains("_eqMode.value = EqMode.GRAPHIC"))
+        // The presets row: always shown (its chip is in both modes), the factory chips only in Gráfico.
+        val row = screen.substringAfter("private fun EqPresetsRow(").substringBefore("\n}\n")
+        assertFalse(row.contains("if (!graphic && customCount == 0) return"))
+        assertFalse(row.contains("if (graphic) {"))
+        assertTrue(row.contains("else \"Todos (1) · Míos (\$customCount)\""))
+        assertTrue(row.contains("val selectedPreset = if (graphic) eqFactoryPresetMatch(selectionGains) else null"))
+        assertTrue(row.contains("if (graphic) FactoryPreset.entries.forEach { preset ->"))
+        assertTrue(row.indexOf("name = AuraUniversalProV2.NAME,") < row.indexOf("if (graphic) FactoryPreset.entries.forEach"))
+        // The sheet: «Preajustes audiófilos» in both modes; in Paramétrico only its entry (no grid, no description).
+        val content = screen.substringAfter("private fun ColumnScope.EqMainContent(").substringBefore("\n}\n")
+        assertFalse(content.contains("if (eqMode == EqMode.GRAPHIC) {\n                FactoryPresetGrid("))
+        assertTrue(content.contains("factoryPresets = eqMode == EqMode.GRAPHIC,"))
+        val grid = screen.substringAfter("private fun FactoryPresetGrid(").substringBefore("\n}\n")
+        assertTrue(grid.contains("    factoryPresets: Boolean,\n"))
+        assertTrue(grid.contains("val selectedPreset = if (factoryPresets) eqFactoryPresetMatch(bandGains) else null"))
+        assertTrue(grid.contains("if (factoryPresets) FlowRow("))
+        assertFalse(grid.contains("if (factoryPresets) {"))
+        assertTrue(grid.indexOf("text = AuraUniversalProV2.NAME,") < grid.indexOf("if (factoryPresets) FlowRow("))
+        assertTrue(grid.contains("visible = selectedPreset != null,"))
+    }
 }

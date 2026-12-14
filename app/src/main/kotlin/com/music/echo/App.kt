@@ -1770,7 +1770,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
      * Row 1228 — owner 2026-12-14: «Quiero esta nueva ecualización con el preamp a 0.0 dB predeterminada para todos los usuarios por
      * default después de la actualización y también quiero todos estos ajustes aplicados en sonido por default activados después de
      * la actualización». Once, for every install (update, restore or fresh), after [migrateUniversalProDefaults20261201]:
-     *  - «Aura Universal Pro v2» ([AuraUniversalProV2]) saved in «Míos» (a profile with the same id is overwritten) and made the
+     *  - «Aura Universal Pro v2» ([AuraUniversalProV2]) saved as a custom profile (a profile with the same id is overwritten; it
+     *    shows in «Preajustes audiófilos», not in «Míos», row 1270) and made the
      *    active profile; the live EQ (`echo_tuning`, as the EQ screen writes it after picking the chip) gets its curve, Q, «Auto»
      *    filter types and preamp 0.0 dB, and the `echo_eq_prefs` mirror the same, EQ on, graphic mode;
      *  - his Sound settings ([AuraUniversalProV2.applySoundSettings]; the profile also carries them as its snapshot).
