@@ -119,6 +119,9 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             // Row 918: «Graves y agudos a volumen bajo».
             Triple(stringResource(R.string.loudness_comp_title), "Sonido y ecualización", "settings/sound"),
             Triple(stringResource(R.string.loudness_comp_desc), "Sonido y ecualización", "settings/sound"),
+            // Row 1200: «Recuperar agudos».
+            Triple(stringResource(R.string.high_frequency_restoration_title), "Sonido y ecualización", "settings/sound"),
+            Triple(stringResource(R.string.high_frequency_restoration_desc), "Sonido y ecualización", "settings/sound"),
             Triple("Modo alto rendimiento", "Rendimiento", "settings/performance"),
             Triple("Vista dividida estilo Spotify", "Rendimiento", "settings/performance"),
             // --- Apariencia (settings/appearance) : 99 ---

@@ -905,6 +905,8 @@ class MusicService :
     internal val playerDjFilters = java.util.WeakHashMap<Player, iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor>()
     // Row 1180: the «Transición DJ» switch (default ON), read where a fade arms the filters (main thread).
     @Volatile internal var crossfadeDjHint: Boolean = true
+    // Row 1200: the «Recuperar agudos» switch, read by each player's processor on the audio thread (per block).
+    @Volatile internal var highFrequencyRestorationHint: Boolean = iad1tya.echo.music.constants.HighFrequencyRestorationDefault
     // Row 1180 (reviews 3 and 4): > 0 while an app-initiated seek's events can still arrive (SponsorBlock, silence skip,
     // stream reloads and error recovery, Listen Together room sync), so the crossfade's release listener can tell them
     // from a user seek. ExoPlayer reports a seek inside seekTo() itself, except when seekTo() runs inside another
@@ -3718,9 +3720,15 @@ class MusicService :
                     combine(
                         dsp,
                         listenTogetherManager.session.state.map { it.inRoom }.distinctUntilChanged(),
-                    ) { (tone, mastering), inRoom -> Triple(tone, mastering, inRoom) }
+                        // Row 1200: «Recuperar agudos» works on the decoded PCM (paused, and so no veto, under Fidelidad).
+                        dataStore.data.map {
+                            (it[iad1tya.echo.music.constants.HighFrequencyRestorationKey] ?: iad1tya.echo.music.constants.HighFrequencyRestorationDefault) &&
+                                !(it[iad1tya.echo.music.constants.FidelityModeKey] ?: false)
+                        }.distinctUntilChanged(),
+                    ) { (tone, mastering), inRoom, highFrequency -> Triple(tone, mastering, inRoom) to highFrequency }
                 },
-        ) { offloadPref, (crossfadeKey, perfMode), safeVolume, eqActive, (tone, mastering, inRoom) ->
+        ) { offloadPref, (crossfadeKey, perfMode), safeVolume, eqActive, (dspState, highFrequency) ->
+            val (tone, mastering, inRoom) = dspState
             AudioOffloadGate.allowOffload(
                 AudioOffloadGate.Inputs(
                     userWantsOffload = offloadPref,
@@ -3731,6 +3739,7 @@ class MusicService :
                     spatialEnabled = AudioOffloadGate.eqToneStagesLive(eqActive, tone.first, tone.second),
                     listenTogetherActive = inRoom,
                     masteringActive = mastering,
+                    highFrequencyRestorationActive = highFrequency,
                 ),
             )
         }.distinctUntilChanged()
@@ -3811,6 +3820,12 @@ class MusicService :
         dataStore.data.map { it[iad1tya.echo.music.constants.SliderStyleKey] == iad1tya.echo.music.constants.SliderStyle.WAVEFORM.name }
             .distinctUntilChanged()
             .collect(scope) { iad1tya.echo.music.playback.waveseek.WaveSeekTap.enabled = it }
+        dataStore.data.map { it[iad1tya.echo.music.constants.HighFrequencyRestorationKey] ?: iad1tya.echo.music.constants.HighFrequencyRestorationDefault }
+            .distinctUntilChanged()
+            .collect(scope) { on ->
+                highFrequencyRestorationHint = on
+                Timber.tag("HighFreqRestore").i("switch %s", if (on) "on" else "off") // row 1200
+            }
 
 
         loadSongsBeforeFromHistory()
@@ -4084,6 +4099,12 @@ class MusicService :
         // Row 1180: «Transición DJ». In the pipeline unless «Modo Fidelidad» (read per track); idle it hands buffers on
         // uncopied, and the switch is read when a fade arms it.
         val djFilter = iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor { !fidelityModeHint }
+        // Row 1200: «Recuperar agudos». In the pipeline unless «Modo Fidelidad» (read per track); off, on a lossless source
+        // or on a full-band track it hands buffers on uncopied. The switch and Fidelidad are read again on every block.
+        val highFrequencyRestorer = iad1tya.echo.music.playback.audio.HighFrequencyRestorationAudioProcessor(
+            fidelity = { fidelityModeHint },
+            switchOn = { highFrequencyRestorationHint },
+        )
 
         // High-Performance Mode trims ONLY the max-buffer + byte ceiling (less RAM on weak/TV/car devices).
         // Min-buffer, rebuffer and prioritizeTimeOverSizeThresholds are left untouched so hi-res/FLAC never
@@ -4143,7 +4164,7 @@ class MusicService :
             .setMediaSourceFactory(createMediaSourceFactory())
             .setTrackSelector(videoTrackSelector)
             .setRenderersFactory(
-                createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor, djFilter),
+                createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor, djFilter, highFrequencyRestorer),
             )
             .setLoadControl(
                 DefaultLoadControl.Builder()
@@ -4211,6 +4232,14 @@ class MusicService :
                 if (!isSecondary) addListener(this@MusicService)
                 addAnalyticsListener(PlaybackStatsListener(false, this@MusicService))
                 addAnalyticsListener(audioTrackDiagnosticsListener)
+                // Row 1200: the decoder's input format tells the processor which codec each new stream comes from.
+                addAnalyticsListener(object : AnalyticsListener {
+                    override fun onAudioInputFormatChanged(
+                        eventTime: AnalyticsListener.EventTime,
+                        format: androidx.media3.common.Format,
+                        decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+                    ) = highFrequencyRestorer.onSourceFormat(format.sampleMimeType)
+                })
                 // Debug-only video-swap latency probe (see videoSwapDebugListener). Registered on every
                 // player instance so it survives the crossfade publish of a new main player; it only logs
                 // while a measurement window is armed (videoSwapT0 != 0) and is absent on release builds.
@@ -11895,6 +11924,7 @@ class MusicService :
         normProcessor: iad1tya.echo.music.eq.audio.NormalizationGainAudioProcessor,
         limiterProcessor: iad1tya.echo.music.eq.audio.TruePeakLimiterAudioProcessor,
         djFilter: iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor,
+        highFrequencyRestorer: iad1tya.echo.music.playback.audio.HighFrequencyRestorationAudioProcessor,
     ) =
         object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -11940,6 +11970,7 @@ class MusicService :
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .setAudioProcessorChain(
                         DefaultAudioSink.DefaultAudioProcessorChain(
+                            highFrequencyRestorer, // row 1200: first, on the decoder's own output (its cutoff is measured there)
                             silenceProcessor,
                             djFilter, // row 1180: before the EQ, whose -1 dBFS limiter must follow the filter
                             eqProcessor,
@@ -12098,6 +12129,7 @@ class MusicService :
                             // (isActive() == false) that an AudioProcessingPipeline would drop anyway.
                             val built = androidx.media3.common.audio.AudioProcessingPipeline(
                                 com.google.common.collect.ImmutableList.of(
+                                    highFrequencyRestorer, // row 1200: first here too (16-bit or float in, same format out)
                                     androidx.media3.exoplayer.audio.ToFloatPcmAudioProcessor(),
                                     djFilter, // row 1180: the same filter on the float route, before the EQ's limiter
                                     eqProcessor,

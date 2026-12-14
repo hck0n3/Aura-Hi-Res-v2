@@ -92,6 +92,24 @@ class AudioOffloadGateTest {
     }
 
     /**
+     * Row 1200 — «Recuperar agudos» works on the decoded PCM, so with offload on it would be a placebo. Its reason is
+     * appended last, like mastering: a configuration that already had a reason keeps it.
+     */
+    @Test
+    fun `restore treble vetoes offload with its own reason, appended last`() {
+        val restore = passthrough.copy(highFrequencyRestorationActive = true)
+        assertFalse(AudioOffloadGate.allowOffload(restore))
+        assertEquals(BlockReason.HIGH_FREQUENCY_RESTORATION, AudioOffloadGate.blockReason(restore))
+        assertEquals(BlockReason.EQUALIZER, AudioOffloadGate.blockReason(restore.copy(equalizerActive = true)))
+        assertEquals(BlockReason.MASTERING, AudioOffloadGate.blockReason(restore.copy(masteringActive = true)))
+        assertEquals(BlockReason.LISTEN_TOGETHER, AudioOffloadGate.blockReason(restore.copy(listenTogetherActive = true)))
+        assertEquals(BlockReason.HIGH_FREQUENCY_RESTORATION, BlockReason.entries.last())
+        // Off (the default) changes nothing.
+        assertNull(AudioOffloadGate.blockReason(passthrough.copy(highFrequencyRestorationActive = false)))
+        assertEquals(false, Inputs(true, false, false, false, false).highFrequencyRestorationActive)
+    }
+
+    /**
      * Row 714 — spatial audio and the Tidal signature live inside the equalizer: with its switch off
      * EqBypass.toneStages publishes both in bypass, so their stored switches must not cost offload. The
      * Tidal signature defaults ON, so before this every user with the EQ off was vetoed for a stage that
@@ -178,8 +196,8 @@ class AudioOffloadGateTest {
     fun `allowed implies nothing is live, over the whole input space`() {
         val flags = listOf(false, true)
         var allowedCount = 0
-        for (wants in flags) for (cf in flags) for (perf in flags) for (sv in flags) for (eq in flags) for (spatial in flags) for (mastering in flags) {
-            val inputs = Inputs(wants, cf, perf, sv, eq, spatial, masteringActive = mastering)
+        for (wants in flags) for (cf in flags) for (perf in flags) for (sv in flags) for (eq in flags) for (spatial in flags) for (mastering in flags) for (treble in flags) {
+            val inputs = Inputs(wants, cf, perf, sv, eq, spatial, masteringActive = mastering, highFrequencyRestorationActive = treble)
             if (AudioOffloadGate.allowOffload(inputs)) {
                 allowedCount++
                 assertTrue("offload allowed without the user asking: $inputs", inputs.userWantsOffload)
@@ -187,13 +205,14 @@ class AudioOffloadGateTest {
                 assertFalse("offload allowed with the EQ live: $inputs", inputs.equalizerActive)
                 assertFalse("offload allowed with spatial live: $inputs", inputs.spatialEnabled)
                 assertFalse("offload allowed with a mastering stage live: $inputs", inputs.masteringActive)
+                assertFalse("offload allowed with «Recuperar agudos» live: $inputs", inputs.highFrequencyRestorationActive)
                 assertFalse(
                     "offload allowed with crossfade able to run: $inputs",
                     inputs.crossfadeEnabled && !inputs.highPerformanceMode,
                 )
             }
         }
-        // wants=true, sv=false, eq=false, spatial=false, mastering=false, and (cf=false with perf either way) or
+        // wants=true, sv=false, eq=false, spatial=false, mastering=false, treble=false, and (cf=false with perf either way) or
         // (cf=true with perf=true).
         assertEquals(3, allowedCount)
     }

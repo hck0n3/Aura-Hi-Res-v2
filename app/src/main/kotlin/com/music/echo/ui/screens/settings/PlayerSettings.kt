@@ -202,6 +202,11 @@ fun PlayerSettings(
         key = iad1tya.echo.music.constants.VirtualBassEnabledKey,
         defaultValue = iad1tya.echo.music.constants.VirtualBassDefault,
     )
+    // Row 1200: «Recuperar agudos» vetoes offload while it is on and not paused by Fidelidad (same terms as the service).
+    val (highFrequencyRestoration, _) = rememberPreference(
+        key = iad1tya.echo.music.constants.HighFrequencyRestorationKey,
+        defaultValue = iad1tya.echo.music.constants.HighFrequencyRestorationDefault,
+    )
     val listenTogetherRoom = LocalListenTogetherManager.current?.roomState?.collectAsState()?.value
     val inListenTogetherRoom = listenTogetherRoom?.inRoom == true
 
@@ -219,6 +224,7 @@ fun PlayerSettings(
             ),
             listenTogetherActive = inListenTogetherRoom,
             masteringActive = glueCompressorEnabled || speakerBassProtectEnabled || stereoWidth != 1f || virtualBassEnabled,
+            highFrequencyRestorationActive = highFrequencyRestoration && !fidelityMode,
         ),
     )
     val offloadBlockedReason: String? = when (offloadBlock) {
@@ -234,6 +240,8 @@ fun PlayerSettings(
             stringResource(R.string.audio_offload_disabled_by_listen_together)
         iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.MASTERING ->
             stringResource(R.string.audio_offload_disabled_by_mastering)
+        iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.HIGH_FREQUENCY_RESTORATION ->
+            stringResource(R.string.audio_offload_disabled_by_high_frequency_restoration)
         null -> null
     }
 

@@ -146,6 +146,11 @@ fun SoundSettings(
             iad1tya.echo.music.constants.VirtualBassEnabledKey,
             defaultValue = iad1tya.echo.music.constants.VirtualBassDefault,
         )
+        // Row 1200: «Recuperar agudos», manual, off by default (same constant MusicService reads).
+        val (highFrequencyRestoration, onHighFrequencyRestorationChange) = rememberPreference(
+            iad1tya.echo.music.constants.HighFrequencyRestorationKey,
+            defaultValue = iad1tya.echo.music.constants.HighFrequencyRestorationDefault,
+        )
         val soundContext = androidx.compose.ui.platform.LocalContext.current
         val outputChanges = iad1tya.echo.music.ui.screens.equalizer.autoeq.rememberAudioOutputChanges()
         val onPhoneSpeakerNow = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -319,6 +324,25 @@ fun SoundSettings(
                         )
                     },
                     onClick = { onFidelityModeChange(!fidelityMode) },
+                ),
+                // Row 1200: «Recuperar agudos» (like Sony's DSEE). The description says what it adds and when it does nothing.
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.graphic_eq),
+                    title = { Text(stringResource(R.string.high_frequency_restoration_title)) },
+                    description = {
+                        Column {
+                            Text(stringResource(R.string.high_frequency_restoration_desc))
+                            FidelityPausedNote(fidelityMode)
+                        }
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = highFrequencyRestoration,
+                            onCheckedChange = onHighFrequencyRestorationChange,
+                            thumbContent = thumb(highFrequencyRestoration),
+                        )
+                    },
+                    onClick = { onHighFrequencyRestorationChange(!highFrequencyRestoration) },
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.music_note),

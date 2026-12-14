@@ -29,7 +29,8 @@ class CrossfadeDjTransitionWiringGuardTest {
         // Review: the gate is Modo Fidelidad only, so the switch and the crossfade toggle are read when a fade arms
         // the filter, not once per track when the player is built.
         assertTrue(service.contains("CrossfadeDjFilterAudioProcessor { !fidelityModeHint }"))
-        assertTrue(service.contains("createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor, djFilter),"))
+        // Row 1200 adds «Recuperar agudos» as the factory's last argument; the DJ filter keeps its place.
+        assertTrue(service.contains("createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor, djFilter, highFrequencyRestorer),"))
         assertTrue(service.contains("playerDjFilters[player] = djFilter"))
         // Review: the filter feeds the EQ, whose -1 dBFS limiter (eq/, protected) must come after it.
         assertTrue(

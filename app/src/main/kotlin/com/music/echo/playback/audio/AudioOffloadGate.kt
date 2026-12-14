@@ -96,6 +96,11 @@ object AudioOffloadGate {
          * (`EqBypass` leaves them out on purpose), so each one vetoes on its own (row 714).
          */
         val masteringActive: Boolean = false,
+        /**
+         * Row 1200: «Recuperar agudos» is on (and not paused by «Modo Fidelidad»). Its processor works on the decoded PCM,
+         * so an offloaded (still encoded) stream would make the switch a placebo.
+         */
+        val highFrequencyRestorationActive: Boolean = false,
     )
 
     /** Why offload is impossible right now, independently of the user's own switch. */
@@ -106,6 +111,7 @@ object AudioOffloadGate {
         SPATIAL,
         LISTEN_TOGETHER,
         MASTERING,
+        HIGH_FREQUENCY_RESTORATION,
     }
 
     /**
@@ -133,6 +139,8 @@ object AudioOffloadGate {
         inputs.listenTogetherActive -> BlockReason.LISTEN_TOGETHER
         // Appended after the others for the same reason: an unchanged configuration keeps its reason.
         inputs.masteringActive -> BlockReason.MASTERING
+        // Row 1200, appended last for the same reason.
+        inputs.highFrequencyRestorationActive -> BlockReason.HIGH_FREQUENCY_RESTORATION
         else -> null
     }
 
