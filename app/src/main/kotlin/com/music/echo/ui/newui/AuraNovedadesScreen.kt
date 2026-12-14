@@ -831,7 +831,7 @@ fun AuraNovedadesScreen(
                             item = item,
                             today = today,
                             onPresave = { viewModel.togglePresave(item) },
-                            onArtist = upcomingArtistRoute(item)?.let { route -> { navController.navigate(route) } },
+                            onArtist = upcomingArtistRoute(item)?.let { route -> { viewModel.onUpcomingArtistOpened(item); navController.navigate(route) } },
                         )
                     }
                 } else {
@@ -853,7 +853,7 @@ fun AuraNovedadesScreen(
                         width = width ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it, widePane) }
                             ?: (auraTypeVisual(AuraContentKind.Album).shelfWidth * shelfScale),
                         onPresave = { viewModel.togglePresave(item) },
-                        onArtist = upcomingArtistRoute(item)?.let { route -> { navController.navigate(route) } },
+                        onArtist = upcomingArtistRoute(item)?.let { route -> { viewModel.onUpcomingArtistOpened(item); navController.navigate(route) } },
                     )
                 }
                 }

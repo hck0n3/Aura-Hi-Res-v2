@@ -152,6 +152,9 @@ constructor(
         val first = !entered
         entered = true
         if (ReleaseRadarWorker.isStale(context)) refreshRadar(automatic = true) else if (first) refresh()
+        // Row 1206: a «No disponible aún» card whose album its artist's page already lists leaves now, not at the next 6 h pass
+        // (a radar refresh under way asks once its pass ended).
+        if (!refreshRunsRadar) viewModelScope.launch { ReleaseRadarWorker.checkDueUpcoming(context) }
         // Registry 998: a «Radar de novedades» the last pass could not build (Wi-Fi only with «Ahorro de datos») is built now.
         RadarPlaylist.launchIfDue(context)
     }
@@ -176,6 +179,8 @@ constructor(
             // Row 968: the pass itself runs in the app's scope; leaving the screen only stops this wait.
             ReleaseRadarWorker.runInForeground(context, automatic)
             withContext(Dispatchers.IO) { loadFeeds() }
+            // Row 1206: what the pass still left as «No disponible aún» is looked for on its artist's page (a pull asks again at once).
+            ReleaseRadarWorker.checkDueUpcoming(context, force = !automatic)
         }
     }
 
@@ -202,6 +207,9 @@ constructor(
             }
         }
     }
+
+    /** Row 1206: «Ir al artista» on a card — back here, that card is looked for on the artist's page again at once. */
+    fun onUpcomingArtistOpened(item: UpcomingReleaseEntity) = ReleaseRadarWorker.forgetDueCheck(context, item.id)
 
     fun togglePresave(item: UpcomingReleaseEntity) {
         viewModelScope.launch(Dispatchers.IO) {
