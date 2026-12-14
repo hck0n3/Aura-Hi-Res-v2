@@ -112,9 +112,21 @@ class LibraryArtistPhotoGuardTest {
         val online = channel.indexOf("if (!NetworkState.online.value)")
         val request = channel.indexOf("YouTube.artist(id)")
         assertTrue(kept in 0 until page && page < online && online < request)
-        assertTrue("a failure seen again on another start or day is «none»", src.contains("ArtistPhotoByName.noArtistSettles(first.savedAtMs, now, startedAtMs)"))
         assertTrue(src.contains("private const val FILE = \"artist_photo_by_channel.json\""))
-        assertTrue(src.contains("ArtistPageCache.save(context, id, page)"))
+        // Kept even when the row scrolls away mid-request: not on the row's coroutine.
+        assertTrue(src.contains("writer.launch { ArtistPageCache.save(app, id, page) }"))
+        // The file copy is taken holding the write lock: an older copy never overwrites a newer one.
+        assertTrue(src.contains("writeLock.withLock {\n                // Copied holding the write lock, so a later write never loses to an older copy.\n                val copy = synchronized(this@LibraryArtistPhoto) { answers.toMap() }"))
+    }
+
+    @Test
+    fun `row 61 - a failed request is never kept as «no photo», only a page that came back without one`() {
+        val src = main("utils/LibraryArtistPhoto.kt")
+        val failure = src.substringAfter("val page = result.getOrElse {").substringBefore("}")
+        assertEquals("gate.failed(id, epoch, SystemClock.elapsedRealtime())\n                return@withPermit null", failure.trim())
+        assertFalse(src.contains("noArtistSettles"))
+        assertFalse(src.contains("failedOnce = true"))
+        assertTrue(src.contains("store(context, id, Stored(photo, System.currentTimeMillis()))"))
     }
 
     @Test

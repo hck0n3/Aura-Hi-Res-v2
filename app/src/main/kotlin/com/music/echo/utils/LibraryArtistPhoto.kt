@@ -42,17 +42,19 @@ import kotlinx.serialization.json.Json
  * for the photo of an artist it SHOWS, once: a real channel or an uploads artist by its artist page, a library artist without a
  * channel by name ([ArtistPhotoByName.fill], row 1003); a YouTube result only by its channel. By channel: the artist page kept on
  * the phone first (row 992: also offline and with «Ahorro de datos»), then the answer kept [LibraryArtistPhotoRules.TTL_MS] in
- * `filesDir/[FILE]` (a photo, «none», or a failure seen again on another start or day), then one request. At most [CONCURRENT]
- * at a time, only the request itself runs to the end once started (a cancelled one would count as a failure), nothing offline
- * nor on mobile data with «Ahorro de datos», a failure waits for [PhotoRetryGate]. A photo found is written on the library row
- * only while it still has none; no photo keeps the placeholder (row 61). Nothing is logged.
+ * `filesDir/[FILE]` (a photo, or «none» from a page that came back without one), then one request. A failed request (timeout,
+ * no connection, a server error, a page it could not read) is never kept as «none» (row 61: a passing failure saved becomes
+ * permanent): it waits for [PhotoRetryGate] and a network change reopens it. At most [CONCURRENT] at a time, only the request
+ * itself runs to the end once started (a cancelled one would count as a failure), nothing offline nor on mobile data with «Ahorro
+ * de datos». A photo found is written on the library row only while it still has none; no photo keeps the placeholder (row 61).
+ * Nothing is logged.
  */
 object LibraryArtistPhoto {
     private const val CONCURRENT = 2
     private const val FILE = "artist_photo_by_channel.json"
     private const val MAX_ENTRIES = 500
 
-    /** [failedOnce] = not an answer: the first failed request for this channel, kept to compare. */
+    /** [failedOnce]: read only, never written now; an entry with it is no answer ([LibraryArtistPhotoRules.kept]). */
     @Serializable
     private data class Stored(val photo: String? = null, val savedAtMs: Long, val failedOnce: Boolean = false)
 
@@ -60,7 +62,6 @@ object LibraryArtistPhoto {
     private val found = ConcurrentHashMap<String, String>()
     private val settled = ConcurrentHashMap.newKeySet<String>()
     private val gate = PhotoRetryGate()
-    private val startedAtMs = System.currentTimeMillis()
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val answers = LinkedHashMap<String, Stored>(64, 0.75f, true)
     private var loaded = false
@@ -116,7 +117,6 @@ object LibraryArtistPhoto {
             val result = withContext(NonCancellable) { YouTube.artist(id) }
             val page = result.getOrElse {
                 gate.failed(id, epoch, SystemClock.elapsedRealtime())
-                failed(context, id)
                 return@withPermit null
             }
             gate.settled(id)
@@ -124,8 +124,9 @@ object LibraryArtistPhoto {
             store(context, id, Stored(photo, System.currentTimeMillis()))
             val answer = photo?.let { settle(database, id, it) }
             settled += id
-            // Row 992: the page downloaded is kept, so the artist screen opened next does not ask for it again.
-            ArtistPageCache.save(context, id, page)
+            // Row 992: the page downloaded is kept, so the artist screen opened next does not ask for it again (even if this row is gone).
+            val app = context.applicationContext
+            writer.launch { ArtistPageCache.save(app, id, page) }
             answer
         }
     }
@@ -149,20 +150,6 @@ object LibraryArtistPhoto {
         return LibraryArtistPhotoRules.kept(stored.photo, stored.savedAtMs, stored.failedOnce, System.currentTimeMillis())
     }
 
-    /** A failed request: «none» when an earlier one failed on another start or day ([ArtistPhotoByName.noArtistSettles]). */
-    @Synchronized
-    private fun failed(context: Context, id: String, now: Long = System.currentTimeMillis()) {
-        ensureLoaded(context)
-        val first = answers[id]?.takeIf { it.failedOnce && now - it.savedAtMs in 0 until LibraryArtistPhotoRules.TTL_MS }
-        when {
-            first == null -> store(context, id, Stored(savedAtMs = now, failedOnce = true))
-            ArtistPhotoByName.noArtistSettles(first.savedAtMs, now, startedAtMs) -> {
-                store(context, id, Stored(savedAtMs = now))
-                settled += id
-            }
-        }
-    }
-
     @Synchronized
     private fun store(context: Context, id: String, stored: Stored) {
         ensureLoaded(context)
@@ -174,9 +161,10 @@ object LibraryArtistPhoto {
             oldest.remove()
         }
         val dir = context.applicationContext.filesDir
-        val copy = answers.toMap()
         writer.launch {
             writeLock.withLock {
+                // Copied holding the write lock, so a later write never loses to an older copy.
+                val copy = synchronized(this@LibraryArtistPhoto) { answers.toMap() }
                 // Written whole to a side file, then renamed over the old one: a crash mid-write never leaves half a file.
                 runCatching {
                     val tmp = File(dir, "$FILE.tmp")
