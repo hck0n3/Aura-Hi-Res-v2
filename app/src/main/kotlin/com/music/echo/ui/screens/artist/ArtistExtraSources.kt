@@ -405,7 +405,9 @@ object ArtistExtraSources {
         if (key.isEmpty()) return null
         val live = isLive(apple.title)
         // Apple's subtitle is plain text naming the primary artists (split at its «&», «,»…); YouTube's credit is compared whole.
-        val names = creditNames(apple.subtitle.orEmpty()).ifEmpty { ownName(artistName) }
+        // Row 1239 (eleventh review): a Spotify record names its artists each whole («Tyler, The Creator»), never one «, » line.
+        val names = (apple.leadArtists?.flatMapTo(HashSet()) { creditNames(it) } ?: creditNames(apple.subtitle.orEmpty()))
+            .ifEmpty { ownName(artistName) }
         // Row 1239 (review, «nada ajeno al artista»): a «Various Artists» compilation of a generic title («Navidad», «Worship Hits») is
         // also another label's — it is this one only of the same year (±1, as [sameLiveAlbum]); a year unknown on either side: none.
         if (names.any { it in VARIOUS_ARTISTS }) {
@@ -420,7 +422,9 @@ object ArtistExtraSources {
 
     /** The YouTube Music album search for one «Aparece en» record: its primary artist (this artist when it names none) and its title. */
     internal fun appearsQuery(album: AppleMusicArtistPage.Album, artistName: String): String {
-        val primary = album.subtitle?.split(CREDIT_SPLIT)?.firstOrNull()?.trim().orEmpty().ifEmpty { artistName }
+        // Row 1239 (eleventh review): Spotify's first artist whole («Tyler, The Creator»), not the first piece of its «, » line.
+        val primary = (album.leadArtists?.firstOrNull() ?: album.subtitle?.split(CREDIT_SPLIT)?.firstOrNull())?.trim().orEmpty()
+            .ifEmpty { artistName }
         return "$primary ${album.title}"
     }
 
@@ -1296,6 +1300,10 @@ object ArtistExtraSources {
     private const val VARIOUS = "various artists"
 
     /** The guests a title credits in brackets: «(feat. A & B)», «[ft. A]» — never a «with» / «con» of the title itself. */
+    /** Row 319: whether [title]'s «(feat. …)» part names [artist] ([albumKey] of his name) — a guest spot of his. */
+    private fun namesGuest(title: String, artist: String): Boolean =
+        artist.isNotEmpty() && GUEST_PART.findAll(title).any { " ${ArtistDiscography.fold(it.groupValues[1])} ".contains(" $artist ") }
+
     private val GUEST_PART = Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring)\s+([^)\]]+)[)\]]""", RegexOption.IGNORE_CASE)
 
     /** Where an edition's own words start after the shared title: «X: The Anthology», «X + Acoustic Collection», «X - Evolution». */
@@ -1394,7 +1402,7 @@ object ArtistExtraSources {
         // Row 319: a record of another artist the artist is a guest on («Ya Hit (feat. Drake, Travis Scott…)» in Drake's singles).
         fun guestOn(release: iad1tya.echo.music.spotify.SpotifyArtistInfo.Release): Boolean {
             if (artist.isEmpty()) return false
-            return GUEST_PART.findAll(release.name).any { " ${ArtistDiscography.fold(it.groupValues[1])} ".contains(" $artist ") }
+            return namesGuest(release.name, artist)
         }
         // Row 1039: nor its instrumental / backing-track editions («UNO (Pistas Originales)»), as the «Ver todos» completion leaves out;
         // a release instrumental by itself («Instrumental Worship, Vol. 3») is added, as there.
@@ -1541,7 +1549,9 @@ object ArtistExtraSources {
                 .filter { isLive(it.title) == isLive(record.title) && storeVersion(it.title) == storeVersion(record.title) }
             val store = storeOf(record.appleId)
             if (cuts.isEmpty() || cuts.any { storeOf(it.appleId) == store }) return false
-            if (!leadsCredit(record, artistName)) return false
+            // Eleventh review: Apple names a record's guests in its title («Ojalá (feat. Joy)», credited «Jesse & Joy»): one that names
+            // him there is a guest spot of his, whatever its line — as [withStoreReleases] leaves out of his shelves.
+            if (namesGuest(record.title, albumKey(artistName)) || !leadsCredit(record, artistName)) return false
             val year = record.guestYear // its subtitle is its credit, never its year
             return cuts.any { copy -> copy.year.let { it == null || year == null || abs(year - it) <= 1 } }
         }

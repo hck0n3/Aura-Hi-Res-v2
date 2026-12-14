@@ -60,14 +60,23 @@ internal data class ArtistCompletedData(
             records.mapNotNull { memo.lookup(ArtistExtraSources.appearsMemoKey(store, it.appleId))?.match as? AlbumItem }.distinctBy { it.id }
     }
 
-    /** Row 1239 (second review): one «Aparece en» record, as [iad1tya.echo.music.utils.AppleMusicArtistPage.Album] holds it. */
+    /**
+     * Row 1239 (second review): one «Aparece en» record, as [iad1tya.echo.music.utils.AppleMusicArtistPage.Album] holds it. Eleventh
+     * review: with a Spotify record's artists each whole ([leadArtists]; null in a copy kept before them), matched the same way again.
+     */
     @Serializable
-    data class GuestRecord(val appleId: String, val title: String, val subtitle: String? = null, val guestYear: Int? = null) {
-        fun toAlbum() = iad1tya.echo.music.utils.AppleMusicArtistPage.Album(appleId, title, subtitle, guestYear = guestYear)
+    data class GuestRecord(
+        val appleId: String,
+        val title: String,
+        val subtitle: String? = null,
+        val guestYear: Int? = null,
+        val leadArtists: List<String>? = null,
+    ) {
+        fun toAlbum() = iad1tya.echo.music.utils.AppleMusicArtistPage.Album(appleId, title, subtitle, guestYear = guestYear, leadArtists = leadArtists)
 
         companion object {
             fun of(album: iad1tya.echo.music.utils.AppleMusicArtistPage.Album) =
-                GuestRecord(album.appleId, album.title, album.subtitle, album.guestYear)
+                GuestRecord(album.appleId, album.title, album.subtitle, album.guestYear, album.leadArtists)
         }
     }
 

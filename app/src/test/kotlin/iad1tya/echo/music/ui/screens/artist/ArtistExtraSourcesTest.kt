@@ -1473,6 +1473,31 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `row 1239 eleventh review - a Spotify record is searched and matched by its artists each whole`() {
+        // Kali Uchis's page: Spotify credits ["Tyler, The Creator", "Kali Uchis"] (not on Apple); YouTube Music only «Tyler, The Creator».
+        val record = ArtistExtraSources.withSpotifyAppearsOn(
+            AppleMusicArtistPage.Sections(liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(), store = "us"),
+            listOf(
+                SpotifyArtistInfo.AppearsOn(
+                    SpotifyArtistInfo.Release("tyk", "See You Again", null, 2017, null, "ALBUM"), listOf("Tyler, The Creator", "Kali Uchis"),
+                ),
+            ),
+            "Kali Uchis",
+        ).appearsOn.single()
+        assertEquals(listOf("Tyler, The Creator", "Kali Uchis"), record.leadArtists)
+        assertEquals("Tyler, The Creator See You Again", ArtistExtraSources.appearsQuery(record, "Kali Uchis"))
+        val yt = album("MPREb_tyk", "See You Again", 2017, "Tyler, The Creator")
+        assertEquals(yt, ArtistExtraSources.pickAppearsOnMatch(record, listOf(yt), "Kali Uchis"))
+        // ...the same once kept on the phone and brought back for «Ver todo».
+        val back = iad1tya.echo.music.viewmodels.ArtistCompletedData.GuestRecord.of(record).toAlbum()
+        assertEquals(record, back)
+        assertEquals(yt, ArtistExtraSources.pickAppearsOnMatch(back, listOf(yt), "Kali Uchis"))
+        // A copy kept before them (no artists) matches as before, by the line.
+        val old = back.copy(leadArtists = null)
+        assertEquals("Tyler See You Again", ArtistExtraSources.appearsQuery(old, "Kali Uchis"))
+    }
+
+    @Test
     fun `row 1239 seventh review - an artist is credited by his whole name, and Spotify's names each whole`() {
         // As the stores give them: Spotify's dated records (its artists each whole, never his own first) against his Apple single;
         // Apple's undated «Appears On» line («A & B», «A, B & C») against a single only Spotify or Deezer added to his shelves.
@@ -1517,6 +1542,11 @@ class ArtistExtraSourcesTest {
         // Apple's line cannot tell «Jesse & Joy» from two leads (as «Popcaan & Drake»): it counts for Joy — only against Joy's own
         // copy, from another store, of that very release. With no such copy Jesse & Joy's record stays Joy's guest.
         assertEquals(gone, kept("Joy", "Ojalá", apple("Ojalá", "Jesse & Joy")))
+        // Eleventh review: Apple names the guests in the title, never in its line — one that names him there is his guest spot, kept
+        // though his shelves hold Spotify's copy of it (Spotify lists a guest as an artist).
+        assertEquals(ap, kept("Joy", "Ojalá", apple("Ojalá (feat. Joy)", "Jesse & Joy")))
+        assertEquals(ap, kept("Fire", "Fantasy", apple("Fantasy (feat. Fire)", "Earth, Wind & Fire")))
+        assertEquals(ap, kept("Yandel", "Algo Me Gusta de Ti", apple("Algo Me Gusta de Ti (feat. Yandel)", "Wisin & Yandel, Chris Brown & T-Pain")))
         val noCopy = AppleMusicArtistPage.Sections(
             liveAlbums = emptyList(), appearsOn = listOf(apple("Ojalá", "Jesse & Joy")), similarArtists = emptyList(),
             singles = listOf(AppleMusicArtistPage.Album("dz:own", "Ojalá (Remix)", "2008")), store = "us",
