@@ -40,9 +40,10 @@ class AuraDeepGroundGuardTest {
         assertTrue(fill.contains("    if (AuraPalette.FlatGround) {\n        // Row 1131"))
         // Row 1148: the tone and its depth are painted by AuraDeepGroundElement from its cached layer (AuraDeepGroundCacheGuardTest).
         assertTrue("the tone on the per-frame ease of row 1065", bloom.contains("private val AuraPageDeepTone: () -> Color? = { if (AuraPalette.FlatGround) AuraPalette.PageGroundDrawn else null }"))
-        assertTrue(bloom.contains("cached.record {\n                    drawRect(ground)\n                    depth.draw(this, ground)\n                }"))
+        // Row 1206: the light of the one ground under both panes of Ajustes when one is shared; its own width elsewhere.
+        assertTrue(bloom.contains("cached.record {\n                    drawRect(ground)\n                    depth.draw(this, ground, groundWidth = if (shared.isNaN()) size.width else shared, offsetX = offsetX)\n                }"))
         assertTrue(bloom.contains("if (!AuraPalette.FlatGround || top != bottom) return null"))
-        assertTrue("plates over the ground", bloom.contains("if (AuraPalette.FlatGround) {\n                depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0])"))
+        assertTrue("plates over the ground", bloom.contains("if (AuraPalette.FlatGround) {\n                if (sharedWidth == null) {\n                    depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0])"))
         // The player and its queue (they alone pass drawnBase; the mini pill does not), the split frame, the classic bar.
         assertTrue(main("ui/newui/AuraPlayer.kt").contains("val deepTone = remember(drawnBase) { drawnBase?.let { tone -> { if (AuraPalette.FlatGround) tone() else null } } }"))
         assertTrue(main("ui/newui/AuraPlayer.kt").contains("}.then(if (baseBrush == null && deepTone != null) AuraDeepGroundElement(deepTone) else Modifier),"))
@@ -50,11 +51,15 @@ class AuraDeepGroundGuardTest {
         assertTrue(main("ui/component/AuraMaterialChrome.kt").contains(".then(if (depthPlate) Modifier.auraGroundDepthPlate { AuraPalette.GroundDrawn } else Modifier)"))
         // Review: a page that paints its own FLAT ground keeps a flat bar (no depth step at the bar's foot).
         assertTrue(main("ui/component/AuraMaterialChrome.kt").contains("val depthPlate = perFrame && deepGround"))
+        listOf("ui/screens/PodcastScreen.kt", "ui/screens/recognition/RecognitionHistoryScreen.kt")
+            .forEach { assertTrue(it, main(it).contains("deepGround = false,")) }
+        // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): these keep their flat ground and flat bar except on the Ajustes
+        // deep ground, where the ground is the index's and the bar wears its depth (SettingsOneGroundGuardTest).
         listOf(
-            "ui/screens/PodcastScreen.kt", "ui/screens/ListenTogetherScreen.kt", "ui/screens/settings/UptimeScreen.kt",
-            "ui/screens/recognition/RecognitionHistoryScreen.kt", "ui/screens/settings/integrations/DeviceSyncSettings.kt",
+            "ui/screens/ListenTogetherScreen.kt", "ui/screens/settings/UptimeScreen.kt",
+            "ui/screens/settings/integrations/DeviceSyncSettings.kt",
             "ui/screens/settings/integrations/HeldRemovalsScreen.kt", "ui/screens/settings/integrations/ListenTogetherSettings.kt",
-        ).forEach { assertTrue(it, main(it).contains("deepGround = false,")) }
+        ).forEach { assertTrue(it, main(it).contains("deepGround = deepSettings,")) }
         // Review: Novedades' featured photo dissolves into the deep ground too (no opaque tone band at its foot).
         assertTrue(main("ui/newui/AuraNovedadesScreen.kt").contains("Modifier.auraHeroDissolve(AURA_HERO_FOOT_DISSOLVE)"))
         // Inicio's and Biblioteca's photos dissolve into the deep ground instead of ending on the flat tone.

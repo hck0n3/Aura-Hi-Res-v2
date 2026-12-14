@@ -1,6 +1,8 @@
 package iad1tya.echo.music.ui.screens.settings.integrations
 
 import android.widget.Toast
+import iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -99,7 +101,9 @@ fun ListenTogetherSettings(
     // already re-skin themselves; what was missing was the page background and the TopAppBar, which
     // this screen draws by hand rather than through that seam.
     val skin: AuraPanelSkin = rememberAuraPanelSkin()
-    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
+    val deepSettings = skin.darkGround && auraOnSettingsDeepGround()
+    val ground = if (deepSettings) Color.Transparent else if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
 
     // Row 818 (owner decision B1, 2026-11-24): rooms are only Aura's, so the «Salas de Aura» switch and the server URL (with its
     // «Elegir servidor» dialog) are gone; see docs/UI_INVENTORY.md.
@@ -246,7 +250,7 @@ fun ListenTogetherSettings(
         }
 
         iad1tya.echo.music.ui.component.AuraTopAppBar(
-            deepGround = false, // Row 1131 review: this page paints its own flat ground.
+            deepGround = deepSettings, // Row 1131 review: a flat ground keeps a flat bar; row 1206: on the Ajustes deep ground, its depth.
             title = { Text(stringResource(R.string.listen_together)) },
             navigationIcon = {
                 IconButton(

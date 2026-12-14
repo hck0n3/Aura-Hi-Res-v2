@@ -32,7 +32,8 @@ class AuraDeepGroundCacheGuardTest {
         assertTrue(node.contains("private val depth = AuraGroundDepth()"))
         assertTrue(node.contains("layer = requireGraphicsContext().createGraphicsLayer().apply { compositingStrategy = CompositingStrategy.Offscreen }"))
         assertTrue("released when detached", node.contains("layer?.let { requireGraphicsContext().releaseGraphicsLayer(it) }"))
-        assertTrue(node.contains("if (ground != recordedTone || size != recordedSize) {"))
+        // Row 1206: and when the shared ground of the two-pane Ajustes (its width, this ground's place on it) changes.
+        assertTrue(node.contains("if (ground != recordedTone || size != recordedSize || !shared.equals(recordedShared) || offsetX != recordedLeft) {"))
         assertTrue(node.contains("drawLayer(cached)"))
         assertTrue(node.contains("drawContent()"))
         assertFalse("nothing per frame", Regex("""withFrame|rememberInfiniteTransition|while \(""").containsMatchIn(node))
@@ -69,7 +70,8 @@ class AuraDeepGroundCacheGuardTest {
         assertTrue("the light is rebuilt when its place changes", depth.contains("if (groundWidth != lightWidth || offsetX != lightOffsetX) {"))
         val plate = bloom.substringAfter("internal fun Modifier.auraGroundDepthPlate(").substringBefore("\n}\n")
         // The pane width is overridden for inner panes (Ajustes' right pane), so a window-x offset misplaced the light there.
-        assertTrue(plate.contains(".onGloballyPositioned { top[0] = it.positionInWindow().y }"))
+        // Row 1206: the X is read too, only used on the two-pane Ajustes' shared ground (LocalAuraSharedGroundWidth).
+        assertTrue(plate.contains(".onGloballyPositioned { top[0] = it.positionInWindow().y; left[0] = it.positionInWindow().x }"))
         assertTrue(plate.contains("depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0])"))
         assertTrue(!plate.contains("auraPaneWidthDp()"))
     }

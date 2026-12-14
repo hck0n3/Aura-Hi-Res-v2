@@ -161,7 +161,11 @@ fun AnimatedVisibilityScope.AuraSettingsPaneFrame(
     val left = remember(entry) { { transition.targetState == EnterExitState.PostExit && navController.leftByInstantSwap(entry) } }
     // Row 1150 (review): the cover's scheme by this route's own, so it never changes while this route is on screen.
     val coverScheme = auraCoverThemeRoute(route)
+    // Row 1206: the screen stands on the Ajustes ground — the shell's under every `settings/…` page and `uptime`, and under any
+    // screen in the right pane, as the index beside it (MainActivity's `auraShellScreenBackground` gate).
+    val onSettingsGround = coverScheme || (selection != null && twoPanes && !welcome)
     CompositionLocalProvider(LocalAuraSettingsFrameLeft provides left) {
+    CompositionLocalProvider(LocalAuraOnSettingsGround provides onSettingsGround) {
     AuraCoverThemeEntryScope(enabled = coverScheme) {
     AuraSettingsDialScope(enabled = dialRoute && !welcome && !tvOrCar && newDesign, jumpAllowed = uprightPhone && !twoPanes) {
     if (selection == null || !twoPanes || welcome) {
@@ -172,7 +176,23 @@ fun AnimatedVisibilityScope.AuraSettingsPaneFrame(
     }
     }
     }
+    }
 }
+
+/**
+ * Row 1206 (owner 2026-12-14, «que el mismo fondo degradado lo muestre en todos los ajustes… todo tiene que coincidir»): does the
+ * screen stand on the ground the shell paints for Ajustes (the index's own)? Set by [AuraSettingsPaneFrame]. A page that paints
+ * its own flat ground there leaves it out on the new design's deep ground ([auraOnSettingsDeepGround]).
+ */
+internal val LocalAuraOnSettingsGround = staticCompositionLocalOf { false }
+
+/**
+ * Row 1206: true where a page that painted the flat [AuraPalette.Ground] over the whole screen must let the Ajustes deep ground
+ * (the index's, the song's tone fading to black) show instead — the new design's deep ground only (never the TV, the car,
+ * AMOLED or a custom Fondo: [AuraPalette.FlatGround]); its bar then wears [AuraTopAppBar]'s plate.
+ */
+@Composable
+internal fun auraOnSettingsDeepGround(): Boolean = LocalAuraOnSettingsGround.current && AuraPalette.FlatGround
 
 /**
  * Row 1150 (review): [AuraSettingsPanes.twoPanesNow] as snapshot state, for the shell to read ([rememberAuraSettingsScreenInPane]).

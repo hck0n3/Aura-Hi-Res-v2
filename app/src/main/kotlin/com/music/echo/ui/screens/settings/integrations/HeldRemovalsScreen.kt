@@ -1,5 +1,7 @@
 package iad1tya.echo.music.ui.screens.settings.integrations
 
+import iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +57,9 @@ fun HeldRemovalsScreen(
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     val skin: AuraPanelSkin = rememberAuraPanelSkin()
-    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
+    val deepSettings = skin.darkGround && auraOnSettingsDeepGround()
+    val ground = if (deepSettings) Color.Transparent else if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
     val held by DeviceSyncHub.heldRemovals.collectAsState()
 
     Box(
@@ -118,7 +122,7 @@ fun HeldRemovalsScreen(
         }
 
         iad1tya.echo.music.ui.component.AuraTopAppBar(
-            deepGround = false, // Row 1131 review: this page paints its own flat ground.
+            deepGround = deepSettings, // Row 1131 review: a flat ground keeps a flat bar; row 1206: on the Ajustes deep ground, its depth.
             title = { Text(stringResource(R.string.device_sync_held_title)) },
             navigationIcon = {
                 IconButton(

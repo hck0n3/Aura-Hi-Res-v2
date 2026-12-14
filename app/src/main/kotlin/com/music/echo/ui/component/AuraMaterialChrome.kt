@@ -125,6 +125,15 @@ fun AuraTopAppBar(
     }
 }
 
+/**
+ * Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): [AuraTopAppBar]'s plate on the new design's deep ground — the ground
+ * at 94 % with its depth — behind a page's own Material bar when the page stands on the Ajustes ground
+ * (`auraOnSettingsDeepGround`); the bar's container is transparent then. [on] false: the modifier as it was.
+ */
+@Composable
+internal fun Modifier.auraSettingsBarPlate(on: Boolean): Modifier =
+    if (on) drawBehind { drawRect(AuraPalette.GroundDrawn.copy(alpha = 0.94f)) }.auraGroundDepthPlate { AuraPalette.GroundDrawn } else this
+
 /** «C · Dial»: the index's glass circle ([AuraPalette.SurfaceFill] + hairline) around the page's own back button. */
 @Composable
 private fun AuraGlassBackCircle(content: @Composable () -> Unit) {

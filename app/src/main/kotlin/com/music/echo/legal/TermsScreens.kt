@@ -1,6 +1,8 @@
 package iad1tya.echo.music.legal
 
 import android.app.Activity
+import iad1tya.echo.music.ui.component.auraSettingsBarPlate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -417,16 +419,20 @@ private fun LegalReaderScreen(
     val listState = rememberLazyListState()
     // Row 1137: on «C · Dial» the text sits on a group's opaque plate (read before the reader's own scheme).
     val dial = iad1tya.echo.music.ui.component.auraSettingsDialOn()
+    // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the reader lets the index's ground show.
+    val deepSettings = iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround()
+    val ground = if (deepSettings) Color.Transparent else AuraPalette.Ground
 
     MaterialTheme(colorScheme = TermsAuraScheme) {
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
-            containerColor = AuraPalette.Ground,
+            containerColor = ground,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 LargeTopAppBar(
+                    modifier = Modifier.auraSettingsBarPlate(deepSettings),
                     title = {
                         Text(
                             text = title,
@@ -450,7 +456,7 @@ private fun LegalReaderScreen(
                     },
                     windowInsets = TopAppBarDefaults.windowInsets,
                     colors = TopAppBarDefaults.largeTopAppBarColors(
-                        containerColor = AuraPalette.Ground,
+                        containerColor = ground,
                         scrolledContainerColor = AuraPalette.GroundRaised,
                         titleContentColor = AuraPalette.OnGround,
                         navigationIconContentColor = AuraPalette.OnGround,

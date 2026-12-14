@@ -821,6 +821,9 @@ internal fun AuraSettingsIndexHost(
     // only the right pane changes. Read when drawing: nothing recomposes for it.
     val left = LocalAuraSettingsFrameLeft.current
     Box(Modifier.fillMaxSize().drawWithContent { if (!left()) drawContent() }) {
+        // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): one ground under both panes — every deep ground and bar plate
+        // drawn here lights the ground the shell paints across the content pane (from the window's left edge), not its own pane.
+        CompositionLocalProvider(LocalAuraSharedGroundWidth provides paneWidthDp.dp) {
         Row(
             Modifier
                 .fillMaxSize()
@@ -861,6 +864,7 @@ internal fun AuraSettingsIndexHost(
         // «Suscripción Pro» picked beside a page on the TV or in the car: the same full-window screen, drawn OVER the two
         // panes so the page on the right stays composed and keeps its scroll and state for when the user comes back.
         if (showSubscribe && !screensInPane) subscribeScreen()
+        }
     }
 }
 

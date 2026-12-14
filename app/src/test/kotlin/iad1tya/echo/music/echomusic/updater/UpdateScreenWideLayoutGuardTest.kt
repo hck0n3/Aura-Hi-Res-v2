@@ -31,7 +31,7 @@ class UpdateScreenWideLayoutGuardTest {
 
     @Test
     fun `a phone keeps its column, a wide window centres it, an expanded one takes the whole width`() {
-        val modifier = screen.substringAfter("containerColor = if (premium) AuraPalette.Ground else MaterialTheme.colorScheme.background,\n        modifier = Modifier")
+        val modifier = screen.substringAfter("containerColor = ground,\n        modifier = Modifier")
             .substringBefore(") { padding ->")
         assertTrue("phone: as before", modifier.contains("else -> Modifier.widthIn(max = 700.dp)"))
         assertTrue("wide: centred on the screen's ground", modifier.contains(".background(ground)\n                        .wrapContentWidth(Alignment.CenterHorizontally)\n                        .widthIn(max = 700.dp)"))

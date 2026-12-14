@@ -2870,6 +2870,14 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 > índice ya no baja un trozo mientras se desvanece, y al volver la página no sube ni pierde su fondo ni sus colores.
 > **Revisión 2 (fila 1150):** con el gesto de atrás de Android el índice no se duplica mientras se arrastra; abriendo Ajustes
 > desde la hoja de cuenta o el reproductor, cada visita nueva empieza con el índice arriba (dentro de la visita se conserva).
+> **Un solo fondo en Ajustes (dueño 2026-12-14, fila 1206).** Diseño nuevo: Acerca de, Registros, Reporte de errores,
+> Estado de servicios, Retenidos, Sincronizar dispositivos, Ajustes de Escuchar juntos, Importar de Spotify, Términos y
+> Política de privacidad (en el teléfono y a la derecha), y Actualización del sistema y Juntos abiertos a la derecha, ya no
+> pintan el color liso de la portada: muestran el mismo degradado del índice (el tono que se funde a negro), y su barra de
+> arriba (y el pie de botones de la actualización) lo continúa. Con dos paneles, la luz tenue de arriba es una sola para
+> los dos lados (antes la barra de la página de la derecha encendía una segunda luz centrada en su panel). Mismas pantallas,
+> filas, botones y textos; nada se ha quitado ni ocultado. Diseño anterior, tema claro, AMOLED, Fondo propio, TV y coche:
+> como antes; «Juntos» y «Actualización del sistema» abiertos fuera de Ajustes, como antes.
 
 ### 1.1 Suscripción Pro (sub-pantalla en línea, no es ruta)
 

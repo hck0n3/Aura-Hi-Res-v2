@@ -248,6 +248,9 @@ fun ListenTogetherScreen(
     // ONE flag read for the whole screen; every panel below takes it as a parameter.
     val skin = rememberAuraPanelSkin()
     val auraDark = skin.darkGround
+    // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): in Ajustes' right pane, on the deep ground, the screen lets the
+    // index's ground show and its bar wears the depth (the tab keeps its own flat ground).
+    val deepSettings = auraDark && iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround()
     // Row 897: one TV-remote gate read for this panel (free inside the screen's AuraTvFocusScope).
     val isTvOrCar = rememberAuraTvFocus()
     // Row 1117: «B · Entrada y tarjeta grande» on the phone with the new design (the Buscar / Sin conexión gate: never TV,
@@ -258,7 +261,7 @@ fun ListenTogetherScreen(
         state = lazyListState,
         modifier = Modifier
             .fillMaxSize()
-            .background(if (auraDark) AuraPalette.Ground else MaterialTheme.colorScheme.background)
+            .background(if (deepSettings) Color.Transparent else if (auraDark) AuraPalette.Ground else MaterialTheme.colorScheme.background)
             .imePadding()
             .tvFocusRestorer(),
         contentPadding = PaddingValues(
@@ -543,7 +546,7 @@ fun ListenTogetherScreen(
         val connectionPillColors = if (bPhone) ButtonDefaults.textButtonColors(contentColor = skin.accent) else ButtonDefaults.textButtonColors()
         val connectionPillBorder = if (bPhone) BorderStroke(1.5.dp, skin.accent.copy(alpha = 0.6f)) else null
         iad1tya.echo.music.ui.component.AuraTopAppBar(
-            deepGround = false, // Row 1131 review: this page paints its own flat ground.
+            deepGround = deepSettings, // Row 1131 review: a flat ground keeps a flat bar; row 1206: on the Ajustes deep ground, its depth.
             title = { Text(stringResource(R.string.listen_together)) },
             navigationIcon = {
                 IconButton(

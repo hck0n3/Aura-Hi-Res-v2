@@ -4,6 +4,9 @@ package iad1tya.echo.music.ui.screens.settings
 
 import android.net.Uri
 import android.widget.Toast
+import iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround
+import iad1tya.echo.music.ui.component.auraSettingsBarPlate
+import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,7 +73,9 @@ fun FeedbackScreen(
 ) {
     val context = LocalContext.current
     val skin = rememberAuraPanelSkin()
-    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
+    val deepSettings = skin.darkGround && auraOnSettingsDeepGround()
+    val ground = if (deepSettings) Color.Transparent else if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
     val ink = skin.ink
 
     var kind by remember { mutableStateOf(SupportContact.Kind.BUG) }
@@ -89,6 +94,7 @@ fun FeedbackScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             LargeTopAppBar(
+                modifier = Modifier.auraSettingsBarPlate(deepSettings),
                 title = {
                     Text(
                         text = stringResource(R.string.feedback_title),

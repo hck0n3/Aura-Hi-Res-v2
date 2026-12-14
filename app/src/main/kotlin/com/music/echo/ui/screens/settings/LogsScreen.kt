@@ -6,6 +6,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround
+import iad1tya.echo.music.ui.component.auraSettingsBarPlate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -85,7 +88,9 @@ fun LogsScreen(
     // Cards, no Material3SettingsGroup/Items.kt row to inherit the skin from automatically).
     // Row 1137: on «C · Dial» the log's panel is a group's opaque plate.
     val skin = rememberAuraPanelSkin().dialPlates()
-    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    // Row 1206 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
+    val deepSettings = skin.darkGround && auraOnSettingsDeepGround()
+    val ground = if (deepSettings) Color.Transparent else if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
 
     Scaffold(
         modifier = Modifier
@@ -95,6 +100,7 @@ fun LogsScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             LargeTopAppBar(
+                modifier = Modifier.auraSettingsBarPlate(deepSettings),
                 title = {
                     Text(
                         text = stringResource(R.string.logs),

@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -39,7 +40,12 @@ import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.unit.dp
@@ -677,11 +683,26 @@ internal class AuraDeepGroundElement(private val tone: () -> Color?) : ModifierN
     override fun hashCode(): Int = tone.hashCode()
 }
 
-internal class AuraDeepGroundNode(var tone: () -> Color?) : Modifier.Node(), DrawModifierNode {
+internal class AuraDeepGroundNode(var tone: () -> Color?) :
+    Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode, CompositionLocalConsumerModifierNode {
     private val depth = AuraGroundDepth()
     private var layer: GraphicsLayer? = null
     private var recordedTone = Color.Unspecified
     private var recordedSize = Size.Unspecified
+
+    // Row 1206: where this ground sits in the window, for a ground that is part of a wider one ([LocalAuraSharedGroundWidth]).
+    private var left = 0f
+    private var recordedShared = Float.NaN
+    private var recordedLeft = 0f
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        val x = coordinates.positionInWindow().x
+        if (x != left) {
+            left = x
+            // Only a shared ground reads it: a screen sliding in on the phone never redraws its ground for it.
+            if (currentValueOf(LocalAuraSharedGroundWidth) != null) invalidateDraw()
+        }
+    }
 
     override fun onAttach() {
         layer = requireGraphicsContext().createGraphicsLayer().apply { compositingStrategy = CompositingStrategy.Offscreen }
@@ -697,12 +718,17 @@ internal class AuraDeepGroundNode(var tone: () -> Color?) : Modifier.Node(), Dra
         val ground = tone()
         val cached = layer
         if (ground != null && cached != null) {
-            if (ground != recordedTone || size != recordedSize) {
+            // Row 1206: on the two-pane Ajustes every ground lights the one ground under both panes (NaN: its own width).
+            val shared = currentValueOf(LocalAuraSharedGroundWidth)?.toPx() ?: Float.NaN
+            val offsetX = if (shared.isNaN()) 0f else left
+            if (ground != recordedTone || size != recordedSize || !shared.equals(recordedShared) || offsetX != recordedLeft) {
                 recordedTone = ground
                 recordedSize = size
+                recordedShared = shared
+                recordedLeft = offsetX
                 cached.record {
                     drawRect(ground)
-                    depth.draw(this, ground)
+                    depth.draw(this, ground, groundWidth = if (shared.isNaN()) size.width else shared, offsetX = offsetX)
                 }
             }
             drawLayer(cached)
@@ -827,16 +853,33 @@ internal fun Modifier.auraGroundDepthPlate(tone: () -> Color): Modifier {
     val groundHeight = with(androidx.compose.ui.platform.LocalDensity.current) { auraWindowInfo().heightDp.dp.toPx() }
     // Row 1148 review: the light stays centred on the plate itself — the pane width is overridden for inner panes (Ajustes'
     // right pane, detail columns), so a window-x offset put the light at the plate's edge there.
+    // Row 1206 (owner 2026-12-14): on the two-pane Ajustes the light is the one of the ground under both panes, so a bar of
+    // the right pane continues the index's ground instead of lighting a second centre ([LocalAuraSharedGroundWidth]).
+    val sharedWidth = with(androidx.compose.ui.platform.LocalDensity.current) { LocalAuraSharedGroundWidth.current?.toPx() }
     val depth = remember { AuraGroundDepth() }
     val top = remember { floatArrayOf(0f) }
+    val left = remember { floatArrayOf(0f) }
     return this
-        .onGloballyPositioned { top[0] = it.positionInWindow().y }
+        .onGloballyPositioned { top[0] = it.positionInWindow().y; left[0] = it.positionInWindow().x }
         .drawBehind {
             if (AuraPalette.FlatGround) {
-                depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0])
+                if (sharedWidth == null) {
+                    depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0])
+                } else {
+                    depth.draw(this, tone(), groundHeight = groundHeight, offsetY = top[0], groundWidth = sharedWidth, offsetX = left[0])
+                }
             }
         }
 }
+
+/**
+ * Row 1206 (owner 2026-12-14, «que el mismo fondo degradado lo muestre en todos los ajustes… cuando toco una de las opciones que
+ * muestra los ajustes en el lado derecho no coincide con el mismo color; todo tiene que coincidir»): the width of the ONE ground
+ * the screens stand on, from the window's left edge, where a screen covers only part of it — the two panes of Ajustes
+ * (`AuraSettingsIndexHost`), whose ground the shell (or the index itself) paints under both panes. The deep grounds and plates
+ * drawn there light that ground's top centre, not their own. null (everywhere else): each ground is its own width, as before.
+ */
+internal val LocalAuraSharedGroundWidth = staticCompositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
 
 /** Row 1131: black over the tone (y as a share of the ground's height → alpha), mock18 option C fitted on `#2f5f86`. */
 internal val AURA_DEPTH_STOPS = arrayOf(0f to 0f, 0.34f to 0.41f, 0.72f to 0.81f, 1f to 0.88f)
