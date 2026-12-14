@@ -20,6 +20,7 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
+import coil3.memoryCacheMaxSizePercentWhileInBackground
 import coil3.request.CachePolicy
 import coil3.request.allowHardware
 import coil3.request.allowRgb565
@@ -2660,7 +2661,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // calls SingletonImageLoader.reset(), so a size change still rebuilds the loader with the fresh value.
         val cacheSize = imageCacheSizeMb()
         // Weak (LOW-tier) device: much smaller in-RAM image cache (15% vs 40%) so a low-RAM box doesn't thrash
-        // decoding artwork (+ RGB_565 / no fade below). Uses the CACHED device tier (cheap, non-blocking) instead
+        // decoding artwork (+ no fade below). Uses the CACHED device tier (cheap, non-blocking) instead
         // of a main-thread DataStore read, so newImageLoader never blocks the main thread (P46/H4). The loader is
         // built once at process start. The lean switch (row 395) takes the same path; LeanMode.isOn() is the
         // non-blocking snapshot read (false before its first emission, i.e. the normal path — if that first
@@ -2672,9 +2673,14 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             lean
         // A television keeps the full look but the small in-RAM share (owner 2026-12-05: a TV closing while Inicio loads).
         val memCachePercent = if (perfMode || iad1tya.echo.music.utils.DeviceForm.isTelevision(this)) 0.15 else 0.40
+        // Row 1278: the share is of the NORMAL per-app heap class. With largeHeap (the manifest) Coil's maxSizePercent reads
+        // largeMemoryClass (read in its 3.6.3 bytecode: ContextsKt.totalAvailableMemoryBytes), so 40% of a 512 MB large heap came to ~205 MB of covers;
+        // without largeHeap Coil reads memoryClass, which is what this uses (256 MB if unreadable: Coil's own fallback).
+        val heapClassMb = runCatching { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass }.getOrDefault(256)
         return ImageLoader.Builder(this).apply {
-            // Perf mode: no fade animation on image load + RGB_565 (16-bit) bitmaps = HALF the memory per image
-            // (a touch of gradient banding, invisible on album art) — a real win on low-RAM boxes.
+            // Perf mode: no fade animation on image load. RGB_565 (half the memory) only reaches the software decodes — the
+            // requests with allowHardware(false); every other cover is a HARDWARE bitmap on API 26+
+            // (Coil's default), which RGB_565 never applies to (row 1278).
             if (perfMode) {
                 crossfade(false)
                 allowRgb565(true)
@@ -2697,9 +2703,12 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
 
             memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(context, memCachePercent)
+                    .maxSizeBytes((memCachePercent * heapClassMb * 1024L * 1024L).toLong())
                     .build()
             }
+            // Row 1278: with the activity gone (TRIM_MEMORY_UI_HIDDEN) Coil shrinks its memory cache to half and gives the full
+            // size back at the next onActivityStarted (its own AndroidSystemCallbacks; the default 1.0 did nothing).
+            memoryCacheMaxSizePercentWhileInBackground(0.5)
             if (cacheSize == 0) {
                 diskCachePolicy(CachePolicy.DISABLED)
             } else {
