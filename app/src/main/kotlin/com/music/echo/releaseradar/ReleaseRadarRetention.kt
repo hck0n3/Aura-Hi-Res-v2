@@ -277,18 +277,17 @@ object ReleaseRadarRetention {
      *    release's own title by [exactTitle] — row 1215 (seventh review): Apple's «Instagram (feat. Blessd & Wisin)» is searched as
      *    «instagram blessd wisin», which YouTube Music's «Instagram» does not contain, so [exactTitle]'s credit-free branch was never
      *    reached. [pickYouTubeAlbum] then keeps only the release's own title.
-     * Empty without a usable title AND artist: nothing can be verified, so nothing is guessed. Review of row 1266: a title in another
-     * script («봄날», [matchTitle] "") is usable by [exactTitle] alone (its own title, every letter kept); the artist in each of its
-     * [artistForms].
+     * Empty without a usable title AND artist: nothing can be verified, so nothing is guessed. Review of row 1266: the artist in each
+     * of its [artistForms]. A title in another script («봄날», [matchTitle] "") stays unusable: the stored key's title half is empty for
+     * it (row 1215), so every such release of an artist would share one row (second review of row 1266).
      */
     fun strictMatches(items: List<AlbumItem>, albumName: String, artistName: String): List<AlbumItem> {
         val wantedTitle = matchTitle(albumName)
         val wantedArtists = artistForms(artistName)
-        if ((wantedTitle.isBlank() && foldTitle(albumName).isBlank()) || wantedArtists.isEmpty()) return emptyList()
+        if (wantedTitle.isBlank() || wantedArtists.isEmpty()) return emptyList()
         return items.filter { item ->
             val candidateTitle = matchTitle(item.title)
-            val titleOk = (wantedTitle.isNotBlank() && candidateTitle.isNotBlank() &&
-                (candidateTitle == wantedTitle || candidateTitle.contains(wantedTitle))) ||
+            val titleOk = (candidateTitle.isNotBlank() && (candidateTitle == wantedTitle || candidateTitle.contains(wantedTitle))) ||
                 exactTitle(albumName, item.title)
             titleOk && item.artists.orEmpty().any { a ->
                 artistForms(a.name).any { candidateArtist ->

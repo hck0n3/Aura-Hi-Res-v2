@@ -67,14 +67,12 @@ class RadarIdentityTest {
     }
 
     @Test
-    fun `a release titled in another script is found by its own title, never by an empty one`() {
+    fun `a release titled in another script makes no row - all of an artist's would share one key`() {
+        // Second review of row 1266: the stored key's title half is empty for such a title (row 1215 pins it), so «피 땀 눈물» would
+        // overwrite «봄날». Until that key changes, such a title is not searched (as before row 1266).
         val own = AlbumItem(browseId = "MPREb_s", playlistId = "OLAK_s", title = "봄날", artists = listOf(Artist(name = "방탄소년단", id = "UCbts")), year = 2017, thumbnail = "")
-        val other = own.copy(browseId = "MPREb_o", id = "MPREb_o", title = "피 땀 눈물")
-        val latin = own.copy(browseId = "MPREb_w", id = "MPREb_w", title = "Wings")
-        assertEquals(listOf(own), ReleaseRadarRetention.strictMatches(listOf(other, latin, own), "봄날", "방탄소년단"))
-        assertTrue(ReleaseRadarRetention.strictMatches(listOf(own), "!!", "방탄소년단").isEmpty())
-        // The stored key's title half is unchanged (row 1215).
-        assertEquals(ReleaseRadarMatching.artistKey("방탄소년단") + "|", ReleaseRadarMatching.dedupeKey("방탄소년단", "봄날"))
+        assertTrue(ReleaseRadarRetention.strictMatches(listOf(own), "봄날", "방탄소년단").isEmpty())
+        assertEquals(ReleaseRadarMatching.dedupeKey("방탄소년단", "피 땀 눈물"), ReleaseRadarMatching.dedupeKey("방탄소년단", "봄날"))
     }
 
     @Test
@@ -102,10 +100,18 @@ class RadarIdentityTest {
             row("savedInLibrary", "spotify"),
             row("presaved", "spotify"),
         )
-        assertEquals(
-            listOf("spotifyNamesake"),
-            RadarIdentity.unprovenRows(rows, verdicts, before, setOf("MPREb_savedInLibrary", "presaved")),
-        )
+        val gone = RadarIdentity.unprovenRows(rows, verdicts, before, setOf("MPREb_savedInLibrary", "presaved"))
+        assertEquals(listOf("spotifyNamesake"), gone.map { it.id })
+
+        // Second review: set aside, not lost — stored whole, and back once the store artist is proven for that channel.
+        val odd = gone.single().copy(title = "Tab\there, a\\slash\nand a line", artworkUri = null, seen = true)
+        assertEquals(listOf(odd), RadarIdentity.unpark(RadarIdentity.park(listOf(odd))))
+        assertEquals(listOf(gone.single().copy(artworkUri = "https://x/y")), RadarIdentity.unpark(RadarIdentity.park(listOf(gone.single().copy(artworkUri = "https://x/y")))))
+        assertTrue(RadarIdentity.unpark(setOf("broken", "a\tb")).isEmpty())
+        assertFalse(RadarIdentity.provenAgain(odd, verdicts))
+        val later = verdicts + (RadarIdentity.key(RadarIdentity.SPOTIFY, "sp1", "UCa") to RadarIdentity.Verdict(true, 9))
+        assertTrue(RadarIdentity.provenAgain(odd, later))
+        assertFalse("a YouTube row has no store", RadarIdentity.provenAgain(odd.copy(source = "yt"), later))
     }
 
     @Test
@@ -168,6 +174,9 @@ class RadarIdentityTest {
             "catch (e: kotlin.coroutines.cancellation.CancellationException) {\n            // Review of row 1266: the verdicts this pass obtained are kept (WorkManager cancels passes often: battery saver).\n            withContext(kotlinx.coroutines.NonCancellable) { runCatching { saveIdentity(database) } }"))
         val prune = body("private suspend fun pruneUnproven(", "/** Row 1266: the verdicts kept")
         assertTrue(prune.contains("RadarIdentity.unprovenRows(rows, identity, before, kept)"))
+        assertTrue("set aside before the rows go", prune.indexOf("putStringSet(PARKED_KEY, RadarIdentity.park(parked - back.toSet() + gone))") in 0 until prune.indexOf("database.deleteReleasesByIds(gone.map { it.id })"))
+        assertTrue("back once proven", prune.contains("val back = parked.filter { RadarIdentity.provenAgain(it, identity) }\n            if (back.isNotEmpty()) database.insertNewReleasesIgnore(back)"))
+        assertTrue("never fails the pass", prune.contains("} catch (e: kotlin.coroutines.cancellation.CancellationException) {\n            throw e\n        } catch (e: Exception) {"))
         assertTrue("never a saved album", prune.contains("database.albumsLikedByCreateDateAsc().first().mapTo(HashSet()) { it.album.id }"))
         assertTrue("never a presaved release", prune.contains("filter { it.presaved }"))
         assertTrue(worker.contains("private const val IDENTITY_SINCE_KEY = \"release_radar_identity_since\""))
@@ -191,7 +200,7 @@ class RadarIdentityTest {
         assertTrue(pass.indexOf("saveIdentity(database)") in 0 until pass.indexOf("val upgrade = ReleaseRadarRetention.upgradeYtRows(known.values, items)"))
         assertTrue(pass.contains("\"RADAR_IDENTITY proven=%d notProven=%d unknown=%d pages=%d\""))
         assertTrue("the cutoff is read before any row is written", pass.indexOf("val identitySince = identitySince()") in 0 until pass.indexOf("val known = database.releasesByDateDesc()"))
-        assertTrue(pass.contains("pruneUnproven(database, identitySince)"))
+        assertTrue(pass.contains("pruneUnproven(database, identitySince, today)"))
         assertTrue(worker.contains("private const val IDENTITY_KEY = \"release_radar_identity\""))
     }
 }

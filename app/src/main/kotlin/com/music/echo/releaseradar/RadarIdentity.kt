@@ -52,30 +52,89 @@ object RadarIdentity {
 
     /**
      * Review of row 1266: the rows stored BEFORE the proof existed ([before], the first pass with it) by a store found by the name alone
-     * — a namesake's releases stayed in «Estrenos» up to 60 days. A row goes only when its store artist is known not to be the
+     * — a namesake's releases stayed in «Estrenos» up to 60 days. A row is set aside only when its store artist is known not to be the
      * subscription: every verdict of that store for that channel ([Verdict.proven] false; at least one). Unknown, it stays; never a
      * YouTube row (no store), nor one in [kept] (an album saved in the library, a «Guardar al estrenarse» release; id or playId).
+     * Second review: set aside, not lost — a «not proven» is asked again after [RECHECK_DAYS] ([park], [provenAgain]).
      */
     fun unprovenRows(
         rows: Collection<ReleaseRadarItem>,
         verdicts: Map<String, Verdict>,
         before: LocalDateTime,
         kept: Set<String>,
-    ): List<String> {
+    ): List<ReleaseRadarItem> {
+        val proven = provenByChannel(verdicts)
+        return rows.filter { row ->
+            val store = storeOf(row)
+            store != null && row.artistId.isNotBlank() && row.fetchedAt.isBefore(before) &&
+                proven[store to row.artistId] == false && row.id !in kept && row.playId !in kept
+        }
+    }
+
+    /** Second review of row 1266: a set-aside row whose store artist was proven since for its channel goes back to «Estrenos». */
+    fun provenAgain(row: ReleaseRadarItem, verdicts: Map<String, Verdict>): Boolean =
+        storeOf(row)?.let { provenByChannel(verdicts)[it to row.artistId] } == true
+
+    private fun storeOf(row: ReleaseRadarItem): String? = when (row.source) {
+        "spotify" -> SPOTIFY
+        "itunes", AppleReleases.SOURCE_APPLE -> APPLE
+        else -> null
+    }
+
+    /** (store, channel) → whether any verdict of that store for that channel is proven. */
+    private fun provenByChannel(verdicts: Map<String, Verdict>): Map<Pair<String, String>, Boolean> {
         val proven = HashMap<Pair<String, String>, Boolean>()
         verdicts.forEach { (key, verdict) ->
             val parts = key.split('\t')
             if (parts.size == 3) proven.merge(parts[0] to parts[2], verdict.proven, Boolean::or)
         }
-        return rows.filter { row ->
-            val store = when (row.source) {
-                "spotify" -> SPOTIFY
-                "itunes", AppleReleases.SOURCE_APPLE -> APPLE
-                else -> null
+        return proven
+    }
+
+    /**
+     * Second review of row 1266: the set-aside rows as stored (`app_prefs`, one entry each, every column of the row; tabs, newlines and
+     * backslashes escaped), so a row can be put back as it was (its «seen» and first `fetchedAt` included).
+     */
+    fun park(rows: Collection<ReleaseRadarItem>): Set<String> = rows.mapTo(HashSet()) { r ->
+        listOf(
+            r.id, r.artistId, r.title, r.artist, r.type, r.releaseDate.toString(), r.artworkUri.orEmpty(), r.source, r.playId,
+            r.fetchedAt.toString(), if (r.seen) "1" else "0",
+        ).joinToString("\t") { it.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n") }
+    }
+
+    /** [park]'s entries back as rows; an unreadable entry is dropped. */
+    fun unpark(stored: Set<String>): List<ReleaseRadarItem> = stored.mapNotNull { entry ->
+        val f = splitEscaped(entry)
+        if (f.size != 11 || f[0].isEmpty()) return@mapNotNull null
+        runCatching {
+            ReleaseRadarItem(
+                id = f[0], artistId = f[1], title = f[2], artist = f[3], type = f[4], releaseDate = LocalDateTime.parse(f[5]),
+                artworkUri = f[6].ifEmpty { null }, source = f[7], playId = f[8], fetchedAt = LocalDateTime.parse(f[9]), seen = f[10] == "1",
+            )
+        }.getOrNull()
+    }
+
+    private fun splitEscaped(entry: String): List<String> {
+        val fields = ArrayList<String>()
+        val current = StringBuilder()
+        var i = 0
+        while (i < entry.length) {
+            val c = entry[i]
+            when {
+                c == '\\' && i + 1 < entry.length -> {
+                    current.append(when (val n = entry[i + 1]) { 't' -> '\t'; 'n' -> '\n'; else -> n })
+                    i++
+                }
+                c == '\t' -> {
+                    fields += current.toString()
+                    current.clear()
+                }
+                else -> current.append(c)
             }
-            store != null && row.artistId.isNotBlank() && row.fetchedAt.isBefore(before) &&
-                proven[store to row.artistId] == false && row.id !in kept && row.playId !in kept
-        }.map { it.id }
+            i++
+        }
+        fields += current.toString()
+        return fields
     }
 
     /** [verdicts] as stored, only those of a channel still subscribed ([channels]). */

@@ -180,21 +180,33 @@ class ReleaseRadarWorker(
     /**
      * Review of row 1266: the rows stored before the store proof by a store artist now known not to be the subscription leave
      * «Estrenos» ([RadarIdentity.unprovenRows]); never an album saved in the library nor a «Guardar al estrenarse» release. Each pass
-     * (only those rows; their store artists are checked over the passes), until they have all expired.
+     * (only those rows; their store artists are checked over the passes), until they have all expired. Second review: set aside, not
+     * deleted — kept in [PARKED_KEY] and put back as they were once the store artist is proven ([RadarIdentity.provenAgain]: a «not
+     * proven» is asked again after a week); an expired one is dropped. Best effort: a failure never fails the pass (rows 969, 1268 after).
      */
-    private suspend fun pruneUnproven(database: MusicDatabase, before: LocalDateTime) {
-        val rows = database.releasesByDateDesc().first().filter { it.fetchedAt.isBefore(before) }
-        if (rows.isEmpty()) return
-        val kept = database.albumsLikedByCreateDateAsc().first().mapTo(HashSet()) { it.album.id }
-        database.upcomingReleases().first().filter { it.presaved }.forEach { card ->
-            kept += ReleaseRadarMatching.dedupeKey(card.artistName, card.title)
-            card.youtubeBrowseId?.let { kept += it }
+    private suspend fun pruneUnproven(database: MusicDatabase, before: LocalDateTime, today: LocalDate) {
+        try {
+            val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+            val parked = RadarIdentity.unpark(prefs.getStringSet(PARKED_KEY, null).orEmpty())
+                .filterNot { ReleaseRadarRetention.isExpired(it, today) }
+            val back = parked.filter { RadarIdentity.provenAgain(it, identity) }
+            if (back.isNotEmpty()) database.insertNewReleasesIgnore(back)
+            val rows = database.releasesByDateDesc().first().filter { it.fetchedAt.isBefore(before) }
+            val kept = database.albumsLikedByCreateDateAsc().first().mapTo(HashSet()) { it.album.id }
+            database.upcomingReleases().first().filter { it.presaved }.forEach { card ->
+                kept += ReleaseRadarMatching.dedupeKey(card.artistName, card.title)
+                card.youtubeBrowseId?.let { kept += it }
+            }
+            val gone = RadarIdentity.unprovenRows(rows, identity, before, kept)
+            prefs.edit().putStringSet(PARKED_KEY, RadarIdentity.park(parked - back.toSet() + gone)).apply()
+            if (gone.isNotEmpty()) database.deleteReleasesByIds(gone.map { it.id })
+            // Counts only (rule 4).
+            if (gone.isNotEmpty() || back.isNotEmpty()) Timber.tag(TAG).i("RADAR_IDENTITY_PRUNE rows=%d back=%d", gone.size, back.size)
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.tag(TAG).w("RADAR_IDENTITY_PRUNE failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
         }
-        val gone = RadarIdentity.unprovenRows(rows, identity, before, kept)
-        if (gone.isEmpty()) return
-        database.deleteReleasesByIds(gone)
-        // Counts only (rule 4).
-        Timber.tag(TAG).i("RADAR_IDENTITY_PRUNE rows=%d", gone.size)
     }
 
     /** Row 1266: the verdicts kept, only those of channels still subscribed. */
@@ -424,7 +436,7 @@ class ReleaseRadarWorker(
                 "RADAR_IDENTITY proven=%d notProven=%d unknown=%d pages=%d",
                 identityCounts.get(0), identityCounts.get(1), identityCounts.get(2), identityCounts.get(3),
             )
-            pruneUnproven(database, identitySince)
+            pruneUnproven(database, identitySince, today)
             // Row 968: Apple alone answered — the pass counts too.
             if (!answeredBeforeLastStep && sourceAnswered) prefs.edit().putLong(LAST_RUN_KEY, System.currentTimeMillis()).apply()
 
@@ -1610,6 +1622,9 @@ class ReleaseRadarWorker(
 
         /** Review of row 1266: when the first pass with the store proof began (epoch ms); the rows before it are [pruneUnproven]'s. */
         private const val IDENTITY_SINCE_KEY = "release_radar_identity_since"
+
+        /** Second review of row 1266: the rows [pruneUnproven] set aside ([RadarIdentity.park]), put back once proven. */
+        private const val PARKED_KEY = "release_radar_identity_parked"
 
         /** Row 1268: the albums «Guardar en mi Biblioteca los estrenos…» already saved (playIds), so one taken out stays out. */
         private const val AUTO_SAVED_KEY = "release_radar_auto_saved"
