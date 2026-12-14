@@ -862,7 +862,7 @@ private fun AuraLiveTopResult(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AuraCover(
-                thumbnailUrl = item.thumbnail,
+                thumbnailUrl = iad1tya.echo.music.utils.rememberSearchArtistPhoto(item),
                 size = coverSize,
                 seed = item.id,
                 shape = visual.shape,

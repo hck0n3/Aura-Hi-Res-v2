@@ -471,8 +471,9 @@ internal fun AuraYtWideRow(
         if (item is SongItem) database.song(item.id) else flowOf(null)
     }
     val dbSong by songFlow.collectAsState(initial = null)
+    val photo = iad1tya.echo.music.utils.rememberSearchArtistPhoto(item)
     AuraSearchWideRow(
-        entry = remember(item) { auraSearchEntry(item) },
+        entry = remember(item, photo) { auraSearchEntry(item).copy(thumbnailUrl = photo) },
         selected = selected,
         isActive = isActive,
         isPlaying = isPlaying,

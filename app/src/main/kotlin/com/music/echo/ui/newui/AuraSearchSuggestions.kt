@@ -506,7 +506,7 @@ internal fun AuraYtItemRow(
     AuraSongRow(
         title = item.title,
         subtitle = auraSearchYtSubtitle(item),
-        thumbnailUrl = item.thumbnail,
+        thumbnailUrl = iad1tya.echo.music.utils.rememberSearchArtistPhoto(item),
         seed = item.id,
         isActive = isActive,
         isPlaying = isPlaying,

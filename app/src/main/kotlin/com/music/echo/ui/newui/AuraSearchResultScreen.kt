@@ -439,8 +439,9 @@ fun AuraSearchResultScreen(
                             modifier = Modifier.fillMaxSize().tvFocusRestorer(),
                         ) {
                             gridItems(filteredItems, key = { "aura_filtered_${it.id}" }) { item ->
+                                val photo = iad1tya.echo.music.utils.rememberSearchArtistPhoto(item)
                                 AuraSearchGridCard(
-                                    entry = remember(item) { auraSearchEntry(item) },
+                                    entry = remember(item, photo) { auraSearchEntry(item).copy(thumbnailUrl = photo) },
                                     width = cellWidth,
                                     selected = picked.isYt(item),
                                     isActive = when (item) {

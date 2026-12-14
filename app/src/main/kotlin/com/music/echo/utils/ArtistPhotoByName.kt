@@ -20,6 +20,7 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -217,7 +218,11 @@ object ArtistPhotoByName {
 
     private suspend fun search(context: Context, key: String, name: String): Answer {
         val epoch = NetworkState.epoch.value
-        val found = YouTube.search(name, YouTube.SearchFilter.FILTER_ARTIST).getOrNull()
+        // Row 997: a search the user did not type goes without their account (never in their history). Row 1241: once asked it is
+        // finished, so a caller that goes away does not turn it into a failure; the wait for its turn stays cancellable.
+        val found = withContext(NonCancellable) {
+            YouTube.search(name, YouTube.SearchFilter.FILTER_ARTIST, anonymous = true).getOrNull()
+        }
         var answer = found?.let { answerFromSearch(key, it.items.filterIsInstance<ArtistItem>()) } ?: Answer.Failed
         // No artist at all is a degraded answer (row 61) the first time; seen again on another start or day, it is «none».
         if (answer == Answer.Failed && found != null && noArtistAgain(context, key)) answer = Answer.None
