@@ -348,6 +348,7 @@ fun AuraSearchResultScreen(
             focusRequester = focusRequester,
             onFieldTap = { isSearchFocused = true },
             showSource = false,
+            solid = rememberAuraNewHomeScale() != null,
         )
 
         // WIDE WINDOW (owner 2026-10-20, unfolded Z Fold: *«desplegado… se desaprovecha todo ese espacio… cuando encuentre
@@ -408,7 +409,13 @@ fun AuraSearchResultScreen(
                         val spacing = 14.dp
                         val available = maxWidth - AuraSpacing.Gutter * 2
                         val minCell = if (searchFilter == FILTER_VIDEO) 230.dp else 150.dp
-                        val columns = auraSearchGridColumns(
+                        // Row 1133: on a wide pane of the new design, the sizing rule's columns (the results pane's own width).
+                        val wideItem = when (searchFilter) {
+                            FILTER_VIDEO -> AuraWideItem.Video
+                            FILTER_ARTIST -> AuraWideItem.Artist
+                            else -> AuraWideItem.Cover
+                        }
+                        val columns = auraWideGridColumns(minOf(auraWideSizingPaneDp(), maxWidth.value), wideItem) ?: auraSearchGridColumns(
                             available = available,
                             minCell = minCell,
                             spacing = spacing,
@@ -432,8 +439,9 @@ fun AuraSearchResultScreen(
                             modifier = Modifier.fillMaxSize().tvFocusRestorer(),
                         ) {
                             gridItems(filteredItems, key = { "aura_filtered_${it.id}" }) { item ->
+                                val photo = iad1tya.echo.music.utils.rememberSearchArtistPhoto(item)
                                 AuraSearchGridCard(
-                                    entry = remember(item) { auraSearchEntry(item) },
+                                    entry = remember(item, photo) { auraSearchEntry(item).copy(thumbnailUrl = photo) },
                                     width = cellWidth,
                                     selected = picked.isYt(item),
                                     isActive = when (item) {
@@ -701,7 +709,7 @@ fun AuraSearchResultScreen(
                         },
                         modifier = Modifier.drawBehind {
                             drawRect(if (pureBlack) Color.Black else AuraPalette.GroundDrawn)
-                        },
+                        }.auraGroundDepthPlate { AuraPalette.GroundDrawn },
                     )
                 }
             }

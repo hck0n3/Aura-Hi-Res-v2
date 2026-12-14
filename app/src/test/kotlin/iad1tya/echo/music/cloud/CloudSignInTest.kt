@@ -174,10 +174,98 @@ class CloudSignInTest {
         assertTrue(wait.contains("delay(CloudLoginPolicy.POLL_MS)"))
         assertTrue(wait.contains("if (!CloudLoginPolicy.isLoopbackAuthUrl(url)) return null"))
         // Logs: the provider and an outcome, never the url, a path or rclone's text.
-        val logs = Regex("""Timber\.tag\(TAG\)\.[a-z]\(([^)]*)""").findAll(repo).map { it.groupValues[1] }.toList()
+        val logs = timberArgs(repo)
         assertTrue(logs.isNotEmpty())
-        for (line in logs) for (bad in listOf("url", "path", "rcError", "error", "remote")) {
-            assertFalse("logs $bad: $line", line.substringAfter("\",", "").contains(bad, ignoreCase = true))
+        for (args in logs) for (bad in listOf("url", "path", "rcError", "error", "remote", "message")) {
+            assertFalse("logs $bad: $args", args.contains(bad, ignoreCase = true))
         }
     }
+
+    /**
+     * Row 1166 (owner 2026-12-13: «las nubes … no me funcionan nada»): the shared log used to say only «sign-in failed
+     * (OTHER)» or «account listing failed». Each point where the cloud can stop now leaves its own line, with the provider,
+     * a step, an enum, an HTTP status, an exit code or an exception class — never a path, a URL, a token or rclone's text.
+     */
+    @Test
+    fun `every point where the cloud can stop leaves its own line in the shared log`() {
+        val repo = main("cloud/CloudRepository.kt")
+        listOf(
+            "Timber.tag(TAG).w(\"cloud: %s sign-in stopped by %s\", provider.label, CloudLogLabel.of(e))",
+            "Timber.tag(TAG).w(\"cloud: %s sign-in got no job\", provider.label)",
+            "Timber.tag(TAG).w(\"cloud: %s sign-in job ended unsuccessfully\", provider.label)",
+            "Timber.tag(TAG).i(\"cloud: %s browser step done\", provider.label)",
+            "Timber.tag(TAG).w(\"cloud: %s sign-in question not answered (%s, asked=%d)\", provider.label, question?.name, asked)",
+            "Timber.tag(TAG).w(\"cloud: %s first listing failed (%s, http=%d)\", provider.label, reason, e.status)",
+            "Timber.tag(TAG).i(\"cloud: sign-in page handed to the browser\")",
+            "Timber.tag(TAG).w(\"cloud: sign-in page never came up\")",
+            "Timber.tag(TAG).w(\"cloud: %s disconnect failed (%s)\", provider.label, CloudLogLabel.of(e))",
+        ).forEach { assertTrue("CloudRepository: $it", repo.contains(it)) }
+        val vm = main("viewmodels/CloudAccountsViewModel.kt")
+        assertTrue(vm.contains("Timber.tag(\"Cloud\").w(\"cloud: %s folder listing failed (%s)\", browser.provider.label, CloudLogLabel.of(e))"))
+        assertTrue(vm.contains("Timber.tag(\"Cloud\").w(\"cloud: index %s failed (%s)\", trigger.name, CloudLogLabel.of(e))"))
+        assertTrue(vm.contains("Timber.tag(\"Cloud\").w(\"cloud: account listing failed (%s)\", CloudLogLabel.of(e))"))
+        // Release builds rename the app's own classes (R8): no cloud log names an exception class by itself.
+        assertFalse(vm.contains("javaClass.simpleName"))
+        for (file in listOf("CloudRepository.kt", "CloudLibraryIndexer.kt", "RcloneDaemon.kt", "RcloneConfigStore.kt")) {
+            assertFalse(file, main("cloud/$file").contains("javaClass.simpleName"))
+        }
+        // No cancellation is reported as a failed disconnect.
+        val disconnect = repo.substringAfter("suspend fun disconnect(provider: CloudProvider) {")
+        assertTrue(disconnect.indexOf("} catch (e: CancellationException) {") in 0 until disconnect.indexOf("disconnect failed"))
+        val resolver = main("playback/StreamResolution.kt")
+        assertTrue(resolver.contains("Timber.tag(TAG).w(\"CLOUD_PLAY_FAIL reason=%s\", e.reason?.name ?: \"NOT_INDEXED\")"))
+    }
+
+    @Test
+    fun `a logged exception reads the same in a release build and carries no message`() {
+        assertEquals("rc http=500", CloudLogLabel.of(RcException(500, "couldn't list /Music/secret")))
+        assertEquals("no-binary", CloudLogLabel.of(RcloneDaemon.NoBinaryException()))
+        assertEquals("forbidden-method", CloudLogLabel.of(RcForbiddenMethodException("operations/delete")))
+        assertEquals("IOException", CloudLogLabel.of(java.io.IOException("/data/secret")))
+        assertEquals("SocketTimeoutException", CloudLogLabel.of(java.net.SocketTimeoutException()))
+        assertEquals("IllegalStateException", CloudLogLabel.of(IllegalStateException("cloud config is not encrypted")))
+        // An app class (renamed by R8 in release) never shows its name.
+        class AppOwnFailure : Exception("x")
+        assertEquals("other", CloudLogLabel.of(AppOwnFailure()))
+    }
+
+    /**
+     * Row 1166 (review): the arguments after the format string of every Timber call, read with parentheses and string
+     * literals balanced (a «(…)» inside the format text no longer cuts the arguments off before they are checked).
+     */
+    private fun timberArgs(text: String): List<String> =
+        Regex("""Timber\.tag\([^)]*\)\.[a-z]\(""").findAll(text).map { call ->
+            var i = call.range.last + 1
+            while (text[i].isWhitespace()) i++
+            if (text[i] == '"') {
+                i++
+                while (text[i] != '"') {
+                    if (text[i] == '\\') i++
+                    i++
+                }
+                i++
+            }
+            val start = i
+            var depth = 0
+            var inString = false
+            while (true) {
+                val c = text[i]
+                if (inString) {
+                    if (c == '\\') {
+                        i++
+                    } else if (c == '"') {
+                        inString = false
+                    }
+                } else if (c == '"') {
+                    inString = true
+                } else if (c == '(') {
+                    depth++
+                } else if (c == ')') {
+                    if (depth == 0) break
+                    depth--
+                }
+                i++
+            }
+            text.substring(start, i)
+        }.toList()
 }

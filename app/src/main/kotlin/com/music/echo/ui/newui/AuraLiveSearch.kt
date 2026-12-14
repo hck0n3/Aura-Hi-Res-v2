@@ -4,7 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -237,6 +240,14 @@ fun AuraLiveSearchResults(
     // WIDE WINDOW: the results page's master-detail — big rows, and a tap shows the result's hero and menu in the other half.
     BoxWithConstraints(modifier.fillMaxSize()) {
         val split = auraSearchSplitFits(maxWidth.value, maxHeight.value)
+        // Row 1110 (owner 2026-12-12, Buscar «C · Dial» on the phone): a type dial, and each part of «Todo» as a group.
+        val dial = rememberAuraSearchDialPhone() && !split
+        val dialTypes = remember(filters) { filters.mapNotNull { (f, _) -> auraLiveDialType(f) }.distinct() }
+        val dialSelected = auraLiveDialType(filter)
+        val showType: (YouTube.SearchFilter) -> Unit = { f ->
+            ActionLog.tap(ActionId.SEARCH_LIVE_FILTER)
+            if (viewModel.filter.value != f) viewModel.filter.value = f
+        }
         // Back from a result opened in full screen: the detail that was open comes back with it (the id is in the saved state).
         var pickedYtId by rememberSaveable { mutableStateOf<String?>(null) }
         var pickedLocalId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -256,7 +267,7 @@ fun AuraLiveSearchResults(
             picked = it
         }
 
-        val ytRow: @Composable (YTItem) -> Unit = { item ->
+        val ytRowIn: @Composable (YTItem, Dp) -> Unit = { item, inset ->
             if (split) {
                 AuraYtWideRow(
                     item = item,
@@ -283,11 +294,16 @@ fun AuraLiveSearchResults(
                         openMenu(item)
                     },
                     onMenuClick = { ActionLog.tap(ActionId.SEARCH_LIVE_ITEM_MENU); openMenu(item) },
+                    inset = inset,
                 )
             }
         }
+        val ytRow: @Composable (YTItem) -> Unit = { item -> ytRowIn(item, AuraSpacing.Gutter) }
+        val ytPlate: @Composable (YTItem, Boolean, Boolean) -> Unit = { item, first, last ->
+            AuraSearchPlateRow(first = first, last = last) { ytRowIn(item, AuraSearchPlateInset) }
+        }
 
-        val libraryRow: @Composable (LocalItem) -> Unit = { item ->
+        val libraryRowIn: @Composable (LocalItem, Dp) -> Unit = { item, inset ->
             val active = when (item) {
                 is Song -> item.id == mediaMetadata?.id
                 is Album -> item.id == mediaMetadata?.album?.id
@@ -335,9 +351,11 @@ fun AuraLiveSearchResults(
                             }
                         }
                     },
+                    inset = inset,
                 )
             }
         }
+        val libraryRow: @Composable (LocalItem) -> Unit = { item -> libraryRowIn(item, AuraSpacing.Gutter) }
 
         val list: @Composable () -> Unit = {
             LazyColumn(
@@ -355,7 +373,7 @@ fun AuraLiveSearchResults(
                     // The 3 latest searches that start the same, with their ✕, ↖ and «Borrar todo», as before.
                     if (state.history.isNotEmpty()) {
                         item(key = "aura_live_history_header", contentType = "aura_live_history_header") {
-                            AuraSearchHistoryHeader(onClearAll = { database.query { clearSearchHistory() } })
+                            AuraSearchHistoryHeader(onClearAll = { database.query { clearSearchHistory() } }, grouped = dial)
                         }
                         itemsIndexed(
                             state.history,
@@ -368,6 +386,7 @@ fun AuraLiveSearchResults(
                                 fromHistory = true,
                                 first = index == 0,
                                 last = index == state.history.lastIndex,
+                                grouped = dial,
                                 onClick = { ActionLog.tap(ActionId.SEARCH_HISTORY); onSearch(history.query) },
                                 onDelete = { ActionLog.tap(ActionId.SEARCH_HISTORY_REMOVE); database.query { delete(history) } },
                                 onFillTextField = {
@@ -380,11 +399,21 @@ fun AuraLiveSearchResults(
 
                     if (searchable) {
                         sections.top?.let { top ->
+                            if (dial) {
+                                item(key = "aura_live_top_label", contentType = "aura_live_section") {
+                                    AuraSearchGroupLabel(
+                                        text = stringResource(R.string.top_result),
+                                        modifier = Modifier.padding(horizontal = AuraSpacing.Gutter),
+                                    )
+                                }
+                            }
                             item(key = "aura_live_top", contentType = "aura_live_top") {
                                 val artist = top as? ArtistItem
                                 AuraLiveTopResult(
                                     item = top,
                                     selected = picked.isYt(top),
+                                    grouped = dial,
+                                    groupLast = sections.topSongs.isEmpty(),
                                     onOpen = {
                                         ActionLog.tap(ActionId.SEARCH_LIVE_TOP)
                                         if (split) pick(AuraSearchPick.Yt(top)) else openItem(top)
@@ -438,24 +467,39 @@ fun AuraLiveSearchResults(
                                 )
                             }
                             items(sections.topSongs, key = { "aura_live_top_song_${it.id}" }, contentType = { it::class }) { song ->
-                                ytRow(song)
+                                if (dial) ytPlate(song, false, song.id == sections.topSongs.last().id) else ytRow(song)
                             }
                         }
 
                         if (library.isNotEmpty()) {
                             item(key = "aura_live_library_header", contentType = "aura_live_section") {
-                                AuraSectionHeader(title = stringResource(R.string.from_your_library))
+                                if (dial) {
+                                    AuraSearchGroupLabel(
+                                        text = stringResource(R.string.from_your_library),
+                                        modifier = Modifier.padding(horizontal = AuraSpacing.Gutter),
+                                    )
+                                } else {
+                                    AuraSectionHeader(title = stringResource(R.string.from_your_library))
+                                }
                             }
                             items(library, key = { "aura_live_library_${it.id}" }, contentType = { it::class }) { item ->
-                                libraryRow(item)
+                                if (dial) {
+                                    AuraSearchPlateRow(first = item.id == library.first().id, last = item.id == library.last().id) {
+                                        libraryRowIn(item, AuraSearchPlateInset)
+                                    }
+                                } else {
+                                    libraryRow(item)
+                                }
                             }
                         }
 
-                        auraLiveSection("artists", R.string.filter_artists, sections.artists, ytRow)
-                        auraLiveSection("albums", R.string.filter_albums, sections.albums, ytRow)
-                        auraLiveSection("playlists", R.string.filter_playlists, sections.playlists, ytRow)
-                        auraLiveSection("songs", R.string.filter_songs, sections.songs, ytRow)
-                        auraLiveSection("videos", R.string.filter_videos, sections.videos, ytRow)
+                        val plate: (@Composable (YTItem, Boolean, Boolean) -> Unit)? = if (dial) ytPlate else null
+                        auraLiveSection("artists", R.string.filter_artists, sections.artists, ytRow, plate) { showType(FILTER_ARTIST) }
+                        auraLiveSection("albums", R.string.filter_albums, sections.albums, ytRow, plate) { showType(FILTER_ALBUM) }
+                        val playlistsTitle = if (dial) R.string.search_dial_playlists else R.string.filter_playlists
+                        auraLiveSection("playlists", playlistsTitle, sections.playlists, ytRow, plate) { showType(FILTER_COMMUNITY_PLAYLIST) }
+                        auraLiveSection("songs", R.string.filter_songs, sections.songs, ytRow, plate) { showType(FILTER_SONG) }
+                        auraLiveSection("videos", R.string.filter_videos, sections.videos, ytRow, plate) { showType(FILTER_VIDEO) }
 
                         val nothing = sections.isEmpty && library.isEmpty()
                         // A failed full search always offers «Reintentar», under what this query still shows (suggestions, library).
@@ -535,7 +579,51 @@ fun AuraLiveSearchResults(
                     }
                 }
             }
-            if (searchable) {
+            if (searchable && dial) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = AuraSpacing.Gutter, top = 4.dp, bottom = 4.dp),
+                ) {
+                    AuraSearchIconDial(
+                        cells = dialTypes.map { it.icon to stringResource(it.label) },
+                        selected = dialSelected?.let { dialTypes.indexOf(it) } ?: -1,
+                        onSelect = { index ->
+                            val type = dialTypes[index]
+                            if (type != dialSelected) {
+                                ActionLog.tap(ActionId.SEARCH_LIVE_FILTER)
+                                viewModel.filter.value = filters.firstOrNull { (f, _) -> auraLiveDialType(f) == type }?.first
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    // The type chips' small progress indicator, in a slot of its own so the dial never moves.
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.width(AuraSpacing.Gutter)) {
+                        if (busy) CircularProgressIndicator(color = AuraPalette.Teal, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                    }
+                }
+                // «Listas» keeps both kinds of playlists of the results page apart, as two chips under the dial.
+                val playlistKinds = filters.filter { (f, _) -> auraLiveDialType(f) == AuraLiveDialType.PLAYLISTS }
+                if (dialSelected == AuraLiveDialType.PLAYLISTS && playlistKinds.size > 1) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusProperties { canFocus = false },
+                    ) {
+                        items(playlistKinds, key = { it.first?.value ?: "all" }) { (f, labelRes) ->
+                            AuraChip(
+                                text = stringResource(labelRes),
+                                selected = filter == f,
+                                onClick = { f?.let(showType) },
+                            )
+                        }
+                    }
+                }
+            }
+            if (searchable && !dial) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     LazyRow(
                         contentPadding = PaddingValues(start = AuraSpacing.Gutter, end = 8.dp),
@@ -586,13 +674,58 @@ fun AuraLiveSearchResults(
     }
 }
 
-/** One «Todo» section: its header, then its rows. Nothing when the answer has none of that type. */
-private fun LazyListScope.auraLiveSection(name: String, titleRes: Int, items: List<YTItem>, row: @Composable (YTItem) -> Unit) {
+/**
+ * One «Todo» section: its header, then its rows. Nothing when the answer has none of that type. Row 1110 (Buscar «C · Dial»):
+ * with [plate] the rows are one solid group under a small-capitals title whose › shows that type's own results ([onMore]).
+ */
+private fun LazyListScope.auraLiveSection(
+    name: String,
+    titleRes: Int,
+    items: List<YTItem>,
+    row: @Composable (YTItem) -> Unit,
+    plate: (@Composable (YTItem, Boolean, Boolean) -> Unit)? = null,
+    onMore: () -> Unit = {},
+) {
     if (items.isEmpty()) return
     item(key = "aura_live_section_$name", contentType = "aura_live_section") {
-        AuraSectionHeader(title = stringResource(titleRes))
+        if (plate != null) {
+            AuraSearchGroupLabel(
+                text = stringResource(titleRes),
+                modifier = Modifier.padding(horizontal = AuraSpacing.Gutter),
+                onMore = onMore,
+            )
+        } else {
+            AuraSectionHeader(title = stringResource(titleRes))
+        }
     }
-    items(items, key = { "aura_live_${name}_${it.id}" }, contentType = { it::class }) { item -> row(item) }
+    if (plate != null) {
+        itemsIndexed(items, key = { _, entry -> "aura_live_${name}_${entry.id}" }, contentType = { _, entry -> entry::class }) { index, item ->
+            plate(item, index == 0, index == items.lastIndex)
+        }
+    } else {
+        items(items, key = { "aura_live_${name}_${it.id}" }, contentType = { it::class }) { item -> row(item) }
+    }
+}
+
+/** Row 1110: the type dial of Buscar «C · Dial» — the six types of the type chips; both kinds of playlists are one «Listas» cell. */
+private enum class AuraLiveDialType(val icon: Int, val label: Int) {
+    ALL(R.drawable.grid_view, R.string.filter_all),
+    SONGS(R.drawable.music_note, R.string.filter_songs),
+    ARTISTS(R.drawable.person, R.string.filter_artists),
+    ALBUMS(R.drawable.album, R.string.filter_albums),
+    PLAYLISTS(R.drawable.queue_music, R.string.search_dial_playlists),
+    VIDEOS(R.drawable.videocam, R.string.filter_videos),
+}
+
+/** The dial cell of a type chip (null = a chip the live panel does not offer: podcasts). */
+private fun auraLiveDialType(filter: YouTube.SearchFilter?): AuraLiveDialType? = when (filter) {
+    null -> AuraLiveDialType.ALL
+    FILTER_SONG -> AuraLiveDialType.SONGS
+    FILTER_ARTIST -> AuraLiveDialType.ARTISTS
+    FILTER_ALBUM -> AuraLiveDialType.ALBUMS
+    FILTER_COMMUNITY_PLAYLIST, FILTER_FEATURED_PLAYLIST -> AuraLiveDialType.PLAYLISTS
+    FILTER_VIDEO -> AuraLiveDialType.VIDEOS
+    else -> null
 }
 
 /** Which answer type a results-page chip filters (null = a chip the live panel does not offer: podcasts). */
@@ -688,6 +821,10 @@ private fun AuraLiveTopResult(
     onPlay: (() -> Unit)?,
     onShuffle: (() -> Unit)?,
     onMix: (() -> Unit)?,
+    /** Row 1110 (Buscar «C · Dial»): the first segment of the «MEJOR RESULTADO» group, its title moved to the group's. */
+    grouped: Boolean = false,
+    /** With [grouped]: no songs follow the card in its group. */
+    groupLast: Boolean = true,
 ) {
     val visual = auraTypeVisual(item)
     val coverSize = when {
@@ -695,13 +832,26 @@ private fun AuraLiveTopResult(
         visual.ratio != 1f -> 160.dp
         else -> 104.dp
     }
+    // Owner 2026-12-12 («hay mucho cristal»): in the new design the top result is a solid card, its edge only for the selection.
+    val solid = rememberAuraNewHomeScale() != null
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp)
-            .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, if (selected) AuraPalette.Teal else AuraPalette.SurfaceLine, AuraShapes.Card)
+            .padding(horizontal = AuraSpacing.Gutter, vertical = if (grouped) 0.dp else 8.dp)
+            .clip(if (grouped) RoundedCornerShape(0.dp) else AuraShapes.Card)
+            .then(
+                when {
+                    grouped -> Modifier.auraSearchSolidSegment(first = true, last = groupLast, dividerInset = AuraSearchPlateInset)
+                    selected -> Modifier
+                        .background(if (solid) AuraSearchSolidFill else AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.Teal, AuraShapes.Card)
+                    solid -> Modifier.background(AuraSearchSolidFill)
+                    auraBitChordGlass() -> Modifier.auraTopControlGlass(AuraShapes.Card)
+                    else -> Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+                },
+            )
             .combinedClickable(
                 onClickLabel = item.title,
                 role = Role.Button,
@@ -712,24 +862,27 @@ private fun AuraLiveTopResult(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AuraCover(
-                thumbnailUrl = item.thumbnail,
+                thumbnailUrl = iad1tya.echo.music.utils.rememberSearchArtistPhoto(item),
                 size = coverSize,
                 seed = item.id,
                 shape = visual.shape,
                 ratio = visual.ratio,
                 decodeTo = 384,
                 generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },
+                listArt = item is PlaylistItem,
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.top_result).uppercase(Locale.ROOT),
-                    style = AuraType.SectionLabel,
-                    color = AuraPalette.Teal,
-                    maxLines = 1,
-                    overflow = AuraDefaultOverflow,
-                )
-                Spacer(Modifier.height(4.dp))
+                if (!grouped) {
+                    Text(
+                        text = stringResource(R.string.top_result).uppercase(Locale.ROOT),
+                        style = AuraType.SectionLabel,
+                        color = AuraPalette.Teal,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (item.explicit) {
                         AuraExplicitBadge()
@@ -798,6 +951,8 @@ private fun AuraLiveLibraryRow(
     isPlaying: Boolean,
     onClick: () -> Unit,
     onMenu: (() -> Unit)?,
+    /** Row 1110: inside a Buscar «C · Dial» plate the content keeps [AuraSearchPlateInset] from the plate's edge. */
+    inset: Dp = AuraSpacing.Gutter,
 ) {
     when (item) {
         is Song -> AuraSongRow(
@@ -816,7 +971,7 @@ private fun AuraLiveLibraryRow(
             onClick = onClick,
             onLongClick = onMenu,
             onMenuClick = onMenu,
-            modifier = Modifier.padding(horizontal = AuraSpacing.Gutter),
+            modifier = Modifier.padding(horizontal = inset),
         )
 
         is Album -> {
@@ -832,7 +987,7 @@ private fun AuraLiveLibraryRow(
                 artworkSize = visual.rowWidth,
                 typeChip = visual.label,
                 onClick = onClick,
-                modifier = Modifier.padding(horizontal = AuraSpacing.Gutter),
+                modifier = Modifier.padding(horizontal = inset),
             )
         }
 
@@ -841,13 +996,13 @@ private fun AuraLiveLibraryRow(
             AuraSongRow(
                 title = item.artist.name,
                 subtitle = pluralStringResource(R.plurals.n_song, item.songCount, item.songCount),
-                thumbnailUrl = item.artist.thumbnailUrl,
+                thumbnailUrl = iad1tya.echo.music.utils.rememberLibraryArtistPhoto(item.artist),
                 seed = item.id,
                 artworkShape = visual.shape,
                 artworkSize = visual.rowWidth,
                 typeChip = visual.label,
                 onClick = onClick,
-                modifier = Modifier.padding(horizontal = AuraSpacing.Gutter),
+                modifier = Modifier.padding(horizontal = inset),
             )
         }
 
@@ -860,10 +1015,10 @@ private fun AuraLiveLibraryRow(
                 seed = item.id,
                 artworkShape = visual.shape,
                 artworkSize = visual.rowWidth,
-                typeChip = visual.label,
                 generated = auraGeneratedCoverFor(item.playlist),
+                listArt = item.playlist.thumbnailUrl != null,
                 onClick = onClick,
-                modifier = Modifier.padding(horizontal = AuraSpacing.Gutter),
+                modifier = Modifier.padding(horizontal = inset),
             )
         }
     }

@@ -165,6 +165,8 @@ fun Modifier.liquidGlassInteractive(
     minScrim: Float = 0.12f,
     /** What the glass shows. Default: the NavHost's layer — only for surfaces OUTSIDE it (row 281). */
     backdrop: Backdrop = LocalAppBackdrop.current,
+    /** Row 1156: true while the surface slides on its own; the glass keeps its blur and tint, without the lens and the shadow. */
+    moving: () -> Boolean = { false },
 ): Modifier {
     if (!isGlassSupported()) return this
     val density = LocalDensity.current
@@ -205,7 +207,7 @@ fun Modifier.liquidGlassInteractive(
             if (blurPx > 0f) {
                 blur(blurPx)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !moving()) {
                 lens(
                     refractionHeight = LiquidGlassMath.lensHeightPx(
                         minDimension = size.minDimension,
@@ -219,7 +221,7 @@ fun Modifier.liquidGlassInteractive(
             }
         },
         highlight = { Highlight.Default },
-        shadow = { Shadow.Default },
+        shadow = { if (moving()) null else Shadow.Default },
         onDrawSurface = {
             val darken = LiquidGlassMath.scrimAlpha(backgroundLuminance, floor, maxScrim)
             if (darken > 0f) {

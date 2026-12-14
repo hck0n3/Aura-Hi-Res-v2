@@ -739,13 +739,15 @@ fun AuraChip(
     /** False: no taps, announced as disabled, dimmed to 40 % like a disabled [AuraMenuRow]. */
     enabled: Boolean = true,
 ) {
-    // Row 1024: in the new design the unselected chip wears BitChord's glass (its StatChip: fixed tint, rim, hairline).
-    val bitChord = auraBitChordChrome()
+    // Row 1024 + owner 2026-12-11: unselected chips wear BitChord crystal on every new-design screen; owner 2026-12-12
+    // («en búsqueda hay mucho cristal», «Todo el contenido»): in Buscar they are solid instead.
+    val searchSolid = LocalAuraSearchSolid.current
+    val crystal = auraBitChordGlass() && !searchSolid
     val transition = updateTransition(targetState = selected, label = "auraChip")
     val fillColor by transition.animateColor(
         transitionSpec = { AuraMotion.color() },
         label = "auraChipFill",
-    ) { on -> if (on) AuraPalette.Teal else if (bitChord) Color.Transparent else if (glass) AuraPalette.SurfaceFill else Color.White.copy(alpha = 0.08f) }
+    ) { on -> if (on) AuraPalette.Teal else if (crystal) Color.Transparent else if (searchSolid) AuraSearchSolidFill else if (glass) AuraPalette.SurfaceFill else Color.White.copy(alpha = 0.08f) }
     val inkColor by transition.animateColor(
         transitionSpec = { AuraMotion.color() },
         label = "auraChipInk",
@@ -769,9 +771,9 @@ fun AuraChip(
             .drawBehind { drawRect(fillColor) }
             .let { if (tvMenuFocus != null) it.tvMenuRowPlate(tvMenuFocus, AuraShapes.Pill) else it }
             .then(
-                if (bitChord) {
+                if (crystal) {
                     Modifier.auraTopControlGlass(AuraShapes.Pill, alpha = { glassAlpha })
-                } else if (glass && !selected) {
+                } else if (glass && !selected && !searchSolid) {
                     Modifier.border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
                 } else {
                     Modifier

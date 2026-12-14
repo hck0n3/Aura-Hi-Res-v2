@@ -196,9 +196,13 @@ fun BottomSheetMenu(
                 // Cerrar arrastrando la barrita (dueño, 2026-10-18). Estado propio de ESTA apertura.
                 val drag = iad1tya.echo.music.ui.newui.rememberAuraSheetDragState()
                 androidx.compose.runtime.LaunchedEffect(visible) { if (visible) drag.offsetPx = 0f }
-                // WIDE WINDOWS (owner 2026-10-19): in an unfolded foldable the menu is a floating CARD, not a sheet
-                // glued to the bottom edge. One recipe for every floating window: see AuraWindowRecipe.kt.
-                val wide = iad1tya.echo.music.ui.newui.rememberAuraWideWindows()
+                // WIDE WINDOWS (owner 2026-10-19): a floating CARD, not a sheet glued to the bottom edge. One recipe for every
+                // floating window: see AuraWindowRecipe.kt. Row 1214 (owner 2026-12-14, «en modo plegable siento que no se parecen
+                // los menús flotantes al estilo que ya tenemos en el móvil»): only on a remote-driven wide window (car, TV box);
+                // an unfolded foldable or a touch tablet shows the phone's sheet, at the wide menu's width.
+                val wideWidths = iad1tya.echo.music.ui.newui.rememberAuraWideWindows()
+                val tvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
+                val wide = wideWidths && tvOrCar
                 val windowEnter = iad1tya.echo.music.ui.newui.rememberAuraWindowEnter(wide)
                 val windowExit = iad1tya.echo.music.ui.newui.rememberAuraWindowExit(wide)
                 val panelShape = if (wide) iad1tya.echo.music.ui.newui.AuraWindowShapeWide else AuraShapes.Sheet
@@ -227,7 +231,12 @@ fun BottomSheetMenu(
                                 .auraSheetDragOffset(drag)
                                 // Plegable abierto / tableta: hoja centrada con ancho máximo, no de borde a borde.
                                 // widthIn VA ANTES de fillMaxWidth: así fillMaxWidth llena el tope, no la ventana.
-                                .widthIn(max = iad1tya.echo.music.ui.newui.AuraSheetMaxWidthDp.dp)
+                                .widthIn(
+                                    max = (
+                                        if (wideWidths) iad1tya.echo.music.ui.newui.AuraWideMenuWidthDp
+                                        else iad1tya.echo.music.ui.newui.AuraSheetMaxWidthDp
+                                        ).dp,
+                                )
                                 .fillMaxWidth()
                                 // TOPE, no objetivo (dueño 2026-09-17: *"la ventana se desplaza muy alto y su
                                 // contenido es poco"*). Esto pedía `fillMaxHeight(0.85f)` y dentro un

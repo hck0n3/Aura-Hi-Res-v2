@@ -12,6 +12,7 @@ package iad1tya.echo.music.ui.newui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -67,13 +68,18 @@ internal object AuraBitChordBarIcons {
         )
     }
 
-    /** cupertino_icons square_stack_fill (BitChord's Library). */
+    /**
+     * cupertino_icons square_stack_fill (BitChord's Library) with a beamed note cut out of its square, drawn for Aura: owner
+     * 2026-12-12, «el botón de biblioteca exacto igual al que tiene Apple Music» (his capture: the stack with ♫ on its front).
+     */
     val Library: ImageVector by lazy {
         fontGlyph(
             "aura_bc_tab_library",
             "M154 27.24Q156 0.24 185 0.24H322Q352 0.24 353 27.24Z" +
                 "M116 87.24Q121 56.24 150 56.24H356Q385 56.24 390 87.24Z" +
-                "M133 500.24Q66 500.24 66 434.24V187.24Q66 121.24 133 121.24H378Q446 121.24 446 187.24V434.24Q446 500.24 385 500.24Z",
+                "M133 500.24Q66 500.24 66 434.24V187.24Q66 121.24 133 121.24H378Q446 121.24 446 187.24V434.24Q446 500.24 385 500.24Z" +
+                "M236 387L236 267L336 246L336 341A40 30 0 1 0 356 367L356 200L216 229L216 361A40 30 0 1 0 236 387Z",
+            PathFillType.EvenOdd,
         )
     }
 
@@ -105,12 +111,12 @@ internal object AuraBitChordBarIcons {
     }
 
     /** A filled glyph outline in the font's 512-unit em box (BitChord's `fontGlyph`). */
-    private fun fontGlyph(name: String, pathData: String): ImageVector =
+    private fun fontGlyph(name: String, pathData: String, fillType: PathFillType = PathFillType.NonZero): ImageVector =
         ImageVector.Builder(
             name = name,
             defaultWidth = 24.dp, defaultHeight = 24.dp,
             viewportWidth = 512f, viewportHeight = 512f,
-        ).addPath(pathData = addPathNodes(pathData), fill = ink).build()
+        ).addPath(pathData = addPathNodes(pathData), pathFillType = fillType, fill = ink).build()
 
     /** Squashed to 0.85 of its height about the centre, as BitChord's `MiniPlayerNextGlyph` draws it. */
     private fun skipGlyph(name: String, pathData: String): ImageVector =
@@ -132,6 +138,7 @@ internal object AuraBitChordBarIcons {
 internal fun auraNewDesignNavIcon(screen: Screens): ImageVector = when (screen) {
     Screens.Home -> AuraBitChordBarIcons.Home
     Screens.Novedades -> AuraBitChordBarIcons.Explore
+    Screens.Radio -> AuraIcons.Radio
     Screens.Library -> AuraBitChordBarIcons.Library
     Screens.Search -> AuraBitChordBarIcons.Search
     Screens.ListenTogether -> Icons.Rounded.Groups

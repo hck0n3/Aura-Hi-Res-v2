@@ -76,6 +76,21 @@ class FloatingWindowDesignGuardTest {
     }
 
     @Test
+    fun `the card is for a remote-driven wide window only and a touch foldable or tablet gets the phone's sheet`() {
+        // Row 1214 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya tenemos en el
+        // móvil»): the row 469 card stays where there is no touch (TV, car, TV box: rememberIsTvOrCar), the same gate in all three
+        // hosts; an unfolded foldable or a touch tablet shows the phone's sheet at the wide widths.
+        assertTrue(hosts.getValue("BottomSheetMenu").contains("val tvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()\n                val wide = wideWidths && tvOrCar\n"))
+        assertTrue(hosts.getValue("BottomSheetPage").contains("val tvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()\n                val wide = wideWidths && tvOrCar && !state.fullScreen\n"))
+        assertTrue(hosts.getValue("AuraInWindowDialog").contains("val tvOrCar = rememberIsTvOrCar()\n    val wide = wideWidths && tvOrCar\n"))
+        for ((name, src) in hosts) {
+            assertFalse("$name: never the TV shell alone (a car or a TV box would lose the card)", src.contains("val wide = wideWidths && tvShell"))
+        }
+        // Row 1214: the account sheet («C · Dial», row 1112) is the phone's in a wide window with the new design too (never TV/car).
+        assertTrue(main("ui/screens/SettingDialoge.kt").contains("val dialPhone = (uprightDialPhone || (wideWindow && newDesign && !tvOrCar)) && premium"))
+    }
+
+    @Test
     fun `a wide card floats centred with a width that fits its kind and never taller than 80 percent of the window`() {
         val r = recipe
         assertTrue(r.contains("const val AuraWideMenuWidthDp = 500"))
@@ -85,8 +100,12 @@ class FloatingWindowDesignGuardTest {
         assertTrue(main("ui/component/BottomSheetMenu.kt").contains("AuraWideMenuWidthDp.dp"))
         assertTrue(main("ui/component/BottomSheetPage.kt").contains("AuraWidePageWidthDp.dp"))
         assertTrue(main("ui/newui/AuraInWindowDialog.kt").contains("AuraWideCompactWidthDp"))
+        // Row 1214: the phone's sheets keep the wide widths (the page's cap, AuraSheetMaxWidthDp, is the wide page's 560 dp).
+        assertTrue(main("ui/component/BottomSheetMenu.kt").contains("if (wideWidths) iad1tya.echo.music.ui.newui.AuraWideMenuWidthDp"))
+        assertTrue(main("ui/component/BottomSheetPage.kt").contains("else iad1tya.echo.music.ui.newui.AuraSheetMaxWidthDp"))
+        assertTrue(main("ui/newui/AuraFloatingChrome.kt").contains("const val AuraSheetMaxWidthDp = 560"))
         // the quick search (full screen) keeps its own shape
-        assertTrue(main("ui/component/BottomSheetPage.kt").contains("rememberAuraWideWindows() && !state.fullScreen"))
+        assertTrue(main("ui/component/BottomSheetPage.kt").contains("wideWidths && tvOrCar && !state.fullScreen"))
     }
 
     @Test

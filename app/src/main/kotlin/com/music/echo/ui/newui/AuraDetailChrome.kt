@@ -66,21 +66,24 @@ fun AuraDetailHeader(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
+    /** Row 1114 («C · Dial» on the phone): the glass back circle and the page's big title, in up to two lines. */
+    big: Boolean = false,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (big) 8.dp else 4.dp),
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = AuraSpacing.Gutter - 14.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
+            .padding(start = AuraSpacing.Gutter - (if (big) 2.dp else 14.dp), end = 6.dp, top = 6.dp, bottom = 2.dp),
     ) {
-        AuraDetailBackButton(onClick = onBack)
+        AuraDetailBackButton(onClick = onBack, glass = big)
         Text(
             text = title,
-            style = AuraType.SheetTitle,
+            style = if (big) AuraType.ScreenTitle else AuraType.SheetTitle,
             color = AuraPalette.OnGround,
-            maxLines = 1,
+            maxLines = if (big) 2 else 1,
             overflow = AuraDefaultOverflow,
+            autoSize = if (big && auraInterInForce()) AuraScreenTitleAutoSize else null,
             modifier = Modifier.weight(1f),
         )
         trailing?.invoke()

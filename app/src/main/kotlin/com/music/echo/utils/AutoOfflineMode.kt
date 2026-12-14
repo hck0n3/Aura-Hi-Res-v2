@@ -35,7 +35,7 @@ fun rememberOfflineState(): OfflineState {
     val lackedInternetEpoch by NetworkState.lackedInternetEpoch.collectAsState()
     val epoch by NetworkState.epoch.collectAsState()
     val validated by NetworkState.validated.collectAsState()
-    val reachable = online && !(lackedInternetEpoch == epoch && !validated)
+    val reachable = AutoOfflinePolicy.reachable(online = online, lackedInternetEpoch = lackedInternetEpoch, epoch = epoch, validated = validated)
     return OfflineState(
         offline = AutoOfflinePolicy.offline(manual = manual, auto = auto, online = reachable, playbackOffline = playbackOffline),
         manual = manual,

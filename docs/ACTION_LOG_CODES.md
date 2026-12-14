@@ -76,7 +76,6 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.MINI.PLAY` | Reproducir/pausa (invitado: silenciar) |
 | `UI.MINI.NEXT` | Siguiente |
 | `UI.MINI.HOME` | Botón de Inicio de la píldora |
-| `UI.MINI.RADIO` | Radio en vivo (estaciones de internet) |
 | `UI.MINI.DISMISS` | Deslizar la píldora hacia abajo (para la música y vacía la cola) |
 
 ## Barra bajo el reproductor
@@ -424,6 +423,7 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.LIB.IMPORT_SPOTIFY` | Importar de Spotify |
 | `UI.LIB.IMPORT_YOUTUBE` | Importar de YouTube |
 | `UI.LIB.MIGRATE` | Migrar |
+| `UI.LIB.CLOUD` | Atajo «Nube» del inicio de Biblioteca (abre Biblioteca ▸ Nube, fila 1212) |
 | `UI.LIB.SORT_OPEN` | Abrir el orden |
 | `UI.LIB.SEARCH` | Buscar dentro de la pestaña |
 | `UI.LIB.SEARCH_CLEAR` | Borrar lo escrito en esa búsqueda |
@@ -436,6 +436,7 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.LIB.EXTERNAL_LIST` | Abrir una lista de Spotify o Apple Music guardada en Biblioteca |
 | `UI.LIB.EXTERNAL_LIST_REMOVE` | «Quitar de la biblioteca» una lista de Spotify o Apple Music guardada |
 | `UI.LIB.EXTERNAL_LIST_SPEED_DIAL` | «Fijar playlist al inicio» / «Quitar del inicio» una lista de Spotify o Apple Music guardada |
+| `UI.LIB.FEATURED_PLAY` | «Reproducir» en la tarjeta «La que más escuchas» (Biblioteca ▸ Listas, cuadrícula) |
 | `UI.LIB.SYNC` | Sincronizar (pestaña Artistas) |
 
 ## Búsqueda
@@ -1162,6 +1163,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SEARCH.TRENDING` | *(retirado 2026-12-03: el dueño no quiere las tendencias en Buscar)* Buscar (campo vacío) ▸ «Tendencias de búsqueda»: buscar esa tendencia |
 | `UI.SEARCH.TRENDING_FILL` | *(retirado 2026-12-03: ver `UI.SEARCH.TRENDING`)* Buscar ▸ «Tendencias de búsqueda»: copiar la tendencia al campo (flecha) |
 | `UI.STATS.POPULARITY_ARTIST` | Estadísticas ▸ «Popularidad»: abrir uno de tus artistas menos conocidos |
+| `UI.STATS.LIST_EXPAND` | Estadísticas (teléfono, «B · Panel de cifras»): «Mostrar más» / «Mostrar menos» bajo la lista de canciones, artistas o álbumes |
 | `UI.WRAPPED.START` | Resumen (página): «¡Vamos allá!» (abre las historias desde el principio) |
 | `UI.WRAPPED.TILE` | Resumen (página): acceso directo (abre las historias en su tarjeta) |
 | `UI.WRAPPED.STORY_CLOSE` | Historias del resumen: cerrar (vuelve a la página) |
@@ -1241,6 +1243,11 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.HISTORY.BACK` | Atrás / cerrar la búsqueda (historial) |
 | `UI.HISTORY.SELECT_MENU` | ⋮ de la selección (historial) |
 | `UI.HISTORY.SEARCH` | Buscar en el historial (lo escrito no se registra) |
+| `UI.HISTORY.PERIOD` | Elegir Día / Semana / Mes / Año en el historial (diseño nuevo) |
+| `UI.HISTORY.PERIOD_PREVIOUS` | ‹ Ir al día / semana / mes / año anterior en el historial |
+| `UI.HISTORY.PERIOD_NEXT` | › Ir al periodo siguiente en el historial |
+| `UI.HISTORY.TOP_SONG` | Tocar la canción más escuchada del periodo (la reproduce) |
+| `UI.HISTORY.TOP_ARTIST` | Tocar el artista más escuchado del periodo (abre su página) |
 
 ### Inicio: listas de la comunidad
 
@@ -1333,6 +1340,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.WELCOME.CONNECT_SPOTIFY` | «Spotify» en «Spotify u otro servicio» (abre importar Spotify) |
 | `UI.WELCOME.CONNECT_OTHER` | «Otro servicio» en «Spotify u otro servicio» (abre la migración de listas) |
 | `UI.WELCOME.CONNECT_RESTORE` | «Restaurar una copia» (abre Copia de seguridad y restauración) |
+| `UI.WELCOME.CONNECT_ARTISTS` | «Artistas favoritos» en «Tus gustos» (abre la elección de artistas; vuelve a «Conecta tu música») |
+| `UI.WELCOME.CONNECT_GENRES` | «Géneros que te gustan» en «Tus gustos» (abre la elección de géneros; vuelve a «Conecta tu música») |
 | `UI.WELCOME.CONNECT_NEXT` | «Más tarde» / «Continuar» (va a «Listo») |
 | `UI.WELCOME.DONE_START` | «Empezar a escuchar» (fin de la bienvenida; va a Inicio) |
 
@@ -1363,12 +1372,13 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.PODCAST.SHOW_EPISODE` | Reproducir un episodio (página del podcast) |
 | `UI.PODCAST.REGION_DIALOG_CLOSE` | «Cerrar» el diálogo de regiones |
 | `UI.PODCAST.REGION_DIALOG_PICK` | Elegir una región (diálogo) |
+| `UI.PODCAST.CATEGORY_JUMP` | Saltar a una categoría (selector con iconos) |
+| `UI.PODCAST.SEASON_JUMP` | Saltar a una temporada (página del podcast) |
 
 ### Radio en vivo
 
 | Código | Acción |
 |---|---|
-| `UI.RADIO.BACK` | Atrás (Radio en vivo) |
 | `UI.RADIO.PLAY` | Reproducir una estación |
 | `UI.RADIO.FAVORITE` | Añadir / quitar favorito de estación |
 | `UI.RADIO.CATEGORY` | Elegir categoría de estaciones |
@@ -1972,6 +1982,21 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.UPDATE.DIRECT_DOWNLOAD` | «Descarga directa» (abre GitHub) |
 | `UI.UPDATE.LINK` | Tocar un enlace de las notas de versión |
 
+### Tarjeta flotante de actualización y «Novedades» tras actualizar (dueño 2026-12-14)
+
+| Código | Acción |
+|---|---|
+| `UI.UPDCARD.UPDATE` | Tarjeta flotante: «Actualizar» (empieza la descarga) |
+| `UI.UPDCARD.POSTPONE` | Tarjeta flotante: «Posponer» (la oculta un día salvo que salga una versión más nueva) |
+| `UI.UPDCARD.NOTES` | Tarjeta flotante: «Novedades» / «Ocultar» |
+| `UI.UPDCARD.CANCEL` | Tarjeta flotante: «Cancelar» la descarga |
+| `UI.UPDCARD.INSTALL` | Tarjeta flotante: «Instalar» (copia de seguridad y luego instalación) |
+| `UI.UPDCARD.INSTALL_ANYWAY` | Tarjeta flotante: «Instalar igualmente» (la copia de seguridad falló) |
+| `UI.UPDCARD.PERMISSION` | Tarjeta flotante: «Permitir» (abre «Instalar apps desconocidas») |
+| `UI.UPDCARD.RETRY` | Tarjeta flotante: «Reintentar» (descarga o instalación bloqueada) |
+| `UI.WHATSNEW.ALL` | Hoja «Novedades de la <versión>»: «Ver todas las novedades» |
+| `UI.WHATSNEW.CLOSE` | Hoja «Novedades de la <versión>»: «Cerrar» (o tocar fuera / atrás) |
+
 ### Pantalla de novedades de la versión
 
 | Código | Acción |
@@ -2107,6 +2132,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.ALBUM.MORE_FROM_ARTIST_ALL` | Álbum: cabecera de «Más de <artista>» (abre su discografía) |
 | `UI.ALBUM.DESCRIPTION` | Desplegar / plegar la descripción del álbum |
 | `UI.ALBUM.RETRY` | «Reintentar» (álbum) |
+| `UI.ALBUM.EDITION_OTHER` | «Se abrió la edición completa · Ver la otra»: abre tal cual el álbum de recortes que se sustituyó (fila 1262) |
+| `UI.ALBUM.EDITION_OPEN` | «Hay una edición completa (N canciones) · Abrir»: abre la edición completa hallada tarde (fila 1262) |
 
 ### Página de artista
 
@@ -2189,6 +2216,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.PLR.INFO_ALBUM_NOTES` | «Sobre el álbum» bajo la letra: despliega o pliega las notas de Apple Music del álbum |
 | `UI.PLR.SOURCE_LIST` | Línea «Reproduciendo desde <lista>» de la cabecera: abre la lista de la que salió la cola (mía o no) |
 | `UI.PLR.COVER_LYRICS` | Diseño nuevo (fila 1035): botón «Letra» abajo a la izquierda de la portada (abre la letra, como «Letra» del ⋯) |
+| `UI.PLR.LYRICS_CARD_FULL` | Diseño nuevo (fila 1196): botón de pantalla completa de la tarjeta «Letra» bajo los controles del reproductor |
 | `UI.PLR.COVER_STAR` | Diseño nuevo (fila 1035): ⭐ abajo a la derecha de la portada. Un artista sin seguir: le sigue el `UI.PLR.SUBSCRIBE`; seguido: abre «¿Dejar de seguir a …?»; varios: abre el diálogo de artistas del chip |
 | `UI.PLR.UNSUBSCRIBE_CONFIRM` | «Dejar de seguir» en «¿Dejar de seguir a …?» (le sigue el `UI.PLR.SUBSCRIBE`, que deja de seguirle) |
 | `UI.PLR.UNSUBSCRIBE_CANCEL` | «Cancelar» en «¿Dejar de seguir a …?» |
@@ -2198,6 +2226,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | Código | Acción |
 |---|---|
 | `UI.PMENU.ARTIST_PICK` | Elegir un artista (varios artistas, menú del reproductor) |
+| `UI.PMENU.MORE_OPTIONS` | «Más opciones», última fila del menú ⋯ del reproductor con el diseño nuevo (fila 1152): abre el resto del menú |
 
 ### Búsqueda (más)
 
@@ -2243,6 +2272,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SEARCH.LIVE_ITEM_PICK` | Elegir un resultado mientras se escribe (pantalla ancha: abre su detalle) |
 | `UI.SEARCH.LIVE_LIBRARY` | Tocar un resultado «De tu biblioteca» mientras se escribe |
 | `UI.SEARCH.LIVE_LIBRARY_MENU` | Pulsación larga en un resultado «De tu biblioteca» mientras se escribe |
+| `UI.SEARCH.HISTORY_EXPAND` | «Ver las N búsquedas» / «Ver menos» del grupo «Recientes» (Buscar «C · Dial») |
 
 ### Barra de navegación y botones de la cabecera
 
@@ -2256,6 +2286,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.NAV.TOPBAR_ACCOUNT_ICON` | Icono de la cuenta en la cabecera (sin foto) |
 | `UI.NAV.HOME` | Pestaña «Inicio» de la barra de navegación |
 | `UI.NAV.NOVEDADES` | Pestaña «Novedades» de la barra de navegación |
+| `UI.NAV.RADIO` | Pestaña «Radio» de la barra de navegación |
 | `UI.NAV.LIBRARY` | Pestaña «Biblioteca» de la barra de navegación |
 | `UI.NAV.SEARCH` | Pestaña «Buscar» de la barra de navegación |
 | `UI.NAV.TOGETHER` | Pestaña «Juntos» de la barra de navegación (si está en la barra) |
@@ -2326,6 +2357,9 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.CLOUD.FOLDERS_SAVE` | «Guardar» en «Elegir carpetas de música» (guarda y busca la música) |
 | `UI.CLOUD.FOLDERS_CANCEL` | «Cancelar» o cerrar «Elegir carpetas de música» |
 | `UI.CLOUD.INDEX_NOW` | «Actualizar música de la nube» |
+| `UI.CLOUDLIB.SYNC` | Biblioteca ▸ Nube (fila 1212): tarjeta «Sincronizar» (busca la música de las carpetas elegidas) |
+| `UI.CLOUDLIB.PULL_SYNC` | Biblioteca ▸ Nube: tirar de la lista hacia abajo para sincronizar |
+| `UI.CLOUDLIB.SETTINGS` | Biblioteca ▸ Nube: tarjeta «Nube (OneDrive y Dropbox)» o el botón del estado vacío (abre Ajustes ▸ Nube) |
 | `UI.TVLINK.BACK` | Atrás en «Iniciar sesión con el móvil» o «Iniciar sesión en la TV» (fila 907) |
 | `UI.TVLINK.RECONNECT` | «Volver a conectar» en la TV que espera la sesión |
 | `UI.TVLINK.NEW_CODE` | «Código nuevo» en la TV |
@@ -2335,6 +2369,41 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.TVLINK.CANCEL` | «Cancelar» en la confirmación del envío |
 | `UI.TVLINK.SETUP_SKIP` | «Configurar sin el móvil» en el primer arranque de la TV (sigue a las pantallas de licencia) |
 | `UI.TVLINK.SETUP_ON_DEVICE` | «Iniciar sesión en este dispositivo» en el primer arranque de la tablet (sigue a las pantallas de licencia y a «Conecta tu música») |
+
+**Líneas de la nube en el registro (filas 1165-1166).** No son códigos `ACT`: las escribe el propio código de la nube
+(etiqueta `Cloud`, y `CLOUD_PLAY_FAIL` en el reproductor) y dicen en qué paso se paró. Solo llevan OneDrive/Dropbox, un
+paso, un motivo (`OTHER`, `NO_NETWORK`, `RECONNECT`, `DENIED`, `CANCELLED`, `TIMEOUT`, `NO_BINARY`), un código de salida,
+un estado HTTP o la etiqueta de la excepción (`<etiqueta>`: `rc http=N` = rclone respondió con ese estado, `no-binary`, `forbidden-method`, el nombre de una clase de Java/Android como `IOException` o `SocketTimeoutException`, u `other` para una clase propia de la app, que R8 renombra en la versión publicada); nunca el mensaje, rutas, nombres de archivo, la dirección de inicio de sesión, tokens ni
+el texto de rclone (regla 4).
+
+| Línea | Qué significa |
+|---|---|
+| `cloud: config bootstrap exit=N` | Creación del archivo cifrado de cuentas; `0` = bien. `2` era el fallo de la fila 1165 (y después `IllegalStateException`) |
+| `… failed (IOException)` / `sign-in stopped by IOException` SIN una línea `config bootstrap exit=` antes | Android no dejó ejecutar el motor al crear el archivo de cuentas (lo lanza Aura directamente) |
+| `cloud: rclone daemon not ready code=126` o `code=127` | Android no dejó ejecutar el motor al arrancarlo (va por `sh -c exec`: 126 = sin permiso para ejecutarlo, 127 = no encontrado) |
+| `cloud: rclone daemon not ready code=N` | El motor arrancó pero no respondió: `-1` = sigue vivo sin contestar; otro número = se cerró con ese código |
+| `cloud: rclone daemon started` / `exited code=N` | El motor de la nube arrancó / se cerró (al minuto sin uso es normal) |
+| `cloud: account listing failed (<etiqueta>)` | Al abrir Ajustes ▸ Nube no se pudieron leer las cuentas («Algo falló») |
+| `cloud: <nube> sign-in started` | Se pulsó «Conectar» |
+| `cloud: sign-in page handed to the browser` | Se abrió la página de inicio de sesión |
+| `cloud: sign-in page never came up` | La página no llegó a abrirse en 20 s |
+| `cloud: <nube> browser step done` | El navegador volvió con el permiso y la cuenta quedó guardada |
+| `cloud: <nube> sign-in job ended unsuccessfully` | El inicio de sesión terminó sin permiso (el motivo sale en la línea `sign-in failed`) |
+| `cloud: <nube> sign-in got no job` | No se pudo empezar el inicio de sesión |
+| `cloud: <nube> sign-in question not answered (<opción>, asked=N)` | OneDrive pidió algo que Aura no sabe contestar (p. ej. `config_driveid_fixed`, el id de unidad escrito a mano), o se pasó de 5 pasos |
+| `cloud: <nube> drive candidate I/N` | OneDrive: Aura ofreció su candidata número I (orden de Aura: la llamada «OneDrive» primero, luego las demás propias, máx. 3; una biblioteca de SharePoint solo si no hay ninguna propia) de las N unidades que lista Microsoft. Nunca el nombre ni el id (fila 1235) |
+| `cloud: <nube> sign-in step reported a problem (<motivo>, http=N)` | Tras el permiso, la nube respondió con error en un paso (OneDrive: al leer la lista de unidades o la unidad elegida); Aura lo reintenta como hace rclone: con la siguiente unidad candidata si Microsoft rechazó esa unidad (`http=400`/`404`), con la misma si fue otra cosa (5xx, 429, red). `http=-1`: el error no traía estado HTTP (fila 1235) |
+| `cloud: <nube> sign-in step failed N times (<motivo>, http=N)` | Se agotaron los intentos: el total de errores de paso no pasa de uno por unidad candidata (máx. 3; con una sola unidad, 2), y cualquier error que no sea un rechazo con 400/404 —403, 401, 5xx, red— también gasta uno de esos intentos y, por sí solo, corta en el segundo: el inicio de sesión termina con ese motivo (`RECONNECT` si algún intento dio `http=401`; `NO_NETWORK` sin estado y sin poder llegar a la nube; si no, `OTHER`), sin otra ronda a la nube. En OneDrive suele ser que Microsoft no deja leer ninguna de las unidades probadas (fila 1235) |
+| `cloud: <nube> first listing failed (<motivo>, http=N)` | Conectó, pero la primera lectura de la nube falló |
+| `cloud: <nube> sign-in stopped by <etiqueta>` | El inicio de sesión se cortó por un error interno |
+| `cloud: <nube> sign-in connected / failed (<motivo>) / cancelled` | Resultado final del inicio de sesión |
+| `cloud: <nube> check failed (<motivo>)` | Una cuenta guardada no respondió al abrir la página |
+| `cloud: <nube> folder listing failed (<etiqueta>)` | «Elegir carpetas de música» no pudo leer una carpeta |
+| `cloud: index <USER/FOLDERS_CHOSEN/APP_START> failed (<etiqueta>)` | «Actualizar música de la nube» falló |
+| `cloud: library sync failed (<etiqueta>)` | «Sincronizar» de Biblioteca ▸ Nube falló (fila 1212) |
+| `cloud: index … songs=N read=N pending=N …` | Resultado de buscar la música de la nube |
+| `cloud: <nube> disconnect failed (<etiqueta>)` | «Desconectar» no pudo borrar la cuenta |
+| `CLOUD_PLAY_FAIL reason=<motivo>` | Una canción de la nube no empezó a sonar (`NOT_INDEXED` = ya no está en el índice) |
 
 ### Lo que sigue sin código, a propósito (fila 824)
 

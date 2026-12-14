@@ -34,10 +34,15 @@ class CrashHandler private constructor(
             // But only KEEP THE MAIN THREAD RUNNING for the framework paths we have evidence for.
             // surviveOnMainThread re-enters Looper.loop(), and from then on this handler is the main
             // looper's whole exception policy — so entering it on an unrecognised stack would silently
-            // swallow our OWN services' FGS bugs forever. On any other stack we return as before: the
-            // exception stays swallowed and the process behaves exactly like the previous release.
-            if (isSurvivable(throwable)) surviveOnMainThread(thread)
-            return
+            // swallow our OWN services' FGS bugs forever.
+            if (isSurvivable(throwable)) {
+                surviveOnMainThread(thread)
+                return
+            }
+            // Owner 2026-12-12 («de la nada… una ventana que dice que Aura no responde, cerrar o esperar»): returning on the MAIN
+            // thread left it dead (Looper.loop() has already unwound) and the next touch or broadcast timed out as an ANR. There an
+            // unrecognised stack takes the normal report-and-die path below; any other thread returns as before.
+            if (thread !== android.os.Looper.getMainLooper().thread) return
         }
         // During an intentional RESTORE restart, restore() closes the shared Room DB, then copies song.db
         // and restarts. Other coroutines still collecting Room Flows (the player, screen ViewModels) can hit

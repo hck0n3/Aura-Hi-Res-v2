@@ -1,5 +1,7 @@
 // Stage 3 of the semi-automatic YouTube repair: RUN a real player.js with a candidate config and judge the result.
-//   node player_verify.mjs <player.js> <candidate.json>
+//   node player_verify.mjs <player.js> <candidate.json> [inputs.json]
+// With inputs.json ({"n":[…],"sig":[…]}) the verdict line also carries "answers": what the candidate returns for each input, so
+// scripts/player_check.py can compare it with yt-dlp's EJS on the same player (the judge and the exit code do not change).
 // It does exactly what the app does (CipherWebView.loadPlayerJsFromFile): the candidate's expressions are injected just before the
 // closing of the player's outer function, then called. The judge is stricter than the app's:
 //  · SIGNATURE: a deciphered signature only REARRANGES the characters of the original. With 100 DISTINCT characters the output must be
@@ -10,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 
-const [playerPath, candidatePath] = process.argv.slice(2);
+const [playerPath, candidatePath, inputsPath] = process.argv.slice(2);
 const js = readFileSync(playerPath, "utf8");
 const cand = JSON.parse(readFileSync(candidatePath, "utf8"));
 
@@ -79,5 +81,21 @@ function judgeN() {
 
 const sig = cand.sigJsExpression ? judgeSig() : "no sig expression";
 const n = cand.nJsExpression ? judgeN() : "no n expression";
-console.log(JSON.stringify({ hash: cand.hash, sig: sig === null ? "PASS" : "FAIL: " + sig, n: n === null ? "PASS" : "FAIL: " + n, loadError }));
+function answers() {
+  const inputs = JSON.parse(readFileSync(inputsPath, "utf8"));
+  const run = (f, list) => Object.fromEntries((list || []).map((v) => {
+    if (typeof f !== "function") return [v, null];
+    try {
+      const out = f(v);
+      return [v, typeof out === "string" ? out : null];
+    } catch {
+      return [v, null];
+    }
+  }));
+  return { n: run(win._nTransformFunc, inputs.n), sig: run(win._cipherSigFunc, inputs.sig) };
+}
+
+const verdict = { hash: cand.hash, sig: sig === null ? "PASS" : "FAIL: " + sig, n: n === null ? "PASS" : "FAIL: " + n, loadError };
+if (inputsPath) verdict.answers = answers();
+console.log(JSON.stringify(verdict));
 process.exit(sig === null && n === null ? 0 : 1);

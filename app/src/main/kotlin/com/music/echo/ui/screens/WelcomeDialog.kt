@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -24,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -40,12 +44,15 @@ import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.screens.welcome.rememberWelcomePortada
 import iad1tya.echo.music.ui.theme.BrandAccent
 
 private data class WelcomeTourPage(
     val iconRes: Int,
     val title: String,
     val body: String? = null,
+    /** Row 1143: [body] as it reads with the new design ([rememberWelcomePortada]), where the bars and the player differ. */
+    val newDesignBody: String? = null,
     /** Optional scrollable bullet groups (capabilities summary). */
     val bulletGroups: List<WelcomeBulletGroup> = emptyList(),
 )
@@ -54,6 +61,9 @@ private data class WelcomeBulletGroup(
     val heading: String,
     val bullets: List<String>,
 )
+
+/** The new look's tour card (mock21 `.tour`, 24 px corners). */
+private val WelcomeTourCardShape = RoundedCornerShape(24.dp)
 
 /**
  * First-run / version-bump welcome: a short tour of where things live — owner launch request.
@@ -64,20 +74,25 @@ fun WelcomeDialog(
 ) {
     val skin = rememberAuraPanelSkin()
     val premium = skin.darkGround
+    // Row 1138 (owner 2026-12-13, «A · Portada y negro»): with the new design the tour is the mock's solid card.
+    val portada = rememberWelcomePortada()
     val soundLimiterBullet = stringResource(R.string.welcome_sound_limiter_bullet)
     val pages = remember(soundLimiterBullet) {
         listOf(
             WelcomeTourPage(
                 iconRes = R.drawable.music_note,
                 title = "Nueva interfaz Aura",
-                body = "Esta versión estrena la apariencia premium: Inicio, Biblioteca, Buscar y el " +
+                body = "Esta versión estrena la apariencia premium: Inicio, Novedades, Radio, Biblioteca, Buscar y el " +
                     "reproductor comparten la misma piel oscura con tipografía y portadas más claras.",
             ),
             WelcomeTourPage(
                 iconRes = R.drawable.home_outlined,
                 title = "Dónde está todo",
-                body = "Barra inferior: Inicio · Buscar · Biblioteca. Arriba a la derecha (engranaje, Ajustes): " +
+                body = "Barra inferior: Inicio · Novedades · Radio · Biblioteca · Buscar. Arriba a la derecha (engranaje, Ajustes): " +
                     "cuenta (avatar), historial y atajos. El mini-reproductor flota encima de la barra.",
+                newDesignBody = "Barra inferior: Inicio · Novedades · Radio · Biblioteca · Buscar. En Inicio, arriba a la izquierda, el " +
+                    "avatar (o el engranaje si no has iniciado sesión) abre tu cuenta y Ajustes, y la flecha de al lado muestra " +
+                    "Reconocer, Escuchar juntos, Historial y Sin conexión. El mini-reproductor flota encima de la barra.",
             ),
             WelcomeTourPage(
                 iconRes = R.drawable.play,
@@ -85,6 +100,9 @@ fun WelcomeDialog(
                 body = "Toca el mini para expandir. Abajo: Letras, cola, dispositivos y Más. " +
                     "Los vídeos se abren en modo vídeo al tocarlos. Cast sigue arriba a la derecha " +
                     "(se oculta con letras en línea para no tapar el texto).",
+                newDesignBody = "Toca el mini para expandir. Arriba: los artistas, Canción | Vídeo si la canción tiene " +
+                    "vídeo, y el altavoz para elegir por dónde suena. Abajo: la cola, de dónde viene lo que suena, " +
+                    "Compartir y ⋯, con Letras, Cast (versión con Google), Buscar y el resto de opciones.",
             ),
             WelcomeTourPage(
                 iconRes = R.drawable.info,
@@ -108,7 +126,7 @@ fun WelcomeDialog(
                     WelcomeBulletGroup(
                         "Descubrir",
                         listOf(
-                            "Inicio se personaliza con lo que reproduces (vacío hasta la primera escucha)",
+                            "Inicio se personaliza con lo que reproduces y con los artistas que sigues",
                             "Cola infinita, aleatorio anti-repetición, listas con IA y radar de novedades",
                             "Fijar playlists reales al inicio",
                         ),
@@ -139,14 +157,35 @@ fun WelcomeDialog(
         )
     }
     var page by remember { mutableIntStateOf(0) }
-    val current = pages[page]
+    val current = pages[page].let { if (portada && it.newDesignBody != null) it.copy(body = it.newDesignBody) else it }
     val isLast = page == pages.lastIndex
 
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        if (premium) {
+        if (premium && portada) {
+            AuraDialogWindowEffects(enabled = true)
+            Box(
+                Modifier
+                    .padding(24.dp)
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth()
+                    .clip(WelcomeTourCardShape)
+                    .background(AuraPalette.FloatingWindowFill),
+            ) {
+                WelcomeTourBody(
+                    current = current,
+                    page = page,
+                    pageCount = pages.size,
+                    isLast = isLast,
+                    premium = true,
+                    onNext = { if (isLast) onDismissRequest() else page++ },
+                    onSkip = onDismissRequest,
+                    onBack = { if (page > 0) page-- },
+                )
+            }
+        } else if (premium) {
             AuraDialogWindowEffects(enabled = true)
             AuraFloatingSurface(
                 modifier = Modifier

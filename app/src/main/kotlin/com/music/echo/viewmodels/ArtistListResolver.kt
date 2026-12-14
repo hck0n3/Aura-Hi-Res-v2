@@ -322,6 +322,12 @@ object ArtistListResolver {
     fun state(key: ArtistLists.Key): StateFlow<State> = entry(key).state
 
     /**
+     * Row 1288 (review): whether one of [key]'s first [upTo] tracks its last run looked for again went unanswered — a throttled search
+     * keeps the track's earlier row (and [State.rows] its size), so only this tells it from «answered: missing».
+     */
+    fun unanswered(key: ArtistLists.Key, upTo: Int): Boolean = entry(key).let { entry -> synchronized(entry) { entry.recheck.any { it < upTo } } }
+
+    /**
      * A list screen showing [key] became visible ([shown], its ON_START) or stopped being so (ON_STOP, or it went away): only a list
      * some screen shows searches at the front of the [gate]. Every call with true is matched by one with false.
      */

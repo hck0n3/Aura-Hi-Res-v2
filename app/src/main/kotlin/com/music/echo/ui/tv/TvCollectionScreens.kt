@@ -93,11 +93,12 @@ import iad1tya.echo.music.ui.newui.AuraExplicitBadge
 import iad1tya.echo.music.ui.newui.AuraGeneratedCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
-import iad1tya.echo.music.ui.newui.albumReleaseType
+import iad1tya.echo.music.ui.newui.asFooterSong
+import iad1tya.echo.music.ui.newui.rememberFooterPage
+import iad1tya.echo.music.ui.newui.rememberRelatedForPage
 import iad1tya.echo.music.ui.newui.appleAudioLabel
 import iad1tya.echo.music.ui.newui.rememberAlbumSwap
 import iad1tya.echo.music.ui.newui.appleReleaseDateText
-import iad1tya.echo.music.ui.newui.albumStaticDescription
 import iad1tya.echo.music.ui.newui.auraAutoPlaylistTitle
 import iad1tya.echo.music.ui.newui.auraGeneratedCoverFor
 import iad1tya.echo.music.ui.newui.auraSortedCachedSongs
@@ -146,10 +147,15 @@ internal fun TvCollectionLayout(
     onNearEnd: (() -> Unit)? = null,
     /** Lines under [meta] (the album's Apple Music ℗ line and audio label), at most two. */
     metaNote: String? = null,
-    /** Drawn instead of the [coverUrl] cover, at the size the column gives it (the artist lists' 2×2 mosaic). */
+    /** Drawn instead of the [coverUrl] cover, at the size the column gives it (the artist lists' one cover, row 1236). */
     cover: (@Composable (Dp) -> Unit)? = null,
     /** A list YouTube Music or Aura made: the [coverUrl] cover is its generated one (registry 961). */
     generated: AuraGeneratedCover? = null,
+    /**
+     * Row 1236: [coverUrl] and [backdropUrl] are the list's own picture — YouTube's 2×2 collage shows as its first cover in the
+     * cover, the backdrop and the page's tint alike.
+     */
+    listArt: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     if (onNearEnd != null) {
@@ -160,13 +166,13 @@ internal fun TvCollectionLayout(
             }.collect { if (it) onNearEnd() }
         }
     }
-    val wash = rememberTvCoverTint(coverUrl)
+    val wash = rememberTvCoverTint(coverUrl, listArt)
     Box(
         modifier = Modifier
             .fillMaxSize()
             .tvGround(),
     ) {
-        TvBackdrop(url = backdropUrl, widthFraction = 0.6f, heightFraction = 0.85f, modifier = Modifier.tvBleedUnderTopBar())
+        TvBackdrop(url = backdropUrl, widthFraction = 0.6f, heightFraction = 0.85f, modifier = Modifier.tvBleedUnderTopBar(), listArt = listArt)
         Row(Modifier.fillMaxSize().tvCoverWash(wash)) {
             // Spotify's album page (photo 7a284efa): the left column is 0.36 of the screen, the list starts right after it.
             Column(
@@ -189,6 +195,7 @@ internal fun TvCollectionLayout(
                             shape = TvShapes.Card,
                             decodeTo = TV_BACKDROP_DECODE_PX,
                             generated = generated,
+                            listArt = listArt,
                         )
                     }
                 }
@@ -394,8 +401,6 @@ internal fun TvAlbumScreen(
     val descriptionFromApple by viewModel.descriptionFromApple.collectAsState()
     val descriptionLanguage by viewModel.descriptionLanguage.collectAsState()
     val appleInfo by viewModel.appleInfo.collectAsState()
-    val radarType by viewModel.radarType.collectAsState()
-    val youTubeType by viewModel.youTubeType.collectAsState()
     var aboutExpanded by rememberSaveable { mutableStateOf(false) }
     val hideExplicit by rememberPreference(HideExplicitKey, false)
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
@@ -441,13 +446,12 @@ internal fun TvAlbumScreen(
     val artist = album.artists.firstOrNull()
     val year = album.album.year?.toString()
     val meta = listOfNotNull(kinds.album, year, pluralStringResource(R.plurals.n_song, songs.size, songs.size)).joinToString(" • ")
-    // «Acerca de este álbum», as the Aura album page shows it: YouTube Music's text, else the sentence it writes for the type.
+    // «Acerca de este álbum», as the Aura album page shows it: only a text written about this album (row 1205: without one, no card).
     val aboutTitle = stringResource(R.string.about_album)
     val fetchedAbout = descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description
     // Owner 2026-12-03: a fetched description not in the app's language is offered translated, as on the phone.
     val aboutTranslation = iad1tya.echo.music.ui.newui.rememberAboutTranslation(fetchedAbout, descriptionLanguage)
-    val aboutText = aboutTranslation.text
-        ?: albumStaticDescription(album, albumReleaseType(album, radarType, youTubeType))
+    val aboutText = aboutTranslation.text?.takeUnless { it.isBlank() }
 
     TvCollectionLayout(
         coverUrl = album.album.thumbnailUrl,
@@ -576,7 +580,7 @@ internal fun TvAlbumScreen(
                     { ActionLog.tap(ActionId.TV_COL_MORE_FROM_ARTIST_ALL); openArtistDiscography(navController, link) }
                 },
             )
-            item(key = "about") {
+            if (aboutText != null) item(key = "about") {
                 TvAboutCard(
                     title = aboutTitle,
                     text = aboutText,
@@ -614,7 +618,9 @@ internal fun TvOnlinePlaylistScreen(
     val playlist by viewModel.playlist.collectAsState()
     val allSongs by viewModel.playlistSongs.collectAsState()
     val dbPlaylist by viewModel.dbPlaylist.collectAsState()
-    val relatedItems by viewModel.relatedItems.collectAsState()
+    // Row 1205 (review 1): of YouTube Music's related items, only what is tied to the list's artists (as on the phone).
+    val allRelatedItems by viewModel.relatedItems.collectAsState()
+    val relatedItems = rememberRelatedForPage(allRelatedItems, rememberFooterPage(allSongs) { it.asFooterSong() })
     val error by viewModel.error.collectAsState()
     val hideExplicit by rememberPreference(HideExplicitKey, false)
     val shuffleContextId = playlist?.let { ShuffleContexts.onlinePlaylist(it.id) }
@@ -671,6 +677,7 @@ internal fun TvOnlinePlaylistScreen(
         coverUrl = current.thumbnail,
         seed = current.id,
         generated = auraGeneratedCoverFor(current),
+        listArt = true,
         title = current.title,
         artistName = current.author?.name,
         artistAvatar = null,
@@ -787,7 +794,9 @@ internal fun TvLocalPlaylistScreen(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val playlist by viewModel.playlist.collectAsState()
     val songs by viewModel.playlistSongs.collectAsState()
-    val relatedItems by viewModel.relatedItems.collectAsState()
+    // Row 1205 (review 1): of YouTube Music's related items of a followed list, only what is tied to the list's artists.
+    val allRelatedItems by viewModel.relatedItems.collectAsState()
+    val relatedItems = rememberRelatedForPage(allRelatedItems, rememberFooterPage(songs) { it.song.asFooterSong() })
 
     val current = playlist
     memory.RestoreFocus(ready = current != null)
@@ -863,6 +872,7 @@ internal fun TvLocalPlaylistScreen(
         coverUrl = cover,
         seed = current.id,
         generated = auraGeneratedCoverFor(current.playlist),
+        listArt = current.playlist.thumbnailUrl != null,
         title = current.playlist.name,
         artistName = null,
         artistAvatar = null,

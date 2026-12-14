@@ -301,8 +301,9 @@ object AuraPalette {
                     } else {
                         null
                     }
-                    val player = PlayerGroundDrawn
-                    val page = PageGroundDrawn
+                    // Row 1296: before the split cards' darkening, which is drawn over the ease, not part of it.
+                    val player = playerGroundEased
+                    val page = pageGroundEased
                     fromGround = ground
                     fromGroundBottom = bottom
                     fromGroundRaised = raised
@@ -372,6 +373,10 @@ object AuraPalette {
 
     /** Row 1047: [PlayerGround] on the unquantised ease — for draw-phase reads only (each frame of the ease is one redraw). */
     val PlayerGroundDrawn: Color
+        get() = splitCardTone(playerGroundEased)
+
+    /** Row 1296: [PlayerGroundDrawn] without the split cards' darkening — what a new ease starts from. */
+    private val playerGroundEased: Color
         get() = playerGroundTarget?.let { eased(fromPlayerGround, it, drawTransition) } ?: Ground
 
     /**
@@ -385,7 +390,25 @@ object AuraPalette {
 
     /** Row 1065: [PageGround] on the unquantised ease, like [PlayerGroundDrawn] — for the screens' fill, read only while drawing. */
     val PageGroundDrawn: Color
+        get() = splitCardTone(pageGroundEased)
+
+    /** Row 1296: [PageGroundDrawn] without the split cards' darkening — what a new ease starts from. */
+    private val pageGroundEased: Color
         get() = pageGroundTarget?.let { eased(fromPageGround, it, drawTransition) } ?: PageGround
+
+    /**
+     * Row 1296 (owner 2026-12-14, unfolded foldable / tablet, «Opción 2»): how far the split player's two cards show, 0..1 — set
+     * by [AuraSplitCardsFrame] while it is composed, null otherwise (phone, TV, car, the full-screen wide player). Read only by
+     * the draw-phase grounds ([PageGroundDrawn], [PlayerGroundDrawn], [GroundDrawn]): the two cards' grounds then darken with
+     * the frame, a redraw per frame of the sheet's flip, nothing at rest and nothing recomposed.
+     */
+    internal var splitCardsShown by mutableStateOf<(() -> Float)?>(null)
+
+    /** [tone] darkened as the split cards show ([auraSplitCardTone]); unchanged off the new design's deep ground. */
+    private fun splitCardTone(tone: Color): Color {
+        val shown = splitCardsShown ?: return tone
+        return if (flatCoverGround) auraSplitCardTone(tone, shown()) else tone
+    }
 
     /** The bottom tone of the pages' ground: [PageGround] on the (flat) new design, else [GroundBottom]. */
     val PageGroundBottom: Color
@@ -454,6 +477,10 @@ object AuraPalette {
      * draw-phase reads only, like [PageGroundDrawn].
      */
     val GroundDrawn: Color
+        get() = splitCardTone(groundEased)
+
+    /** Row 1296: [GroundDrawn] without the split cards' darkening. */
+    private val groundEased: Color
         get() = if (pageGroundTarget != null) eased(fromGround, groundTarget, drawTransition) else Ground
 
     /** Row 1065 (review 2): [GroundDrawn] differs from [Ground] (the new design's flat ground) — elsewhere a plain fill is kept. */
@@ -598,6 +625,15 @@ object AuraPalette {
 
     /** Card / chip fill: `rgba(255,255,255,.07)`. */
     val SurfaceFill = Color.White.copy(alpha = 0.07f)
+
+    /**
+     * Row 1131 (owner 2026-12-13, «C · Profundo con textura»): the fill of a CONTENT card on the new design's deep ground — the
+     * page's tone lifted like the mock's cards (`rgba(150,195,235,.13)` over `#2f5f86`: +[CARD_TINT_LIFT] per channel at
+     * [CARD_TINT_ALPHA]), a few points lighter than the ground and in its tone; [SurfaceFill] anywhere else (previous design,
+     * TV / car, AMOLED, a custom Fondo). Floating glass, the mini, the bar and the menus / sheets keep [SurfaceFill].
+     */
+    val CardFill: Color
+        get() = if (flatCoverGround) auraToneLift(PageGround, CARD_TINT_LIFT).copy(alpha = CARD_TINT_ALPHA) else SurfaceFill
 
     /**
      * [SurfaceFill] for a control that FLOATS over other content instead of sitting on the ground.
@@ -1154,12 +1190,9 @@ fun AuraPaletteSync() {
     // black. 2nd review: the PALETTE (ink, accents, timeline, raised step) is the song's whenever the player is on screen —
     // sheet not collapsed, or the split pane — so the player, its queue, its menu and its lyrics always wear the song, from
     // the first frame, also beside a page.
-    // Row 1065 (owner 2026-12-10, «en pausa sigue la canción»): while a song is loaded (playing or paused) its tone rules the whole
-    // app, inside a page too; a page wears its own cover's tone only with nothing loaded — or (review) when the song has no colour
-    // to give: no cover, or its extraction gave up.
-    val songCover = if (playingId.isNullOrEmpty() || playingUrl.isNullOrEmpty()) null else "$playingId\n$playingUrl"
-    val songHasNoColour = songCover == null || AuraFlatHold.gaveUpOn(AURA_FLAT_SONG, songCover)
-    val pageCover = if (flatNewDesign && songHasNoColour) AuraCoverFocus.screen?.takeIf { it.page } else null
+    // Owner 2026-12-11: browsing an album / playlist / EP / artist keeps THAT page's colours even while something else plays;
+    // Inicio and the fullscreen player keep the playing song's. (Row 1065 had made a loaded song paint every screen.)
+    val pageCover = if (flatNewDesign) AuraCoverFocus.screen?.takeIf { it.page } else null
     val flatKey = pageCover?.key ?: playingId
     val flatUrl = pageCover?.url ?: playingUrl
     val flatEntry = rememberAuraFlatEntry(AURA_FLAT_PAGE, flatKey, flatUrl, flatNewDesign)
@@ -1477,6 +1510,20 @@ internal const val FLAT_RAISED_SHADE = 0.08f
  * app/src/main/java/com/music/bitchord/ui/theme/Theme.kt (`DarkColors.background = Color.Black`).
  */
 internal val BitChordPageBlack = Color(0xFF000000)
+
+/** Row 1131: the mock's tonal card — its tint is the tone +101/255 per channel, painted at 13 %. */
+internal const val CARD_TINT_LIFT = 101f / 255f
+internal const val CARD_TINT_ALPHA = 0.13f
+
+/**
+ * Row 1131: [tone] lifted by [lift] on each sRGB channel (capped at 1) — lighter in the SAME hue and chroma, the way mock18 lifts
+ * its cards and its light from the cover's tone. Opaque.
+ */
+internal fun auraToneLift(tone: Color, lift: Float): Color = Color(
+    red = (tone.red + lift).coerceAtMost(1f),
+    green = (tone.green + lift).coerceAtMost(1f),
+    blue = (tone.blue + lift).coerceAtMost(1f),
+)
 
 /** The alpha of the three secondary-text steps over [AuraPalette.OnGround] (row 341: muted 0.58, faint 0.55, ghost 0.54). */
 @Immutable

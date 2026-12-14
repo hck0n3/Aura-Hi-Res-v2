@@ -62,8 +62,9 @@ Obtain your own licence from <mailto:licensing@superpowered.com>.
 
 | Path | Contents |
 | --- | --- |
-| `app/src/main/assets/solver/yt.solver.lib.js` | `yt-dlp-ejs` 0.8.0 library bundle (meriyah ISC, astring MIT), unmodified |
-| `app/src/main/assets/solver/yt.solver.core.js` | `yt-dlp-ejs` 0.8.0 core, one line patched (marked `AURA PATCH` in its header) |
+| `app/src/main/assets/solver/yt.solver.lib.js` | `yt-dlp-ejs` 0.9.0 library bundle (meriyah 7.4.2 ISC, astring 1.9.0 MIT), unmodified |
+| `app/src/main/assets/solver/yt.solver.core.js` | `yt-dlp-ejs` 0.9.0 core, one line patched (marked `AURA PATCH` in its header) |
+| `app/src/main/assets/solver/EJS_VERSION` | the bundled `yt-dlp-ejs` version (`0.9.0`) |
 
 Source: <https://github.com/yt-dlp/ejs> (Unlicense). All three licences are GPL-3.0 compatible, so this
 component **is** redistributable with the rest of the repository. It solves YouTube's signature and `n`
@@ -101,6 +102,21 @@ redistributable with the rest of the repository.
 Source: <https://github.com/SimoHypers/limusic> (GPL-3.0), `src-tauri/src/lyrics.rs` at commit `27e1360`,
 rewritten from Rust to Kotlin. Same licence as Aura, so this component **is** redistributable with the rest
 of the repository.
+
+---
+
+## lrc.red lyrics provider — GPL-3.0
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/lyrics/LrcRedLyricsProvider.kt` | lrc.red provider: the search endpoint, the `results[]` fields, the filter to `word`/`line` hits with lrc.red's own `lyricsUrl`, and the title/artist/length matching |
+
+Sources: <https://github.com/mostafaalagamy/Metrolist> (GPL-3.0),
+`shared/src/commonMain/kotlin/com/metrolist/shared/api/lyrics/LrcredLyricsProvider.kt` at commit
+`ef13c169a7abfe4dc96f364260c33301ac6fa9b8`, and <https://github.com/maxrave-dev/core> (SimpMusic core, GPL-3.0),
+`service/lyricsService/src/commonMain/kotlin/org/simpmusic/lyrics/LyricsSourceSearch.kt` (`lrcRed`) at commit
+`a2fcc46f4ef67830e5c7cd39fc25571b5178288c`. Rewritten on Aura's own `LyricsSourceSupport` client and `TTMLParser`.
+Same licence as Aura, so this component **is** redistributable with the rest of the repository.
 
 ---
 
@@ -527,3 +543,68 @@ SOFTWARE.
 
 BitChord's `FloatingTabBar` (Apache-2.0, Elyes Mansour) was **not** copied: Aura's pill is drawn on its own vendored
 Kyant0/backdrop.
+
+---
+
+## SimpMusic letter-by-letter lyrics and the lyrics card — GPL-3.0 (registry rows 1195, 1196)
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/ui/newui/AuraPlayerLyricsCard.kt` | The lyrics card under the new design's phone player (registry row 1196): the now-playing page scrolls on below the controls into a card with «Letra» and a full-screen button in its header and the lyrics in a 300 dp box (`NowPlayingContentSpotify.kt`, `composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/player/content/`) |
+| `app/src/main/kotlin/com/music/echo/ui/component/SimpMusicLyrics.kt` | The «SimpMusic» lyrics style: the words of a line laid out in a row that wraps, each letter going from the pending colour to the ink as the playback position crosses it, a line without word timings lit whole (`RichSyncLyricsLineItem`, `AnimatedWord`, `LyricsLineItem`) |
+
+Source: <https://github.com/maxrave-dev/SimpMusic> (GPL-3.0), commit `0659635`,
+`composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/component/LyricsView.kt`. Same licence as Aura, so this component
+**is** redistributable with the rest of the repository. Rewritten for Aura's lyrics model and clock: a word is drawn as one text
+layout with one brush instead of one composable per letter, and the position is read while drawing.
+
+---
+
+## SimpMusic crossfade DJ filter and animated-artwork rendition choice — GPL-3.0
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/playback/audio/CrossfadeDjFilterAudioProcessor.kt` | «Transición DJ» filter (registry row 1180): cascaded RBJ Butterworth biquads, adapted from `media/media3/src/main/java/com/maxrave/media3/audio/CrossfadeFilterAudioProcessor.kt` and `BiquadFilter.kt` |
+| `app/src/main/kotlin/com/music/echo/playback/audio/CrossfadeDjSweep.kt` | The sweep (S-curve in time, exponential in frequency, 20 kHz→200 Hz / 200 Hz→20 Hz; row 1206 — SimpMusic starts the high-pass at 2 kHz), adapted from `media/media3/src/main/java/com/maxrave/media3/exoplayer/CrossfadeExoPlayerAdapter.kt` (`sigmoid`, `exponentialInterpolate`, `LPF_*`/`HPF_*`) |
+| `app/src/main/kotlin/com/music/echo/ui/player/CanvasRendition.kt` | Animated-cover rendition choice (registry row 1181), adapted from `service/lyricsService/src/commonMain/kotlin/org/simpmusic/lyrics/am/AMHlsVariant.kt` (`parseAMHlsVariants`, `pickAMRendition`); Aura adds the HALLAZGO-037 resolution cap |
+
+Source: <https://github.com/maxrave-dev/core> (GPL-3.0, the `core` submodule of <https://github.com/maxrave-dev/SimpMusic>), commit
+`a2fcc46f`, by maxrave-dev and contributors. Aura's version also filters 32-bit float PCM, takes any channel count, hands the input on
+without copying outside a fade and starts the filter from the signal's own level. Same licence as Aura, so this component **is**
+redistributable with the rest of the repository.
+
+---
+
+## Levyra-deepsound waveform seek bar — GPL-3.0-only (registry row 1201)
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/playback/waveseek/WaveSeekEnvelope.kt` | The envelope (peak per bucket, sqrt shaping above a 0.12 resting floor, one byte per bucket in Base64 with a version header), the bars-for-a-width reduction and the gap filling, adapted from `app/src/main/java/com/luc4n3x/levyra/player/waveseek/WaveSeekEnvelope.kt` and `WaveSeekCapture.kt` (`filledPeaks`) |
+| `app/src/main/kotlin/com/music/echo/playback/waveseek/WaveSeekStore.kt` | The small store of recent envelopes and its index, adapted from `app/src/main/java/com/luc4n3x/levyra/player/waveseek/WaveSeekStore.kt` |
+| `app/src/main/kotlin/com/music/echo/playback/waveseek/WaveSeekRules.kt` (`storageKey`, `MIN_COVERAGE`) | The cache key's shape and the "keep it once ~98 % was heard" rule, from `WaveSeekStore.kt` (`waveSeekStorageKey`) and `WaveSeekCapture.kt` (`MINIMUM_COVERAGE`) |
+| `app/src/main/kotlin/com/music/echo/ui/component/WaveformSeekTrack.kt` (`WaveformSliderTrack`, `waveformHandleOffset`, `waveformBarHalfHeight`) | The bars drawn played / unplayed, adapted from `app/src/main/java/com/luc4n3x/levyra/ui/components/PremiumSeekbar.kt` (`drawMeasuredWaveform`); registry row 1224 adds, from the same file as its default Flow player draws it, the rail with its end stop and buffered part, the notched thumb (`drawNotchedThumb`), the rail and thumb growing while dragged and the bars lying down while paused or dragged (`TrackHeight`, `ThumbRadius` and their active sizes from `ui/theme/PlayerDesign.kt`, the spring from `ui/theme/LevyraMotion.kt`), and `seekbarHandleCenterX` from `ui/components/SeekbarGeometry.kt`; the 96 bars from `ui/player/PlayerProgress.kt` |
+| `app/src/main/kotlin/com/music/echo/ui/component/PlayerSlider.kt` (the `SliderStyle.WAVEFORM` branch) | The drag and play/pause animations of that bar (registry row 1224), adapted from `PremiumSeekbar.kt` (`scrubAmount`, `waveIntensity`) |
+
+Source: <https://github.com/LUC4N3X/Levyra-deepsound> at commit `6749643` (GPL-3.0-only, compatible with Aura's GPL-3.0).
+Copyright 2026 LUC4N3X and Levyra contributors (the holder its `REUSE.toml` names for all of its files).
+Not taken: Levyra's feed (`WaveSeekRuntime.kt` polls its visualizer every 120 ms while playing), and, from its bar, the position
+tweened between ticks, the animated decorative wave and the scrub tooltip (row 1224). Aura's feed is its own: the
+PCM already flowing through the audio sink (`WaveSeekTap.kt`, `WaveSeekBins.kt`), mapped to media time, plus a one-time
+background decode of songs already complete in the local cache (`WaveSeekDecoder.kt`). Same licence as Aura, so this component
+**is** redistributable with the rest of the repository.
+
+## Levyra-deepsound in-app update card — GPL-3.0-only (registry row 1244)
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/echomusic/updater/UpdateBanner.kt` (`UpdateBannerHost`, `UpdateCard`) | The floating update card at the bottom of every screen — download, progress and install from the card itself, its phases (available, downloading, ready, permission needed, installing, failed) and the expandable release notes — adapted from `app/src/main/java/com/luc4n3x/levyra/ui/update/LevyraUpdateBanner.kt` |
+| `app/src/main/kotlin/com/music/echo/echomusic/updater/UpdateBannerRules.kt` (`noteLines`) | The release-note lines shown on the card (markdown, bullets and links stripped, blanks and repeats dropped, capped), adapted from `levyraUpdateNoteLines` in the same file |
+
+Source: <https://github.com/LUC4N3X/Levyra-deepsound> at commit `5428924` (GPL-3.0-only, compatible with Aura's GPL-3.0).
+Copyright 2026 LUC4N3X and Levyra contributors (the holder its `REUSE.toml` names for all of its files).
+Adapted, not copied verbatim: drawn with Aura's glass, palette and buttons, and driven by Aura's own update download
+(`UpdateDownloadWorker`), its APK version and signature check (`ApkVersionInspector`), its library backup
+(`LibraryBackupZip`) and its own `PackageInstaller` session (`UpdateSessionInstaller.kt`); Levyra's installer
+(`app/src/main/java/com/luc4n3x/levyra/update/AppUpdateInstaller.kt`, the system installer screen) is not used. The 1-day
+postpone, the backup before installing and the «Novedades» sheet after the update are Aura's own. Same licence as Aura, so
+this component **is** redistributable with the rest of the repository.

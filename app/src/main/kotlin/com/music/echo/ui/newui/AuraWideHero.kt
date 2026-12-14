@@ -61,6 +61,8 @@ internal fun AuraWideTop(
     coverContent: (@Composable BoxScope.() -> Unit)? = null,
     /** The square's generated cover (registry 961); the soft backdrop keeps [thumbnailUrl]'s own image. */
     generated: AuraGeneratedCover? = null,
+    /** Row 1236: [thumbnailUrl] is a list's own picture ([AuraCover]'s `listArt`). */
+    listArt: Boolean = LocalAuraListArt.current,
     info: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -83,6 +85,7 @@ internal fun AuraWideTop(
                     shape = RectangleShape,
                     decodeTo = if (lean) 320 else 640,
                     ratio = topWidth / AURA_WIDE_TOP_BACKDROP_HEIGHT,
+                    listArt = listArt,
                 )
             }
             Row(
@@ -115,6 +118,7 @@ internal fun AuraWideTop(
                         decodeTo = if (lean) 640 else 900,
                         ratio = 1f,
                         generated = generated,
+                        listArt = listArt,
                         overlay = coverOverlay,
                     )
                 }

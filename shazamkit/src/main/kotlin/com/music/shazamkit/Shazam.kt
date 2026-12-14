@@ -11,10 +11,12 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -25,6 +27,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -103,9 +106,12 @@ object Shazam {
         "America/Los_Angeles", "Asia/Tokyo", "Asia/Dubai"
     )
 
+    private fun directHost(): String = ShazamConfig.host.trim().ifBlank { ShazamConfig.DEFAULT_HOST }
+
+    private fun cdnHost(): String = ShazamConfig.cdnHost.trim().ifBlank { ShazamConfig.DEFAULT_CDN_HOST }
+
     /** Build the tag URL from the (self-healing) host + path template, substituting the per-request UUIDs. */
-    private fun buildTagUrl(uuid1: String, uuid2: String): String {
-        val host = ShazamConfig.host.trim().ifBlank { ShazamConfig.DEFAULT_HOST }
+    private fun buildTagUrl(uuid1: String, uuid2: String, host: String): String {
         val path = ShazamConfig.pathTemplate.trim()
             .takeIf { it.contains("{uuid1}") && it.contains("{uuid2}") }
             ?: ShazamConfig.DEFAULT_PATH_TEMPLATE
@@ -144,33 +150,41 @@ object Shazam {
      * @param sampleDurationMs Sample duration in milliseconds
      * @return Result containing recognition result or error
      */
-    suspend fun recognize(signature: String, sampleDurationMs: Long): Result<RecognitionResult> {
+    suspend fun recognize(
+        signature: String,
+        sampleDurationMs: Long,
+        host: String = directHost(),
+    ): Result<RecognitionResult> {
         val cacheKey = generateCacheKey(signature)
         getCachedResult(cacheKey)?.let {
             return Result.success(it)
         }
 
-        return enqueueRequest(signature, sampleDurationMs)
+        return enqueueRequest(signature, sampleDurationMs, host)
     }
 
     /**
      * Recognize with a self-healing PROVIDER CASCADE (mirrors the keyless AI chain).
      *
-     * Order comes from [ShazamConfig.providerOrder] (default: direct → relay):
+     * Order comes from [ShazamConfig.providerOrder] (default: direct → direct-cdn → relay):
      *  1. "direct" — the current keyless amp.shazam.com POST ([recognize], queue + retry/backoff).
-     *  2. "relay"  — the Aura Worker `/recognize` PROBE ([recognizeViaRelay]); proxies the SAME body to
+     *  2. "direct-cdn" — the same request, headers and body to cdn.shazam.com ([ShazamConfig.cdnHost]).
+     *  3. "relay"  — the Aura Worker `/recognize` PROBE ([recognizeViaRelay]); proxies the SAME body to
      *     Shazam from Cloudflare egress, curing a rotation/geo-block that hits the device directly.
      *
      * The relay is INERT until the owner deploys the route: an undeployed 404/405 (or any non-2xx)
      * fast-fails and the cascade moves on — exactly the AI `/ai` probe philosophy, so no retries are
      * burned on a dead route. A DEFINITIVE "No match" from a real backend short-circuits the cascade
      * (trying the same Shazam backend via the relay can't help; a fresh re-capture is the right next
-     * step — the caller handles that). When EVERY provider fails with a network/service error, a
-     * friendly Spanish message is returned instead of a raw exception.
+     * step — the caller handles that). Only a 200 without a track is that NoMatch: a 404, any other
+     * non-2xx or an unreadable answer moves on to the next provider. When EVERY provider fails, a
+     * friendly Spanish message is returned instead of a raw exception — «check your connection» only
+     * when no provider answered at all.
      */
     suspend fun recognizeWithFallback(
         signature: String,
         sampleDurationMs: Long,
+        onAttempt: ((route: String, outcome: String) -> Unit)? = null,
     ): Result<RecognitionResult> {
         if (!ShazamConfig.enabled) {
             return Result.failure(Exception("El reconocimiento está desactivado temporalmente. Inténtalo más tarde."))
@@ -178,13 +192,21 @@ object Shazam {
 
         val order = ShazamConfig.providerOrder.takeIf { it.isNotEmpty() } ?: ShazamConfig.DEFAULT_PROVIDER_ORDER
         var lastError: Throwable? = null
+        var serviceAnswered = false
+        // A route that ended rate-limited (429, after its own retries/backoff) means Shazam is throttling this device:
+        // the other direct route would only repeat the same retries (review 2026-12-13), so it is skipped; the relay
+        // leaves from another address and still runs.
+        var rateLimited = false
 
         for (provider in order) {
-            val result = when (provider.trim().lowercase()) {
-                "direct", "shazam" -> recognize(signature, sampleDurationMs)
+            val route = provider.trim().lowercase()
+            val result = when (route) {
+                "direct", "shazam" -> if (rateLimited) continue else recognize(signature, sampleDurationMs)
+                "direct-cdn", "cdn" -> if (rateLimited) continue else recognize(signature, sampleDurationMs, cdnHost())
                 "relay", "worker", "aura" -> recognizeViaRelay(signature, sampleDurationMs)
                 else -> continue // unknown provider name in a published order → skip, don't fail
             }
+            onAttempt?.invoke(route, describeOutcome(result))
 
             if (result.isSuccess) return result
 
@@ -194,13 +216,22 @@ object Shazam {
             // caller re-captures fresh audio instead of wasting a round trip (battery/heat rule).
             if (message.contains("No match", ignoreCase = true)) return result
             lastError = result.exceptionOrNull()
+            if (lastError is HttpStatusException || lastError is UnreadableResponseException) serviceAnswered = true
+            if (ShazamCascadeRules.skipsOtherDirectRoutes(route, (lastError as? HttpStatusException)?.status)) {
+                rateLimited = true
+            }
         }
 
-        // Every provider failed with a network/service error (relay undeployed and/or direct blocked).
-        // Surface a friendly Spanish message; keep the underlying cause on the exception for diagnosis.
+        // Every provider failed (relay undeployed and/or direct blocked). Surface a friendly Spanish
+        // message; keep the underlying cause on the exception for diagnosis. A server that answered
+        // (an HTTP error, an unreadable body) is not the user's connection, so it is not blamed on it.
         return Result.failure(
             Exception(
-                "No se pudo conectar con el servicio de reconocimiento. Revisa tu conexión e inténtalo de nuevo.",
+                if (serviceAnswered) {
+                    "El servicio de reconocimiento no respondió como se esperaba. Inténtalo de nuevo en un momento."
+                } else {
+                    "No se pudo conectar con el servicio de reconocimiento. Revisa tu conexión e inténtalo de nuevo."
+                },
                 lastError,
             )
         )
@@ -233,10 +264,10 @@ object Shazam {
             if (!response.status.isSuccess()) {
                 // 404/405 = route not deployed; anything else = relay/backend hiccup. Either way, fail
                 // fast so the cascade doesn't retry a route that isn't serving recognitions.
-                return Result.failure(Exception("Relay unavailable (${response.status.value})"))
+                return Result.failure(HttpStatusException(response.status.value, "Relay unavailable (${response.status.value})"))
             }
 
-            val shazamResponse = response.body<ShazamResponseJson>()
+            val shazamResponse = readResponse(response)
             shazamResponse.toRecognitionResult()?.let { Result.success(it) }
                 ?: Result.failure(Exception("No match found"))
         } catch (e: Exception) {
@@ -288,7 +319,8 @@ object Shazam {
      */
     private suspend fun enqueueRequest(
         signature: String,
-        sampleDurationMs: Long
+        sampleDurationMs: Long,
+        host: String,
     ): Result<RecognitionResult> {
         val request = requestMutex.withLock {
             if (requestQueue.size >= MAX_QUEUE_SIZE) {
@@ -299,7 +331,8 @@ object Shazam {
             val request = PendingRequest(
                 id = requestId,
                 signature = signature,
-                sampleDurationMs = sampleDurationMs
+                sampleDurationMs = sampleDurationMs,
+                host = host,
             )
 
             requestQueue.offer(request)
@@ -331,7 +364,7 @@ object Shazam {
 
                 scope.launch {
                     try {
-                        val result = executeRequest(request.signature, request.sampleDurationMs)
+                        val result = executeRequest(request.signature, request.sampleDurationMs, request.host)
                         request.completeWith(result)
                     } catch (e: Exception) {
                         request.completeWith(Result.failure(e))
@@ -366,7 +399,8 @@ object Shazam {
      */
     private suspend fun executeRequest(
         signature: String,
-        sampleDurationMs: Long
+        sampleDurationMs: Long,
+        host: String,
     ): Result<RecognitionResult> {
         var lastException: Exception? = null
 
@@ -374,7 +408,7 @@ object Shazam {
             try {
                 enforceRateLimit()
                 
-                val result = performRecognition(signature, sampleDurationMs)
+                val result = performRecognition(signature, sampleDurationMs, host)
                 
                 val cacheKey = generateCacheKey(signature)
                 cacheResult(cacheKey, result)
@@ -405,14 +439,15 @@ object Shazam {
      */
     private suspend fun performRecognition(
         signature: String,
-        sampleDurationMs: Long
+        sampleDurationMs: Long,
+        host: String,
     ): RecognitionResult {
         val uuid1 = UUID.randomUUID().toString().uppercase()
         val uuid2 = UUID.randomUUID().toString()
 
         val request = buildRequestBody(signature, sampleDurationMs)
 
-        val response = client.post(buildTagUrl(uuid1, uuid2)) {
+        val response = client.post(buildTagUrl(uuid1, uuid2, host)) {
             parameter("sync", "true")
             parameter("webv3", "true")
             parameter("sampling", "true")
@@ -429,14 +464,15 @@ object Shazam {
         if (!response.status.isSuccess()) {
             val statusCode = response.status.value
             when (statusCode) {
-                429 -> throw Exception("Too many requests")
-                404 -> throw Exception("No match found")
-                in 500..599 -> throw Exception("Shazam service temporarily unavailable")
-                else -> throw Exception("Recognition failed (error $statusCode)")
+                429 -> throw HttpStatusException(statusCode, "Too many requests")
+                // Not "No match": a 404 is the endpoint, not the song, so the cascade tries the next provider.
+                404 -> throw HttpStatusException(statusCode, "Shazam endpoint not found (404)")
+                in 500..599 -> throw HttpStatusException(statusCode, "Shazam service temporarily unavailable")
+                else -> throw HttpStatusException(statusCode, "Recognition failed (error $statusCode)")
             }
         }
 
-        val shazamResponse = response.body<ShazamResponseJson>()
+        val shazamResponse = readResponse(response)
         return shazamResponse.toRecognitionResult()
             ?: throw Exception("No match found")
     }
@@ -565,13 +601,52 @@ object Shazam {
         )
     }
 
+    /** A non-2xx answer; [status] only feeds the shared log (the message keeps the text the callers match on). */
+    private class HttpStatusException(val status: Int, message: String) : Exception(message)
+
+    /** A 2xx whose body is not a Shazam answer: the server answered, so it is neither "No match" nor a connection error. */
+    private class UnreadableResponseException(cause: Throwable?) : Exception("Unreadable recognition response", cause)
+
+    /**
+     * A tag answer always carries `matches` (an empty list when nothing matched) or a `track`. A 200 JSON with neither is
+     * not a tag answer (a different endpoint, an error page in JSON): unreadable, so the next provider runs instead of
+     * reading it as «no match» (review 2026-12-13).
+     */
+    private suspend fun readResponse(response: HttpResponse): ShazamResponseJson {
+        val parsed = try {
+            response.body<ShazamResponseJson>()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            throw e
+        } catch (e: Exception) {
+            throw UnreadableResponseException(e)
+        }
+        if (!ShazamCascadeRules.isTagAnswer(hasTrack = parsed.track != null, hasMatches = parsed.matches != null)) {
+            throw UnreadableResponseException(null)
+        }
+        return parsed
+    }
+
+    /** One word for the shared log: no title, artist, URL or response body. */
+    private fun describeOutcome(result: Result<RecognitionResult>): String {
+        val error = result.exceptionOrNull() ?: return "match"
+        return when {
+            error is HttpStatusException -> "http ${error.status}"
+            error is UnreadableResponseException -> "unreadable response"
+            error.message?.contains("No match", ignoreCase = true) == true -> "200 no-match"
+            else -> "error ${error.javaClass.simpleName}"
+        }
+    }
+
     /**
      * Pending request in queue
      */
     private class PendingRequest(
         val id: Long,
         val signature: String,
-        val sampleDurationMs: Long
+        val sampleDurationMs: Long,
+        val host: String,
     ) {
         private val mutex = Mutex()
 

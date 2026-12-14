@@ -66,10 +66,17 @@ internal val AuraGlassCorner = 20.dp
 /** Alto mínimo de una fila de losa: el mismo que el del menú ⋯. */
 internal val AuraGlassRowMinHeight = 54.dp
 
-/** UNA losa: el contenedor redondeado, traslúcido y con filete que agrupa filas relacionadas. */
+/**
+ * UNA losa: el contenedor redondeado, traslúcido y con filete que agrupa filas relacionadas.
+ *
+ * Row 1160: [animateSize] only where rows come and go while the slab shows (a removed entry, another period). A slab
+ * that unfolds a section with its own `AnimatedVisibility` (expand / shrink) already grows frame by frame: a second size
+ * animation on top only chased it.
+ */
 @Composable
 internal fun AuraGlassSlab(
     modifier: Modifier = Modifier,
+    animateSize: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(AuraGlassCorner)
@@ -78,7 +85,7 @@ internal fun AuraGlassSlab(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize()
+            .then(if (animateSize) Modifier.animateContentSize() else Modifier)
             .clip(shape)
             .background(AuraPalette.SurfaceFill)
             .then(if (tvMenu) Modifier else Modifier.border(1.dp, AuraPalette.SurfaceLine, shape)),

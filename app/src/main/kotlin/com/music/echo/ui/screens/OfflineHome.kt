@@ -16,14 +16,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,16 +44,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalDownloadUtil
@@ -66,8 +72,10 @@ import iad1tya.echo.music.ui.newui.AURA_QUICK_TILE_GAP
 import iad1tya.echo.music.ui.newui.AURA_QUICK_TILE_HEIGHT
 import iad1tya.echo.music.ui.newui.AuraAppleCoverDividerInset
 import iad1tya.echo.music.ui.newui.AuraAppleListRowFrame
+import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraCoverCard
 import iad1tya.echo.music.ui.newui.AuraDefaultOverflow
+import iad1tya.echo.music.ui.newui.AuraGlassRowMinHeight
 import iad1tya.echo.music.ui.newui.AuraIconGlyph
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
@@ -78,6 +86,8 @@ import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraSongRow
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.AuraType
+import iad1tya.echo.music.ui.newui.AuraWidthClass
+import iad1tya.echo.music.ui.newui.auraGlassSegment
 import iad1tya.echo.music.ui.newui.auraQuickTileHeight
 import iad1tya.echo.music.ui.newui.OfflineHideKeyboardOnScroll
 import iad1tya.echo.music.ui.newui.OfflineSearchFilter
@@ -88,10 +98,12 @@ import iad1tya.echo.music.ui.newui.auraAppleDurationLabel
 import iad1tya.echo.music.ui.newui.auraClickableInternal
 import iad1tya.echo.music.ui.newui.auraQuickAccessColumns
 import iad1tya.echo.music.ui.newui.auraScreenBackground
+import iad1tya.echo.music.ui.newui.auraWindowInfo
 import iad1tya.echo.music.ui.newui.offlineArtistItems
 import iad1tya.echo.music.ui.newui.offlineCollectionSubtitle
 import iad1tya.echo.music.ui.newui.offlineSearchItems
 import iad1tya.echo.music.ui.newui.rememberAuraBloom
+import iad1tya.echo.music.ui.newui.rememberAuraNewHomeScale
 import iad1tya.echo.music.ui.newui.rememberAuraVoiceSearch
 import iad1tya.echo.music.ui.newui.rememberOfflineLibrary
 import iad1tya.echo.music.ui.newui.rememberOfflineSearchResult
@@ -141,6 +153,8 @@ fun DownloadedOnlyView(
      * (volver solo), que es lo único cierto.
      */
     automatic: Boolean = false,
+    /** Row 1151 (review): the offline Inicio keeps the account pill, the only phone door to Ajustes and Historial. */
+    accountPill: Boolean = false,
 ) {
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -209,6 +223,13 @@ fun DownloadedOnlyView(
     val exportedVideosTitle = stringResource(R.string.exported_videos_playlist)
     val offlineQueueTitle = stringResource(R.string.offline_home_title)
     val recentTitle = stringResource(R.string.offline_recent_title)
+    val albumsTitle = stringResource(R.string.offline_downloaded_albums)
+    val playlistsTitle = stringResource(R.string.offline_downloaded_playlists)
+
+    // Owner 2026-12-12 («C · Dial»): on a phone with the new design, everything in glass groups headed by small capitals, as
+    // Radio. TV, car, wide windows and the previous design keep the tiles and shelves below.
+    val window = auraWindowInfo()
+    val dialPhone = rememberAuraNewHomeScale() != null && window.widthClass == AuraWidthClass.Compact && !window.isCompactHeight
 
     val bloom = rememberAuraBloom(ui.playingId)
     val listState = rememberLazyListState()
@@ -221,17 +242,27 @@ fun DownloadedOnlyView(
         val columns = if (twoColumns) 2 else 1
         val cardWidth = if (twoColumns) OFFLINE_WIDE_CARD_WIDTH else OFFLINE_CARD_WIDTH
         val paneInner = maxWidth - AuraSpacing.Gutter * 2
+        val dial = dialPhone && !twoColumns
 
         val downloadedRows = remember(library.downloaded, columns) { library.downloaded.chunked(columns) }
         val cachedRows = remember(library.cached, columns) { library.cached.chunked(columns) }
         val exportedRows = remember(library.exported, columns) { library.exported.chunked(columns) }
         val exportedVideoRows = remember(library.exportedVideos, columns) { library.exportedVideos.chunked(columns) }
 
+        val showAccountPill = accountPill && rememberAuraNewHomeScale() != null && iad1tya.echo.music.ui.newui.auraHasTopActions()
         LazyColumn(
             state = listState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
             modifier = Modifier.fillMaxSize(),
         ) {
+            if (showAccountPill) {
+                item(key = "offline_account", contentType = "offline_account") {
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier.padding(start = 12.dp, top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { iad1tya.echo.music.ui.newui.AuraBitChordTopActions() }
+                }
+            }
             item(key = "offline_header", contentType = "offline_header") {
                 AuraScreenHeader(
                     title = stringResource(R.string.offline_home_title),
@@ -294,12 +325,20 @@ fun DownloadedOnlyView(
 
                 else -> {
                     item(key = "offline_banner", contentType = "offline_banner") {
-                        OfflineStatusCard(
-                            automatic = automatic,
-                            // In the empty state the same action is the big button below.
-                            showDisable = !nothingOffline,
-                            onDisable = { offlineMode = false },
-                        )
+                        if (dial) {
+                            OfflineDialStatusGroup(
+                                automatic = automatic,
+                                showDisable = !nothingOffline,
+                                onDisable = { offlineMode = false },
+                            )
+                        } else {
+                            OfflineStatusCard(
+                                automatic = automatic,
+                                // In the empty state the same action is the big button below.
+                                showDisable = !nothingOffline,
+                                onDisable = { offlineMode = false },
+                            )
+                        }
                     }
 
                     if (nothingOffline) {
@@ -341,6 +380,7 @@ fun DownloadedOnlyView(
                                             R.plurals.n_song, library.downloaded.size, library.downloaded.size,
                                         ),
                                         onClick = { ActionLog.tap(ActionId.OFFHOME_DOWNLOADS); navController.navigate("auto_playlist/downloaded") },
+                                        opensScreen = true,
                                     ),
                                 )
                                 add(
@@ -351,47 +391,79 @@ fun DownloadedOnlyView(
                                         // jumps would be a number the screen never knew.
                                         subtitle = storageBytes.takeIf { it >= 0L }?.let { formatFileSize(it) },
                                         onClick = { ActionLog.tap(ActionId.OFFHOME_STORAGE); navController.navigate("settings/storage") },
+                                        opensScreen = true,
                                     ),
                                 )
                             }
                         }
-                        OfflineTiles(tiles = tiles, paneInner = paneInner, modifier = Modifier.padding(top = 4.dp))
+                        if (dial) {
+                            OfflineDialListenGroup(tiles = tiles)
+                        } else {
+                            OfflineTiles(tiles = tiles, paneInner = paneInner, modifier = Modifier.padding(top = 4.dp))
+                        }
                     }
 
-                    if (library.albums.isNotEmpty()) {
-                        item(key = "offline_albums", contentType = "offline_collections") {
-                            OfflineCollectionRow(
-                                title = stringResource(R.string.offline_downloaded_albums),
-                                collections = library.albums,
-                                cardWidth = cardWidth,
-                                onClick = { ActionLog.tap(ActionId.OFFHOME_ALBUM); navController.navigate("album/${it.id}") },
-                                onPlay = { collection ->
-                                    scope.launch {
-                                        val songs = withContext(Dispatchers.Default) { index.songsOfAlbum(collection.id) }
-                                        ui.playSongs(collection.title, songs, 0, false)
-                                    }
-                                },
+                    val openAlbum: (OfflineCollection) -> Unit = { ActionLog.tap(ActionId.OFFHOME_ALBUM); navController.navigate("album/${it.id}") }
+                    val playAlbum: (OfflineCollection) -> Unit = { collection ->
+                        scope.launch {
+                            val songs = withContext(Dispatchers.Default) { index.songsOfAlbum(collection.id) }
+                            ui.playSongs(collection.title, songs, 0, false)
+                        }
+                    }
+                    val openPlaylist: (OfflineCollection) -> Unit = { ActionLog.tap(ActionId.OFFHOME_PLAYLIST); navController.navigate("local_playlist/${it.id}") }
+                    val playPlaylist: (OfflineCollection) -> Unit = { collection ->
+                        scope.launch {
+                            // Only the songs of the list that play with no network, in the list's order.
+                            val songs = withContext(Dispatchers.IO) {
+                                database.playlistSongs(collection.id).first()
+                                    .mapNotNull { availableById[it.song.id] }
+                            }
+                            ui.playSongs(collection.title, songs, 0, false)
+                        }
+                    }
+                    // «C · Dial»: one glass group of rows per kind, each row its own lazy item (a long list is not composed whole).
+                    fun dialCollections(groupKey: String, title: String, collections: List<OfflineCollection>, onClick: (OfflineCollection) -> Unit, onPlay: (OfflineCollection) -> Unit) {
+                        item(key = groupKey, contentType = "offline_group_label") {
+                            OfflineDialGroupLabel(text = title, count = collections.size)
+                        }
+                        itemsIndexed(collections, key = { _, c -> "${groupKey}_${c.id}" }, contentType = { _, _ -> "offline_collection_row" }) { i, collection ->
+                            OfflineDialCollectionRow(
+                                collection = collection,
+                                first = i == 0,
+                                last = i == collections.lastIndex,
+                                onClick = { onClick(collection) },
+                                onPlay = { onPlay(collection) },
                             )
                         }
                     }
+                    if (library.albums.isNotEmpty()) {
+                        if (dial) {
+                            dialCollections("offline_albums", albumsTitle, library.albums, openAlbum, playAlbum)
+                        } else {
+                            item(key = "offline_albums", contentType = "offline_collections") {
+                                OfflineCollectionRow(
+                                    title = albumsTitle,
+                                    collections = library.albums,
+                                    cardWidth = cardWidth,
+                                    onClick = openAlbum,
+                                    onPlay = playAlbum,
+                                )
+                            }
+                        }
+                    }
                     if (library.playlists.isNotEmpty()) {
-                        item(key = "offline_playlists", contentType = "offline_collections") {
-                            OfflineCollectionRow(
-                                title = stringResource(R.string.offline_downloaded_playlists),
-                                collections = library.playlists,
-                                cardWidth = cardWidth,
-                                onClick = { ActionLog.tap(ActionId.OFFHOME_PLAYLIST); navController.navigate("local_playlist/${it.id}") },
-                                onPlay = { collection ->
-                                    scope.launch {
-                                        // Only the songs of the list that play with no network, in the list's order.
-                                        val songs = withContext(Dispatchers.IO) {
-                                            database.playlistSongs(collection.id).first()
-                                                .mapNotNull { availableById[it.song.id] }
-                                        }
-                                        ui.playSongs(collection.title, songs, 0, false)
-                                    }
-                                },
-                            )
+                        if (dial) {
+                            dialCollections("offline_playlists", playlistsTitle, library.playlists, openPlaylist, playPlaylist)
+                        } else {
+                            item(key = "offline_playlists", contentType = "offline_collections") {
+                                OfflineCollectionRow(
+                                    title = playlistsTitle,
+                                    collections = library.playlists,
+                                    cardWidth = cardWidth,
+                                    onClick = openPlaylist,
+                                    onPlay = playPlaylist,
+                                )
+                            }
                         }
                     }
 
@@ -400,8 +472,9 @@ fun DownloadedOnlyView(
                             OfflineRecentRow(
                                 title = recentTitle,
                                 songs = recentOffline,
-                                cardWidth = cardWidth,
+                                cardWidth = if (dial) OFFLINE_DIAL_RECENT_WIDTH else cardWidth,
                                 ui = ui,
+                                dial = dial,
                             )
                         }
                     }
@@ -410,10 +483,14 @@ fun DownloadedOnlyView(
                     fun section(sectionKey: String, title: String, songs: List<Song>, rows: List<List<Song>>) {
                         if (songs.isEmpty()) return
                         item(key = "header_$sectionKey", contentType = "offline_section_header") {
-                            AuraSectionHeader(
-                                title = title,
-                                onPlayAll = { ui.playSongs(title, songs, 0, false) },
-                            )
+                            if (dial) {
+                                OfflineDialGroupLabel(text = title, count = songs.size, onPlayAll = { ui.playSongs(title, songs, 0, false) })
+                            } else {
+                                AuraSectionHeader(
+                                    title = title,
+                                    onPlayAll = { ui.playSongs(title, songs, 0, false) },
+                                )
+                            }
                         }
                         itemsIndexed(
                             items = rows,
@@ -430,6 +507,7 @@ fun DownloadedOnlyView(
                                             songs = songs,
                                             title = title,
                                             ui = ui,
+                                            dial = dial,
                                         )
                                     }
                                 }
@@ -456,13 +534,9 @@ private fun OfflineSongCell(
     songs: List<Song>,
     title: String,
     ui: OfflineSearchUi,
+    dial: Boolean = false,
 ) {
-    // Apple-style renglones (owner request): the offline body is a PURE song list, with the
-    // same row design as Local and the library lists, inside BOTH shells.
-    AuraAppleListRowFrame(
-        showDivider = songIndex < songs.lastIndex,
-        dividerInset = AuraAppleCoverDividerInset,
-    ) {
+    val row: @Composable () -> Unit = {
         AuraSongRow(
             title = song.song.title,
             subtitle = song.artists.joinToString { it.name },
@@ -488,6 +562,33 @@ private fun OfflineSongCell(
             onMenuClick = { ui.showSongMenu(song) },
         )
     }
+    if (dial) {
+        // «C · Dial»: the same row inside its section's glass group, a hairline under the text as in the list frame.
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier
+                .padding(horizontal = AuraSpacing.Gutter)
+                .fillMaxWidth()
+                .auraGlassSegment(
+                    first = songIndex == 0,
+                    last = songIndex == songs.lastIndex,
+                    dividerInset = OFFLINE_DIAL_ROW_PAD + AuraAppleCoverDividerInset,
+                )
+                .heightIn(min = AuraGlassRowMinHeight)
+                .padding(horizontal = OFFLINE_DIAL_ROW_PAD, vertical = 4.dp),
+        ) {
+            row()
+        }
+        return
+    }
+    // Apple-style renglones (owner request): the offline body is a PURE song list, with the
+    // same row design as Local and the library lists, inside BOTH shells.
+    AuraAppleListRowFrame(
+        showDivider = songIndex < songs.lastIndex,
+        dividerInset = AuraAppleCoverDividerInset,
+    ) {
+        row()
+    }
 }
 
 private val OFFLINE_TWO_COLUMNS_MIN_WIDTH = 600.dp
@@ -495,6 +596,8 @@ private val OFFLINE_CARD_WIDTH = 140.dp
 private val OFFLINE_WIDE_CARD_WIDTH = 168.dp
 private const val RECENT_SCAN = 60
 private const val RECENT_SHOWN = 15
+private val OFFLINE_DIAL_RECENT_WIDTH = 84.dp
+private val OFFLINE_DIAL_ROW_PAD = 12.dp
 
 // ── Status ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -516,7 +619,7 @@ private fun OfflineStatusCard(
             .fillMaxWidth()
             .padding(horizontal = AuraSpacing.Gutter, vertical = 6.dp)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -673,6 +776,8 @@ private class OfflineTile(
     val title: String,
     val subtitle: String?,
     val onClick: () -> Unit,
+    /** «C · Dial»: it opens another screen (a chevron at its end); the others play here (a white square). */
+    val opensScreen: Boolean = false,
 )
 
 /** The tiles of Inicio's quick access, for offline: 2 per row (4 once the pane is really wide). */
@@ -711,7 +816,7 @@ private fun OfflineTileCard(tile: OfflineTile, isTvOrCar: Boolean, modifier: Mod
             // TV/car: the ring sits ABOVE the clip and the clickable so it draws outside them. No-op on touch.
             .tvFocusable(isTvOrCar, AuraShapes.Card, scaleFocused = 1f)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .auraClickableInternal(onClick = tile.onClick, contentDescription = tile.title),
     ) {
@@ -798,9 +903,14 @@ private fun OfflineRecentRow(
     songs: List<Song>,
     cardWidth: Dp,
     ui: OfflineSearchUi,
+    dial: Boolean = false,
 ) {
     Column {
-        AuraSectionHeader(title = title, onPlayAll = { ui.playSongs(title, songs, 0, false) })
+        if (dial) {
+            OfflineDialGroupLabel(text = title, onPlayAll = { ui.playSongs(title, songs, 0, false) })
+        } else {
+            AuraSectionHeader(title = title, onPlayAll = { ui.playSongs(title, songs, 0, false) })
+        }
         LazyRow(
             contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
             horizontalArrangement = Arrangement.spacedBy(AuraSpacing.ShelfItemGap),
@@ -822,5 +932,292 @@ private fun OfflineRecentRow(
                 )
             }
         }
+    }
+}
+
+// ── «C · Dial» (owner 2026-12-12; the new design on a phone) ──────────────────────────────────────────────────────────
+
+/** A group's heading, as Radio's: small capitals in grey, with the group's count and its ▶ at the end when it has them. */
+@Composable
+private fun OfflineDialGroupLabel(text: String, count: Int? = null, onPlayAll: (() -> Unit)? = null) {
+    val style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = AuraSpacing.Gutter + 6.dp, end = AuraSpacing.Gutter, top = 10.dp, bottom = 3.dp)
+            .heightIn(min = 40.dp),
+    ) {
+        Text(
+            text = text.uppercase(Locale.ROOT),
+            style = style,
+            color = AuraPalette.OnGroundMuted,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier.weight(1f),
+        )
+        if (count != null) {
+            Text(text = count.toString(), style = style, color = AuraPalette.OnGroundMuted, maxLines = 1, overflow = AuraDefaultOverflow)
+        }
+        if (onPlayAll != null) {
+            OfflineDialPlayButton(disc = 26.dp, touch = 40.dp, contentDescription = stringResource(R.string.play_all), onClick = onPlayAll)
+        }
+    }
+}
+
+/** The mock's round glass ▶: a [disc] inside a [touch] target. */
+@Composable
+private fun OfflineDialPlayButton(disc: Dp, touch: Dp, contentDescription: String, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(touch)
+            .clip(CircleShape)
+            .auraClickableInternal(onClick = onClick, contentDescription = contentDescription),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(disc)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.16f))
+                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+        ) {
+            AuraIconGlyph(
+                icon = AuraIcons.Play,
+                contentDescription = contentDescription,
+                size = disc * 0.5f,
+                tint = AuraPalette.OnGround,
+            )
+        }
+    }
+}
+
+private class OfflineStatusAction(val label: String, val onClick: () -> Unit)
+
+/**
+ * «ESTADO»: the status of [OfflineStatusCard] as a glass group — the notice, and under it its one action as a row («Volver online»
+ * for the manual switch, «Reintentar en línea» with the automatic mode and a network), in the same cases as the card.
+ */
+@Composable
+private fun OfflineDialStatusGroup(
+    automatic: Boolean,
+    showDisable: Boolean,
+    onDisable: () -> Unit,
+) {
+    val playbackOffline by iad1tya.echo.music.playback.PlaybackOfflineSession.active.collectAsState()
+    val online by iad1tya.echo.music.utils.NetworkState.online.collectAsState()
+    val goOnline = stringResource(R.string.offline_disable)
+    val retry = stringResource(R.string.offline_retry_online)
+    val action = when {
+        !automatic && showDisable -> OfflineStatusAction(goOnline) { ActionLog.tap(ActionId.OFFHOME_GO_ONLINE); onDisable() }
+        automatic && playbackOffline && online -> OfflineStatusAction(retry) {
+            ActionLog.tap(ActionId.OFFHOME_RETRY_ONLINE)
+            if (iad1tya.echo.music.utils.NetworkState.retryInternet()) {
+                iad1tya.echo.music.playback.PlaybackOfflineSession.requestRetryOnline()
+            }
+        }
+        automatic && online -> OfflineStatusAction(retry) {
+            ActionLog.tap(ActionId.OFFHOME_RETRY_ONLINE)
+            iad1tya.echo.music.utils.NetworkState.retryInternet()
+        }
+        else -> null
+    }
+    Column(Modifier.fillMaxWidth()) {
+        OfflineDialGroupLabel(stringResource(R.string.offline_group_status))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .padding(horizontal = AuraSpacing.Gutter)
+                .fillMaxWidth()
+                .auraGlassSegment(first = true, last = action == null, dividerInset = OFFLINE_DIAL_ROW_PAD)
+                .heightIn(min = AuraGlassRowMinHeight)
+                .padding(horizontal = OFFLINE_DIAL_ROW_PAD, vertical = 10.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AuraPalette.PlayButtonGradient),
+            ) {
+                AuraIconGlyph(icon = AuraIcons.CloudOff, contentDescription = null, size = 22.dp, tint = AuraPalette.OnAccent)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(if (automatic) R.string.offline_auto_title else R.string.offline_mode),
+                    style = AuraType.RowTitle,
+                    color = AuraPalette.OnGround,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                )
+                Text(
+                    text = stringResource(if (automatic) R.string.offline_auto_hint else R.string.offline_banner_hint),
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.OnGroundMuted,
+                    maxLines = 3,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+        }
+        if (action != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(horizontal = AuraSpacing.Gutter)
+                    .fillMaxWidth()
+                    .auraGlassSegment(first = false, last = true)
+                    .auraClickableInternal(onClick = action.onClick, contentDescription = action.label)
+                    .heightIn(min = AuraGlassRowMinHeight)
+                    .padding(start = OFFLINE_DIAL_ROW_PAD, end = 10.dp, top = 7.dp, bottom = 7.dp),
+            ) {
+                OfflineDialIconSquare(icon = AuraIcons.Cloud, fill = Color.White.copy(alpha = 0.14f), tint = AuraPalette.Teal)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = action.label,
+                    style = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold),
+                    color = AuraPalette.Teal,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.weight(1f),
+                )
+                AuraIconGlyph(icon = AuraIcons.ChevronRight, contentDescription = null, size = 18.dp, tint = AuraPalette.OnGroundMuted)
+            }
+        }
+    }
+}
+
+/** A row's 32 dp icon square. */
+@Composable
+private fun OfflineDialIconSquare(icon: ImageVector, fill: Color, tint: Color) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(fill),
+    ) {
+        AuraIconGlyph(icon = icon, contentDescription = null, size = 18.dp, tint = tint)
+    }
+}
+
+/**
+ * «ESCUCHAR»: the four quick tiles as one glass group, each with its figure at the end (Reproducir todo / Aleatorio play here
+ * on a white square; Mis descargas / Almacenamiento open their screen, with a chevron). The same tiles, taps and conditions.
+ */
+@Composable
+private fun OfflineDialListenGroup(tiles: List<OfflineTile>) {
+    if (tiles.isEmpty()) return
+    Column(Modifier.fillMaxWidth()) {
+        OfflineDialGroupLabel(stringResource(R.string.offline_group_listen))
+        tiles.forEachIndexed { i, tile ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(horizontal = AuraSpacing.Gutter)
+                    .fillMaxWidth()
+                    .auraGlassSegment(first = i == 0, last = i == tiles.lastIndex, dividerInset = OFFLINE_DIAL_ROW_PAD + 44.dp)
+                    .auraClickableInternal(onClick = tile.onClick, contentDescription = tile.title)
+                    .heightIn(min = AuraGlassRowMinHeight)
+                    .padding(start = OFFLINE_DIAL_ROW_PAD, end = 10.dp, top = 7.dp, bottom = 7.dp),
+            ) {
+                OfflineDialIconSquare(
+                    icon = tile.icon,
+                    fill = if (tile.opensScreen) Color.White.copy(alpha = 0.14f) else Color.White,
+                    tint = if (tile.opensScreen) AuraPalette.OnGround else Color.Black,
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = tile.title,
+                    style = AuraType.RowTitle,
+                    color = AuraPalette.OnGround,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.weight(1f),
+                )
+                if (tile.subtitle != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = tile.subtitle,
+                        style = AuraType.RowSubtitle,
+                        color = AuraPalette.OnGroundMuted,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                        // Fresh review: the title wins the row — with a large font a 168 dp figure split «Aleatorio» mid-word.
+                        modifier = Modifier.widthIn(max = 110.dp),
+                    )
+                }
+                if (tile.opensScreen) {
+                    Spacer(Modifier.width(4.dp))
+                    AuraIconGlyph(icon = AuraIcons.ChevronRight, contentDescription = null, size = 18.dp, tint = AuraPalette.OnGroundMuted)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A downloaded album or list as a row of its glass group: cover, the whole name, «N canciones» or «3 de 12 descargadas» with a
+ * thin bar of how much is downloaded, and the ▶ that plays what plays without opening it ([OfflineCollectionRow]'s card, as a row).
+ */
+@Composable
+private fun OfflineDialCollectionRow(
+    collection: OfflineCollection,
+    first: Boolean,
+    last: Boolean,
+    onClick: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(horizontal = AuraSpacing.Gutter)
+            .fillMaxWidth()
+            .auraGlassSegment(first = first, last = last, dividerInset = OFFLINE_DIAL_ROW_PAD + 58.dp)
+            .auraClickableInternal(onClick = onClick, contentDescription = collection.title)
+            .heightIn(min = AuraGlassRowMinHeight)
+            .padding(start = OFFLINE_DIAL_ROW_PAD, end = 2.dp, top = 7.dp, bottom = 7.dp),
+    ) {
+        AuraCover(
+            thumbnailUrl = collection.thumbnailUrl,
+            size = 46.dp,
+            seed = collection.id,
+            shape = RoundedCornerShape(7.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = collection.title,
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGround,
+            )
+            Text(
+                text = offlineCollectionSubtitle(collection),
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+            if (collection.total > 0 && collection.downloaded < collection.total) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 5.dp)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.16f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(collection.downloaded.toFloat() / collection.total)
+                            .fillMaxHeight()
+                            .background(AuraPalette.Teal),
+                    )
+                }
+            }
+        }
+        OfflineDialPlayButton(disc = 32.dp, touch = 44.dp, contentDescription = stringResource(R.string.play), onClick = onPlay)
     }
 }

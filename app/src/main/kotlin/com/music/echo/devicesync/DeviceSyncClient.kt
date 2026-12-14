@@ -7,6 +7,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -81,9 +87,23 @@ class DeviceSyncClient(private val scope: CoroutineScope) {
                 attempt++
                 val wait = (2 shl attempt.coerceAtMost(5)).coerceAtMost(60)
                 wake.tryReceive() // a wake-up sent while connected is not for this wait
-                for (left in wait downTo 1) {
-                    state.value = DeviceSyncHub.Connection.Retrying(left)
-                    if (withTimeoutOrNull(1_000) { wake.receive() } != null) break
+                // Row 1276: one wait, not a 1 Hz countdown, and ONE wait per attempt. Second review: the state is chosen before
+                // it, so the screen never says «Reintentando…» offline nor «Sin conexión» on a link that works. A network is
+                // `online` (Wi-Fi, mobile, Ethernet, VPN) or one the system VALIDATED — a Bluetooth/USB tether with internet.
+                val net = iad1tya.echo.music.utils.NetworkState
+                if (net.online.value || net.validated.value) {
+                    state.value = DeviceSyncHub.Connection.Retrying(wait)
+                    withTimeoutOrNull(wait * 1_000L) { wake.receive() }
+                } else {
+                    // No network: the attempt waits for one, for the user ([reconnectNow]) or for the same backoff — never for
+                    // ever on a signal that a link it does not see (row 1276 review) would never send.
+                    state.value = DeviceSyncHub.Connection.WaitingForNetwork
+                    withTimeoutOrNull(wait * 1_000L) {
+                        merge(
+                            combine(net.online, net.validated) { online, validated -> online || validated }.filter { it }.map { },
+                            wake.receiveAsFlow(),
+                        ).first()
+                    }
                 }
             }
         }

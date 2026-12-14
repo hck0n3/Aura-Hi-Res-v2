@@ -66,7 +66,8 @@ class NewDesignPlayerSpeakerFaceAndGroundGuardTest {
         assertTrue(palette.contains("get() = playerGroundTarget?.let { eased(fromPlayerGround, it, drawTransition) } ?: Ground"))
         assertTrue(palette.contains("val smooth = groundTransitionEase(nowMs - transitionStartMs)\n        if (smooth > drawTransition) drawTransition = smooth"))
         assertTrue("a cut lands at once", palette.contains("if (!ease && drawTransition < 1f) drawTransition = 1f"))
-        assertTrue("a skip starts from what is drawn", palette.contains("val player = PlayerGroundDrawn"))
+        // Row 1296: what is drawn before the split cards' darkening (PlayerGroundDrawn = that, darkened while the two cards show).
+        assertTrue("a skip starts from what is drawn", palette.contains("val player = playerGroundEased"))
         // One driver, a frame at a time, only while the ease runs (stepGroundTransition returns true at the end).
         assertTrue(palette.contains("while (!AuraPalette.stepGroundTransition(android.os.SystemClock.uptimeMillis())) {\n            withFrameMillis { }\n        }"))
         assertFalse("no 16 Hz timer", palette.contains("GROUND_TRANSITION_TICK_MS"))
@@ -76,14 +77,16 @@ class NewDesignPlayerSpeakerFaceAndGroundGuardTest {
         // Row 1065 (review): the split pane's card too — the page beside it and the frame around it fade on every frame now.
         assertTrue(player.contains("drawnBase = if (newDesignOn && !isTvOrCar) { { AuraPalette.PlayerGroundDrawn } } else null,"))
         assertTrue("its own layer, read while drawing",
-            player.contains("modifier.fillMaxSize().then(if (drawnBase != null) Modifier.graphicsLayer() else Modifier).drawBehind {\n            if (baseBrush != null) drawRect(baseBrush) else drawRect(drawnBase?.invoke() ?: base)"))
+            player.contains("modifier.fillMaxSize().then(if (drawnBase != null) Modifier.graphicsLayer() else Modifier).drawBehind {\n            if (baseBrush != null) {\n                drawRect(baseBrush)\n            } else if (drawnBase == null || !AuraPalette.FlatGround) {\n                drawRect(drawnBase?.invoke() ?: base)"))
         assertTrue(main("ui/newui/AuraQueue.kt").contains("drawnBase = if (newDesignGround) { { AuraPalette.PlayerGroundDrawn } } else null,"))
-        assertTrue(main("ui/newui/AuraBloom.kt").contains("    val topColor = if (smooth) AuraPalette.PlayerGroundDrawn else AuraPalette.PlayerGround\n"))
+        // Row 1148: the smooth tone is read while drawing, no longer in the cache block (which rebuilt on every frame of the ease).
+        assertTrue(main("ui/newui/AuraBloom.kt").contains("if (!deep) drawRect(if (smooth) AuraPalette.PlayerGroundDrawn else AuraPalette.PlayerGround)"))
+        assertTrue(main("ui/newui/AuraBloom.kt").contains("private val AuraPlayerDeepToneSmooth: () -> Color? = { auraPlayerDeepTone(smooth = true) }"))
         // Row 1047 review: the fill closes its own layer. Row 1065 (review): the lyrics fade on every frame in every layout now
         // (outside the new design's flat ground the drawn colour is the composed one, so the old design and TV are unchanged).
         assertTrue(main("ui/newui/AuraLyricsScreen.kt").contains(".auraScreenBackground(bloom, intensity = 0.55f, onPlayer = true),"))
         assertTrue(palette.contains("get() = playerGroundTarget?.let { eased(fromPlayerGround, it, drawTransition) } ?: Ground"))
         assertTrue(main("ui/newui/AuraBloom.kt").contains("fun Modifier.auraPlayerGroundFill(smooth: Boolean = true): Modifier = this.graphicsLayer().drawWithCache {"))
-        assertTrue(Regex("""fun Modifier\.auraPlayerGroundFill[\s\S]*?\n\}\.graphicsLayer\(\)\n""").containsMatchIn(main("ui/newui/AuraBloom.kt")))
+        assertTrue(Regex("""fun Modifier\.auraPlayerGroundFill[\s\S]*?\n\}\.then\(AuraDeepGroundElement\(if \(smooth\) AuraPlayerDeepToneSmooth else AuraPlayerDeepToneStepped\)\)\.graphicsLayer\(\)\n""").containsMatchIn(main("ui/newui/AuraBloom.kt")))
     }
 }

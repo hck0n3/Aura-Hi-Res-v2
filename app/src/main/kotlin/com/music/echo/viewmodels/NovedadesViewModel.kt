@@ -28,6 +28,7 @@ import iad1tya.echo.music.releaseradar.AppleReleases
 import iad1tya.echo.music.releaseradar.RadarPlaylist
 import iad1tya.echo.music.releaseradar.RadarView
 import iad1tya.echo.music.releaseradar.ReleaseRadarFeed
+import iad1tya.echo.music.releaseradar.ReleaseRadarRetention
 import iad1tya.echo.music.releaseradar.ReleaseRadarWorker
 import iad1tya.echo.music.spotify.Spotify
 import iad1tya.echo.music.utils.filterSongsToTasteArtists
@@ -100,10 +101,21 @@ constructor(
     /** Novedades left the screen: a release seen and played meanwhile goes on the next visit, not under the finger. */
     fun endRadarVisit() = radarFeed.endVisit()
 
+    // The day «Próximamente» was last filtered for: today's date was read only when the tables changed, so on a screen left open
+    // past midnight a card whose day came stayed until something else was written. The screens report each new day ([onDayChanged]).
+    private val dayTick = MutableStateFlow(LocalDate.now().toEpochDay())
+
+    /** The screen's date turned (midnight on an open Novedades, or it came back on another day): «Próximamente» is filtered again. */
+    fun onDayChanged(day: LocalDate) {
+        dayTick.value = day.toEpochDay()
+    }
+
     // Owner 2026-12-03: Apple Music's announced releases too; an Apple card another source already shows is not drawn twice.
     private val upcomingOrNull: StateFlow<List<UpcomingReleaseEntity>?> =
-        database.upcomingReleases()
-            .map { AppleReleases.visibleUpcoming(it, LocalDate.now()) }
+        combine(database.upcomingReleases(), database.releasesByDateDesc(), dayTick) { upcoming, radar, _ ->
+            // Row 1215 (fifth review): by key and by the title without a guest credit («Instagram (feat. X)» is Spotify's «Instagram»).
+            AppleReleases.visibleUpcoming(upcoming, LocalDate.now(), AppleReleases.releasedDays(radar))
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val upcoming: StateFlow<List<UpcomingReleaseEntity>> =
         upcomingOrNull.map { it.orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -135,6 +147,9 @@ constructor(
         val first = !entered
         entered = true
         if (ReleaseRadarWorker.isStale(context)) refreshRadar(automatic = true) else if (first) refresh()
+        // Row 1215: a «No disponible aún» card whose album its artist's page already lists leaves now, not at the next 6 h pass
+        // (a radar refresh under way asks once its pass ended).
+        if (!refreshRunsRadar) viewModelScope.launch { ReleaseRadarWorker.checkDueUpcoming(context) }
         // Registry 998: a «Radar de novedades» the last pass could not build (Wi-Fi only with «Ahorro de datos») is built now.
         RadarPlaylist.launchIfDue(context)
     }
@@ -159,6 +174,8 @@ constructor(
             // Row 968: the pass itself runs in the app's scope; leaving the screen only stops this wait.
             ReleaseRadarWorker.runInForeground(context, automatic)
             withContext(Dispatchers.IO) { loadFeeds() }
+            // Row 1215: what the pass still left as «No disponible aún» is looked for on its artist's page (a pull asks again at once).
+            ReleaseRadarWorker.checkDueUpcoming(context, force = !automatic)
         }
     }
 
@@ -186,6 +203,9 @@ constructor(
         }
     }
 
+    /** Row 1215: «Ir al artista» on a card — back here, that card is looked for on the artist's page again at once. */
+    fun onUpcomingArtistOpened(item: UpcomingReleaseEntity) = ReleaseRadarWorker.forgetDueCheck(context, item.id)
+
     fun togglePresave(item: UpcomingReleaseEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             val next = !item.presaved
@@ -204,31 +224,41 @@ constructor(
     private suspend fun scanUpcoming() {
         // Row 968: a Spotify card whose day passed goes also without Spotify (logged out, dead cookie); it used to wait for a
         // scan that never ran. A card presaved by the user waits for the radar pass that saves its album (DAO query).
-        database.prunePastUpcoming(System.currentTimeMillis())
+        // Row 1217: by the user's date, not the instant — a card's epoch is its day's start in UTC, so west of UTC the instant passed it
+        // the evening BEFORE its release and the card went while still upcoming.
+        database.prunePastUpcoming(AppleReleases.pruneBefore(LocalDate.now()))
         // Row 968: the token is loaded, or refreshed from the stored session, as the radar pass does; after a cold start the
         // one in memory was null and the 401 was swallowed, so this scan did nothing.
         if (!ReleaseRadarWorker.spotifyTokenReady(context)) return
         val today = LocalDate.now()
         val existing = database.upcomingReleases().first().associateBy { it.id }
         val semaphore = Semaphore(4)
-        val followed = runCatching {
-            val page = Spotify.myArtists(limit = 20, offset = 0).getOrThrow()
-            page.items
-        }.getOrDefault(emptyList())
-        if (followed.isEmpty()) return
-        val rows = coroutineScope {
-            followed.take(12).map { artist ->
+        // Only the first 12 followed artists were ever scanned. Each scan now asks the next page of [UPCOMING_SCAN_ARTISTS]
+        // (the same cost per scan as before) from where the last one ended, so every followed artist comes round in turn.
+        val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+        val offset = prefs.getInt(UPCOMING_SCAN_OFFSET_KEY, 0)
+        val page = runCatching { Spotify.myArtists(limit = UPCOMING_SCAN_ARTISTS, offset = offset).getOrThrow() }.getOrNull() ?: return
+        val next = ReleaseRadarRetention.nextPageOffset(offset, page.rawCount, page.total)
+        val followed = page.items
+        if (followed.isEmpty()) {
+            prefs.edit().putInt(UPCOMING_SCAN_OFFSET_KEY, next).apply()
+            return
+        }
+        val scanned = coroutineScope {
+            followed.map { artist ->
                 async {
                     semaphore.withPermit {
                         val disco = runCatching { Spotify.artistDiscography(artist.id).getOrThrow() }
-                            .getOrDefault(emptyList())
+                            .getOrNull() ?: return@withPermit null
                         disco.mapNotNull { album ->
                             val date = runCatching {
                                 album.releaseDate?.take(10)?.let { LocalDate.parse(it) }
                             }.getOrNull() ?: return@mapNotNull null
-                            if (!date.isAfter(today)) return@mapNotNull null
                             val id = album.id.ifBlank { "${artist.id}|${album.name}" }
                             val prev = existing[id]
+                            // Row 1216: a card already stored takes the date Spotify gives now (out early, or moved), so it leaves
+                            // «Próximamente» on the real day instead of waiting for the old one; only future releases are added.
+                            if (!date.isAfter(today) && prev == null) return@mapNotNull null
                             UpcomingReleaseEntity(
                                 id = id,
                                 artistId = artist.id,
@@ -242,8 +272,19 @@ constructor(
                         }
                     }
                 }
-            }.awaitAll().flatten()
+            }.awaitAll()
         }
+        val rows = scanned.filterNotNull().flatten()
         if (rows.isNotEmpty()) database.upsertUpcomingReleases(rows)
+        // A page no discography answered (Spotify's rate limit, no network) is asked again next time instead of being skipped.
+        if (scanned.any { it != null }) prefs.edit().putInt(UPCOMING_SCAN_OFFSET_KEY, next).apply()
+    }
+
+    private companion object {
+        /** Followed artists per «Próximamente» scan (the 12 the scan always took, now a different 12 each time). */
+        const val UPCOMING_SCAN_ARTISTS = 12
+
+        /** `app_prefs`: where the next scan's page of followed Spotify artists starts. */
+        const val UPCOMING_SCAN_OFFSET_KEY = "novedades_upcoming_scan_offset"
     }
 }

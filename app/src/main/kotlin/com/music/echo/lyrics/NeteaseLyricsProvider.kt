@@ -38,7 +38,31 @@ object NeteaseLyricsProvider : LyricsProvider {
         artist: String,
         duration: Int,
         album: String?,
-    ): Result<String> =
+    ): Result<String> {
+        val check = LyricsSongCheck(title, artist, duration)
+        return lyricsFor(title, artist, duration, check).let(check::verdict)
+            .onFailure { e -> Timber.tag(name).d("Lyrics fetch failed: ${e.message}") }
+    }
+
+    /**
+     * Row 1233 (review): the manual «Buscar letra» panel is the user's way out when the check turns the right song away
+     * (another spelling, an alias, a radio edit), so here it lists the hit closest in length unchecked, as before row 1233.
+     */
+    override suspend fun getAllLyrics(
+        id: String,
+        title: String,
+        artist: String,
+        duration: Int,
+        album: String?,
+        callback: (String) -> Unit,
+    ) {
+        lyricsFor(title, artist, duration, check = null)
+            .onFailure { e -> Timber.tag(name).d("Lyrics fetch failed: ${e.message}") }
+            .onSuccess(callback)
+    }
+
+    /** The search, the pick ([check] null: unchecked) and the lyrics. */
+    private suspend fun lyricsFor(title: String, artist: String, duration: Int, check: LyricsSongCheck?): Result<String> =
         LyricsSourceSupport.fetch {
             // POST /api/search/get: the GET /api/search/get/web form answers an encrypted blob (limusic).
             val search = LyricsSourceSupport.client.post("https://music.163.com/api/search/get") {
@@ -51,7 +75,7 @@ object NeteaseLyricsProvider : LyricsProvider {
                     append("offset", "0")
                 }))
             }.bodyAsText()
-            val songId = pickSongId(search, duration) ?: throw LyricsSourceMiss("No Netease match")
+            val songId = pickSongId(search, duration, title, artist, check) ?: throw LyricsSourceMiss("No Netease match")
             val lyric = LyricsSourceSupport.client.get("https://music.163.com/api/song/lyric") {
                 header(HttpHeaders.UserAgent, LyricsSourceSupport.USER_AGENT)
                 header("Referer", REFERER)
@@ -61,14 +85,32 @@ object NeteaseLyricsProvider : LyricsProvider {
                 parameter("tv", -1)
             }.bodyAsText()
             lyricFrom(lyric) ?: throw LyricsSourceMiss("Lyrics unavailable")
-        }.onFailure { e -> Timber.tag(name).d("Lyrics fetch failed: ${e.message}") }
+        }
 
-    /** `result.songs[]`; Netease reports `duration` in milliseconds. */
-    internal fun pickSongId(searchBody: String, durationSeconds: Int): Long? {
+    /**
+     * `result.songs[]`; Netease reports `duration` in milliseconds. Only the hits that are this song
+     * ([LyricsSongMatch], row 1233: `name`, `artists[].name`), then the closest in length.
+     */
+    internal fun pickSongId(
+        searchBody: String,
+        durationSeconds: Int,
+        title: String,
+        artist: String,
+        check: LyricsSongCheck? = LyricsSongCheck(title, artist, durationSeconds),
+    ): Long? {
         val root = Json.parseToJsonElement(searchBody) as? JsonObject ?: return null
         val songs = ((root["result"] as? JsonObject)?.get("songs") as? JsonArray)
             ?.mapNotNull { it as? JsonObject }
             .orEmpty()
+            .filter { song ->
+                check == null || check.accepts(
+                    (song["name"] as? JsonPrimitive)?.contentOrNull,
+                    (song["artists"] as? JsonArray)
+                        ?.mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull }
+                        ?.joinToString(", "),
+                    (song["duration"] as? JsonPrimitive)?.longOrNull?.let { it / 1000.0 },
+                )
+            }
         val hit = LyricsSourceSupport.bestByDuration(durationSeconds, songs) { song ->
             (song["duration"] as? JsonPrimitive)?.longOrNull?.let { it / 1000.0 }
         }

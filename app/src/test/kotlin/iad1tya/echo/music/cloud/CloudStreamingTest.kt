@@ -97,10 +97,9 @@ class CloudStreamingTest {
         assertEquals("cloud stream NOT_INDEXED", CloudPlaybackException(null).message)
         for (file in cloudDir.listFiles()!!.filter { it.extension == "kt" }) {
             val text = file.readText()
-            val logs = Regex("""Timber\.tag\(TAG\)\.[a-z]\(([^)]*)\)""").findAll(text).map { it.groupValues[1] }.toList()
-            for (line in logs) {
-                for (bad in listOf("url", "path", "authorization", "user", "pass", "title", "artist", "rcError", "entry", "record")) {
-                    assertFalse("${file.name} logs $bad: $line", line.substringAfter("\",", "").contains(bad, ignoreCase = true))
+            for (args in timberArgs(text)) {
+                for (bad in listOf("url", "path", "authorization", "user", "pass", "title", "artist", "rcError", "entry", "record", "message")) {
+                    assertFalse("${file.name} logs $bad: $args", args.contains(bad, ignoreCase = true))
                 }
             }
             assertFalse("${file.name}: no other logger", Regex("""\b(Log\.[diwev]|println|AppLogger)\b""").containsMatchIn(text))
@@ -129,4 +128,44 @@ class CloudStreamingTest {
         assertTrue("only bytes on disk make it play offline", service.contains("isLocal = mediaId.isLocalMediaId() && !mediaId.isCloudMediaId(),"))
         assertFalse("the service never names the cloud package (row 888)", service.contains("iad1tya.echo.music.cloud"))
     }
+
+    /**
+     * Row 1166 (review): the arguments after the format string of every Timber call, read with parentheses and string
+     * literals balanced (a «(…)» inside the format text no longer cuts the arguments off before they are checked).
+     */
+    private fun timberArgs(text: String): List<String> =
+        Regex("""Timber\.tag\([^)]*\)\.[a-z]\(""").findAll(text).map { call ->
+            var i = call.range.last + 1
+            while (text[i].isWhitespace()) i++
+            if (text[i] == '"') {
+                i++
+                while (text[i] != '"') {
+                    if (text[i] == '\\') i++
+                    i++
+                }
+                i++
+            }
+            val start = i
+            var depth = 0
+            var inString = false
+            while (true) {
+                val c = text[i]
+                if (inString) {
+                    if (c == '\\') {
+                        i++
+                    } else if (c == '"') {
+                        inString = false
+                    }
+                } else if (c == '"') {
+                    inString = true
+                } else if (c == '(') {
+                    depth++
+                } else if (c == ')') {
+                    if (depth == 0) break
+                    depth--
+                }
+                i++
+            }
+            text.substring(start, i)
+        }.toList()
 }

@@ -51,12 +51,17 @@ object Unison {
 
     var logger: ((String) -> Unit)? = null
 
+    /**
+     * The entry filed under [videoId] is that video's own; one found by title and artist must pass [isSameSong]
+     * (title, artist, length in seconds; Aura row 1233).
+     */
     private suspend fun fetchEntry(
         videoId: String?,
         title: String,
         artist: String,
         album: String?,
         durationSeconds: Int,
+        isSameSong: (title: String?, artist: String?, seconds: Double?) -> Boolean,
     ): UnisonEntry? {
         val cleanTitle = title.trim()
         val cleanArtist = artist.trim()
@@ -71,6 +76,7 @@ object Unison {
         }
 
         return fetchByMetadata(cleanTitle, cleanArtist, album?.trim(), durationSeconds)
+            ?.takeIf { isSameSong(it.song, it.artist, null) }
     }
 
     private suspend fun fetchByVideoId(videoId: String): UnisonEntry? {
@@ -155,11 +161,12 @@ object Unison {
         artist: String,
         album: String? = null,
         durationSeconds: Int = -1,
+        isSameSong: (title: String?, artist: String?, seconds: Double?) -> Boolean,
     ): Result<String> =
         runCatching {
             require(title.isNotBlank() && artist.isNotBlank()) { "Song title and artist are required" }
             val entry =
-                fetchEntry(videoId, title, artist, album, durationSeconds)
+                fetchEntry(videoId, title, artist, album, durationSeconds, isSameSong)
                     ?: throw IllegalStateException("Lyrics unavailable")
             logger?.invoke("Unison got lyrics: format=${entry.format}, syncType=${entry.syncType}, length=${entry.lyrics.length}")
             entry.lyrics
@@ -184,7 +191,8 @@ object Unison {
         }
         if (count == 0) {
             currentCoroutineContext().ensureActive()
-            val single = fetchEntry(videoId, title, artist, album, durationSeconds)
+            // The «search lyrics» sheet: a person reads each result before choosing it.
+            val single = fetchEntry(videoId, title, artist, album, durationSeconds) { _, _, _ -> true }
             if (single != null) {
                 logger?.invoke("Unison getAllLyrics fallback to single fetch: format=${single.format}")
                 callback(single.lyrics)

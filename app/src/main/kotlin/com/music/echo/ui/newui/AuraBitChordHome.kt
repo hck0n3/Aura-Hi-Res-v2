@@ -12,9 +12,9 @@ package iad1tya.echo.music.ui.newui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -31,7 +32,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,17 +48,24 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalDatabase
@@ -177,8 +187,8 @@ internal fun AuraBitChordHomeTitle(
 
 /**
  * «Pedir música» as one glass bar: the sparkle, the name and what it does, and the spinner while it searches. The tap opens
- * the same sheet ([AuraMusicRequestCard]). Row 1046: its glass is the player menu's card — the window plate
- * ([AuraPalette.FloatingWindowPlate]) under the slab's light wash and hairline ([AuraGlassSlab]).
+ * the same sheet ([AuraMusicRequestCard]). Owner 2026-12-11: BitChord crystal ([auraTopControlGlass]), same as the quick
+ * pills under it (earlier row 1046 plate wash replaced).
  */
 @Composable
 internal fun AuraBitChordRequestBar(
@@ -193,9 +203,7 @@ internal fun AuraBitChordRequestBar(
             .fillMaxWidth()
             .height(AURA_BITCHORD_REQUEST_HEIGHT)
             .clip(AuraShapes.Pill)
-            .background(AuraPalette.FloatingWindowPlate)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+            .auraTopControlGlass(AuraShapes.Pill)
             .auraClickableInternal(onClick = onClick, contentDescription = label)
             .padding(horizontal = 16.dp),
     ) {
@@ -251,6 +259,10 @@ internal fun AuraBitChordQuickPills(
     onPinClick: (YTItem) -> Unit,
     onPinLongClick: (YTItem) -> Unit,
     modifier: Modifier = Modifier,
+    /** Row 1123 (owner 2026-12-13, «B · Portada y negro», phone): colour tiles, Sorpréndeme's row and the pins' covers ([AuraHomePortadaQuickAccess]). */
+    portada: Boolean = false,
+    /** Row 1123: the cover Top's tile draws, the first of these ([portada]; none: its colour and icon). Row 1236: one cover. */
+    topCovers: List<String> = emptyList(),
 ) {
     val database = LocalDatabase.current
     val likedCount by remember(database) { database.likedSongsCount() }.collectAsState(initial = 0)
@@ -272,42 +284,68 @@ internal fun AuraBitChordQuickPills(
     val topName = stringResource(R.string.my_top)
     val shuffleName = stringResource(R.string.shuffle)
     val pinCovers = rememberAuraPinnedCovers(pins)
-    LazyRow(
+    val likedLabel = stringResource(R.string.home_pill_liked)
+    val downloadsLabel = stringResource(R.string.home_pill_downloads)
+    val topLabel = stringResource(R.string.home_pill_top)
+    val surpriseLabel = stringResource(R.string.home_pill_surprise)
+    val openLiked = { ActionLog.tap(ActionId.HOME_QUICK_LIKED); navController.navigate("auto_playlist/liked") }
+    val openDownloads = { ActionLog.tap(ActionId.HOME_QUICK_DOWNLOADED); navController.navigate("auto_playlist/downloaded") }
+    val openTop = { ActionLog.tap(ActionId.HOME_QUICK_TOP); navController.navigate("top_playlist/$topSize") }
+    Column(modifier.fillMaxWidth()) {
+    if (portada) {
+        // The same three counts, labels, actions and logs, and Sorpréndeme's detail; a tap while it picks still cancels it.
+        AuraHomePortadaQuickAccess(
+            tiles = listOf(
+                AuraHomePortadaTile(likedCount.toString(), likedLabel, likedName, AuraIcons.HeartFilled, AuraHomePortadaLikedFill, onClick = openLiked),
+                AuraHomePortadaTile(downloadedCount.toString(), downloadsLabel, downloadedName, AuraIcons.Downloaded, AuraHomePortadaDownloadsFill, onClick = openDownloads),
+                AuraHomePortadaTile(topCount.toString(), topLabel, topName, AuraIcons.Music, AuraHomePortadaTopFill, onClick = openTop, covers = topCovers),
+            ),
+            surpriseLabel = surpriseLabel,
+            surpriseDetail = surpriseDetail,
+            surpriseClickLabel = shuffleName,
+            surprising = surprising,
+            onSurprise = onSurprise,
+            pins = pins,
+            pinCovers = pinCovers,
+            onPinClick = onPinClick,
+            onPinLongClick = onPinLongClick,
+        )
+    } else LazyRow(
         contentPadding = PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
         horizontalArrangement = Arrangement.spacedBy(AURA_BITCHORD_PILL_GAP),
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         item(key = "aura_home_pill_liked", contentType = "aura_home_pill") {
             AuraBitChordPill(
-                label = stringResource(R.string.home_pill_liked),
+                label = likedLabel,
                 detail = likedCount.toString(),
                 clickLabel = likedName,
                 icon = AuraIcons.HeartFilled,
-                onClick = { ActionLog.tap(ActionId.HOME_QUICK_LIKED); navController.navigate("auto_playlist/liked") },
+                onClick = openLiked,
             )
         }
         item(key = "aura_home_pill_downloads", contentType = "aura_home_pill") {
             AuraBitChordPill(
-                label = stringResource(R.string.home_pill_downloads),
+                label = downloadsLabel,
                 detail = downloadedCount.toString(),
                 clickLabel = downloadedName,
                 icon = AuraIcons.Downloaded,
-                onClick = { ActionLog.tap(ActionId.HOME_QUICK_DOWNLOADED); navController.navigate("auto_playlist/downloaded") },
+                onClick = openDownloads,
             )
         }
         item(key = "aura_home_pill_top", contentType = "aura_home_pill") {
             AuraBitChordPill(
-                label = stringResource(R.string.home_pill_top),
+                label = topLabel,
                 detail = topCount.toString(),
                 clickLabel = topName,
                 icon = AuraIcons.Music,
-                onClick = { ActionLog.tap(ActionId.HOME_QUICK_TOP); navController.navigate("top_playlist/$topSize") },
+                onClick = openTop,
             )
         }
         item(key = "aura_home_pill_surprise", contentType = "aura_home_pill") {
             // A tap while it is picking cancels the pick ([onSurprise], UI_INVENTORY §10).
             AuraBitChordPill(
-                label = stringResource(R.string.home_pill_surprise),
+                label = surpriseLabel,
                 detail = surpriseDetail,
                 clickLabel = shuffleName,
                 icon = AuraIcons.Shuffle,
@@ -328,10 +366,205 @@ internal fun AuraBitChordQuickPills(
             )
         }
     }
+    }
 }
 
 private val AURA_BITCHORD_PILL_GAP = 8.dp
 private val AURA_BITCHORD_PIN_COVER = 28.dp
+
+/**
+ * One colour tile of [AuraHomePortadaQuickAccess]: what a quick pill showed ([value], [label]) and opens ([onClick]), on [fill];
+ * with four [covers] (Top), those covers instead of the colour and the [icon].
+ */
+internal class AuraHomePortadaTile(
+    val value: String,
+    val label: String,
+    val clickLabel: String,
+    val icon: ImageVector,
+    val fill: Brush,
+    val onClick: () -> Unit,
+    val covers: List<String> = emptyList(),
+)
+
+/** The tiles' colours (mock16 `gen_inicio.py`: Me gusta pink, Descargas teal; Top's amber where it has no covers). */
+private val AuraHomePortadaLikedFill = Brush.linearGradient(listOf(Color(0xFFFF6AA2), Color(0xFFB3245E)))
+private val AuraHomePortadaDownloadsFill = Brush.linearGradient(listOf(Color(0xFF38E0C4), Color(0xFF127A86)))
+private val AuraHomePortadaTopFill = SolidColor(Color(0xFFE0A92A))
+
+private val AuraHomePortadaTileShape = RoundedCornerShape(18.dp)
+private val AURA_PORTADA_TILE_HEIGHT = 110.dp
+private val AURA_PORTADA_PIN = 104.dp
+private val AuraHomePortadaPinShape = RoundedCornerShape(14.dp)
+
+/**
+ * Me gusta · Descargas · Top as three colour [tiles] with their figure big (each opens what its pill opened), «Sorpréndeme» with
+ * its detail as a row with a separator (the spinner while it picks; a tap then cancels, [onSurprise]), and the [pins] under
+ * «Fijadas en inicio» as a row of 104 dp covers with the pin in a solid circle and the name under them (tap opens, long press
+ * opens the menu). No pins, no row. Static: no motion, no blur.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun AuraHomePortadaQuickAccess(
+    tiles: List<AuraHomePortadaTile>,
+    surpriseLabel: String,
+    surpriseDetail: String,
+    surpriseClickLabel: String,
+    surprising: Boolean,
+    onSurprise: () -> Unit,
+    pins: List<YTItem>,
+    pinCovers: Map<String, AuraGeneratedCover>,
+    onPinClick: (YTItem) -> Unit,
+    onPinLongClick: (YTItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AURA_BITCHORD_GUTTER)
+                .padding(top = 10.dp, bottom = 4.dp),
+        ) {
+            tiles.forEach { tile -> AuraHomePortadaTileCard(tile, Modifier.weight(1f)) }
+        }
+        Column(Modifier.padding(horizontal = AURA_BITCHORD_GUTTER)) {
+            AuraHomePortadaRow(
+                title = surpriseLabel,
+                detail = surpriseDetail,
+                clickLabel = surpriseClickLabel,
+                onClick = onSurprise,
+                badge = Modifier.clip(CircleShape).background(AuraPalette.CardFill),
+            ) {
+                if (surprising) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AuraPalette.OnGround)
+                } else {
+                    AuraIconGlyph(icon = AuraIcons.Shuffle, contentDescription = null, size = 20.dp, tint = AuraPalette.OnGround)
+                }
+            }
+            AuraDivider()
+        }
+        if (pins.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.speed_dial),
+                style = AuraType.ContentSection.copy(fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold),
+                color = AuraPalette.OnGround,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier
+                    .padding(horizontal = AURA_BITCHORD_GUTTER)
+                    .padding(top = 20.dp, bottom = 10.dp)
+                    .semantics { heading() },
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                items(pins, key = { "aura_home_portada_pin_" + it.id }, contentType = { "aura_home_portada_pin" }) { pin ->
+                    Column(
+                        modifier = Modifier
+                            .width(AURA_PORTADA_PIN)
+                            .combinedClickable(onClick = { onPinClick(pin) }, onClickLabel = pin.title, onLongClick = { onPinLongClick(pin) }),
+                    ) {
+                        Box {
+                            AuraCover(
+                                thumbnailUrl = pin.thumbnail,
+                                size = AURA_PORTADA_PIN,
+                                seed = pin.title,
+                                shape = AuraHomePortadaPinShape,
+                                generated = pinCovers[pin.id],
+                                listArt = pin is com.music.innertube.models.PlaylistItem,
+                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(auraGlassTint()),
+                            ) {
+                                AuraIconGlyph(icon = AuraIcons.Pin, contentDescription = null, size = 13.dp, tint = AuraPalette.Teal)
+                            }
+                        }
+                        Text(
+                            text = pin.title,
+                            style = AuraType.RowTitle.copy(fontWeight = FontWeight.Bold),
+                            color = AuraPalette.OnGround,
+                            maxLines = 3,
+                            overflow = AuraDefaultOverflow,
+                            modifier = Modifier.padding(top = 7.dp, bottom = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One colour tile: its icon at the top, its figure big and its name at the foot; Top with a cover draws it under a shade.
+ * Row 1236 third review (owner: «No quiero cuadrícula en las listas», «Sí, en todas»): ONE cover — the first — never a 2×2 of
+ * four, as «Mi top»'s own header.
+ */
+@Composable
+private fun AuraHomePortadaTileCard(tile: AuraHomePortadaTile, modifier: Modifier) {
+    val cover = tile.covers.firstOrNull()
+    val covered = cover != null
+    Box(
+        modifier = modifier
+            .clip(AuraHomePortadaTileShape)
+            .background(tile.fill)
+            .auraClickableInternal(onClick = tile.onClick, contentDescription = tile.clickLabel),
+    ) {
+        if (cover != null) {
+            AuraStableCoverImage(
+                url = cover,
+                contentScale = ContentScale.Crop,
+                decodeTo = 256,
+                seed = cover,
+                modifier = Modifier.matchParentSize(),
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))),
+            )
+        }
+        Column(
+            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = AURA_PORTADA_TILE_HEIGHT)
+                .padding(12.dp),
+        ) {
+            if (covered) {
+                Spacer(Modifier.height(30.dp))
+            } else {
+                AuraIconGlyph(icon = tile.icon, contentDescription = null, size = 30.dp, tint = Color.White)
+            }
+            Column(Modifier.padding(top = 8.dp)) {
+                Text(
+                    text = tile.value,
+                    style = AuraType.RowTitle.copy(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.4).sp),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 20.sp),
+                )
+                Text(
+                    text = tile.label,
+                    style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = AuraDefaultOverflow,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = AuraType.RowSubtitle.fontSize),
+                )
+            }
+        }
+    }
+}
 
 /** One pill: 44 dp of glass ([AuraTopControlSize]) inside its 48 dp touch target. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -371,6 +604,7 @@ private fun AuraBitChordPill(
                 shape = RoundedCornerShape(6.dp),
                 decodeTo = 96,
                 generated = pinCover,
+                listArt = pin is com.music.innertube.models.PlaylistItem,
             )
             else -> AuraIconGlyph(icon = icon, contentDescription = null, size = 18.dp, tint = AuraPalette.OnGround)
         }
@@ -441,7 +675,8 @@ internal fun AuraBitChordShelfHeader(
                 .weight(1f)
                 .padding(vertical = 10.dp),
         ) {
-            Text(
+            // Row 1107 (owner 2026-12-12, «C · Revista»): on a phone, Inicio's shelf titles are small grey capitals.
+            if (auraBitChordHomePhone()) AuraRevistaShelfTitle(title) else Text(
                 text = title,
                 style = AuraType.RowTitle,
                 color = AuraPalette.OnGround,
@@ -483,6 +718,25 @@ internal fun AuraBitChordShelfHeader(
 }
 
 /**
+ * Row 1107 (owner 2026-12-12, Inicio «C · Revista», phone): a shelf's title as Radio's group labels (LiveRadioScreen.kt
+ * `AuraLiveRadioGroupLabel`): small grey capitals, 6 dp further in. Still a heading, and TalkBack reads [title] as written.
+ */
+@Composable
+internal fun AuraRevistaShelfTitle(title: String, modifier: Modifier = Modifier) {
+    Text(
+        text = title.uppercase(java.util.Locale.ROOT),
+        style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+        color = AuraPalette.OnGroundMuted,
+        maxLines = 2,
+        overflow = AuraDefaultOverflow,
+        modifier = modifier
+            .padding(start = 6.dp)
+            // Fresh review: no contentDescription — in a clickable header it replaced the merged texts («Ver todo») for TalkBack.
+            .semantics { heading() },
+    )
+}
+
+/**
  * Inicio's frosted bar (BitChord's tab bar). Row 1031 (review): its actions are the shared pill of every tab
  * ([AuraBitChordTopActions], row 1032) — the same chevron, animation, [auraHasTopActions] gate and sideways scroll when the open
  * pill does not fit — never a copy of its own. [barWidth] comes from the bar's own constraints so the open pill stays inside it.
@@ -501,6 +755,7 @@ internal fun AuraBitChordHomeTopBar(
             title = null,
             scrolled = scrolled,
             actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = barWidth) }) else null,
+            actionsAtStart = true,
         )
     }
 }

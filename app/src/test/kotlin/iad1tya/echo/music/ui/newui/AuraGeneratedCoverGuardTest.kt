@@ -85,14 +85,17 @@ class AuraGeneratedCoverGuardTest {
         assertTrue(main("ui/newui/AuraSearchSuggestions.kt").contains("generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },"))
         assertTrue(main("ui/newui/AuraSearchSuggestions.kt").contains("generated = auraGeneratedCoverFor(item.playlist),"))
         val online = main("ui/newui/AuraOnlinePlaylistScreen.kt")
-        assertTrue(online.contains("generated = auraGeneratedCoverFor(playlist),"))
+        // Row 1080: the release page's sleeve never draws the frame (row 1049(2)); the previous design's covers keep it.
+        assertTrue(online.contains("generated = if (auraBitChordChrome()) null else auraGeneratedCoverFor(playlist),"))
+        assertFalse(online.substringAfter("AuraReleaseSleeveCover(").substringBefore(")").contains("generated"))
         // Row 1002: the phone's list pages draw it whole (name and mark) as a card, no longer under the full-bleed hero.
         assertTrue(online.contains("val generated = auraGeneratedCoverFor(playlist)") && online.contains("AuraFramedHeaderCard(statusBarInset = false) { side ->"))
         val local = main("ui/newui/AuraLocalPlaylistScreen.kt")
         assertTrue(local.contains("val generated = auraGeneratedCoverFor(playlist.playlist)"))
         assertTrue(local.contains("AuraFramedHeaderCard(\n") && local.contains("content = cover,"))
         assertFalse(online.contains("lettering = false") || local.contains("lettering = false"))
-        assertTrue(main("ui/newui/AuraLibraryTabs.kt").contains("generated = auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),"))
+        // Owner 2026-12-12 («Portada limpia solo en la lista»): Listas' rows in the new design show the list's own cover; the grid, the previous design, TV and car keep the frame.
+        assertTrue(main("ui/newui/AuraLibraryTabs.kt").contains("generated = if (appleList && viewType == LibraryViewType.LIST) null else auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),"))
         assertTrue(main("ui/newui/AuraLibraryPins.kt").contains("generated = auraGeneratedCoverFor(resolved),"))
         val tiles = main("ui/tv/TvTiles.kt")
         assertTrue(tiles.contains("generated = auraGeneratedCoverFor(this),"))
@@ -155,11 +158,11 @@ class AuraGeneratedCoverGuardTest {
         assertTrue("the pin of Listas", main("ui/newui/AuraLibraryTabs.kt").contains("badge = if (pinned) {"))
         val grid = main("ui/newui/AuraSearchWide.kt").substringAfter("internal fun AuraSearchGridCard(").substringBefore("// ── The split")
         assertTrue("the type badge of Buscar a lo ancho", grid.contains("generated = entry.generated?.copy(badgeTopStart = true),"))
-        // Row 1049 (review): the frame of the wide header / old design's card is `headerFrame` (none in the new design); its name
-        // still ends above the ✎.
+        // Row 1049 (review): the frame of the wide header / old design's card is `headerFrame` (none in the new design); it tells
+        // the frame about the ✎.
         assertTrue("the ✎ of the wide header", main("ui/newui/AuraLocalPlaylistScreen.kt").contains("generated = headerFrame.copy(buttonBottomEnd = editable),"))
-        // Row 1002: the frame draws every generated cover; the name ends above the ✎ there (AuraFramedCoverGuardTest).
-        assertTrue(main("ui/newui/AuraFramedCover.kt").contains("if (cover.buttonBottomEnd) margin.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else margin"))
+        // Row 1208 (owner 2026-12-14): the frame writes no name, so nothing of it can sit under the ✎ (AuraFramedCoverGuardTest).
+        assertFalse(main("ui/newui/AuraFramedCover.kt").contains("text = cover.title"))
         // The ✎ (8 + 36 dp).
         assertTrue(AURA_GENERATED_BUTTON_CLEAR > 8.dp + 36.dp)
     }

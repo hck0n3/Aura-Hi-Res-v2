@@ -68,8 +68,14 @@ object SpotifyArtistInfo {
         val kind: String? = null,
     )
 
-    /** [info] when Spotify has the artist; without it, [failed] tells a request that went unanswered from «Spotify has no such artist». */
-    data class Outcome(val info: Info?, val failed: Boolean)
+    /**
+     * [info] when Spotify has the artist; without it, [failed] tells a request that went unanswered from «Spotify has no such artist».
+     * Row 1239 (review M1): [partial] — its «Aparece en» pages stopped part way (a later page went unanswered): shown, never final.
+     */
+    data class Outcome(val info: Info?, val failed: Boolean, val partial: Boolean = false)
+
+    /** Row 1239 (review M1): the «Aparece en» records read ([items]) and whether every page asked for answered ([complete]). */
+    data class AppearsOnRead(val items: List<AppearsOn>, val complete: Boolean)
 
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
     private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
@@ -186,6 +192,124 @@ object SpotifyArtistInfo {
         }.distinctBy { it.release.id }
     }
 
+    /** Row 1239: the records `queryArtistAppearsOn` is asked for a page at a time (psst's page). */
+    const val APPEARS_ON_PAGE = 50
+
+    /**
+     * Row 1239 (owner, beta 19: «"Aparece en"… lo comparo con Apple Music y Spotify y nada que ver»): every page of Spotify's «Aparece en»
+     * ([page]: the `artistUnion` at an offset, null when unanswered), [APPEARS_ON_PAGE] at a time from 0, until its `totalCount`, an
+     * empty page or [iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.MAX_SPOTIFY_APPEARS_ON] — then the overview's [preview]
+     * (its first records), each record once, in Spotify's order. An unanswered page keeps what came before it; none answered: [preview].
+     * Review M1: a page past the first that went unanswered leaves the read not [AppearsOnRead.complete] (asked again on a later visit);
+     * the first one unanswered is complete only when [notServed] says Spotify does not serve the query (its hash refused): the overview's
+     * records, as before row 1239. Second review (M-a): a 429 or the network on the first page is no such answer.
+     */
+    internal suspend fun allAppearsOn(
+        preview: List<AppearsOn>,
+        notServed: () -> Boolean = { true },
+        page: suspend (offset: Int) -> JsonObject?,
+    ): AppearsOnRead {
+        val max = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.MAX_SPOTIFY_APPEARS_ON
+        val read = ArrayList<AppearsOn>()
+        var offset = 0
+        var complete = true
+        while (offset < max) {
+            val union = page(offset)
+            if (union == null) {
+                complete = offset == 0 && notServed()
+                break
+            }
+            val section = union["relatedContent"].obj()?.get("appearsOn").obj()
+            if (section?.get("items").arr().isNullOrEmpty()) break
+            read += appearsOnOf(union)
+            offset += APPEARS_ON_PAGE
+            val total = section?.get("totalCount").str()?.toIntOrNull()
+            if (total != null && offset >= total) break
+        }
+        return AppearsOnRead((read + preview).distinctBy { it.release.id }.take(max), complete)
+    }
+
+    /** Row 1286: the releases `queryArtistDiscographyAll` is asked for a page at a time (as [APPEARS_ON_PAGE]). */
+    const val DISCOGRAPHY_PAGE = 50
+
+    /** Row 1286: the releases read ([releases]) and whether every page asked for answered ([complete]). */
+    data class DiscographyRead(val releases: List<Release>, val complete: Boolean)
+
+    /** Row 1286: `discography.all` of an `artistUnion` ([Spotify.artistDiscographyAll]): each item's first release, once by id. */
+    internal fun discographyAllOf(artistUnion: JsonObject?): List<Release> =
+        artistUnion?.get("discography").obj()?.get("all").obj()?.get("items").arr().orEmpty()
+            .mapNotNull { item -> releaseOf(item.obj()?.get("releases").obj()?.get("items").arr()?.firstOrNull()) }
+            .distinctBy { it.id }
+
+    /**
+     * Row 1286 (owner: «completar la discografía que se ve en pantalla»; «de Spotify solo llega una parte»): every page of the artist's
+     * whole Spotify discography ([page]: the `artistUnion` at an offset, null when unanswered), [DISCOGRAPHY_PAGE] at a time from 0, until
+     * its `totalCount`, an empty page or [iad1tya.echo.music.utils.AppleMusicArtistPage.LOOKUP_CAP] — then the overview's [preview], each
+     * release once. The same reading as [allAppearsOn]: a page past the first that went unanswered leaves it not [DiscographyRead.complete];
+     * the first one unanswered gives [preview] alone, complete only when [notServed] says Spotify does not serve the query (412).
+     */
+    internal suspend fun allDiscography(
+        preview: List<Release>,
+        notServed: () -> Boolean = { true },
+        page: suspend (offset: Int) -> JsonObject?,
+    ): DiscographyRead {
+        val max = iad1tya.echo.music.utils.AppleMusicArtistPage.LOOKUP_CAP
+        val read = ArrayList<Release>()
+        var offset = 0
+        var complete = true
+        while (offset < max) {
+            val union = page(offset)
+            if (union == null) {
+                complete = offset == 0 && notServed()
+                break
+            }
+            val all = union["discography"].obj()?.get("all").obj()
+            if (all?.get("items").arr().isNullOrEmpty()) break
+            read += discographyAllOf(union)
+            offset += DISCOGRAPHY_PAGE
+            val total = all?.get("totalCount").str()?.toIntOrNull()
+            if (total != null && offset >= total) break
+        }
+        return DiscographyRead((read + preview).distinctBy { it.id }.take(max), complete)
+    }
+
+    /**
+     * Row 1286: [allDiscography] of the Spotify artist [spotifyId], [preview] being the overview's releases. With the token in memory; with
+     * none, one read token first — never a new one for a refused page (a rotated hash would mint one per artist). Nothing logged.
+     */
+    suspend fun fetchDiscography(context: android.content.Context, spotifyId: String, preview: List<Release>): DiscographyRead {
+        if (Spotify.accessToken == null) {
+            val repository = iad1tya.echo.music.spotifyimport.SpotifyImportRepository.get(context)
+            val hasToken = runCatching { repository.ensureSpotifyReadToken() }.getOrDefault(false)
+            currentCoroutineContext().ensureActive()
+            if (!hasToken) return DiscographyRead(preview, complete = false)
+        }
+        var firstFailure: Throwable? = null
+        var refreshed = false
+        val read = allDiscography(preview, notServed = { (firstFailure as? Spotify.SpotifyException)?.statusCode == 412 }) { offset ->
+            withFreshToken(
+                mayRefresh = { !refreshed.also { refreshed = true } },
+                refresh = {
+                    val repository = iad1tya.echo.music.spotifyimport.SpotifyImportRepository.get(context)
+                    runCatching { repository.ensureSpotifyReadToken() }.getOrDefault(false).also { currentCoroutineContext().ensureActive() }
+                },
+            ) { Spotify.artistDiscographyAll(spotifyId, DISCOGRAPHY_PAGE, offset) }
+                .onFailure { if (offset == 0) firstFailure = it }.getOrNull()
+        }
+        currentCoroutineContext().ensureActive()
+        return read
+    }
+
+    /**
+     * Row 1286 (review): [read], and once more after [refresh] when it failed with 401 (the token in memory expired) and [mayRefresh] — as
+     * [withReadToken] does, once per read; never for any other failure (a refused query, 412, would mint a token per artist).
+     */
+    internal suspend fun <T> withFreshToken(mayRefresh: () -> Boolean, refresh: suspend () -> Boolean, read: suspend () -> Result<T>): Result<T> {
+        val first = read()
+        if ((first.exceptionOrNull() as? Spotify.SpotifyException)?.statusCode != 401 || !mayRefresh()) return first
+        return if (refresh()) read() else first
+    }
+
     /** The parts of one `artistUnion` (see [Spotify.artistOverview]) the artist page uses; null when it is not an artist. */
     fun parseOverview(artistUnion: JsonObject, spotifyId: String, artistName: String): Info? = runCatching {
         if (artistUnion["profile"].obj() == null) return@runCatching null
@@ -221,15 +345,20 @@ object SpotifyArtistInfo {
         val id = pickArtistId(found.artists?.items.orEmpty(), name) ?: return Outcome(null, failed = false)
         val overview = withReadToken(context) { Spotify.artistOverview(id) } ?: return Outcome(null, failed = true)
         val info = parseOverview(overview, id, name)
-        // Owner 2026-12-08: the overview may not carry «Aparece en»; then, for the artist page only ([withAppearsOn]), one page of its own
-        // query with the token already in hand — never a new token for it (a rejected hash would mint one per artist). Unanswered: the
-        // page goes on without it.
-        if (!withAppearsOn || info == null || info.appearsOn.isNotEmpty() || Spotify.accessToken == null) {
+        // Owner 2026-12-08: for the artist page only ([withAppearsOn]), its own query with the token already in hand — never a new token
+        // for it (a rejected hash would mint one per artist). Row 1239: every page of it ([allAppearsOn]), not only when the overview
+        // carries none (the overview carries its first records alone). Unanswered: the overview's records.
+        if (!withAppearsOn || info == null || Spotify.accessToken == null) {
             return Outcome(info, failed = false)
         }
-        val appearsOn = Spotify.artistAppearsOn(id).getOrNull()?.let(::appearsOnOf).orEmpty()
+        // Second review (M-a): why the first page went unanswered — only a refused hash (412) is «Spotify does not serve it».
+        var firstFailure: Throwable? = null
+        val appearsOn = allAppearsOn(info.appearsOn, notServed = { (firstFailure as? Spotify.SpotifyException)?.statusCode == 412 }) { offset ->
+            Spotify.artistAppearsOn(id, APPEARS_ON_PAGE, offset).onFailure { if (offset == 0) firstFailure = it }.getOrNull()
+        }
         currentCoroutineContext().ensureActive()
-        return Outcome(if (appearsOn.isEmpty()) info else info.copy(appearsOn = appearsOn), failed = false)
+        val items = appearsOn.items
+        return Outcome(if (items == info.appearsOn) info else info.copy(appearsOn = items), failed = false, partial = !appearsOn.complete)
     }
 
     /**

@@ -118,6 +118,7 @@ import iad1tya.echo.music.constants.ListItemHeight
 import iad1tya.echo.music.constants.PlayerBackgroundStyle
 import iad1tya.echo.music.constants.QueueEditLockKey
 import iad1tya.echo.music.constants.ShowCommentButtonKey
+import iad1tya.echo.music.constants.SmartQueueFocusKey
 import iad1tya.echo.music.echomusic.AudioDeviceBottomSheet
 import iad1tya.echo.music.echomusic.isBluetoothHeadphoneConnected
 import iad1tya.echo.music.extensions.metadata
@@ -137,6 +138,7 @@ import iad1tya.echo.music.ui.screens.CommentSheet
 import iad1tya.echo.music.playback.CastConnectionHandler
 import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.SmartMix
+import iad1tya.echo.music.playback.SmartQueueFocus
 import iad1tya.echo.music.ui.utils.ShowMediaInfo
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
@@ -150,6 +152,7 @@ import iad1tya.echo.music.utils.ShareLinks
 import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.lookupExportedFileUri
 import iad1tya.echo.music.utils.makeTimeString
+import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.utils.shareContentUri
 import iad1tya.echo.music.utils.shareLocalAudio
@@ -459,6 +462,10 @@ fun AuraQueue(
                     val safeFrom = from.coerceIn(0, queueWindows.lastIndex.coerceAtLeast(0))
                     val safeTo = to.coerceIn(0, queueWindows.lastIndex.coerceAtLeast(0))
                     if (!playerConnection.player.shuffleModeEnabled) {
+                        // Row 1218: a song the user placed by hand is his; a later like / dislike never moves it again.
+                        playerConnection.service.forgetSmartTail(
+                            runCatching { playerConnection.player.getMediaItemAt(safeFrom).mediaId }.getOrNull(),
+                        )
                         playerConnection.player.moveMediaItem(safeFrom, safeTo)
                     } else {
                         playerConnection.player.setShuffleOrder(
@@ -1161,6 +1168,23 @@ fun AuraQueue(
                                                     modifier = Modifier.padding(top = 8.dp),
                                                 )
                                             }
+                                        }
+                                    }
+
+                                    // Row 1219 (owner 2026-12-14): «Conocidas · Equilibrado · Descubrir» — only the ORDER of what the smart
+                                    // queue adds; changing it re-ranks the smart songs already queued (row 1218).
+                                    if (!isListenTogetherGuest) {
+                                        item(key = "aura_smart_queue_focus", contentType = "aura_autoplay_chips") {
+                                            var focus by rememberEnumPreference(SmartQueueFocusKey, SmartQueueFocus.BALANCED)
+                                            ChipsRow(
+                                                chips = listOf(
+                                                    SmartQueueFocus.FAMILIAR to stringResource(R.string.smart_queue_focus_familiar),
+                                                    SmartQueueFocus.BALANCED to stringResource(R.string.smart_queue_focus_balanced),
+                                                    SmartQueueFocus.DISCOVER to stringResource(R.string.smart_queue_focus_discover),
+                                                ),
+                                                currentValue = focus,
+                                                onValueUpdate = { focus = it },
+                                            )
                                         }
                                     }
 

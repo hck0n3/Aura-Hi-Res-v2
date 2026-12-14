@@ -1,7 +1,9 @@
 // Aura Hi-Res «edge» Worker. Three small jobs, no accounts, no user identifiers:
 //   1) GET  /v1/config           signed remote switches + one notice (the app verifies the signature; unsigned = ignored)
 //      PUT  /v1/admin/config     (ADMIN_TOKEN) set them
-//   2) cron                      watches YouTube's player and e-mails you once when it changes
+//   2) cron                      watches YouTube's player and e-mails you once when it changes; with a GitHub App (GH_APP_ID +
+//                                GH_APP_PRIVATE_KEY, preferred) or a GH_DISPATCH_TOKEN it also starts the «Player autoheal»
+//                                GitHub workflow (workflow_dispatch) every 30 minutes
 //   8) POST /v1/diag             the user pressed «Enviar registro»: stores the log 7 days, returns a short case code
 //      GET  /v1/diag/<code>      (ADMIN_TOKEN) read it
 // Nothing here downloads or runs code on the phones: a flag only turns on or off code the app already has.
@@ -230,6 +232,137 @@ export async function sendAlert(env, subject, text, doFetch = fetch, info = {}) 
     }
   }
   return false; // not configured: the change stays pending and is retried
+}
+
+// GitHub's own cron runs the autoheal workflow only now and then (5 runs in 3 days, 2026-12); this cron is every 30 minutes.
+// Not exported: workerd refuses a module whose named exports are plain strings (the Worker would not start).
+const AUTOHEAL_OWNER = "hck0n3";
+const AUTOHEAL_REPO_NAME = "Aura-Hi-Res-v2";
+const AUTOHEAL_REPO = `${AUTOHEAL_OWNER}/${AUTOHEAL_REPO_NAME}`;
+const AUTOHEAL_WORKFLOW = "player-autoheal.yml";
+const GITHUB_HEADERS = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "aura-edge-worker" };
+
+const b64url = (bytes) => b64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+/** DER length bytes. */
+function derLength(n) {
+  if (n < 0x80) return [n];
+  const out = [];
+  for (let v = n; v > 0; v >>= 8) out.unshift(v & 0xff);
+  return [0x80 | out.length, ...out];
+}
+
+/**
+ * The GitHub App's private key as PKCS#8 DER. GitHub hands out PKCS#1 («BEGIN RSA PRIVATE KEY»); WebCrypto only imports PKCS#8,
+ * so a PKCS#1 key is wrapped in the PKCS#8 envelope here (the owner needs no openssl). Line breaks typed as «\n» are tolerated.
+ */
+export function appKeyPkcs8(pem) {
+  const text = String(pem || "").replace(/\\n/g, "\n");
+  const m = text.match(/-----BEGIN ((?:RSA )?PRIVATE KEY)-----([\s\S]*?)-----END \1-----/);
+  if (!m) throw new Error("not a PEM private key");
+  const der = unb64(m[2].replace(/[^A-Za-z0-9+/=]/g, ""));
+  if (m[1] === "PRIVATE KEY") return der;
+  // SEQUENCE { INTEGER 0, SEQUENCE { OID 1.2.840.113549.1.1.1 (rsaEncryption), NULL }, OCTET STRING { pkcs1 } }
+  const algo = [0x02, 0x01, 0x00, 0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
+  const octet = [0x04, ...derLength(der.length)];
+  const inner = algo.length + octet.length + der.length;
+  const out = new Uint8Array([0x30, ...derLength(inner), ...algo, ...octet, ...der]);
+  return out;
+}
+
+/** The short-lived JWT (RS256, 10 minutes at most, 60 s back for clock drift) that authenticates the App itself. */
+export async function appJwt(appId, pem, nowSeconds = Math.floor(Date.now() / 1000)) {
+  const key = await crypto.subtle.importKey("pkcs8", appKeyPkcs8(pem), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const enc = (o) => b64url(new TextEncoder().encode(JSON.stringify(o)));
+  const unsigned = `${enc({ alg: "RS256", typ: "JWT" })}.${enc({ iat: nowSeconds - 60, exp: nowSeconds + 540, iss: String(appId).trim() })}`;
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  return `${unsigned}.${b64url(sig)}`;
+}
+
+/**
+ * A token to start workflows: «{token}» or «{error}». Preferred: the GitHub App (GH_APP_ID + GH_APP_PRIVATE_KEY, optional
+ * GH_APP_INSTALLATION_ID): a token minted for THIS run only, valid one hour, for this one repository and «Actions: write» only.
+ * Its runs are triggered by «<app>[bot]», which gradle.yml and player-publish.yml refuse (row 1202, review 1). Fallback:
+ * GH_DISPATCH_TOKEN, a personal token. Honest warning: a personal token acts AS THE OWNER, so with «Actions: write» it can
+ * also start gradle.yml (beta and stable releases) and the manual «Publicar» of player_configs.json; the owner-only guards in
+ * those workflows do NOT stop it. Neither identity can push code or tags.
+ */
+async function dispatchToken(env, doFetch) {
+  const appId = String(env.GH_APP_ID || "").trim();
+  const appKey = String(env.GH_APP_PRIVATE_KEY || "").trim();
+  if (appId && appKey) {
+    let jwt;
+    try {
+      jwt = await appJwt(appId, appKey);
+    } catch {
+      return { error: "failed:app-key" };
+    }
+    const auth = { ...GITHUB_HEADERS, authorization: `Bearer ${jwt}` };
+    let installation = String(env.GH_APP_INSTALLATION_ID || "").trim();
+    if (!installation) {
+      const res = await doFetch(`https://api.github.com/repos/${AUTOHEAL_REPO}/installation`, { headers: auth });
+      if (res.status !== 200) return { error: `failed:app-${res.status}` };
+      installation = String((await res.json()).id || "");
+      if (!/^\d+$/.test(installation)) return { error: "failed:app-installation" };
+    }
+    const res = await doFetch(`https://api.github.com/app/installations/${encodeURIComponent(installation)}/access_tokens`, {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({ repositories: [AUTOHEAL_REPO_NAME], permissions: { actions: "write" } }),
+    });
+    if (res.status !== 201) return { error: `failed:app-${res.status}` };
+    const token = String((await res.json()).token || "");
+    return token ? { token } : { error: "failed:app-token" };
+  }
+  const pat = String(env.GH_DISPATCH_TOKEN || "").trim();
+  return pat ? { token: pat } : { error: "skipped" };
+}
+
+/**
+ * Starts the autoheal workflow on main (see dispatchToken for the identity). Without a configured identity, nothing happens.
+ * Returns "skipped" | "dispatched" | "failed:<status>" | "failed:app-<status|key|installation|token>" | "failed:network"; it
+ * never throws, so the watcher next to it always runs. Only the workflow's own fixed input travels: no user data, and the
+ * Worker still never resolves songs nor sends code to the phones.
+ */
+export async function triggerAutoheal(env, doFetch = fetch) {
+  try {
+    const { token, error } = await dispatchToken(env, doFetch);
+    if (!token) return error;
+    const res = await doFetch(`https://api.github.com/repos/${AUTOHEAL_REPO}/actions/workflows/${AUTOHEAL_WORKFLOW}/dispatches`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, ...GITHUB_HEADERS, "content-type": "application/json" },
+      body: JSON.stringify({ ref: "main", inputs: { source: "cloudflare" } }),
+    });
+    return res.status === 204 ? "dispatched" : `failed:${res.status}`;
+  } catch {
+    return "failed:network";
+  }
+}
+
+/** Failures the next run will not fix by itself: a wrong, expired or revoked identity, or a workflow GitHub does not know. */
+const AUTOHEAL_NEEDS_OWNER = /^failed:(?:401|403|404|422|app-.*)$/;
+
+/**
+ * Remembers a failed trigger in KV (autoheal:last-failure, 7 days) and, when it needs the owner, tells him through the same
+ * channel as the watcher (sendAlert), at most once a day. Returns "ok" | "recorded" | "alerted"; never throws.
+ */
+export async function reportAutoheal(env, result, notify = sendAlert, now = Date.now()) {
+  try {
+    if (result === "dispatched" || result === "skipped") return "ok";
+    await env.EDGE.put("autoheal:last-failure", JSON.stringify({ result, at: new Date(now).toISOString() }), { expirationTtl: 7 * 86400 });
+    if (!AUTOHEAL_NEEDS_OWNER.test(result)) return "recorded";
+    const dayKey = `autoheal:alerted:${new Date(now).toISOString().slice(0, 10)}`;
+    if (await env.EDGE.get(dayKey)) return "recorded";
+    const ok = await notify(env, "Aura: el Worker no puede arrancar el robot de auto-reparación",
+      `GitHub respondió «${result}». Revisa la GitHub App del Worker (GH_APP_ID, GH_APP_PRIVATE_KEY, instalación en ${AUTOHEAL_REPO_NAME}) ` +
+      `o el token GH_DISPATCH_TOKEN (caducado o borrado), y que player-autoheal.yml esté en main. Mientras tanto el robot solo ` +
+      `arranca con el cron de GitHub. Este aviso se repite como mucho una vez al día.`);
+    if (!ok) return "recorded";
+    await env.EDGE.put(dayKey, "1", { expirationTtl: 2 * 86400 });
+    return "alerted";
+  } catch {
+    return "recorded";
+  }
 }
 
 // ── 4) Last.fm style tags, shared ────────────────────────────────────────────────────────────────────────────────────────────
@@ -661,5 +794,6 @@ export default {
   },
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(watchYoutube(env));
+    ctx.waitUntil(triggerAutoheal(env).then((result) => reportAutoheal(env, result)).catch(() => {}));
   },
 };

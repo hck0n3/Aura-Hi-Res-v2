@@ -42,6 +42,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.*
@@ -49,6 +50,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -68,6 +71,21 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import iad1tya.echo.music.ui.newui.auraTopControlGlass
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
@@ -177,7 +195,7 @@ fun AxionEqScreen(
     }
     if (showManageDialog) {
         ManagePresetsDialog(
-            customProfiles = customProfiles,
+            customProfiles = AuraUniversalProV2.mine(customProfiles),
             onDismiss = { showManageDialog = false },
             onDeleteSelected = { ids ->
                 viewModel.deleteProfiles(ids)
@@ -212,9 +230,43 @@ fun AxionEqScreen(
             iad1tya.echo.music.ui.component.AuraTopAppBar(
                 title = { Text(stringResource(R.string.echo_equalizer)) },
                 navigationIcon = {
-                    iad1tya.echo.music.ui.component.IconButton(onClick = { ActionLog.tap(ActionId.EQ_BACK); onBackClick() }, onLongClick = null) {
-                        Icon(painter = painterResource(R.drawable.arrow_back), contentDescription = null)
+                    val back: @Composable () -> Unit = {
+                        iad1tya.echo.music.ui.component.IconButton(onClick = { ActionLog.tap(ActionId.EQ_BACK); onBackClick() }, onLongClick = null) {
+                            Icon(painter = painterResource(R.drawable.arrow_back), contentDescription = null)
+                        }
                     }
+                    // Row 1132 («C · Estudio»): the back button floats in a round glass circle on the new design.
+                    if (skin.darkGround) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .size(iad1tya.echo.music.ui.newui.AuraSpacing.MinTouchTarget)
+                                .auraTopControlGlass(CircleShape),
+                        ) { back() }
+                    } else {
+                        back()
+                    }
+                },
+                // Row 1132: the equalizer switch moved from its own row into the bar, on the right; its description is
+                // what TalkBack reads with it.
+                actions = {
+                    val switchLabel = stringResource(R.string.eq_enable_title) + ". " + stringResource(R.string.eq_enable_summary)
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = { ActionLog.tap(ActionId.EQ_ENABLE); viewModel.setEnabled(it) },
+                        thumbContent = {
+                            Icon(
+                                painter = painterResource(id = if (enabled) R.drawable.check else R.drawable.close),
+                                contentDescription = null,
+                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                            )
+                        },
+                        modifier = Modifier
+                            .padding(end = 12.dp)
+                            .tvFocusable(enabled = iad1tya.echo.music.ui.utils.rememberAuraTvFocus(), shape = AuraShapes.Pill)
+                            .semantics { contentDescription = switchLabel },
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = ground,
@@ -388,10 +440,12 @@ fun AxionEqScreen(
                 // «siempre y cuando tengan el ecualizador»: whenever the EQ is on, changed or not.
                 visible = enabled,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    // Owner 2026-12-13: «el botón flotante, que sea solo el icono de guardar del lado derecho» — a round
+                    // icon-only button at the right edge of the content column (same action, glass and TV focus).
+                    .align(Alignment.BottomEnd)
                     // Owner 2026-12-02: «el botón flotante de guardar no se ve». The shell's mini player floats over the
                     // bottom of every screen and covered it; it sits above the player-aware inset, like the other lists.
-                    .padding(bottom = saveBottomInset + 16.dp),
+                    .padding(bottom = saveBottomInset + 16.dp, end = (maxWidth - contentWidth) / 2 + 16.dp),
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
@@ -402,7 +456,7 @@ fun AxionEqScreen(
                             shape = AuraShapes.Pill,
                             scaleFocused = 1.06f,
                         )
-                        .height(52.dp)
+                        .size(56.dp)
                         .clip(AuraShapes.Pill)
                         .then(
                             if (saveLiquid) {
@@ -419,23 +473,13 @@ fun AxionEqScreen(
                                     .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
                             },
                         )
-                        .auraClickableInternal(onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE); showSaveDialog = true }),
+                        .auraClickableInternal(
+                            onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE); showSaveDialog = true },
+                            contentDescription = stringResource(R.string.eq_save),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = AuraPalette.Teal, modifier = Modifier.size(18.dp))
-                        Text(
-                            stringResource(R.string.eq_save),
-                            style = AuraType.Chip,
-                            color = AuraPalette.OnGround,
-                            maxLines = 1,
-                            overflow = AuraDefaultOverflow,
-                        )
-                    }
+                    Icon(Icons.Rounded.Save, contentDescription = stringResource(R.string.eq_save), tint = AuraPalette.Teal, modifier = Modifier.size(26.dp))
                 }
             }
         }
@@ -568,14 +612,16 @@ private fun eqFftBadgeLevel(peak: Float): Float = when {
     else -> 0f
 }
 
-/** The FFT meter, reading the per-frame snapshot in ITS OWN scope (row 334). Same math as before. */
+/**
+ * The FFT meter, reading the per-frame snapshot in ITS OWN scope (row 334). Same math as before. Row 1132: it draws the
+ * panel's backdrop (bars only); its words moved to [EqFftStatusBadge] in the panel's header.
+ */
 @Composable
 private fun EqFftMeterLive(
     snapshotState: State<EqFftSnapshot>,
     expectedGainDb: Double,
     skin: AuraPanelSkin,
-    needsPermission: Boolean,
-    onPermissionClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val fftSnapshot = snapshotState.value
     val displayPeak = remember(fftSnapshot.peak, expectedGainDb) {
@@ -598,9 +644,92 @@ private fun EqFftMeterLive(
     EqFftMeter(
         snapshot = displaySnapshot,
         skin = skin,
-        needsPermission = needsPermission,
-        onPermissionClick = onPermissionClick,
+        modifier = modifier,
     )
+}
+
+/**
+ * The meter's words and traffic light in the panel's corner (row 1132): «Requiere micrófono — toca para permitir»
+ * (tap = ask, HALLAZGO-053), «Sin señal», «Saturación», «Cerca del límite» or «OK», with the same colours as before.
+ * Row 334: the snapshot is read through [derivedStateOf], so this recomposes only when the words or the colour change.
+ */
+@Composable
+private fun EqFftStatusBadge(
+    snapshotState: State<EqFftSnapshot>,
+    expectedGainDb: Double,
+    skin: AuraPanelSkin,
+    needsPermission: Boolean,
+    onPermissionClick: () -> Unit,
+) {
+    val gainState = rememberUpdatedState(expectedGainDb)
+    val status by remember(snapshotState) {
+        derivedStateOf {
+            val s = snapshotState.value
+            s.hasSignal to eqFftBadgeLevel(eqFftDisplayPeak(s.peak, gainState.value))
+        }
+    }
+    val (hasSignal, level) = status
+    val text = when {
+        needsPermission -> "Requiere micrófono — toca para permitir"
+        !hasSignal -> "Sin señal"
+        level >= EQ_FFT_SATURATE_THRESHOLD -> "Saturación"
+        level >= EQ_FFT_AMBER_THRESHOLD -> "Cerca del límite"
+        else -> "OK"
+    }
+    val color = if (needsPermission) EqFftAmber else eqFftTrafficColor(level, skin.accent)
+    val pill: @Composable () -> Unit = {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .clip(AuraShapes.Pill)
+                .background(color.copy(alpha = 0.14f))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(color),
+            )
+            // Review of row 1132: the level words have different widths; the pill keeps the widest one's room so the
+            // header's wrap (and everything under it, faders included) never moves while the music plays.
+            Box {
+                if (!needsPermission) {
+                    for (word in listOf("Sin señal", "Saturación", "Cerca del límite", "OK")) {
+                        Text(
+                            text = word,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+                        )
+                    }
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = color,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+    if (needsPermission) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .heightIn(min = iad1tya.echo.music.ui.newui.AuraSpacing.MinTouchTarget)
+                .tvFocusable(enabled = iad1tya.echo.music.ui.utils.rememberAuraTvFocus(), shape = AuraShapes.Pill)
+                .clip(AuraShapes.Pill)
+                .auraClickableInternal(onClick = { ActionLog.tap(ActionId.EQ_METER_PERMISSION); onPermissionClick() }),
+        ) { pill() }
+    } else {
+        pill()
+    }
 }
 
 private data class EqFftSnapshot(
@@ -710,97 +839,66 @@ private fun rememberEqFftMeter(
     return snapshot
 }
 
+/** How strongly the spectrum shows behind the curve (row 1132): present, never louder than the curve on top. */
+private const val EQ_FFT_BACKDROP_ALPHA = 0.30f
+
+/** The live spectrum as the panel's backdrop (row 1132): the same bars and saturation line as before, dim, behind the curve. */
 @Composable
 private fun EqFftMeter(
     snapshot: EqFftSnapshot,
     skin: AuraPanelSkin,
     modifier: Modifier = Modifier,
-    needsPermission: Boolean = false,
-    onPermissionClick: () -> Unit = {},
 ) {
     val accent = skin.accent
-    val plate = skin.fill
-    val line = skin.line
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(AbsoluteSmoothCornerShape(20.dp, 60))
-            .background(plate)
-            .border(1.dp, line, AbsoluteSmoothCornerShape(20.dp, 60))
-            .then(if (needsPermission) Modifier.clickable { ActionLog.tap(ActionId.EQ_METER_PERMISSION); onPermissionClick() } else Modifier)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Medidor FFT en vivo",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = skin.ink,
-            )
-            Text(
-                text = when {
-                    // HALLAZGO-053: Android 14+ refuses Visualizer init without RECORD_AUDIO.
-                    // Tell the owner WHY the meter is dark and that tapping fixes it, instead of
-                    // the generic "Sin señal" that reads as a broken feature.
-                    needsPermission -> "Requiere micrófono — toca para permitir"
-                    !snapshot.hasSignal -> "Sin señal"
-                    snapshot.peak >= EQ_FFT_SATURATE_THRESHOLD -> "Saturación"
-                    snapshot.peak >= EQ_FFT_AMBER_THRESHOLD -> "Cerca del límite"
-                    else -> "OK"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (needsPermission) EqFftAmber else eqFftTrafficColor(snapshot.peak, accent),
-            )
-        }
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(72.dp),
-        ) {
-            val barGap = 3.dp.toPx()
-            val barWidth = ((size.width - barGap * (EQ_FFT_BAR_COUNT - 1)) / EQ_FFT_BAR_COUNT).coerceAtLeast(2f)
-            val h = size.height
-            snapshot.bars.forEachIndexed { i, level ->
-                val x = i * (barWidth + barGap)
-                val barH = (level * h * 0.92f).coerceAtLeast(if (level > 0.02f) 2.dp.toPx() else 0f)
-                val color = eqFftTrafficColor(level, accent)
+    Canvas(modifier = modifier) {
+        val barGap = 3.dp.toPx()
+        val barWidth = ((size.width - barGap * (EQ_FFT_BAR_COUNT - 1)) / EQ_FFT_BAR_COUNT).coerceAtLeast(2f)
+        val h = size.height
+        snapshot.bars.forEachIndexed { i, level ->
+            val x = i * (barWidth + barGap)
+            val barH = (level * h * 0.92f).coerceAtLeast(if (level > 0.02f) 2.dp.toPx() else 0f)
+            if (barH > 0f) {
                 drawRoundRect(
-                    color = line.copy(alpha = 0.35f),
-                    topLeft = Offset(x, 0f),
-                    size = androidx.compose.ui.geometry.Size(barWidth, h),
+                    color = eqFftTrafficColor(level, accent).copy(alpha = EQ_FFT_BACKDROP_ALPHA),
+                    topLeft = Offset(x, h - barH),
+                    size = androidx.compose.ui.geometry.Size(barWidth, barH),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()),
                 )
-                if (barH > 0f) {
-                    drawRoundRect(
-                        color = color,
-                        topLeft = Offset(x, h - barH),
-                        size = androidx.compose.ui.geometry.Size(barWidth, barH),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()),
-                    )
-                }
             }
-            val satY = h * (1f - EQ_FFT_SATURATE_THRESHOLD * 0.92f)
-            drawLine(
-                accent.copy(alpha = 0.45f),
-                Offset(0f, satY),
-                Offset(size.width, satY),
-                1.dp.toPx(),
-            )
         }
+        val satY = h * (1f - EQ_FFT_SATURATE_THRESHOLD * 0.92f)
+        drawLine(
+            accent.copy(alpha = EQ_FFT_BACKDROP_ALPHA * 0.8f),
+            Offset(0f, satY),
+            Offset(size.width, satY),
+            1.dp.toPx(),
+        )
     }
 }
 
 /** Slider throw at phone width. Grown by [eqVerticalScale] when the pane is wider. */
 private val BAND_SLIDER_TRAVEL = 200.dp
 
-/** Height of the read-only EQ curve preview at phone width. */
-private val EQ_CURVE_HEIGHT = 130.dp
+/**
+ * Height of the curve panel's graph at phone width (row 1132): the curve with its draggable nodes and the live FFT behind
+ * it share it, where the 130 dp preview and the 72 dp meter used to stack.
+ */
+private val EQ_CURVE_HEIGHT = 180.dp
+
+/** The curve keeps ±[EqConstants.GAIN_MAX] inside this share of the graph's half height (the preview's 0.85). */
+private const val EQ_CURVE_SPAN = 0.85f
+
+/** Horizontal room at each end of the curve, so the first and last nodes are drawn and grabbed whole. */
+private val EQ_CURVE_NODE_INSET = 14.dp
+
+/** The band labels under the curve grow with the system font up to this scale, no further (row 1144). */
+private const val EQ_CURVE_LABEL_MAX_FONT_SCALE = 1.5f
+
+/** Least room between two band labels under the curve; closer than this, labels are thinned out (row 1144). */
+private val EQ_CURVE_LABEL_GAP = 4.dp
+
+/** How far above or below a node a finger may land and still take it (the parametric graph's 28 dp). */
+private val EQ_CURVE_GRAB_RADIUS = 28.dp
 
 /** Height of the interactive parametric-EQ graph at phone width. */
 private val PEQ_GRAPH_HEIGHT = 220.dp
@@ -827,10 +925,9 @@ private fun eqVerticalScale(available: Dp, base: Dp): Float =
     if (available <= base) 1f else (available / base).coerceAtMost(EQ_VERTICAL_SCALE_MAX)
 
 /**
- * The existing EQ controls — enable card, preamp, curve preview + presets, mode toggle, the graphic /
- * parametric editor, the save / custom-preset / export / device rows. Extracted verbatim so both the
- * narrow (single column) and wide (left column) layouts render identical content. This is laid out
- * inside a vertically-scrolling [Column] supplied by the caller.
+ * The EQ controls (row 1132, «C · Estudio»): the curve panel with the live FFT behind it, the band inspector, the
+ * preamp, the folded faders, the presets row and one group of rows for the rest. One column at every width (#49),
+ * laid out inside a vertically-scrolling [Column] supplied by the caller.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -950,34 +1047,105 @@ private fun ColumnScope.EqMainContent(
         }
     }
 
-    // Fila 358 (dueño 2026-10-08: "quiero que la parte de sonido y ecualizador estén bien distribuidas en un
-    // orden correcto"). One reading order, top to bottom: (1) the switch, (2) the gain in, (3) pick a curve
-    // (factory presets, then yours), (4) per-headphone correction, (5) tune it, (6) save, (7) effects that sit on
-    // top of the EQ, (8) tools. Every control that was here is still here — only its place changed — except
-    // "Volumen Seguro", which lives in Ajustes ▸ Sonido (it was the same switch twice).
-    Material3SettingsGroup(
-        items = listOf(
-            Material3SettingsItem(
-                icon = painterResource(R.drawable.equalizer),
-                title = { Text(stringResource(R.string.eq_enable_title)) },
-                description = { Text(stringResource(R.string.eq_enable_summary)) },
-                trailingContent = {
-                    Switch(
-                        checked = enabled,
-                        onCheckedChange = { viewModel.setEnabled(it) },
-                        thumbContent = {
-                            Icon(
-                                painter = painterResource(id = if (enabled) R.drawable.check else R.drawable.close),
-                                contentDescription = null,
-                                modifier = Modifier.size(SwitchDefaults.IconSize),
-                            )
-                        },
-                    )
-                },
-                onClick = { ActionLog.tap(ActionId.EQ_ENABLE); viewModel.setEnabled(!enabled) },
-            ),
-        ),
-    )
+    // Row 1132 (owner 2026-12-13, «C · Estudio»): one reading order, top to bottom — the panel (live FFT dim at the back,
+    // the curve bright on top: in Gráfico its nodes ARE the bands; in Paramétrico the parametric graph), the selected
+    // band's inspector, the preamp, the faders folded, the presets row, and ONE group of rows for everything else.
+    // Every control of fila 358 is still here; a row's sheet holds exactly the controls that row used to show inline.
+    var openSheet by remember { mutableStateOf<EqSheetKind?>(null) }
+    val bandQs = viewModel.graphicQs.collectAsState().value
+    val bandTypes = viewModel.graphicTypes.collectAsState().value
+    // The band the curve's nodes, the inspector and the typed values work on (Gráfico).
+    var selectedBand by remember { mutableIntStateOf(0) }
+    val sel = selectedBand.coerceIn(0, EqConstants.BAND_COUNT - 1)
+    var typingBand by remember { mutableStateOf(false) }
+
+    // C4 (row 334): only EqFftMeterLive reads the per-frame snapshot, inside the panel's graph.
+    val fftUnderlay: @Composable BoxScope.() -> Unit = {
+        if (fftMeterEnabled) {
+            EqFftMeterLive(
+                snapshotState = fftSnapshotState,
+                expectedGainDb = expectedGainDb,
+                skin = skin,
+                // Review of row 1132: its own layer, so the per-frame meter repaints only itself — not the panel's curve,
+                // labels and the parametric response that share the panel's clip layer.
+                modifier = Modifier.matchParentSize().graphicsLayer(),
+            )
+        }
+    }
+    val panelHeader: @Composable () -> Unit = {
+        EqPanelHeader(
+            skin = skin,
+            fftOn = fftMeterEnabled,
+            // Mode toggle: Gráfico (10-band, EqConstants.BAND_COUNT, default) vs Paramétrico (5–8 free PEQ bands). Stays
+            // enabled while Auto-EQ is active (Auto-EQ is a separate cascaded stage, not a lock).
+            modeToggle = {
+                EqModeToggle(
+                    eqMode = eqMode,
+                    enabled = graphicEnabled,
+                    skin = skin,
+                    onModeChange = { viewModel.setEqMode(it) },
+                )
+            },
+            badge = {
+                EqFftStatusBadge(
+                    snapshotState = fftSnapshotState,
+                    expectedGainDb = expectedGainDb,
+                    skin = skin,
+                    needsPermission = fftNeedsPermission,
+                    onPermissionClick = { recordAudioLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                )
+            },
+        )
+    }
+
+    when (eqMode) {
+        EqMode.GRAPHIC -> {
+            EqCurvePanel(
+                skin = skin,
+                header = panelHeader,
+                underlay = fftUnderlay,
+                bandGains = bandGains,
+                enabled = graphicEnabled,
+                selectedBand = sel,
+                onSelectBand = { selectedBand = it },
+                onBandChange = { i, v -> viewModel.setBandGainLive(i, v) },
+                onBandCommit = { viewModel.commit() },
+                onDragActiveChange = onSliderDragActiveChange,
+                onLongPressBand = { selectedBand = it; typingBand = true },
+            )
+            EqBandInspector(
+                skin = skin,
+                band = sel,
+                bandGains = bandGains,
+                noticeGains = selectionGains,
+                bandQs = bandQs,
+                bandTypes = bandTypes,
+                enabled = graphicEnabled,
+                typing = typingBand,
+                onTypingChange = { typingBand = it },
+                onSelectBand = { selectedBand = it },
+                onBandChange = { i, v -> viewModel.setBandGainLive(i, v) },
+                onBandQChange = { i, q -> viewModel.setGraphicBandQLive(i, q) },
+                onBandTypeChange = { i, t -> viewModel.setGraphicBandType(i, t) },
+                onBandCommit = { viewModel.commit() },
+                onReset = { viewModel.reset() },
+            )
+        }
+        EqMode.PARAMETRIC -> PeqGraphEditor(
+            bands = peqBands,
+            enabled = graphicEnabled,
+            onBandChange = { i, freq, q, gain, type ->
+                viewModel.setPeqBand(i, freq, q, gain, type)
+            },
+            onBandCommit = { viewModel.commitPeq() },
+            onAddBand = { viewModel.addPeqBand() },
+            onRemoveBand = { viewModel.removePeqBand(it) },
+            onReset = { viewModel.resetPeq() },
+            skin = skin,
+            header = panelHeader,
+            underlay = fftUnderlay,
+        )
+    }
 
     // Preamp applies to both modes (graphic + parametric) so it stays visible always.
     PreampCard(
@@ -990,198 +1158,43 @@ private fun ColumnScope.EqMainContent(
         onDragActiveChange = onSliderDragActiveChange,
     )
 
-    if (fftMeterEnabled) {
-        EqFftMeterLive(
-            snapshotState = fftSnapshotState,
-            expectedGainDb = expectedGainDb,
-            skin = skin,
-            needsPermission = fftNeedsPermission,
-            onPermissionClick = { recordAudioLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-        )
-    }
-
-    // Curve preview + factory presets drive/show the 10-band (EqConstants.BAND_COUNT) GRAPHIC curve
-    // only — hidden in PARAMETRIC mode where they'd be inaudible and misleading.
     if (eqMode == EqMode.GRAPHIC) {
-        // Live preview of the overall EQ curve — easier to read the shape than 10 separate sliders.
-        EqCurvePreview(bandGains = bandGains, enabled = enabled, skin = skin)
-
-        FactoryPresetGrid(
-            skin = skin,
-            // Selection reads the FROZEN gains while a finger is on a fader (#181) — the live
-            // gains would deselect the preset mid-drag and toggle the description box above the
-            // band card, shifting the layout under the finger.
-            bandGains = selectionGains,
-            enabled = graphicEnabled,
-            onPresetClick = { viewModel.applyPreset(it) },
-        )
-    }
-
-    if (customProfiles.isNotEmpty()) {
-        CustomPresetRow(
-            customProfiles = customProfiles,
-            // Same frozen-selection rule as FactoryPresetGrid (#181).
-            bandGains = selectionGains,
-            enabled = enabled,
-            onApplyProfile = { viewModel.applySavedProfile(it) },
-            onEditClick = onManageClick,
-        )
-    }
-
-    // Auto-EQ picker lives here (not under Sonido). Active = status chip + clear; inactive = entry button.
-    if (autoEqActive) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AssistChip(
-                onClick = { },
-                enabled = false,
-                label = { Text("Auto-EQ activo — tu EQ se suma encima") },
-                modifier = Modifier.weight(1f),
+        // The ten faders, folded: the curve's nodes do the same. Unfolded they are exactly the faders of before.
+        EqFadersFold(skin = skin) {
+            BandEqCard(
+                skin = skin,
+                bandGains = bandGains,
+                bandQs = bandQs,
+                enabled = graphicEnabled,
+                onBandChange = { i, v -> viewModel.setBandGainLive(i, v) },
+                onBandCommit = { viewModel.commit() },
+                onDragActiveChange = onSliderDragActiveChange,
             )
-            androidx.compose.material3.TextButton(
-                onClick = { ActionLog.tap(ActionId.EQ_AUTOEQ_CLEAR); viewModel.clearAutoEq() },
-            ) {
-                Text("Quitar Auto-EQ")
-            }
         }
-        iad1tya.echo.music.ui.component.AuraOutlinedButton(
-            onClick = { ActionLog.tap(ActionId.EQ_AUTOEQ_CHANGE); onAutoEqClick() },
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-        ) { Text("Cambiar Auto-EQ (por auricular)") }
-    } else {
-        iad1tya.echo.music.ui.component.AuraOutlinedButton(
-            onClick = { ActionLog.tap(ActionId.EQ_AUTOEQ_OPEN); onAutoEqClick() },
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-        ) { Text("Auto-EQ (por auricular)") }
     }
 
-    // Mode toggle: Gráfico (10-band, EqConstants.BAND_COUNT, default) vs Paramétrico (5–8 free PEQ bands). Stays enabled while
-    // Auto-EQ is active (Auto-EQ is a separate cascaded stage, not a lock).
-    EqModeToggle(
-        eqMode = eqMode,
+    // Factory presets drive/show the 10-band GRAPHIC curve only — hidden in PARAMETRIC mode where they'd be inaudible
+    // and misleading; the saved ones show in both modes, as before. Row 1270: «Aura Universal Pro v2» shows in both (picking it
+    // switches to GRAPHIC itself, applySavedProfile), and «Míos» goes without it; its chips keep customProfiles (its stored copy).
+    val mineProfiles = remember(customProfiles) { AuraUniversalProV2.mine(customProfiles) }
+    EqPresetsRow(
+        skin = skin,
+        graphic = eqMode == EqMode.GRAPHIC,
+        // Selection reads the FROZEN gains while a finger is on a fader or a node (#181).
+        selectionGains = selectionGains,
         enabled = graphicEnabled,
-        onModeChange = { viewModel.setEqMode(it) },
+        customCount = mineProfiles.size,
+        onPresetClick = { viewModel.applyPreset(it) },
+        // Row 1234: the same call as any saved profile's chip in «Míos».
+        onUniversalProV2Click = { viewModel.applySavedProfile(AuraUniversalProV2.profileIn(customProfiles)) },
+        onOpenAll = { openSheet = EqSheetKind.PRESETS },
     )
 
-    when (eqMode) {
-        EqMode.GRAPHIC -> BandEqCard(
-            skin = skin,
-            bandGains = bandGains,
-            bandQs = viewModel.graphicQs.collectAsState().value,
-            bandTypes = viewModel.graphicTypes.collectAsState().value,
-            onBandQChange = { i, q -> viewModel.setGraphicBandQLive(i, q) },
-            onBandTypeChange = { i, t -> viewModel.setGraphicBandType(i, t) },
-            onAudibleDemo = { viewModel.playAudibleDemo() },
-            enabled = graphicEnabled,
-            onBandChange = { i, v -> viewModel.setBandGainLive(i, v) },
-            onBandCommit = { viewModel.commit() },
-            onReset = { viewModel.reset() },
-            onDragActiveChange = onSliderDragActiveChange,
-        )
-        EqMode.PARAMETRIC -> PeqGraphEditor(
-            bands = peqBands,
-            enabled = graphicEnabled,
-            onBandChange = { i, freq, q, gain, type ->
-                viewModel.setPeqBand(i, freq, q, gain, type)
-            },
-            onBandCommit = { viewModel.commitPeq() },
-            onAddBand = { viewModel.addPeqBand() },
-            onRemoveBand = { viewModel.removePeqBand(it) },
-            onReset = { viewModel.resetPeq() },
-        )
-    }
-
-    AbCompareCard(
-        enabled = enabled,
-        referenceGainDb = viewModel.abReferenceGainDb.collectAsState().value,
-        onPreview = { viewModel.previewBypass(it) },
-    )
-
-    // ── Efectos sobre el ecualizador ──────────────────────────────────────────────────────────────
-    // Both depend on the switch above (EqBypass.toneStages), which is why they live here and not in Sonido.
+    // ── Everything else: one group of rows ──────────────────────────────────────────────────────────
+    // Both effects depend on the equalizer switch (EqBypass.toneStages), which is why they live here and not in Sonido.
     val (tidalSimulation, onTidalSimulationChange) = rememberPreference(TidalSimulationEnabledKey, defaultValue = true)
     val (deEsser, onDeEsserChange) = rememberPreference(DeEsserEnabledKey, defaultValue = DeEsserDefault)
-    Material3SettingsGroup(
-        title = stringResource(R.string.eq_effects_title),
-        items = listOf(
-            Material3SettingsItem(
-                icon = painterResource(R.drawable.tune),
-                title = { Text(stringResource(R.string.eq_tidal_signature_title)) },
-                description = { Text(stringResource(R.string.eq_tidal_signature_desc)) },
-                trailingContent = {
-                    Switch(
-                        checked = tidalSimulation,
-                        onCheckedChange = onTidalSimulationChange,
-                    )
-                },
-                onClick = { onTidalSimulationChange(!tidalSimulation) },
-            ),
-            Material3SettingsItem(
-                icon = painterResource(R.drawable.tune),
-                title = { Text(stringResource(R.string.eq_de_esser_title)) },
-                description = { Text(stringResource(R.string.eq_de_esser_desc)) },
-                trailingContent = {
-                    Switch(
-                        checked = deEsser,
-                        onCheckedChange = onDeEsserChange,
-                    )
-                },
-                onClick = { onDeEsserChange(!deEsser) },
-            ),
-        ),
-    )
-
-    SpatialAudioSection(skin = skin)
-
-    // ── Herramientas ──────────────────────────────────────────────────────────────────────────────
     val verification by viewModel.verification.collectAsState()
-    Material3SettingsGroup(
-        title = "Herramientas",
-        items = listOf(
-            Material3SettingsItem(
-                icon = painterResource(R.drawable.graphic_eq),
-                title = { Text("Medidor FFT en vivo") },
-                description = {
-                    Text(
-                        if (highPerf || DeviceCapabilities.tier(context) == DeviceTier.LOW) {
-                            "Visualiza el espectro en tiempo real. Desactivado por defecto en Modo Rendimiento o gama baja."
-                        } else {
-                            "Visualiza el espectro en tiempo real con semáforo verde / ámbar / cian."
-                        },
-                    )
-                },
-                trailingContent = {
-                    Switch(
-                        checked = fftMeterEnabled,
-                        onCheckedChange = onFftMeterChange,
-                    )
-                },
-                onClick = { onFftMeterChange(!fftMeterEnabled) },
-            ),
-            Material3SettingsItem(
-                icon = painterResource(R.drawable.graphic_eq),
-                title = { Text("Verificar ecualizador") },
-                description = {
-                    Text("Mide dentro del motor la ganancia en cada frecuencia y el pico con ruido rosa a −0.1 dBFS, y lo compara con la curva dibujada.")
-                },
-                onClick = { ActionLog.tap(ActionId.EQ_VERIFY); viewModel.runVerification() },
-            ),
-        ),
-    )
-    verification?.let { EqVerificationDialog(result = it, onDismiss = viewModel::dismissVerification) }
-
-    // Assign EQ profiles to output devices (phone / Bluetooth), applied automatically on connect.
-    iad1tya.echo.music.ui.component.AuraOutlinedButton(
-        onClick = { ActionLog.tap(ActionId.EQ_PER_DEVICE); onDeviceClick() },
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-    ) { Text("EQ por dispositivo") }
-
     // Export / import EQ profiles (EQ curve + effects) as a JSON file.
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
@@ -1189,120 +1202,1071 @@ private fun ColumnScope.EqMainContent(
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.importProfiles(it) } }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        iad1tya.echo.music.ui.component.AuraOutlinedButton(
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // Auto-EQ picker lives here (not under Sonido). Active = its state, «Quitar» and «Cambiar»; inactive = the entry.
+        EqGroupRow(
+            skin = skin,
+            first = true,
+            last = false,
+            icon = painterResource(R.drawable.headset_applemusic),
+            title = if (autoEqActive) "Cambiar Auto-EQ (por auricular)" else "Auto-EQ (por auricular)",
+            subtitle = if (autoEqActive) "Auto-EQ activo — tu EQ se suma encima" else null,
+            onClick = {
+                if (autoEqActive) ActionLog.tap(ActionId.EQ_AUTOEQ_CHANGE) else ActionLog.tap(ActionId.EQ_AUTOEQ_OPEN)
+                onAutoEqClick()
+            },
+            trailing = if (autoEqActive) {
+                {
+                    androidx.compose.material3.TextButton(
+                        onClick = { ActionLog.tap(ActionId.EQ_AUTOEQ_CLEAR); viewModel.clearAutoEq() },
+                    ) {
+                        Text("Quitar Auto-EQ", maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            } else {
+                null
+            },
+        )
+        EqGroupSlot(skin = skin, first = false, last = false) {
+            AbCompareCard(
+                enabled = enabled,
+                referenceGainDb = viewModel.abReferenceGainDb.collectAsState().value,
+                onPreview = { viewModel.previewBypass(it) },
+            )
+        }
+        if (eqMode == EqMode.GRAPHIC) {
+            // Guaranteed-audible check: an extreme curve for 5 s, then back to the user's tuning.
+            EqGroupRow(
+                skin = skin,
+                first = false,
+                last = false,
+                icon = rememberVectorPainter(iad1tya.echo.music.ui.newui.AuraIcons.Play),
+                title = "Prueba audible (5 s): graves −9 · agudos +9",
+                onClick = { ActionLog.tap(ActionId.EQ_AUDIBLE_DEMO); viewModel.playAudibleDemo() },
+                chevron = false,
+            )
+        }
+        EqGroupRow(
+            skin = skin,
+            first = false,
+            last = false,
+            icon = painterResource(R.drawable.tune),
+            title = stringResource(R.string.eq_effects_title),
+            subtitle = stringResource(R.string.eq_tidal_signature_title) + ": " + (if (tidalSimulation) "sí" else "no") +
+                " · " + stringResource(R.string.eq_de_esser_title) + ": " + (if (deEsser) "sí" else "no"),
+            onClick = { openSheet = EqSheetKind.EFFECTS },
+        )
+        EqSpatialRow(skin = skin, onClick = { openSheet = EqSheetKind.SPATIAL })
+        EqGroupRow(
+            skin = skin,
+            first = false,
+            last = false,
+            icon = painterResource(R.drawable.graphic_eq),
+            title = "Herramientas",
+            subtitle = "Medidor FFT en vivo · Verificar ecualizador",
+            onClick = { openSheet = EqSheetKind.TOOLS },
+        )
+        // Assign EQ profiles to output devices (phone / Bluetooth), applied automatically on connect.
+        EqGroupRow(
+            skin = skin,
+            first = false,
+            last = false,
+            icon = rememberVectorPainter(iad1tya.echo.music.ui.newui.AuraIcons.Device),
+            title = "EQ por dispositivo",
+            onClick = { ActionLog.tap(ActionId.EQ_PER_DEVICE); onDeviceClick() },
+        )
+        EqGroupRow(
+            skin = skin,
+            first = false,
+            last = false,
+            icon = rememberVectorPainter(iad1tya.echo.music.ui.newui.AuraIcons.Export),
+            title = "Exportar perfiles",
             onClick = { ActionLog.tap(ActionId.EQ_EXPORT); exportLauncher.launch("aura-eq-perfiles.json") },
-            modifier = Modifier.weight(1f),
-            shape = MaterialTheme.shapes.medium,
-        ) { Text("Exportar perfiles") }
-        iad1tya.echo.music.ui.component.AuraOutlinedButton(
+        )
+        EqGroupRow(
+            skin = skin,
+            first = false,
+            last = true,
+            icon = rememberVectorPainter(iad1tya.echo.music.ui.newui.AuraIcons.Download),
+            title = "Importar",
             onClick = { ActionLog.tap(ActionId.EQ_IMPORT); importLauncher.launch(arrayOf("application/json")) },
-            modifier = Modifier.weight(1f),
-            shape = MaterialTheme.shapes.medium,
-        ) { Text("Importar") }
+        )
+    }
+    verification?.let { EqVerificationDialog(result = it, onDismiss = viewModel::dismissVerification) }
+
+    when (openSheet) {
+        EqSheetKind.PRESETS -> EqSheetWindow(onDismiss = { openSheet = null }) {
+            // Row 1270: in PARAMETRIC only its «Aura Universal Pro v2» entry.
+            FactoryPresetGrid(
+                skin = skin,
+                // Same frozen-selection rule as the presets row (#181).
+                bandGains = selectionGains,
+                enabled = graphicEnabled,
+                factoryPresets = eqMode == EqMode.GRAPHIC,
+                onPresetClick = { viewModel.applyPreset(it) },
+                // Row 1234: the same call as any saved profile's chip in «Míos».
+                onUniversalProV2Click = { viewModel.applySavedProfile(AuraUniversalProV2.profileIn(customProfiles)) },
+            )
+            if (mineProfiles.isNotEmpty()) {
+                CustomPresetRow(
+                    customProfiles = mineProfiles,
+                    bandGains = selectionGains,
+                    enabled = enabled,
+                    onApplyProfile = { viewModel.applySavedProfile(it) },
+                    onEditClick = onManageClick,
+                )
+            }
+        }
+        EqSheetKind.EFFECTS -> EqSheetWindow(onDismiss = { openSheet = null }) {
+            Material3SettingsGroup(
+                title = stringResource(R.string.eq_effects_title),
+                items = listOf(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.tune),
+                        title = { Text(stringResource(R.string.eq_tidal_signature_title)) },
+                        description = { Text(stringResource(R.string.eq_tidal_signature_desc)) },
+                        trailingContent = {
+                            Switch(
+                                checked = tidalSimulation,
+                                onCheckedChange = onTidalSimulationChange,
+                            )
+                        },
+                        onClick = { onTidalSimulationChange(!tidalSimulation) },
+                    ),
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.tune),
+                        title = { Text(stringResource(R.string.eq_de_esser_title)) },
+                        description = { Text(stringResource(R.string.eq_de_esser_desc)) },
+                        trailingContent = {
+                            Switch(
+                                checked = deEsser,
+                                onCheckedChange = onDeEsserChange,
+                            )
+                        },
+                        onClick = { onDeEsserChange(!deEsser) },
+                    ),
+                ),
+            )
+        }
+        EqSheetKind.SPATIAL -> EqSheetWindow(onDismiss = { openSheet = null }) {
+            SpatialAudioSection(skin = skin)
+        }
+        EqSheetKind.TOOLS -> EqSheetWindow(onDismiss = { openSheet = null }) {
+            Material3SettingsGroup(
+                title = "Herramientas",
+                items = listOf(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.graphic_eq),
+                        title = { Text("Medidor FFT en vivo") },
+                        description = {
+                            Text(
+                                if (highPerf || DeviceCapabilities.tier(context) == DeviceTier.LOW) {
+                                    "Visualiza el espectro en tiempo real. Desactivado por defecto en Modo Rendimiento o gama baja."
+                                } else {
+                                    "Visualiza el espectro en tiempo real con semáforo verde / ámbar / cian."
+                                },
+                            )
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = fftMeterEnabled,
+                                onCheckedChange = onFftMeterChange,
+                            )
+                        },
+                        onClick = { onFftMeterChange(!fftMeterEnabled) },
+                    ),
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.graphic_eq),
+                        title = { Text("Verificar ecualizador") },
+                        description = {
+                            Text("Mide dentro del motor la ganancia en cada frecuencia y el pico con ruido rosa a −0.1 dBFS, y lo compara con la curva dibujada.")
+                        },
+                        onClick = { ActionLog.tap(ActionId.EQ_VERIFY); viewModel.runVerification() },
+                    ),
+                ),
+            )
+        }
+        null -> Unit
     }
 
     Spacer(modifier = Modifier.height(60.dp))
 }
 
+/** The sheets of the group's rows (row 1132): each holds exactly the controls its row used to show inline. */
+private enum class EqSheetKind { PRESETS, EFFECTS, SPATIAL, TOOLS }
 
+/** One sheet: the app's bottom sheet (TV skin and remote focus included), its content scrolling. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EqCurvePreview(bandGains: FloatArray, enabled: Boolean, skin: AuraPanelSkin) {
-    val accent = skin.accent
-    val curveColor = if (enabled) accent else accent.copy(alpha = 0.35f)
-    val gridColor = skin.hairline
-    val plate = skin.fill
-    val line = skin.line
-    val maxGain = iad1tya.echo.music.eq.data.EqConstants.GAIN_MAX
-    
-    // Animate color based on enablement
-    val animatedCurveColor by androidx.compose.animation.animateColorAsState(
-        targetValue = curveColor,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 500)
-    )
+private fun EqSheetWindow(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    iad1tya.echo.music.ui.component.AuraModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
 
-    // #49(c) — the preview was a flat 130dp at every width, so on a wide pane it read as a squashed letterbox.
-    // Height now follows the measured width via [eqVerticalScale] (clamped, and exactly 130dp on a phone).
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-    val curveHeight = EQ_CURVE_HEIGHT * eqVerticalScale(maxWidth, EQ_CURVE_SCALE_BASE_WIDTH)
-    androidx.compose.foundation.Canvas(
+/** The panel's plate (row 1132): solid, as every surface that does not float. */
+private val EqPanelShape = AbsoluteSmoothCornerShape(20.dp, 60)
+
+private fun Modifier.eqPanel(skin: AuraPanelSkin): Modifier =
+    this
+        .fillMaxWidth()
+        .clip(EqPanelShape)
+        .background(skin.fill)
+        .border(1.dp, skin.line, EqPanelShape)
+
+/**
+ * The panel's header (row 1132): «• FFT» while the meter is on, Gráfico | Paramétrico, and the meter's badge in the
+ * corner. It wraps to a second line when it does not fit (large font, «Requiere micrófono…»).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EqPanelHeader(
+    skin: AuraPanelSkin,
+    fftOn: Boolean,
+    modeToggle: @Composable () -> Unit,
+    badge: @Composable () -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (fftOn) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .heightIn(min = iad1tya.echo.music.ui.newui.AuraSpacing.MinTouchTarget)
+                    .clearAndSetSemantics {},
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(skin.accent.copy(alpha = 0.6f)),
+                )
+                Text(
+                    text = "FFT",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = skin.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        modeToggle()
+        if (fftOn) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.heightIn(min = iad1tya.echo.music.ui.newui.AuraSpacing.MinTouchTarget),
+            ) { badge() }
+        }
+    }
+}
+
+/** Gráfico: the panel with the FFT behind and the draggable curve on top, the band labels under it. */
+@Composable
+private fun EqCurvePanel(
+    skin: AuraPanelSkin,
+    header: @Composable () -> Unit,
+    underlay: @Composable BoxScope.() -> Unit,
+    bandGains: FloatArray,
+    enabled: Boolean,
+    selectedBand: Int,
+    onSelectBand: (Int) -> Unit,
+    onBandChange: (Int, Float) -> Unit,
+    onBandCommit: () -> Unit,
+    onDragActiveChange: (Boolean) -> Unit,
+    onLongPressBand: (Int) -> Unit,
+) {
+    Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(curveHeight)
-            .clip(racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape(24.dp, 60))
-            .background(plate)
-            .then(Modifier.border(1.dp, line, AbsoluteSmoothCornerShape(24.dp, 60)))
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .eqPanel(skin)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        header()
+        // #49(c): the height follows the measured width (clamped by [eqVerticalScale]); EQ_CURVE_HEIGHT on a phone.
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val graphHeight = EQ_CURVE_HEIGHT * eqVerticalScale(maxWidth, EQ_CURVE_SCALE_BASE_WIDTH)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(graphHeight),
+                ) {
+                    underlay()
+                    EqCurveEditor(
+                        bandGains = bandGains,
+                        enabled = enabled,
+                        skin = skin,
+                        selectedBand = selectedBand,
+                        onSelectBand = onSelectBand,
+                        onBandChange = onBandChange,
+                        onBandCommit = onBandCommit,
+                        onDragActiveChange = onDragActiveChange,
+                        onLongPressBand = onLongPressBand,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+                EqCurveFrequencyLabels(
+                    skin = skin,
+                    selectedBand = selectedBand,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(with(LocalDensity.current) { minOf(16.sp.toDp(), (16f * EQ_CURVE_LABEL_MAX_FONT_SCALE).dp) }),
+                )
+            }
+        }
+    }
+}
+
+/** X of band [index] of [count] on a curve [width] wide, [inset] kept free at each end. */
+private fun eqCurveX(index: Int, count: Int, width: Float, inset: Float): Float =
+    if (count < 2) width / 2f else inset + (width - 2f * inset) * index / (count - 1).toFloat()
+
+/** Y of [gain] on a curve [height] tall — the preview's mapping (0 dB in the middle, ±GAIN_MAX at [EQ_CURVE_SPAN]). */
+private fun eqCurveY(gain: Float, height: Float): Float {
+    val mid = height / 2f
+    return (mid - (gain / EqConstants.GAIN_MAX) * (mid * EQ_CURVE_SPAN)).coerceIn(0f, height)
+}
+
+/**
+ * The gain under [y] on a curve [height] tall: the inverse of [eqCurveY], through the faders' absolute mapping
+ * ([gainForFaderY], HALLAZGO-054) over the stretch from +GAIN_MAX to −GAIN_MAX.
+ */
+private fun eqCurveGainAt(y: Float, height: Float): Float {
+    val mid = height / 2f
+    val top = mid - mid * EQ_CURVE_SPAN
+    return gainForFaderY(y - top, 2f * mid * EQ_CURVE_SPAN, EqConstants.GAIN_MIN, EqConstants.GAIN_MAX)
+}
+
+/** The band whose column is nearest to [x], or −1 with fewer than two bands. */
+private fun eqCurveNearestBand(x: Float, width: Float, inset: Float, count: Int): Int {
+    if (count < 2) return -1
+    val span = (width - 2f * inset).coerceAtLeast(1f)
+    return (((x - inset) / span) * (count - 1)).roundToInt().coerceIn(0, count - 1)
+}
+
+/**
+ * Waits until the finger moves more than [slop] vertically (returns its Y) or lifts (returns NaN). Every change is
+ * consumed on the Initial and the Main pass, as [EqBandSlider] does, so the page never sees an unconsumed move.
+ */
+private suspend fun AwaitPointerEventScope.awaitNodeSlopOrUp(id: PointerId, startY: Float, slop: Float): Float {
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        val change = event.changes.firstOrNull { it.id == id } ?: continue
+        if (!change.pressed) {
+            change.consume()
+            return Float.NaN
+        }
+        change.consume()
+        awaitPointerEvent(PointerEventPass.Main).changes.firstOrNull { it.id == id }?.consume()
+        if (abs(change.position.y - startY) > slop) return change.position.y
+    }
+}
+
+/** Follows the finger until it lifts, consuming every change on both passes; [onY] gets each new Y. */
+private suspend fun AwaitPointerEventScope.trackNodeDrag(id: PointerId, onY: (Float) -> Unit) {
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        val change = event.changes.firstOrNull { it.id == id } ?: continue
+        if (!change.pressed) break
+        change.consume()
+        onY(change.position.y)
+        awaitPointerEvent(PointerEventPass.Main).changes.firstOrNull { it.id == id }?.consume()
+    }
+}
+
+/**
+ * Gráfico's curve as the control (row 1132): one node per band. A finger that lands on a node (within
+ * [EQ_CURVE_GRAB_RADIUS] of it, vertically) takes it: a tap selects the band, a long press opens «Escribir ganancia y Q»,
+ * and a vertical drag sets its gain through the same setters as the faders. Anywhere else the touch is left to the page.
+ *
+ * Same walls as [EqBandSlider]: the page-scroll freeze counter (#51) and the frozen selection gains (#181) go up on the
+ * DOWN, before any gain is written, and down in `finally` when the finger lifts; every change is consumed on both passes.
+ * The mapping is absolute (no delta accumulation): the node follows the finger, offset by where it was grabbed.
+ */
+@Composable
+private fun EqCurveEditor(
+    bandGains: FloatArray,
+    enabled: Boolean,
+    skin: AuraPanelSkin,
+    selectedBand: Int,
+    onSelectBand: (Int) -> Unit,
+    onBandChange: (Int, Float) -> Unit,
+    onBandCommit: () -> Unit,
+    onDragActiveChange: (Boolean) -> Unit,
+    onLongPressBand: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = skin.accent
+    val gridColor = skin.hairline
+    val nodeCore = MaterialTheme.colorScheme.surface
+    val curveColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (enabled) accent else accent.copy(alpha = 0.35f),
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 500),
+    )
+    val latestGains = rememberUpdatedState(bandGains)
+    val latestSelect = rememberUpdatedState(onSelectBand)
+    val latestChange = rememberUpdatedState(onBandChange)
+    val latestCommit = rememberUpdatedState(onBandCommit)
+    val latestDrag = rememberUpdatedState(onDragActiveChange)
+    val latestLongPress = rememberUpdatedState(onLongPressBand)
+    Canvas(
+        modifier = modifier.pointerInput(enabled) {
+            if (!enabled) return@pointerInput
+            val inset = EQ_CURVE_NODE_INSET.toPx()
+            val grab = EQ_CURVE_GRAB_RADIUS.toPx()
+            val slop = viewConfiguration.touchSlop
+            val longPressMs = viewConfiguration.longPressTimeoutMillis
+            awaitEachGesture {
+                val w = size.width.toFloat()
+                val h = size.height.toFloat()
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val gains = latestGains.value
+                val band = eqCurveNearestBand(down.position.x, w, inset, gains.size)
+                if (band < 0) return@awaitEachGesture
+                val nodeY = eqCurveY(gains[band], h)
+                if (abs(down.position.y - nodeY) > grab) return@awaitEachGesture
+                down.consume()
+                latestDrag.value(true)
+                latestSelect.value(band)
+                val grabOffset = down.position.y - nodeY
+                var moved = false
+                try {
+                    val firstY = withTimeoutOrNull(longPressMs) { awaitNodeSlopOrUp(down.id, down.position.y, slop) }
+                    if (firstY == null) {
+                        // Long press: «Escribir ganancia y Q» for this band; the rest of the press moves nothing.
+                        latestLongPress.value(band)
+                        trackNodeDrag(down.id) { }
+                    } else if (!firstY.isNaN()) {
+                        moved = true
+                        latestChange.value(band, eqCurveGainAt(firstY - grabOffset, h))
+                        trackNodeDrag(down.id) { y -> latestChange.value(band, eqCurveGainAt(y - grabOffset, h)) }
+                    }
+                } finally {
+                    latestDrag.value(false)
+                    if (moved) latestCommit.value()
+                }
+            }
+        },
     ) {
         val w = size.width
         val h = size.height
-        val mid = h / 2f
+        val inset = EQ_CURVE_NODE_INSET.toPx()
         fun line(yFrac: Float, alpha: Float) = drawLine(
             gridColor.copy(alpha = alpha),
-            androidx.compose.ui.geometry.Offset(0f, h * yFrac),
-            androidx.compose.ui.geometry.Offset(w, h * yFrac),
+            Offset(0f, h * yFrac),
+            Offset(w, h * yFrac),
             1.dp.toPx(),
         )
-        // Background Grid
         line(0.5f, 0.4f)
         line(0.2f, 0.15f)
         line(0.8f, 0.15f)
 
         val n = bandGains.size
         if (n < 2) return@Canvas
-        fun px(i: Int) = w * i / (n - 1).toFloat()
-        fun py(g: Float) = (mid - (g / maxGain) * (mid * 0.85f)).coerceIn(0f, h)
+        fun px(i: Int) = eqCurveX(i, n, w, inset)
+        fun py(i: Int) = eqCurveY(bandGains.getOrElse(i) { 0f }, h)
 
-        val curve = androidx.compose.ui.graphics.Path()
-        val fill = androidx.compose.ui.graphics.Path()
-        curve.moveTo(px(0), py(bandGains[0]))
+        val curve = Path()
+        val fill = Path()
+        curve.moveTo(px(0), py(0))
         fill.moveTo(px(0), h)
-        fill.lineTo(px(0), py(bandGains[0]))
+        fill.lineTo(px(0), py(0))
         for (i in 1 until n) {
-            val prevX = px(i - 1)
-            val prevY = py(bandGains.getOrElse(i - 1) { 0f })
-            val curX = px(i)
-            val curY = py(bandGains.getOrElse(i) { 0f })
-            val midX = (prevX + curX) / 2f
-            curve.cubicTo(midX, prevY, midX, curY, curX, curY)
-            fill.cubicTo(midX, prevY, midX, curY, curX, curY)
+            val midX = (px(i - 1) + px(i)) / 2f
+            curve.cubicTo(midX, py(i - 1), midX, py(i), px(i), py(i))
+            fill.cubicTo(midX, py(i - 1), midX, py(i), px(i), py(i))
         }
         fill.lineTo(px(n - 1), h)
         fill.close()
-
-        // Gradient Fill
-        val fillBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
-            colors = listOf(animatedCurveColor.copy(alpha = 0.35f), animatedCurveColor.copy(alpha = 0.0f)),
-            startY = 0f,
-            endY = h
+        drawPath(
+            fill,
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                colors = listOf(curveColor.copy(alpha = 0.30f), curveColor.copy(alpha = 0f)),
+                startY = 0f,
+                endY = h,
+            ),
         )
-        drawPath(fill, fillBrush)
-
-        // Neon Glow (3 passes of blur)
         if (enabled) {
-            drawPath(
-                curve,
-                animatedCurveColor.copy(alpha = 0.15f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 16.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            )
-            drawPath(
-                curve,
-                animatedCurveColor.copy(alpha = 0.3f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 8.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawPath(curve, curveColor.copy(alpha = 0.15f), style = Stroke(width = 12.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+        drawPath(curve, curveColor, style = Stroke(width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+
+        for (i in 0 until n) {
+            val c = Offset(px(i), py(i))
+            if (i == selectedBand) {
+                drawCircle(curveColor.copy(alpha = 0.25f), radius = 14.dp.toPx(), center = c)
+                drawCircle(curveColor, radius = 8.dp.toPx(), center = c)
+                drawCircle(Color.White, radius = 8.dp.toPx(), center = c, style = Stroke(width = 2.dp.toPx()))
+            } else {
+                drawCircle(nodeCore, radius = 5.5.dp.toPx(), center = c)
+                drawCircle(curveColor, radius = 5.5.dp.toPx(), center = c, style = Stroke(width = 2.dp.toPx()))
+            }
+        }
+    }
+}
+
+/**
+ * The bands' names under the curve, each under its node; the selected one in the accent. Decorative for TalkBack.
+ * Row 1144: the text stops growing at [EQ_CURVE_LABEL_MAX_FONT_SCALE] and, when the labels still do not fit side by side
+ * (large font on a 360 dp phone), [eqCurveLabelsShown] thins them out so none overlap.
+ */
+@Composable
+private fun EqCurveFrequencyLabels(skin: AuraPanelSkin, selectedBand: Int, modifier: Modifier = Modifier) {
+    val muted = skin.inkMuted
+    val accent = skin.accent
+    Canvas(modifier = modifier) {
+        val n = EqConstants.BAND_COUNT
+        val inset = EQ_CURVE_NODE_INSET.toPx()
+        val paint = android.graphics.Paint().apply {
+            isAntiAlias = true
+            textAlign = android.graphics.Paint.Align.CENTER
+            textSize = minOf(10.sp.toPx(), (10f * EQ_CURVE_LABEL_MAX_FONT_SCALE).dp.toPx())
+        }
+        val xs = FloatArray(n) { eqCurveX(it, n, size.width, inset) }
+        val widths = FloatArray(n) { paint.measureText(EqConstants.FREQUENCY_LABELS[it]) }
+        val shown = eqCurveLabelsShown(xs, widths, EQ_CURVE_LABEL_GAP.toPx(), selectedBand)
+        for (i in 0 until n) {
+            if (!shown[i]) continue
+            paint.color = (if (i == selectedBand) accent else muted).toArgb()
+            drawContext.canvas.nativeCanvas.drawText(
+                EqConstants.FREQUENCY_LABELS[i],
+                xs[i],
+                size.height - 3.dp.toPx(),
+                paint,
             )
         }
-        
-        // Main Line
-        drawPath(
-            curve,
-            animatedCurveColor,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
+    }
+}
+
+/**
+ * Which of the labels centred at [xs], [widths] wide, to draw so that none overlap (row 1144): every stride-th label
+ * from the first, with the smallest stride whose neighbours keep [gap] between them (1 = all of them), plus the [selected]
+ * band, which hides any other shown label it would touch.
+ */
+internal fun eqCurveLabelsShown(xs: FloatArray, widths: FloatArray, gap: Float, selected: Int): BooleanArray {
+    val n = xs.size
+    fun clash(a: Int, b: Int) = abs(xs[a] - xs[b]) < (widths[a] + widths[b]) / 2f + gap
+    val stride = (1 until n).firstOrNull { s -> (0 until n - s step s).none { clash(it, it + s) } } ?: maxOf(n, 1)
+    val shown = BooleanArray(n) { it % stride == 0 }
+    if (selected in 0 until n) {
+        for (i in 0 until n) if (i != selected && shown[i] && clash(i, selected)) shown[i] = false
+        shown[selected] = true
+    }
+    return shown
+}
+
+/**
+ * The selected band under the curve (row 1132) — today's «Ajuste manual por banda», moved: ‹ band ›, its gain and Q,
+ * ✎ (type them) and ↺ (reset), the seven gain steps, the Q slider and buttons, and the filter type.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EqBandInspector(
+    skin: AuraPanelSkin,
+    band: Int,
+    bandGains: FloatArray,
+    noticeGains: FloatArray,
+    bandQs: FloatArray,
+    bandTypes: IntArray,
+    enabled: Boolean,
+    typing: Boolean,
+    onTypingChange: (Boolean) -> Unit,
+    onSelectBand: (Int) -> Unit,
+    onBandChange: (Int, Float) -> Unit,
+    onBandQChange: (Int, Float) -> Unit,
+    onBandTypeChange: (Int, Int) -> Unit,
+    onBandCommit: () -> Unit,
+    onReset: () -> Unit,
+) {
+    val sel = band
+    val selGain = bandGains.getOrElse(sel) { 0f }
+    val selQ = bandQs.getOrElse(sel) { EqConstants.Q.toFloat() }
+    val selType = bandTypes.getOrElse(sel) { GRAPHIC_TYPE_AUTO }
+    val label = EqConstants.FREQUENCY_LABELS[sel]
+    val tv = iad1tya.echo.music.ui.utils.rememberAuraTvFocus()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(AuraShapes.Pill)
+                    .background(skin.accent.copy(alpha = 0.16f)),
+            ) {
+                iad1tya.echo.music.ui.newui.AuraIconButton(
+                    icon = iad1tya.echo.music.ui.newui.AuraIcons.ChevronLeft,
+                    contentDescription = "Banda anterior",
+                    onClick = { ActionLog.tap(ActionId.EQ_BAND); onSelectBand(sel - 1) },
+                    enabled = enabled && sel > 0,
+                    size = 18.dp,
+                    tint = skin.accent,
+                    modifier = Modifier.tvFocusable(enabled = tv, shape = CircleShape),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = skin.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                iad1tya.echo.music.ui.newui.AuraIconButton(
+                    icon = iad1tya.echo.music.ui.newui.AuraIcons.ChevronRight,
+                    contentDescription = "Banda siguiente",
+                    onClick = { ActionLog.tap(ActionId.EQ_BAND); onSelectBand(sel + 1) },
+                    enabled = enabled && sel < EqConstants.BAND_COUNT - 1,
+                    size = 18.dp,
+                    tint = skin.accent,
+                    modifier = Modifier.tvFocusable(enabled = tv, shape = CircleShape),
+                )
+            }
+            Text(
+                text = "${"%+.1f".format(selGain)} dB · Q ${"%.2f".format(selQ)}",
+                style = MaterialTheme.typography.labelLarge,
+                color = skin.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            // Owner 2026-12-01: «quiero que cualquier control manual y del ecualizador yo pueda introducir manualmente los datos».
+            iad1tya.echo.music.ui.newui.AuraIconButton(
+                icon = Icons.Rounded.Edit,
+                contentDescription = "Escribir ganancia y Q de $label",
+                onClick = { ActionLog.tap(ActionId.EQ_BAND); onTypingChange(true) },
+                enabled = enabled,
+                tint = skin.ink,
+                modifier = Modifier
+                    .tvFocusable(enabled = tv, shape = CircleShape)
+                    .background(skin.fill, CircleShape),
+            )
+            iad1tya.echo.music.ui.newui.AuraIconButton(
+                icon = Icons.Rounded.Replay,
+                contentDescription = stringResource(R.string.eq_reset),
+                onClick = { ActionLog.tap(ActionId.EQ_BANDS_RESET); onReset() },
+                enabled = enabled,
+                tint = skin.ink,
+                modifier = Modifier
+                    .tvFocusable(enabled = tv, shape = CircleShape)
+                    .background(skin.fill, CircleShape),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Coarse ±1 dB steps are audible at once; ±0.1 dB is for fine trimming.
+            // Audible steps: ±1 dB is subtle on a phone, ±3 dB is clearly heard.
+            // Owner 2026-12-01 («siento que no tengo un control manual»): ±0.1 dB fine steps, as the comment above promised.
+            listOf(-3f to "−3", -1f to "−1", -0.1f to "−.1", 0f to "0", 0.1f to "+.1", 1f to "+1", 3f to "+3").forEach { (step, stepLabel) ->
+                iad1tya.echo.music.ui.component.AuraOutlinedButton(
+                    onClick = {
+                        ActionLog.tap(ActionId.EQ_BAND_GAIN_STEP)
+                        onBandChange(sel, if (step == 0f) 0f else selGain + step)
+                        onBandCommit()
+                    },
+                    enabled = enabled,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp),
+                    modifier = Modifier.weight(1f),
+                ) { Text(stepLabel, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "Q",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = skin.ink,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+            Slider(
+                value = selQ,
+                onValueChange = { onBandQChange(sel, it) },
+                onValueChangeFinished = onBandCommit,
+                valueRange = PeqConstants.Q_MIN.toFloat()..PeqConstants.Q_MAX.toFloat(),
+                enabled = enabled,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = "Ancho de banda (Q)" },
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            iad1tya.echo.music.ui.component.AuraOutlinedButton(
+                onClick = { ActionLog.tap(ActionId.EQ_BAND_Q_DOWN); onBandQChange(sel, selQ - 0.05f); onBandCommit() },
+                enabled = enabled,
+                modifier = Modifier.weight(1f),
+            ) { Text("Q −0.05", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            iad1tya.echo.music.ui.component.AuraOutlinedButton(
+                onClick = { ActionLog.tap(ActionId.EQ_BAND_Q_DEFAULT); onBandQChange(sel, EqConstants.Q.toFloat()); onBandCommit() },
+                enabled = enabled,
+                modifier = Modifier.weight(1f),
+            ) { Text("Q 1.41", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            iad1tya.echo.music.ui.component.AuraOutlinedButton(
+                onClick = { ActionLog.tap(ActionId.EQ_BAND_Q_UP); onBandQChange(sel, selQ + 0.05f); onBandCommit() },
+                enabled = enabled,
+                modifier = Modifier.weight(1f),
+            ) { Text("Q +0.05", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        val typeOptions = listOf(
+            GRAPHIC_TYPE_AUTO to "Auto",
+            GRAPHIC_TYPE_PEAK to "Campana",
+            GRAPHIC_TYPE_LOW_SHELF to "Graves",
+            GRAPHIC_TYPE_HIGH_SHELF to "Agudos",
+        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            typeOptions.forEachIndexed { i, (code, typeLabel) ->
+                SegmentedButton(
+                    selected = selType == code,
+                    onClick = { ActionLog.tap(ActionId.EQ_BAND_TYPE); if (enabled) onBandTypeChange(sel, code) },
+                    enabled = enabled,
+                    shape = SegmentedButtonDefaults.itemShape(index = i, count = typeOptions.size),
+                ) { Text(typeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+        // Review of row 1132 (#181): read the frozen gains, so this line never comes or goes above a fader under the finger.
+        if (kotlin.math.abs(noticeGains.getOrElse(sel) { 0f }) < 0.05f) {
+            // A 0 dB band is bypassed by the engine, so Q and filter type cannot be heard on it.
+            Text(
+                "Esta banda está en 0 dB: súbela o bájala para oír los cambios de Q y tipo.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (EqConstants.FREQUENCIES[sel] < 100.0) {
+            Text(
+                "Las frecuencias muy graves (31 y 62 Hz) casi no se oyen en el altavoz del teléfono ni en audífonos pequeños.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (typing) {
+        EqValuesDialog(
+            title = "$label Hz",
+            fields = listOf(
+                EqNumberField("Ganancia (dB)", selGain.toDouble(), EqConstants.GAIN_MIN.toDouble(), EqConstants.GAIN_MAX.toDouble(), 1),
+                EqNumberField("Q", selQ.toDouble(), PeqConstants.Q_MIN, PeqConstants.Q_MAX, 2),
+            ),
+            onDismiss = { onTypingChange(false) },
+            onConfirm = { (gain, q) ->
+                onTypingChange(false)
+                onBandChange(sel, gain.toFloat())
+                onBandQChange(sel, q.toFloat())
+                onBandCommit()
+            },
         )
     }
+}
+
+/** «Faders (10 bandas)»: folded by default (the curve is the control); unfolded, today's ten faders. */
+@Composable
+private fun EqFadersFold(skin: AuraPanelSkin, content: @Composable () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val tv = iad1tya.echo.music.ui.utils.rememberAuraTvFocus()
+    val title = "Faders (${EqConstants.BAND_COUNT} bandas)"
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .tvFocusable(enabled = tv, shape = EqPanelShape, scaleFocused = 1f)
+                .eqPanel(skin)
+                .semantics { stateDescription = if (expanded) "Desplegados" else "Plegados" }
+                .clickable(onClickLabel = title, role = Role.Button) { expanded = !expanded }
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.sliders),
+                contentDescription = null,
+                tint = skin.accent,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = skin.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!expanded) {
+                    Text(
+                        text = "Plegados: la curva ya es el control",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = skin.inkMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Icon(
+                imageVector = iad1tya.echo.music.ui.newui.AuraIcons.ChevronDown,
+                contentDescription = null,
+                tint = skin.inkMuted,
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+            )
+        }
+        AnimatedVisibility(visible = expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            content()
+        }
     }
+}
+
+/**
+ * The presets as one row (row 1132): «Preajustes» with «Todos (N) · Míos (M)» — the sheet with every factory preset, its
+ * description and the saved ones with ✎ — and the factory presets as one sliding row of chips (Gráfico only; row 1270: «Aura
+ * Universal Pro v2» in both modes, so the row always shows).
+ */
+@Composable
+private fun EqPresetsRow(
+    skin: AuraPanelSkin,
+    graphic: Boolean,
+    selectionGains: FloatArray,
+    enabled: Boolean,
+    customCount: Int,
+    onPresetClick: (FactoryPreset) -> Unit,
+    onUniversalProV2Click: () -> Unit,
+    onOpenAll: () -> Unit,
+) {
+    val tv = iad1tya.echo.music.ui.utils.rememberAuraTvFocus()
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Preajustes",
+                style = iad1tya.echo.music.ui.newui.AuraType.MenuGroupLabel,
+                color = skin.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 4.dp),
+            )
+            Box(
+                contentAlignment = Alignment.CenterEnd,
+                modifier = Modifier
+                    .heightIn(min = iad1tya.echo.music.ui.newui.AuraSpacing.MinTouchTarget)
+                    .tvFocusable(enabled = tv, shape = AuraShapes.Pill)
+                    .clip(AuraShapes.Pill)
+                    .auraClickableInternal(onClick = onOpenAll, contentDescription = "Ver todos los preajustes")
+                    .padding(horizontal = 8.dp),
+            ) {
+                Text(
+                    text = if (graphic) "Todos (${FactoryPreset.entries.size + 1}) · Míos ($customCount)" else "Todos (1) · Míos ($customCount)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = skin.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        // The match rule is the same as the sheet's grid (eqFactoryPresetMatch, registry #181), on the frozen gains.
+        val selectedPreset = if (graphic) eqFactoryPresetMatch(selectionGains) else null
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Row 1234 (owner 2026-12-14): «Aura Universal Pro v2» first; no factory preset is within 1 dB of it in every
+            // band, so it never shows selected together with one.
+            EqPresetChip(
+                skin = skin,
+                name = AuraUniversalProV2.NAME,
+                selected = AuraUniversalProV2.matches(selectionGains),
+                enabled = enabled,
+                tv = tv,
+                onClick = { ActionLog.tap(ActionId.EQ_PROFILE_APPLY); onUniversalProV2Click() },
+            )
+            // Row 1270: in Paramétrico only its chip (its tap switches to Gráfico itself).
+            if (graphic) FactoryPreset.entries.forEach { preset ->
+                key(preset) {
+                    EqPresetChip(
+                        skin = skin,
+                        name = preset.displayName,
+                        selected = selectedPreset == preset,
+                        enabled = enabled,
+                        tv = tv,
+                        onClick = { ActionLog.tap(ActionId.EQ_PRESET); onPresetClick(preset) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EqPresetChip(
+    skin: AuraPanelSkin,
+    name: String,
+    selected: Boolean,
+    enabled: Boolean,
+    tv: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .heightIn(min = iad1tya.echo.music.ui.newui.AuraSpacing.MinTouchTarget)
+            .tvFocusable(enabled = tv, shape = AuraShapes.Pill)
+            .clip(AuraShapes.Pill)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = when {
+                !enabled -> skin.inkMuted
+                selected -> skin.accent
+                else -> skin.ink
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .clip(AuraShapes.Pill)
+                .background(if (selected) skin.accent.copy(alpha = 0.16f) else skin.fill)
+                .border(if (selected) 1.5.dp else 1.dp, if (selected) skin.accent else skin.line, AuraShapes.Pill)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+    }
+}
+
+/** One row of the screen's group (row 1132): a segment of one solid plate, its rows split by a hairline. */
+private fun Modifier.eqGroupSegment(skin: AuraPanelSkin, first: Boolean, last: Boolean): Modifier {
+    val corners = RoundedCornerShape(
+        topStart = if (first) 20.dp else 0.dp,
+        topEnd = if (first) 20.dp else 0.dp,
+        bottomStart = if (last) 20.dp else 0.dp,
+        bottomEnd = if (last) 20.dp else 0.dp,
+    )
+    val divider = skin.hairline
+    return this
+        .fillMaxWidth()
+        .clip(corners)
+        .background(skin.fill)
+        .drawBehind {
+            if (!last) {
+                val stroke = 1.dp.toPx()
+                val y = size.height - stroke / 2f
+                drawLine(color = divider, start = Offset(50.dp.toPx(), y), end = Offset(size.width, y), strokeWidth = stroke)
+            }
+        }
+}
+
+/**
+ * A row of the group: icon, title (and its state underneath), what it shows on the right, and › when it opens something.
+ * Row 1144: with large font the [trailing] control goes under the title instead of beside it, so the title and its state
+ * keep the row's width and wrap to their two lines instead of being cut (Auto-EQ with «Quitar Auto-EQ»).
+ */
+@Composable
+private fun EqGroupRow(
+    skin: AuraPanelSkin,
+    first: Boolean,
+    last: Boolean,
+    icon: androidx.compose.ui.graphics.painter.Painter,
+    title: String,
+    onClick: () -> Unit,
+    subtitle: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    chevron: Boolean = true,
+) {
+    val trailingBelow = trailing != null && LocalDensity.current.fontScale >= 1.3f
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .tvFocusable(enabled = iad1tya.echo.music.ui.utils.rememberAuraTvFocus(), shape = RoundedCornerShape(12.dp), scaleFocused = 1f)
+            .eqGroupSegment(skin, first, last)
+            .clickable(onClickLabel = title, role = Role.Button, onClick = onClick)
+            .heightIn(min = 54.dp)
+            .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        Icon(painter = icon, contentDescription = null, tint = skin.accent, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = skin.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = skin.inkMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (trailingBelow) trailing?.invoke()
+        }
+        if (!trailingBelow) trailing?.invoke()
+        if (chevron) {
+            Icon(
+                imageVector = iad1tya.echo.music.ui.newui.AuraIcons.ChevronRight,
+                contentDescription = null,
+                tint = skin.inkMuted,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/** A segment of the group that holds a control of its own (Comparar A/B), drawn as it always was. */
+@Composable
+private fun EqGroupSlot(skin: AuraPanelSkin, first: Boolean, last: Boolean, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .eqGroupSegment(skin, first, last)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        content()
+    }
+}
+
+/** «Audio espacial» in the group: its state underneath (the chosen profile, or what it does while off); › its sheet. */
+@Composable
+private fun EqSpatialRow(skin: AuraPanelSkin, onClick: () -> Unit) {
+    val spatialOn by rememberPreference(SpatialAudioEnabledKey, false)
+    val profile by rememberEnumPreference(SpatialAudioProfileKey, SpatialAudioProfile.WIDE_SURROUND)
+    EqGroupRow(
+        skin = skin,
+        first = false,
+        last = false,
+        icon = painterResource(R.drawable.spatial_tracking_apple),
+        title = stringResource(R.string.spatial_audio_title),
+        subtitle = if (spatialOn) stringResource(profile.titleRes) else stringResource(R.string.spatial_audio_summary),
+        onClick = onClick,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1485,6 +2449,10 @@ private fun DeviceEqDialog(
     }
 }
 
+/**
+ * The preamp (row 1132: a slim row under the inspector): «Preamp», the slider (−20 … +9 dB, row 790), the value (tap =
+ * type it) and the meter's traffic light. From a 130 % font the label and value go above the slider.
+ */
 @Composable
 private fun PreampCard(
     skin: AuraPanelSkin,
@@ -1510,67 +2478,70 @@ private fun PreampCard(
     }
 
     val animatedBg by androidx.compose.animation.animateColorAsState(targetValue = cardColor)
+    val stacked = LocalDensity.current.fontScale >= 1.3f
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape(20.dp, 60))
-            .background(animatedBg)
-            .then(Modifier.border(1.dp, skin.line, AbsoluteSmoothCornerShape(20.dp, 60)))
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "Preamplificador",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (enabled) accent else skin.inkMuted,
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (fftPeak != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(eqFftTrafficColor(fftPeak, accent)),
-                    )
-                }
-                // Owner 2026-12-01: tap the value to type the preamp.
-                var typingPreamp by remember { mutableStateOf(false) }
-                if (typingPreamp) {
-                    EqValuesDialog(
-                        title = "Preamp",
-                        fields = listOf(
-                            EqNumberField("Preamp (dB)", preamp.toDouble(), EqConstants.PREAMP_MIN.toDouble(), EqConstants.PREAMP_MAX.toDouble(), 1),
-                        ),
-                        onDismiss = { typingPreamp = false },
-                        onConfirm = { (db) ->
-                            typingPreamp = false
-                            onPreampChange(db.toFloat())
-                            onCommit()
-                        },
-                    )
-                }
+    // Owner 2026-12-01: tap the value to type the preamp.
+    var typingPreamp by remember { mutableStateOf(false) }
+    if (typingPreamp) {
+        EqValuesDialog(
+            title = "Preamp",
+            fields = listOf(
+                EqNumberField("Preamp (dB)", preamp.toDouble(), EqConstants.PREAMP_MIN.toDouble(), EqConstants.PREAMP_MAX.toDouble(), 1),
+            ),
+            onDismiss = { typingPreamp = false },
+            onConfirm = { (db) ->
+                typingPreamp = false
+                onPreampChange(db.toFloat())
+                onCommit()
+            },
+        )
+    }
+    val label: @Composable () -> Unit = {
+        Text(
+            text = "Preamp",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = if (enabled) accent else skin.inkMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    val valueBadge: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .heightIn(min = iad1tya.echo.music.ui.newui.AuraSpacing.MinTouchTarget)
+                    .tvFocusable(enabled = iad1tya.echo.music.ui.utils.rememberAuraTvFocus(), shape = AuraShapes.Pill)
+                    .clip(CircleShape)
+                    .clickable(enabled = enabled) { typingPreamp = true },
+            ) {
+                Text(
+                    text = "%+.1f dB".format(preamp),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = badgeColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(badgeColor.copy(alpha = if (enabled) 0.15f else 0.05f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+            if (fftPeak != null) {
                 Box(
                     modifier = Modifier
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(badgeColor.copy(alpha = if (enabled) 0.15f else 0.05f))
-                        .clickable(enabled = enabled) { typingPreamp = true }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = "%+.1f dB".format(preamp),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = badgeColor,
-                    )
-                }
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(eqFftTrafficColor(fftPeak, accent)),
+                )
             }
         }
-        // Edge-triggered drag notification: Slider fires onValueChange on EVERY tick, but the
-        // page-level freeze counter (#51) needs exactly one TRUE paired with one FALSE per gesture.
-        var preampDragging by remember { mutableStateOf(false) }
+    }
+    // Edge-triggered drag notification: Slider fires onValueChange on EVERY tick, but the
+    // page-level freeze counter (#51) needs exactly one TRUE paired with one FALSE per gesture.
+    var preampDragging by remember { mutableStateOf(false) }
+    val slider: @Composable (Modifier) -> Unit = { sliderModifier ->
         Slider(
             value = preamp,
             onValueChange = {
@@ -1594,7 +2565,33 @@ private fun PreampCard(
                 activeTrackColor = accent,
                 inactiveTrackColor = accent.copy(alpha = 0.2f),
             ),
+            modifier = sliderModifier.semantics { contentDescription = "Preamplificador" },
         )
+    }
+    val plate = Modifier
+        .fillMaxWidth()
+        .clip(EqPanelShape)
+        .background(animatedBg)
+        .border(1.dp, skin.line, EqPanelShape)
+        .padding(start = 14.dp, end = 10.dp, top = 2.dp, bottom = 2.dp)
+    if (stacked) {
+        Column(modifier = plate) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { label() }
+                valueBadge()
+            }
+            slider(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(
+            modifier = plate,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            label()
+            slider(Modifier.weight(1f))
+            valueBadge()
+        }
     }
 }
 
@@ -1695,7 +2692,9 @@ private fun FactoryPresetGrid(
     skin: AuraPanelSkin,
     bandGains: FloatArray,
     enabled: Boolean,
+    factoryPresets: Boolean,
     onPresetClick: (FactoryPreset) -> Unit,
+    onUniversalProV2Click: () -> Unit,
 ) {
     val accent = skin.accent
     val fill = skin.fill
@@ -1706,7 +2705,8 @@ private fun FactoryPresetGrid(
     // Derived from the CANONICAL enum order on purpose: several curves can match within the 0.5 dB
     // tolerance (FLAT matches anything near zero), so the winner must not depend on display order.
     // The match rule itself lives in eqFactoryPresetMatch (pure, JVM-tested — registry #181).
-    val selectedPreset = eqFactoryPresetMatch(bandGains)
+    // Row 1270: [factoryPresets] false (Paramétrico) = only the «Aura Universal Pro v2» entry, no grid and no description.
+    val selectedPreset = if (factoryPresets) eqFactoryPresetMatch(bandGains) else null
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
@@ -1716,7 +2716,47 @@ private fun FactoryPresetGrid(
             color = inkMuted,
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
         )
-        FlowRow(
+        // Row 1234 (owner 2026-12-14): «Aura Universal Pro v2» first, on a row of its own so the grid's row balancing below
+        // stays as it was; never selected together with a factory preset (see the presets row).
+        val universalProV2Selected = AuraUniversalProV2.matches(bandGains)
+        val universalProV2Shape = RoundedCornerShape(14.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(universalProV2Shape)
+                .background(if (universalProV2Selected) accent.copy(alpha = 0.12f) else fill)
+                .border(
+                    width = if (universalProV2Selected) 2.dp else 1.dp,
+                    color = if (universalProV2Selected) accent else line,
+                    shape = universalProV2Shape,
+                )
+                .clickable(enabled = enabled) { ActionLog.tap(ActionId.EQ_PROFILE_APPLY); onUniversalProV2Click() }
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (universalProV2Selected) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                Text(
+                    text = AuraUniversalProV2.NAME,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (universalProV2Selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (enabled) ink else inkMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (factoryPresets) FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1862,19 +2902,18 @@ private fun AbCompareCard(
     }
 }
 
+/**
+ * The ten faders. Row 1132: folded under «Faders (10 bandas)» ([EqFadersFold]); the per-band panel, «Prueba audible» and
+ * «Restablecer» that used to follow them moved to [EqBandInspector] and the screen's group of rows.
+ */
 @Composable
 private fun BandEqCard(
     skin: AuraPanelSkin,
     bandGains: FloatArray,
     bandQs: FloatArray,
-    bandTypes: IntArray,
-    onBandQChange: (Int, Float) -> Unit,
-    onBandTypeChange: (Int, Int) -> Unit,
-    onAudibleDemo: () -> Unit = {},
     enabled: Boolean,
     onBandChange: (Int, Float) -> Unit,
     onBandCommit: () -> Unit,
-    onReset: () -> Unit,
     onDragActiveChange: (Boolean) -> Unit = {},
 ) {
     val plate = skin.fill
@@ -1936,179 +2975,78 @@ private fun BandEqCard(
                 }
             }
         }
-        // ── MANUAL PER-BAND PANEL (owner directive 2026-09-13: "todos los parámetros lo más manual posible")
-        // Pick a band, then set its gain in 0.1 dB steps, its Q (bandwidth) and its filter type.
-        var selectedBand by remember { mutableStateOf(0) }
-        val bandCountForPanel = EqConstants.BAND_COUNT
-        val sel = selectedBand.coerceIn(0, bandCountForPanel - 1)
-        val selGain = bandGains.getOrElse(sel) { 0f }
-        val selQ = bandQs.getOrElse(sel) { EqConstants.Q.toFloat() }
-        val selType = bandTypes.getOrElse(sel) { GRAPHIC_TYPE_AUTO }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.extraLarge)
-                .background(plate)
-                .then(Modifier.border(1.dp, line, MaterialTheme.shapes.extraLarge))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text("Ajuste manual por banda", style = MaterialTheme.typography.titleSmall)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for (b in 0 until bandCountForPanel) {
-                    FilterChip(
-                        selected = sel == b,
-                        onClick = { ActionLog.tap(ActionId.EQ_BAND); selectedBand = b },
-                        enabled = enabled,
-                        label = { Text(EqConstants.FREQUENCY_LABELS[b]) },
-                    )
-                }
-            }
-            Text(
-                text = "${EqConstants.FREQUENCY_LABELS[sel]} · ${"%+.1f".format(selGain)} dB · Q ${"%.2f".format(selQ)}",
-                style = MaterialTheme.typography.labelLarge,
-            )
-            Text("Ganancia", style = MaterialTheme.typography.labelSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // Coarse ±1 dB steps are audible at once; ±0.1 dB is for fine trimming.
-                // Audible steps: ±1 dB is subtle on a phone, ±3 dB is clearly heard.
-                // Owner 2026-12-01 («siento que no tengo un control manual»): ±0.1 dB fine steps, as the comment above promised.
-                listOf(-3f to "−3", -1f to "−1", -0.1f to "−.1", 0f to "0", 0.1f to "+.1", 1f to "+1", 3f to "+3").forEach { (step, label) ->
-                    iad1tya.echo.music.ui.component.AuraOutlinedButton(
-                        onClick = {
-                            ActionLog.tap(ActionId.EQ_BAND_GAIN_STEP)
-                            onBandChange(sel, if (step == 0f) 0f else selGain + step)
-                            onBandCommit()
-                        },
-                        enabled = enabled,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp),
-                        modifier = Modifier.weight(1f),
-                    ) { Text(label, maxLines = 1) }
-                }
-            }
-            // Owner 2026-12-01: «quiero que cualquier control manual y del ecualizador yo pueda introducir manualmente los datos».
-            var typingBand by remember { mutableStateOf(false) }
-            iad1tya.echo.music.ui.component.AuraOutlinedButton(
-                onClick = { ActionLog.tap(ActionId.EQ_BAND); typingBand = true },
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Escribir ganancia y Q de ${EqConstants.FREQUENCY_LABELS[sel]}") }
-            if (typingBand) {
-                EqValuesDialog(
-                    title = "${EqConstants.FREQUENCY_LABELS[sel]} Hz",
-                    fields = listOf(
-                        EqNumberField("Ganancia (dB)", selGain.toDouble(), EqConstants.GAIN_MIN.toDouble(), EqConstants.GAIN_MAX.toDouble(), 1),
-                        EqNumberField("Q", selQ.toDouble(), PeqConstants.Q_MIN, PeqConstants.Q_MAX, 2),
-                    ),
-                    onDismiss = { typingBand = false },
-                    onConfirm = { (gain, q) ->
-                        typingBand = false
-                        onBandChange(sel, gain.toFloat())
-                        onBandQChange(sel, q.toFloat())
-                        onBandCommit()
-                    },
-                )
-            }
-            if (kotlin.math.abs(selGain) < 0.05f) {
-                // A 0 dB band is bypassed by the engine, so Q and filter type cannot be heard on it.
-                Text(
-                    "Esta banda está en 0 dB: súbela o bájala para oír los cambios de Q y tipo.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (EqConstants.FREQUENCIES[sel] < 100.0) {
-                Text(
-                    "Las frecuencias muy graves (31 y 62 Hz) casi no se oyen en el altavoz del teléfono ni en audífonos pequeños.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            // Row 921: the A/B hold button moved below the band editor as «Comparar A/B» (AbCompareCard), in both modes.
-            // Guaranteed-audible check: an extreme curve for 5 s, then back to the user's tuning.
-            iad1tya.echo.music.ui.component.AuraOutlinedButton(
-                onClick = { ActionLog.tap(ActionId.EQ_AUDIBLE_DEMO); onAudibleDemo() },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Prueba audible (5 s): graves −9 · agudos +9") }
-            Text("Ancho de banda (Q)", style = MaterialTheme.typography.labelSmall)
-            Slider(
-                value = selQ,
-                onValueChange = { onBandQChange(sel, it) },
-                onValueChangeFinished = onBandCommit,
-                valueRange = PeqConstants.Q_MIN.toFloat()..PeqConstants.Q_MAX.toFloat(),
-                enabled = enabled,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                iad1tya.echo.music.ui.component.AuraOutlinedButton(
-                    onClick = { ActionLog.tap(ActionId.EQ_BAND_Q_DOWN); onBandQChange(sel, selQ - 0.05f); onBandCommit() },
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f),
-                ) { Text("Q −0.05") }
-                iad1tya.echo.music.ui.component.AuraOutlinedButton(
-                    onClick = { ActionLog.tap(ActionId.EQ_BAND_Q_DEFAULT); onBandQChange(sel, EqConstants.Q.toFloat()); onBandCommit() },
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f),
-                ) { Text("Q 1.41") }
-                iad1tya.echo.music.ui.component.AuraOutlinedButton(
-                    onClick = { ActionLog.tap(ActionId.EQ_BAND_Q_UP); onBandQChange(sel, selQ + 0.05f); onBandCommit() },
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f),
-                ) { Text("Q +0.05") }
-            }
-            Text("Tipo de filtro", style = MaterialTheme.typography.labelSmall)
-            val typeOptions = listOf(
-                GRAPHIC_TYPE_AUTO to "Auto",
-                GRAPHIC_TYPE_PEAK to "Campana",
-                GRAPHIC_TYPE_LOW_SHELF to "Graves",
-                GRAPHIC_TYPE_HIGH_SHELF to "Agudos",
-            )
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                typeOptions.forEachIndexed { i, (code, label) ->
-                    SegmentedButton(
-                        selected = selType == code,
-                        onClick = { ActionLog.tap(ActionId.EQ_BAND_TYPE); if (enabled) onBandTypeChange(sel, code) },
-                        enabled = enabled,
-                        shape = SegmentedButtonDefaults.itemShape(index = i, count = typeOptions.size),
-                    ) { Text(label, maxLines = 1) }
-                }
-            }
-        }
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            iad1tya.echo.music.ui.component.AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.EQ_BANDS_RESET); onReset() }, enabled = enabled) {
-                Icon(Icons.Rounded.Replay, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.eq_reset))
-            }
-        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Gráfico | Paramétrico in the panel's header (row 1132): two tabs of one dial, same actions as before. */
 @Composable
 private fun EqModeToggle(
     eqMode: EqMode,
     enabled: Boolean,
+    skin: AuraPanelSkin,
     onModeChange: (EqMode) -> Unit,
 ) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        SegmentedButton(
+    val tv = iad1tya.echo.music.ui.utils.rememberAuraTvFocus()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(AuraShapes.Pill)
+            .background(skin.fill)
+            .selectableGroup(),
+    ) {
+        EqModeCell(
+            label = "Gráfico",
             selected = eqMode == EqMode.GRAPHIC,
+            enabled = enabled,
+            skin = skin,
+            tv = tv,
             onClick = { ActionLog.tap(ActionId.EQ_MODE_GRAPHIC); if (enabled) onModeChange(EqMode.GRAPHIC) },
-            enabled = enabled,
-            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-        ) { Text("Gráfico") }
-        SegmentedButton(
+        )
+        EqModeCell(
+            label = "Paramétrico",
             selected = eqMode == EqMode.PARAMETRIC,
-            onClick = { ActionLog.tap(ActionId.EQ_MODE_PARAMETRIC); if (enabled) onModeChange(EqMode.PARAMETRIC) },
             enabled = enabled,
-            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-        ) { Text("Paramétrico") }
+            skin = skin,
+            tv = tv,
+            onClick = { ActionLog.tap(ActionId.EQ_MODE_PARAMETRIC); if (enabled) onModeChange(EqMode.PARAMETRIC) },
+        )
+    }
+}
+
+@Composable
+private fun EqModeCell(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    skin: AuraPanelSkin,
+    tv: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .heightIn(min = iad1tya.echo.music.ui.newui.AuraSpacing.MinTouchTarget)
+            .tvFocusable(enabled = tv, shape = AuraShapes.Pill)
+            .clip(AuraShapes.Pill)
+            .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 3.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = when {
+                !enabled -> skin.inkMuted
+                selected -> skin.accent
+                else -> skin.ink
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .clip(AuraShapes.Pill)
+                .then(if (selected) Modifier.background(skin.accent.copy(alpha = 0.18f)) else Modifier)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
     }
 }
 
@@ -2192,6 +3130,10 @@ private fun PeqGraphEditor(
     onAddBand: () -> Unit,
     onRemoveBand: (index: Int) -> Unit,
     onReset: () -> Unit,
+    skin: AuraPanelSkin,
+    // Row 1132: in the screen's panel — its header (Gráfico | Paramétrico, the meter's badge) and the live FFT behind the graph.
+    header: @Composable () -> Unit = {},
+    underlay: @Composable BoxScope.() -> Unit = {},
 ) {
     // Selection survives add/remove: it's always coerced into the current 0..lastIndex below.
     var selectedIndex by remember { mutableStateOf(0) }
@@ -2216,12 +3158,11 @@ private fun PeqGraphEditor(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(16.dp),
+            .eqPanel(skin)
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        header()
         Text(
             text = "Arrastra los puntos para dar forma al sonido",
             style = MaterialTheme.typography.bodySmall,
@@ -2241,6 +3182,7 @@ private fun PeqGraphEditor(
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.4f }),
         ) {
+            underlay()
             // dp→px once, used by both the renderer and the hit-test/drag math.
             val touchRadiusPx = with(density) { 28.dp.toPx() }
             val nodeRadiusPx = with(density) { 9.dp.toPx() }
@@ -2798,7 +3740,7 @@ private class EqNumberField(val label: String, val initial: Double, val min: Dou
 /**
  * Owner 2026-12-01: «quiero que cualquier control manual y del ecualizador yo pueda introducir manualmente los datos». The
  * values are typed (comma or dot), checked against each field's range, and handed back in [fields]' order. Same shell as
- * [SavePresetDialog].
+ * [ManagePresetsDialog].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2879,71 +3821,66 @@ private fun EqValuesDialog(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Row 1227 (owner 2026-12-14, «cuando toco el de guardar ajustes la ventana sale horrible, nada que ver con el nuevo diseño»):
+ * the app's own «name it» window — [iad1tya.echo.music.ui.component.DefaultDialog] laid out as
+ * [iad1tya.echo.music.ui.component.TextFieldDialog] («Crear lista», «Renombrar»): icon, sheet title, the floating field and
+ * the button pair, the keyboard up on open and «Done» saving. Its EQ action ids, strings and blank-name guard stay.
+ */
 @Composable
 private fun SavePresetDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
+    val fieldColors = if (rememberAuraPanelSkin().darkGround) {
+        iad1tya.echo.music.ui.newui.auraFloatingTextFieldColors()
+    } else {
+        OutlinedTextFieldDefaults.colors()
+    }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(300)
+        runCatching { focusRequester.requestFocus() }
+    }
+    val tvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
 
-    val skin = rememberAuraPanelSkin()
-    val ink = skin.ink
-    val accent = skin.accent
-    val blockShape = AbsoluteSmoothCornerShape(22.dp, 60)
-    val actionShape = AbsoluteSmoothCornerShape(18.dp, 60)
-
-    EqOverlayDialog(onDismiss = onDismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(blockShape)
-                    .then(
-                        if (skin.darkGround) Modifier.background(Color.Transparent)
-                        else Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
-                    )
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+    iad1tya.echo.music.ui.component.DefaultDialog(
+        onDismiss = onDismiss,
+        icon = { Icon(Icons.Rounded.Save, contentDescription = null) },
+        title = { Text(text = stringResource(R.string.eq_save_dialog_title)) },
+        buttons = {
+            TextButton(
+                onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE_CANCEL); onDismiss() },
+                modifier = Modifier.tvFocusable(tvOrCar, scaleFocused = 1f),
             ) {
-                Text(
-                    text = stringResource(R.string.eq_save_dialog_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = ink,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = { Text(stringResource(R.string.eq_save_name_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = accent,
-                        unfocusedBorderColor = skin.line,
-                    ),
-                )
+                Text(text = stringResource(R.string.cancel))
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            TextButton(
+                onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE_CONFIRM); if (name.isNotBlank()) onSave(name) },
+                enabled = name.isNotBlank(),
+                modifier = Modifier.tvFocusable(tvOrCar, scaleFocused = 1f),
             ) {
-                TextButton(onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE_CANCEL); onDismiss() }, shape = actionShape) {
-                    Text(text = stringResource(R.string.cancel))
-                }
-                iad1tya.echo.music.ui.component.AuraOutlinedButton(
-                    onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE_CONFIRM); if (name.isNotBlank()) onSave(name) },
-                    enabled = name.isNotBlank(),
-                    shape = actionShape,
-                ) {
-                    Text(text = stringResource(R.string.eq_save))
-                }
+                Text(text = stringResource(R.string.eq_save))
             }
-        }
+        },
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            placeholder = { Text(stringResource(R.string.eq_save_name_hint)) },
+            singleLine = true,
+            colors = fieldColors,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                onDone = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE_CONFIRM); if (name.isNotBlank()) onSave(name) },
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester),
+        )
     }
 }
 

@@ -22,6 +22,9 @@
 
     <!-- Home -->
     <string name="history">History</string>
+    <string name="history_empty_local">Songs you play on this device will show up here.</string>
+    <string name="history_empty_remote">Your online listening history is empty.</string>
+    <string name="history_empty_search">No songs match your search.</string>
     <string name="stats">Stats</string>
     <string name="offline_mode">Offline mode</string>
     <string name="offline_mode_on">Offline mode enabled</string>
@@ -92,6 +95,17 @@
     <string name="live_radio_category_jazz">Jazz</string>
     <string name="live_radio_category_news">News</string>
     <string name="live_radio_category_worldwide">Worldwide</string>
+    <string name="live_radio_country_picker_title">Choose a country</string>
+    <string name="live_radio_country_search_hint">Search countries</string>
+    <string name="live_radio_worldwide_country">Country: %1$s</string>
+    <string name="live_radio_worldwide_country_hint">Worldwide by country · tap to change it</string>
+    <string name="live_radio_stations_of">Stations · %1$s</string>
+    <string name="live_radio_last_played">Last played</string>
+    <string name="live_radio_now_playing">Now playing</string>
+    <string name="live_radio_live">Live</string>
+    <string name="live_radio_listen">Listen</string>
+    <string name="live_radio_favorites_short">Favorites</string>
+    <string name="live_radio_recent_short">Recent</string>
     <string name="update_signature_different">The installed app is signed differently from the official one and cannot update from here. Download Aura Hi-Res v2 from its GitHub Releases page.</string>
     <string name="update_signature_mismatch">Could not verify the update signature. Install cancelled for safety.</string>
     <string name="update_version_mismatch">The downloaded file is not the version of this update. It has been deleted; tap update again to download it.</string>
@@ -686,6 +700,7 @@
     <string name="recognition_notification_no_match">No match found</string>
     <string name="recognition_notification_failed">Recognition failed</string>
     <string name="recognition_resolve_failed">Song not found in Aura Hi-Res</string>
+    <string name="recognition_mic_silent">The microphone isn\'t picking up any sound. Check the microphone permission or access in Quick Settings.</string>
     <string name="listen_on_aura">Listen on Aura</string>
 
     <!-- 0.6.92 Historial de actividad -->
@@ -938,6 +953,14 @@
     <string name="cloud_index_partial">Some folders could not be read; what was there is kept.</string>
     <string name="cloud_play_reconnect">Connect your cloud again</string>
     <string name="cloud_play_missing">This song is no longer in your cloud</string>
+    <string name="cloud_return_done_title">Signed in</string>
+    <string name="cloud_return_done_body">Go back to Aura to finish connecting your account.</string>
+    <string name="cloud_return_failed_title">The sign-in did not go through</string>
+    <string name="cloud_return_failed_body">Go back to Aura to see what happened and try again.</string>
+    <string name="cloud_return_back">Back to Aura</string>
+    <string name="cloud_library_title">Cloud</string>
+    <string name="cloud_library_setup">Connect your OneDrive or Dropbox and choose your music folders to see your cloud music here.</string>
+    <string name="cloud_library_empty">No songs from your cloud yet. Tap Sync to look for them in your folders.</string>
     <string name="artist_source_phone">On your phone</string>
     <string name="artist_source_cloud">In your cloud</string>
     <string name="artist_live_albums">Live albums</string>
@@ -950,6 +973,10 @@
     <string name="album_critics_byline">— %1$s, %2$s</string>
     <string name="album_critics_credit">Review quoted on Wikipedia · CC BY-SA 4.0</string>
     <string name="album_critics_open_article">View article</string>
+    <string name="album_full_edition_opened">Opened the full edition</string>
+    <string name="album_full_edition_see_other">See the other one</string>
+    <string name="album_full_edition_available">There is a full edition (%1$d songs)</string>
+    <string name="album_full_edition_open">Open</string>
     <string name="album_apple_audio_label">On Apple Music: %1$s</string>
     <string name="artist_bio_source_spotify">Source: Spotify</string>
     <string name="artist_bio_source_deezer">Source: Deezer</string>
@@ -985,7 +1012,7 @@
     <string name="perf_class_choice_desc">In use: %1$s. Picking a class applies its settings (High-performance mode, animated canvas and Liquid Glass); you can still change each one afterwards.</string>
     <string name="perf_class_auto_value">Automatic (%1$s)</string>
     <string name="fidelity_mode_title">Fidelity mode</string>
-    <string name="fidelity_mode_desc">Sends the audio to the output untouched. While it is on: no equalizer, Safe Volume, stereo width, compressor, bass for small speakers, crossfade, soft start when changing songs, or tempo and pitch. Hi-Res keeps its 32-bit float output. With a USB DAC on Android 14 or later the app asks for bit-perfect output, which only applies when the DAC offers the exact format of the track: a DAC without a 32-bit float mode can only give it on 16-bit tracks. Your settings are kept and come back when you turn it off.</string>
+    <string name="fidelity_mode_desc">Sends the audio to the output untouched. While it is on: no equalizer, Safe Volume, stereo width, compressor, bass for small speakers, Restore treble, crossfade, soft start when changing songs, or tempo and pitch. On the phone speaker at high volume the sound is still limited, to protect the speaker. Hi-Res keeps its 32-bit float output. With a USB DAC on Android 14 or later the app asks for bit-perfect output, which only applies when the DAC offers the exact format of the track: a DAC without a 32-bit float mode can only give it on 16-bit tracks. Your settings are kept and come back when you turn it off.</string>
     <string name="fidelity_mode_paused">Paused: Fidelity mode is on (Settings ▸ Sound)</string>
     <string name="fidelity_mode_tempo_locked">Fidelity mode is on: tempo and pitch stay at 1.0× so the audio is not altered. Turn it off in Settings ▸ Sound to change them.</string>
     <string name="fidelity_mode_eq_banner_title">The equalizer is paused</string>
@@ -1066,6 +1093,9 @@
     <string name="auto_backup_on_pending">On: the first copy is made as soon as the battery and storage allow it</string>
     <string name="auto_backup_last_ok">Last copy: %1$s</string>
     <string name="auto_backup_last_failed">The last copy could not be saved: choose the folder again</string>
+    <string name="auto_backup_db_failed">The last copy could not be made because your library could not be read. It will be tried again next time.</string>
+    <string name="auto_backup_skipped_empty">No copy made: your library is empty. The earlier copies are kept.</string>
+    <string name="auto_backup_last_ok_shrunk">Last copy: %1$s. Your library is less than half of what it was in the copy of %2$s, so that copy is kept and never deleted.</string>
     <string name="auto_backup_frequency">Frequency</string>
     <string name="auto_backup_daily">Every day</string>
     <string name="auto_backup_weekly">Every week</string>
@@ -1079,6 +1109,23 @@
     <string name="stats_habits_top_genres">Top genres</string>
     <string name="stats_habits_most_times">Played most often: %1$s · %2$s</string>
     <string name="stats_habits_empty">Nothing played in this period yet.</string>
+    <string name="history_period_day">Day</string>
+    <string name="history_period_week">Week</string>
+    <string name="history_period_month">Month</string>
+    <string name="history_period_year">Year</string>
+    <string name="history_period_previous">Previous period</string>
+    <string name="history_period_next">Next period</string>
+    <string name="history_this_month">This month</string>
+    <string name="history_this_year">This year</string>
+    <string name="history_listened">Listened</string>
+    <string name="history_plays">Plays</string>
+    <string name="history_top">Most played</string>
+    <string name="library_most_played_list">The one you play most</string>
+    <string name="history_by_day">By day of the month</string>
+    <string name="history_by_month">By month</string>
+    <string name="history_summary">Summary</string>
+    <string name="history_top_kind_song">Song</string>
+    <string name="history_top_kind_album">Album</string>
     <plurals name="stats_listening_days">
         <item quantity="one">%d day with music</item>
         <item quantity="other">%d days with music</item>
@@ -1094,6 +1141,16 @@
     <plurals name="stats_new_artists">
         <item quantity="one">%d new artist</item>
         <item quantity="other">%d new artists</item>
+    </plurals>
+    <!-- Registry row 1119: the figure tiles of Estadísticas «B · Panel de cifras» -->
+    <string name="stats_tile_listening_days">Days with music</string>
+    <string name="stats_tile_current_streak">Current streak</string>
+    <string name="stats_tile_longest_streak">Longest streak</string>
+    <string name="stats_tile_new_artists">New artists</string>
+    <string name="stats_tile_discoverer">Discoverer</string>
+    <plurals name="stats_tile_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
     </plurals>
     <!-- Registry row 910: «Tu año en Aura» / «Tu mes» -->
     <string name="wrapped_year_title">Your year in Aura</string>
@@ -1181,7 +1238,7 @@
     <string name="loudness_comp_intensity">Intensity: %1$d %%</string>
     <!-- Row 920: psychoacoustic bass (Ajustes > Sonido). -->
     <string name="sound_virtual_bass_title">Bass for small speakers</string>
-    <string name="sound_virtual_bass_desc">Lets you hear the bass the phone speaker cannot play: it removes what the speaker cannot reproduce (below ≈150 Hz) and adds its harmonics. Only on the phone speaker; never with headphones, Bluetooth, a USB DAC or in Fidelity mode. Off by default.</string>
+    <string name="sound_virtual_bass_desc">Lets you hear the bass the phone speaker cannot play: it removes what the speaker cannot reproduce (below ≈150 Hz) and adds its harmonics. Only on the phone speaker; never with headphones, Bluetooth, a USB DAC or in Fidelity mode. On by default.</string>
     <string name="sound_virtual_bass_suggested">Recommended now: music is playing through the phone speaker.</string>
     <string name="eq_ab_compare_button">Compare A/B (hold to hear B)</string>
     <string name="eq_ab_compare_desc">A is your sound. B is the same song without the equalizer or its effects, played at the same level (pink-noise match, within about 0.5 dB), so the louder one does not win just by being louder. Nothing is saved.</string>
@@ -1195,6 +1252,15 @@
     <string name="wrapped_hub_top_songs_list">Your top songs of %1$s</string>
     <string name="wrapped_hub_top_songs_list_body">The songs you played the most.</string>
     <string name="wrapped_hub_minutes">Your minutes</string>
+    <string name="wrapped_hub_tile_minutes">YOUR MINUTES</string>
+    <string name="wrapped_hub_tile_artists">YOUR ARTISTS</string>
+    <string name="wrapped_hub_tile_personality">YOUR PERSONALITY</string>
+    <string name="wrapped_hub_tile_genres">YOUR GENRES</string>
+    <string name="wrapped_hub_tile_songs">SONGS</string>
+    <string name="wrapped_hub_tile_albums">ALBUMS</string>
+    <string name="wrapped_hub_number_one">No. 1</string>
+    <string name="home_wrapped_genre">your genre</string>
+    <string name="home_wrapped_personality">your personality</string>
     <string name="wrapped_list_save">Save to your library</string>
     <string name="wrapped_list_saved">Saved to your library</string>
     <string name="wrapped_story_mute">Mute the preview</string>
@@ -1229,6 +1295,7 @@
     <string name="wrapped_evidence_per_day">%1$s of music on each day you listened</string>
     <string name="wrapped_final_artists">Top artists</string>
     <string name="wrapped_final_songs">Top songs</string>
+    <string name="wrapped_number_one">No. 1</string>
     <!-- Owner 2026-12-06: one list per top genre in «Tu año en Aura». -->
     <string name="wrapped_genre_lists">Your genre playlists</string>
     <string name="wrapped_genre_list">Your top %1$s songs of %2$s</string>
@@ -1251,6 +1318,8 @@
     <string name="weekly_discovery_refresh">Refresh now</string>
     <string name="weekly_discovery_refresh_desc">Builds this week\'s list again in the background.</string>
     <string name="weekly_discovery_refreshing">Updating \"Weekly discovery\" in the background…</string>
+    <string name="save_followed_releases_title">Save new releases from artists I follow to my Library</string>
+    <string name="save_followed_releases_desc">When an artist you follow puts out a new album or single, it is saved to your Library. Nothing is removed and nothing you already have is added twice. With Data Saver on, it waits for Wi-Fi.</string>
     <string name="radar_playlist_title">Release radar</string>
     <string name="radar_playlist_subtitle">New every Friday</string>
     <string name="video_quality">Video quality</string>

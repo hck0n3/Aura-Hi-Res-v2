@@ -27,7 +27,22 @@ import kotlinx.serialization.json.contentOrNull
  */
 object AppleMusicArtistPage {
 
-    data class Album(val appleId: String, val title: String, val subtitle: String?, val artwork: String? = null) {
+    data class Album(
+        val appleId: String,
+        val title: String,
+        val subtitle: String?,
+        val artwork: String? = null,
+        /**
+         * Row 1239 (review): an «Aparece en» record's year when its store says it (iTunes' lookup date, Spotify's release year); null
+         * otherwise — Apple's own shelf does not. A «Various Artists» compilation is matched only with it.
+         */
+        val guestYear: Int? = null,
+        /**
+         * Row 1239 (tenth review): a Spotify «Aparece en» record's artists, each whole as Spotify names them («Earth, Wind & Fire» is
+         * one) — [subtitle] joins them with «, »; null for a record of Apple's, which only writes one line.
+         */
+        val leadArtists: List<String>? = null,
+    ) {
         /** For a live album Apple's subtitle is its year; for an «Aparece en» one it is the primary artist(s). */
         val year: Int? get() = subtitle?.trim()?.takeIf { it.length == 4 }?.toIntOrNull()
     }
@@ -501,7 +516,8 @@ object AppleMusicArtistPage {
                 val year = date.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
                 // An «Aparece en» album's subtitle is its primary artist (as on Apple's shelf); an own one's, its year.
                 val subtitle = if (shelf == Shelf.APPEARS_ON) credit.ifEmpty { null } else year
-                added.getOrPut(shelf) { ArrayList() }.add(Album(id, title, subtitle, artwork) to date)
+                val guestYear = year?.toIntOrNull()?.takeIf { shelf == Shelf.APPEARS_ON }
+                added.getOrPut(shelf) { ArrayList() }.add(Album(id, title, subtitle, artwork, guestYear) to date)
             }
             fun newestFirst(shelf: Shelf) = added[shelf].orEmpty().sortedByDescending { it.second }.map { it.first }
             sections.copy(
@@ -513,8 +529,9 @@ object AppleMusicArtistPage {
             )
         }.getOrDefault(sections)
 
-    /** Where an artist line's guests start: «feat.», «ft.», «featuring», «with», «con». */
-    private val GUEST_CREDIT = Regex("""(?:\s+|\s*[(\[]\s*)(?:feat\.?|ft\.?|featuring|with|con)(?=[\s.])\s*""", RegexOption.IGNORE_CASE)
+    /** Where an artist line's guests start: «feat.», «ft.», «featuring», «with», «con». Row 1239 (seventh review): also cuts a store's
+     *  «Aparece en» credit to its leads ([iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutOwnStoreGuests]). */
+    internal val GUEST_CREDIT = Regex("""(?:\s+|\s*[(\[]\s*)(?:feat\.?|ft\.?|featuring|with|con)(?=[\s.])\s*""", RegexOption.IGNORE_CASE)
 
     /** How many collections an iTunes lookup answer lists (200 = iTunes' cap: there may be more). */
     internal fun lookupCollections(body: String): Int = runCatching {

@@ -115,6 +115,10 @@ fun BackupAndRestore(
     val autoBackupFolder by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.backup.AutoBackupFolderKey, "")
     val autoBackupLastOk by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.backup.AutoBackupLastOkKey, 0L)
     val autoBackupLastFailed by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.backup.AutoBackupLastFailedKey, 0L)
+    val autoBackupLastDbFailed by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.backup.AutoBackupLastDbFailedKey, 0L)
+    val autoBackupLastEmpty by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.backup.AutoBackupLastEmptyKey, 0L)
+    val autoBackupShrunk by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.backup.AutoBackupShrunkKey, false)
+    val autoBackupAnchorAt by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.backup.AutoBackupAnchorAtKey, 0L)
     var autoBackupEnableAfterPick by rememberSaveable { mutableStateOf(false) }
     val autoBackupFolderName by androidx.compose.runtime.produceState<String?>(null, autoBackupFolder) {
         value = if (autoBackupFolder.isBlank()) null else kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -122,7 +126,7 @@ fun BackupAndRestore(
         }
     }
     // Writes the settings first and schedules after, so the first run never reads a stale «off».
-    fun applyAutoBackup(enabled: Boolean, frequency: iad1tya.echo.music.backup.AutoBackupFrequency, folder: String? = null) {
+    fun applyAutoBackup(enabled: Boolean, frequency: iad1tya.echo.music.backup.AutoBackupFrequency, folder: String? = null, runNow: Boolean = false) {
         coroutineScope.launch {
             context.dataStore.edit { p ->
                 p[iad1tya.echo.music.backup.AutoBackupEnabledKey] = enabled
@@ -130,6 +134,8 @@ fun BackupAndRestore(
                 if (folder != null) p[iad1tya.echo.music.backup.AutoBackupFolderKey] = folder
             }
             iad1tya.echo.music.backup.AutoBackupWorker.schedule(context, enabled, frequency)
+            // Row 1177: a folder chosen again while the copy is on gets a copy now (a fresh periodic work already runs at once).
+            if (enabled && runNow) iad1tya.echo.music.backup.AutoBackupWorker.runOnce(context)
         }
     }
     val autoBackupFolderLauncher =
@@ -143,7 +149,7 @@ fun BackupAndRestore(
                     android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                 )
             }
-            applyAutoBackup(enableNow || autoBackupEnabled, autoBackupFrequency, uri.toString())
+            applyAutoBackup(enableNow || autoBackupEnabled, autoBackupFrequency, uri.toString(), runNow = autoBackupEnabled)
         }
     // Some devices (no DocumentsUI: certain TVs, stripped ROMs, Android Go) have no folder picker and would crash with
     // ActivityNotFoundException, as StorageSettings already guards.
@@ -339,10 +345,11 @@ fun BackupAndRestore(
                     .fillMaxSize()
                     .windowInsetsPadding(
                         LocalPlayerAwareWindowInsets.current.only(
-                            WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                            WindowInsetsSides.Horizontal,
                         ),
                     )
                     .verticalScroll(rememberScrollState())
+                    .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 24.dp),
             ) {
@@ -352,7 +359,7 @@ fun BackupAndRestore(
                             items = listOf(
                                 Material3SettingsItem(
                                     title = { Text("Copia de seguridad local") },
-                                    description = { Text("Crea una copia de seguridad ZIP manual de tus datos") },
+                                    description = { Text("Guarda en un archivo tu biblioteca (listas, me gusta, artistas, historial y letras), tus ecualizaciones y el tamaño de la pantalla; no lleva tus demás ajustes, tu sesión ni tu licencia") },
                                     icon = painterResource(R.drawable.backup),
                                     onClick = {
                                         ActionLog.tap(ActionId.BACKUP_LOCAL_BACKUP)
@@ -377,15 +384,27 @@ fun BackupAndRestore(
                         Spacer(modifier = Modifier.padding(8.dp))
 
                         // Registry row 908: «Copia automática».
-                        val autoBackupStatus = when {
-                            !autoBackupEnabled -> stringResource(R.string.auto_backup_desc)
-                            autoBackupLastFailed > autoBackupLastOk -> stringResource(R.string.auto_backup_last_failed)
-                            autoBackupLastOk > 0L -> stringResource(
-                                R.string.auto_backup_last_ok,
-                                java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
-                                    .format(java.util.Date(autoBackupLastOk)),
+                        // Row 1176 (review): each outcome says what really happened (AutoBackupPolicy.status).
+                        val autoBackupDateFormat = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                        val autoBackupStatus = when (
+                            iad1tya.echo.music.backup.AutoBackupPolicy.status(
+                                autoBackupEnabled, autoBackupLastOk, autoBackupLastFailed, autoBackupLastDbFailed, autoBackupLastEmpty, autoBackupShrunk,
                             )
-                            else -> stringResource(R.string.auto_backup_on_pending)
+                        ) {
+                            iad1tya.echo.music.backup.AutoBackupStatus.OFF -> stringResource(R.string.auto_backup_desc)
+                            iad1tya.echo.music.backup.AutoBackupStatus.FOLDER_FAILED -> stringResource(R.string.auto_backup_last_failed)
+                            iad1tya.echo.music.backup.AutoBackupStatus.DB_FAILED -> stringResource(R.string.auto_backup_db_failed)
+                            iad1tya.echo.music.backup.AutoBackupStatus.EMPTY -> stringResource(R.string.auto_backup_skipped_empty)
+                            iad1tya.echo.music.backup.AutoBackupStatus.OK_SHRUNK -> stringResource(
+                                R.string.auto_backup_last_ok_shrunk,
+                                autoBackupDateFormat.format(java.util.Date(autoBackupLastOk)),
+                                autoBackupDateFormat.format(java.util.Date(autoBackupAnchorAt)),
+                            )
+                            iad1tya.echo.music.backup.AutoBackupStatus.OK -> stringResource(
+                                R.string.auto_backup_last_ok,
+                                autoBackupDateFormat.format(java.util.Date(autoBackupLastOk)),
+                            )
+                            iad1tya.echo.music.backup.AutoBackupStatus.PENDING -> stringResource(R.string.auto_backup_on_pending)
                         }
                         Material3SettingsGroup(
                             items = listOf(

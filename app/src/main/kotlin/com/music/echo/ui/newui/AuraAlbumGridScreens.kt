@@ -54,6 +54,8 @@ import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
+import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import iad1tya.echo.music.ui.screens.artist.ArtistGuestBacklog
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import iad1tya.echo.music.ui.screens.artist.loadArtistVideoSearchContinuation
@@ -61,6 +63,7 @@ import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.viewmodels.ArtistReleaseBuilds
 import iad1tya.echo.music.viewmodels.FavoriteAlbumsViewModel
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -98,7 +101,8 @@ fun AuraFavoriteAlbumsScreen(
             .auraScreenBackground(bloom, intensity = 0.42f),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val columns = auraSeeAllColumns(maxWidth)
+            // Row 1133: on a wide pane of the new design, the sizing rule's columns (AuraWideSizing.kt); a phone keeps its two.
+            val columns = auraWideGridColumns(auraWideSizingPaneDp(), AuraWideItem.Cover) ?: auraSeeAllColumns(maxWidth)
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(columns),
@@ -174,7 +178,20 @@ internal class AuraArtistSectionGridState : ViewModel() {
     val items = mutableStateOf(ArtistSectionBuffer.items)
     val continuation = mutableStateOf(ArtistSectionBuffer.continuation)
     val artistNameFilter: String? = ArtistSectionBuffer.artistNameFilter
+
+    // Row 1221 (fifth review): the channel ids that go with [artistNameFilter], kept with it — the buffer's are the last list opened's.
+    val artistIdsFilter: Set<String> = ArtistSectionBuffer.artistIdsFilter
     val musicVideos: Boolean = ArtistSectionBuffer.musicVideos
+
+    // Row 1239 (review): an artist page's «Aparece en» grid that goes on with the records the page left unmatched ([ArtistGuestBacklog]).
+    // Row 1288: also one that goes on with the records it builds from their songs ([iad1tya.echo.music.viewmodels.ArtistReleaseBuilds]).
+    val guestArtistId: String? = ArtistSectionBuffer.liveAlbumsArtistId.takeIf {
+        ArtistSectionBuffer.continuation == ArtistGuestBacklog.MORE || ArtistSectionBuffer.continuation == ArtistReleaseBuilds.MORE
+    }
+
+    // Row 1239 (fourth review): what that grid adds is only what the page's guest-shelf rule admits. Fifth review: the page's shelves as
+    // drawn, the rule read when a page is loaded ([iad1tya.echo.music.viewmodels.ArtistViewModel.guestRuleOf]: with its latest releases).
+    val guestSections: List<ArtistSection>? = ArtistSectionBuffer.guestSections
 }
 
 /**
@@ -217,7 +234,8 @@ fun AuraArtistSectionGridScreen(
             .auraScreenBackground(bloom, intensity = 0.42f),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val columns = auraSeeAllColumns(maxWidth)
+            // Row 1133: on a wide pane of the new design, the sizing rule's columns (AuraWideSizing.kt); a phone keeps its two.
+            val columns = auraWideGridColumns(auraWideSizingPaneDp(), if (videoHeavy) AuraWideItem.Video else AuraWideItem.Cover) ?: auraSeeAllColumns(maxWidth)
             // Owner 2026-12-06 (row 971): a grid of videos draws YouTube's video card in each cell.
             val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }
             // Owner 2026-12-06 (row 973): albums, singles, EPs and lists too, the square cover with the title under it.
@@ -329,6 +347,7 @@ fun AuraArtistSectionGridScreen(
  */
 @Composable
 internal fun AuraArtistSectionGridLoadMore(gridState: LazyGridState, section: AuraArtistSectionGridState) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val hideExplicit by rememberPreference(HideExplicitKey, false)
     var items by section.items
     var continuation by section.continuation
@@ -338,19 +357,87 @@ internal fun AuraArtistSectionGridLoadMore(gridState: LazyGridState, section: Au
     LaunchedEffect(gridState) {
         snapshotFlow {
             val nearEnd = gridState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }
-            Triple(nearEnd, continuation, loadingMore)
-        }.collect { (shouldLoadMore, token, busy) ->
-            if (!shouldLoadMore || token == null || busy ||
-                items.size >= ArtistSectionBuffer.MAX_SEARCH_ITEMS
-            ) {
+            // Row 1239 (fifth review): an «Aparece en» grid keyed on its size too — one whose end stays in sight after a page that added
+            // something (TV, a grid that fits the screen) asks for the next one.
+            Triple(nearEnd, continuation, loadingMore) to (if (section.guestArtistId != null) items.size else 0)
+        }.collect { (key, _) ->
+            val (shouldLoadMore, token, busy) = key
+            if (!shouldLoadMore || token == null || busy) return@collect
+            // Row 1239 (review): the «Aparece en» grid's next records, a page at a time (not bound by the video search's cap).
+            if (token == ArtistGuestBacklog.MORE) {
+                loadingMore = true
+                try {
+                    val page = section.guestArtistId?.let { ArtistGuestBacklog.next(it) }
+                    // Fifth review: a page whose finds the rule turns away (or the grid has) adds nothing — the next one, with the
+                    // batches left ([ArtistGuestBacklog.goOn]); after them with nothing new, the grid stops (its next opening goes on).
+                    val id = section.guestArtistId
+                    val rule = id?.let { section.guestSections?.let { drawn -> iad1tya.echo.music.viewmodels.ArtistViewModel.guestRuleOf(id, drawn) } }
+                    val (merged, more) = if (id != null && page != null) {
+                        ArtistGuestBacklog.goOn(
+                            id, page, items,
+                            admits = { !(hideExplicit && it.explicit) && rule?.admits(it) != false },
+                            add = ArtistExtraSources::withAdditions,
+                        )
+                    } else {
+                        items to false
+                    }
+                    // Row 1288: once its records' backlog is over, the records answered «none», built from their songs.
+                    val next = if (more) ArtistGuestBacklog.MORE else id?.takeUnless(ArtistGuestBacklog::hasMore)?.let { artist ->
+                        iad1tya.echo.music.viewmodels.ArtistViewModel.offerGuestBuilds(artist)
+                        ArtistReleaseBuilds.MORE.takeIf { ArtistReleaseBuilds.hasMore(ArtistReleaseBuilds.guestList(artist)) }
+                    }
+                    items = merged
+                    continuation = next
+                    if (ArtistSectionBuffer.continuation == ArtistGuestBacklog.MORE) {
+                        ArtistSectionBuffer.items = merged
+                        ArtistSectionBuffer.continuation = next
+                    }
+                } finally {
+                    loadingMore = false
+                }
                 return@collect
             }
+            // Row 1288: the records answered «none», built from their songs a page at a time, as the records above.
+            if (token == ArtistReleaseBuilds.MORE) {
+                loadingMore = true
+                try {
+                    val id = section.guestArtistId
+                    val rule = id?.let { section.guestSections?.let { drawn -> iad1tya.echo.music.viewmodels.ArtistViewModel.guestRuleOf(id, drawn) } }
+                    var merged = items
+                    var more = false
+                    if (id != null) {
+                        var batches = 0
+                        while (batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES) {
+                            val page = iad1tya.echo.music.viewmodels.ArtistViewModel.nextBuilds(
+                                context, id, ArtistReleaseBuilds.guestList(id), ArtistGuestBacklog.MAX_EMPTY_BATCHES - batches,
+                            )
+                            batches += page.batches
+                            val before = merged.size
+                            merged = ArtistExtraSources.withAdditions(merged, page.found.filter { rule?.admits(it) != false })
+                            more = page.more && (merged.size > before || batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES)
+                            if (merged.size > before || !page.more) break
+                        }
+                    }
+                    val next = ArtistReleaseBuilds.MORE.takeIf { more }
+                    items = merged
+                    continuation = next
+                    if (ArtistSectionBuffer.continuation == ArtistReleaseBuilds.MORE) {
+                        ArtistSectionBuffer.items = merged
+                        ArtistSectionBuffer.continuation = next
+                    }
+                } finally {
+                    loadingMore = false
+                }
+                return@collect
+            }
+            if (items.size >= ArtistSectionBuffer.MAX_SEARCH_ITEMS) return@collect
             loadingMore = true
             try {
                 val (merged, next) = loadArtistVideoSearchContinuation(
                     currentItems = items,
                     continuation = token,
                     artistNameFilter = artistNameFilter,
+                    artistIds = section.artistIdsFilter,
                     hideExplicit = hideExplicit,
                 )
                 items = merged

@@ -49,9 +49,9 @@ object CrossfadeLyricsPin {
      * @param outgoingGone the loop's own `outDone`: the fading player is null or STATE_ENDED. Its content is
      *   over, so there is nothing left to hear from it.
      * @param outgoingCurveGain the `fadeOut` value the loop just computed from the selected curve, in 0..1
-     *   RELATIVE to the outgoing track's playing level. With the default curve 4 this is exactly 0 from
-     *   p = 0.85 onward, so the pin is released a beat before the ramp formally completes — which is the
-     *   point: `outP` reaching 1 can be seconds away from the last audible sample.
+     *   RELATIVE to the outgoing track's playing level. With the default curve 4 (row 1256) it falls under
+     *   the threshold at p ≈ 0.987 — which is the point: `outP` reaching 1 can be seconds away from the loop's
+     *   end, which also waits on the incoming clock.
      * @param outgoingDetectedSilent `SilenceDetectorAudioProcessor.isCurrentlySilent()` for the FADING
      *   player. This is the same signal the tail-silence crossfade trigger fires on, and it needs 3.5 s of
      *   continuous sub-threshold audio before it goes true, so it cannot mistake a musical gap for the end.

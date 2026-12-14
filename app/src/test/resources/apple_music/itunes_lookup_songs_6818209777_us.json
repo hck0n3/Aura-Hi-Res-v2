@@ -1,0 +1,208 @@
+{
+ "resultCount": 25,
+ "results": [
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 271256,
+   "collectionId": 6818209777,
+   "artistName": "Drake",
+   "collectionName": "HABIBTI (FOMO)",
+   "trackCount": 24,
+   "releaseDate": "2026-10-02T07:00:00Z",
+   "country": "USA"
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 1,
+   "discNumber": 1,
+   "trackTimeMillis": 62304
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 2,
+   "discNumber": 1,
+   "trackTimeMillis": 178083
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 3,
+   "discNumber": 1,
+   "trackTimeMillis": 202105
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 4,
+   "discNumber": 1,
+   "trackTimeMillis": 256783
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 5,
+   "discNumber": 1,
+   "trackTimeMillis": 188877
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 6,
+   "discNumber": 1,
+   "trackTimeMillis": 144902
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 7,
+   "discNumber": 1,
+   "trackTimeMillis": 179074
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 8,
+   "discNumber": 1,
+   "trackTimeMillis": 217438
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 9,
+   "discNumber": 1,
+   "trackTimeMillis": 297150
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 10,
+   "discNumber": 1,
+   "trackTimeMillis": 231879
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 11,
+   "discNumber": 1,
+   "trackTimeMillis": 233405
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 12,
+   "discNumber": 1,
+   "trackTimeMillis": 218389
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 13,
+   "discNumber": 1,
+   "trackTimeMillis": 130329
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 14,
+   "discNumber": 1,
+   "trackTimeMillis": 234850
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6818209777,
+   "trackNumber": 15,
+   "discNumber": 1,
+   "trackTimeMillis": 179899
+  },
+  {
+   "wrapperType": "track",
+   "kind": "music-video",
+   "collectionId": 6818209777,
+   "trackNumber": 16,
+   "discNumber": 1,
+   "trackTimeMillis": 202262
+  },
+  {
+   "wrapperType": "track",
+   "kind": "music-video",
+   "collectionId": 6818209777,
+   "trackNumber": 17,
+   "discNumber": 1,
+   "trackTimeMillis": 126400
+  },
+  {
+   "wrapperType": "track",
+   "kind": "music-video",
+   "collectionId": 6818209777,
+   "trackNumber": 18,
+   "discNumber": 1,
+   "trackTimeMillis": 156886
+  },
+  {
+   "wrapperType": "track",
+   "kind": "music-video",
+   "collectionId": 6818209777,
+   "trackNumber": 19,
+   "discNumber": 1,
+   "trackTimeMillis": 217579
+  },
+  {
+   "wrapperType": "track",
+   "kind": "music-video",
+   "collectionId": 6818209777,
+   "trackNumber": 20,
+   "discNumber": 1,
+   "trackTimeMillis": 227499
+  },
+  {
+   "wrapperType": "track",
+   "kind": "music-video",
+   "collectionId": 6818209777,
+   "trackNumber": 21,
+   "discNumber": 1,
+   "trackTimeMillis": 244928
+  },
+  {
+   "wrapperType": "track",
+   "kind": "music-video",
+   "collectionId": 6818209777,
+   "trackNumber": 22,
+   "discNumber": 1,
+   "trackTimeMillis": 131819
+  },
+  {
+   "wrapperType": "track",
+   "kind": "music-video",
+   "collectionId": 6818209777,
+   "trackNumber": 23,
+   "discNumber": 1,
+   "trackTimeMillis": 245227
+  },
+  {
+   "wrapperType": "track",
+   "kind": "music-video",
+   "collectionId": 6818209777,
+   "trackNumber": 24,
+   "discNumber": 1,
+   "trackTimeMillis": 171478
+  }
+ ]
+}

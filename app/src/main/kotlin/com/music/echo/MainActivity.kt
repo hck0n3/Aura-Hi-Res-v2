@@ -122,6 +122,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -308,6 +309,8 @@ import iad1tya.echo.music.utils.ActionLog
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     companion object {
+        /** Fresh review (row 1096): the longest a fling holds the high refresh rate without reporting its end. */
+        private const val FLING_HOLD_MAX_MS = 8_000L
         private const val ACTION_SEARCH = "iad1tya.echo.music.action.SEARCH"
         private const val ACTION_LIBRARY = "iad1tya.echo.music.action.LIBRARY"
         // Quick Settings recognition tile opens the app straight to the Recognition screen.
@@ -550,6 +553,8 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPipMode = isInPictureInPictureMode
+        // Row 1274: the widget ticker treats a floating Aura as off screen (the home screen and its widget show).
+        iad1tya.echo.music.utils.AppForeground.setPictureInPicture(isInPictureInPictureMode)
         if (isInPictureInPictureMode) {
             updatePipActions()
             // Keep the play/pause action icon in sync with playback while floating.
@@ -643,7 +648,13 @@ class MainActivity : ComponentActivity() {
 
     private fun noteRefreshTouch(ev: android.view.MotionEvent) {
         when (ev.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> if (refreshIdle.onTouchDown()) reapplyRefreshRate()
+            android.view.MotionEvent.ACTION_DOWN -> {
+                if (refreshIdle.onTouchDown()) reapplyRefreshRate()
+                if (refreshHoldFling) {
+                    refreshHoldFling = false
+                    updateRefreshHold()
+                }
+            }
             android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                 if (refreshIdle.onTouchEnd()) reapplyRefreshRate()
                 armRefreshIdle()
@@ -653,6 +664,7 @@ class MainActivity : ComponentActivity() {
 
     private fun noteRefreshInput() {
         if (refreshIdle.onOtherInput()) reapplyRefreshRate()
+        releaseFlingHold()
         armRefreshIdle()
     }
 
@@ -669,9 +681,40 @@ class MainActivity : ComponentActivity() {
     private var refreshHoldIme = false
     // A playing music video has no input either; at 60 Hz a 24 fps video needs 3:2 pulldown and judders.
     private var refreshHoldVideo = false
+    // A fling keeps moving after the finger lifts and can outlast IDLE_MS: held from its start to its end (a finger
+    // that catches it releases the hold, since a caught fling never reports its end).
+    private var refreshHoldFling = false
+    // Fresh review: a fling cancelled without a touch (Back key, a screen leaving) never reports its end either, so the
+    // hold also ends with any key or remote input, on pause, and at the latest FLING_HOLD_MAX_MS after it began (a
+    // chosen bound, not measured: longer than a fling; one postDelayed per fling, nothing per frame).
+    private val refreshFlingRelease = Runnable { releaseFlingHold() }
+    private fun releaseFlingHold() {
+        refreshIdleHandler.removeCallbacks(refreshFlingRelease)
+        if (refreshHoldFling) {
+            refreshHoldFling = false
+            updateRefreshHold()
+        }
+    }
+    private val refreshFlingHold = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+            refreshHoldFling = true
+            updateRefreshHold()
+            refreshIdleHandler.removeCallbacks(refreshFlingRelease)
+            refreshIdleHandler.postDelayed(refreshFlingRelease, FLING_HOLD_MAX_MS)
+            return androidx.compose.ui.unit.Velocity.Zero
+        }
+
+        override suspend fun onPostFling(
+            consumed: androidx.compose.ui.unit.Velocity,
+            available: androidx.compose.ui.unit.Velocity,
+        ): androidx.compose.ui.unit.Velocity {
+            releaseFlingHold()
+            return androidx.compose.ui.unit.Velocity.Zero
+        }
+    }
 
     private fun updateRefreshHold() {
-        val held = refreshHoldUnfocused || refreshHoldIme || refreshHoldVideo
+        val held = refreshHoldUnfocused || refreshHoldIme || refreshHoldVideo || refreshHoldFling
         if (refreshIdle.onHeld(held)) reapplyRefreshRate()
         if (!held) armRefreshIdle()
     }
@@ -713,6 +756,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         refreshIdleHandler.removeCallbacks(refreshIdleTimeout)
+        refreshIdleHandler.removeCallbacks(refreshFlingRelease)
+        refreshHoldFling = false
         refreshIdle.onHidden()
         iad1tya.echo.music.utils.JankReport.setTracking(false)
         iad1tya.echo.music.utils.JankReport.flush()
@@ -861,11 +906,14 @@ class MainActivity : ComponentActivity() {
     ) {
         val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
         val enableHighRefreshRateRaw by rememberPreference(EnableHighRefreshRateKey, defaultValue = true)
-        // High-Performance Mode keeps weak/TV/car panels at 60 Hz (skip forcing the highest refresh mode).
+        // High-Performance Mode keeps TV/car panels at 60 Hz (skip forcing the highest refresh mode); on a phone or tablet
+        // it no longer caps the rate (row 1097, owner 2026-12-12: «tiene que adaptarse a la tasa de refresco de los celulares»).
         // Read reactively (NOT the blocking PerformanceMode.isOn) so it never blocks the main thread on recompose.
         val highPerfMode by rememberPreference(iad1tya.echo.music.constants.HighPerformanceModeKey, defaultValue = false)
-        val enableHighRefreshRate = enableHighRefreshRateRaw && !highPerfMode
         val context = LocalContext.current
+        // Fresh review: the same TV/car reading as the UI (also a box or head unit without touch, and the user's device type).
+        val tvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
+        val enableHighRefreshRate = enableHighRefreshRateRaw && !(highPerfMode && tvOrCar)
         // NOTE: do NOT tear down / early-return the whole app UI when entering PiP — rebuilding the entire
         // NavHost on every app-switch froze the app for seconds (and could pause playback). PiP simply shows
         // the current content (the video player) in the floating window; no special teardown.
@@ -1109,6 +1157,7 @@ class MainActivity : ComponentActivity() {
                     listOf(
                         Screens.Home.route,
                         Screens.Novedades.route,
+                        Screens.Radio.route,
                         Screens.Library.route,
                         Screens.Search.route,
                         Screens.ListenTogether.route,
@@ -1196,10 +1245,27 @@ class MainActivity : ComponentActivity() {
                     (
                         currentRoute == Screens.Home.route ||
                             currentRoute == Screens.Novedades.route ||
+                            currentRoute == Screens.Radio.route ||
                             currentRoute == Screens.Library.route ||
                             currentRoute == Screens.Search.route ||
                             currentRoute == "settings"
                         )
+
+                // Row 1150 (review; owner 2026-12-13: «cada sección que toco hace un destello»): the shell's state for the Ajustes
+                // routes may not change while a pick or a back swaps them. Going back to the index (`settings`), the cover's ground
+                // and the pages' top inset stay while the page is still on screen (it lost its ground and rose under its own bar
+                // for the frames of the move); and, with two panes, the ground stays under a screen Ajustes opened in its right
+                // pane (the index beside it stands on that ground). Review 2: only while the screen that stays is `settings` — a
+                // screen without its own ground (the account page on a phone) arriving over a leaving page switched to the flat
+                // ground the frame the move ended. The cover's scheme is decided per screen (AuraSettingsPaneFrame).
+                // Review 2: read as one boolean, so the shell recomposes only when it changes, not at every navigation.
+                val navVisibleEntries = navController.visibleEntries.collectAsState()
+                val settingsPageOnScreen by remember(navVisibleEntries) {
+                    derivedStateOf {
+                        navVisibleEntries.value.any { iad1tya.echo.music.ui.newui.auraCoverThemeRoute(it.destination.route) }
+                    }
+                }
+                val settingsScreenInPane = iad1tya.echo.music.ui.newui.rememberAuraSettingsScreenInPane(navController, navBackStackEntry)
 
                 // #47 — the nav rail is a WIDTH decision, not an orientation one. An unfolded foldable is a
                 // near-square PORTRAIT window (~700x900): it reports ORIENTATION_PORTRAIT, so `isLandscape`
@@ -1285,15 +1351,25 @@ class MainActivity : ComponentActivity() {
                     } else bottomInset +
                         (if (!tvShell && navBarShown) navPadding else 0.dp) +
                         if (newDesignPhone && !tvShell && navBarShown) {
-                            // Row 1027: BitChord's 8 dp between the mini and the bar, or the mini lowered into the folded bar.
-                            iad1tya.echo.music.ui.newui.auraNewDesignMiniRest(
-                                folded = iad1tya.echo.music.ui.newui.AuraNavFold.folded,
-                            )
+                            // Row 1154: the fold's part is `collapsedBoundExtra`, read outside this body.
+                            0.dp
                         } else {
                             // The mini player is a detached pill (the render's `.mi`), so it needs breathing room.
                             MiniPlayerBottomSpacing +
                                 MiniPlayerHeight
                         },
+                    // Row 1154: the fold flips every 50 dp of scroll; read here, it rebuilt the sheet's state and recomposed this
+                    // whole shell and the player on each flip. Read by the state outside composition, the same sheet slides.
+                    collapsedBoundExtra = if (!auraWideBottom && newDesignPhone && !tvShell && navBarShown) {
+                        {
+                            // Row 1027: BitChord's 8 dp between the mini and the bar, or the mini lowered into the folded bar.
+                            iad1tya.echo.music.ui.newui.auraNewDesignMiniRest(
+                                folded = iad1tya.echo.music.ui.newui.AuraNavFold.folded,
+                            )
+                        }
+                    } else {
+                        { 0.dp }
+                    },
                     expandedBound = maxHeight,
                     // Row 1027: the new design's phone sheet stays at rest while it slides to the folded / unfolded bar's rest.
                     holdRestWhileFollowing = newDesignPhone && !auraWideBottom && !tvShell,
@@ -1394,6 +1470,7 @@ class MainActivity : ComponentActivity() {
                     auraOwnsHeader,
                     currentRoute,
                     topLevelScreens,
+                    settingsPageOnScreen,
                 ) {
                     var bottom = bottomInset
                     if (auraWideBottom && navBarShown) {
@@ -1431,10 +1508,17 @@ class MainActivity : ComponentActivity() {
                                 // TopAppBar as a sibling OVERLAY — without this reserve the first group
                                 // title paints UNDER the bar (owner: garbled white under the title).
                                 //
-                                // Settings INDEX (`auraOwnsHeader`) → 0: AuraSettingsScreen owns the header.
+                                // Settings INDEX (`auraOwnsHeader`) → 0: AuraSettingsScreen owns the header (it clears only the
+                                // status bar itself), except while a page is still on screen over it (row 1150).
                                 top = when {
+                                    // Row 1150 (review): while a page is still on screen over the index (leaving back to it),
+                                    // the index keeps the pages' inset, so the page does not jump up under its own top bar. The
+                                    // index itself clears only the status bar; Inicio or Biblioteca leaving for it keep their 0.
+                                    currentRoute == "settings" && settingsPageOnScreen -> AppBarHeight
                                     auraOwnsHeader -> 0.dp
                                     currentRoute?.startsWith("settings/") == true -> AppBarHeight
+                                    // Row 1136: «Escuchar juntos» opened in the two-pane Ajustes draws its own top bar.
+                                    currentRoute == iad1tya.echo.music.ui.newui.AURA_SETTINGS_LISTEN_TOGETHER_PANE -> AppBarHeight
                                     currentRoute !in topLevelScreens -> 0.dp
                                     // TV shell: no global bar is drawn (its own top bar sits above the screens).
                                     tvShell -> 0.dp
@@ -1900,6 +1984,19 @@ class MainActivity : ComponentActivity() {
 
                 val (lastOpenedVersionCode, setLastOpenedVersionCode) = rememberPreference(iad1tya.echo.music.constants.LastOpenedVersionCodeKey, -1)
                 var showWelcomeDialog by remember { mutableStateOf(false) }
+                // The build whose «Novedades» sheet is still owed (row 1244 review: stored, so an offline first start of the
+                // updated build does not lose it; cleared once it is shown, dropped when another build is installed).
+                val (whatsNewPendingCode, setWhatsNewPendingCode) =
+                    rememberPreference(iad1tya.echo.music.constants.WhatsNewPendingCodeKey, 0)
+                // The notes could not be read this run: the key stays and a later start tries again.
+                var whatsNewSkippedThisRun by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(whatsNewPendingCode) {
+                    if (iad1tya.echo.music.echomusic.updater.UpdateBannerRules.whatsNewStale(whatsNewPendingCode, BuildConfig.VERSION_CODE)) {
+                        setWhatsNewPendingCode(0)
+                    }
+                }
+                // The release the startup check found, for the floating update card.
+                var startupUpdateOffer by remember { mutableStateOf<iad1tya.echo.music.echomusic.updater.UpdateOffer?>(null) }
                 // The welcome tour pending its "de ÚLTIMO" moment (fires on arrival at home).
                 var pendingWelcomeTour by remember { mutableStateOf(false) }
                 val onboardingArtistsDone by rememberPreference(iad1tya.echo.music.constants.OnboardingArtistsDoneKey, false)
@@ -1956,7 +2053,11 @@ class MainActivity : ComponentActivity() {
                             navController.navigate(iad1tya.echo.music.ui.screens.welcome.WELCOME_CONNECT_ROUTE)
                         }
                     } else if (lastOpenedVersionCode < BuildConfig.VERSION_CODE) {
-                        // Silently advance the version code on update without interrupting the user.
+                        // Owner 2026-12-14: on the first start of an updated build, «Novedades de la <versión>» (read before the
+                        // key advances, which it still does once and here).
+                        if (iad1tya.echo.music.echomusic.updater.UpdateBannerRules.whatsNewDue(lastOpenedVersionCode, BuildConfig.VERSION_CODE)) {
+                            setWhatsNewPendingCode(BuildConfig.VERSION_CODE)
+                        }
                         setLastOpenedVersionCode(BuildConfig.VERSION_CODE)
                     }
                 }
@@ -1999,8 +2100,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // When a newer release is on GitHub: notify (once per tag) and open the update screen
-                // so the user never has to dig for it. Skipped while welcome/changelog is due this launch.
+                // When a newer release is on GitHub: notify (once per tag) and offer it in the floating update card (owner
+                // 2026-12-14: it no longer opens the update screen by itself). Skipped while welcome/changelog is due this launch.
                 LaunchedEffect(Unit) {
                     // Offline and first: an update flag / notification left from a release that is now INSTALLED must not
                     // keep announcing it (owner 2026-10-19: «de la nada dice que tiene actualizaciones disponibles»).
@@ -2014,9 +2115,11 @@ class MainActivity : ComponentActivity() {
                     kotlinx.coroutines.delay(2200)
                     val deferred = kotlinx.coroutines.CompletableDeferred<Pair<Boolean, String>>()
                     var checkFailed = false
+                    var offer: iad1tya.echo.music.echomusic.updater.UpdateOffer? = null
                     checkForUpdate(
                         context = this@MainActivity,
-                        onSuccess = { tag, isAvailable, _, _, _, _, _, _, _ ->
+                        onSuccess = { tag, isAvailable, changelog, size, sizeBytes, _, _, _, apkUrl ->
+                            if (isAvailable) offer = iad1tya.echo.music.echomusic.updater.UpdateOffer(tag, changelog, size, sizeBytes, apkUrl)
                             deferred.complete(isAvailable to tag)
                         },
                         onError = { checkFailed = true; deferred.complete(false to "") },
@@ -2088,10 +2191,12 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    runCatching {
-                        navController.navigate("settings/update") {
-                            launchSingleTop = true
-                        }
+                    // Row 1244 (review): a build that cannot ask to install packages (FOSS drops REQUEST_INSTALL_PACKAGES) would
+                    // leave the card on «Permitir» with no way out: there the update screen opens, as before the card.
+                    if (iad1tya.echo.music.echomusic.updater.UpdateSessionInstaller.canInstallInPlace(this@MainActivity)) {
+                        startupUpdateOffer = offer
+                    } else {
+                        runCatching { navController.navigate("settings/update") { launchSingleTop = true } }
                     }
                 }
 
@@ -2119,7 +2224,9 @@ class MainActivity : ComponentActivity() {
                     !(pauseListenHistory && eventCount == 0)
                 }
 
-                val baseBg = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer
+                // Row 1231: what the Scaffold shows behind a transparent page (its default container colour), so the
+                // bars' glass samples the colour the user sees there.
+                val baseBg = MaterialTheme.colorScheme.background
 
                 // ── The four global top-bar actions, re-hosted in the new screens' own header ──────
                 // Read the two snackbar strings here (not inside the TopAppBar's `actions` scope) so the
@@ -2248,7 +2355,11 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                val auraCropAlbumArt = rememberPreference(iad1tya.echo.music.constants.CropAlbumArtKey, false)
+                val auraSwipeToSong = rememberPreference(iad1tya.echo.music.constants.SwipeToSongKey, defaultValue = false)
                 CompositionLocalProvider(
+                    iad1tya.echo.music.ui.newui.LocalAuraCropAlbumArt provides auraCropAlbumArt,
+                    iad1tya.echo.music.ui.newui.LocalAuraSwipeToSong provides auraSwipeToSong,
                     LocalAuraHomeShortcut provides auraHomeShortcut,
                     LocalAuraLiveRadioShortcut provides auraLiveRadioShortcut,
                     LocalRingtoneViewModel provides ringtoneViewModel,
@@ -2318,8 +2429,13 @@ class MainActivity : ComponentActivity() {
                     } else {
                         null
                     }
+                    // Row 1225: the full-screen pages (the «Tu año en Aura» stories) compose in this window at their own
+                    // outlet, glass or not: no window of their own, so the refresh rate's rest (row 899), the root's tap
+                    // haptics and dispatchTouchEvent's safety net keep working while they are open.
+                    val auraFullScreenHost = remember { iad1tya.echo.music.ui.newui.AuraOverlayHostState() }
                     androidx.compose.runtime.CompositionLocalProvider(
                         iad1tya.echo.music.ui.newui.LocalAuraOverlayHost provides auraOverlayHost,
+                        iad1tya.echo.music.ui.newui.LocalAuraFullScreenHost provides auraFullScreenHost,
                         iad1tya.echo.music.ui.newui.LocalShellHazeState provides shellHazeState,
                         iad1tya.echo.music.ui.newui.LocalPlayerSheetHazeState provides playerSheetHazeState,
                         // DYNAMIC: the player's own source while its sheet is expanded (the menu
@@ -2332,6 +2448,19 @@ class MainActivity : ComponentActivity() {
                             shellHazeState
                         },
                     ) {
+
+                    // Row 1294 (review): a full-screen page (the request page, the stories) is not a window of its own, so the
+                    // ModalBottomSheet's TalkBack trap went with it: swiping past its last element reached Inicio, the mini
+                    // player and the tabs underneath. While one is open everything drawn under its outlet leaves the
+                    // accessibility tree; the outlet itself and the floating windows above it never do. clearAndSetSemantics,
+                    // not hideFromAccessibility: in Compose 1.13 the latter only marks its own node not visible to the user,
+                    // and the children under it would still be read. Empty host → the plain Modifier, which then() drops: the
+                    // same tree as before.
+                    val underFullScreenPage = if (auraFullScreenHost.entries.isNotEmpty()) {
+                        Modifier.clearAndSetSemantics {}
+                    } else {
+                        Modifier
+                    }
 
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -2607,10 +2736,11 @@ class MainActivity : ComponentActivity() {
                                         navSlideDistance * (1 - navigationBarHeight.coerceAtMost(shellNavBarHeight) / shellNavBarHeight)
                                     }
 
-                                    // Owner 2026-12-02 («verifica que todas las animaciones sean fluidas»): while the sheet is away
-                                    // from its collapsed rest the bar slides with it (the graphicsLayer below), so its glass is its
-                                    // tint — a sliding glass re-blurs the screen behind it on every frame. Read inside the bar, not here.
-                                    val navGlassPaused = { !navHidden && !splitActive && !playerBottomSheetState.isCollapsed }
+                                    // Owner 2026-12-12 («el efecto cristal del mini reproductor y la barra de abajo nunca se deben perder
+                                    // por ningún gesto»): the bar (and its folded circles) keeps its glass while it slides with the sheet;
+                                    // only once the player is fully open, with the bar slid off the screen, is it its tint — nobody sees
+                                    // it there and nothing re-blurs under the open player. Read inside the bar, not here.
+                                    val navGlassPaused = { !navHidden && !splitActive && playerBottomSheetState.isExpanded }
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
@@ -2696,6 +2826,8 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .fillMaxSize()
                             .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
+                            .nestedScroll(refreshFlingHold)
+                            .then(underFullScreenPage)
                     ) {
                         Row(Modifier.fillMaxSize()) {
                             // TV shell (owner 2026-12-03): the top bar's tabs. The old rail's contract: the open player closes,
@@ -2754,19 +2886,29 @@ class MainActivity : ComponentActivity() {
                                     .fillMaxHeight()
                                     // Split player open: the screen you were on keeps the LEFT pane.
                                     .padding(end = splitContentEnd)
-                                    // The classic settings pages have no background of their own: give them the cover's.
-                                    .auraShellScreenBackground(
-                                        enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime",
-                                    )
                                     .then(
                                         // WebView login screens are left out of the haze source: the
                                         // recorded layer never shows the WebView's own drawing, so the
                                         // YouTube and Spotify logins rendered as an empty page.
                                         if (shellHazeState != null && currentRoute != "login" && currentRoute != "spotify_login") {
-                                            Modifier.shellHazeSource(shellHazeState)
+                                            // Row 1231: the source records what is shown behind a transparent page (the
+                                            // Scaffold's colour, then the Ajustes ground below), not nothing.
+                                            Modifier.shellHazeSource(shellHazeState).background(baseBg)
                                         } else {
                                             Modifier
                                         }
+                                    )
+                                    // The classic settings pages have no background of their own: give them the cover's.
+                                    .auraShellScreenBackground(
+                                        enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime" ||
+                                            (currentRoute == "settings" && settingsPageOnScreen) || settingsScreenInPane,
+                                        // Row 1230 (review): while the glass layer is recorded, the NavHost's opaque copy below
+                                        // covers this one but for the camera strip: no lobes here, so no redraw on each ambient tick.
+                                        intensity = if ((glassEffectConfig.interactive &&
+                                                glassEffectConfig.globalEnabled &&
+                                                glassEffectConfig.anyComponentEnabled) ||
+                                            (navGlassBar && currentRoute != "login" && currentRoute != "spotify_login")
+                                        ) 0f else 0.32f,
                                     )
                                     // Row 877: in landscape the camera cut-out is beside the content. Every screen,
                                     // its own header included, moves off it here (consumed, so nothing below adds it
@@ -2797,9 +2939,22 @@ class MainActivity : ComponentActivity() {
                                 // NavHost ya le da a cada `composable { }`.
                                 // Settings pages (classic) wear the cover's accents and ink; the content pane reports its
                                 // real width while the split player takes the right one (rows 380-381).
+                                // Rows 1298-1304: the one switch of the cover flights, the press sink and the lists' entrance, read
+                                // here once (row 1098). Every read first, never behind a short-circuit (stable call count).
+                                val richLean = iad1tya.echo.music.utils.rememberLeanMode()
+                                val richReduced = iad1tya.echo.music.utils.rememberReducedMotion()
+                                val richTvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
+                                val auraRichMotion = iad1tya.echo.music.ui.newui.auraRichMotion(
+                                    lean = richLean,
+                                    reducedMotion = richReduced,
+                                    tvOrCar = tvShell || richTvOrCar,
+                                )
                                 androidx.compose.runtime.CompositionLocalProvider(
+                                    iad1tya.echo.music.ui.newui.LocalAuraRichMotion provides auraRichMotion,
                                     iad1tya.echo.music.ui.utils.LocalContentPaneWidth provides
                                         (if (splitActive && splitOpen) windowMaxWidth - widePaneWidth else null),
+                                    // Row 1133: the new design's pages size their shelves and grids by the pane (AuraWideSizing.kt).
+                                    iad1tya.echo.music.ui.newui.LocalAuraWideSizing provides newDesignPhone,
                                 ) {
                                 iad1tya.echo.music.ui.newui.AuraCoverThemeScope(
                                     enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime",
@@ -2937,7 +3092,12 @@ class MainActivity : ComponentActivity() {
                                                 glassEffectConfig.anyComponentEnabled) ||
                                                 (navGlassBar && currentRoute != "login" && currentRoute != "spotify_login")
                                             ) {
-                                                Modifier.layerBackdrop(appBackdrop)
+                                                // Row 1230: the Ajustes ground the shell paints under the transparent pages sits
+                                                // outside this layer, so the bars' glass sampled only `baseBg` there (a flat pill).
+                                                Modifier.layerBackdrop(appBackdrop).auraShellScreenBackground(
+                                                    enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime" ||
+                                                        (currentRoute == "settings" && settingsPageOnScreen) || settingsScreenInPane,
+                                                )
                                             } else {
                                                 Modifier
                                             }
@@ -2993,16 +3153,29 @@ class MainActivity : ComponentActivity() {
                     // Online songs only play from that menu, so nothing played. The menu now
                     // composes LAST = on top: a menu opened while the page is visible covers it,
                     // exactly like the ModalBottomSheet era when both were separate windows.
+                    // Owner 2026-12-14: the floating update card, above the mini player and the bar, under the menus and the
+                    // windows; never over the welcome, the open player, the picture-in-picture, the update screen itself or the
+                    // screens that own the whole window (row 1244 review: the same list as navBarShown; «Modo ambiente» keeps
+                    // the screen on for hours, and a glass card blurring over it would cost battery, rule 7).
+                    iad1tya.echo.music.echomusic.updater.UpdateBannerHost(
+                        offer = startupUpdateOffer,
+                        shown = !welcomeWillShow && !showWelcomeDialog && !inPipMode && !inOnboarding &&
+                            !playerBottomSheetState.isExpanded && currentRoute != "update" &&
+                            currentRoute != "ambient_mode" && currentRoute != "login" && currentRoute != "spotify_login" &&
+                            currentRoute?.startsWith("wrapped/") != true,
+                        modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage),
+                    )
+
                     // Row 1024: a menu or page opened from the expanded player, or from Buscar, keeps today's type.
                     iad1tya.echo.music.ui.newui.AuraKeepTodayFace(keep = playerBottomSheetState.isExpanded || inAuraSearchRoute) {
                     BottomSheetPage(
                         state = LocalBottomSheetPageState.current,
-                        modifier = Modifier.align(Alignment.BottomCenter)
+                        modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage)
                     )
 
                     BottomSheetMenu(
                         state = LocalMenuState.current,
-                        modifier = Modifier.align(Alignment.BottomCenter)
+                        modifier = Modifier.align(Alignment.BottomCenter).then(underFullScreenPage)
                     )
                     }
 
@@ -3011,8 +3184,13 @@ class MainActivity : ComponentActivity() {
                         hostState = softDislikeOverlayHostState,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                            .then(underFullScreenPage),
                     )
+
+                    // Row 1225: the full-screen pages, edge to edge over the page, the bars, the mini player, the player
+                    // sheet and the menus; under the floating windows below, so a dialog opened meanwhile shows above.
+                    iad1tya.echo.music.ui.newui.AuraOverlayOutlet(auraFullScreenHost)
 
                     // Floating windows (dialogs) LAST: above the page, the menu and the player sheet,
                     // and a sibling of the haze source so their glass samples like the mini pill's.
@@ -3124,6 +3302,19 @@ class MainActivity : ComponentActivity() {
                         iad1tya.echo.music.legal.PrivacyPolicyUpdateNotice(
                             onSeen = { setPolicySeenVersion(iad1tya.echo.music.legal.PrivacyPolicyInfo.POLICY_VERSION) },
                             onRead = { navController.navigate("settings/privacy_policy") },
+                        )
+                    }
+
+                    if (iad1tya.echo.music.echomusic.updater.UpdateBannerRules.whatsNewShow(whatsNewPendingCode, BuildConfig.VERSION_CODE) &&
+                        !whatsNewSkippedThisRun && !welcomeWillShow && !showWelcomeDialog && !policyNoticeOwed
+                    ) {
+                        iad1tya.echo.music.echomusic.changelog.WhatsNewAfterUpdateSheet(
+                            onDone = { setWhatsNewPendingCode(0) },
+                            onUnavailable = { whatsNewSkippedThisRun = true },
+                            onOpenAll = {
+                                setWhatsNewPendingCode(0)
+                                runCatching { navController.navigate("settings/changelog") }
+                            },
                         )
                     }
 
@@ -3408,6 +3599,13 @@ class MainActivity : ComponentActivity() {
                 state = uri.getQueryParameter("state"),
                 error = uri.getQueryParameter("error"),
             )
+            return
+        }
+
+        // Row 1211: «Volver a Aura» on the page the cloud sign-in ends on (echomusic://cloud-signin, CloudLoginReturnPage). Arriving
+        // here closed the browser tab above (singleTask); the sign-in goes on in Ajustes ▸ Nube, shown (the same entry if open).
+        if (uri.scheme == "echomusic" && uri.host.equals("cloud-signin", ignoreCase = true)) {
+            runCatching { navController.navigateToReentryTarget("settings/cloud") }
             return
         }
 

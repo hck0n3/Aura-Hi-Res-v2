@@ -115,8 +115,12 @@ class QueueUndoAndConfirmationGuardTest {
 
     @Test
     fun `swiping the player away snapshots the queue first and the undo restores it paused through the boot-restore call`() {
-        val dismiss = main("ui/newui/AuraPlayer.kt").substringAfter("DESTRUCTIVE GESTURE, PRESERVED VERBATIM")
-            .substringAfter("onDismiss = {").substringBefore("\n        },")
+        // Row 1196 review: the body is hoisted into one lambda, the sheet's onDismiss and the lyrics card's drag down both use it.
+        val player = main("ui/newui/AuraPlayer.kt")
+        assertTrue(player.contains("        onDismiss = dismissPlayerSheet,\n"))
+        val dismiss = player.substringAfter("DESTRUCTIVE GESTURE, PRESERVED VERBATIM")
+            .substringAfter("val dismissPlayerSheet: () -> Unit = {").substringBefore("\n    }\n")
+        assertTrue(dismiss.contains("ActionLog.tap(ActionId.MINI_DISMISS)"))
         val capture = dismiss.indexOf("iad1tya.echo.music.playback.DismissedQueueUndo.capture(playerConnection.service)")
         assertTrue(capture >= 0 && capture < dismiss.indexOf("playerConnection.player.stop()"))
         assertTrue(capture < dismiss.indexOf("playerConnection.player.clearMediaItems()"))

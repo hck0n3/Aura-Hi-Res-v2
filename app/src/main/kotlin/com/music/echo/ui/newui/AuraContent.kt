@@ -454,6 +454,10 @@ fun youtubeCoverOrFallback(videoId: String?, thumbnailUrl: String?): String? {
 
 private val AURA_PLAUSIBLE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
 
+/** Row 1098: «Recortar las portadas» and «Deslizar canción» read once by MainActivity, not by every cover and song row. */
+val LocalAuraCropAlbumArt = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>?> { null }
+val LocalAuraSwipeToSong = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>?> { null }
+
 @Composable
 fun AuraCover(
     thumbnailUrl: String?,
@@ -470,6 +474,10 @@ fun AuraCover(
     fillBleed: Boolean = true,
     /** Registry 961: a list YouTube Music or Aura made draws the shared generated cover ([AuraGeneratedArt]) in this frame. */
     generated: AuraGeneratedCover? = null,
+    /** Row 1236: [thumbnailUrl] is a list's own picture: YouTube's 2×2 collage is drawn as its first cover ([auraListArt]). */
+    listArt: Boolean = LocalAuraListArt.current,
+    /** Row 1298 third review: see [AuraStableCoverImage.onShown] (a hero's real header hands over from the provisional picture). */
+    onShown: (() -> Unit)? = null,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val effectiveUrl = youtubeCoverOrFallback(seed, thumbnailUrl)
@@ -478,7 +486,7 @@ fun AuraCover(
     // Exploration cards ([fillBleed], videos, non-square frames) must Crop — Fit + sddefault 4:3
     // inside a 16:9 poster is exactly the purple side bars in the owner's screenshots.
     // Player / queue / hero keep [CropAlbumArtKey] when fillBleed is false and ratio is 1:1.
-    val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
+    val cropAlbumArt = (LocalAuraCropAlbumArt.current ?: rememberPreference(CropAlbumArtKey, false)).value
     val contentScale = when {
         fillBleed || ratio != 1f -> ContentScale.Crop
         cropAlbumArt -> ContentScale.Crop
@@ -503,6 +511,8 @@ fun AuraCover(
                 seed = effectiveSeed,
                 modifier = Modifier.fillMaxSize(),
                 fallbackUrl = youtubeCoverOrFallback(seed, null),
+                listArt = listArt,
+                onShown = onShown,
             )
         }
         overlay?.invoke(this)
@@ -526,11 +536,30 @@ fun AuraStableCoverImage(
     seed: String? = null,
     /** Row 1003: another picture of the same item (the song's own YouTube thumbnail), tried once when [url] fails. */
     fallbackUrl: String? = null,
+    /** Row 1236: [url] is a list's own picture: every request of the chain goes through [auraListArt] (YouTube's collage → its first cover). */
+    listArt: Boolean = false,
+    /** Row 1304: called when a picture of the item is on screen (the mini player's flying cover waits for it). */
+    onShown: (() -> Unit)? = null,
+    /**
+     * Row 1298 third review: only what the caches hold, never the network (rows 989/993) — a picture already drawn on screen
+     * ([AuraHeroOpeningPicture]); nothing when it is gone.
+     */
+    cacheOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     val identity = seed?.takeIf { it.isNotBlank() } ?: url
-    fun requestData(raw: String) =
-        if (decodeTo != null) raw.resize(decodeTo, decodeTo) else raw
+    // Row 1236 review: Spotify's grid of a list is its first cover, exactly ([auraSpotifyMosaicFirst]); a list's own picture of
+    // YouTube's collage shape is asked whole ([AuraCollage.requestUrl]).
+    fun requestData(raw: String) = auraSpotifyMosaicFirst(raw).let { picture ->
+        (if (listArt) AuraCollage.requestUrl(picture) else null) ?: if (decodeTo != null) picture.resize(decodeTo, decodeTo) else picture
+    }
+    // Row 1236 review: that request is cut ([auraListArt]: YouTube's collage → its first cover); any other step is asked as it is.
+    fun ImageRequest.Builder.cover(picture: String) =
+        if (listArt && AuraCollage.requestUrl(picture) == picture) auraListArt(picture, decodeTo ?: AURA_LIST_ART_DEFAULT_PX) else data(picture)
+    // Row 1236 second review: the list's picture as it is stored, next in the chain when the whole one fails (offline after the
+    // update, a saved `=s576` is the one in the disk cache: drawn as it is rather than no cover). Third review: a stand-in, so the
+    // whole one failing still schedules row 1003's one retry of it ([AuraCoverChain.of]).
+    val storedListArt = remember(url, listArt) { if (listArt) url?.let(::auraSpotifyMosaicFirst)?.let(::auraListArtStored) else null }
     // Row 1003 (owner 2026-12-06: «En cualquier lado que deba cargar portadas de mi app tiene que cargarlas»): EVERY request,
     // the first one included, goes through the chain (the original's steps, then [fallbackUrl]'s while no valid cover of this item
     // is on screen), each step a distinct request. When the original's steps all failed — whether the fallback loaded or nothing
@@ -538,7 +567,7 @@ fun AuraStableCoverImage(
     // [PhotoRetryGate.RETRY_AFTER_MS]: no loop, no timer.
     // Built once per URL (and size bucket): its regexes never run on a plain recomposition.
     val lean = iad1tya.echo.music.utils.LeanMode.isOn()
-    val chain = remember(url, fallbackUrl, decodeTo, lean) { AuraCoverChain.of(url, fallbackUrl, ::requestData) }
+    val chain = remember(url, fallbackUrl, decodeTo, lean, listArt) { AuraCoverChain.of(url, fallbackUrl, ::requestData, asIs = storedListArt) }
     // The request drawn underneath for this item, and whether it loaded. It starts as the first step (drawn at once, as before) and,
     // once loaded, stays under the next request until that one loads (no empty-plate flash). One that never loaded is no cover.
     var painted by remember(identity) { mutableStateOf(chain.steps.firstOrNull()) }
@@ -589,12 +618,18 @@ fun AuraStableCoverImage(
         painted?.let { shown ->
             AsyncImage(
                 model = ImageRequest.Builder(context)
-                    .data(shown)
+                    .cover(shown)
                     .crossfade(false)
+                    .apply { if (cacheOnly) networkCachePolicy(coil3.request.CachePolicy.DISABLED) }
                     .build(),
                 contentDescription = null,
                 contentScale = contentScale,
-                onSuccess = { if (painted == shown) paintedOk = true },
+                onSuccess = {
+                    if (painted == shown) {
+                        paintedOk = true
+                        onShown?.invoke()
+                    }
+                },
                 // The first request of the item failing (or one never loaded): it leaves, and the chain goes on from it.
                 onError = {
                     if (painted == shown && !paintedOk) {
@@ -609,8 +644,9 @@ fun AuraStableCoverImage(
             val index = attempt
             AsyncImage(
                 model = ImageRequest.Builder(context)
-                    .data(current)
+                    .cover(current)
                     .crossfade(false)
+                    .apply { if (cacheOnly) networkCachePolicy(coil3.request.CachePolicy.DISABLED) }
                     .build(),
                 contentDescription = null,
                 contentScale = contentScale,
@@ -618,6 +654,7 @@ fun AuraStableCoverImage(
                     if (attempt == index) {
                         painted = current
                         paintedOk = true
+                        onShown?.invoke()
                     }
                 },
                 onError = { if (attempt == index) failed(index) },
@@ -713,6 +750,8 @@ fun AuraPlayingBars(
 fun AuraQualityBadge(
     format: FormatEntity?,
     modifier: Modifier = Modifier,
+    /** Historial «C · Dial» (owner 2026-12-12): always grey, hi-res included. */
+    quiet: Boolean = false,
 ) {
     if (format == null) return
     val lossless = format.codecs.contains("flac", ignoreCase = true) ||
@@ -733,7 +772,7 @@ fun AuraQualityBadge(
     AuraTechnicalText(
         text = text,
         modifier = modifier,
-        color = if (hiRes) AuraPalette.Teal else AuraPalette.OnGroundGhost,
+        color = if (hiRes && !quiet) AuraPalette.Teal else AuraPalette.OnGroundGhost,
         style = AuraType.QualityBadge,
     )
 }
@@ -837,13 +876,22 @@ fun AuraCoverCard(
     generated: AuraGeneratedCover? = null,
     /** Row 1069: the title and the subtitle centred under the cover, as Apple Music's round artist photos. */
     centerText: Boolean = false,
+    /** Row 1207: the lines the subtitle may take («Tu año en Aura»'s lists keep their two-line description); 1 everywhere else. */
+    subtitleLines: Int = 1,
+    /** Row 1236: see [AuraCover.listArt] (a YouTube list's own picture: its 2×2 collage drawn as its first cover). */
+    listArt: Boolean = LocalAuraListArt.current,
 ) {
     // Row 1031: on the new design's Inicio, BitChord's shelf card (ShelfRow.kt `ShelfCard`): 12 dp corners on the cover (a
     // caller's own shape, e.g. an artist's, is kept), no padding around the card, the title and the subtitle on one line each.
     val bitChord = LocalAuraBitChordHome.current
     val coverShape = if (bitChord && shape == AuraShapes.Artwork) auraBitChordCardShape() else shape
+    // Row 1298 review: the card's click records its hero cover's press first (any way it is activated; a scroll never).
+    // Second review: with the picture it draws, for the page's provisional header.
+    auraHeroPicture(imageModifier, thumbnailUrl, decodeTo, listArt, generated != null)
+    val openClick = auraHeroClick(imageModifier, onClick)
     Column(
-        modifier = modifier
+        // Row 1302: the card's place in its page's entrance (a no-op outside one).
+        modifier = modifier.auraStaggerIn()
             // Row 897: TV ring inside an AuraTvFocusScope only; a ring the caller passed is not doubled.
             .let { if (onClick != null || onLongClick != null) it.auraTvRing(AuraShapes.Highlight) else it }
             .width(width)
@@ -851,7 +899,7 @@ fun AuraCoverCard(
             .then(
                 if (onClick != null || onLongClick != null) {
                     Modifier.combinedClickable(
-                        onClick = { onClick?.invoke() },
+                        onClick = { openClick?.invoke() },
                         onClickLabel = contentDescription,
                         onLongClick = onLongClick,
                     )
@@ -869,6 +917,7 @@ fun AuraCoverCard(
             ratio = ratio,
             fillBleed = fillBleed,
             generated = generated,
+            listArt = listArt,
         ) {
             if (isActive) {
                 Box(
@@ -934,7 +983,7 @@ fun AuraCoverCard(
         // +2.dp slack: a Box height equal to lineHeight alone clips glyph bottoms (album years).
         val titleStyle = if (bitChord) AuraType.RowTitle else AuraType.CoverTitle
         val titleMinHeight = with(density) { titleStyle.lineHeight.toDp() } + 2.dp
-        val subtitleBlockHeight = with(density) { AuraType.RowSubtitle.lineHeight.toDp() } + 2.dp
+        val subtitleBlockHeight = with(density) { AuraType.RowSubtitle.lineHeight.toDp() } * subtitleLines + 2.dp
         AuraBadgedTitle(
             text = title,
             badge = if (explicit) ({ AuraExplicitBadge() }) else null,
@@ -956,7 +1005,7 @@ fun AuraCoverCard(
                     text = subtitle,
                     style = AuraType.RowSubtitle,
                     color = AuraPalette.OnGroundMuted,
-                    maxLines = 1,
+                    maxLines = subtitleLines,
                     overflow = AuraDefaultOverflow,
                 )
             }
@@ -1114,7 +1163,7 @@ fun AuraTile(
         modifier = modifier
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .auraClickableInternal(onClick = onClick, contentDescription = label)
             .padding(horizontal = 14.dp, vertical = 13.dp),
@@ -1200,6 +1249,10 @@ fun AuraSongRow(
     showGenreColumn: Boolean = false,
     /** See [AuraCover.generated] (registry 961): a thumbnail, so the artwork alone on its colours. */
     generated: AuraGeneratedCover? = null,
+    /** Row 1236: see [AuraCover.listArt] (a YouTube list's own picture: its 2×2 collage drawn as its first cover). */
+    listArt: Boolean = LocalAuraListArt.current,
+    /** Historial «C · Dial» (owner 2026-12-12): the marks (♥…) over a grey quality badge, then the duration and the ⋯. */
+    quietBadges: Boolean = false,
 ) {
     val playedCheck = playedInShuffle && !isActive
     val dimmed = dimContent || playedCheck
@@ -1211,6 +1264,10 @@ fun AuraSongRow(
     val rowArtShape = if (bitChordArt) auraBitChordRowArtShape() else artworkShape
     // Row 1030: an album / playlist page of the new design draws BitChord's row (its wide columns keep Aura's).
     val releaseRow = appleLayout && LocalAuraBitChordRelease.current && !columnsLayout
+    // Row 1298 review: the row's click records its hero cover's press first (as [AuraCoverCard]'s).
+    // Second review: with the picture it draws (its cover's default size), for the page's provisional header.
+    auraHeroPicture(artworkModifier, thumbnailUrl, 256, listArt, generated != null)
+    val openClick = auraHeroClick(artworkModifier, onClick)
 
     val row: @Composable () -> Unit = if (releaseRow) {
         {
@@ -1269,7 +1326,7 @@ fun AuraSongRow(
             } else null,
             contentDescription = contentDescription,
             leading = leading,
-            onClick = onClick,
+            onClick = openClick,
             onLongClick = onLongClick,
             artwork = {
                 AuraCover(
@@ -1281,6 +1338,7 @@ fun AuraSongRow(
                     ratio = artworkRatio,
                     fillBleed = true,
                     generated = generated,
+                    listArt = listArt,
                 ) {
                     if (isActive) {
                         Box(
@@ -1311,7 +1369,7 @@ fun AuraSongRow(
                 }
             },
             trailing = {
-                val state: @Composable RowScope.() -> Unit = {
+                val marks: @Composable RowScope.() -> Unit = {
                     if (playedCheck) {
                         AuraIconGlyph(
                             icon = AuraIcons.Check,
@@ -1339,9 +1397,8 @@ fun AuraSongRow(
                     if (downloadId != null) {
                         AuraDownloadTick(songId = downloadId)
                     }
-                    if (showQualityBadge) {
-                        AuraQualityBadge(format = format)
-                    }
+                }
+                val duration: @Composable () -> Unit = {
                     if (!durationLabel.isNullOrBlank() && !columnsLayout) {
                         AuraTechnicalText(
                             text = durationLabel,
@@ -1349,6 +1406,13 @@ fun AuraSongRow(
                             style = AuraType.RowSubtitle,
                         )
                     }
+                }
+                val state: @Composable RowScope.() -> Unit = {
+                    marks()
+                    if (showQualityBadge) {
+                        AuraQualityBadge(format = format)
+                    }
+                    duration()
                 }
                 val action: @Composable () -> Unit = {
                     if (selected != null) {
@@ -1374,6 +1438,22 @@ fun AuraSongRow(
                 if (columnsLayout) {
                     // Fixed-width slots: what this row shows must never move the columns (AuraTrackTrailingSlots).
                     AuraTrackTrailingSlots(state = state, action = action)
+                } else if (quietBadges) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                marks()
+                            }
+                            if (showQualityBadge) {
+                                AuraQualityBadge(format = format, quiet = true)
+                            }
+                        }
+                        duration()
+                        action()
+                    }
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1388,10 +1468,12 @@ fun AuraSongRow(
         }
     }
 
+    // Row 1302: the row's place in its page's entrance (a no-op outside one).
+    val entering = modifier.auraStaggerIn()
     if (swipeMediaItem != null) {
-        AuraSwipeSongBox(mediaItem = swipeMediaItem, modifier = modifier) { row() }
+        AuraSwipeSongBox(mediaItem = swipeMediaItem, modifier = entering) { row() }
     } else {
-        Box(modifier.fillMaxWidth()) { row() }
+        Box(entering.fillMaxWidth()) { row() }
     }
 }
 
@@ -1421,8 +1503,14 @@ fun AuraSongPages(
 ) {
     if (itemCount <= 0) return
     // Row 1031: the new design's Inicio lays its songs out as BitChord's Recents (columns of four, 26 dp under them).
+    // Row 1107 (owner 2026-12-12, «C · Revista»): on a phone each column of four is one glass group.
     if (LocalAuraBitChordHome.current) {
-        AuraBitChordSongColumns(itemCount = itemCount, modifier = modifier.padding(bottom = AURA_BITCHORD_SHELF_BOTTOM), itemContent = itemContent)
+        AuraBitChordSongColumns(
+            itemCount = itemCount,
+            modifier = modifier.padding(bottom = AURA_BITCHORD_SHELF_BOTTOM),
+            glass = auraBitChordHomePhone(),
+            itemContent = itemContent,
+        )
         return
     }
     val pageCount = (itemCount + AuraSongPageSize - 1) / AuraSongPageSize
@@ -1431,11 +1519,13 @@ fun AuraSongPages(
         maxOf(AuraSongRowSlot, AuraType.RowTitle.lineHeight.toDp() + AuraType.RowSubtitle.lineHeight.toDp() + AuraSongRowTextPad)
     }
     val pageHeight = rowSlot * AuraSongPageSize
+    // Row 1133: on a wide pane of the new design, the sizing rule's song columns (2 or 3); null = as before.
+    val wideColumns = auraWideSizingBand()?.songColumns
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Row 522 (owner 2026-10-29, Galaxy Tab S12 Ultra): one page took the whole width and the next one only peeked at
         // the far right edge, so a tablet showed four rows of songs lost in an empty strip. A wide pane now shows several
         // pages side by side; a phone (under two pages' width) is the single page with the peek it always had.
-        val perView = auraSongPagesPerView(maxWidth, pageCount)
+        val perView = wideColumns?.coerceAtMost(pageCount) ?: auraSongPagesPerView(maxWidth, pageCount)
         val scrolls = pageCount > perView
         val peek = if (scrolls) AuraSongPagePeek else AuraSpacing.Gutter
         val pageWidth = (maxWidth - AuraSpacing.Gutter - peek - AuraSongPageGap * (perView - 1)) / perView
@@ -1627,7 +1717,8 @@ fun AuraAlbumTrackRow(
             onLongClick = onLongClick,
             onMenuClick = onMenuClick,
             menuContentDescription = menuContentDescription,
-            modifier = modifier,
+            // Row 1302: the row's place in its page's entrance (a no-op outside one).
+            modifier = modifier.auraStaggerIn(),
         )
         return
     }
@@ -1736,7 +1827,7 @@ fun AuraAlbumTrackRow(
                 }
             }
         },
-        modifier = modifier,
+        modifier = modifier.auraStaggerIn(),
     )
 }
 
@@ -1811,7 +1902,7 @@ fun AuraSwipeSongBox(
     enabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val swipeEnabled by rememberPreference(SwipeToSongKey, defaultValue = false)
+    val swipeEnabled = (LocalAuraSwipeToSong.current ?: rememberPreference(SwipeToSongKey, defaultValue = false)).value
     if (!enabled || !swipeEnabled) {
         Box(modifier = modifier.fillMaxWidth(), content = content)
         return

@@ -20,6 +20,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.music.innertube.pages.ArtistSection
 import iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle
 import iad1tya.echo.music.utils.ArtistPageCache
+import iad1tya.echo.music.utils.RelatedRelevance
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +46,7 @@ import iad1tya.echo.music.utils.resolveAppLanguageTag
 import iad1tya.echo.music.utils.systemRegionCode
 import iad1tya.echo.music.utils.wikipediaArticleUrl
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import javax.inject.Inject
 
 @HiltViewModel
@@ -141,6 +143,22 @@ constructor(
     val lookingForBetterEdition = MutableStateFlow(false)
 
     /**
+     * Row 1262: the full edition found after the page already showed this album (past [BETTER_EDITION_WAIT_MS], or a second look) and
+     * its song count — the page offers it («Hay una edición completa (N canciones) · Abrir») instead of only remembering it.
+     */
+    val lateEdition = MutableStateFlow<Pair<AlbumItem, Int>?>(null)
+
+    /** Row 1262: this page opened in place of that album (its bundle of clips) — it says so once, with the way to open that one as itself. */
+    val openedInsteadOf = MutableStateFlow(if (asIs) null else AlbumEditions.takeSwap(albumId))
+
+    // Row 1262: the «Otras versiones» YouTube's answer (or this session's copy of it) gave, null until one came — the look's cheapest
+    // candidates, also for the look made from the songs on the phone before YouTube answers.
+    private val versionsAnswer = MutableStateFlow<List<AlbumItem>?>(null)
+
+    // Row 1222 (fourth review): the album artist's page this load showed (artist id, page as YouTube sent it), for the look's proof.
+    private val shownArtistPage = MutableStateFlow<Pair<String, com.music.innertube.pages.ArtistPage>?>(null)
+
+    /**
      * Row 1039 (review 3): when [current] (its songs: [songs], (seconds, title)) is an album of clips ([looksLikeClipBundle], review 4:
      * not any album failing the median check — punk, classical sets, a reprise are not looked at), looks for its better edition —
      * [ArtistItemsViewModel.betterEditionAnswer]'s rules: the same release, complete, at least as many songs — and records it. One
@@ -149,12 +167,30 @@ constructor(
      * it to the next open ([AlbumEditions.startLook] / [AlbumEditions.endLook]). Review 6: a [retry] (the second look of one load)
      * comes after the page showed this album: it never brings the loading state back (review 7: and, like a late answer of the first
      * look, an edition it finds is only remembered for the next tap — the page on screen is never replaced).
+     *
+     * Row 1262 (owner, third report: «quiero una solución general»): also a cut edition ([ArtistItemsViewModel.truncatedEdition]);
+     * the candidates cheapest first and the general rule that needs no iTunes proof ([FullEdition]); a late answer is offered on the
+     * page ([lateEdition]), still never swapped; the answer kept on the phone ([FullEdition.write]); one `EDITION` line per look.
      */
-    private fun lookForBetterEdition(current: AlbumItem, songs: List<Pair<Int, String>>, retry: Boolean = false): Boolean {
-        if (asIs || !looksLikeClipBundle(songs.map { it.first })) return false
-        val quality = ArtistItemsViewModel.qualityOf(songs)
+    private fun lookForBetterEdition(
+        current: AlbumItem,
+        songs: List<Pair<Int, String>>,
+        retry: Boolean = false,
+        typeText: String? = null,
+    ): Boolean {
         val artist = current.artists?.firstOrNull()
-        val artistId = artist?.id ?: return false
+        val channel = artist?.id
+        // Row 1262: an edition with fewer than 60 % of the songs of its title's known iTunes floor (a cut upload) is looked at too —
+        // review (H1): only one YouTube types as an album, never a Single or an EP, with at least [FullEdition.MIN_CUT_SONGS] songs.
+        // Second review: a bundle of clips is looked at whatever YouTube types it (a TikTok bundle may be an «EP»): [FullEdition.confirms]
+        // guards what replaces it.
+        val truncated = !asIs && channel != null && FullEdition.mayBeCut(typeText, songs.size) &&
+            ArtistItemsViewModel.truncatedEdition(current, songs.size, artist?.name.orEmpty(), channel)
+        if (!truncated) {
+            if (asIs || !looksLikeClipBundle(songs.map { it.first })) return false
+        }
+        val quality = ArtistItemsViewModel.qualityOf(songs)
+        val artistId = artist?.id ?: return false.also { if (!retry) Timber.i("%s", FullEdition.skipLine(albumId, "no_artist_channel")) }
         if (!AlbumEditions.startLook(albumId, android.os.SystemClock.elapsedRealtime(), retry)) return false
         if (!retry) lookingForBetterEdition.value = true
         viewModelScope.launch(Dispatchers.IO) {
@@ -163,20 +199,74 @@ constructor(
                 lookingForBetterEdition.value = false
             }
             var answered = false
+            val look = FullEdition.Look(
+                albumId, quality.clipBundle, songs.size, ArtistItemsViewModel.editionFloor(current, artist.name, artistId),
+                android.os.SystemClock.elapsedRealtime(),
+            )
+            var result: Result<AlbumItem?>? = null
+            var within = false
+            var hitsSeen: List<Pair<AlbumItem, AlbumQuality?>> = emptyList()
             try {
-                val answer = ArtistItemsViewModel.betterEditionAnswer(
-                    current, quality, artist.name, artistId, java.util.concurrent.atomic.AtomicInteger(0), BETTER_EDITION_READS,
-                )
+                // Row 1222 (fourth review): the floor from any entry (search, library, player) — his iTunes catalogue read here, and the
+                // proof of whose it is from his page: this session's, the one kept on the phone, or the one this load reads below.
+                // Fifth review: all at the same time — the search and its reads (the floor is needed only to accept), the two stores, the
+                // proof — so the answer comes within the page's wait (row 1039 review 3: the real album at the first tap). One later than
+                // the wait is remembered for the next tap, as review 7 decided: the page on screen is never replaced.
+                // Row 1262: its «Otras versiones» and its longest song's album first, the album search after; [BETTER_EDITION_READS]
+                // reads for the session (the retries included); the answer kept on the phone ([FullEdition.restore]) asks nothing.
+                val hits = async {
+                    ArtistItemsViewModel.readEditionHits(
+                        current, artist.name, artistId, FullEdition.budget(albumId), BETTER_EDITION_READS,
+                        versions = kotlinx.coroutines.withTimeoutOrNull(VERSIONS_WAIT_MS) { versionsAnswer.first { it != null } }.orEmpty(),
+                        songs = songs, look = look,
+                    )
+                }
+                fun floor() = ArtistItemsViewModel.editionFloor(current, artist.name, artistId)
+                val proof = async {
+                    val artistPage = artistPageCache[artistId] ?: ArtistPageCache.load(context, artistId)
+                        ?: kotlinx.coroutines.withTimeoutOrNull(BETTER_EDITION_WAIT_MS) {
+                            shownArtistPage.first { it?.first == artistId }
+                        }?.second
+                    ArtistItemsViewModel.noteEditionProof(artistId, artistPage)
+                }
+                ArtistItemsViewModel.readEditionCatalogue(artist.name) { floor() != null }
+                if (floor() == null) proof.await() else proof.cancel()
+                val answer = ArtistItemsViewModel.answerEdition(hits.await(), quality, floor())
+                    // Row 1262: or, without the iTunes proof, the general rule on the same hits ([FullEdition.accepts]).
+                    .let { proven ->
+                        FullEdition.answer(
+                            proven, hits.await(), current, songs, ArtistChannels.of(artistId) + artistId, floor(), look.unanswered,
+                            look.unread, FullEdition::readOf,
+                        )
+                    }
+                hitsSeen = hits.await().getOrNull().orEmpty()
+                result = answer
+                within = !retry && lookingForBetterEdition.value
                 answered = answer.isSuccess
-                val found = answer.getOrNull()
+                // Review (H1, H2): only what the album's tiles keep ([AlbumEditions.takes]) opens or is kept, and nothing for a cut edition
+                // YouTube's answer calls a Single or an EP (second review: a bundle of clips is replaced whatever its type).
+                val found = answer.getOrNull()?.takeIf {
+                    AlbumEditions.takes(current, it) && !(truncated && FullEdition.singleOrEp(youTubeType.value))
+                }
+                if (found == null && answer.getOrNull() != null) result = Result.success(null) // the log says what the page did
                 if (found != null) {
                     AlbumEditions.record(current, found)
                     if (lookingForBetterEdition.value) betterEdition.value = found
+                    else lateEdition.value = found to (
+                        FullEdition.readOf(found.browseId)?.songs?.size ?: ArtistItemsViewModel.knownAlbumQuality(found.browseId)?.songCount ?: 0
+                    )
+                }
+                if (answered) {
+                    FullEdition.write(
+                        iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir), albumId, found, System.currentTimeMillis(),
+                    )
                 }
             } finally {
                 shown?.cancel()
                 AlbumEditions.endLook(albumId, answered, android.os.SystemClock.elapsedRealtime(), cutOff = !isActive)
                 if (!retry) lookingForBetterEdition.value = false
+                val judged = hitsSeen.count { FullEdition.readOf(it.first.browseId) != null }
+                Timber.i("%s", FullEdition.lookLine(look, hitsSeen.size, judged, result, android.os.SystemClock.elapsedRealtime(), within))
             }
         }
         return true
@@ -213,6 +303,9 @@ constructor(
         /** Row 1039 (review 3): how long the page stays loading while a failing album's better edition is looked for. */
         private const val BETTER_EDITION_WAIT_MS = 6_000L
 
+        // Row 1262: how long a look waits for YouTube's «Otras versiones» before it goes on without them (a load that never answers).
+        private const val VERSIONS_WAIT_MS = 15_000L
+
         /** Row 1039 (review 3): the album reads that look may make (the search's first three hits). */
         private const val BETTER_EDITION_READS = 3
 
@@ -242,6 +335,15 @@ constructor(
         // Supersede any in-flight load, so a second Retry tap can't race the first one's terminal write.
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            // Row 1262: and one found on an earlier day, kept on the phone (a recent «none» is not asked again either).
+            if (!asIs && albumId !in AlbumEditions.all.value) {
+                withContext(Dispatchers.IO) {
+                    FullEdition.restore(
+                        iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir), albumId,
+                        System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime(),
+                    )
+                }
+            }
             // Row 1039 (review 3): a better edition this session already found opens at once, nothing of this one is read.
             AlbumEditions.all.value[albumId]?.takeUnless { asIs }?.let {
                 betterEdition.value = it
@@ -285,7 +387,8 @@ constructor(
                 playlistId.value = cached.album.playlistId
                 youTubeType.value = ReleaseRadarMatching.youTubeHeaderType(cached.typeText)
                 otherVersions.value = cached.otherVersions
-                releasesForYou.value = cached.releasesForYou
+                versionsAnswer.value = cached.otherVersions
+                releasesForYou.value = RelatedRelevance.ownArtistReleases(cached.releasesForYou, cached.album.artists)
                 if (description.value == null) description.value = cached.description
                 if (descriptionRuns.value == null) descriptionRuns.value = cached.descriptionRuns
                 if (!hasSongs && cached.songs.isNotEmpty()) {
@@ -329,7 +432,9 @@ constructor(
                     playlistId.value = it.album.playlistId
                     youTubeType.value = ReleaseRadarMatching.youTubeHeaderType(it.typeText)
                     otherVersions.value = it.otherVersions
-                    releasesForYou.value = it.releasesForYou
+                    versionsAnswer.value = it.otherVersions
+                    // Row 1205: YouTube's «Releases for you» is new music for the account, not about this album: only its artists' releases.
+                    releasesForYou.value = RelatedRelevance.ownArtistReleases(it.releasesForYou, it.album.artists)
                     if (it.description != null) {
                         description.value = it.description
                         descriptionLanguage.value = null
@@ -342,6 +447,7 @@ constructor(
                             database.albumWithSongs(albumId).first()?.songs?.map { song -> song.song.duration to song.song.title }.orEmpty()
                         },
                         retry = lookedFromPhone,
+                        typeText = it.typeText,
                     )
                     database.transaction {
                         if (album == null) {
@@ -360,6 +466,7 @@ constructor(
                         val thisAlbum = it.album
                         viewModelScope.launch(Dispatchers.IO) {
                             fun show(artistPage: com.music.innertube.pages.ArtistPage) {
+                                shownArtistPage.value = firstArtistId to artistPage
                                 moreFromArtist.value = AlbumMoreFromArtist.releases(
                                     sections = artistPage.sections,
                                     artistId = firstArtistId,
@@ -499,6 +606,18 @@ constructor(
                         loaded = true
                         _notFound.value = true
                         reportException(err)
+                        // Row 1262: the full edition kept on the phone for the bundle that opened it is gone — from the next launch that
+                        // bundle opens as itself again, and its look is asked again a day later.
+                        openedInsteadOf.value?.let { bundleId ->
+                            // Review (H6): and in this session too.
+                            AlbumEditions.forget(bundleId)
+                            withContext(Dispatchers.IO) {
+                                FullEdition.write(
+                                    iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir), bundleId, null,
+                                    System.currentTimeMillis(),
+                                )
+                            }
+                        }
                         val albumToDelete = album?.album
                         if (albumToDelete != null) {
                             database.query {
@@ -522,6 +641,8 @@ constructor(
             // — so a dead job could flip the screen to the error state while its replacement is running.
             if (isActive) {
                 _hasFailed.value = !succeeded
+                // Row 1262: no answer from YouTube — a look waiting for its «Otras versiones» goes on without them.
+                if (versionsAnswer.value == null) versionsAnswer.value = emptyList()
             }
             youTubeType.value?.let { database.fillRadarReleaseType(albumId, it) }
             // One track is a single: the radar row (typed by Spotify or, YouTube-only, by its title) learns it.

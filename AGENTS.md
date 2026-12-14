@@ -142,8 +142,28 @@ El actualizador de la app consulta `releases/latest` de GitHub, que **excluye la
 >   fase 5) sin pedir permiso fase a fase.
 >
 > Siguen necesitando su orden en ese momento: las **versiones estables** (tag `vX.Y.Z` sin `-beta`), el push o merge
-> a `main`, `player_configs.json` en `main` y los pull requests. Y el candado de `.claude/hooks/protect-zones.sh`
+> a `main`, `player_configs.json` en `main` (salvo lo que publica el robot con la autorización de abajo) y los pull requests. Y el candado de `.claude/hooks/protect-zones.sh`
 > solo lo abre él a mano: un agente nunca lo desactiva ni lo rodea (tampoco editando esas zonas por la API de GitHub).
+>
+> **AUTORIZACIÓN PERMANENTE DEL DUEÑO (2026-12-14), literal: «AUTORIZO TODO ESTO»**, sobre esta lista que se le
+> presentó para que Aura se auto-repare cuando YouTube rota su reproductor:
+> 1. que el **robot** (`player-autoheal.yml`) publique él solo `player_configs.json` en `main`, **solo si** pasa la
+>    comprobación, con un **interruptor** para apagarlo, **vuelta atrás automática** si la entrada publicada falla, y
+>    **aviso por Telegram**;
+> 2. comprobación de verdad: publica solo si **suenan 2 canciones reales** (petición con rango, respuesta 206) y si
+>    **coincide con lo que da yt-dlp** (EJS);
+> 3. que el robot **arranque cada 30 minutos desde el Worker de Cloudflare**, sin depender del cron de GitHub;
+> 4. en la app: aceptar de las listas ajenas (SimpMusic, Faraday) **solo lo que tenga la forma esperada**, y **firmar**
+>    el archivo de configuración para que no se pueda falsificar (sale en una beta);
+> 5. un robot que **actualice el resolvedor de yt-dlp (EJS)** cuando publiquen versión nueva y **prepare una beta
+>    privada** para el dueño;
+> 6. un **segundo motor de JavaScript** para móviles con WebView viejo (caso Huawei).
+>
+> Esto **solo** cubre `player_configs.json` publicado por ese robot con esas condiciones, y las betas privadas del punto 5.
+> Un agente sigue sin escribir a mano en `main`; los cambios al propio flujo del robot llegan a `main` con la orden del
+> dueño como cualquier otro push a `main`. Sigue prohibido: resolver canciones en un servidor propio y mandar código
+> nuevo a los móviles a distancia (regla del Worker `docs/worker/edge`). La regla absoluta de abajo no cambia: **jamás
+> valores adivinados**.
 
 Antes de una versión estable, comprueba:
 
@@ -157,6 +177,14 @@ Antes de una versión estable, comprueba:
    resumidas posible, en palabras que entienda cualquier usuario y con todas las novedades enumeradas**
    (`- 1. **Nombre:** una línea.`), agrupadas bajo títulos `##`. Nada de detalles técnicos. Modelo: la
    sección de la 2.0.69-beta41.
+   **ORDEN DEL DUEÑO (2026-12-13):** *«cada beta [debe dar] la información a los usuarios resumida en listado
+   en lengua natural que todo mundo pueda entender»*, y después: *«en las betas infórmame por separado qué hizo
+   cada beta; solo en las actualizaciones estables quiero el listado más resumido y compacto de cambios, porque
+   cuando actualizo hay tantos que el usuario no se da abasto para leer»*. Por tanto:
+   - **Beta:** una sección `## Beta N` por cada beta desde la última estable, la más nueva arriba
+     (`## Beta N — lo nuevo`), cada una solo con lo que trajo ESA beta, numerada desde 1.
+   - **Estable:** se sustituyen las secciones por beta por **un único listado corto y compacto** (pocos `##`,
+     unas 10–12 viñetas en total, una línea cada una) que fusione todo lo que llega a los usuarios.
 4. El registro de regresiones (regla 1).
 5. Ejecutar `.\scripts\pre-publish-check.ps1 -Build` (Windows) o `./scripts/pre-publish-check.sh --build`
    (Linux/CI). Debe terminar en **READY**; cualquier **FAIL** bloquea la publicación (secretos GitHub,
@@ -196,6 +224,8 @@ Cuando YouTube rota su player, `sig`/`n` dejan de deobfuscarse y algunos streams
 es publicar la config del player nuevo en `player_configs.json` de la rama `main`: la app la lee en vivo y se
 auto-repara para todos, sin actualización. **Regla absoluta: jamás publicar valores adivinados** —solo
 verificados ejecutando el `base.js` real—, porque romperían más de lo que arreglan.
+Una edición a mano de `player_configs.json` debe volver a firmarlo o borrar `player_configs.json.sig` en el mismo
+commit (`scripts/update_youtube_cipher.py` ya lo hace; fila 1203).
 
 ---
 

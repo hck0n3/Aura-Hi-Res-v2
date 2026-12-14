@@ -661,8 +661,9 @@ object YTPlayerUtils {
 
     /**
      * Owner 2026-12-02: «en el primer inicio, recién instalado o después de restaurar una copia, pongo una canción y nunca empieza
-     * o le cuesta, y a veces pasa a la segunda y empieza». After a restore (App.reseedAfterRestoreIfNeeded) or on a fresh install
-     * there is no visitorData yet; App's collector is fetching one, but the first resolve went out without it (no poToken
+     * o le cuesta, y a veces pasa a la segunda y empieza». On a fresh install there is no visitorData yet (a
+     * restore used to clear it through a post-restore re-seed; since row 1175 a restore keeps it); App's collector is
+     * fetching one, but the first resolve went out without it (no poToken
      * session, a guest request YouTube often refuses) and only the next song had it. Waits for it, at most
      * [VISITOR_DATA_WAIT_MS], polling a field (no network of its own); returns at once in every other case.
      */

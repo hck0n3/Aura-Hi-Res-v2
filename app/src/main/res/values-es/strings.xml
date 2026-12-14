@@ -18,12 +18,26 @@
     <string name="live_radio_category_jazz">Jazz</string>
     <string name="live_radio_category_news">Noticias</string>
     <string name="live_radio_category_worldwide">Mundial</string>
+    <string name="live_radio_country_picker_title">Elige un país</string>
+    <string name="live_radio_country_search_hint">Buscar países</string>
+    <string name="live_radio_worldwide_country">País: %1$s</string>
+    <string name="live_radio_worldwide_country_hint">Mundial por país · toca para cambiarlo</string>
+    <string name="live_radio_stations_of">Estaciones · %1$s</string>
+    <string name="live_radio_last_played">Última escuchada</string>
+    <string name="live_radio_now_playing">Sonando ahora</string>
+    <string name="live_radio_live">En directo</string>
+    <string name="live_radio_listen">Escuchar</string>
+    <string name="live_radio_favorites_short">Favoritas</string>
+    <string name="live_radio_recent_short">Recientes</string>
     <plurals name="n_selected">
         <item quantity="one">%d seleccionada</item>
         <item quantity="many">%d de seleccionadas</item>
         <item quantity="other">%d seleccionadas</item>
     </plurals>
     <string name="history">Historial</string>
+    <string name="history_empty_local">Las canciones que reproduzcas en este dispositivo aparecerán aquí.</string>
+    <string name="history_empty_remote">Tu historial de escucha en línea está vacío.</string>
+    <string name="history_empty_search">Ninguna canción coincide con la búsqueda.</string>
     <string name="stats">Estadísticas</string>
     <string name="offline_mode">Modo sin conexión</string>
     <string name="offline_mode_on">Modo sin conexión activado</string>
@@ -619,6 +633,7 @@
     <string name="recognition_notification_no_match">No se encontró ninguna coincidencia</string>
     <string name="recognition_notification_failed">Error de reconocimiento</string>
     <string name="recognition_resolve_failed">No se encontró la canción en Aura Hi-Res</string>
+    <string name="recognition_mic_silent">El micrófono no está captando sonido. Revisa el permiso o el acceso al micrófono en Ajustes rápidos.</string>
     <string name="listen_on_aura">Escuchar en Aura</string>
     <!-- 0.6.92 Modo Ambiente -->
     <string name="ambient_mode">Modo Ambiente</string>
@@ -873,6 +888,14 @@
     <string name="cloud_index_partial">Algunas carpetas no se pudieron leer; se conserva lo que había.</string>
     <string name="cloud_play_reconnect">Vuelve a conectar tu nube</string>
     <string name="cloud_play_missing">Esta canción ya no está en tu nube</string>
+    <string name="cloud_return_done_title">Sesión iniciada</string>
+    <string name="cloud_return_done_body">Vuelve a Aura para terminar de conectar tu cuenta.</string>
+    <string name="cloud_return_failed_title">No se pudo iniciar sesión</string>
+    <string name="cloud_return_failed_body">Vuelve a Aura para ver qué pasó e intentarlo de nuevo.</string>
+    <string name="cloud_return_back">Volver a Aura</string>
+    <string name="cloud_library_title">Nube</string>
+    <string name="cloud_library_setup">Conecta tu OneDrive o tu Dropbox y elige tus carpetas de música para ver aquí la música de tu nube.</string>
+    <string name="cloud_library_empty">Aún no hay canciones de tu nube. Toca Sincronizar para buscarlas en tus carpetas.</string>
     <string name="artist_source_phone">En tu móvil</string>
     <string name="artist_source_cloud">En tu nube</string>
     <string name="artist_live_albums">Álbumes en vivo</string>
@@ -885,6 +908,10 @@
     <string name="album_critics_byline">— %1$s, %2$s</string>
     <string name="album_critics_credit">Crítica citada en Wikipedia · CC BY-SA 4.0</string>
     <string name="album_critics_open_article">Ver artículo</string>
+    <string name="album_full_edition_opened">Se abrió la edición completa</string>
+    <string name="album_full_edition_see_other">Ver la otra</string>
+    <string name="album_full_edition_available">Hay una edición completa (%1$d canciones)</string>
+    <string name="album_full_edition_open">Abrir</string>
     <string name="album_apple_audio_label">En Apple Music: %1$s</string>
     <string name="artist_bio_source_spotify">Fuente: Spotify</string>
     <string name="artist_bio_source_deezer">Fuente: Deezer</string>
@@ -920,7 +947,7 @@
     <string name="perf_class_choice_desc">En uso: %1$s. Al elegir una clase se aplican sus ajustes (Modo alto rendimiento, lienzo animado y Liquid Glass); después puedes cambiar cada uno.</string>
     <string name="perf_class_auto_value">Automático (%1$s)</string>
     <string name="fidelity_mode_title">Modo Fidelidad</string>
-    <string name="fidelity_mode_desc">Envía el audio a la salida sin tocarlo. Mientras está activo no se aplican el ecualizador, Volumen seguro, el ancho estéreo, el compresor, los graves para altavoces pequeños, el fundido entre canciones, la entrada suave al cambiar de canción ni el tempo y el tono. El Hi-Res sigue saliendo en 32 bits en coma flotante. Con un DAC USB en Android 14 o posterior la app pide salida bit-perfect, que solo se aplica si el DAC ofrece el formato exacto de la pista: un DAC sin modo de 32 bits en coma flotante solo puede darla en las pistas de 16 bits. Tus ajustes se guardan y vuelven al apagarlo.</string>
+    <string name="fidelity_mode_desc">Envía el audio a la salida sin tocarlo. Mientras está activo no se aplican el ecualizador, Volumen seguro, el ancho estéreo, el compresor, los graves para altavoces pequeños, Recuperar agudos, el fundido entre canciones, la entrada suave al cambiar de canción ni el tempo y el tono. En el altavoz del teléfono, con el volumen alto, el sonido se sigue limitando para protegerlo. El Hi-Res sigue saliendo en 32 bits en coma flotante. Con un DAC USB en Android 14 o posterior la app pide salida bit-perfect, que solo se aplica si el DAC ofrece el formato exacto de la pista: un DAC sin modo de 32 bits en coma flotante solo puede darla en las pistas de 16 bits. Tus ajustes se guardan y vuelven al apagarlo.</string>
     <string name="fidelity_mode_paused">En pausa: el Modo Fidelidad está activo (Ajustes ▸ Sonido)</string>
     <string name="fidelity_mode_tempo_locked">El Modo Fidelidad está activo: el tempo y el tono se quedan en 1,0× para no alterar el audio. Desactívalo en Ajustes ▸ Sonido para cambiarlos.</string>
     <string name="fidelity_mode_eq_banner_title">El ecualizador está en pausa</string>
@@ -1001,6 +1028,9 @@
     <string name="auto_backup_on_pending">Activada: la primera copia se hace en cuanto la batería y el espacio lo permitan</string>
     <string name="auto_backup_last_ok">Última copia: %1$s</string>
     <string name="auto_backup_last_failed">La última copia no se pudo guardar: vuelve a elegir la carpeta</string>
+    <string name="auto_backup_db_failed">La última copia no se pudo hacer porque no se pudo leer tu biblioteca. Se volverá a intentar en la próxima.</string>
+    <string name="auto_backup_skipped_empty">No se hizo copia: tu biblioteca está vacía. Las copias anteriores se conservan.</string>
+    <string name="auto_backup_last_ok_shrunk">Última copia: %1$s. Tu biblioteca tiene menos de la mitad que en la copia del %2$s, así que esa copia se conserva y no se borra.</string>
     <string name="auto_backup_frequency">Frecuencia</string>
     <string name="auto_backup_daily">Cada día</string>
     <string name="auto_backup_weekly">Cada semana</string>
@@ -1014,6 +1044,23 @@
     <string name="stats_habits_top_genres">Géneros más escuchados</string>
     <string name="stats_habits_most_times">La que más veces pusiste: %1$s · %2$s</string>
     <string name="stats_habits_empty">Aún no has escuchado nada en este periodo.</string>
+    <string name="history_period_day">Día</string>
+    <string name="history_period_week">Semana</string>
+    <string name="history_period_month">Mes</string>
+    <string name="history_period_year">Año</string>
+    <string name="history_period_previous">Periodo anterior</string>
+    <string name="history_period_next">Periodo siguiente</string>
+    <string name="history_this_month">Este mes</string>
+    <string name="history_this_year">Este año</string>
+    <string name="history_listened">Escuchado</string>
+    <string name="history_plays">Reproducciones</string>
+    <string name="history_top">Lo más escuchado</string>
+    <string name="library_most_played_list">La que más escuchas</string>
+    <string name="history_by_day">Por día del mes</string>
+    <string name="history_by_month">Por mes</string>
+    <string name="history_summary">Resumen</string>
+    <string name="history_top_kind_song">Canción</string>
+    <string name="history_top_kind_album">Álbum</string>
     <plurals name="stats_listening_days">
         <item quantity="one">%d día con música</item>
         <item quantity="many">%d días con música</item>
@@ -1033,6 +1080,17 @@
         <item quantity="one">%d artista nuevo</item>
         <item quantity="many">%d artistas nuevos</item>
         <item quantity="other">%d artistas nuevos</item>
+    </plurals>
+    <!-- Registry row 1119: the figure tiles of Estadísticas «B · Panel de cifras» -->
+    <string name="stats_tile_listening_days">Días con música</string>
+    <string name="stats_tile_current_streak">Racha actual</string>
+    <string name="stats_tile_longest_streak">Racha más larga</string>
+    <string name="stats_tile_new_artists">Artistas nuevos</string>
+    <string name="stats_tile_discoverer">Descubridor</string>
+    <plurals name="stats_tile_days">
+        <item quantity="one">%d día</item>
+        <item quantity="many">%d días</item>
+        <item quantity="other">%d días</item>
     </plurals>
     <!-- Registry row 910: «Tu año en Aura» / «Tu mes» -->
     <string name="wrapped_year_title">Tu año en Aura</string>
@@ -1123,7 +1181,7 @@
     <string name="loudness_comp_intensity">Intensidad: %1$d %%</string>
     <!-- Row 920: psychoacoustic bass (Ajustes > Sonido). -->
     <string name="sound_virtual_bass_title">Graves para altavoces pequeños</string>
-    <string name="sound_virtual_bass_desc">Hace oír los graves que el altavoz del teléfono no puede dar: quita los que no reproduce (por debajo de ≈150 Hz) y añade sus armónicos. Solo actúa en el altavoz del teléfono; nunca con auriculares, Bluetooth, un DAC USB ni en Modo Fidelidad. Apagado por defecto.</string>
+    <string name="sound_virtual_bass_desc">Hace oír los graves que el altavoz del teléfono no puede dar: quita los que no reproduce (por debajo de ≈150 Hz) y añade sus armónicos. Solo actúa en el altavoz del teléfono; nunca con auriculares, Bluetooth, un DAC USB ni en Modo Fidelidad. Activado por defecto.</string>
     <string name="sound_virtual_bass_suggested">Recomendado ahora: la música sale por el altavoz del teléfono.</string>
     <string name="eq_ab_compare_button">Comparar A/B (mantén presionado para oír B)</string>
     <string name="eq_ab_compare_desc">A es tu sonido. B es la misma canción sin el ecualizador ni sus efectos, al mismo nivel (igualado con ruido rosa, ±0,5 dB), para que no gane el que suena más fuerte. No se guarda nada.</string>
@@ -1137,6 +1195,15 @@
     <string name="wrapped_hub_top_songs_list">Tus canciones más escuchadas en %1$s</string>
     <string name="wrapped_hub_top_songs_list_body">Las canciones que más has escuchado.</string>
     <string name="wrapped_hub_minutes">Tus minutos</string>
+    <string name="wrapped_hub_tile_minutes">TUS MINUTOS</string>
+    <string name="wrapped_hub_tile_artists">TUS ARTISTAS</string>
+    <string name="wrapped_hub_tile_personality">TU PERSONALIDAD</string>
+    <string name="wrapped_hub_tile_genres">TUS GÉNEROS</string>
+    <string name="wrapped_hub_tile_songs">CANCIONES</string>
+    <string name="wrapped_hub_tile_albums">ÁLBUMES</string>
+    <string name="wrapped_hub_number_one">Nº 1</string>
+    <string name="home_wrapped_genre">tu género</string>
+    <string name="home_wrapped_personality">tu personalidad</string>
     <string name="wrapped_list_save">Guardar en tu biblioteca</string>
     <string name="wrapped_list_saved">Guardada en tu biblioteca</string>
     <string name="wrapped_story_mute">Silenciar la vista previa</string>
@@ -1171,6 +1238,7 @@
     <string name="wrapped_evidence_per_day">%1$s de música cada día que escuchaste</string>
     <string name="wrapped_final_artists">Artistas</string>
     <string name="wrapped_final_songs">Canciones</string>
+    <string name="wrapped_number_one">Nº 1</string>
     <!-- Dueño 2026-12-06: una lista por cada género más escuchado en «Tu año en Aura». -->
     <string name="wrapped_genre_lists">Tus listas por género</string>
     <string name="wrapped_genre_list">Lo más escuchado de %1$s en %2$s</string>
@@ -1193,6 +1261,8 @@
     <string name="weekly_discovery_refresh">Actualizar ahora</string>
     <string name="weekly_discovery_refresh_desc">Vuelve a crear la lista de esta semana en segundo plano.</string>
     <string name="weekly_discovery_refreshing">Actualizando «Descubrimiento semanal» en segundo plano…</string>
+    <string name="save_followed_releases_title">Guardar en mi Biblioteca los estrenos de los artistas que sigo</string>
+    <string name="save_followed_releases_desc">Cuando un artista que sigues saca un álbum o sencillo nuevo, se guarda en tu Biblioteca. No quita nada ni repite lo que ya tienes. Con «Ahorro de datos», espera al Wi-Fi.</string>
     <string name="radar_playlist_title">Radar de novedades</string>
     <string name="radar_playlist_subtitle">Nueva cada viernes</string>
     <string name="video_quality">Calidad de vídeo</string>

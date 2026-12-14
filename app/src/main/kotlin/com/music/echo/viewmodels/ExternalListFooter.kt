@@ -17,6 +17,7 @@ import iad1tya.echo.music.utils.AppleMusicArtistPage
 import iad1tya.echo.music.utils.ArtistPhotoByName
 import iad1tya.echo.music.utils.NetworkState
 import iad1tya.echo.music.utils.PhotoRetryGate
+import iad1tya.echo.music.utils.RelatedRelevance
 import iad1tya.echo.music.utils.discovery.DiscoveryParsers
 import iad1tya.echo.music.utils.resolveAppLanguageTag
 import iad1tya.echo.music.utils.systemRegionCode
@@ -162,6 +163,8 @@ class ExternalListFooter internal constructor(
     /** Beta9 D: the other lists of a YouTube Music list's author, from his YouTube Music page (one request per author and session). */
     private suspend fun loadCreatorLists() {
         val creator = creatorId?.takeIf { it.startsWith("UC") } ?: return
+        // Row 1205: only an artist's own list; YouTube Music's channel or a listener's would bring lists about anything.
+        if (!RelatedRelevance.creatorIsListArtist(creator, loadedSongs.orEmpty())) return
         val lists = creatorLists[creator] ?: run {
             shown.first { it }
             val page = YouTube.artist(creator).getOrNull() ?: return

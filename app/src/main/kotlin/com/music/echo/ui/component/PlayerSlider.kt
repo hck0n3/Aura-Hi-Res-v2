@@ -1,10 +1,20 @@
+/*
+ * The SliderStyle.WAVEFORM branch's drag and play/pause animations are adapted from Levyra-deepsound
+ * (https://github.com/LUC4N3X/Levyra-deepsound), commit 6749643, app/src/main/java/com/luc4n3x/levyra/ui/components/PremiumSeekbar.kt
+ * (scrubAmount, waveIntensity) and ui/theme/LevyraMotion.kt (its expressive spring).
+ * Copyright 2026 LUC4N3X and Levyra contributors. SPDX-License-Identifier: GPL-3.0-only
+ * Modified for Aura Hi-Res (registry row 1224): Material's drag interaction instead of Levyra's gesture detector, always
+ * animated, handed to the rail as states read while drawing. The rest of this file is Aura's own. See THIRD-PARTY-NOTICES.md.
+ */
 
 
 package iad1tya.echo.music.ui.component
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -87,6 +98,11 @@ fun PlayerProgressSlider(
      * [activeTrackPaint]. The other styles stay what Ajustes picks, with [colors], so the setting is never dead.
      */
     tidalColors: SliderColors? = null,
+    /**
+     * WAVEFORM only (row 1224 review): where the waveform rail's ends sit from the slider's sides, for a caller that widened the
+     * slider past its time labels (the new design's [tidalColors] layout bleeds 2 dp each side). Touch target unchanged.
+     */
+    waveformRailInset: Dp = 0.dp,
 ) {
     val activePaint = if (enabled) activeTrackPaint else null
     val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.DEFAULT)
@@ -218,6 +234,47 @@ fun PlayerProgressSlider(
                         colors = colors,
                         activePaint = activePaint,
                     )
+                },
+                modifier = modifier,
+            )
+        }
+
+        // Registry row 1201 (owner 2026-12-14): the song's waveform, the played part tinted. Same Material Slider and the
+        // same callbacks as the other styles, so dragging and seeking are unchanged; only the rail is drawn differently.
+        SliderStyle.WAVEFORM -> {
+            val levels = rememberWaveSeekLevels()
+            val state = remember(valueRange) { SliderState(value, trackRange = valueRange) }
+            state.value = value
+            // Row 1224 (owner 2026-12-14, «no es como la de Levyra»): Levyra's bar draws its own round thumb in the rail, so
+            // Material's 4 × 44 dp handle gives way to nothing (as SLIM does). Dragging grows rail and thumb with Levyra's
+            // spring; paused or dragged, the bars lie down on the rail in 180 ms. Both run only on those events, never on the
+            // position tick (rule 7), and the rail reads them while drawing.
+            val railInteraction = remember { MutableInteractionSource() }
+            val railDragged by railInteraction.collectIsDraggedAsState()
+            val railScrub = animateFloatAsState(
+                targetValue = if (railDragged) 1f else 0f,
+                animationSpec = spring(dampingRatio = 0.64f, stiffness = 460f),
+                label = "waveformScrub",
+            )
+            val railSwell = animateFloatAsState(
+                targetValue = if (isPlaying && !railDragged) 1f else 0f,
+                animationSpec = tween(durationMillis = 180),
+                label = "waveformSwell",
+            )
+            val railBuffered = rememberUpdatedState(bufferedFraction)
+            val railMotion = remember(railScrub, railSwell, railBuffered, waveformRailInset) {
+                WaveformRailMotion(railScrub, railSwell, railBuffered, waveformRailInset)
+            }
+            Slider(
+                state = state,
+                onValueChange = { if (enabled) onValueChange(it) },
+                onValueChangeFinished = { if (enabled) onValueChangeFinished() },
+                enabled = enabled,
+                colors = colors,
+                interactionSource = railInteraction,
+                thumb = { Spacer(modifier = Modifier.size(0.dp)) },
+                track = { sliderState ->
+                    WaveformSliderTrack(sliderState = sliderState, colors = colors, enabled = enabled, levels = levels) { railMotion }
                 },
                 modifier = modifier,
             )

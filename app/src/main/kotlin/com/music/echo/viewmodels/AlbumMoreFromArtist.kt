@@ -17,7 +17,8 @@ object AlbumMoreFromArtist {
      * year last), the current album ([currentId], or the same title and year as [current]) left out, each release once
      * ([ArtistDiscography.dedupe], row 612), at most [limit]. A guest shelf ([isGuestSection]) and an album credited first to someone
      * else are not the artist's releases; YouTube's own album and single shelves carry no artists, so they are. Row 1039 (review): an
-     * album [better] has a better edition for (Lauren Daigle's 8-clip bundle) is that edition.
+     * album [better] has a better edition for (Lauren Daigle's 8-clip bundle) is that edition — row 1262: with its own explicit mark
+     * kept (row 486), as [AlbumEditions.withBetter] keeps it on the artist page.
      */
     fun releases(
         sections: List<ArtistSection>,
@@ -34,7 +35,7 @@ object AlbumMoreFromArtist {
             .flatMap { it.items.asSequence() }
             .filterIsInstance<AlbumItem>()
             .filter { album -> album.artists.isNullOrEmpty() || album.artists?.firstOrNull()?.id == artistId }
-            .map { album -> better[album.browseId] ?: album }
+            .map { album -> better[album.browseId]?.let { it.copy(explicit = album.explicit || it.explicit) } ?: album }
             .filterNot { album ->
                 album.id == currentId || album.browseId == currentId ||
                     (currentTitle != null && ArtistDiscography.fold(album.title) == currentTitle && album.year == current?.year)

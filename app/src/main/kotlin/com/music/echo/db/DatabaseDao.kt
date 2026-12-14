@@ -26,6 +26,7 @@ import iad1tya.echo.music.constants.SongSortType
 import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.db.entities.AlbumArtistMap
 import iad1tya.echo.music.db.entities.AlbumEntity
+import iad1tya.echo.music.db.entities.AlbumIdTitle
 import iad1tya.echo.music.db.entities.AlbumWithSongs
 import iad1tya.echo.music.db.entities.EnhancedShuffleContextEntity
 import iad1tya.echo.music.db.entities.EnhancedShufflePlayedEntity
@@ -826,14 +827,17 @@ interface DatabaseDao {
      * otherwise overwrite the user's original with a machine result from the previous repair.
      * (SQL evaluates every right-hand side against the pre-update row, so `lyrics` here is the old
      * text, not `:newLyrics`.)
+     *
+     * `AND lyrics = :expectedLyrics` (row 1233): only the text the repair read before its search; lyrics
+     * saved meanwhile (a «Cargar de nuevo») are not overwritten.
      */
     @Query(
         "UPDATE lyrics SET lyrics = :newLyrics, provider = :provider, " +
             "supersededLyrics = CASE WHEN supersededLyrics = '' THEN lyrics ELSE supersededLyrics END, " +
             "matchRulesVersion = :rulesVersion, translatedLyrics = '', translationLanguage = '', " +
-            "translationMode = '' WHERE id = :id AND userEdited = 0",
+            "translationMode = '' WHERE id = :id AND userEdited = 0 AND lyrics = :expectedLyrics",
     )
-    fun repairMismatchedLyrics(id: String, newLyrics: String, provider: String, rulesVersion: Int): Int
+    fun repairMismatchedLyrics(id: String, newLyrics: String, provider: String, rulesVersion: Int, expectedLyrics: String): Int
 
     /**
      * Puts back the text a repair displaced and marks the row user-owned, so the automatic passes
@@ -1187,6 +1191,14 @@ interface DatabaseDao {
         AlbumSortType.LENGTH -> albumsUploadedByLengthAsc()
         AlbumSortType.PLAY_TIME -> albumsUploadedByPlayTimeAsc()
     }.map { it.reversed(descending) }
+
+    /**
+     * Row 1268 (ninth review): every stored album's id and title, saved or not, with or without artists or songs — a removed edition (or
+     * a device sync's shell) keeps «Guardar … los estrenos de los artistas que sigo» from saving its release again. Two short columns,
+     * read once a radar pass; the titles are compared in Kotlin (SQLite's `LIKE` misses accents and non-ASCII case).
+     */
+    @Query("SELECT id, title FROM album")
+    suspend fun albumIdsAndTitles(): List<AlbumIdTitle>
 
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
@@ -1683,6 +1695,19 @@ interface DatabaseDao {
      */
     @Query("SELECT EXISTS(SELECT 1 FROM song LIMIT 1)")
     suspend fun hasAnySong(): Boolean
+
+    /**
+     * Row 1176 (review): the size of the user's OWN library — liked, saved or local songs, saved playlists and their tracks,
+     * followed artists, saved albums. Not the raw `song` table: every played song stays there after likes and lists are gone.
+     */
+    @Query(
+        "SELECT (SELECT COUNT(*) FROM song WHERE liked = 1 OR inLibrary IS NOT NULL OR isLocal = 1) + " +
+            "(SELECT COUNT(*) FROM playlist WHERE bookmarkedAt IS NOT NULL) + " +
+            "(SELECT COUNT(*) FROM playlist_song_map WHERE playlistId IN (SELECT id FROM playlist WHERE bookmarkedAt IS NOT NULL)) + " +
+            "(SELECT COUNT(*) FROM artist WHERE bookmarkedAt IS NOT NULL) + " +
+            "(SELECT COUNT(*) FROM album WHERE bookmarkedAt IS NOT NULL OR inLibrary IS NOT NULL OR likedDate IS NOT NULL)",
+    )
+    suspend fun librarySize(): Int
 
     @Query("UPDATE song SET isUploaded = 0 WHERE isUploaded = 1")
     suspend fun clearAllUploadedSongs()
@@ -2556,6 +2581,26 @@ interface DatabaseDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertNewReleasesIgnore(items: List<ReleaseRadarItem>)
 
+    /** Row 1215 (third review): the radar rows of these keys, read inside a transaction (what is really there before and after a write). */
+    @Query("SELECT * FROM release_radar WHERE id IN (:ids)")
+    suspend fun releasesByIds(ids: List<String>): List<ReleaseRadarItem>
+
+    /** Row 1215 (fifth review): the radar rows that play these albums, read inside a transaction (an album is never listed twice). */
+    @Query("SELECT * FROM release_radar WHERE playId IN (:playIds)")
+    suspend fun releasesByPlayIds(playIds: List<String>): List<ReleaseRadarItem>
+
+    /**
+     * Owner 2026-12-12 (Biblioteca ▸ Listas, «La que más escuchas»): the lists whose songs were played longest since [since]
+     * (epoch ms), most first. A song in several lists counts for each; a song twice in one list, once.
+     */
+    @Query(
+        """
+        SELECT m.playlistId FROM event e JOIN (SELECT DISTINCT playlistId, songId FROM playlist_song_map) m ON m.songId = e.songId
+        WHERE e.timestamp >= :since GROUP BY m.playlistId ORDER BY SUM(e.playTime) DESC LIMIT :limit
+        """,
+    )
+    fun mostPlayedPlaylistIds(since: Long, limit: Int): Flow<List<String>>
+
     @Query("SELECT * FROM release_radar ORDER BY releaseDate DESC")
     fun releasesByDateDesc(): Flow<List<ReleaseRadarItem>>
 
@@ -2653,6 +2698,10 @@ interface DatabaseDao {
 
     @Query("DELETE FROM upcoming_release WHERE id IN (:ids)")
     suspend fun deleteUpcomingByIds(ids: List<String>)
+
+    /** Row 1215 (fourth review): these «Próximamente» cards as they are now, read inside a transaction (their «Guardar al estrenarse»). */
+    @Query("SELECT * FROM upcoming_release WHERE id IN (:ids)")
+    suspend fun upcomingByIds(ids: List<String>): List<UpcomingReleaseEntity>
 
     // ---- Enhanced Shuffle ("Aleatorio mejorado") persistent per-context no-repeat memory ----
 

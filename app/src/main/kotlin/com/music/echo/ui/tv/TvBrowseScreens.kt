@@ -147,7 +147,8 @@ internal fun TvGenreTile(
             modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
         )
         if (imageUrl != null) {
-            AuraCover(thumbnailUrl = imageUrl, size = TvGenreTileHeight, seed = label, shape = RectangleShape, decodeTo = 256)
+            // Row 1236 third review: the tile's artwork — a list's own picture when not Apple's — drawn as its first cover.
+            AuraCover(thumbnailUrl = imageUrl, size = TvGenreTileHeight, seed = label, shape = RectangleShape, decodeTo = 256, listArt = true)
         }
     }
 }

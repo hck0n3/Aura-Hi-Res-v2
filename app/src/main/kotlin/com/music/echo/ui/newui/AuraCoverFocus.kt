@@ -67,27 +67,35 @@ object AuraCoverFocus {
     }
 
     /** Cache key of a screen cover — distinct from media ids so a cover is extracted once per url. */
-    fun keyOf(url: String): String = "cover:$url"
+    fun keyOf(url: String, listArt: Boolean = false): String = (if (listArt) LIST_ART_KEY else "cover:") + url
+
+    /**
+     * Row 1236 review: a list's OWN picture (rows 360/1028: the page's colours) — its colours are read from what the page draws,
+     * YouTube's collage as its first cover ([auraListArt]); [AuraBloomCache] tells it by this key.
+     */
+    const val LIST_ART_KEY = "listcover:"
+
+    fun isListArt(key: String): Boolean = key.startsWith(LIST_ART_KEY)
 }
 
 /** Declares this screen's own cover as the one the app's colours follow while the screen is shown. */
 @Composable
-fun AuraCoverFocusEffect(coverUrl: String?, detailPage: Boolean = true) {
-    DisposableEffect(coverUrl, detailPage) {
+fun AuraCoverFocusEffect(coverUrl: String?, detailPage: Boolean = true, listArt: Boolean = false) {
+    DisposableEffect(coverUrl, detailPage, listArt) {
         val token = Any()
         if (!coverUrl.isNullOrBlank()) {
-            AuraCoverFocus.enter(AuraCoverFocus.Cover(AuraCoverFocus.keyOf(coverUrl), coverUrl, detailPage), token)
+            AuraCoverFocus.enter(AuraCoverFocus.Cover(AuraCoverFocus.keyOf(coverUrl, listArt), coverUrl, detailPage), token)
         }
         onDispose { AuraCoverFocus.leave(token) }
     }
 }
 
 /**
- * Row 1028 (owner 2026-12-09): a page with its own cover wears that cover's flat TIDAL tone in the new design — since row 1065
- * only with nothing loaded, or when the loaded song has no colour to give (no cover, or its extraction gave up); a song with one
- * rules the page — [AuraCoverFocusEffect] for the new design only (not on TV / car), so a page that never declared its cover with row 360
- * leaves the previous design exactly as it was. One call at the top of the page's content; it clears itself when the page goes.
- * The tone is the same [AuraFlatGround] extraction as the song playing's (once per cover, cached) and eases in like it.
+ * Row 1028 (owner 2026-12-09): a page with its own cover wears that cover's flat TIDAL tone in the new design.
+ * Owner 2026-12-11: that page tone stays while browsing even if another song is playing; Inicio and the open player keep the
+ * playing song. [AuraCoverFocusEffect] for the new design only (not on TV / car). One call at the top of the page's content;
+ * it clears itself when the page goes. The tone is the same [AuraFlatGround] extraction as the song playing's (once per cover,
+ * cached) and eases in like it.
  */
 @Composable
 fun AuraPageGround(coverUrl: String?) {
@@ -101,9 +109,9 @@ fun AuraPageGround(coverUrl: String?) {
  * playing, exactly like [rememberAuraBloom].
  */
 @Composable
-fun rememberAuraBloomForCover(coverUrl: String?, nowPlayingId: String?): AuraBloomState =
+fun rememberAuraBloomForCover(coverUrl: String?, nowPlayingId: String?, listArt: Boolean = false): AuraBloomState =
     if (coverUrl.isNullOrBlank()) {
         rememberAuraBloom(nowPlayingId)
     } else {
-        rememberAuraBloomFromUrl(AuraCoverFocus.keyOf(coverUrl), coverUrl)
+        rememberAuraBloomFromUrl(AuraCoverFocus.keyOf(coverUrl, listArt), coverUrl)
     }

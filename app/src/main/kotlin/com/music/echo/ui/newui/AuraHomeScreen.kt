@@ -88,6 +88,7 @@ import iad1tya.echo.music.constants.GridItemSize
 import iad1tya.echo.music.constants.GridItemsSizeKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
 import iad1tya.echo.music.constants.HomeRichLayoutKey
+import iad1tya.echo.music.constants.HomeHybridDefault
 import iad1tya.echo.music.constants.HomeHybridKey
 import iad1tya.echo.music.constants.HomeTasteOnlyKey
 import iad1tya.echo.music.constants.OfflineModeKey
@@ -233,7 +234,7 @@ fun AuraHomeScreen(
     val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, false)
     val (showSpeedDial) = rememberPreference(ShowSpeedDialKey, true)
     val (tasteOnlyHome, onTasteOnlyHomeChange) = rememberPreference(HomeTasteOnlyKey, true)
-    val (homeHybrid, onHomeHybridChange) = rememberPreference(HomeHybridKey, true)
+    val (homeHybrid, onHomeHybridChange) = rememberPreference(HomeHybridKey, HomeHybridDefault)
     // «Solo mi gusto» / «Híbrido» / «Todo»: needed before the section list so TASTE can drop YTM Descubre noise.
     val homeMode = AuraHomeMode.of(tasteOnlyHome, homeHybrid)
     // ── "Inicio enriquecido" (HomeRichLayoutKey) ──────────────────────────────────────────────────
@@ -270,12 +271,14 @@ fun AuraHomeScreen(
         auraNewHomeUserScale(homeRichLayout, gridItemSize)
     } else null
     val newHome = newHomeScale != null
-    // Row 1055: BitChord's order, lead rows, card width and type are for the phone (compact width, not landscape), as the hero
-    // ([rememberAuraHomeHeroPlan]); a tablet, an unfolded foldable or a landscape phone keeps the new Inicio it had.
+    // Row 1055: BitChord's order, lead rows, card width and type are for the phone (compact width, not landscape).
+    // The hero ([rememberAuraHomeHeroPlan]) also runs on tablet / unfolded foldable; landscape phone still keeps the previous Inicio.
     val homeWindow = auraWindowInfo()
     val phoneBitChord = newHome && homeWindow.widthClass == AuraWidthClass.Compact && !homeWindow.isCompactHeight
+    // Row 1133: on a wide pane the new design's cards follow the sizing rule (AuraWideSizing.kt); a phone keeps 150 dp.
+    val homeWidePane = auraWideSizingPaneDp()
     val cardScale = if (newHomeScale != null) {
-        auraNewHomeCardWidth(AuraContentKind.Album, newHomeScale) / AuraAlbumShelfWidth
+        auraNewHomeCardWidth(AuraContentKind.Album, newHomeScale, homeWidePane) / AuraAlbumShelfWidth
     } else {
         referenceScale * (if (homeRichLayout) 1.35f else 1f / 1.25f) *
             (if (gridItemSize == GridItemSize.BIG) 1.15f else 104f / 128f)
@@ -289,19 +292,19 @@ fun AuraHomeScreen(
         viewModel.setMusicVideosShelfShown(newHome)
         onDispose { viewModel.setMusicVideosShelfShown(false) }
     }
+    // Row 1141: «De la comunidad» is asked for by the Inicio that draws it (only in «Todo»), also after a switch or a restore.
+    LaunchedEffect(tasteOnlyHome) { viewModel.setCommunityShelfShown(!tasteOnlyHome) }
 
     val pullRefreshState = rememberPullToRefreshState()
     val listState = rememberLazyListState()
     // Row 1031: the new design's frosted top bar and top blur (row 1026), BitChord's tab thresholds.
     val homeChrome = rememberAuraTopChromeScroll(listState)
-    val fadeHaze = if (newHome) rememberAuraTopFadeHazeState() else null
+    // Row 1140: the album page's gate — a real blur on a narrow pane whatever the Liquid Glass switch says.
+    val fadeHaze = if (newHome) rememberAuraTopFadeHazeState(phoneDetail = auraDetailTopFadeOn()) else null
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
     ScrollStateBusReporter { listState.isScrollInProgress }
     var randomSeed by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var forgottenExpanded by rememberSaveable { mutableStateOf(false) }
-
-    // The ambient bloom is resolved ONCE PER TRACK (AuraBloomCache), never per frame — thermal gate.
-    val bloom = rememberAuraBloom(mediaMetadata?.id)
 
     LaunchedEffect(isRefreshing) {
         if (isRefreshing) randomSeed = System.currentTimeMillis()
@@ -648,7 +651,7 @@ fun AuraHomeScreen(
         // Home. It is its own inventory section (10.1) and is reused verbatim.
         // Row 897: its song rows and covers draw the TV remote's ring (the scope does nothing on touch).
         iad1tya.echo.music.ui.utils.AuraTvFocusScope {
-            DownloadedOnlyView(navController = navController, automatic = offlineState.automatic)
+            DownloadedOnlyView(navController = navController, automatic = offlineState.automatic, accountPill = true)
         }
         return
     }
@@ -664,9 +667,11 @@ fun AuraHomeScreen(
     val moodChips: LazyListScope.() -> Unit = {
         wrappedChipYear?.let { year ->
             item(key = "aura_home_chip_wrapped", contentType = "aura_home_chip_wrapped") {
-                AuraChip(
+                AuraHomeMoodChip(
                     text = stringResource(R.string.wrapped_year_title),
                     selected = true,
+                    // Row 1123 (owner 2026-12-13, «B · Portada y negro»): on a phone the chips are solid pills.
+                    solid = phoneBitChord,
                     onClick = {
                         ActionLog.tap(ActionId.HOME_WRAPPED_CHIP)
                         navController.navigateOnce("wrapped/${WrappedBuilder.yearArg(year)}")
@@ -678,9 +683,10 @@ fun AuraHomeScreen(
         // tocar se desactive». The «Híbrido» mode of Ajustes (same keys); a mood chip stays as it is.
         if (discoveryOn) {
             item(key = "aura_home_chip_hybrid", contentType = "aura_home_chip_hybrid") {
-                AuraChip(
+                AuraHomeMoodChip(
                     text = stringResource(R.string.home_hybrid_chip),
                     selected = homeMode == AuraHomeMode.HYBRID,
+                    solid = phoneBitChord,
                     onClick = {
                         ActionLog.tap(ActionId.HOME_HYBRID_CHIP)
                         val from = AuraHomeMode.entries.firstOrNull { it.name == hybridChipFrom }
@@ -693,19 +699,18 @@ fun AuraHomeScreen(
             }
         }
         items(chips, key = { it.title }) { chip ->
-            AuraChip(
+            AuraHomeMoodChip(
                 text = chip.title,
                 selected = selectedChip == chip,
                 onClick = { ActionLog.tap(ActionId.HOME_CHIP); viewModel.toggleChip(chip) },
+                solid = phoneBitChord,
             )
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .auraScreenBackground(bloom, intensity = 1f),
-    ) {
+    // Row 1158: the bloom reads the track in its own scope (AuraHomeBloomGround), so a track change no longer recomposes this
+    // whole screen; the rows that show what is playing read it in their own items, as before.
+    AuraHomeBloomGround(trackId = { mediaMetadata?.id }) {
         PullToRefreshBox(
             state = pullRefreshState,
             isRefreshing = isRefreshing,
@@ -768,6 +773,8 @@ fun AuraHomeScreen(
                             chrome = heroChrome,
                             onPlay = { playAllSongs(heroTitle, heroPlan.queue) },
                             modifier = Modifier.animateItem(),
+                            // Row 1123 (owner 2026-12-13, «B · Portada y negro»): on a phone, the taller photo and the big title.
+                            portada = phoneBitChord,
                         )
                     // Row 1031: the new design's large heading (BitChord's Home / Explorar): the wordmark, «Inicio», the greeting.
                     } else if (newHome) {
@@ -796,7 +803,9 @@ fun AuraHomeScreen(
 
                 // Row 910: «Tu año en Aura» in December and the first days of January, until the user hides it. Owner 2026-12-03
                 // («que lo muestre así como lo muestra Spotify»): the recap banner opens Inicio, right under the greeting.
-                if (selectedChip == null) {
+                // Row 1107 (owner 2026-12-12, «C · Revista»): the new design on a phone shows it as a panel of figures, after
+                // the quick-access selector (the item below that one, same key; never both).
+                if (selectedChip == null && !phoneBitChord) {
                     item(key = "aura_home_wrapped", contentType = "aura_home_wrapped") {
                         AuraWrappedHomeCard(
                             navController = navController,
@@ -848,6 +857,8 @@ fun AuraHomeScreen(
                         AuraMusicRequestCard(
                             // Row 1031: BitChord's glass bar in the new design.
                             bitChordBar = newHome,
+                            // Row 1123: on a phone, a row on the ground with the round glass sparkle.
+                            portada = phoneBitChord,
                             modifier = Modifier
                                 .animateItem()
                                 .padding(horizontal = if (newHome) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter, vertical = 4.dp),
@@ -873,6 +884,13 @@ fun AuraHomeScreen(
                                 pins = pins,
                                 onPinClick = openYtItem,
                                 onPinLongClick = ytItemMenu,
+                                // Row 1123 (owner 2026-12-13, «B · Portada y negro»): on a phone, colour tiles (Top with the cover of
+                                // «Lo más escuchado este mes», already loaded here), Sorpréndeme's row and the pins as covers.
+                                // Row 1236 third review: one cover, the first (no 2×2 of four).
+                                portada = phoneBitChord,
+                                topCovers = if (phoneBitChord) {
+                                    remember(monthTop) { monthTop.mapNotNull { song -> song.thumbnailUrl?.takeIf { it.isNotBlank() } }.take(1) }
+                                } else emptyList(),
                                 modifier = Modifier
                                     .animateItem()
                                     .padding(top = 4.dp, bottom = 6.dp),
@@ -893,6 +911,21 @@ fun AuraHomeScreen(
                                 .padding(top = AURA_QUICK_TILE_GAP),
                         )
                         }
+                    }
+                }
+
+                // Row 1107 (owner 2026-12-12, «C · Revista»): «Tu año en Aura» as a panel of figures under the quick access,
+                // with the same window, threshold, actions and ✕ as the banner above (which the phone no longer draws); row 1123
+                // («B · Portada y negro») draws it as a colour card.
+                if (selectedChip == null && phoneBitChord) {
+                    item(key = "aura_home_wrapped", contentType = "aura_home_wrapped") {
+                        AuraWrappedHomeCard(
+                            navController = navController,
+                            modifier = Modifier
+                                .animateItem()
+                                .padding(horizontal = AURA_BITCHORD_GUTTER, vertical = 4.dp),
+                            panel = true,
+                        )
                     }
                 }
 
@@ -952,7 +985,7 @@ fun AuraHomeScreen(
                                     val songRows = sectionSongs.distinctBy { it.id }.take(8)
                                     val songRow: @Composable (Int) -> Unit = { index ->
                                         val song = songRows[index]
-                                        val dbSong by database.song(song.id).collectAsState(initial = null)
+                                        val dbSong by remember(song.id) { database.song(song.id) }.collectAsState(initial = null)
                                         AuraSongRow(
                                             title = song.title,
                                             subtitle = song.artists.joinToString { it.name },
@@ -1092,7 +1125,7 @@ fun AuraHomeScreen(
                 fun musicVideosShelf() { if (newHomeScale != null && videosShown != null) {
                     item(key = "aura_home_music_videos", contentType = "aura_home_music_videos") {
                         val videosTitle = stringResource(R.string.home_bc_recommended_videos)
-                        val videoScale = auraNewHomeCardWidth(AuraContentKind.Video, newHomeScale) /
+                        val videoScale = auraNewHomeCardWidth(AuraContentKind.Video, newHomeScale, homeWidePane) /
                             auraTypeVisual(AuraContentKind.Video).shelfWidth
                         Column(Modifier.animateItem()) {
                             // No «Reproducir todo» here: a tap plays one video (TvShellGuardTest counts Inicio's eight).
@@ -1194,6 +1227,7 @@ fun AuraHomeScreen(
                                                     artworkModifier = if (item is AlbumItem) Modifier.auraSharedAlbumCoverElement(item.id) else Modifier,
                                                     typeChip = visual.label.takeIf { visual.badgeShowsLabel },
                                                     generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },
+                                                    listArt = item is PlaylistItem,
                                                     isActive = item.id == mediaMetadata?.id || item.id == mediaMetadata?.album?.id,
                                                     isPlaying = isPlaying,
                                                     explicit = item.explicit,
@@ -1284,7 +1318,7 @@ fun AuraHomeScreen(
                                                                     (item as? Album)?.album?.explicit == true,
                                                                 thumbnailUrl = auraLocalThumbnail(item),
                                                                 seed = item.id,
-                                                                width = newHomeScale?.let { auraNewHomeCardWidth(visual.kind, it) }
+                                                                width = newHomeScale?.let { auraNewHomeCardWidth(visual.kind, it, homeWidePane) }
                                                                     ?: (visual.shelfWidth * cardScale),
                                                                 ratio = visual.ratio,
                                                                 shape = visual.shape,
@@ -1800,7 +1834,7 @@ fun AuraHomeScreen(
                                             val songRows = sectionSongs.distinctBy { it.id }.take(8)
                                             val songRow: @Composable (Int) -> Unit = { index ->
                                                 val song = songRows[index]
-                                                val dbSong by database.song(song.id).collectAsState(initial = null)
+                                                val dbSong by remember(song.id) { database.song(song.id) }.collectAsState(initial = null)
                                                 AuraSongRow(
                                                     title = song.title,
                                                     subtitle = song.artists.joinToString { it.name },
@@ -1924,6 +1958,8 @@ fun AuraHomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawBehind { drawRect(AuraPalette.GroundDrawn) }
+                    // Row 1131: the deep ground over the whole panel, as on the page under it.
+                    .auraGroundDepthPlate { AuraPalette.GroundDrawn }
                     .padding(32.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1976,10 +2012,11 @@ fun AuraHomeScreen(
         if (newHome) {
             AuraTopFadeBlur(
                 hazeState = fadeHaze,
-                pageColor = { AuraPalette.GroundDrawn },
+                pageColor = { AuraPalette.PageGroundDrawn },
                 // Row 1042: with the hero, full once its own row has scrolled away (not over the whole tall photo).
                 topFadeAlpha = rememberAuraHomeHeroTopFade(listState, heroPlan != null, heroChrome, homeChrome.topFadeAlpha),
                 modifier = Modifier.align(Alignment.TopCenter),
+                phoneDetail = auraDetailTopFadeOn(),
             )
             // Row 1042: while the hero shows, the bar (and its account pill) comes in once the hero's own row has scrolled away.
             AuraHomeHeroBarGate(
@@ -1994,6 +2031,21 @@ fun AuraHomeScreen(
             }
         }
     }
+}
+
+/**
+ * Row 1158: Inicio's ground with the bloom of [trackId]. The ambient bloom is resolved ONCE PER TRACK (AuraBloomCache), never
+ * per frame — thermal gate. Read here, in this small scope, a new track recomposes only this ground; [content] is skipped.
+ */
+@Composable
+private fun AuraHomeBloomGround(trackId: () -> String?, content: @Composable BoxScope.() -> Unit) {
+    val bloom = rememberAuraBloom(trackId())
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .auraScreenBackground(bloom, intensity = 1f),
+        content = content,
+    )
 }
 
 // ── The feed of Inicio, deduped top to bottom ─────────────────────────────────────────────────────────────────
@@ -2246,6 +2298,8 @@ internal fun AuraGroupedYtItemShelves(
 ) {
     val groups = remember(items) { items.groupedByAuraKind { auraContentKind(it) } }
     val showGroupLabels = groups.size > 1
+    // Row 1133: the sizing rule's card width on a wide pane of the new design (0 = phone sizes).
+    val widePane = auraWideSizingPaneDp()
     BoxWithConstraints(modifier = modifier) {
     val paneWidth = maxWidth
     Column(
@@ -2267,7 +2321,7 @@ internal fun AuraGroupedYtItemShelves(
             }
             val visual = auraTypeVisual(kind)
             val baseScale = when {
-                newHomeScale != null -> auraNewHomeCardWidth(kind, newHomeScale) / visual.shelfWidth
+                newHomeScale != null -> auraNewHomeCardWidth(kind, newHomeScale, widePane) / visual.shelfWidth
                 kind == AuraContentKind.Video -> cardScale * 1.12f
                 else -> cardScale
             }
@@ -2402,20 +2456,25 @@ internal fun auraHomeMusicVideos(videos: List<SongItem>?, feed: AuraHomeFeed): L
         .takeIf { it.size >= 3 }
 }
 
-/** The new Inicio's card width for [kind] at [userScale] («Inicio enriquecido» × the grid size, 1 at their defaults). Pure. */
-internal fun auraNewHomeCardWidth(kind: AuraContentKind, userScale: Float): androidx.compose.ui.unit.Dp = when (kind) {
-    AuraContentKind.Video -> AURA_NEW_HOME_VIDEO_WIDTH
-    AuraContentKind.Artist -> AURA_NEW_HOME_ARTIST_WIDTH
-    else -> AURA_NEW_HOME_COVER_WIDTH
-} * userScale
+/**
+ * The new Inicio's card width for [kind] at [userScale] («Inicio enriquecido» × the grid size, 1 at their defaults). Row 1133: on a
+ * pane [paneWidthDp] of 600 dp or more, the sizing rule's shelf width ([auraWideShelfCardWidth]) times the same [userScale];
+ * under it (and by default, 0) the phone's fixed sizes. Pure.
+ */
+internal fun auraNewHomeCardWidth(kind: AuraContentKind, userScale: Float, paneWidthDp: Float = 0f): androidx.compose.ui.unit.Dp =
+    (auraWideShelfCardWidth(paneWidthDp, kind) ?: when (kind) {
+        AuraContentKind.Video -> AURA_NEW_HOME_VIDEO_WIDTH
+        AuraContentKind.Artist -> AURA_NEW_HOME_ARTIST_WIDTH
+        else -> AURA_NEW_HOME_COVER_WIDTH
+    }) * userScale
 
 /** The new Inicio's user scale: «Inicio enriquecido» off shrinks by 1.25, «Pequeño» grid size by 104/128; 1 at their defaults. Pure. */
 internal fun auraNewHomeUserScale(homeRichLayout: Boolean, gridItemSize: GridItemSize): Float =
     (if (homeRichLayout) 1f else 1f / 1.25f) * (if (gridItemSize == GridItemSize.BIG) 1f else 104f / 128f)
 
 /** The card scale that draws [item] at the new Inicio's size for its kind ([auraNewHomeCardWidth]) through [AuraTypedYtCoverCard]. */
-internal fun auraNewHomeCardScale(item: YTItem, userScale: Float): Float =
-    auraNewHomeCardWidth(auraContentKind(item), userScale) / auraTypeVisual(item).shelfWidth
+internal fun auraNewHomeCardScale(item: YTItem, userScale: Float, paneWidthDp: Float = 0f): Float =
+    auraNewHomeCardWidth(auraContentKind(item), userScale, paneWidthDp) / auraTypeVisual(item).shelfWidth
 
 /**
  * Owner 2026-12-09 («que el contenido cuando accedo a [un artista] se vea igual de premium que el inicio… así mismo… cuando
@@ -2601,7 +2660,7 @@ private fun AuraHeroCarouselCard(
     modifier: Modifier = Modifier,
 ) {
     val database = LocalDatabase.current
-    val song by database.song(originalSong.id).collectAsState(initial = originalSong)
+    val song by remember(originalSong.id) { database.song(originalSong.id) }.collectAsState(initial = originalSong)
     val current = song ?: originalSong
     val isActive = current.id == activeId
     val placeholder = remember(current.id) { AuraPalette.coverPlaceholder(current.id) }
@@ -2873,6 +2932,8 @@ internal fun AuraTypedYtCoverCard(
     /** Registry 979: the artist-page shelf the card is on, which decides a list's cover ([auraArtistShelfCover]). Null = its id. */
     artistShelf: AuraArtistShelfKind? = null,
     squareArtists: Boolean = false,
+    /** Row 1298: false where a cover must not grow into the page it opens (Buscar, row 1024). */
+    heroCover: Boolean = true,
 ) {
     // Premium identity from [auraTypeVisual]: Apple release sizes + YTM 16:9 videos / soft playlists.
     val visual = auraTypeVisual(item)
@@ -2900,11 +2961,14 @@ internal fun AuraTypedYtCoverCard(
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = modifier,
-        imageModifier = imageModifier,
+        // Row 1298: a caller's own cover modifier (Inicio's Ronda 5 album hero) is kept; otherwise the item's own origin.
+        imageModifier = if (heroCover && imageModifier === Modifier) Modifier.auraSharedYtItemCover(item) else imageModifier,
         fillBleed = fillBleed,
         decodeTo = decodeTo,
         onPlay = onPlay,
         generated = generated,
+        // Row 1236: a YouTube list's own picture — its 2×2 collage drawn as its first cover, framed or not.
+        listArt = item is PlaylistItem,
         badge = {
             badge?.invoke(this)
             // Hybrid badge: videos/EP/Single show a YTM text pill; albums/playlists/artists

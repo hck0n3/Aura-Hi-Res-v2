@@ -140,6 +140,7 @@ object LyricsMatchRepair {
                     newLyrics = refetched.lyrics,
                     provider = refetched.provider,
                     rulesVersion = CURRENT_MATCH_RULES,
+                    expectedLyrics = stored.lyrics,
                 )
             if (updated > 0) {
                 Timber.i("Replaced mismatched lyrics for %s (was %s)", stored.id, stored.provider)

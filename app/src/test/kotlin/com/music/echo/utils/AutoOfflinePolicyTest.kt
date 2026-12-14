@@ -70,4 +70,18 @@ class AutoOfflinePolicyTest {
         assertTrue(AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS >= 1_000)
         assertTrue(AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS <= 10_000)
     }
+
+    @Test
+    fun `reachable is the screens' reading - never VALIDATED alone`() {
+        // Row 284: a VPN, IPv6 only or a signed-in portal carries traffic and never validates: reachable.
+        assertTrue(AutoOfflinePolicy.reachable(online = true, lackedInternetEpoch = null, epoch = 3, validated = false))
+        assertTrue(AutoOfflinePolicy.reachable(online = true, lackedInternetEpoch = null, epoch = 3, validated = true))
+        // The app's own check found no internet on THIS network, which Android has not validated: not reachable.
+        assertFalse(AutoOfflinePolicy.reachable(online = true, lackedInternetEpoch = 3, epoch = 3, validated = false))
+        // Its verdict on another network, or Android validating this one since, does not count.
+        assertTrue(AutoOfflinePolicy.reachable(online = true, lackedInternetEpoch = 2, epoch = 3, validated = false))
+        assertTrue(AutoOfflinePolicy.reachable(online = true, lackedInternetEpoch = 3, epoch = 3, validated = true))
+        // No network at all.
+        assertFalse(AutoOfflinePolicy.reachable(online = false, lackedInternetEpoch = null, epoch = 3, validated = true))
+    }
 }

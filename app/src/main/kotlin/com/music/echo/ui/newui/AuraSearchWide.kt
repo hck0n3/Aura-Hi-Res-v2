@@ -169,6 +169,7 @@ internal fun auraTypeTint(kind: AuraContentKind): Color = when (kind) {
 internal fun AuraTypeBadge(
     kind: AuraContentKind,
     modifier: Modifier = Modifier,
+    label: Boolean = true,
 ) {
     val tint = auraTypeTint(kind)
     Row(
@@ -180,14 +181,21 @@ internal fun AuraTypeBadge(
             .border(1.dp, tint.copy(alpha = 0.40f), AuraShapes.Pill)
             .padding(horizontal = 7.dp, vertical = 3.dp),
     ) {
-        AuraIconGlyph(icon = auraTypeIcon(kind), contentDescription = null, size = 11.dp, tint = tint)
-        Text(
-            text = auraSearchKindLabel(kind),
-            style = AuraType.QualityBadge,
-            color = tint,
-            maxLines = 1,
-            overflow = AuraDefaultOverflow,
+        AuraIconGlyph(
+            icon = auraTypeIcon(kind),
+            contentDescription = if (label) null else auraSearchKindLabel(kind),
+            size = 11.dp,
+            tint = tint,
         )
+        if (label) {
+            Text(
+                text = auraSearchKindLabel(kind),
+                style = AuraType.QualityBadge,
+                color = tint,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+        }
     }
 }
 
@@ -209,6 +217,8 @@ internal data class AuraSearchEntry(
     val explicit: Boolean,
     /** A list YouTube Music or Aura made: its generated cover (registry 961). */
     val generated: AuraGeneratedCover? = null,
+    /** Row 1236: [thumbnailUrl] is a list's own picture (YouTube's 2×2 collage drawn as its first cover). */
+    val listArt: Boolean = false,
 )
 
 private fun String?.blankToNull(): String? = this?.takeIf { it.isNotBlank() }
@@ -260,6 +270,7 @@ internal fun auraSearchEntry(item: YTItem): AuraSearchEntry {
             seed = item.id,
             explicit = false,
             generated = auraGeneratedCoverFor(item),
+            listArt = true,
         )
     }
 }
@@ -300,7 +311,7 @@ internal fun auraLocalSearchEntry(item: LocalItem): AuraSearchEntry {
             artist = null,
             meta = pluralStringResource(R.plurals.n_song, item.songCount, item.songCount),
             duration = null,
-            thumbnailUrl = item.artist.thumbnailUrl,
+            thumbnailUrl = iad1tya.echo.music.utils.rememberLibraryArtistPhoto(item.artist),
             seed = item.id,
             explicit = false,
         )
@@ -315,6 +326,7 @@ internal fun auraLocalSearchEntry(item: LocalItem): AuraSearchEntry {
             seed = item.id,
             explicit = false,
             generated = auraGeneratedCoverFor(item.playlist),
+            listArt = item.playlist.thumbnailUrl != null,
         )
     }
 }
@@ -389,6 +401,7 @@ internal fun AuraSearchWideRow(
             decodeTo = 384,
             fillBleed = true,
             generated = entry.generated,
+            listArt = entry.listArt,
         ) {
             if (isActive) {
                 Box(
@@ -463,8 +476,9 @@ internal fun AuraYtWideRow(
         if (item is SongItem) database.song(item.id) else flowOf(null)
     }
     val dbSong by songFlow.collectAsState(initial = null)
+    val photo = iad1tya.echo.music.utils.rememberSearchArtistPhoto(item)
     AuraSearchWideRow(
-        entry = remember(item) { auraSearchEntry(item) },
+        entry = remember(item, photo) { auraSearchEntry(item).copy(thumbnailUrl = photo) },
         selected = selected,
         isActive = isActive,
         isPlaying = isPlaying,
@@ -504,9 +518,12 @@ internal fun AuraSearchGridCard(
         isPlaying = isPlaying,
         onClick = onClick,
         onLongClick = onLongClick,
-        badge = { AuraTypeBadge(entry.kind, Modifier.align(Alignment.TopStart).padding(7.dp)) },
+        badge = {
+            AuraTypeBadge(entry.kind, Modifier.align(Alignment.TopStart).padding(7.dp), label = entry.kind != AuraContentKind.Playlist)
+        },
         explicit = entry.explicit,
         generated = entry.generated?.copy(badgeTopStart = true),
+        listArt = entry.listArt,
         modifier = modifier.then(
             if (selected) Modifier.border(2.dp, AuraPalette.Teal.copy(alpha = 0.60f), AuraShapes.Highlight)
             else Modifier,
@@ -596,8 +613,18 @@ internal fun AuraSearchDetailCard(
         modifier = modifier
             .fillMaxSize()
             .clip(shape)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, shape),
+            .then(
+                if (LocalAuraSearchSolid.current) {
+                    // Owner 2026-12-12 («hay mucho cristal»): the wide Buscar's detail card is solid too.
+                    Modifier.background(AuraSearchSolidFill)
+                } else if (auraBitChordGlass()) {
+                    Modifier.auraTopControlGlass(shape)
+                } else {
+                    Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, shape)
+                },
+            ),
         content = content,
     )
 }

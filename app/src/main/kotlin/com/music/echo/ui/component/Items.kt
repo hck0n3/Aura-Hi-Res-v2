@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -113,10 +114,17 @@ import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.ShuffleContexts
 import iad1tya.echo.music.playback.queues.LocalAlbumRadio
 import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.AuraInternetProof
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraQualityBadge
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.auraArtworkEdge
+import iad1tya.echo.music.ui.newui.auraListArt
+import iad1tya.echo.music.ui.newui.auraListArtOver
+import iad1tya.echo.music.ui.newui.auraListArtShown
+import iad1tya.echo.music.ui.newui.auraListArtStored
+import iad1tya.echo.music.ui.newui.rememberAuraListArtWhole
+import iad1tya.echo.music.ui.newui.auraSpotifyMosaicFirst
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.LocalAuraFloatingChrome
 import iad1tya.echo.music.ui.utils.resize
@@ -894,6 +902,7 @@ fun PlaylistListItem(
         PlaylistThumbnail(
             thumbnails = playlist.thumbnails,
             fallbackThumbnails = playlist.songCovers,
+            listArt = playlist.playlist.thumbnailUrl != null,
             size = LocalListItemSizing.current.thumbnail,
             placeHolder = {
                 val painter = when (playlist.playlist.name) {
@@ -983,6 +992,7 @@ fun YouTubeListItem(
                     thumbnailRatio = thumbnailRatio,
                     shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(ThumbnailCornerRadius),
                     resize = item !is ArtistItem,
+                    listArt = item is PlaylistItem,
                     modifier = Modifier
                         .height(ListThumbnailSize)
                         .width(ListThumbnailSize * thumbnailRatio)
@@ -1105,6 +1115,7 @@ fun YouTubeGridItem(
             isPlaying = isPlaying,
             shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(ThumbnailCornerRadius),
             resize = item !is ArtistItem,
+            listArt = item is PlaylistItem,
             // HALLAZGO-057: video thumbnails fill their card. On this item's default 16:9 frame
             // the propagated ratio sizes the box to the card (Crop then follows from
             // ratio != 1f); on square frames (HomeScreen forces thumbnailRatio = 1f) fillBleed
@@ -1167,7 +1178,10 @@ fun ItemThumbnail(
     // Artist AVATARS are yt3.ggpht.com "…=s…" URLs; resize() truncates that token at "-s" and produces a
     // 404 (blank circle) — album/song lh3 covers are fine. Pass resize=false for artists to render raw
     // (like the working Onboarding "pick artists" screen). Default true keeps album/song behavior.
-    resize: Boolean = true
+    resize: Boolean = true,
+    // Row 1236 (owner: «No quiero cuadrícula en las listas», «Sí, en todas»): a YouTube list's own picture — its 2×2 collage is
+    // drawn as its first cover ([auraListArt]).
+    listArt: Boolean = false,
 ) {
     // "Recortar las portadas" (default OFF) keeps deciding Crop vs Fit — the skin only changes the FRAME
     // the cover sits in, never whether the image is cropped inside it.
@@ -1193,9 +1207,16 @@ fun ItemThumbnail(
             )
     ) {
         if (albumIndex == null) {
+            // Row 1236: Spotify's grid of a list is its first cover, always.
+            val shown = thumbnailUrl?.let(::auraSpotifyMosaicFirst)?.let { if (resize) it.resize(544, 544) else it }
+            // Row 1236 third review: the list's picture as it is stored once the whole one failed (offline after the update, the
+            // one in the disk cache) — drawn as it is rather than the error logo. Fourth review: the whole one asked once more when
+            // the network is back (row 1003's rule, [rememberAuraListArtWhole]).
+            val stored = if (listArt) auraListArtStored(shown) else null
+            val whole = rememberAuraListArtWhole(stored)
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
-                    .data(if (resize) thumbnailUrl?.resize(544, 544) else thumbnailUrl)
+                    .apply { if (listArt && shown != null && !whole.failed) auraListArt(shown, 544).auraListArtOver(whole) else data(shown) }
                     .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
@@ -1209,9 +1230,18 @@ fun ItemThumbnail(
                 } else {
                     ContentScale.Fit
                 },
-                placeholder = painterResource(R.drawable.ic_launcher_nobg),
+                // Row 1236 fifth review: while the whole one is retried, the stored one stays drawn under it (no logo flash).
+                placeholder = if (whole.retrying) null else painterResource(R.drawable.ic_launcher_nobg),
                 error = painterResource(R.drawable.ic_launcher_nobg),
                 fallback = painterResource(R.drawable.ic_launcher_nobg),
+                onLoading = { if (stored != null) whole.started() },
+                onSuccess = {
+                    // Row 1236 ninth/tenth review: a picture over the network proves the internet to the covers waiting for theirs
+                    // (never a stand-in's own load).
+                    if (!whole.failed) AuraInternetProof.note(it.result)
+                    if (stored != null) whole.painted(it.result.memoryCacheKey)
+                },
+                onError = { if (stored != null) whole.markFailed() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(frameShape)
@@ -1271,7 +1301,9 @@ fun PlaylistThumbnail(
     placeHolder: @Composable () -> Unit,
     shape: Shape,
     cacheKey: String? = null,
-    fallbackThumbnails: List<String> = emptyList()
+    fallbackThumbnails: List<String> = emptyList(),
+    // Row 1236: [thumbnails] is the list's own picture — YouTube's 2×2 collage is drawn as its first cover ([auraListArt]).
+    listArt: Boolean = false,
 ) {
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
     // Same 11 dp artwork radius as `ItemThumbnail`; identity outside a row.
@@ -1284,39 +1316,73 @@ fun PlaylistThumbnail(
     // time — so on primary failure fall back to the song-cover mosaic instead of painting the
     // error logo. Keyed on the URL list: a genuinely new cover retries the primary.
     var primaryFailed by remember(thumbnails) { mutableStateOf(false) }
-    val effectiveThumbnails =
-        if (thumbnails.size == 1 && primaryFailed) fallbackThumbnails else thumbnails
+    // Row 1236 third/tenth review: the list's own picture as it is stored, and the watch of its whole one, held whatever stands in
+    // — also once the stored one failed too and the songs' covers stand in — so the whole one is still asked again when the
+    // internet returns ([rememberAuraListArtWhole]); while it is asked, the list's own picture is drawn again.
+    val ownStored = if (listArt) thumbnails.firstOrNull()?.let { auraListArtStored(auraSpotifyMosaicFirst(it).resize(544, 544)) } else null
+    val whole = rememberAuraListArtWhole(ownStored)
+    val effectiveThumbnails = auraListArtShown(thumbnails, fallbackThumbnails, primaryFailed, ownStored != null, whole.failed)
 
     // BitChord / Apple Music: one clean framed sleeve, never a 2×2 mosaic.
     // Adapted from kushagrasinghx/BitChord@06b658585891248bb7dafa117000b22540a96673 (GPL-3.0).
     when (effectiveThumbnails.size) {
-        0 -> Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(size)
-                .clip(frameShape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-        ) {
-            placeHolder()
+        0 -> {
+            // Row 1236 twelfth review: nothing drawn in place of a failed whole one (the songs' covers gone while one was asked,
+            // its request cancelled with no callback): the stand-in's turn is over, the retries go on.
+            if (ownStored != null && whole.failed) LaunchedEffect(whole) { whole.standInGone() }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(size)
+                    .clip(frameShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                placeHolder()
+            }
         }
-        else -> AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(effectiveThumbnails[0].resize(544, 544))
-                .apply {  }
-                .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .build(),
-            contentDescription = null,
-            contentScale = if (cropAlbumArt || effectiveThumbnails.size > 1) ContentScale.Crop else ContentScale.Fit,
-            placeholder = painterResource(R.drawable.ic_launcher_nobg),
-            error = painterResource(R.drawable.ic_launcher_nobg),
-            onError = { primaryFailed = true },
-            modifier = Modifier
-                .size(size)
-                .clip(frameShape)
-                .then(if (coverEdge) Modifier.auraArtworkEdge(frameShape) else Modifier)
-        )
+        else -> {
+            // Row 1236: Spotify's grid is its first cover, always; the list's own picture (never the songs' standing in) is cut.
+            val shown = auraSpotifyMosaicFirst(effectiveThumbnails[0]).resize(544, 544)
+            val own = listArt && effectiveThumbnails === thumbnails
+            // Row 1236 third review: when the whole one fails (offline after the update), the list's picture as it is stored — the one
+            // in the disk cache — before the songs' covers stand in.
+            val stored = if (own) ownStored else null
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .apply { if (own && !whole.failed) auraListArt(shown, 544).auraListArtOver(whole) else data(shown) }
+                    .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
+                    .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
+                    .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
+                    .build(),
+                contentDescription = null,
+                contentScale = if (cropAlbumArt || effectiveThumbnails.size > 1) ContentScale.Crop else ContentScale.Fit,
+                // Row 1236 fifth review: while the whole one is retried, the stored one stays drawn under it (no logo flash).
+                placeholder = if (whole.retrying) null else painterResource(R.drawable.ic_launcher_nobg),
+                error = painterResource(R.drawable.ic_launcher_nobg),
+                onLoading = { if (stored != null) whole.started() },
+                onSuccess = {
+                    // Row 1236 ninth/tenth review: a picture over the network proves the internet to the covers waiting for theirs
+                    // (never a stand-in's own load); a stand-in drawn (the stored one, or the songs' covers) is noted by the watch.
+                    if (!whole.failed) AuraInternetProof.note(it.result)
+                    if (ownStored != null) whole.painted(it.result.memoryCacheKey)
+                },
+                onError = {
+                    // The whole one failing, the stored one standing in; the stored one failing too, the songs' covers — the watch
+                    // goes on either way (row 1236 tenth review).
+                    // Eleventh review: the whole one failing again with nothing to stand in (the stored one failed before, a list
+                    // with no songs' covers): no stand-in to wait for, the retries go on.
+                    val standInFailed = ownStored != null && whole.failed
+                    val standIn =
+                        auraListArtShown(thumbnails, fallbackThumbnails, primaryFailed, ownStored = true, wholeFailed = true).isNotEmpty()
+                    if (ownStored != null) whole.markFailed(standIn)
+                    if (stored == null || standInFailed) primaryFailed = true
+                },
+                modifier = Modifier
+                    .size(size)
+                    .clip(frameShape)
+                    .then(if (coverEdge) Modifier.auraArtworkEdge(frameShape) else Modifier)
+            )
+        }
     }
 }
 

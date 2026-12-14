@@ -152,17 +152,19 @@ fun AuraArtistItemsScreen(
         }
     }
 
+    // Row 1239 (second review): keyed on the list's size and next page too — a short list whose end stays in sight after a page (on TV,
+    // an «Aparece en» that fits the screen) asks for the next one, instead of waiting for a scroll that cannot come.
     LaunchedEffect(lazyListState) {
         snapshotFlow {
-            lazyListState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }
-        }.collect { shouldLoadMore ->
+            Triple(lazyListState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }, itemsPage?.items?.size, itemsPage?.continuation)
+        }.collect { (shouldLoadMore) ->
             if (shouldLoadMore) viewModel.loadMore()
         }
     }
     LaunchedEffect(lazyGridState) {
         snapshotFlow {
-            lazyGridState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }
-        }.collect { shouldLoadMore ->
+            Triple(lazyGridState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }, itemsPage?.items?.size, itemsPage?.continuation)
+        }.collect { (shouldLoadMore) ->
             if (shouldLoadMore) viewModel.loadMore()
         }
     }
@@ -374,7 +376,8 @@ fun AuraArtistItemsScreen(
                     val videoHeavy = pageItems.any { it is SongItem && it.isVideoSong }
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     // Two wide columns (Apple/YTM “see all”) — never a dense postage stamp wall.
-                    val columns = auraSeeAllColumns(maxWidth)
+                    // Row 1133: on a wide pane of the new design, the sizing rule's columns (AuraWideSizing.kt); a phone keeps its two.
+                    val columns = auraWideGridColumns(auraWideSizingPaneDp(), if (videoHeavy) AuraWideItem.Video else AuraWideItem.Cover) ?: auraSeeAllColumns(maxWidth)
                     // Owner 2026-12-06 (row 971): a grid of videos draws YouTube's video card in each cell.
                     val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }
                     // Owner 2026-12-06 (row 973): albums, singles, EPs and lists too, the square cover with the title under it.
@@ -659,6 +662,8 @@ internal fun AuraSimilarArtistCard(
         seed = item.id,
         width = width,
         shape = if (round) CircleShape else AuraShapes.Artwork,
+        // Row 1298 second review: the photo is an origin — it grows into the artist page it opens.
+        imageModifier = Modifier.auraSharedCoverElement(AuraSharedHeroKind.Artist, item.id),
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = modifier,

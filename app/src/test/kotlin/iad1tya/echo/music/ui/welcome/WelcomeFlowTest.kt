@@ -99,6 +99,23 @@ class WelcomeFlowTest {
     }
 
     @Test
+    fun `the step indicator counts only the steps this build shows, in the order they come`() {
+        // Row 1143: terms → permissions → licence → «Conecta tu música» → «Listo»; a -Pnosub build has no licence screen.
+        assertEquals(
+            listOf(WelcomeFlow.Step.TERMS, WelcomeFlow.Step.PERMISSIONS, WelcomeFlow.Step.LICENCE, WelcomeFlow.Step.CONNECT, WelcomeFlow.Step.DONE),
+            WelcomeFlow.stepsShown(licenceShown = true),
+        )
+        assertEquals(
+            listOf(WelcomeFlow.Step.TERMS, WelcomeFlow.Step.PERMISSIONS, WelcomeFlow.Step.CONNECT, WelcomeFlow.Step.DONE),
+            WelcomeFlow.stepsShown(licenceShown = false),
+        )
+        // The permissions step is part of every welcome: only its own «Continuar» writes the key that ends it.
+        val sources = File(root, "app/src/main/kotlin/com/music/echo").walkTopDown().filter { it.isFile && it.extension == "kt" }
+        val writers = sources.filter { it.readText().contains("it[WelcomePermissionsDoneKey] = true") }.map { it.name }.toList()
+        assertEquals(listOf("WelcomePermissionsScreen.kt"), writers)
+    }
+
+    @Test
     fun `the build that ships the welcome has a versionCode above the last build without it`() {
         // A fresh install accepting the terms on a build numbered like beta12 would look like an existing user and
         // skip the whole welcome: the beta that ships it must have bumped versionCode (it is monotonic, AGENTS.md).

@@ -95,7 +95,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.offline.Download
@@ -961,6 +964,7 @@ internal fun auraNavIcon(screen: Screens): ImageVector = when (screen) {
     Screens.Library -> AuraIcons.Library
     Screens.ListenTogether -> AuraIcons.People
     Screens.Novedades -> AuraIcons.Novedades
+    Screens.Radio -> AuraIcons.Radio
 }
 
 // ── Mini player ───────────────────────────────────────────────────────────────────────────────────
@@ -1047,6 +1051,10 @@ fun AuraMiniPlayer(
      * líquido». false only once the pill has faded out with the opening player sheet: then it is its glass's tint.
      */
     glassLive: Boolean = true,
+    /** Row 1156: the pill slides to its fold rest on its own (read in the glass's draw, never here). */
+    glassMoving: () -> Boolean = { false },
+    /** Row 1304: the new design's phone player flies this cover into its artwork ([AuraMiniCoverHero]); null elsewhere. */
+    coverHero: AuraMiniCoverHero? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
 
@@ -1116,8 +1124,11 @@ fun AuraMiniPlayer(
         label = "auraMiniGutter",
     )
     // Review 4: the skip buttons come back once the pill has widened again (the gutter back to the unfolded one), not while
-    // it still narrows the three 48 dp boxes into the folded width.
-    val miniSkipsRoom = !foldedAccessory && miniGutter <= AuraBarGutter - AuraFloatingInset + 1.dp
+    // it still narrows the three 48 dp boxes into the folded width. Row 1155: derived, so the gutter's frames do not recompose
+    // the mini; only the flip of this answer does.
+    val miniSkipsRoom by remember(foldedAccessory) {
+        derivedStateOf { !foldedAccessory && miniGutter <= AuraBarGutter - AuraFloatingInset + 1.dp }
+    }
 
     val castHandler = remember(playerConnection) {
         runCatching { playerConnection.service.castConnectionHandler }.getOrNull()
@@ -1173,7 +1184,26 @@ fun AuraMiniPlayer(
             // Row 1045: the new design's phone mini (glass bar or not) fills the whole 64 dp slot.
             .then(
                 if (fixedGlass) {
-                    Modifier.padding(horizontal = miniGutter, vertical = if (bitChordTransport) AURA_MINI_TALL_INSET else AURA_MINI_BAR_INSET)
+                    // Wide row with the nav capsule (owner 2026-12-11): fill the same 64 dp glass — no vertical inset that
+                    // left the mini shorter than the capsule beside it.
+                    val vertical = when {
+                        bitChordTransport -> AURA_MINI_TALL_INSET
+                        widePillMode != null -> 0.dp
+                        else -> AURA_MINI_BAR_INSET
+                    }
+                    // Row 1155: the animated gutter is read in the layout phase (a padding), so its frames on each fold
+                    // re-measure the pill without recomposing the whole mini and rebuilding its glass chain.
+                    Modifier.layout { measurable, constraints ->
+                        val horizontalPx = miniGutter.roundToPx()
+                        val verticalPx = vertical.roundToPx()
+                        val placeable = measurable.measure(constraints.offset(-2 * horizontalPx, -2 * verticalPx))
+                        layout(
+                            constraints.constrainWidth(placeable.width + 2 * horizontalPx),
+                            constraints.constrainHeight(placeable.height + 2 * verticalPx),
+                        ) {
+                            placeable.place(horizontalPx, verticalPx)
+                        }
+                    }
                 } else {
                     Modifier
                 },
@@ -1389,6 +1419,8 @@ fun AuraMiniPlayer(
                             // invisible strip of the expanded sheet takes the tint branch above (row 372). Through
                             // the sheet drag it keeps the press under the finger instead of dropping it in one frame.
                             interactive = glassLive,
+                            // Row 1156: no lens re-refracting and no shadow re-drawing on each frame of the fold slide.
+                            moving = glassMoving,
                         )
                     } else if (fixedGlass && pillHazeState != null && pillGlassConfig.miniPlayerEnabled) {
                         // Row 1023: BitChord's mini frost — the thin material on its fixed tint, sampled at reduced scale.
@@ -1480,6 +1512,7 @@ fun AuraMiniPlayer(
             val miniVideoFrameShown = rememberVideoFirstFrameShown(playerConnection.player, videoUrl, mediaMetadata?.id)
             // Row 1045: the new design's phone mini draws a 48 dp cover (16:9 at that height for a video); wide windows, 40 dp.
             AuraArtwork(
+                modifier = coverHero?.miniCover(coverShape) ?: Modifier,
                 size = if (bitChordTransport) {
                     if (wideVideoThumb) AURA_MINI_TALL_ART * AURA_MINI_VIDEO_THUMB_RATIO else AURA_MINI_TALL_ART
                 } else if (wideVideoThumb) AURA_MINI_VIDEO_THUMB_WIDTH else 40.dp,
@@ -1724,30 +1757,7 @@ fun AuraMiniPlayer(
                     }
                 }
 
-                // Live internet radio (RadioBrowser) — always on the glass pill; not YouTube song radio.
-                val liveRadioShortcut = LocalAuraLiveRadioShortcut.current
-                AuraIconButton(
-                    icon = AuraIcons.Radio,
-                    contentDescription = stringResource(R.string.live_radio),
-                    onClick = {
-                        ActionLog.tap(ActionId.MINI_RADIO)
-                        liveRadioShortcut?.invoke()
-                    },
-                    interactive = gesturesEnabled,
-                    firstTap = true,
-                    size = 20.dp,
-                    tint = AuraPalette.OnGround.copy(alpha = 0.85f),
-                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape).then(
-                        if (gesturesEnabled && liveRadioShortcut != null) {
-                            Modifier.unstealableClick {
-                                ActionLog.tap(ActionId.MINI_RADIO)
-                                liveRadioShortcut.invoke()
-                            }
-                        } else {
-                            Modifier
-                        },
-                    ),
-                )
+                // Owner 2026-12-11: live radio stays reachable from Radio / navigation — not on the mini pill.
 
                 // 🔴 INICIO, al final de los controles y solo donde la barra de abajo no está (punto 1
                 // del dueño, 2026-09-17). Ver [LocalAuraHomeShortcut] para por qué llega por un local.
@@ -1897,6 +1907,7 @@ internal fun auraNavTap(screen: Screens) {
     when (screen) {
         Screens.Home -> ActionLog.tap(ActionId.NAV_HOME)
         Screens.Novedades -> ActionLog.tap(ActionId.NAV_NOVEDADES)
+        Screens.Radio -> ActionLog.tap(ActionId.NAV_RADIO)
         Screens.Library -> ActionLog.tap(ActionId.NAV_LIBRARY)
         Screens.Search -> ActionLog.tap(ActionId.NAV_SEARCH)
         Screens.ListenTogether -> ActionLog.tap(ActionId.NAV_TOGETHER)

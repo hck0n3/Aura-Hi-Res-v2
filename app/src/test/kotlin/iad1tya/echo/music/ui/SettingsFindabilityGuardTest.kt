@@ -26,31 +26,29 @@ class SettingsFindabilityGuardTest {
 
     private val settings by lazy { src("ui/newui/AuraSettingsScreen.kt") }
 
+    // Row 1111 (owner 2026-12-12, Ajustes «C · Dial»): nothing folds any more. The «MÁS» groups and the collapsible groups
+    // are gone; every row is drawn open under its heading, so the row-857 dead tap cannot come back.
     @Test
-    fun `the MAS groups unfold with the same toggle as the seven above`() {
+    fun `every group is drawn open, so no former MAS row can be a dead tap`() {
         assertFalse("a MÁS group with a no-op toggle never unfolds", settings.contains("expanded = false, onToggle = {}"))
-        val toggle = "expandedGroup = if (expandedGroup == group.title) null else group.title"
-        assertEquals("both lists of groups share the one-open-at-a-time toggle", 2, Regex(Regex.escape(toggle)).findAll(settings).count())
-        val moreLoop = settings.substringAfter("AuraMenuGroupLabel(\"MÁS\")").substringBefore("} else {")
-        assertTrue(moreLoop.contains("more.forEach { group ->"))
-        assertTrue(moreLoop.contains("expanded = expandedGroup == group.title"))
-        assertTrue(moreLoop.contains(toggle))
+        assertFalse("no group folds", settings.contains("expandedGroup"))
+        val index = settings.substringAfter("// ── The grouped index, all open").substringBefore("} else {")
+        assertTrue(index.contains("groups.forEach { group ->"))
+        assertTrue(index.contains("group.entries.forEachIndexed { index, entry ->"))
     }
 
     @Test
-    fun `Acerca de is a two-row group, so it needs the toggle`() {
-        val about = settings.substringAfter("title = aboutText,").substringBefore("// Only one group is open at a time")
+    fun `Actualizaciones and Acerca de are rows of Ayuda e informacion`() {
+        val about = settings.substringAfter("title = groupHelp,").substringBefore("val header = AuraSettingsGroup(")
         assertTrue(about.contains("title = \"Actualizaciones\""))
         assertTrue(about.contains("navController.navigate(\"settings/update\")"))
         assertTrue(about.contains("AuraSettingsEntry(aboutText) { navController.navigate(\"settings/about\") }"))
-        // Single-row groups still navigate straight there; only a group with several rows calls onToggle.
-        assertTrue(settings.contains("if (single) group.entries.first().onClick() else onToggle()"))
     }
 
     // Row 858: the sync status/schedule screen (settings/ytm_sync) was reachable only from an account-sheet row labelled
     // «Programar sincronización», and from no row of Ajustes ▸ Cuentas y sincronización.
     private val syncLabel = "Estado y programación de la sincronización"
-    private val syncDesc = "Cada 3 días por defecto, o elige cuándo"
+    private val syncDesc = "Elige si se sincroniza y cada cuánto"
 
     @Test
     fun `the account sheet row says it is the sync status`() {
@@ -64,16 +62,16 @@ class SettingsFindabilityGuardTest {
 
     @Test
     fun `Ajustes lists the sync status under Cuentas y sincronizacion, signed in or not`() {
-        val accounts = settings.substringAfter("title = groupAccounts,").substringBefore("title = storageText,")
+        val accounts = settings.substringAfter("title = groupAccounts,").substringBefore("AuraSettingsGroup(")
         val entry = "title = \"$syncLabel\",\n                            description = \"$syncDesc\",\n" +
             "                        ) { navController.navigate(\"settings/ytm_sync\") }"
         assertTrue("the entry, with the account sheet's label and description", accounts.contains(entry))
         val before = accounts.substringBefore(entry)
         assertFalse("not gated on the sign-in (the screen offers it)", before.substringAfterLast("add(AuraSettingsEntry(accountsText)").contains("if ("))
-        val subRow = settings.substringAfter("private fun AuraSettingsSubRow(").substringBefore("if (description != null)")
+        val subRow = settings.substringAfter("private fun AuraSettingsDialRow(").substringBefore("if (entry.description != null)")
         assertTrue("the long label wraps instead of being cut on a narrow screen", subRow.contains("maxLines = 2,"))
         // Ajustes search lists the index rows themselves, so the entry is findable by its own words.
-        assertTrue(settings.contains("val topMatches = (groups + more).flatMap { group ->"))
+        assertTrue(settings.contains("val topMatches = (listOf(header) + groups).flatMap { group ->"))
     }
 
     @Test

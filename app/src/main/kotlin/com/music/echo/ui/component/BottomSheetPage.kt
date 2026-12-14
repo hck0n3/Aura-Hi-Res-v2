@@ -196,7 +196,11 @@ fun BottomSheetPage(
                 androidx.compose.runtime.LaunchedEffect(visible) { if (visible) drag.offsetPx = 0f }
                 // WIDE WINDOWS (owner 2026-10-19): a floating CARD instead of a sheet glued to the bottom edge — the
                 // same recipe as the menus (AuraWindowRecipe.kt). A full-screen page (the quick search) keeps its shape.
-                val wide = iad1tya.echo.music.ui.newui.rememberAuraWideWindows() && !state.fullScreen
+                // Row 1214 (owner 2026-12-14): the card only on a remote-driven wide window (car, TV box); an unfolded foldable
+                // or a touch tablet shows the phone's sheet (its cap, AuraSheetMaxWidthDp, is the wide page's 560 dp).
+                val wideWidths = iad1tya.echo.music.ui.newui.rememberAuraWideWindows()
+                val tvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
+                val wide = wideWidths && tvOrCar && !state.fullScreen
                 val windowEnter = iad1tya.echo.music.ui.newui.rememberAuraWindowEnter(wide)
                 val windowExit = iad1tya.echo.music.ui.newui.rememberAuraWindowExit(wide)
                 val panelShape = when {

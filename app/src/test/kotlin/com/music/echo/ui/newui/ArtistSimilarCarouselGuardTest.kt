@@ -78,7 +78,7 @@ class ArtistSimilarCarouselGuardTest {
         assertTrue(
             shelf.contains(
                 "width = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Artist, it, applePaneWidth) }\n" +
-                    "                                                    ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Artist, it) }\n" +
+                    "                                                    ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Artist, it, auraWideSizingPaneDp()) }\n" +
                     "                                                    ?: AuraAlbumShelfWidth * 1.2f,",
             ),
         )

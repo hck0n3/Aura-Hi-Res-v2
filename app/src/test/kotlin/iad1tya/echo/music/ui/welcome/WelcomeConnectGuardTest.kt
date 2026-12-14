@@ -41,7 +41,11 @@ class WelcomeConnectGuardTest {
         val nav = main("ui/screens/NavigationBuilder.kt")
         val routes = Regex("""ActionLog\.tap\(ActionId\.WELCOME_CONNECT_\w+\); open\("([^"]+)"\)""").findAll(connect).map { it.groupValues[1] }.toList()
         assertEquals(
-            listOf("settings/ytm_sync?onboarding=true", "local_songs", "settings/spotify_import?onboarding=true", "migration", "settings/backup_restore"),
+            listOf(
+                "settings/ytm_sync?onboarding=true", "local_songs", "settings/spotify_import?onboarding=true", "migration", "settings/backup_restore",
+                // Row 1143: «Tus gustos», the two pickers of Ajustes ▸ Contenido.
+                "onboarding_artists", "onboarding_genres",
+            ),
             routes,
         )
         assertTrue(nav.contains("route = \"settings/ytm_sync?onboarding={onboarding}\""))
@@ -49,12 +53,35 @@ class WelcomeConnectGuardTest {
         assertTrue(nav.contains("route = \"settings/spotify_import?onboarding={onboarding}&link={link}\""))
         assertTrue(nav.contains("composable(\"migration\")"))
         assertTrue(nav.contains("composable(\"settings/backup_restore\")"))
+        assertTrue(nav.contains("composable(\"onboarding_artists\")"))
+        assertTrue(nav.contains("composable(\"onboarding_genres\")"))
         // The private cloud arrives with plan phase 5: no row until something is behind it.
-        assertEquals("four rows, five destinations, no cloud", 5, routes.size)
+        assertEquals("five rows, seven destinations, no cloud", 7, routes.size)
         assertFalse(connect.contains("R.drawable.cloud"))
         assertFalse(connect.contains("R.string.welcome_connect_cloud"))
         // Everything is optional: the bottom button goes on to «Listo» with or without a choice.
         assertTrue(connect.contains("ActionLog.tap(ActionId.WELCOME_CONNECT_NEXT); navController.navigate(WELCOME_DONE_ROUTE)"))
+    }
+
+    @Test
+    fun `Tus gustos is one optional row in both looks, and its pickers come back to Conecta tu musica`() {
+        // Row 1143 (owner 2026-12-13): the row 871 pickers, offered again but never pushed — the bottom button still goes on to
+        // «Listo» without them, and opening one counts as used (open() sets usedAny: «Más tarde» turns «Continuar»).
+        val connect = main("ui/screens/welcome/WelcomeConnectScreen.kt")
+        assertTrue(connect.contains("val onArtists: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_ARTISTS); open(\"onboarding_artists\") }"))
+        assertTrue(connect.contains("val onGenres: () -> Unit = { ActionLog.tap(ActionId.WELCOME_CONNECT_GENRES); open(\"onboarding_genres\") }"))
+        assertTrue(connect.contains("fun open(route: String) {\n        usedAny = true\n        navController.navigate(route)"))
+        assertEquals("the new look and the previous one", 2, Regex("""R\.string\.welcome_connect_tastes,""").findAll(connect).count())
+        assertEquals(2, Regex("""extra = tasteButtons""").findAll(connect).count())
+        val buttons = connect.substringAfter("val tasteButtons: @Composable () -> Unit = {").substringBefore("\n    }\n")
+        assertTrue(buttons.contains("AuraOutlinedButton(onClick = onArtists)"))
+        assertTrue(buttons.contains("AuraOutlinedButton(onClick = onGenres)"))
+        // The same names the Ajustes ▸ Contenido rows wear, so the user finds them there later.
+        assertTrue(buttons.contains("R.string.content_favorite_artists"))
+        assertTrue(buttons.contains("R.string.content_favorite_genres"))
+        // Opened from the welcome they are steps of it, never a pane of Ajustes (AuraSettingsPaneFrame's welcome test).
+        val frame = main("ui/newui/AuraSettingsTwoPane.kt")
+        assertTrue(frame.contains("return index > 0 && stack[index - 1].destination.route == WELCOME_CONNECT_ROUTE"))
     }
 
     @Test

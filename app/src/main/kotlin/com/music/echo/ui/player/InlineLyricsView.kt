@@ -39,6 +39,7 @@ import iad1tya.echo.music.ui.menu.LyricsMenu
 import iad1tya.echo.music.ui.utils.ShowOffsetDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -106,8 +107,10 @@ fun InlineLyricsView(
                         iad1tya.echo.music.di.LyricsHelperEntryPoint::class.java
                     ).lyricsHelper()
                     val sidecar = lyricsHelper.localSidecarLyrics(meta.id) ?: return@withContext
+                    // Row 1233 (review): the text a repair parked stays restorable («Restaurar anteriores»).
+                    val parked = database.lyrics(meta.id).first()?.supersededLyrics.orEmpty()
                     database.query {
-                        upsert(LyricsEntity(meta.id, sidecar.lyrics, sidecar.provider))
+                        upsert(LyricsEntity(meta.id, sidecar.lyrics, sidecar.provider, supersededLyrics = parked))
                     }
                 } catch (e: Exception) {
                     timber.log.Timber.e(e, "Local lyrics file read/save failed")

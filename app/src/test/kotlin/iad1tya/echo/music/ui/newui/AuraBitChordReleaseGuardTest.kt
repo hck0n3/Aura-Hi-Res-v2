@@ -44,9 +44,11 @@ class AuraBitChordReleaseGuardTest {
         // Row 1049 (owner 2026-12-09, beta8: albums, EPs and singles «tal cual como se muestran en BitChord»): the album page
         // (album, EP, single) is BitChord's release page again in the new design — exactly one redirect, behind the gate; the
         // lists and collections keep row 1044's own layout.
+        // Row 1080 (owner 2026-12-12, «Todas las listas» with the album's sleeve): every list and collection is the release
+        // page again in the new design — exactly one redirect each, behind the gate.
         for (page in pages) {
             val src = main(page)
-            val expected = if (page.endsWith("AuraAlbumScreen.kt")) 1 else 0
+            val expected = 1
             assertEquals(page, expected, count(src, "if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {"))
             assertEquals(page, expected, count(src, "CompositionLocalProvider(LocalAuraBitChordRelease provides true)"))
         }
@@ -63,7 +65,7 @@ class AuraBitChordReleaseGuardTest {
             val haze = if (page.endsWith("AuraAlbumScreen.kt")) {
                 "val fadeHaze = if (bitChordRelease) rememberAuraTopFadeHazeState(phoneDetail = auraDetailTopFadeOn()) else null"
             } else {
-                "val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null"
+                "val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn || bitChordRelease && auraDetailTopFadeOn()) else null"
             }
             assertTrue(page, src.contains(haze))
             assertTrue(page, src.contains(".auraTopFadeSource(fadeHaze)"))
@@ -77,9 +79,12 @@ class AuraBitChordReleaseGuardTest {
         val chrome = main("ui/newui/AuraBitChordRelease.kt").substringAfter("internal fun AuraReleaseTopChrome(").substringBefore("\n}\n")
         assertTrue(chrome.contains("AuraTopFadeBlur("))
         assertTrue(chrome.contains("AuraFrostedTopBar("))
-        // Row 1037 (owner 2026-12-09: «mientras me desplazo hacia abajo … me queda el título visible … eso no me gusta»): the
-        // bar no longer brings the title in on scroll — no scroll read at all.
+        // Row 1037: the bar no longer brings the title in on scroll. Owner 2026-12-11: scroll is read only for cover blur
+        // alpha (in AuraDetailTopBar), never inside the chrome leaf itself.
         assertFalse(chrome.contains("rememberAuraTopChromeScroll("))
+        assertTrue(chrome.contains("topFadeAlpha: () -> Float,"))
+        assertTrue(bar.contains("val coverFade = rememberAuraTopChromeScroll(listState)"))
+        assertTrue(bar.contains("topFadeAlpha = coverFade.topFadeAlpha,"))
         assertTrue("back still logs", chrome.contains("ActionLog.tap(ActionId.ALBUM_BACK)"))
         // Review of 0fa5fd5f: with no header yet (Spotify / Apple list loading, or its error) the bar shows the name.
         assertTrue(bar.contains("showTitle = forceOpaque,"))

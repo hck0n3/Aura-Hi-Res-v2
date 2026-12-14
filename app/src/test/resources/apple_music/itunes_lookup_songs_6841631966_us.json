@@ -1,0 +1,152 @@
+{
+ "resultCount": 18,
+ "results": [
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 1275690475,
+   "collectionId": 6841631966,
+   "artistName": "Fuerza Regida",
+   "collectionName": "Pisteando Con La Regida, Vol. 4",
+   "trackCount": 18,
+   "releaseDate": "2026-12-03T08:00:00Z",
+   "country": "USA"
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 2,
+   "discNumber": 1,
+   "trackTimeMillis": 201692
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 3,
+   "discNumber": 1,
+   "trackTimeMillis": 176992
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 4,
+   "discNumber": 1,
+   "trackTimeMillis": 196671
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 5,
+   "discNumber": 1,
+   "trackTimeMillis": 177475
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 6,
+   "discNumber": 1,
+   "trackTimeMillis": 236989
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 7,
+   "discNumber": 1,
+   "trackTimeMillis": 168267
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 8,
+   "discNumber": 1,
+   "trackTimeMillis": 216713
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 9,
+   "discNumber": 1,
+   "trackTimeMillis": 238229
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 10,
+   "discNumber": 1,
+   "trackTimeMillis": 238373
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 11,
+   "discNumber": 1,
+   "trackTimeMillis": 273326
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 12,
+   "discNumber": 1,
+   "trackTimeMillis": 188826
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 13,
+   "discNumber": 1,
+   "trackTimeMillis": 196641
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 14,
+   "discNumber": 1,
+   "trackTimeMillis": 211623
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 15,
+   "discNumber": 1,
+   "trackTimeMillis": 205930
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 16,
+   "discNumber": 1,
+   "trackTimeMillis": 180347
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 17,
+   "discNumber": 1,
+   "trackTimeMillis": 256387
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6841631966,
+   "trackNumber": 18,
+   "discNumber": 1,
+   "trackTimeMillis": 143260
+  }
+ ]
+}

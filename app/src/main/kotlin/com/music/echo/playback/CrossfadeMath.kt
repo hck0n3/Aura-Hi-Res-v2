@@ -29,12 +29,10 @@ object CrossfadeMath {
      *      both tracks carry the SAME power through the blend — the natural, even crossfade.
      *  2 = Long S-curve: equal-power but eased timing (very gradual in/out).
      *  3 = Exponential (quick): each track dominates its half, snappier handover.
-     *  4 = Asymmetric rise (owner-tuned): BOTH directions are gradual — the outgoing decays over the
-     *      WHOLE window on a smoothstep-eased equal-power cosine (gentle start, gentle landing), and the
-     *      incoming rises over the first ~85% on a smoothstep-eased sine, so it is audibly "making
-     *      itself noticed" for most of the blend and arrives at full level with ZERO slope (no audible
-     *      "kink"). The asymmetry keeps the radio-segue "natural rise in intensity" feel. Never the
-     *      default; selectable only.
+     *  4 = «Cruce natural» (row 1256, owner beta 19 «el efecto de salida casi no se nota»): equal-power
+     *      sin/cos over the WHOLE window, so the outgoing falls through the entire transition (−3 dB at
+     *      the midpoint, still audible near the end) instead of the old smoothstep pair squeezed into the
+     *      first 85%, which held it near full level and then silenced it for the last 15%.
      *  5 = V-fade (sequential, Poweramp-style "fade out, then in"): the outgoing fades fully OUT over
      *      the first half, then the incoming fades fully IN over the second half — the two songs are
      *      NEVER audible at once, so key/tempo clashes are impossible by design. The handover is
@@ -66,28 +64,7 @@ object CrossfadeMath {
                 sin(s * half) to cos(s * half)
             }
             3 -> (p * p) to ((1f - p) * (1f - p))
-            4 -> {
-                // Owner-tuned through THREE listening rounds. Final shape: BOTH movements must be
-                // audible TOGETHER from early on — the outgoing clearly lowering while the incoming
-                // clearly rises (the previous asymmetric pair held the outgoing at ~-3dB for half the
-                // window, so its decay was inaudible under the rising song: "no escucho que se degrada").
-                // Smoothstep-EASED equal-power pair compressed into the first ~85% of the window: gentle
-                // zero-slope start, both sides moving symmetrically, fully resolved by 85% (the last 15%
-                // is the incoming alone at full level — the early-resolution "rise" character). Equal
-                // power throughout: the blend can never sound louder OR quieter than normal playback.
-                val pin = (p / 0.85f).coerceAtMost(1f)
-                val s = pin * pin * (3f - 2f * pin)
-                var fadeIn = sin(s * half)
-                var fadeOut = cos(s * half)
-                // Safety cap (kept although equal-power sums to exactly 1): never louder than one song.
-                val power = fadeIn * fadeIn + fadeOut * fadeOut
-                if (power > 1f) {
-                    val scale = 1f / kotlin.math.sqrt(power)
-                    fadeIn *= scale
-                    fadeOut *= scale
-                }
-                fadeIn to fadeOut
-            }
+            4 -> sin(p * half) to cos(p * half)
             5 -> {
                 // Sequential V: g_out = cos(π/2·min(1, p/0.5)) dies at the midpoint; g_in =
                 // sin(π/2·max(0, (p−0.5)/0.5)) is born there. No overlap, and no gap either.
@@ -114,4 +91,15 @@ object CrossfadeMath {
             else -> p to (1f - p)
         }
     }
+
+    /** Row 1256: curve 4's outgoing gain cos(p·π/2) is exactly 0.5 (−6.02 dB) at p = 2/3, since cos(π/3) = 1/2. */
+    const val NATURAL_DJ_SWEEP_END = 2f / 3f
+
+    /**
+     * Row 1256: progress fed to the outgoing «Transición DJ» low-pass. On curve 4 its whole sweep runs while the
+     * outgoing's curve gain is still at −6 dB or louder (−7.7 dB audible with Safe Volume's row-912 headroom, −8.7 dB
+     * without; it used to reach 1 kHz only at −10 dB); every other curve is unchanged.
+     */
+    fun djOutgoingSweepProgress(curve: Int, outP: Float): Float =
+        if (curve == 4) (outP / NATURAL_DJ_SWEEP_END).coerceIn(0f, 1f) else outP
 }

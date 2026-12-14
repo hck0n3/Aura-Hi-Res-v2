@@ -35,6 +35,31 @@ class LyricsQueryTest {
     fun `spanish upload tags too`() {
         assertEquals("La Bachata", clean("La Bachata [Video Oficial]"))
         assertEquals("Provenza", clean("Provenza (Audio Oficial)"))
+        // Row 1233 (review): more of the same video tags.
+        assertEquals("Dakiti", clean("Dakiti (Videoclip Oficial)"))
+    }
+
+    @Test
+    fun `official tags with a resolution are video tags too, row 1233`() {
+        assertEquals("Hello", clean("Hello (Official HD Video)"))
+        assertEquals("Hello", clean("Hello (Official Video HD)"))
+        assertEquals("Hello", clean("Hello [Official 4K Video]"))
+        // Review 7: MV tags and Letra/Lyrics combos.
+        assertEquals("Blueming", clean("Blueming [Official MV]"))
+        assertEquals("Blueming", clean("Blueming (Official M/V)"))
+        assertEquals("'How You Like That'", clean("'How You Like That' M/V"))
+        assertEquals("How You Like That", clean("How You Like That MV"))
+        assertEquals("DÁKITI", clean("DÁKITI (Letra/Lyrics)"))
+        assertEquals("DÁKITI", clean("DÁKITI (Lyrics/Letra)"))
+        // Review 8: official tags with no separator, and (Video Lyric).
+        assertEquals("'Pink Venom'", clean("'Pink Venom' Official MV"))
+        assertEquals("'Pink Venom'", clean("'Pink Venom' Official M/V"))
+        assertEquals("'TOMBOY'", clean("'TOMBOY' Official Music Video"))
+        assertEquals("Hello", clean("Hello Official Video"))
+        assertEquals("Taki Taki", clean("Taki Taki (Video Lyric)"))
+        assertEquals("Taki Taki", clean("Taki Taki [Video Lyrics]"))
+        // A word that merely ends in «mv» is not the tag.
+        assertEquals("Song Kmv", clean("Song Kmv"))
     }
 
     @Test

@@ -30,7 +30,7 @@
     <string name="welcome_connect_spotify">Spotify</string>
     <string name="welcome_connect_other_service">Another service</string>
     <string name="welcome_connect_restore">Restore a backup</string>
-    <string name="welcome_connect_restore_desc">Bring back your library and settings from an Aura backup.</string>
+    <string name="welcome_connect_restore_desc">Bring back your library, your equalizer presets and the screen size from an Aura backup.</string>
     <string name="welcome_later">Later</string>
     <string name="welcome_back_to_connect">Back to Connect your music</string>
     <string name="welcome_done_title">All set</string>
@@ -41,4 +41,8 @@
     <string name="content_favorite_artists_desc">Pick artists to shape your Home and your recommendations</string>
     <string name="content_favorite_genres">Genres you like</string>
     <string name="content_favorite_genres_desc">Optional: helps tune your recommendations</string>
+    <!-- Registry row 1143: the step indicator and the «Your taste» row of «Connect your music». -->
+    <string name="welcome_step_of">Step %1$d of %2$d</string>
+    <string name="welcome_connect_tastes">Your taste</string>
+    <string name="welcome_connect_tastes_desc">Pick your favourite artists and genres to tune Home and your recommendations from day one.</string>
 </resources>

@@ -5,6 +5,7 @@ import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.Artist
 import com.music.innertube.models.MusicResponsiveHeaderRenderer
 import com.music.innertube.models.MusicResponsiveListItemRenderer
+import com.music.innertube.models.SectionListRenderer
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.getItems
 import com.music.innertube.models.oddElements
@@ -60,6 +61,43 @@ data class AlbumPage(
             if (digits.isEmpty() || digits.length > 4 || digits.length == text.length) return null
             return digits.toIntOrNull()?.takeIf { it > 0 }
         }
+
+        /**
+         * Aura row 1262: the album page's «Other versions» shelf ([contents]: its secondary column) in any language — its header
+         * words a version (`version`, `versión`, `versiones`, `versões`, `versioni`, `Versionen`; English only before, so an app in
+         * Spanish never had it) or, when no header does, a shelf that is not «Releases for you»/«More from» whose albums are titled as
+         * [album] ([isVersionsShelf]). Empty when there is none.
+         */
+        fun otherVersions(contents: List<SectionListRenderer.Content>?, album: AlbumItem): List<AlbumItem> {
+            val shelves = contents.orEmpty().mapNotNull { it.musicCarouselShelfRenderer }.map { shelf ->
+                shelf.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs?.joinToString("") { it.text }.orEmpty() to
+                    shelf.contents.mapNotNull { it.musicTwoRowItemRenderer }.mapNotNull(NewReleaseAlbumPage::fromMusicTwoRowItemRenderer)
+            }
+            // Review: its header first; the albums only when no header says so, and never the «Releases for you» / «More from» shelf.
+            shelves.firstOrNull { (title, _) -> VERSIONS_HEADER.containsMatchIn(title) }?.let { return it.second }
+            return shelves.firstOrNull { (title, items) -> !OTHER_SHELF_HEADER.containsMatchIn(title) && isVersionsShelf(items, album) }
+                ?.second.orEmpty()
+        }
+
+        /**
+         * Aura row 1262: at least two of [items], and at least half of them, are another album titled as [album] ([baseTitle]) — one
+         * «<artist> (Deluxe)» among two «More from» cards is not a versions shelf.
+         */
+        fun isVersionsShelf(items: List<AlbumItem>, album: AlbumItem): Boolean {
+            val title = baseTitle(album.title)
+            if (title.isEmpty()) return false
+            val same = items.count { it.browseId != album.browseId && baseTitle(it.title) == title }
+            return same >= 2 && same * 2 >= items.size
+        }
+
+        /** Aura row 1262: [raw] without what is in brackets or after « - », lower case, letters and digits only. */
+        fun baseTitle(raw: String): String =
+            raw.replace(BRACKETED, " ").substringBefore(" - ").lowercase().filter { it.isLetterOrDigit() }
+
+        private val VERSIONS_HEADER = Regex("(?i)\\bversi(o|ó)n|\\bvers(õ|o)es\\b")
+        // The header [YouTube.album]'s `releasesForYou` reads («releases», «more from»), and its Spanish/Portuguese/Italian/German words.
+        private val OTHER_SHELF_HEADER = Regex("(?i)releases|more from|lanzamientos|lançamentos|\\bm(á|a)s de\\b|\\bmais de\\b|\\baltro di\\b|\\bmehr von\\b")
+        private val BRACKETED = Regex("\\([^)]*\\)|\\[[^\\]]*\\]")
 
         fun getThumbnail(response: BrowseResponse): String? {
             return response.background?.musicThumbnailRenderer?.getThumbnailUrl() ?: response.header?.musicDetailHeaderRenderer?.thumbnail

@@ -28,7 +28,12 @@ import iad1tya.echo.music.ui.utils.auraTvRing
  * ArtistViewTypeKey, PlaylistViewTypeKey), so a choice made in either interface is the same choice.
  */
 @Composable
-internal fun AuraViewTypeToggle(viewType: LibraryViewType, onChange: (LibraryViewType) -> Unit) {
+internal fun AuraViewTypeToggle(
+    viewType: LibraryViewType,
+    /** false: no glass circle (row 1124, the solid «Fijados» panel of Biblioteca «C · Compacto sólido»). */
+    glass: Boolean = true,
+    onChange: (LibraryViewType) -> Unit,
+) {
     val next = viewType.toggle()
     val viewTypeLabel = stringResource(if (next == LibraryViewType.GRID) R.string.cd_view_as_grid else R.string.cd_view_as_list)
     Box(
@@ -36,6 +41,7 @@ internal fun AuraViewTypeToggle(viewType: LibraryViewType, onChange: (LibraryVie
             .minimumInteractiveComponentSize()
             .auraTvRing(CircleShape, scaleFocused = 1.06f)
             .clip(CircleShape)
+            .then(if (!glass) Modifier else if (auraBitChordGlass()) Modifier.auraTopControlGlass(CircleShape) else Modifier)
             .auraClickableInternal(
                 onClick = { ActionLog.tap(ActionId.LIBVIEW_TOGGLE); onChange(next) },
                 contentDescription = viewTypeLabel,
@@ -72,6 +78,9 @@ internal fun auraLibraryCellSize(big: Boolean): Dp {
     // track columns and the list columns use, no longer Configuration's (row 869, item 7).
     val windowWidth = iad1tya.echo.music.ui.utils.LocalContentPaneWidth.current?.value
         ?: auraWindowInfo().widthDp
+    // Row 1133: on a wide pane of the new design, the sizing rule's columns of covers (one more with «Pequeño», as below).
+    val wideColumns = auraWideGridColumns(auraWideSizingPaneDp(), AuraWideItem.Cover)
+    if (wideColumns != null) return auraLibraryColumnCellDp(windowWidth, if (big) wideColumns else wideColumns + 1).dp
     return auraLibraryCellDp(windowWidth, big).dp
 }
 
@@ -94,8 +103,23 @@ internal fun auraLibraryCellDp(windowWidthDp: Float, big: Boolean): Float {
         windowWidthDp < 1300f -> if (big) 4 else 5
         else -> if (big) 5 else 6
     }
+    return auraLibraryColumnCellDp(windowWidthDp, columns)
+}
+
+/** Pure: the minimum cell width, in dp, that makes EXACTLY [columns] columns fit a pane [windowWidthDp] wide (see above). */
+internal fun auraLibraryColumnCellDp(windowWidthDp: Float, columns: Int): Float {
     val pane = windowWidthDp - 2 * AuraSpacing.Gutter.value
     return (pane - (columns - 1) * AURA_LIBRARY_GRID_GAP_DP) / columns - 1f
+}
+
+/**
+ * Row 1090, the new design's «Destacada» grid on a phone: the cell that makes EXACTLY three columns (four with «Pequeño») fit a
+ * pane [paneWidthDp] wide padded by [gutterDp] on each side; `null` from [AURA_MEDIUM_MIN_WIDTH_DP] (the sizes above apply).
+ */
+internal fun auraLibraryFeaturedCellDp(paneWidthDp: Float, gutterDp: Float, big: Boolean): Float? {
+    if (paneWidthDp >= AURA_MEDIUM_MIN_WIDTH_DP) return null
+    val columns = if (big) 3 else 4
+    return (paneWidthDp - 2 * gutterDp - (columns - 1) * AURA_LIBRARY_GRID_GAP_DP) / columns - 1f
 }
 
 /**
@@ -138,42 +162,65 @@ internal fun AuraLibraryCell(
      * of bleeding over the gutter into its neighbour.
      */
     bleed: Boolean = true,
-    /** A list YouTube Music or Aura made: its generated cover in both views (registry 961). */
+    /** A list YouTube Music or Aura made: its generated cover in both views (registry 961); Listas' new-design rows pass null (row 1079). */
     generated: AuraGeneratedCover? = null,
+    /** List only, row 1090: this row's place in Listas' glass group («B · Grupos de cristal»); null = the plain row. */
+    group: AuraShortcutGroup? = null,
+    /** Row 1236: [thumbnailUrl] is a list's own picture (not a song's cover standing in for it). */
+    listArt: Boolean = false,
+    /** Row 1298: on the cover only, in both views — the page it opens grows from it ([auraSharedCoverElement]). */
+    coverModifier: Modifier = Modifier,
 ) {
-    if (viewType == LibraryViewType.LIST) {
-        AuraSongRow(
-            title = title,
-            subtitle = subtitle,
-            thumbnailUrl = thumbnailUrl,
-            seed = seed,
-            isActive = isActive,
-            isPlaying = isPlaying,
-            artworkShape = shape,
-            showQualityBadge = false,
-            fullTitle = fullTitle,
-            onClick = onClick,
-            onLongClick = onLongClick,
-            modifier = if (bleed) modifier.auraBleedHorizontal(AuraSpacing.Gutter) else modifier,
-            generated = generated,
-        )
-    } else {
-        AuraCoverCard(
-            title = title,
-            subtitle = subtitle,
-            thumbnailUrl = thumbnailUrl,
-            seed = seed,
-            width = width,
-            shape = shape,
-            isActive = isActive,
-            isPlaying = isPlaying,
-            modifier = modifier,
-            onClick = onClick,
-            onLongClick = onLongClick,
-            onPlay = onPlay,
-            fullTitle = fullTitle,
-            badge = badge,
-            generated = generated,
-        )
+    // Row 1236: [thumbnailUrl] is the list's own picture — a YouTube 2×2 collage is cut to its first cover (AuraCollageTopLeft).
+    androidx.compose.runtime.CompositionLocalProvider(LocalAuraListArt provides listArt) {
+        if (viewType == LibraryViewType.LIST && group != null) {
+            AuraPlaylistGroupRow(
+                title = title,
+                subtitle = subtitle.orEmpty(),
+                thumbnailUrl = thumbnailUrl,
+                seed = seed.orEmpty(),
+                first = group.first,
+                last = group.last,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                modifier = modifier,
+            )
+        } else if (viewType == LibraryViewType.LIST) {
+            AuraSongRow(
+                title = title,
+                subtitle = subtitle,
+                thumbnailUrl = thumbnailUrl,
+                seed = seed,
+                isActive = isActive,
+                isPlaying = isPlaying,
+                artworkShape = shape,
+                showQualityBadge = false,
+                fullTitle = fullTitle,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                modifier = if (bleed) modifier.auraBleedHorizontal(AuraSpacing.Gutter) else modifier,
+                generated = generated,
+                artworkModifier = coverModifier,
+            )
+        } else {
+            AuraCoverCard(
+                title = title,
+                subtitle = subtitle,
+                thumbnailUrl = thumbnailUrl,
+                seed = seed,
+                width = width,
+                shape = shape,
+                isActive = isActive,
+                isPlaying = isPlaying,
+                modifier = modifier,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onPlay = onPlay,
+                fullTitle = fullTitle,
+                badge = badge,
+                generated = generated,
+                imageModifier = coverModifier,
+            )
+        }
     }
 }

@@ -135,6 +135,45 @@ def update_config():
         f.write("]\n")
 
     print(f"Successfully updated player_configs.json with hash {player_hash}")
+    update_signature(config_path)
+
+
+def update_signature(config_path):
+    """Registry row 1203: player_configs.json.sig must match the json it sits next to.
+
+    Its format is one line, no trailing newline: `<sha256 hex of the json bytes> <base64 DER ECDSA P-256 signature>`.
+    A .sig left over from an older json would make the app treat the pair as mismatched, so the old one is always
+    removed; it is re-signed only when PLAYER_CONFIG_SIGNING_KEY (the PEM private key) is set in the environment.
+    """
+    sig_path = config_path + ".sig"
+    if os.path.exists(sig_path):
+        os.remove(sig_path)
+        print("Removed the old player_configs.json.sig (it signed the previous file)")
+    key_pem = os.environ.get("PLAYER_CONFIG_SIGNING_KEY", "").strip()
+    if not key_pem:
+        print("PLAYER_CONFIG_SIGNING_KEY not set: player_configs.json is published unsigned (commit the .sig removal too)")
+        return
+    import base64
+    import hashlib
+    import subprocess
+    import tempfile
+
+    with open(config_path, "rb") as f:
+        data = f.read()
+    fd, key_path = tempfile.mkstemp(suffix=".pem")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as kf:
+            kf.write(key_pem + "\n")
+        der = subprocess.run(
+            ["openssl", "dgst", "-sha256", "-sign", key_path, config_path],
+            check=True, capture_output=True,
+        ).stdout
+    finally:
+        os.remove(key_path)
+    line = hashlib.sha256(data).hexdigest() + " " + base64.b64encode(der).decode("ascii")
+    with open(sig_path, "w", encoding="ascii", newline="") as f:
+        f.write(line)
+    print("Signed player_configs.json -> player_configs.json.sig")
 
 
 if __name__ == "__main__":

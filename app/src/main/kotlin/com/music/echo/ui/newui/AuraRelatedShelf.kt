@@ -42,6 +42,8 @@ internal fun AuraRelatedShelf(
     modifier: Modifier = Modifier,
     /** X1: opens an item its own way first (a list of another platform); false leaves it to the routing below. */
     onOpen: ((YTItem) -> Boolean)? = null,
+    /** The shelf's heading; null = «También te puede gustar». */
+    title: String? = null,
 ) {
     if (items.isEmpty()) return
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -49,12 +51,12 @@ internal fun AuraRelatedShelf(
     val release = LocalAuraBitChordRelease.current
     if (release) {
         AuraBitChordSectionHeading(
-            title = stringResource(R.string.album_you_might_also_like),
+            title = title ?: stringResource(R.string.album_you_might_also_like),
             onShowAll = null,
             modifier = modifier.padding(top = 22.dp),
         )
     } else AuraSectionLabel(
-        text = stringResource(R.string.album_you_might_also_like).uppercase(Locale.ROOT),
+        text = (title ?: stringResource(R.string.album_you_might_also_like)).uppercase(Locale.ROOT),
         modifier = modifier.padding(
             start = AuraSpacing.Gutter,
             end = AuraSpacing.Gutter,

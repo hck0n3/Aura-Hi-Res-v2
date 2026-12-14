@@ -95,34 +95,38 @@ class SettingsTwoPaneGuardTest {
         assertEquals("every page of the list has its row", AURA_SETTINGS_PANE_ROUTES.toSet(), marked.map { it.groupValues[2] }.toSet())
         assertEquals("no other .opensPage than those", marked.size, Regex("""\.opensPage\("""").findAll(screen).count())
         // The full screens of their own keep their plain navigation.
-        assertTrue(screen.contains("AuraSettingsEntry(migrateText) { navController.navigate(\"migration\") },"))
-        assertTrue(screen.contains("entries = listOf(AuraSettingsEntry(statsText) { navController.navigate(\"stats\") }),"))
+        // Row 1111 («C · Dial»): these rows now share their group with others and carry their icon (`.dial`) after them.
+        assertTrue(screen.contains("AuraSettingsEntry(migrateText) { navController.navigate(\"migration\") }"))
+        assertTrue(screen.contains("AuraSettingsEntry(statsText) { navController.navigate(\"stats\") }"))
         assertTrue(screen.contains("navController.navigateAsTab(Screens.ListenTogether.route)"))
     }
 
     @Test
     fun `a pick replaces the page on the right and is a no-op on a phone`() {
         val replace = screen.substringAfter("fun replaceShownPage(target: String) {").substringBefore("\n    }")
-        assertTrue("off a two-pane page nothing is popped", replace.contains("if (shownPage == null || auraSettingsPaneSelectionOf(target) == null) return"))
+        // Row 1136: the index's own screens (Estadísticas, Migrar listas, Escuchar juntos) replace the page too.
+        assertTrue("off a two-pane page nothing is popped", replace.contains("if (shownPage == null || (auraSettingsPaneSelectionOf(target) == null && target !in AURA_SETTINGS_INDEX_SCREENS)) return"))
         assertTrue(replace.contains("if (!navController.popBackStack(AURA_SETTINGS_ROUTE, inclusive = false)) navController.popBackStack()"))
         assertTrue("shownPage is null on a phone", screen.contains("val shownPage = if (twoPanes) auraSettingsRouteBase(hostRoute)?.takeIf { it != AURA_SETTINGS_ROUTE } else null"))
         val opens = screen.substringAfter("fun AuraSettingsEntry.opensPage(route: String): AuraSettingsEntry {").substringBefore("\n    }")
         assertTrue("the entry's own lambda still navigates", opens.contains("open()"))
         // The search result replaces too, then jumps to its row as before (P22D).
         val result = screen.substringAfter("ActionLog.tap(ActionId.SETIDX_SEARCH_RESULT)").substringBefore("},")
-        assertTrue(result.contains("replaceShownPage(route)\n                                SettingsSearchJump.navigate(navController, view, route, title)"))
+        // Row 1161: the jump target is the row that opens the hit (`jumpKey = opener ?: title`), still right after the replace.
+        assertTrue(result.contains("replaceShownPage(route)\n                                SettingsSearchJump.navigate(navController, view, route, jumpKey)"))
     }
 
     @Test
     fun `with two panes every copy of the index keeps the scroll, stored at the end of a gesture, and a phone keeps its own`() {
         assertTrue("only with two panes", screen.contains("val sharedScroll = sharedIndexState?.takeIf { twoPanes }"))
-        // Plain remember with two panes: the entry's own saveable scroll would win on the way back (review of row 873).
+        // Not the entry's own saveable scroll with two panes: it would win on the way back (review of row 873). Row 1150: one
+        // scroll state shared by every copy (SettingsIndexSwapGuardTest), first built from the stored place.
         assertTrue("two panes start from the shared place",
-            screen.contains("remember(sharedScroll) { ScrollState(sharedScroll.get<Int>(INDEX_KEY_SCROLL) ?: 0) }"))
+            screen.contains("rememberAuraSettingsIndexScroll(navController) { sharedScroll?.get<Int>(INDEX_KEY_SCROLL) ?: 0 }"))
         assertTrue("a phone keeps its own saveable scroll", screen.contains("} else {\n        phoneScroll\n    }"))
         // Owner 2026-12-02: created before the «Suscripción Pro» early return, so closing it keeps the index's place.
         assertTrue(screen.contains("val phoneScroll = rememberScrollState()"))
-        assertTrue(screen.indexOf("val phoneScroll = rememberScrollState()") in 0 until screen.indexOf("if (showSubscribe && page == null) {"))
+        assertTrue(screen.indexOf("val phoneScroll = rememberScrollState()") in 0 until screen.indexOf("if (showSubscribe && page == null && !screensInPane) {"))
         assertFalse(screen.contains("rememberScrollState(initial = sharedScroll"))
         assertTrue("stored when the scroll stops, not per frame",
             screen.contains("snapshotFlow { scrollState.isScrollInProgress }.collect { moving ->\n                if (!moving) sharedScroll[INDEX_KEY_SCROLL] = scrollState.value"))
@@ -152,10 +156,12 @@ class SettingsTwoPaneGuardTest {
 
     @Test
     fun `Suscripcion Pro opened beside a page covers the window without throwing the page away`() {
-        // A phone (and `settings` itself) keeps the early return: the same full screen as always.
-        assertTrue(screen.contains("if (showSubscribe && page == null) {\n        SubscriptionEntryScreen("))
-        // Beside a page it is drawn over the two panes, which stay composed.
-        val over = screen.substringAfter("        if (showSubscribe) {\n            Box(").substringBefore("\n        }\n    }\n}")
+        // A phone keeps the early return: the same full screen as always. Row 1136: with two panes (not the TV or the car)
+        // it opens in the right pane, `settings` itself included.
+        assertTrue(screen.contains("if (showSubscribe && page == null && !screensInPane) {\n        SubscriptionEntryScreen("))
+        // Beside a page it is drawn over the page (in the right pane; on the TV and in the car over the two panes), which
+        // stays composed.
+        val over = screen.substringAfter("    val subscribeScreen: @Composable () -> Unit = {\n        Box(").substringBefore("\n    }\n")
         assertTrue(over.contains(".fillMaxSize()"))
         assertTrue("opaque", over.contains(".auraGroundFill()"))
         assertTrue("takes every touch", over.contains(".pointerInput(Unit) {}"))
@@ -163,7 +169,9 @@ class SettingsTwoPaneGuardTest {
         assertTrue(over.contains("onActivated = { showSubscribe = false },"))
         assertTrue(over.contains("onBack = { showSubscribe = false },"))
         assertTrue("the panes underneath are hidden from TalkBack",
-            screen.contains(".then(if (showSubscribe) Modifier.clearAndSetSemantics {} else Modifier)"))
+            screen.contains(".then(if (showSubscribe && !screensInPane) Modifier.clearAndSetSemantics {} else Modifier)"))
+        assertTrue("the page underneath is hidden from TalkBack",
+            screen.contains("Box(Modifier.fillMaxSize().then(if (showSubscribe && screensInPane) Modifier.clearAndSetSemantics {} else Modifier)) {"))
         assertEquals("still one subscription screen per path", 2, Regex("""SubscriptionEntryScreen\(""").findAll(screen).count())
     }
 
@@ -172,8 +180,15 @@ class SettingsTwoPaneGuardTest {
         val phone = screen.substringAfter("if (!twoPanes) {\n        Box(").substringBefore("return\n    }")
         assertTrue(phone.contains(".auraScreenBackground(bloom, intensity = 0.32f)"))
         assertTrue(phone.contains("indexColumn(Modifier.fillMaxSize())"))
-        assertTrue(screen.contains("else WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom"))
-        assertTrue(screen.contains("else LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)"))
+        // Row 1106 (owner 2026-12-12: the bar and mini keep their glass «ni en los ajustes»): the phone's bottom gap moved inside
+        // the scroll, so the rows pass under the glass; the sides stay outside.
+        assertTrue(screen.contains("else WindowInsetsSides.Horizontal\n"))
+        // Row 1136: the two-pane index too (its last rows were cut off above the floating bar).
+        assertTrue(screen.contains(".verticalScroll(scrollState)\n" + " ".repeat(16) + "// Row 1106"))
+        assertTrue(screen.contains("                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))\n        ) {"))
+        // Row 1150 (review): the top clears only the status bar on a phone too — the same height, since `settings` reserves no
+        // top bar in the shared insets (only while a page leaves back to it, and those are the page's from the first frame).
+        assertTrue(screen.contains("Spacer(Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)))"))
         // A page on a phone (or with the classic interface) is the page itself, nothing around it.
         // Owner 2026-12-02: a screen Ajustes opened also stays in the right pane, so the selection takes that into account.
         assertTrue(frame.contains("val selection = remember(entry) { auraSettingsPaneSelectionOf(route, navController.openedFromSettings(entry)) }"))
@@ -207,7 +222,7 @@ class SettingsTwoPaneGuardTest {
     @Test
     fun `the selected row is highlighted and announced, and the right pane is laid out for its own width`() {
         assertTrue(screen.contains(".semantics { this.selected = true }"))
-        assertEquals("index row and sub row", 2, Regex("""\.auraSettingsSelected\(selected\)""").findAll(screen).count())
+        assertEquals("index row and account row", 2, Regex("""\.auraSettingsSelected\(selected\)""").findAll(screen).count())
         assertTrue(screen.contains("CompositionLocalProvider(LocalContentPaneWidth provides (paneWidthDp.dp - indexWidth - 1.dp))"))
         assertTrue(screen.contains("if (page != null) page() else AuraSettingsPanePlaceholder()"))
         assertTrue(screen.contains("text = stringResource(R.string.settings_pane_pick)"))
@@ -221,7 +236,9 @@ class SettingsTwoPaneGuardTest {
     @Test
     fun thePagesGroupStaysOpenNextToThePage() {
         val screen = java.io.File("src/main/kotlin/com/music/echo/ui/newui/AuraSettingsScreen.kt").readText()
-        org.junit.Assert.assertTrue(screen.contains("sharedIndexState, INDEX_KEY_EXPANDED, selectedGroup, prefer = selectedGroup.takeIf { twoPanes },"))
+        // Row 1111 («C · Dial»): no group folds any more, so the page's row is always visible next to the page.
+        org.junit.Assert.assertFalse(screen.contains("INDEX_KEY_EXPANDED"))
+        org.junit.Assert.assertTrue(screen.contains("group.entries.forEachIndexed { index, entry ->"))
         org.junit.Assert.assertTrue(screen.contains("mutableStateOf(prefer ?: if (shared.contains(key)) shared.get<T>(key) as T else initial)"))
     }
 }

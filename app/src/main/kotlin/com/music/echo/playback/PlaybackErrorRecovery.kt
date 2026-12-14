@@ -337,7 +337,7 @@ internal fun MusicService.handleAudioRendererError(mediaId: String?) {
             if (currentIndex != C.INDEX_UNSET) {
                 
                 val currentPosition = player.currentPosition
-                player.seekTo(currentIndex, currentPosition)
+                internalSeek { player.seekTo(currentIndex, currentPosition) } // row 1180: not a user seek
                 player.prepare()
 
                 Timber.tag(TAG).d("Retrying playback for $mediaId after AudioTrack error")
@@ -376,7 +376,7 @@ internal fun MusicService.handleRangeNotSatisfiableError(mediaId: String?) {
             performAggressiveCacheClear(mediaId)
 
             val currentIndex = player.currentMediaItemIndex
-            player.seekTo(currentIndex, 0)
+            internalSeek { player.seekTo(currentIndex, 0) } // row 1180: not a user seek
             player.prepare()
 
             Timber.tag(TAG).d("Retrying playback for $mediaId after 416 error (from position 0)")
@@ -404,7 +404,7 @@ internal fun MusicService.handlePageReloadError(mediaId: String?) {
 
             val currentPosition = player.currentPosition
             val currentIndex = player.currentMediaItemIndex
-            player.seekTo(currentIndex, currentPosition)
+            internalSeek { player.seekTo(currentIndex, currentPosition) } // row 1180: not a user seek
             player.prepare()
 
             Timber.tag(TAG).d("Retrying playback for $mediaId after page reload error")
@@ -436,7 +436,7 @@ internal fun MusicService.handleExpiredUrlError(mediaId: String?) {
         try {
             val currentPosition = player.currentPosition
             val currentIndex = player.currentMediaItemIndex
-            player.seekTo(currentIndex, currentPosition)
+            internalSeek { player.seekTo(currentIndex, currentPosition) } // row 1180: not a user seek
             player.prepare()
 
             Timber.tag(TAG).d("Retrying playback for $mediaId after 403 error")
@@ -462,7 +462,7 @@ internal fun MusicService.handleGenericIOError(mediaId: String?) {
 
             val currentPosition = player.currentPosition
             val currentIndex = player.currentMediaItemIndex
-            player.seekTo(currentIndex, currentPosition)
+            internalSeek { player.seekTo(currentIndex, currentPosition) } // row 1180: not a user seek
             player.prepare()
 
             Timber.tag(TAG).d("Retrying playback for $mediaId after generic IO error")

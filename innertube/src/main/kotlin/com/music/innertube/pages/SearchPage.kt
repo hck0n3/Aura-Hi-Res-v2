@@ -153,6 +153,8 @@ object SearchPage {
                         renderer.badges?.find {
                             it.musicInlineBadgeRenderer?.icon?.iconType == "MUSIC_EXPLICIT_BADGE"
                         } != null,
+                    // Aura row 1222: «Single • Artist • 2024» — a single is never taken as an album's edition.
+                    typeText = secondaryLine.getOrNull(0)?.firstOrNull()?.text,
                 )
             }
             renderer.isPlaylist -> {

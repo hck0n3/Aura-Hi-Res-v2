@@ -20,6 +20,7 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
+import coil3.memoryCacheMaxSizePercentWhileInBackground
 import coil3.request.CachePolicy
 import coil3.request.allowHardware
 import coil3.request.allowRgb565
@@ -202,7 +203,11 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         }
 
         applicationScope.launch {
-            initializeSettings()
+            try {
+                initializeSettings()
+            } finally {
+                eqStartupDefaultsDone.complete(Unit) // row 1253: also when it threw before the EQ defaults
+            }
             observeSettingsChanges()
         }
 
@@ -796,9 +801,28 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             }.onFailure { reportException(it) }
         }
 
+        // Row 1210 (owner 2026-12-14): lrc.red first, then the word-by-word providers, then the rest — also on an order
+        // saved from «Prioridad de proveedores», once. Which providers are on (their own switches) is not touched.
+        if (settings[iad1tya.echo.music.constants.LyricsProviderOrderWordFirstV1AppliedKey] != true) {
+            runCatching {
+                dataStore.edit { p ->
+                    val saved = p[iad1tya.echo.music.constants.LyricsProviderOrderKey].orEmpty()
+                    if (saved.isNotBlank()) {
+                        p[iad1tya.echo.music.constants.LyricsProviderOrderKey] =
+                            iad1tya.echo.music.lyrics.LyricsProviderRegistry.wordFirstOrder(saved)
+                    }
+                    p[iad1tya.echo.music.constants.LyricsProviderOrderWordFirstV1AppliedKey] = true
+                }
+            }.onFailure { reportException(it) }
+        }
+
         // SEPARATE (PackageManager component toggling; only acts when the removed Legacy Icon was enabled).
         // Owner 2026-12-01: «Aura Universal Pro» + his Sound settings for everyone, once, after every older audio migration.
         migrateUniversalProDefaults20261201(settings)
+        // Row 1228 (owner 2026-12-14): «Aura Universal Pro v2» + his Sound settings for everyone, once. MUST run after
+        // migrateUniversalProDefaults20261201 and every older EQ/Sound writer so none of them can undo it.
+        migrateUniversalProV2Defaults20261214(settings)
+        eqStartupDefaultsDone.complete(Unit)
 
         migrateLegacyIcon(settings)
         val locale = Locale.getDefault()
@@ -899,44 +923,20 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
     }
 
     /**
-     * After a backup restore, the restored settings file carries the previous profile's one-time
-     * init guards (e.g. [iad1tya.echo.music.constants.JrDefaultsAppliedKey]); left intact they
-     * suppress this version's seeded defaults, so "new features don't appear" until the backup is
-     * cleared. Signalled by a marker file from [iad1tya.echo.music.viewmodels.BackupRestoreViewModel],
-     * this clears those guards once so the seeds below re-run on the next launch.
+     * Row 1175: a restore never brings settings (row 15: the copy holds song.db and the EQ/appearance prefs, and an old copy's
+     * settings.preferences_pb is never applied), so the settings here are this device's own. Re-seeding them, dropping
+     * visitorData and switching the proxy off after every restore reset the user's crossfade, skip silence, dark mode, grid,
+     * player and lyrics styles and proxy. Only a marker an older version left behind is removed.
      */
-    private suspend fun reseedAfterRestoreIfNeeded() {
-        val flag = java.io.File(
-            filesDir,
-            iad1tya.echo.music.viewmodels.BackupRestoreViewModel.POST_RESTORE_REINIT_FLAG,
-        )
-        if (!flag.exists()) return
-        // A restore happened: drop the seed version so this app version's feature defaults re-apply
-        // on this launch (otherwise the restored old profile suppresses them = "new features missing").
-        Timber.tag("RESTORE").i("Post-restore: re-seed + fresh visitorData + disable restored proxy")
-        runCatching {
-            dataStore.edit { p ->
-                p[iad1tya.echo.music.constants.SeedVersionKey] = 0
-                // The restored backup carries a stale YouTube visitor session token; using it makes
-                // every browse/search/suggestions/album call fail ("as if offline"). Drop it so a fresh
-                // visitorData is fetched on this launch.
-                p.remove(iad1tya.echo.music.constants.VisitorDataKey)
-                // NOTE: keep InnerTubeCookie + DataSyncId + account keys — they ARE the restored login.
-                // (Only visitorData is the stale browse token that must be refreshed.)
-                // A restored proxy (enabled, pointing at a now-dead address) routes ALL YouTube traffic
-                // into a black hole → search/suggestions/albums all fail after a restore. Disable any
-                // restored proxy so online works; the user can re-enable it in Settings if they use one.
-                p[iad1tya.echo.music.constants.ProxyEnabledKey] = false
-            }
-        }
-        flag.delete()
+    private fun reseedAfterRestoreIfNeeded() {
+        java.io.File(filesDir, iad1tya.echo.music.viewmodels.BackupRestoreViewModel.POST_RESTORE_REINIT_FLAG).delete()
     }
 
     /**
      * Seeds Aura Hi-Res Player's preferred defaults (player look, Spanish language) when the stored
      * seed version is older than [CURRENT_SEED_VERSION]. Version-gated (not per-feature booleans) so
-     * a restored backup — which carries an older seed version — automatically re-applies this
-     * version's defaults. Pre-SeedVersion installs (legacy boolean guard set) are treated as seed v1
+     * an upgrade re-applies this version's defaults once. A restore never re-seeds: it keeps this
+     * device's settings (row 1175). Pre-SeedVersion installs (legacy boolean guard set) are treated as seed v1
      * and simply recorded, so existing users' manual changes are NOT clobbered on upgrade.
      */
     private fun applySeedDefaults(
@@ -1768,6 +1768,79 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
     }
 
     /**
+     * Row 1228 — owner 2026-12-14: «Quiero esta nueva ecualización con el preamp a 0.0 dB predeterminada para todos los usuarios por
+     * default después de la actualización y también quiero todos estos ajustes aplicados en sonido por default activados después de
+     * la actualización». Once, for every install (update, restore or fresh), after [migrateUniversalProDefaults20261201]:
+     *  - «Aura Universal Pro v2» ([AuraUniversalProV2]) saved as a custom profile (a profile with the same id is overwritten; it
+     *    shows in «Preajustes audiófilos», not in «Míos», row 1270) and made the
+     *    active profile; the live EQ (`echo_tuning`, as the EQ screen writes it after picking the chip) gets its curve, Q, «Auto»
+     *    filter types and preamp 0.0 dB, and the `echo_eq_prefs` mirror the same, EQ on, graphic mode;
+     *  - his Sound settings ([AuraUniversalProV2.applySoundSettings]; the profile also carries them as its snapshot).
+     * An Auto-EQ correction stage is left as it is (it stacks on top). Stamped only on success, so a failure retries.
+     * Row 1253 (owner: «sí o sí»): once more on this update (20261215 stamp, also where 20261214 is set), and again on the start
+     * after a restore of EQ files from before it ([AuraUniversalProV2.restoredEqPredatesDefaults]); «EQ por dispositivo»
+     * assignments move to it, or the next output callback would play the old profile. After a restore only the EQ part, and the
+     * assignments only when the backup brought them. [eqStartupDefaultsDone] holds MusicService's first output callback until here.
+     */
+    private suspend fun migrateUniversalProV2Defaults20261214(settings: androidx.datastore.preferences.core.Preferences) {
+        val restorePending = settings[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] == true
+        val reason = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2.applyReason(
+            updateApplied = settings[iad1tya.echo.music.constants.UniversalProV2Defaults20261215AppliedKey] == true,
+            restorePending = restorePending,
+        ) ?: return
+        val applied = runCatching {
+            val v2 = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2
+            val gains = v2.gains
+            val qs = v2.qs
+            val types = v2.types
+            val eqRepo = eqProfileRepository.get()
+            val previous = runCatching { eqRepo.getAllProfiles().firstOrNull { it.id == "echo_tuning" } }.getOrNull()
+            val live = iad1tya.echo.music.eq.data.SavedEQProfile(
+                id = "echo_tuning",
+                name = previous?.name ?: "JR Tuning",
+                deviceModel = "Equalizer",
+                bands = v2.bands(),
+                autoBands = previous?.autoBands ?: emptyList(),
+                preamp = v2.PREAMP_DB.toDouble(),
+                isCustom = false,
+                isActive = true,
+            )
+            eqRepo.saveProfile(live)
+            eqRepo.saveProfile(v2.profile())
+            eqRepo.setUnsavedProfile(live)
+            eqRepo.setActiveProfile(v2.ID)
+            val eqPrefs = applicationContext.getSharedPreferences("echo_eq_prefs", Context.MODE_PRIVATE)
+            eqPrefs.edit().apply {
+                putBoolean("enabled", true)
+                putString("eq_mode", iad1tya.echo.music.eq.data.EqMode.GRAPHIC.name)
+                putFloat("preampDb", v2.PREAMP_DB)
+                gains.forEachIndexed { i, g -> putFloat("band24_$i", g) }
+                qs.forEachIndexed { i, q -> putFloat("gq_$i", q) }
+                types.forEachIndexed { i, t -> putInt("gtype_$i", t) }
+                putBoolean(v2.APPLIED_MARKER, true)
+            }.commit()
+            // A restore brings back only EQ files (never the settings DataStore, row 15): it redoes only what it brought.
+            if (v2.movesDeviceAssignments(reason, settings[iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey] == true)) {
+                val devicePrefs = applicationContext.getSharedPreferences("eq_device_profiles", Context.MODE_PRIVATE)
+                val moved = v2.deviceAssignmentsToMove(devicePrefs.all)
+                if (moved.isNotEmpty()) devicePrefs.edit().apply { moved.forEach { putString(it, v2.ID) } }.commit()
+            }
+            if (reason == "update") v2.applySoundSettings(applicationContext)
+            dataStore.edit {
+                it[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] = true
+                it[iad1tya.echo.music.constants.UniversalProV2Defaults20261215AppliedKey] = true
+                if (restorePending) {
+                    it.remove(iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey)
+                    it.remove(iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey)
+                }
+            }
+            Timber.i("UNIVERSAL_PRO_V2_DEFAULTS applied reason=$reason")
+            true
+        }.onFailure { reportException(it) }.getOrDefault(false)
+        if (!applied) Timber.w("UNIVERSAL_PRO_V2_DEFAULTS not applied; retrying next start")
+    }
+
+    /**
      * Row 912 (owner request 2026-11-27, plan point 2 of docs/plan/AUDIO_INVESTIGACION_2026-11-27.md): a FRESH install
      * starts on «Aura Referencia». Only an EQ that is still exactly the "Aura Hi-Res v3" curve [migrateAudioDefaultsV2]
      * seeded moments earlier moves, in BOTH the DSP source of truth (profile repo) and the `echo_eq_prefs` mirror; the
@@ -2588,7 +2661,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // calls SingletonImageLoader.reset(), so a size change still rebuilds the loader with the fresh value.
         val cacheSize = imageCacheSizeMb()
         // Weak (LOW-tier) device: much smaller in-RAM image cache (15% vs 40%) so a low-RAM box doesn't thrash
-        // decoding artwork (+ RGB_565 / no fade below). Uses the CACHED device tier (cheap, non-blocking) instead
+        // decoding artwork (+ no fade below). Uses the CACHED device tier (cheap, non-blocking) instead
         // of a main-thread DataStore read, so newImageLoader never blocks the main thread (P46/H4). The loader is
         // built once at process start. The lean switch (row 395) takes the same path; LeanMode.isOn() is the
         // non-blocking snapshot read (false before its first emission, i.e. the normal path — if that first
@@ -2600,9 +2673,14 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             lean
         // A television keeps the full look but the small in-RAM share (owner 2026-12-05: a TV closing while Inicio loads).
         val memCachePercent = if (perfMode || iad1tya.echo.music.utils.DeviceForm.isTelevision(this)) 0.15 else 0.40
+        // Row 1278: the share is of the NORMAL per-app heap class. With largeHeap (the manifest) Coil's maxSizePercent reads
+        // largeMemoryClass (read in its 3.6.3 bytecode: ContextsKt.totalAvailableMemoryBytes), so 40% of a 512 MB large heap came to ~205 MB of covers;
+        // without largeHeap Coil reads memoryClass, which is what this uses (256 MB if unreadable: Coil's own fallback).
+        val heapClassMb = runCatching { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass }.getOrDefault(256)
         return ImageLoader.Builder(this).apply {
-            // Perf mode: no fade animation on image load + RGB_565 (16-bit) bitmaps = HALF the memory per image
-            // (a touch of gradient banding, invisible on album art) — a real win on low-RAM boxes.
+            // Perf mode: no fade animation on image load. RGB_565 (half the memory) only reaches the software decodes — the
+            // requests with allowHardware(false); every other cover is a HARDWARE bitmap on API 26+
+            // (Coil's default), which RGB_565 never applies to (row 1278).
             if (perfMode) {
                 crossfade(false)
                 allowRgb565(true)
@@ -2625,9 +2703,12 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
 
             memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(context, memCachePercent)
+                    .maxSizeBytes((memCachePercent * heapClassMb * 1024L * 1024L).toLong())
                     .build()
             }
+            // Row 1278: with the activity gone (TRIM_MEMORY_UI_HIDDEN) Coil shrinks its memory cache to half and gives the full
+            // size back at the next onActivityStarted (its own AndroidSystemCallbacks; the default 1.0 did nothing).
+            memoryCacheMaxSizePercentWhileInBackground(0.5)
             if (cacheSize == 0) {
                 diskCachePolicy(CachePolicy.DISABLED)
             } else {
@@ -2642,6 +2723,12 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
     }
 
     companion object {
+        /**
+         * Row 1253: completed once this start's EQ defaults ([migrateUniversalProV2Defaults20261214]) ran, or failed, so
+         * MusicService's first output callback cannot write an old per-device profile over them (it waits for this, bounded).
+         */
+        val eqStartupDefaultsDone = kotlinx.coroutines.CompletableDeferred<Unit>()
+
         /** Bump when adding a new one-time default set so it re-seeds for everyone (and after restore). */
         const val CURRENT_SEED_VERSION = 6
 

@@ -106,6 +106,13 @@ internal class AuraResolvedPin(
     val title: String
         get() = playlist?.playlist?.name ?: album?.album?.title ?: artist?.artist?.name ?: pin.title
 
+    /**
+     * Row 1236: [thumbnailUrl] is the list's OWN picture (a saved list's, or the pinned YouTube list's) — not its first song's
+     * standing in for a list with none — so YouTube's 2×2 collage is drawn as its first cover.
+     */
+    val listArt: Boolean
+        get() = pin.kind == LibraryPinKind.PLAYLIST && (playlist?.playlist?.thumbnailUrl != null || playlist == null && pin.thumbnailUrl != null)
+
     val thumbnailUrl: String?
         get() = when (pin.kind) {
             LibraryPinKind.PLAYLIST -> playlist?.thumbnails?.firstOrNull() ?: pin.thumbnailUrl
@@ -258,17 +265,23 @@ private fun AuraLibraryShortcutTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Row 582 (owner 2026-10-31: «los botones que quería que cambiaras eran los de Canciones que me gustan, Álbumes favoritos…»):
-    // the same glass capsule as the header actions he likes (rounded to the pill, one hairline), the icon bare in the live accent —
-    // no gradient chip inside a second plate — so the shortcuts and the buttons above read as one family.
+    // Row 582 + owner 2026-12-11: same BitChord crystal as the filter chips above (rounded pill, fixed tint / rim).
+    val shortcutShape = RoundedCornerShape(26.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
-            .auraTvRing(RoundedCornerShape(26.dp))
-            .clip(RoundedCornerShape(26.dp))
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, RoundedCornerShape(26.dp))
+            .auraTvRing(shortcutShape)
+            .clip(shortcutShape)
+            .then(
+                if (auraBitChordGlass()) {
+                    Modifier.auraTopControlGlass(shortcutShape)
+                } else {
+                    Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, shortcutShape)
+                },
+            )
             .auraClickableInternal(onClick = onClick, contentDescription = label)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
@@ -340,10 +353,10 @@ internal fun AuraPinsHeader(
                     .auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)
                     .clip(AuraShapes.Pill)
                     .then(
-                        if (editing) {
-                            Modifier.background(AuraPalette.PlayButtonGradient)
-                        } else {
-                            Modifier
+                        when {
+                            editing -> Modifier.background(AuraPalette.PlayButtonGradient)
+                            auraBitChordGlass() -> Modifier.auraTopControlGlass(AuraShapes.Pill)
+                            else -> Modifier
                                 .background(AuraPalette.SurfaceFill)
                                 .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
                         },
@@ -395,6 +408,7 @@ internal fun AuraPinCard(
         // Lists show their whole name (registry row 399); the rest keep the two-line block.
         fullTitle = resolved.contentKind == AuraContentKind.Playlist,
         generated = auraGeneratedCoverFor(resolved),
+        listArt = resolved.listArt,
     )
 }
 
@@ -416,7 +430,7 @@ internal fun AuraPinsEmptyCard(
             .clip(AuraShapes.Card)
             .background(
                 Brush.verticalGradient(
-                    listOf(AuraPalette.Teal.copy(alpha = 0.16f), AuraPalette.SurfaceFill),
+                    listOf(AuraPalette.Teal.copy(alpha = 0.16f), AuraPalette.CardFill),
                 ),
             )
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
@@ -482,16 +496,19 @@ private fun AuraLibraryJumpChips(
         modifier = Modifier.fillMaxWidth(),
     ) {
         AuraChip(
+            glass = true,
             text = stringResource(R.string.library_pins_filter_playlists),
             selected = false,
             onClick = { ActionLog.tap(ActionId.LIBPIN_JUMP_PLAYLISTS); onOpenFilter(LibraryFilter.PLAYLISTS) },
         )
         AuraChip(
+            glass = true,
             text = stringResource(R.string.filter_albums),
             selected = false,
             onClick = { ActionLog.tap(ActionId.LIBPIN_JUMP_ALBUMS); onOpenFilter(LibraryFilter.ALBUMS) },
         )
         AuraChip(
+            glass = true,
             text = stringResource(R.string.filter_artists),
             selected = false,
             onClick = { ActionLog.tap(ActionId.LIBPIN_JUMP_ARTISTS); onOpenFilter(LibraryFilter.ARTISTS) },

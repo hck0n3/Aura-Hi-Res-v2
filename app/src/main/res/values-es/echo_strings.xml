@@ -879,6 +879,9 @@
     <string name="apple_music_lyrics_blur_desc">Aplica desenfoque a las líneas de letra inactivas para un efecto de enfoque premium</string>
     <string name="lyrics_v2_fluid">Letras V2 (fluido)</string>
     <string name="lyrics_animation_metro">MetroLyrics</string>
+    <string name="lyrics_under_cover">Letra bajo la portada</string>
+    <string name="lyrics_under_cover_desc">En el reproductor, desliza bajo los controles hasta una tarjeta con la letra, como en SimpMusic</string>
+    <string name="lyrics_animation_simpmusic">SimpMusic (letra por letra)</string>
     <string name="echo_equalizer">Ecualizador</string>
     <string name="echo_equalizer_desc">Ajuste y efectos acústicos de nivel profesional</string>
     <string name="eq_simple">Simple</string>
@@ -1418,6 +1421,10 @@
     <string name="style_follow_any">Cualquier estilo</string>
     <string name="style_follow_change">Cambiar a</string>
     <string name="style_follow_cd">Cambiar el estilo que sigue la cola</string>
+    <!-- Fila 1219: qué prefiere la cola inteligente (solo el orden) -->
+    <string name="smart_queue_focus_familiar">Conocidas</string>
+    <string name="smart_queue_focus_balanced">Equilibrado</string>
+    <string name="smart_queue_focus_discover">Descubrir</string>
     <string name="header_actions_show">Mostrar accesos rápidos</string>
     <string name="header_actions_hide">Ocultar accesos rápidos</string>
     <!-- Cuerpo sin conexión: álbumes / listas descargados (fila 425) -->
@@ -1478,7 +1485,8 @@
     <string name="device_sync_status_off">Sin emparejar</string>
     <string name="device_sync_status_connecting">Conectando…</string>
     <string name="device_sync_status_connected">Conectado · %1$d dispositivos</string>
-    <string name="device_sync_status_retrying">Reintentando en %1$d s</string>
+    <string name="device_sync_status_retrying">Reintentando…</string>
+    <string name="device_sync_status_waiting_network">Sin conexión, esperando red</string>
     <string name="device_sync_devices">Tus dispositivos</string>
     <string name="device_sync_this_device">Este dispositivo</string>
     <string name="device_sync_privacy">El código nunca sale de este dispositivo: el servidor solo ve una huella suya. Mientras estés emparejado, el servidor sí ve lo que suena (títulos, artistas y portadas).</string>

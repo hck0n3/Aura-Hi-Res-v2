@@ -125,21 +125,7 @@ class BackupRestoreViewModel @Inject constructor(
                         // 1) song.db — a CONSISTENT snapshot (VACUUM INTO on API 30+, checkpoint(TRUNCATE)+copy
                         //    fallback on API 26-29) so a write racing mid-backup can't produce a torn file.
                         dbSnapshot = snapshotDatabase(context, database)
-                        FileInputStream(dbSnapshot!!.path).use { inputStream ->
-                            outputStream.putNextEntry(ZipEntry(InternalDatabase.DB_NAME))
-                            inputStream.copyTo(outputStream)
-                        }
-                        // 3) EQ / appearance SharedPreferences the classic backup used to drop, so EQ presets
-                        //    survive a restore. NEVER the license (jr_license is not in the whitelist).
-                        val sharedPrefsDir = java.io.File(context.dataDir, "shared_prefs")
-                        EQ_APPEARANCE_PREFS.forEach { name ->
-                            val f = java.io.File(sharedPrefsDir, "$name.xml")
-                            // Row 908: the second lock — no session, licence or credential file, whatever the whitelist says.
-                            if (f.exists() && iad1tya.echo.music.backup.BackupExclusions.allows("shared_prefs/$name.xml")) {
-                                outputStream.putNextEntry(ZipEntry("shared_prefs/$name.xml"))
-                                f.inputStream().use { it.copyTo(outputStream) }
-                            }
-                        }
+                        writeEntries(outputStream, dbSnapshot!!, java.io.File(context.dataDir, "shared_prefs"))
                     }
                 }
             } finally {
@@ -148,6 +134,24 @@ class BackupRestoreViewModel @Inject constructor(
                     s.delete()
                     java.io.File(s.path + "-wal").delete()
                     java.io.File(s.path + "-shm").delete()
+                }
+            }
+        }
+
+        /** The archive's entries, without Android (row 1179: run by BackupRoundTripTest): the DB snapshot, then the whitelisted prefs. */
+        internal fun writeEntries(outputStream: java.util.zip.ZipOutputStream, dbSnapshot: java.io.File, sharedPrefsDir: java.io.File) {
+            FileInputStream(dbSnapshot.path).use { inputStream ->
+                outputStream.putNextEntry(ZipEntry(InternalDatabase.DB_NAME))
+                inputStream.copyTo(outputStream)
+            }
+            // 3) EQ / appearance SharedPreferences the classic backup used to drop, so EQ presets
+            //    survive a restore. NEVER the license (jr_license is not in the whitelist).
+            EQ_APPEARANCE_PREFS.forEach { name ->
+                val f = java.io.File(sharedPrefsDir, "$name.xml")
+                // Row 908: the second lock — no session, licence or credential file, whatever the whitelist says.
+                if (f.exists() && iad1tya.echo.music.backup.BackupExclusions.allows("shared_prefs/$name.xml")) {
+                    outputStream.putNextEntry(ZipEntry("shared_prefs/$name.xml"))
+                    f.inputStream().use { it.copyTo(outputStream) }
                 }
             }
         }
@@ -229,9 +233,9 @@ class BackupRestoreViewModel @Inject constructor(
                             name.startsWith("shared_prefs/") && name.endsWith(".xml") -> {
                                 // Sanitised basename (blocks zip path traversal) + whitelist so we only
                                 // ever write our own EQ/appearance prefs, never arbitrary files.
-                                val base = name.substringAfterLast('/')
-                                val prefName = base.removeSuffix(".xml")
-                                if (prefName in EQ_APPEARANCE_PREFS) {
+                                val base = restorablePrefFile(name)
+                                if (base != null) {
+                                    val prefName = base.removeSuffix(".xml")
                                     prefsTemps[base] = java.io.File(cacheDir, "restore_pref_$prefName.tmp").also { f ->
                                         f.delete()
                                         java.io.FileOutputStream(f).use { inputStream.copyTo(it) }
@@ -337,6 +341,27 @@ class BackupRestoreViewModel @Inject constructor(
             //          OWN live login; only the library DB + EQ presets are restored. Best-effort so a
             //          failure never aborts the restart. ----
             if (prefsTemps.isNotEmpty()) {
+                // Row 1253: an EQ from before «Aura Universal Pro v2» is coming back; the next start applies it again. Decided
+                // from the extracted files BEFORE writing them, so a write failing halfway still gets it re-applied. On its own:
+                // failing here never stops the files below from being restored.
+                runCatching {
+                    val v2 = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2
+                    if (v2.restoredEqPredatesDefaults(
+                            prefsTemps.keys,
+                            prefsTemps["echo_eq_prefs.xml"]?.readText(),
+                            prefsTemps["nanosonic_eq_profiles.xml"]?.readText(),
+                        )
+                    ) {
+                        withContext(kotlinx.coroutines.NonCancellable) {
+                            context.dataStore.edit {
+                                it[iad1tya.echo.music.constants.UniversalProV2ReapplyAfterRestoreKey] = true
+                                it[iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey] =
+                                    (it[iad1tya.echo.music.constants.UniversalProV2RestoredDeviceProfilesKey] == true) ||
+                                        "eq_device_profiles.xml" in prefsTemps
+                            }
+                        }
+                    }
+                }.onFailure { Timber.tag("RESTORE").w("Universal Pro v2 restore check failed (${it.javaClass.simpleName})") }
                 runCatching {
                     // EQ presets etc. live at <dataDir>/shared_prefs/<name>.xml. Overwriting the XML is
                     // picked up on the next launch (the process restarts below).
@@ -351,11 +376,6 @@ class BackupRestoreViewModel @Inject constructor(
             }
 
             cleanupRestoreTemps(dbTemp, settingsTemp, prefsTemps)
-
-            // Force this version's one-time setup (App.initializeSettings) to re-run on next launch.
-            // The restored settings file carries the old profile's init guards, which would otherwise
-            // suppress newly seeded defaults/features ("new features don't appear after restore").
-            runCatching { java.io.File(context.filesDir, POST_RESTORE_REINIT_FLAG).createNewFile() }
 
             if (dbClosedForRestore) {
                 withContext(kotlinx.coroutines.NonCancellable) {
@@ -838,6 +858,13 @@ class BackupRestoreViewModel @Inject constructor(
     companion object {
         const val SETTINGS_FILENAME = "settings.preferences_pb"
 
+        /** The file a `shared_prefs/…` backup entry is restored to (its basename), or null when it is not in the whitelist (row 1179, tested). */
+        internal fun restorablePrefFile(entryName: String): String? {
+            if (!entryName.startsWith("shared_prefs/") || !entryName.endsWith(".xml")) return null
+            val base = entryName.substringAfterLast('/')
+            return base.takeIf { it.removeSuffix(".xml") in EQ_APPEARANCE_PREFS }
+        }
+
         /**
          * EQ / appearance SharedPreferences (by file name) included in the backup ZIP under
          * `shared_prefs/<name>.xml` so EQ presets survive a restore (the classic backup dropped them).
@@ -851,9 +878,8 @@ class BackupRestoreViewModel @Inject constructor(
         )
 
         /**
-         * Marker file written after a successful restore. [iad1tya.echo.music.App.initializeSettings]
-         * detects it on the next launch and clears the restored one-time init guards so this app
-         * version's seeded defaults/features re-apply, then deletes it.
+         * Row 1175: no longer written — a restore keeps this device's own settings, so nothing is re-seeded after it. The app
+         * only deletes a marker an older version left behind.
          */
         const val POST_RESTORE_REINIT_FLAG = "post_restore_reseed.flag"
     }

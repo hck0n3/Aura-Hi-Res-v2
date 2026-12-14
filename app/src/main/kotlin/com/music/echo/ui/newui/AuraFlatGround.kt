@@ -25,7 +25,7 @@ import kotlin.math.sin
  *  2. lightness: those pixels' own (chroma-weighted), but never more than [MEDIAN_HEADROOM] above the cover's median — a dark
  *     cover keeps a dark ground — within [GROUND_MIN_LIGHTNESS]..[GROUND_MAX_LIGHTNESS] (TIDAL's darkest and lightest measured);
  *  3. chroma: theirs, at most [MAX_GROUND_CHROMA] and [MAX_RELATIVE_CHROMA] of the most colourful in-gamut colour at that
- *     lightness and hue (TIDAL's highest measured: 0.65) — no colour at the gamut's edge, where a dark yellow turns olive;
+ *     lightness and hue (TIDAL's highest measured: 0.65, [TIDAL_RELATIVE_CHROMA]; option B raised both, row 1086) — no colour at the gamut's edge, where a dark yellow turns olive;
  *  4. then darker in [GROUND_LIGHTNESS_STEP] steps until white text reads at ≥ [MIN_WHITE_CONTRAST]:1.
  * Review of row 1065 (the owner rejected olive): a yellow or gold hue moves towards TIDAL's own answer to «El Baúl», amber;
  * reviews 2 and 3 made it graded and never olive ([amberWeight], [oliveWeight]: the old 85°..115° switch sent `#F2C21B`,
@@ -56,8 +56,27 @@ internal object AuraFlatGround {
     const val GROUND_MAX_LIGHTNESS = 0.55f
     const val MEDIAN_HEADROOM = 0.05f
     // Review of row 1065: TIDAL's most colourful ground measured (the lips', C 0.081; it was 0.07, below TIDAL's own).
-    const val MAX_GROUND_CHROMA = 0.081f
-    const val MAX_RELATIVE_CHROMA = 0.65f
+    // Owner 2026-12-12 («quiero que esa paleta la mejores, que quede más de acuerdo con los colores de las portadas»), option B of
+    // the comparison page («Más color + el que más se ve»): the cover's own colour, 1.6× its measured chroma, up to 0.13 and 85 % of
+    // the most colourful in-gamut colour (white text still reads, step 4 below); the hue the cover SHOWS most wins.
+    const val MAX_GROUND_CHROMA = 0.13f
+    const val MAX_RELATIVE_CHROMA = 0.85f
+    const val CHROMA_BOOST = 1.6f
+
+    // Option B's vote by area: a clearly coloured pixel counts 1, a faint one [AREA_VOTE_FAINT], so a large field of one colour
+    // beats a few very saturated details (a small red logo on a blue cover).
+    const val AREA_VOTE_CHROMA = 0.04f
+    const val AREA_VOTE_FAINT = 0.25f
+
+    // The yellow-to-green hues keep row 1065's recipe whole (TIDAL's cap [TIDAL_MAX_CHROMA], no boost): its amber and olive rules
+    // are tuned there and B's extra colour made them jump between neighbouring covers. B's extra fades in by a raised cosine from
+    // [YELLOW_GREEN_FULL_MIN]..[YELLOW_GREEN_FULL_MAX] out to [YELLOW_GREEN_FROM] and [YELLOW_GREEN_TO].
+    const val TIDAL_MAX_CHROMA = 0.081f
+    const val TIDAL_RELATIVE_CHROMA = 0.65f
+    const val YELLOW_GREEN_FROM = 55f
+    const val YELLOW_GREEN_FULL_MIN = 75f
+    const val YELLOW_GREEN_FULL_MAX = 125f
+    const val YELLOW_GREEN_TO = 145f
     const val GROUND_LIGHTNESS_STEP = 0.01f
     const val MIN_WHITE_CONTRAST = 4.5f
 
@@ -123,8 +142,9 @@ internal object AuraFlatGround {
             val chroma = hypot(lab[1], lab[2])
             if (chroma < PIXEL_MIN_CHROMA) continue
             val hueBand = band(oklabHue(lab[1], lab[2]))
-            anyLightnessBands[hueBand] += chroma
-            if (lab[0] in PIXEL_MIN_LIGHTNESS..PIXEL_MAX_LIGHTNESS) bands[hueBand] += chroma
+            val vote = if (chroma >= AREA_VOTE_CHROMA) 1f else AREA_VOTE_FAINT
+            anyLightnessBands[hueBand] += vote
+            if (lab[0] in PIXEL_MIN_LIGHTNESS..PIXEL_MAX_LIGHTNESS) bands[hueBand] += vote
         }
         if (count == 0) return FALLBACK_ARGB
         val anyLightness = bands.none { it > 0f }
@@ -165,13 +185,17 @@ internal object AuraFlatGround {
         var hue = 0f
         var chroma = 0f
         var lightness: Float
+        // Review of row 1086: how far the cover's OWN hue (before the amber shift below) keeps row 1065's recipe, for the boost,
+        // the cap and the gamut share alike — a gold cover shifted towards amber kept TIDAL's boost but lost its cap.
+        var keep = 0f
         if (weight <= 0f) {
             // A black-and-white cover: a neutral ground at the cover's own lightness, never an invented hue.
             lightness = minOf(lightnessSum / count, darkCeiling)
         } else {
             hue = oklabHue(a, b)
             lightness = minOf(weightedLightness / weight, darkCeiling)
-            chroma = weightedChroma / weight
+            keep = yellowGreenWeight(hue)
+            chroma = weightedChroma / weight * (1f + (CHROMA_BOOST - 1f) * (1f - keep))
         }
         // The cover's own lightness, into TIDAL's warm range: a pastel yellow stays lighter than a dark one.
         val warm = GROUND_MIN_LIGHTNESS + (lightness.coerceIn(GROUND_MIN_LIGHTNESS, 1f) - GROUND_MIN_LIGHTNESS) *
@@ -180,15 +204,21 @@ internal object AuraFlatGround {
         val amber = amberWeight(hue)
         lightness += (warm - lightness) * amber
         hue -= AMBER_SHIFT * amber
-        val chromaCap = MAX_GROUND_CHROMA - (MAX_GROUND_CHROMA - OLIVE_MAX_CHROMA) * oliveWeight(hue)
+        val chromaCap = TIDAL_MAX_CHROMA - (TIDAL_MAX_CHROMA - OLIVE_MAX_CHROMA) * oliveWeight(hue) +
+            (MAX_GROUND_CHROMA - TIDAL_MAX_CHROMA) * (1f - keep)
+        val relative = TIDAL_RELATIVE_CHROMA + (MAX_RELATIVE_CHROMA - TIDAL_RELATIVE_CHROMA) * (1f - keep)
         while (true) {
-            val ground = oklchToArgb(lightness, minOf(chroma, chromaCap, MAX_RELATIVE_CHROMA * maxChroma(lightness, hue)), hue)
+            val ground = oklchToArgb(lightness, minOf(chroma, chromaCap, relative * maxChroma(lightness, hue)), hue)
             if (whiteContrast(ground) >= MIN_WHITE_CONTRAST || lightness <= 0f) return ground
             lightness = (lightness - GROUND_LIGHTNESS_STEP).coerceAtLeast(0f)
         }
     }
 
     private const val LIGHTNESS_BINS = 256
+
+    /** How far a [hue] is a yellow-to-green one, where row 1065's recipe stays whole (see [TIDAL_MAX_CHROMA]). */
+    fun yellowGreenWeight(hue: Float): Float =
+        plateau(hue, YELLOW_GREEN_FROM, YELLOW_GREEN_FULL_MIN, YELLOW_GREEN_FULL_MAX, YELLOW_GREEN_TO)
 
     /** How far a cover's [hue] is a yellow / gold one: 1 on [AMBER_FULL_MIN]..[AMBER_FULL_MAX], 0 outside the edges, a raised cosine between. */
     fun amberWeight(hue: Float): Float = plateau(hue, AMBER_FROM_MIN, AMBER_FULL_MIN, AMBER_FULL_MAX, AMBER_FROM_MAX)

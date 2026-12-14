@@ -59,6 +59,8 @@ import iad1tya.echo.music.tvlink.TvLinkCode
 import iad1tya.echo.music.tvlink.TvLinkKeys
 import iad1tya.echo.music.tvlink.TvLinkRelay
 import iad1tya.echo.music.tvlink.TvLinkSession
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import iad1tya.echo.music.ui.component.AuraOutlinedButton
 import iad1tya.echo.music.ui.component.AuraTopAppBar
 import iad1tya.echo.music.ui.component.IconButton
@@ -510,6 +512,8 @@ private fun TvLinkScaffold(
     title: String,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
+    // Row 1137: on «C · Dial» the page's content sits on a group's opaque plate.
+    val dialPlate = iad1tya.echo.music.ui.component.auraSettingsDialOn()
     Scaffold(
         topBar = {
             AuraTopAppBar(
@@ -526,9 +530,20 @@ private fun TvLinkScaffold(
         Column(
             modifier = Modifier
                 .padding(padding)
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal))
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .then(
+                    if (dialPlate) {
+                        Modifier
+                            .clip(iad1tya.echo.music.ui.component.AuraSettingsDialPlateShape)
+                            .background(iad1tya.echo.music.ui.component.AuraSettingsDialPlateFill)
+                            .padding(16.dp)
+                    } else {
+                        Modifier
+                    },
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )

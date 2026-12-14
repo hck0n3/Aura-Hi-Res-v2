@@ -352,7 +352,8 @@ object EjsNTransformSolver {
             runCatching {
                 val dir = preprocessedDir(webView.context)
                 dir.mkdirs()
-                dir.listFiles { f -> f.name.startsWith(PRE_PREFIX) }?.forEach { it.delete() }
+                // Every bundle's copies, not only this one's: an older solver's preprocessed player is never read again.
+                dir.listFiles { f -> f.name.startsWith("ejs_pre_") }?.forEach { it.delete() }
                 val tmp = File(dir, "${PRE_PREFIX}tmp")
                 tmp.writeText(code)
                 if (!tmp.renameTo(preprocessedFile(webView.context, playerHash))) tmp.delete()
@@ -446,7 +447,7 @@ object EjsNTransformSolver {
             private const val EVAL_TIMEOUT_MS = 8_000L
 
             // The cache key names the solver bundle too, so shipping a new core never reuses an old preprocessed player.
-            private const val PRE_PREFIX = "ejs_pre_080a1_"
+            private const val PRE_PREFIX = "ejs_pre_090a1_"
 
             /**
              * Returns null if the WebView never fired onSolverReady/onSolverError within

@@ -90,11 +90,12 @@ class AuraBitChordHomeGuardTest {
     fun `the top bar, the blur and the heading`() {
         val home = main("ui/newui/AuraHomeScreen.kt")
         assertTrue(home.contains("val homeChrome = rememberAuraTopChromeScroll(listState)"))
-        assertTrue(home.contains("val fadeHaze = if (newHome) rememberAuraTopFadeHazeState() else null"))
+        // Row 1140: the album page's gate and tint (AuraTabTopBlurGuardTest).
+        assertTrue(home.contains("val fadeHaze = if (newHome) rememberAuraTopFadeHazeState(phoneDetail = auraDetailTopFadeOn()) else null"))
         assertTrue(home.contains("modifier = Modifier.fillMaxSize().auraTopFadeSource(fadeHaze).tvFocusRestorer(),"))
         assertTrue(home.contains("auraBitChordHomeContentPadding(LocalPlayerAwareWindowInsets.current.asPaddingValues())"))
         val chrome = home.substringAfter("if (newHome) {\n            AuraTopFadeBlur(").substringBefore("\n        }\n")
-        assertTrue(chrome.contains("pageColor = { AuraPalette.GroundDrawn },"))
+        assertTrue(chrome.contains("pageColor = { AuraPalette.PageGroundDrawn },"))
         assertTrue(chrome.contains("AuraBitChordHomeTopBar("))
         // Review of row 1031 (rule 7): nothing under the blur moves every frame while music plays. The «sonando» bars (Top Picks'
         // and the rows') hold still under the strip through row 1032's watch, which finds Inicio's list as the blur's source.
@@ -243,10 +244,9 @@ class AuraBitChordHomeGuardTest {
     @Test
     fun `row 1055 - BitChord's order, lead shelf, cards and type, on the new Inicio on a phone only`() {
         val home = main("ui/newui/AuraHomeScreen.kt")
-        // Review of row 1055: all of it on the phone only (compact width, not landscape), the hero's gate; a tablet, an unfolded
-        // foldable or a landscape phone keeps the new Inicio it had.
+        // Review of row 1055: BitChord's shelf order stays phone-only; owner 2026-12-11: the hero also opens on wide Inicio.
         assertTrue(home.contains("val phoneBitChord = newHome && homeWindow.widthClass == AuraWidthClass.Compact && !homeWindow.isCompactHeight"))
-        assertTrue(main("ui/newui/AuraHomeHero.kt").contains("if (!enabled || window.widthClass != AuraWidthClass.Compact || window.isCompactHeight) return null"))
+        assertTrue(main("ui/newui/AuraHomeHero.kt").contains("if (!enabled || window.isCompactHeight) return null"))
         val local = main("ui/newui/AuraBitChordHome.kt")
         assertTrue(local.contains("internal val LocalAuraBitChordHomePhone = staticCompositionLocalOf { false }"))
         assertTrue(local.contains("internal fun auraBitChordHomePhone(): Boolean = LocalAuraBitChordHome.current && LocalAuraBitChordHomePhone.current"))

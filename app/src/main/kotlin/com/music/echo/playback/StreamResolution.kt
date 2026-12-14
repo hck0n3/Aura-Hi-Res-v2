@@ -515,6 +515,8 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
             return@Factory try {
                 iad1tya.echo.music.cloud.CloudPlayback.resolve(this, dataSpec, mediaId)
             } catch (e: iad1tya.echo.music.cloud.CloudPlaybackException) {
+                // Row 1166: why a cloud song did not start, in the shared log (the reason only: no id, path or URL).
+                Timber.tag(TAG).w("CLOUD_PLAY_FAIL reason=%s", e.reason?.name ?: "NOT_INDEXED")
                 if (e.reason == iad1tya.echo.music.cloud.CloudFailure.NO_NETWORK) {
                     throw PlaybackException(
                         getString(R.string.error_offline_not_downloaded),

@@ -1,5 +1,14 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.height
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -81,6 +90,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -152,6 +162,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalDensity
 
 /**
  * The five tabs of the new Biblioteca.
@@ -194,6 +209,7 @@ private fun <T : Enum<T>> AuraSortControl(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val currentLabelRes = options.firstOrNull { it.first == sortType }?.second
+    val crystal = auraBitChordGlass()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -212,9 +228,16 @@ private fun <T : Enum<T>> AuraSortControl(
                     .minimumInteractiveComponentSize()
                     .auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)
                     .clip(AuraShapes.Pill)
-                    .background(AuraPalette.SurfaceFill)
-                    // Row 567: the same hairline as the other Biblioteca buttons (the sort pill was the one without it).
-                    .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+                    .then(
+                        if (crystal) {
+                            Modifier.auraTopControlGlass(AuraShapes.Pill)
+                        } else {
+                            // Row 567: SurfaceFill + hairline when BitChord glass is off.
+                            Modifier
+                                .background(AuraPalette.SurfaceFill)
+                                .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+                        },
+                    )
                     .auraClickableInternal(
                         onClick = { ActionLog.tap(ActionId.LIB_SORT_OPEN); expanded = true },
                         contentDescription = stringResource(R.string.cd_change_sort_order),
@@ -253,16 +276,24 @@ private fun <T : Enum<T>> AuraSortControl(
             }
         }
         if (showDirection) {
-            AuraIconButton(
-                icon = AuraIcons.ChevronDown,
-                // The classic header hardcodes "Toggle sort order" in English; the new UI owns this string
-                // and the app's user-facing language is Spanish.
-                contentDescription = stringResource(R.string.cd_reverse_sort_order),
-                onClick = { onSortDescendingChange(!sortDescending) },
-                size = 16.dp,
-                tint = AuraPalette.OnGroundMuted,
-                modifier = Modifier.graphicsLayer { rotationZ = if (sortDescending) 0f else 180f },
-            )
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .then(if (crystal) Modifier.auraTopControlGlass(CircleShape) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                AuraIconButton(
+                    icon = AuraIcons.ChevronDown,
+                    // The classic header hardcodes "Toggle sort order" in English; the new UI owns this string
+                    // and the app's user-facing language is Spanish.
+                    contentDescription = stringResource(R.string.cd_reverse_sort_order),
+                    onClick = { onSortDescendingChange(!sortDescending) },
+                    size = 16.dp,
+                    tint = AuraPalette.OnGroundMuted,
+                    modifier = Modifier.graphicsLayer { rotationZ = if (sortDescending) 0f else 180f },
+                )
+            }
         }
         // Grouped with the two controls it belongs with, and BEFORE the weighted spacer, so the 48 dp
         // touch target this costs is taken out of the trailing count — the only shrinkable thing in the
@@ -271,13 +302,21 @@ private fun <T : Enum<T>> AuraSortControl(
         // there is slack for the whole count on a 393 dp phone; on the longest label ("Tiempo de
         // reproducción") the count ellipsises, which it already did before this glyph arrived.
         if (onToggleSearch != null && searchLabel != null) {
-            AuraIconButton(
-                icon = AuraIcons.Search,
-                contentDescription = searchLabel,
-                onClick = { ActionLog.tap(ActionId.LIB_SEARCH); onToggleSearch() },
-                size = 16.dp,
-                tint = if (searchOpen) AuraPalette.Teal else AuraPalette.OnGroundFaint,
-            )
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .then(if (crystal) Modifier.auraTopControlGlass(CircleShape) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                AuraIconButton(
+                    icon = AuraIcons.Search,
+                    contentDescription = searchLabel,
+                    onClick = { ActionLog.tap(ActionId.LIB_SEARCH); onToggleSearch() },
+                    size = 16.dp,
+                    tint = if (searchOpen) AuraPalette.Teal else AuraPalette.OnGroundFaint,
+                )
+            }
         }
         Box(Modifier.weight(1f))
         trailing?.invoke()
@@ -323,8 +362,15 @@ private fun AuraSearchField(
             .fillMaxWidth()
             .padding(horizontal = auraLibraryGutter(), vertical = 10.dp)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+            .then(
+                if (auraBitChordGlass()) {
+                    Modifier.auraTopControlGlass(AuraShapes.Card)
+                } else {
+                    Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+                },
+            )
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         AuraIconGlyph(
@@ -394,6 +440,12 @@ fun AuraLibraryHub(
      */
     bitChordTitle: String? = null,
     bitChordChips: (@Composable () -> Unit)? = null,
+    /**
+     * Row 1124 (owner 2026-12-13, «C · Compacto sólido»): the phone's compact solid hub — the lower covers' heading, the shortcuts as
+     * small tiles three to a row, «Fijados» as one solid panel of rows with every control on its label line, «Ver todo» as a thin bar
+     * ([bitChordChips] carries the segmented control with the «+»). False: exactly as before.
+     */
+    compacto: Boolean = false,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -417,6 +469,12 @@ fun AuraLibraryHub(
     val (pinSort, onPinSortChange) = rememberEnumPreference(LibraryPinSortKey, LibraryPinSort.MANUAL)
     val (pinSortDescending, onPinSortDescendingChange) = rememberPreference(LibraryPinSortDescendingKey, false)
     var viewType by rememberEnumPreference(LibraryPinsViewTypeKey, LibraryViewType.GRID)
+    val pinSortOptions = listOf(
+        LibraryPinSort.MANUAL to R.string.library_pins_sort_manual,
+        LibraryPinSort.CREATE_DATE to R.string.sort_by_create_date,
+        LibraryPinSort.NAME to R.string.sort_by_name,
+        LibraryPinSort.LAST_UPDATED to R.string.sort_by_last_updated,
+    )
 
     val albums by viewModel.albums.collectAsState()
     val artists by viewModel.artists.collectAsState()
@@ -529,17 +587,27 @@ fun AuraLibraryHub(
     AuraScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
     ScrollStateBusReporter { listState.isScrollInProgress }
-    // Row 1032: BitChord's top chrome — the blur over what passes under it (row 1037: no bar title, so no scroll read).
-    val topFadeHaze = if (bitChordTitle != null) rememberAuraTopFadeHazeState() else null
+    // Row 1032: BitChord's top chrome — the blur over what passes under it (row 1037: no bar title; the scroll is read only for the fade over the covers, in its draw).
+    // Row 1140: the album page's gate — a real blur on a narrow pane whatever the Liquid Glass switch says.
+    val topFadeHaze = if (bitChordTitle != null) rememberAuraTopFadeHazeState(phoneDetail = auraDetailTopFadeOn()) else null
+    // Owner 2026-12-12: the covers' heading only on a phone held upright, as Inicio's hero (rememberAuraHomeHeroPlan).
+    val heroWindow = auraWindowInfo()
+    val heroPhone = heroWindow.widthClass == AuraWidthClass.Compact && !heroWindow.isCompactHeight
+    val heroCovers = remember(albums, playlists, heroPhone) {
+        if (bitChordTitle != null && heroPhone) auraLibraryHeroCovers(albums, playlists) else emptyList()
+    }
+    // Inicio's top blur over its hero: none while the covers show, full once the list has scrolled a bar's height.
+    val heroTopFadeChrome = remember { AuraHomeHeroChrome() }
+    val hubTopFade = rememberAuraHomeHeroTopFade(listState, heroCovers.isNotEmpty(), heroTopFadeChrome) { 1f }
     val editKeys = remember { mutableStateListOf<String>() }
     var dragDirty by remember { mutableStateOf(false) }
     val reorderInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     val reorderState = rememberReorderableLazyListState(
         lazyListState = listState,
-        // Row 1032 (review): on BitChord's hub the list starts under the frosted bar — the drag scrolls up from its edge,
-        // not once the row is already hidden under it.
+        // Row 1032 (review): the drag scrolls up from the list's top edge, not once the row is already hidden there.
+        // Row 1151 (review): no frosted bar any more — the hub's list starts right under the status bar.
         scrollThresholdPadding = if (bitChordTitle != null) {
-            auraBitChordContentPadding(reorderInsets, reorderInsets.calculateTopPadding() + auraTopBarContentPadding())
+            auraBitChordContentPadding(reorderInsets, reorderInsets.calculateTopPadding() + auraTabContentTop())
         } else {
             reorderInsets
         },
@@ -582,6 +650,10 @@ fun AuraLibraryHub(
     val favoriteAlbumsLabel = stringResource(R.string.favorite_albums)
     val podcastsLabel = stringResource(R.string.podcasts)
     val localLabel = stringResource(R.string.filter_local)
+    val cloudLibraryLabel = stringResource(R.string.cloud_library_title)
+    // Row 1212 (review): the cloud glyph is «Nube» alone; «En caché» (songs kept from listening) takes the classic UI's own
+    // «cached» arrows (Items.kt, cached_playlist), so the hub never shows two clouds side by side.
+    val cachedIcon = ImageVector.vectorResource(R.drawable.cached)
     // The tiles obey the same toggles as the classic UI (F9: every appearance setting must work in the new UI too).
     val shortcuts = buildList<AuraLibraryShortcut> {
         if (showLiked) add(AuraLibraryShortcut(AuraIcons.HeartFilled, likedLabel) { navController.navigate("auto_playlist/liked") })
@@ -591,7 +663,7 @@ fun AuraLibraryHub(
         }
         if (showTop) add(AuraLibraryShortcut(AuraIcons.Speed, topLabel) { navController.navigate("top_playlist/$topSize") })
         if (showDownloaded) add(AuraLibraryShortcut(AuraIcons.Downloaded, downloadedLabel) { navController.navigate("auto_playlist/downloaded") })
-        if (showCached) add(AuraLibraryShortcut(AuraIcons.Cloud, cachedLabel) { navController.navigate("cache_playlist/cached") })
+        if (showCached) add(AuraLibraryShortcut(cachedIcon, cachedLabel) { navController.navigate("cache_playlist/cached") })
         add(AuraLibraryShortcut(AuraIcons.Album, favoriteAlbumsLabel) { navController.navigate("favorite_albums") })
         // Row 570: the «Novedades» tile that sat here is gone (owner 2026-10-31: «no quiero nada repetido en Aura»). It opened the classic
         // radar list; the Novedades tab of the bar shows the SAME radar rows (plus the hero, the upcoming ones and YouTube's new
@@ -600,6 +672,9 @@ fun AuraLibraryHub(
         // Owner request: Local must be visible the moment Biblioteca opens — it switches to the LOCAL chip in place (same
         // embedded LocalSongScreen, same scan sheet — no second route, no second screen).
         add(AuraLibraryShortcut(AuraIcons.Device, localLabel, onOpenLocal))
+        // Row 1212 (owner 2026-12-14: «en la biblioteca haya un apartado para esa música de nube»): the cloud's songs, next to Local
+        // (which stays what is on the phone, row 855).
+        add(AuraLibraryShortcut(AuraIcons.Cloud, cloudLibraryLabel) { ActionLog.tap(ActionId.LIB_CLOUD); navController.navigate("cloud_library") })
     }
 
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -610,7 +685,15 @@ fun AuraLibraryHub(
             // The PANE, not the window: with the player column open the Library is much narrower than the screen.
             val paneWidth = maxWidth
             // Row 1032: BitChord's library grid (as many 140 dp cards as fit, 2 to 5, 12 dp apart) inside its 16 dp gutters.
-            val bitChordGrid = if (bitChordTitle != null) auraBitChordLibraryGrid(paneWidth - AURA_BITCHORD_GUTTER * 2) else null
+            // Row 1145: on a wide pane, the sizing rule's columns of covers (row 1133: 3 / 4 / 5); the phone keeps the count above.
+            val bitChordGrid = if (bitChordTitle != null) {
+                auraBitChordLibraryGrid(
+                    paneWidth - AURA_BITCHORD_GUTTER * 2,
+                    wideColumns = auraWideGridColumns(auraWideSizingPaneDp(), AuraWideItem.Cover),
+                )
+            } else {
+                null
+            }
             val columns = bitChordGrid?.first ?: auraLibraryPinColumns(paneWidth)
             val cardWidth = bitChordGrid?.second ?: auraLibraryPinCardWidth(paneWidth, columns)
             val gutter = if (bitChordTitle != null) AURA_BITCHORD_GUTTER else AuraSpacing.Gutter
@@ -619,23 +702,39 @@ fun AuraLibraryHub(
             LazyColumn(
                 state = listState,
                 contentPadding = if (bitChordTitle != null) {
-                    auraBitChordContentPadding(insetPadding, insetPadding.calculateTopPadding() + auraTopBarContentPadding())
+                    auraBitChordContentPadding(insetPadding, insetPadding.calculateTopPadding() + auraTabContentTop())
                 } else {
                     insetPadding
                 },
                 // Row 897: the remote comes back to the row it left instead of the first one.
-                modifier = Modifier.fillMaxSize().auraTopFadeSource(topFadeHaze).tvFocusRestorer(),
+                modifier = Modifier.fillMaxSize().auraTopFadeSource(topFadeHaze, noBar = true).tvFocusRestorer(),
             ) {
                 if (bitChordTitle != null) {
                     item(key = "aura_hub_bitchord_header", contentType = "aura_hub_bitchord_header") {
                         Column {
-                            AuraBitChordPageTitle(bitChordTitle)
+                            // Owner 2026-12-12 («Cabecera como Inicio»): the saved covers under the big title, as Inicio's hero.
+                            if (heroCovers.isNotEmpty()) {
+                                AuraLibraryHero(
+                                    title = bitChordTitle,
+                                    covers = heroCovers,
+                                    pullUp = insetPadding.calculateTopPadding() + auraTabContentTop(),
+                                    compact = compacto,
+                                )
+                            } else {
+                                AuraBitChordPageTitle(bitChordTitle)
+                            }
                             bitChordChips?.invoke()
                         }
                     }
                 }
                 // While reordering the shortcuts step aside: the list being dragged gets the screen (they are back on «Listo»).
-                if (!editing) {
+                if (!editing && compacto) {
+                    // Row 1124: every shortcut kept (same list, same hide rules, same actions) as small solid tiles.
+                    item(key = "aura_hub_compacto_shortcuts", contentType = "aura_hub_compacto_shortcuts") {
+                        AuraCompactoShortcutTiles(shortcuts = shortcuts, modifier = Modifier.animateItem())
+                    }
+                }
+                if (!editing && !compacto) {
                     item(key = "aura_hub_shortcuts", contentType = "aura_hub_shortcuts") {
                         if (bitChordTitle != null) {
                             // Row 1032: BitChord's folder rows, every shortcut kept.
@@ -666,7 +765,49 @@ fun AuraLibraryHub(
                     editing = !editing
                 }
                 item(key = "aura_hub_pins_header", contentType = "aura_hub_pins_header") {
-                    if (bitChordTitle != null) {
+                    if (compacto) {
+                        // Row 1124: the panel's label line carries «FIJADOS · N», the sort, the grid / list switch and «Editar» / «Listo»;
+                        // the kind filter goes under it, inside the panel. Same conditions as before: controls with 2+ pins and not editing.
+                        val pinControls = resolved.size >= 2 && !editing
+                        AuraCompactoPinsHeader(
+                            count = resolved.size,
+                            editing = editing,
+                            onToggleEdit = toggleEdit,
+                            controls = if (pinControls) {
+                                ({
+                                    AuraCompactoSortControl(
+                                        sortType = pinSort,
+                                        sortDescending = pinSortDescending,
+                                        options = pinSortOptions,
+                                        onSortTypeChange = onPinSortChange,
+                                        onSortDescendingChange = onPinSortDescendingChange,
+                                        showDirection = pinSort != LibraryPinSort.MANUAL,
+                                    )
+                                    AuraViewTypeToggle(viewType, glass = false) { viewType = it }
+                                })
+                            } else {
+                                null
+                            },
+                            filter = if (pinControls && presentKinds.size > 1) {
+                                ({
+                                    AuraCompactoSegmented(
+                                        options = AuraPinFilter.entries
+                                            .filter { it.kind == null || it.kind in presentKinds }
+                                            .map { it to stringResource(it.labelRes) },
+                                        selected = activeFilter,
+                                        onSelect = { ActionLog.tap(ActionId.LIB_FILTER_CHIP); kindFilterOrdinal = it.ordinal },
+                                        thin = true,
+                                        modifier = Modifier.padding(end = 8.dp, bottom = 10.dp),
+                                    )
+                                })
+                            } else {
+                                null
+                            },
+                            // The grid keeps the app's cover grid under the panel; every other state continues it.
+                            last = resolved.isNotEmpty() && !editing && viewType == LibraryViewType.GRID,
+                            modifier = Modifier.animateItem(),
+                        )
+                    } else if (bitChordTitle != null) {
                         // Row 1032: «Fijados» as BitChord's shelf heading; «Editar» / «Listo» is its text action.
                         val count = resolved.size
                         AuraBitChordShelfHeader(
@@ -693,10 +834,17 @@ fun AuraLibraryHub(
 
                 if (resolved.isEmpty()) {
                     item(key = "aura_hub_pins_empty", contentType = "aura_hub_pins_empty") {
-                        AuraPinsEmptyCard(onOpenFilter = onOpenFilter, modifier = Modifier.animateItem())
+                        if (compacto) {
+                            AuraCompactoPinsEmpty(onOpenFilter = onOpenFilter, modifier = Modifier.animateItem())
+                        } else {
+                            AuraPinsEmptyCard(onOpenFilter = onOpenFilter, modifier = Modifier.animateItem())
+                        }
                     }
                 } else if (editing) {
                     item(key = "aura_hub_pins_edit_hint", contentType = "aura_hub_pins_edit_hint") {
+                        if (compacto) {
+                            AuraCompactoEditHint(modifier = Modifier.animateItem())
+                        } else {
                         Text(
                             text = stringResource(R.string.library_pins_edit_hint),
                             style = AuraType.RowSubtitle,
@@ -705,6 +853,7 @@ fun AuraLibraryHub(
                                 .animateItem()
                                 .padding(horizontal = gutter, vertical = 8.dp),
                         )
+                        }
                     }
                     items(editKeys, key = { it }, contentType = { "aura_hub_pin_edit_row" }) { key ->
                         val r = byKey[key]
@@ -736,9 +885,10 @@ fun AuraLibraryHub(
                                     artwork = {
                                         AuraCover(
                                             thumbnailUrl = r.thumbnailUrl,
-                                            size = 52.dp,
+                                            size = if (compacto) 44.dp else 52.dp,
                                             seed = r.pin.id,
                                             shape = auraTypeVisual(r.contentKind).shape,
+                                            listArt = r.listArt,
                                         )
                                     },
                                     trailing = {
@@ -756,6 +906,8 @@ fun AuraLibraryHub(
                                         )
                                     },
                                     modifier = Modifier
+                                        // Row 1124: a part of the «Fijados» panel on the compact hub.
+                                        .then(if (compacto) Modifier.auraCompactoEditRow(last = key == editKeys.lastOrNull { it in byKey }) else Modifier)
                                         .then(
                                             if (isDragging) {
                                                 Modifier.background(AuraPalette.FloatingFill, AuraShapes.Highlight)
@@ -763,27 +915,22 @@ fun AuraLibraryHub(
                                                 Modifier
                                             },
                                         )
-                                        .padding(horizontal = gutter),
+                                        .then(if (compacto) Modifier else Modifier.padding(horizontal = gutter)),
                                 )
                             }
                         }
                     }
-                    item(key = "aura_hub_pins_jump_edit", contentType = "aura_hub_pins_jump") {
+                    if (!compacto) item(key = "aura_hub_pins_jump_edit", contentType = "aura_hub_pins_jump") {
                         AuraLibraryJumpRow(onOpenFilter = onOpenFilter, modifier = Modifier.padding(top = 8.dp))
                     }
                 } else {
-                    if (resolved.size >= 2) {
+                    if (resolved.size >= 2 && !compacto) {
                         item(key = "aura_hub_pins_controls", contentType = "aura_hub_pins_controls") {
                             Column(Modifier.animateItem()) {
                                 AuraSortControl(
                                     sortType = pinSort,
                                     sortDescending = pinSortDescending,
-                                    options = listOf(
-                                        LibraryPinSort.MANUAL to R.string.library_pins_sort_manual,
-                                        LibraryPinSort.CREATE_DATE to R.string.sort_by_create_date,
-                                        LibraryPinSort.NAME to R.string.sort_by_name,
-                                        LibraryPinSort.LAST_UPDATED to R.string.sort_by_last_updated,
-                                    ),
+                                    options = pinSortOptions,
                                     onSortTypeChange = onPinSortChange,
                                     onSortDescendingChange = onPinSortDescendingChange,
                                     // «Mi orden» is the user's own order: a direction would mean nothing.
@@ -803,7 +950,26 @@ fun AuraLibraryHub(
                         }
                     }
 
-                    if (viewType == LibraryViewType.GRID) {
+                    if (compacto && viewType == LibraryViewType.LIST) {
+                        // Row 1124: the pins as rows of the «Fijados» panel. Same taps, menus, ▶ and «sonando» marks as before.
+                        itemsIndexed(
+                            visible,
+                            key = { _, r -> r.key },
+                            contentType = { _, _ -> "aura_hub_compacto_pin_row" },
+                        ) { index, r ->
+                            AuraCompactoPinRow(
+                                resolved = r,
+                                last = index == visible.lastIndex,
+                                isActive = r.pin.kind == LibraryPinKind.ALBUM && r.pin.id == mediaMetadata?.album?.id,
+                                isPlaying = isPlaying,
+                                onClick = { ActionLog.tap(ActionId.LIB_PIN); openPin(r) },
+                                onLongClick = { ActionLog.tap(ActionId.LIB_PIN_MENU); openPinMenu(r) },
+                                onPlay = if (r.pin.kind == LibraryPinKind.ALBUM && r.album != null) ({ playAlbum(r.pin.id) }) else null,
+                                onMenu = { openPinMenu(r) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    } else if (viewType == LibraryViewType.GRID) {
                         items(
                             visible.chunked(columns),
                             key = { row -> "aura_hub_pin_row_" + row.first().key },
@@ -847,8 +1013,9 @@ fun AuraLibraryHub(
                                 isPlaying = isPlaying,
                                 artworkShape = visual.shape,
                                 artworkSize = visual.rowWidth,
-                                typeChip = visual.label,
+                                typeChip = visual.label.takeIf { r.contentKind != AuraContentKind.Playlist },
                                 generated = auraGeneratedCoverFor(r),
+                                listArt = r.listArt,
                                 onClick = { ActionLog.tap(ActionId.LIB_PIN); openPin(r) },
                                 onLongClick = { ActionLog.tap(ActionId.LIB_PIN_MENU); openPinMenu(r) },
                                 onMenuClick = { openPinMenu(r) },
@@ -881,24 +1048,32 @@ fun AuraLibraryHub(
                         }
                     }
 
-                    item(key = "aura_hub_pins_jump", contentType = "aura_hub_pins_jump") {
+                    if (!compacto) item(key = "aura_hub_pins_jump", contentType = "aura_hub_pins_jump") {
                         AuraLibraryJumpRow(onOpenFilter = onOpenFilter, modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+                // Row 1124: «Ver todo» as a thin bar under the panel (nothing pinned: the empty panel carries the same three doors).
+                if (compacto && resolved.isNotEmpty()) {
+                    item(key = "aura_hub_compacto_see_all", contentType = "aura_hub_compacto_see_all") {
+                        AuraCompactoSeeAll(
+                            onOpenFilter = onOpenFilter,
+                            modifier = Modifier
+                                .animateItem()
+                                .padding(bottom = 12.dp),
+                        )
                     }
                 }
             }
             if (bitChordTitle != null) {
                 // Row 1032: siblings drawn over the list they sample (AuraFrostedTopBar.kt); BitChord's Library fades from the top.
+                // Row 1151 (review): no frosted bar any more, so the strip covers the status bar and its run only.
                 AuraTopFadeBlur(
                     hazeState = topFadeHaze,
-                    pageColor = { AuraPalette.GroundDrawn },
-                    topFadeAlpha = { 1f },
+                    pageColor = { AuraPalette.PageGroundDrawn },
+                    topFadeAlpha = hubTopFade,
                     modifier = Modifier.align(Alignment.TopCenter),
-                )
-                AuraFrostedTopBar(
-                    title = null,
-                    scrolled = { false },
-                    actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = paneWidth) }) else null,
-                    modifier = Modifier.align(Alignment.TopCenter),
+                    phoneDetail = auraDetailTopFadeOn(),
+                    noBar = true,
                 )
             }
         }
@@ -916,8 +1091,8 @@ fun AuraLibraryHub(
                 AuraPullRefreshIndicator(
                     state = pullRefreshState,
                     isRefreshing = isRefreshing,
-                    // Row 1032: under BitChord's bar, not behind it.
-                    modifier = if (bitChordTitle != null) Modifier.padding(top = auraTopBarHeight()) else Modifier,
+                    // Row 1032: under the status bar, not behind it (row 1151: no frosted bar any more).
+                    modifier = if (bitChordTitle != null) Modifier.padding(top = auraTabContentTop()) else Modifier,
                 )
             },
         ) { body() }
@@ -1480,6 +1655,7 @@ fun AuraLibraryAlbumsTab(
                     null
                 },
                 modifier = Modifier.animateItem(),
+                coverModifier = Modifier.auraSharedCoverElement(AuraSharedHeroKind.Album, album.id),
                 onClick = { ActionLog.tap(ActionId.LIB_ALBUM); navController.navigateOnce("album/${album.id}") },
                 onLongClick = {
                     ActionLog.tap(ActionId.LIB_ALBUM_MENU)
@@ -1629,6 +1805,7 @@ fun AuraLibraryArtistsTab(
                     null
                 },
                 modifier = Modifier.animateItem(),
+                coverModifier = Modifier.auraSharedCoverElement(AuraSharedHeroKind.Artist, artist.id),
                 onClick = { ActionLog.tap(ActionId.LIB_ARTIST); navController.navigateOnce("artist/${artist.id}") },
                 onLongClick = {
                     ActionLog.tap(ActionId.LIB_ARTIST_MENU)
@@ -1650,6 +1827,12 @@ fun AuraLibraryPlaylistsTab(
     onToggleSearch: () -> Unit,
     /** Opens the screen's «Crear lista» dialog (the floating «+» menu's own action). Null: the empty state has no button. */
     onCreatePlaylist: (() -> Unit)? = null,
+    /**
+     * Owner 2026-12-12 («Lista como Apple Music»), new design: Inicio's big title and the tabs' chips, scrolling as the list's
+     * first item (the hub's pattern, row 1032); the bar then has no title (row 1037: a title that scrolls away).
+     */
+    bitChordTitle: String? = null,
+    bitChordChips: (@Composable () -> Unit)? = null,
     viewModel: LibraryPlaylistsViewModel = hiltViewModel(),
 ) {
     val menuState = LocalMenuState.current
@@ -1719,14 +1902,46 @@ fun AuraLibraryPlaylistsTab(
     // `GridThumbnailHeight ± 24.dp` = 152 / 104 (LibraryAlbumsScreen.kt:259 and the twelve grids beside
     // it), rounded to the 150 this grid already drew so "Grande" is unchanged from what shipped.
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
-    val gridCellSize = auraLibraryCellSize(gridItemSize == GridItemSize.BIG)
     // Row 875: on a wide pane the list view lays its rows out in two or three columns (one on a phone, as always).
     val listColumns = rememberAuraLibraryListColumns()
     // Row 349: list/grid switch, same key as the classic tab.
-    var viewType by rememberEnumPreference(iad1tya.echo.music.constants.PlaylistViewTypeKey, iad1tya.echo.music.constants.LibraryViewType.GRID)
+    // Owner 2026-12-12 («Lista como Apple Music»): with the new design this tab opens as the list unless the switch was set
+    // (the switch keeps both); the previous design, TV and car keep the grid (row 1032).
+    val appleList = bitChordTitle != null
+    var viewType by rememberEnumPreference(
+        iad1tya.echo.music.constants.PlaylistViewTypeKey,
+        if (appleList) iad1tya.echo.music.constants.LibraryViewType.LIST else iad1tya.echo.music.constants.LibraryViewType.GRID,
+    )
+    // Row 1090 (owner 2026-12-12, grid «C · Destacada»): the new design's grid has three columns on a phone (four with «Pequeño»).
+    val featuredGrid = appleList && viewType == LibraryViewType.GRID
+    val gridCellSize = if (featuredGrid) {
+        auraLibraryFeaturedCellDp(auraPaneWidthDp(), auraLibraryGutter().value, gridItemSize == GridItemSize.BIG)?.dp
+            ?: auraLibraryCellSize(false).let { if (gridItemSize == GridItemSize.BIG) it else it * AURA_LIBRARY_DENSE_SMALL }
+    } else {
+        auraLibraryCellSize(gridItemSize == GridItemSize.BIG)
+    }
+    // Row 1090: «La que más escuchas» on top of that grid — the visible list whose songs were played longest these 30 days
+    // (none without such plays: nothing made up), not while the name filter is in use; it stays in the grid below too.
+    val mostPlayedIds by viewModel.mostPlayedIds.collectAsState()
+    val featured = remember(featuredGrid, mostPlayedIds, filteredPlaylists, playlistSearchQuery) {
+        if (!featuredGrid || playlistSearchQuery.isNotBlank()) {
+            null
+        } else {
+            mostPlayedIds.firstNotNullOfOrNull { id -> filteredPlaylists.firstOrNull { it.id == id && it.songCount > 0 } }
+        }
+    }
+    // Row 1090 (owner 2026-12-12, list «B · Grupos de cristal»): with one column the shortcuts and the lists sit in two glass groups.
+    val glassGroups = appleList && viewType == LibraryViewType.LIST && listColumns == 1
+    val groupKeys = remember(filteredPlaylists, shownExternal) {
+        filteredPlaylists.distinctBy { it.id }.map { it.id } +
+            shownExternal.filter { ArtistLists.parseKey(it.key) != null }.map { "aura_saved_external_${it.key}" }
+    }
+    fun groupOf(key: String): AuraShortcutGroup? =
+        if (glassGroups) AuraShortcutGroup(first = key == groupKeys.firstOrNull(), last = key == groupKeys.lastOrNull()) else null
 
     Column(Modifier.fillMaxSize()) {
-        if (searchOpen) {
+        // With the big title the field goes under it and the chips, as on the other tabs (title → chips → search).
+        if (searchOpen && !appleList) {
             AuraSearchField(
                 value = playlistSearchQuery,
                 onValueChange = { playlistSearchQuery = it },
@@ -1748,6 +1963,42 @@ fun AuraLibraryPlaylistsTab(
             .padding(horizontal = auraLibraryGridGutter(viewType))
             .tvFocusRestorer(),
     ) {
+        if (bitChordTitle != null) {
+            item(key = "aura_playlists_title", contentType = "aura_playlists_title", span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.auraBleedHorizontal(auraLibraryGridGutter(viewType))) {
+                    // AuraBitChordPageTitle's type and margins; «Listas de reproducción» is long, so it shrinks to fit one line —
+                    // with a large system font (where shrinking 30 % is not enough) it takes a second line instead of «…».
+                    val largeFont = LocalDensity.current.fontScale > 1.15f
+                    Text(
+                        text = bitChordTitle,
+                        style = AuraType.ScreenTitle,
+                        color = AuraPalette.OnGround,
+                        maxLines = if (largeFont) 2 else 1,
+                        overflow = AuraDefaultOverflow,
+                        autoSize = if (largeFont) {
+                            null
+                        } else {
+                            TextAutoSize.StepBased(
+                                minFontSize = AuraType.ScreenTitle.fontSize * 0.7f,
+                                maxFontSize = AuraType.ScreenTitle.fontSize,
+                            )
+                        },
+                        modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 8.dp, bottom = 8.dp),
+                    )
+                    bitChordChips?.invoke()
+                }
+            }
+            if (searchOpen) {
+                item(key = "aura_playlists_search", contentType = "aura_playlists_search", span = { GridItemSpan(maxLineSpan) }) {
+                    AuraSearchField(
+                        value = playlistSearchQuery,
+                        onValueChange = { playlistSearchQuery = it },
+                        placeholder = stringResource(R.string.search_playlists),
+                        modifier = Modifier.auraBleedHorizontal(auraLibraryGridGutter(viewType)),
+                    )
+                }
+            }
+        }
         item(key = "aura_playlists_sort", contentType = "aura_playlists_sort", span = { GridItemSpan(maxLineSpan) }) {
             AuraSortControl(
                 sortType = sortType,
@@ -1767,6 +2018,8 @@ fun AuraLibraryPlaylistsTab(
                 searchOpen = searchOpen,
                 onToggleSearch = onToggleSearch,
                 trailing = {
+                    // Owner 2026-12-12: the switch first — after a long count it got no room and was not drawn at all.
+                    AuraViewTypeToggle(viewType) { viewType = it }
                     AuraCount(
                         pluralStringResource(
                             R.plurals.n_playlist,
@@ -1774,11 +2027,44 @@ fun AuraLibraryPlaylistsTab(
                             filteredPlaylists.size + shownExternal.size,
                         ),
                     )
-                    AuraViewTypeToggle(viewType) { viewType = it }
                 },
             )
         }
         item(key = "aura_playlists_auto", contentType = "aura_playlists_auto", span = { GridItemSpan(maxLineSpan) }) {
+            if (appleList && viewType == LibraryViewType.LIST) {
+                // Owner 2026-12-12 («Lista como Apple Music»): «Nueva lista» first, then the fixed lists, as rows like the lists'.
+                val bleed = listColumns == 1
+                // With no list at all the empty state below already offers «Crear lista»: not twice.
+                val emptyOffersCreate = filteredPlaylists.isEmpty() && shownExternal.isEmpty() && playlistSearchQuery.isBlank()
+                val create = onCreatePlaylist != null && !emptyOffersCreate
+                // Row 1090: one glass group; each shortcut knows whether it opens or closes it.
+                val shown = listOf(create, showLiked, showExported, showExportedVideos)
+                val firstShown = shown.indexOf(true)
+                val lastShown = shown.lastIndexOf(true)
+                fun group(index: Int): AuraShortcutGroup? =
+                    if (glassGroups) AuraShortcutGroup(first = index == firstShown, last = index == lastShown) else null
+                Column(Modifier.padding(top = if (glassGroups) 10.dp else 6.dp, bottom = if (glassGroups) 12.dp else 6.dp)) {
+                    if (create && onCreatePlaylist != null) {
+                        AuraPlaylistsShortcutRow(AuraIcons.Plus, stringResource(R.string.create_playlist), bleed, accent = true, group = group(0), onClick = onCreatePlaylist)
+                    }
+                    if (showLiked) {
+                        AuraPlaylistsShortcutRow(AuraIcons.HeartFilled, stringResource(R.string.liked), bleed, group = group(1)) {
+                            navController.navigate("auto_playlist/liked")
+                        }
+                    }
+                    if (showExported) {
+                        AuraPlaylistsShortcutRow(AuraIcons.Export, stringResource(R.string.action_exported), bleed, group = group(2)) {
+                            navController.navigate("auto_playlist/exported")
+                        }
+                    }
+                    if (showExportedVideos) {
+                        AuraPlaylistsShortcutRow(AuraIcons.Video, stringResource(R.string.exported_videos_playlist), bleed, group = group(3)) {
+                            navController.navigate("auto_playlist/exported_videos")
+                        }
+                    }
+                }
+                return@item
+            }
             FlowRow(
                 maxItemsInEachRow = 2,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1802,11 +2088,32 @@ fun AuraLibraryPlaylistsTab(
                     }
             }
         }
-        item(key = "aura_playlists_header", contentType = "aura_playlists_header", span = { GridItemSpan(maxLineSpan) }) {
-            AuraSectionHeader(
-                title = stringResource(R.string.filter_playlists),
-                modifier = Modifier.padding(start = 0.dp),
-            )
+        featured?.let { top ->
+            item(key = "aura_playlists_featured", contentType = "aura_playlists_featured", span = { GridItemSpan(maxLineSpan) }) {
+                AuraFeaturedPlaylistCard(
+                    playlist = top,
+                    // It has songs here (that is how it was picked), so it opens and offers its menu as a local list.
+                    onClick = {
+                        ActionLog.tap(ActionId.LIB_PLAYLIST)
+                        navController.navigateOnce("local_playlist/${top.id}")
+                    },
+                    onLongClick = {
+                        ActionLog.tap(ActionId.LIB_PLAYLIST_MENU)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuState.show { PlaylistMenu(playlist = top, coroutineScope = coroutineScope, onDismiss = menuState::dismiss) }
+                    },
+                    modifier = Modifier.padding(bottom = 14.dp).animateItem(),
+                )
+            }
+        }
+        // With the big title, no second «Listas de reproducción» under it (Apple Music's list goes straight on).
+        if (!appleList) {
+            item(key = "aura_playlists_header", contentType = "aura_playlists_header", span = { GridItemSpan(maxLineSpan) }) {
+                AuraSectionHeader(
+                    title = stringResource(R.string.filter_playlists),
+                    modifier = Modifier.padding(start = 0.dp),
+                )
+            }
         }
 
         // Esta pestaña no tenía NINGÚN hueco vacío: con la lista vacía dibujaba una cuadrícula en
@@ -1841,6 +2148,7 @@ fun AuraLibraryPlaylistsTab(
             AuraLibraryCell(
                 viewType = viewType,
                 bleed = listColumns == 1,
+                group = groupOf(playlist.id),
                 title = playlist.playlist.name,
                 fullTitle = true,
                 subtitle = pluralStringResource(
@@ -1849,8 +2157,11 @@ fun AuraLibraryPlaylistsTab(
                     playlist.songCount,
                 ),
                 thumbnailUrl = playlist.thumbnails.firstOrNull(),
+                // Row 1236: a saved YouTube list's own picture (a 2×2 collage cut to its first cover); a song's cover standing in is not.
+                listArt = playlist.playlist.thumbnailUrl != null,
                 seed = playlist.id,
-                generated = auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),
+                // Owner 2026-12-12 («Portada limpia solo en la lista»): rows show the list's own cover; the grid keeps row 979's frame.
+                generated = if (appleList && viewType == LibraryViewType.LIST) null else auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),
                 // The card must be the cell, or "Pequeño" would re-column the grid and keep drawing
                 // 150 dp cards inside 104 dp cells.
                 width = gridCellSize,
@@ -1863,6 +2174,8 @@ fun AuraLibraryPlaylistsTab(
                 // is on screen. `animateItem` is available on LazyGridItemScope exactly as it is on the
                 // list scopes, and the `it.id` key above is what makes it work.
                 modifier = Modifier.animateItem(),
+                // Row 1298: both pages it may open answer to the YouTube id of a synced list, to its own id otherwise.
+                coverModifier = Modifier.auraSharedCoverElement(AuraSharedHeroKind.Playlist, playlist.playlist.browseId ?: playlist.id),
                 // Routing copied verbatim from `LibraryPlaylistGridItem`: a saved-but-unfetched YouTube
                 // playlist opens ONLINE, everything else opens local. Getting this wrong sends a synced
                 // playlist to an empty local screen.
@@ -1929,6 +2242,7 @@ fun AuraLibraryPlaylistsTab(
             AuraLibraryCell(
                 viewType = viewType,
                 bleed = listColumns == 1,
+                group = groupOf("aura_saved_external_${saved.key}"),
                 title = saved.title,
                 fullTitle = true,
                 subtitle = stringResource(
@@ -1953,6 +2267,197 @@ fun AuraLibraryPlaylistsTab(
             )
         }
     }
+    }
+}
+
+/** Row 1090: a row's place in one of the glass groups of Listas' list view («B · Grupos de cristal»). */
+internal data class AuraShortcutGroup(val first: Boolean, val last: Boolean)
+
+/** Row 1090: three columns of the grid, four with «Pequeño» (the small cell shrunk by this share). */
+internal const val AURA_LIBRARY_DENSE_SMALL = 0.78f
+
+private val AuraGroupArt = 48.dp
+private val AuraGroupPadding = 12.dp
+
+/** A row inside a glass group: its segment of the slab, inset rows and a separator from the text on. */
+@Composable
+private fun Modifier.auraGroupSegment(group: AuraShortcutGroup): Modifier =
+    auraGlassSegment(group.first, group.last, dividerInset = AuraGroupPadding + AuraGroupArt + AuraSpacing.RowInner)
+        .padding(horizontal = AuraGroupPadding)
+
+@Composable
+private fun AuraGroupChevron() {
+    Icon(
+        imageVector = AuraIcons.ChevronRight,
+        contentDescription = null,
+        tint = AuraPalette.OnGroundGhost,
+        modifier = Modifier.size(18.dp),
+    )
+}
+
+/** A fixed entry of the Listas list (Nueva lista, Me gusta, Exportadas…): a list row with its glyph where the cover goes. */
+@Composable
+private fun AuraPlaylistsShortcutRow(
+    icon: ImageVector,
+    label: String,
+    bleed: Boolean,
+    accent: Boolean = false,
+    group: AuraShortcutGroup? = null,
+    onClick: () -> Unit,
+) {
+    AuraRow(
+        title = label,
+        onClick = onClick,
+        artwork = {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(if (group != null) AuraGroupArt else if (LocalAuraBitChordHome.current) AURA_BITCHORD_ROW_ART else 50.dp)
+                    .clip(AuraShapes.Artwork)
+                    .background(AuraPalette.CardFill),
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = AuraPalette.Teal, modifier = Modifier.size(24.dp))
+            }
+        },
+        highlighted = accent,
+        trailing = if (group != null) ({ AuraGroupChevron() }) else null,
+        // As the lists' rows (AuraLibraryCell): edge to edge with one column, inside its own cell with two or three (row 875).
+        modifier = when {
+            group != null -> Modifier.auraGroupSegment(group)
+            bleed -> Modifier.auraBleedHorizontal(AuraSpacing.Gutter)
+            else -> Modifier
+        },
+    )
+}
+
+/** Row 1090: a list in the second glass group of Listas' list view — cover, name, count and ›; same taps as the cells. */
+@Composable
+internal fun AuraPlaylistGroupRow(
+    title: String,
+    subtitle: String,
+    thumbnailUrl: String?,
+    seed: String,
+    first: Boolean,
+    last: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AuraRow(
+        title = title,
+        subtitle = subtitle,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        titleMaxLines = Int.MAX_VALUE,
+        artwork = { AuraCover(thumbnailUrl = thumbnailUrl, size = AuraGroupArt, seed = seed) },
+        trailing = { AuraGroupChevron() },
+        modifier = modifier.auraGroupSegment(AuraShortcutGroup(first, last)),
+    )
+}
+
+/**
+ * Row 1090 (owner 2026-12-12, grid «C · Destacada»): «La que más escuchas» — the list's cover over its own cover enlarged and
+ * darkened (decoded tiny, so the enlargement is the blur: no blur effect redrawn while the grid scrolls), its name, its count
+ * and «Reproducir» (its songs in order, as the list menu's Reproducir; hidden for a guest of Escuchar juntos).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AuraFeaturedPlaylistCard(
+    playlist: Playlist,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val database = LocalDatabase.current
+    val playerConnection = LocalPlayerConnection.current
+    val listenTogether = iad1tya.echo.music.LocalListenTogetherManager.current
+    val isGuest = listenTogether?.isInRoom == true && !listenTogether.isHost
+    val scope = rememberCoroutineScope()
+    val cover = playlist.thumbnails.firstOrNull()
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(AuraPalette.CardFill)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, role = Role.Button),
+    ) {
+        AuraStableCoverImage(
+            url = cover,
+            contentScale = ContentScale.Crop,
+            decodeTo = 24,
+            seed = playlist.id,
+            modifier = Modifier.matchParentSize(),
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.6f)))),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(14.dp),
+        ) {
+            AuraCover(
+                thumbnailUrl = cover,
+                size = 116.dp,
+                seed = playlist.id,
+                generated = auraGeneratedCoverFor(playlist.playlist),
+                // Row 1236: the list's own picture goes through the collage cut; a song's cover standing in does not.
+                listArt = playlist.playlist.thumbnailUrl != null,
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.library_most_played_list).uppercase(),
+                    style = AuraType.SectionLabel,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                )
+                Text(
+                    text = playlist.playlist.name,
+                    style = AuraType.SheetTitle,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+                Text(
+                    text = pluralStringResource(R.plurals.n_song, playlist.songCount, playlist.songCount),
+                    style = AuraType.RowSubtitle,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                )
+                if (playerConnection != null && !isGuest) {
+                    Spacer(Modifier.height(10.dp))
+                    val play = stringResource(R.string.play)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable(onClickLabel = play, role = Role.Button) {
+                                ActionLog.tap(ActionId.LIB_FEATURED_PLAY)
+                                scope.launch {
+                                    val songs = database.playlistSongs(playlist.id).first().map { it.song }
+                                    if (songs.isNotEmpty()) {
+                                        playerConnection.playQueue(
+                                            ListQueue(title = playlist.playlist.name, items = songs.map { it.toMediaItem() }),
+                                        )
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Icon(imageVector = AuraIcons.Play, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(text = play, style = AuraType.Chip, color = Color.Black, maxLines = 1, overflow = AuraDefaultOverflow)
+                    }
+                }
+            }
+        }
     }
 }
 

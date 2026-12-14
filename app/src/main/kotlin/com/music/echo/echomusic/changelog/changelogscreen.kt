@@ -73,6 +73,11 @@ import iad1tya.echo.music.BuildConfig
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.component.AuraTopAppBar
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlate
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlateFill
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlateShape
+import iad1tya.echo.music.ui.component.auraSettingsDialOn
 import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.ui.newui.AuraPullRefreshIndicator
 import iad1tya.echo.music.echomusic.updater.extractUrls
@@ -144,36 +149,7 @@ fun ChangelogScreen(
                         val desc = changelogData.optString("description", null)
                         val imageUrl = changelogData.optString("image", null)
                         val warning = changelogData.optString("warning", null)
-                        val changelogArray = changelogData.optJSONArray("changelog")
-                        
-                        val sections = mutableListOf<ChangelogSection>()
-                        if (changelogArray != null) {
-                            for (i in 0 until changelogArray.length()) {
-                                val sectionObj = changelogArray.optJSONObject(i)
-                                if (sectionObj != null) {
-                                    val title = sectionObj.optString("title", "")
-                                    val itemsArray = sectionObj.optJSONArray("items")
-                                    val items = mutableListOf<String>()
-                                    if (itemsArray != null) {
-                                        for (j in 0 until itemsArray.length()) {
-                                            items.add(itemsArray.getString(j))
-                                        }
-                                    }
-                                    if (title.isNotBlank() || items.isNotEmpty()) {
-                                        sections.add(ChangelogSection(title, items))
-                                    }
-                                } else {
-                                    
-                                    val item = changelogArray.optString(i, "")
-                                    if (item.isNotBlank()) {
-                                        if (sections.isEmpty() || sections[0].title.isNotBlank()) {
-                                            sections.add(0, ChangelogSection("", mutableListOf()))
-                                        }
-                                        (sections[0].items as MutableList<String>).add(item)
-                                    }
-                                }
-                            }
-                        }
+                        val sections = parseChangelogSections(changelogData.optJSONArray("changelog"))
                         
                         saveChangelogToCache(context, tag, sections, imageUrl, desc, warning)
                         withContext(Dispatchers.Main) {
@@ -288,7 +264,6 @@ fun ChangelogScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .background(MaterialTheme.colorScheme.background)
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 
@@ -344,6 +319,7 @@ fun ChangelogScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
+                            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
                     ) {
                         if (isLoading && availableReleases.isEmpty()) {
                             
@@ -374,19 +350,25 @@ fun ChangelogScreen(
                                         contentDescription = null,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp)),
+                                            .clip(if (auraSettingsDialOn()) AuraSettingsDialPlateShape else RoundedCornerShape(12.dp)),
                                         contentScale = ContentScale.FillWidth
                                     )
                                 }
 
                                 updateDescription?.let { desc ->
                                     Spacer(Modifier.height(16.dp))
+                                    AuraSettingsDialPlate {
                                     Text(desc, style = MaterialTheme.typography.bodyLarge)
+                                    }
                                 }
 
                                 if (changelogSections.isNotEmpty()) {
                                     changelogSections.forEach { section ->
-                                        if (section.title.isNotBlank()) {
+                                        // Row 1137: in «C · Dial» each section is a plate under its small-capitals label.
+                                        val dialPlates = auraSettingsDialOn()
+                                        if (dialPlates) {
+                                            // The plate draws the label (or its own top gap) itself.
+                                        } else if (section.title.isNotBlank()) {
                                             Spacer(Modifier.height(16.dp))
                                             Text(
                                                 text = section.title,
@@ -398,7 +380,10 @@ fun ChangelogScreen(
                                         } else {
                                             Spacer(Modifier.height(16.dp))
                                         }
-                                        
+                                        // A section with no items: on Dial its label alone, never an empty plate.
+                                        if (dialPlates && section.items.isEmpty()) {
+                                            if (section.title.isNotBlank()) AuraSettingsDialPlateLabel(section.title)
+                                        } else AuraSettingsDialPlate(title = section.title.takeIf { dialPlates && it.isNotBlank() }) {
                                         section.items.forEach { item ->
                                             val urls = item.extractUrls()
                                             val annotatedText = buildAnnotatedString {
@@ -422,12 +407,17 @@ fun ChangelogScreen(
                                                 )
                                             }
                                         }
+                                        }
                                     }
                                 }
 
                                 updateWarning?.let { warning ->
                                     Spacer(Modifier.height(24.dp))
-                                    Surface(color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f), shape = RoundedCornerShape(12.dp)) {
+                                    val dialWarning = auraSettingsDialOn()
+                                    Surface(
+                                        color = if (dialWarning) AuraSettingsDialPlateFill else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f),
+                                        shape = if (dialWarning) AuraSettingsDialPlateShape else RoundedCornerShape(12.dp),
+                                    ) {
                                         Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                             Icon(Icons.Default.Error, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
                                             Text(warning, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
@@ -454,6 +444,75 @@ fun ChangelogScreen(
 data class ChangelogSection(val title: String, val items: List<String>)
 data class ReleaseMetadata(val tagName: String, val name: String, val date: String, val imageUrl: String?)
 data class CachedChangelogData(val sections: List<ChangelogSection>, val image: String?, val description: String?, val warning: String?)
+
+/** The `changelog` array of a release's changelog.json, as this screen shows it (also read by the «Novedades» sheet). */
+internal fun parseChangelogSections(changelogArray: JSONArray?): List<ChangelogSection> {
+    val sections = mutableListOf<ChangelogSection>()
+    if (changelogArray != null) {
+        for (i in 0 until changelogArray.length()) {
+            val sectionObj = changelogArray.optJSONObject(i)
+            if (sectionObj != null) {
+                val title = sectionObj.optString("title", "")
+                val itemsArray = sectionObj.optJSONArray("items")
+                val items = mutableListOf<String>()
+                if (itemsArray != null) {
+                    for (j in 0 until itemsArray.length()) {
+                        items.add(itemsArray.getString(j))
+                    }
+                }
+                if (title.isNotBlank() || items.isNotEmpty()) {
+                    sections.add(ChangelogSection(title, items))
+                }
+            } else {
+
+                val item = changelogArray.optString(i, "")
+                if (item.isNotBlank()) {
+                    if (sections.isEmpty() || sections[0].title.isNotBlank()) {
+                        sections.add(0, ChangelogSection("", mutableListOf()))
+                    }
+                    (sections[0].items as MutableList<String>).add(item)
+                }
+            }
+        }
+    }
+    return sections
+}
+
+/**
+ * The sections of [tag]'s changelog.json, from this screen's cache or from the release (then cached, as the screen does);
+ * empty when the release has none (404), null when it cannot be read now. Blocking: call it off the main thread.
+ */
+fun loadReleaseChangelog(context: Context, tag: String): List<ChangelogSection>? {
+    loadChangelogFromCache(context, tag)?.let { return it.sections }
+    return try {
+        val connection = URL("https://github.com/hck0n3/Aura-Hi-Res-v2/releases/download/$tag/changelog.json")
+            .openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
+        connection.setRequestProperty("User-Agent", "echomusic-Changelog-App")
+        connection.setRequestProperty("Accept", "application/json")
+        // A release without a changelog.json (404) has no notes to owe; anything else may work on a later start.
+        when (connection.responseCode) {
+            200 -> Unit
+            404 -> return emptyList()
+            else -> return null
+        }
+        val changelogData = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        val sections = parseChangelogSections(changelogData.optJSONArray("changelog"))
+        saveChangelogToCache(
+            context,
+            tag,
+            sections,
+            changelogData.optString("image", null),
+            changelogData.optString("description", null),
+            changelogData.optString("warning", null),
+        )
+        sections
+    } catch (e: Exception) {
+        Log.w("ChangelogCache", "Release changelog unavailable: ${e.javaClass.simpleName}")
+        null
+    }
+}
 
 private fun cleanupOldChangelogCache(context: Context, currentVersionTag: String) {
     try {

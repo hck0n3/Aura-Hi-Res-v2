@@ -229,6 +229,7 @@ Todas en `app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt`.
 | 70 | `ambient_mode` | `AmbientModeScreen` | `:553` | sí (menú de la cola) |
 | 71 | `settings/content/hidden` | `HiddenItemsScreen` («Ocultos», fila 811) | `:439` | sí (Ajustes > Contenido > Inicio y descubrimiento) |
 | 71b | `settings/cloud` | `ui/screens/settings/CloudAccountsScreen.kt` `CloudAccountsScreen` («Nube (OneDrive y Dropbox)», fila 890) | NavigationBuilder | sí (Ajustes ▸ Cuentas y sincronización; en pantalla ancha, en el panel derecho) |
+| 71c | `cloud_library` | `ui/newui/AuraCloudLibraryScreen.kt` `CloudLibraryScreenHost` («Nube» de Biblioteca, fila 1212) | NavigationBuilder | sí (Biblioteca ▸ atajo «Nube», tras «Local») |
 
 ## 1.5 Barra superior del esqueleto
 
@@ -242,6 +243,13 @@ Visible solo en `home`, `library` y `listen_together` — nunca en Ajustes (`Mai
 | **Historial** | Barra superior | `MainActivity.kt:1285-1292` | navegación | diaria | solo si no está pausado el historial o hay eventos |
 | **Modo sin conexión** *(icono nube/offline + snackbar)* | Barra superior | `MainActivity.kt:1293-1308` | conmutador | ocasional | siempre |
 | **Cuenta** *(avatar remoto o engranaje)* → `SettingDialoge` | Barra superior | `MainActivity.kt:1309-1327` | navegación | diaria | siempre; avatar solo si hay imagen de cuenta |
+
+> **Fila 1135 (2026-12-13), el avatar a la izquierda:** en el diseño nuevo la píldora de cuenta (avatar o engranaje, ⌄ y, abierta, Reconocer, Escuchar juntos, Historial y Sin conexión) está en el lado IZQUIERDO de la barra de arriba en Inicio, Novedades, Radio, Biblioteca y Buscar (detrás de «Atrás» donde lo hay). Mismos botones, mismas acciones; nada se quita.
+
+> **Fila 1151 (2026-12-13), la píldora de cuenta SOLO en Inicio** (dueño: «El botón donde sale mi avatar, el botón que tiene menú desplegable con más opciones, solo lo quiero en la pantalla de Inicio; ya en las demás pantallas que no aparezca porque me arruina el diseño»): en el diseño nuevo, Novedades (también sin conexión), Radio, Biblioteca (hub y listas completas con «Atrás») y Buscar ya **no** llevan la píldora (avatar o engranaje, ⌄, Reconocer, Escuchar juntos, Historial, Sin conexión). Sigue igual en Inicio (barra al desplazar y fila de la portada). Nada se pierde: los seis botones siguen en la píldora de Inicio (la hoja de cuenta, Reconocer, Escuchar juntos y Sin conexión solo se alcanzan desde ahí; en el Inicio sin conexión la píldora sigue encima de la lista, porque es la única puerta del móvil a Ajustes e Historial; revisión fresca 2026-12-13). Ninguna de esas pantallas metía botones propios en la píldora, así que no hay ninguno que mover. Los títulos que le dejaban sitio vuelven a su margen: «Novedades» sobre la foto a 16 dp y sin desvanecerse; «Buscar» a 21 dp; el título de una lista completa de Biblioteca ya no se oculta si la píldora quedó abierta en Inicio. Diseño anterior, TV y coche sin cambios. Esta nota sustituye lo que dicen de la píldora en esas pantallas las notas de las filas 1032, 1037, 1124 y 1135.
+>
+> **Revisión de la fila 1151:** sin la píldora, esas pestañas ya no dibujan la barra esmerilada vacía: el título grande de Novedades, Radio y Biblioteca sube justo bajo la barra de estado, a la misma altura que «Buscar» (antes quedaba 64 dp más abajo, bajo una franja vacía). El desenfoque al desplazar sigue, más corto (barra de estado + 16 dp). La foto de «Portada» y las portadas de Biblioteca siguen igual, desde el borde de arriba. Nada se quita.
+
 
 ## 1.6 Barra inferior flotante
 
@@ -280,22 +288,52 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 | **«Usar la cuenta para explorar»** *(hardcoded)* + interruptor | Hoja de cuenta | `ui/screens/SettingDialoge.kt:132-150` | conmutador | rara | solo con sesión |
 | **«Sincronización con tu cuenta de Google»** *(hardcoded)* + interruptor | Hoja de cuenta | `ui/screens/SettingDialoge.kt:151-162` | conmutador | rara | solo con sesión |
 | **«Sincronizar biblioteca ahora»** *(hardcoded)* — desc. «Toda la biblioteca con tu cuenta. Sigue en segundo plano aunque cierres la app.» | Hoja de cuenta | `ui/screens/SettingDialoge.kt:302-320` | acción primaria | rara | solo con sesión; encola `YtmSyncWorker.TYPE_ALL` |
-| **«Estado y programación de la sincronización»** *(hardcoded; hasta la fila 858 «Programar sincronización»)* — desc. «Cada 3 días por defecto, o elige cuándo» → `settings/ytm_sync` | Hoja de cuenta | `ui/screens/SettingDialoge.kt:393-404` | navegación | rara | solo con sesión |
+| **«Estado y programación de la sincronización»** *(hardcoded; hasta la fila 858 «Programar sincronización»)* — desc. «Elige si se sincroniza y cada cuánto» → `settings/ytm_sync` | Hoja de cuenta | `ui/screens/SettingDialoge.kt:393-404` | navegación | rara | solo con sesión |
 | Grupo **«App»** *(hardcoded)* | Hoja de cuenta | `ui/screens/SettingDialoge.kt:168` | informativo | — | siempre |
 | **«Ajustes»** *(hardcoded)* → `settings` | Hoja de cuenta | `ui/screens/SettingDialoge.kt:171-175` | navegación | diaria | siempre |
 | **«Acerca de»** *(hardcoded)* + número de versión → `settings/about` | Hoja de cuenta | `ui/screens/SettingDialoge.kt:176-181` | navegación | rara | siempre |
 
+> **Hoja de cuenta «C · Dial» (fila 1112, dueño 2026-12-12) — solo en el teléfono con el diseño nuevo**
+> (`rememberAuraSearchDialPhone()`; tableta, ventana ancha, TV, coche y diseño anterior siguen con la tabla de arriba).
+> No se quita ni se oculta nada; qué se movió y adónde (`SettingDialogeDialBody`):
+> - La hoja es **opaca con placas** (antes cristal); sigue con su barrita, atrás y toque fuera para cerrar, y además
+>   gana la **✕ en círculo** de la cabecera («Cerrar»), la misma acción que la ✕ de la ventana clásica.
+> - **Cabecera** en placa: foto, nombre (o «Cuenta») y correo; sin sesión, «Aura Hi-Res Player · Cuenta» y el botón
+>   turquesa **«Iniciar sesión»** (sustituye al grupo «Cuenta» con su fila; mismo destino `login`).
+> - **PREFERENCIAS** (con sesión): «Usar la cuenta para explorar» y «Sincronización con tu cuenta de Google» pasan de
+>   filas con interruptor a **baldosas** que se encienden y apagan con un toque (mismo ajuste).
+> - **SINCRONIZACIÓN** (con sesión): «Sincronizar biblioteca ahora» (píldora «Ahora») y «Estado y programación de la
+>   sincronización» ya **no se despliegan**: están siempre a la vista; la segunda dice a la derecha la frecuencia guardada
+>   en su página (Desactivada / Cada día / Cada 3 días / Cada semana). La flecha de desplegar desaparece (ya no hace falta).
+> - **APP**: las mismas 7 filas, en el mismo orden y con el mismo destino, con cuadrado de color; «Acerca de» con la versión.
+
 ## 1.9 Diálogos del esqueleto (arranque)
 
-### `WelcomeDialog` — bienvenida y novedades
-Se muestra en la primera ejecución **y en cada actualización** (`MainActivity.kt:1072-1076`). **Todo el texto es hardcoded en español.**
+### `WelcomeDialog` — el recorrido («tour») de la bienvenida
+Se muestra **solo en la primera ejecución** (`MainActivity.kt`: `welcomeWillShow = lastOpenedVersionCode == -1`; en una
+actualización se adelanta la versión guardada y, desde la fila 1244, sale la hoja **«Novedades de la <versión>»** de §1.16, no
+este recorrido). En una instalación nueva sale AL LLEGAR A INICIO, al final
+de la bienvenida (fila 209 e: `pendingWelcomeTour`); a quien no se le debe la bienvenida (instalación anterior a ella o que ya
+llegó a «Listo») le sale directamente. **Todo el texto es hardcoded en español**, salvo una viñeta. Son **4 páginas** con
+cabecera «Aura Hi-Res Player» + versión, un icono, el título de la página y su texto, y el contador «N / 4».
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| «¡Bienvenido a AURA HI-RES» + «Tu música, tu sonido, tu estilo.» + chip de versión | Bienvenida > cabecera | `ui/screens/WelcomeDialog.kt:184-251` | informativo | rara | siempre que se muestre |
-| «Todo lo que puedes hacer» + **15 filas de características** (Música ilimitada, Audio de alta calidad, Transiciones suaves, Ecualizador a tu medida, Letras sincronizadas, Aleatorio que no repite, Descubrimiento con IA, Tu biblioteca de siempre, Migra desde otros servicios, Sin conexión y ahorro de datos, Reconocer canción y buscar por voz, Escuchar juntos, Video/fondos animados y temas, En el coche/la tele/pantalla de inicio, Podcasts y música local) | Bienvenida > cuerpo | `ui/screens/WelcomeDialog.kt:75-165` | informativo | rara | siempre |
-| **«Cerrar»** | Bienvenida | `ui/screens/WelcomeDialog.kt:167-177` · efecto `MainActivity.kt:1756-1769` | acción primaria | rara | siempre. El recorrido sale AL LLEGAR A INICIO, al final de la bienvenida (fila 209 e); desde la fila 871 la primera ejecución pasa antes por «Conecta tu música» → «Listo» (`MainActivity.kt:1755`), ya no por `onboarding_artists` |
-| Viñeta «Limitador y margen automático opcional; sin «mejoras» inventadas sobre Opus» (grupo «Sonido» del recorrido) — desde la fila 773 es `R.string.welcome_sound_limiter_bullet` (es + en, mismo texto en español); el resto del recorrido sigue escrito en el código | Bienvenida > «Qué puede hacer Aura» | `ui/screens/WelcomeDialog.kt` | informativo | rara | siempre |
+| «Aura Hi-Res Player» + versión (`BuildConfig.VERSION_NAME`) + «N / 4» | Recorrido > cabecera y pie | `ui/screens/WelcomeDialog.kt` (`WelcomeTourBody`) | informativo | rara | siempre que se muestre |
+| Página 1 **«Nueva interfaz Aura»** — la apariencia premium (Inicio, Novedades, Radio, Biblioteca, Buscar y reproductor con la misma piel oscura; fila 1143 añadió Novedades y Radio) | Recorrido | `ui/screens/WelcomeDialog.kt:84` | informativo | rara | siempre |
+| Página 2 **«Dónde está todo»** — barra inferior «Inicio · Novedades · Radio · Biblioteca · Buscar» (fila 1143; antes decía «Inicio · Buscar · Biblioteca»), cuenta, historial, mini-reproductor. **Diseño nuevo** (`newDesignBody`, fila 1143): «Arriba a la izquierda, el avatar (o el engranaje si no has iniciado sesión) abre tu cuenta y Ajustes, y la flecha de al lado muestra Reconocer, Escuchar juntos, Historial y Sin conexión» (fila 1135). **Diseño anterior:** sigue «Arriba a la derecha (engranaje, Ajustes)» | Recorrido | `ui/screens/WelcomeDialog.kt:90` | informativo | rara | siempre |
+| Página 3 **«Reproductor»** — expandir el mini, Letras, cola, dispositivos, Más, vídeo, Cast. **Diseño nuevo** (`newDesignBody`, fila 1143): arriba los artistas, «Canción \| Vídeo» y el altavoz; abajo la cola, de dónde viene lo que suena, Compartir y ⋯ (Letras, Cast en la versión con Google, Buscar…) — Cast ya no está arriba a la derecha (2026-12-09) | Recorrido | `ui/screens/WelcomeDialog.kt:99` | informativo | rara | siempre |
+| Página 4 **«Qué puede hacer Aura»** — viñetas agrupadas: Reproducción, Sonido, Descubrir, Biblioteca, Export / offline (con desplazamiento propio). Fila 1143: «Inicio se personaliza con lo que reproduces y con los artistas que sigues» (antes «…(vacío hasta la primera escucha)», falso con artistas seguidos) | Recorrido | `ui/screens/WelcomeDialog.kt:109` | informativo | rara | siempre |
+| Viñeta «Limitador y margen automático opcional; sin «mejoras» inventadas sobre Opus» (grupo «Sonido») — desde la fila 773 es `R.string.welcome_sound_limiter_bullet` (es + en, mismo texto en español) | Recorrido > página 4 | `ui/screens/WelcomeDialog.kt` | informativo | rara | siempre |
+| **«Omitir»** (página 1) / **«Atrás»** (páginas 2-4) | Recorrido > pie | `ui/screens/WelcomeDialog.kt` (`WelcomeTourBody`) | navegación | rara | «Omitir» cierra el recorrido; «Atrás» vuelve una página |
+| **«Siguiente»** / **«Empezar»** (última página: cierra) | Recorrido > pie | ídem · efecto al cerrar `MainActivity.kt` (`showWelcomeDialog = false`, guarda la versión abierta) | acción primaria | rara | siempre |
+
+**Aspecto (fila 1138, dueño 2026-12-13, «A · Portada y negro»):** con el diseño nuevo en teléfono, plegable o tableta, el
+recorrido es la tarjeta sólida de la maqueta (`if (premium && portada)`: esquinas de 24 dp, `AuraPalette.FloatingWindowFill`,
+ancho máximo 560 dp) en vez de la placa de cristal; mismas 4 páginas, textos y botones. Diseño anterior, TV y coche: como antes.
+**Textos por diseño (fila 1143):** con esa misma puerta (`portada`), las páginas 2 y 3 muestran su `newDesignBody`, que describe
+la barra, la cuenta a la izquierda y el reproductor del diseño nuevo; con el diseño anterior, su texto de siempre (con la barra
+corregida).
 
 ### `BackgroundReliabilityDialog` — batería y arranque automático — **RETIRADO 2026-11-23 (fila 677)**
 **Ya no existe:** el dueño pidió quitar el aviso automático al arrancar (el de una vez y el semanal tras una matanza del fabricante). Las dos acciones siguen en Ajustes ▸ Contenido («Evitar que el sistema cierre la app» y «Ajustes del sistema de la app») y en Ajustes ▸ Sincronizar dispositivos. Tabla conservada como histórico.
@@ -318,6 +356,17 @@ Se muestra en la primera ejecución **y en cada actualización** (`MainActivity.
 | **Aceptar y continuar** | Aceptación de términos | `legal/TermsScreens.kt:195-215` | acción primaria | rara | igual; recibe el foco inicial en TV/coche |
 | Volver *(solo icono; **pulsación larga = volver a la pantalla principal**)* | Ajustes > Acerca de > Términos | `legal/TermsScreens.kt:257-264` | navegación | rara | siempre |
 | **«Aceptados el %1$s (términos v%2$d)»** | Ajustes > Acerca de > Términos | `legal/TermsScreens.kt:290-298` | informativo | rara | solo si ya se aceptaron |
+
+**Aspecto (fila 1138, dueño 2026-12-13, «A · Portada y negro»):** con el diseño nuevo en teléfono, plegable o tableta
+(`welcome/WelcomePortada.kt` `rememberWelcomePortada()`: diseño nuevo y ni TV ni coche), la aceptación abre con un mosaico de
+portadas que se funde en el fondo profundo, el wordmark, el título de 34 sp, el documento en un grupo sólido en el tono de la
+portada y, al pie, «Salir» (texto) y «Aceptar y continuar» (píldora turquesa) (`legal/TermsScreens.kt` `TermsPortada`). Mismo
+documento, mismos dos botones y misma escritura al aceptar. Diseño anterior, TV y coche: la pantalla de siempre.
+**Portadas en vivo:** son los álbumes más escuchados AHORA en el país del dispositivo (la misma lista pública de Apple Music
+que «Tendencias» de Buscar, `AppleMusicScraper.fetchTopAlbums`, en el país de `DiscoveryRepository.contentCountry`), pedidos
+una vez al abrir este paso, antes de aceptar (sin cuenta ni cookies; solo el país; nada en el registro salvo un aviso sin
+contenido si falla). Sin conexión, en Modo sin conexión o si la lista no responde, los pasos salen igual sobre el fondo, sin
+huecos; las portadas aparecen con un fundido cuando llegan. Nada se incluye en la app ni se guarda en ajustes.
 
 **Términos v5 (dueño, 2026-12-04):** todos vuelven a ver la aceptación una vez. Aceptar otra vez conserva la versión de la app
 de la PRIMERA aceptación (`legal/LegalNotices.firstAcceptanceBuild`), que es la marca de `WelcomeFlow` para no enseñar la
@@ -358,6 +407,11 @@ los ajustes de Android de la app.
 | **«Ahora no»** *(en cada tarjeta)* | Paso de permisos > tarjeta | `WelcomePermissionsScreen.kt:233` | acción secundaria | rara | mientras no esté concedido ni omitido |
 | «Concedido» (con ✓) / «Sin conceder. Puedes darlo luego en los ajustes del sistema.» | Paso de permisos > tarjeta | `WelcomePermissionsScreen.kt:213` / `:221` | informativo | rara | según la respuesta |
 | **«Continuar»** *(siempre activo: un permiso denegado nunca bloquea)* | Paso de permisos > pie | `WelcomePermissionsScreen.kt:263` | acción primaria | rara | siempre en este paso; sigue la puerta de licencia, sin cambios |
+
+**Aspecto (fila 1138):** con el diseño nuevo (ni TV ni coche), una portada a todo el ancho fundida al fondo profundo, título
+de 34 sp e introducción, las mismas tarjetas como filas de un grupo sólido en el tono de la portada (separadas por una línea
+fina; mismo «Permitir», «Ahora no», «Concedido» y texto de omitido, `PermissionCardBody`) y «Continuar» como píldora turquesa
+a todo el ancho. Diseño anterior, TV y coche: la pantalla de siempre. La licencia/demo (§1.11) no cambia.
 
 ## 1.11 Puerta de licencia (`LicenseGate`) — bloquea toda la app
 
@@ -404,6 +458,8 @@ licencia/demo (§1.11) **no cambian**. Permisos: §1.10b. Después de la licenci
 - **Tu cuenta de Google** (antes 4/4) → fila «Inicia sesión con tu cuenta de Google»; sigue en la hoja de cuenta y en
   Ajustes > Copia de seguridad > Importar.
 - **Nuevo:** «Carpeta del móvil» (abre Música local) y «Restaurar una copia» (abre Copia de seguridad y restauración).
+- **Fila 1143:** «Tus gustos» vuelve a ofrecer Artistas y Géneros dentro de «Conecta tu música», como una opción más
+  (nunca un paso obligado); siguen también en Ajustes > Contenido.
 - **Nube privada:** todavía no existe (fase 5 del plan, beta 4); no se añade una fila sin nada detrás.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
@@ -412,16 +468,33 @@ licencia/demo (§1.11) **no cambian**. Permisos: §1.10b. Después de la licenci
 | **«Inicia sesión con tu cuenta de Google»** — «Trae tus me gusta, listas, álbumes y artistas.» → `settings/ytm_sync?onboarding=true` | Conecta tu música | `WelcomeConnectScreen.kt:113-115` | navegación | rara | igual |
 | **«Carpeta del móvil»** — «Añade la música guardada en tu teléfono.» → `local_songs` | Conecta tu música | `WelcomeConnectScreen.kt:119-121` | navegación | rara | igual |
 | **«Spotify u otro servicio»** — «Trae tus listas de Spotify, Tidal, Deezer, Apple Music, Amazon Music o un archivo.» con **«Spotify»** → `settings/spotify_import?onboarding=true` y **«Otro servicio»** → `migration` | Conecta tu música | `WelcomeConnectScreen.kt:125-142` | navegación | rara | igual |
-| **«Restaurar una copia»** — «Recupera tu biblioteca y tus ajustes desde una copia de Aura.» → `settings/backup_restore` | Conecta tu música | `WelcomeConnectScreen.kt:148-150` | navegación | rara | igual |
+| **«Restaurar una copia»** — «Recupera tu biblioteca, tus ecualizaciones y el tamaño de la pantalla desde una copia de Aura.» (fila 1178: antes decía «y tus ajustes», que una restauración nunca trae; revisión: nombra también la escala de pantalla, que la copia sí lleva) → `settings/backup_restore` | Conecta tu música | `WelcomeConnectScreen.kt:148-150` | navegación | rara | igual |
+| **«Tus gustos»** *(fila 1143)* — «Elige tus artistas y géneros favoritos para afinar Inicio y tus recomendaciones desde el primer día.» con **«Artistas favoritos»** → `onboarding_artists` y **«Géneros que te gustan»** → `onboarding_genres` (las mismas pantallas de Ajustes > Contenido; «Guardar» / «Cancelar» vuelven a «Conecta tu música» y cuenta como opción usada: el pie pasa a «Continuar») | Conecta tu música | `WelcomeConnectScreen.kt` (`tasteButtons`, última fila) | navegación | rara | igual (los dos aspectos) |
 | **«Más tarde»** / **«Continuar»** *(«Continuar» en cuanto se abrió alguna opción)* → «Listo» | Conecta tu música > pie | `WelcomeConnectScreen.kt:86-89` | acción primaria | rara | igual |
 | **«Volver a Conecta tu música»** | Sincronizar con tu cuenta / Importar Spotify > pie | `ui/screens/settings/YtmSyncScreen.kt:121` · `ui/screens/SpotifyImportScreen.kt:152` | navegación | rara | solo abiertos desde la bienvenida (`onboarding=true`); sustituyen a «Comenzar a usar Aura» y «Continuar (siguiente paso)» |
 | «Listo» + «Aura está lista. Todo lo que viste aquí sigue en Ajustes; tus artistas y géneros favoritos están en Ajustes ▸ Contenido.» | Listo | `WelcomeConnectScreen.kt:243`, `:250` | informativo | rara | al llegar (marca la bienvenida como hecha) |
 | **«Empezar a escuchar»** → Inicio (y el recorrido) | Listo > pie | `WelcomeConnectScreen.kt:213-223` | acción primaria | rara | igual |
+| **Indicador de pasos** *(fila 1143)*: una rayita por paso (turquesa hasta el actual) y «Paso N de M» sobre el título | Términos · Permisos · Conecta tu música · Listo | `ui/screens/welcome/WelcomeStepIndicator.kt` (`WelcomeFlow.stepsShown`) | informativo | rara | solo diseño nuevo (ni TV ni coche); en Términos solo dentro de la bienvenida (no cuando vuelven por una versión nueva). Cuenta la licencia (paso 3) en las builds con suscripción —la dibuja `license/`, sin indicador—: 5 pasos; con `-Pnosub`, 4 |
+
+**Aspecto (fila 1138):** con el diseño nuevo (ni TV ni coche), «Conecta tu música» abre con un mosaico de portadas fundido al
+fondo, título de 34 sp e introducción, y las MISMAS cuatro opciones (cinco desde la fila 1143, con «Tus gustos» al final y sus
+dos botones dentro de la fila, como «Spotify u otro servicio») como filas de un grupo sólido en el tono de la portada, con
+el cuadrado de color de Ajustes y › en las que abren página (`ConnectPortadaRow`); «Spotify u otro servicio» conserva sus dos
+botones «Spotify» y «Otro servicio» dentro de su fila. «Más tarde» / «Continuar» es la píldora turquesa a todo el ancho.
+«Listo» abre con una portada grande, un círculo turquesa con ✓, el título grande y el texto, y «Empezar a escuchar» en píldora.
+Mismos destinos, mismas marcas guardadas. Diseño anterior, TV y coche: las pantallas de siempre.
 
 ### Onboarding antiguo (4 pasos, todo hardcoded en español) — **fuera de la bienvenida desde la fila 871**
 
 Las dos primeras pantallas siguen vivas desde Ajustes > Contenido (ver arriba); la tercera y la cuarta quedan registradas
 sin entrada (su contenido está en «Conecta tu música»). Tabla conservada como histórico; donde cambió algo se indica.
+
+**Aspecto (fila 1138):** con el diseño nuevo (ni TV ni coche), «Artistas favoritos» y «Géneros que te gustan» toman el mismo
+aspecto de la bienvenida: portada (o mosaico) fundida al fondo, título grande (30 sp) con su subtítulo debajo, chips sólidos,
+y al pie «Guardar» en píldora turquesa y «Cancelar» en texto («Seleccionados: N (faltan M)» encima en la de artistas). Mismo
+campo «Buscar artista», mismas sugerencias, misma rejilla, mismo mínimo de 3 y mismos valores guardados. En «Artistas favoritos» (y en la aceptación de términos) la cabecera se pliega
+al desplazar la lista y nunca le deja menos de ~300 dp; con el teclado abierto el pie se aparta y la lista queda encima del
+teclado.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
@@ -506,6 +579,40 @@ sin entrada (su contenido está en «Conecta tu música»). Tabla conservada com
 | **«Registro de cambios»** + chips de versión + tirar para refrescar + badge «En caché» | Registro de cambios | `echomusic/changelog/changelogscreen.kt:278-453` | navegación | rara | siempre |
 | Diálogo «Información de la actualización» + **«Aceptar»** | Ajustes > Actualizaciones > ⓘ | `echomusic/component/UpdateInfoDialog.kt:92-166` | informativo | rara | al tocar el icono ⓘ |
 
+### Tarjeta flotante de actualización y «Novedades» tras actualizar — NUEVO 2026-12-14, fila 1244
+
+**Desde la fila 1244 el arranque ya NO abre la pantalla «Actualizar»:** si hay versión nueva sale esta tarjeta abajo. La pantalla
+sigue entera (Ajustes ▸ Actualizaciones y el aviso de la notificación la abren igual que antes) y comparte con la tarjeta la misma
+descarga. Textos en `res/values*/updater_strings.xml` (`update_card_*`, `whats_new_sheet_*`, `update_done_*`), con español.
+**Revisión de la fila 1244:** en las compilaciones que no pueden pedir instalar apps (foss) no hay tarjeta y el arranque abre la
+pantalla «Actualizar» como antes. La tarjeta tampoco sale en las pantallas que ocupan toda la ventana (bienvenida, Modo ambiente,
+inicio de sesión, Spotify, «Tu año en Aura»). La copia previa va a la carpeta de «Copia automática» o a **Descargas/Aura**
+(Android 8–9 sin permiso de almacenamiento: la carpeta propia de Aura, `Android/data/<paquete>/files/Download/Aura`, que la tarjeta
+nombra y avisa de que se borra al desinstalar Aura o borrar sus datos). El texto «Aura se cerrará un
+momento para instalar» añade «y te avisará al terminar» solo si las notificaciones de Aura y su canal de actualizaciones están
+activos; si no, «vuelve a abrirla al terminar».
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Tarjeta de cristal: icono, «Nueva versión disponible» (o el estado), «<versión> · <tamaño>» y una línea de texto por fase | Cualquier pantalla, abajo, sobre el mini reproductor | `echomusic/updater/UpdateBanner.kt` (`UpdateBannerHost`, `UpdateCard`) · alojada en `MainActivity.kt` (`UpdateBannerHost(offer = startupUpdateOffer, …)`) | informativo | ocasional | hay versión nueva al arrancar, no pospuesta, sin la bienvenida, con el reproductor cerrado, fuera de PiP y fuera de la pantalla «Actualizar» |
+| **«Novedades» / «Ocultar»** — despliega hasta 12 líneas de las notas de la versión | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UpdateCard`, `ActionId.UPDCARD_NOTES`) | navegación | ocasional | si la versión trae notas |
+| **«Posponer»** — oculta esa versión 1 día; una versión más nueva sale enseguida | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_POSTPONE`) · regla `UpdateBannerRules.isPostponed` | acción secundaria | ocasional | antes de instalar y tras un fallo |
+| **«Actualizar»** — empieza la descarga (solo al tocarlo) | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_UPDATE`) | acción primaria | ocasional | versión ofrecida sin descargar |
+| Barra de progreso real «X de Y MB» + «NN %» / «Esperando conexión…» | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UpdateCard`) | informativo | ocasional | mientras descarga |
+| **«Cancelar»** — para la descarga | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_CANCEL`) | acción secundaria | ocasional | mientras descarga |
+| **«Instalar»** — copia de la biblioteca y luego instala (sin preguntar cuando Android lo permite). En la carpeta quedan las 5 copias «Aura_antes_de_actualizar_…» más nuevas, la más grande y la última completa, como en la «Copia automática» | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_INSTALL`) · `UpdateBackup.kt`, `UpdateSessionInstaller.kt` | acción primaria | ocasional | descarga lista y comprobada |
+| «Guardando copia de seguridad…» / «Instalando…» | Tarjeta | `echomusic/updater/UpdateBanner.kt` | informativo | ocasional | durante la instalación |
+| «La instalación no terminó» — «Si Android te pidió confirmar, vuelve a tocar Instalar.» + **«Posponer»** / **«Instalar»** | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`Phase.INSTALL_STALLED`) | acción primaria | rara | con Aura en primer plano, 8 s después de volver (o de volver a verse la tarjeta), si Android pidió confirmar y la sesión sigue esperando; nunca mientras instala (vuelve a «Instalando…» si la sesión arranca). También cuando la confirmación de Android no se abrió por no estar la tarjeta delante (su «Instalar» abandona esa sesión y abre otra) |
+| Aviso «Falló la actualización» | Tarjeta (aviso breve) | `echomusic/updater/UpdateBanner.kt` (`failureNoticeOwed`) | informativo | rara | no se pudo abrir la instalación mientras la tarjeta no estaba delante; sale al volver a verse la tarjeta con Aura delante |
+| Aviso «Espera a que termine la restauración antes de instalar.» | Tarjeta (aviso breve) | `echomusic/updater/UpdateBanner.kt` (`UpdateBackup.Outcome.RESTORING`) | informativo | rara | «Instalar» durante una restauración |
+| Aviso «Android tiene pendiente la instalación de Aura. Si te pidió confirmar, hazlo en su ventana; si no, espera un momento.» | Tarjeta (aviso breve) | `echomusic/updater/UpdateBanner.kt` (`alreadyInstalling`, `UpdateSessionInstaller.runningSession` / `ALREADY_INSTALLING`) | informativo | rara | «Instalar» mientras una sesión de Aura puede seguir instalándose o esperando confirmación (antes de la copia; la tarjeta vuelve a «Instalar») |
+| Notificación **«Aura se actualizó»** — «Ya tienes la <versión>. Toca para abrir.» | Notificaciones del sistema | `echomusic/updater/UpdateSessionInstaller.kt` (`UpdateReplacedReceiver`) | navegación | rara | tras una instalación iniciada desde la tarjeta, con permiso de notificaciones |
+| **«Permitir»** — abre el permiso «instalar apps desconocidas» | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_PERMISSION`) | navegación | rara | Android 8+ sin el permiso |
+| **«Instalar igualmente»** | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_INSTALL_ANYWAY`) | acción primaria | rara | si la copia de la biblioteca falló |
+| **«Reintentar»** | Tarjeta | `echomusic/updater/UpdateBanner.kt` (`UPDCARD_RETRY`) | acción primaria | rara | descarga fallida o instalación bloqueada (p. ej. «Bloqueador automático» de Samsung) |
+| Aviso «la firma no coincide» | Tarjeta | `echomusic/updater/UpdateBanner.kt` | informativo | rara | el APK descargado no está firmado como Aura |
+| Hoja **«Novedades de la <versión>»** con las viñetas de la release, **«Ver todas las novedades»** (abre «Registro de cambios») y **«Cerrar»** | Al abrir por primera vez la versión instalada | `echomusic/changelog/WhatsNewAfterUpdateSheet.kt` (`WHATSNEW_ALL`, `WHATSNEW_CLOSE`) · `MainActivity.kt` (`whatsNewPending`) | informativo | rara | solo tras actualizar (nunca en la primera instalación), si la release trae notas, sin la bienvenida ni el aviso legal delante; sin conexión queda pendiente para otro arranque (`WhatsNewPendingCodeKey`) |
+
 # 2. REPRODUCTOR
 
 Es la pantalla que se rediseña y la que más profundidad oculta tiene. Se divide aquí en 13 superficies
@@ -561,7 +668,7 @@ diálogo pertenece a la canción para la que se abrió: si la canción cambia, s
 | Tocar el nombre del artista → abre / cierra la fila *(mantener pulsado copia el artista)* | Reproductor Aura > bloque de título | `ui/newui/AuraPlayer.kt:1728-1731` (copiar `:1734`) | conmutador | diaria | solo si algún artista tiene nombre (`hasArtists`, `:1574`) |
 | **Ver álbum** (R.string.view_album) | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1780` | navegación | ocasional | solo si se resuelve un álbum (`resolvedAlbum != null`) |
 | **Ver artista** (R.string.view_artist) → página del artista (o búsqueda por nombre si no se resuelve) | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1790` → `goToArtist` `:1609-1630` | navegación | diaria | siempre con la fila abierta |
-| Diálogo **elegir artista** (lista de nombres) → navega a ese artista | Reproductor Aura > Ver artista | `ui/newui/AuraPlayer.kt:993-1027` | navegación | ocasional | solo con más de un artista con nombre |
+| Diálogo **elegir artista** (lista de nombres) → navega a ese artista; **fila 1139:** en el diseño nuevo cada fila lleva el chip «Suscrito / Suscribirme» de ese artista (mismo toque que el selector de seguir) | Reproductor Aura > Ver artista | `ui/newui/AuraPlayer.kt:1120-1194` | navegación | ocasional | solo con más de un artista con nombre |
 | **Suscribirme** / **Suscrito** (R.string.subscribe / subscribed) — un artista | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1808` · `ui/newui/PlayerArtistFollow.kt:128` (`toggleFollowIfStillShown`) | conmutador | ocasional | solo con UN artista con nombre; la fila sigue abierta y el chip cambia a «Suscrito» |
 | **Suscribirme** / **Suscrito a N de M** (R.string.player_artists_some_subscribed) / **Suscrito** — varios artistas → abre el selector | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1826-1845` · `PlayerArtistFollow.kt:93` (`several`) | navegación | ocasional | solo con más de un artista con nombre; el texto dice cuántos sigue ya |
 | Selector de artistas para suscribirse: nombre + chip **Suscribirme / Suscrito** por fila | Reproductor Aura > «Suscribirme» con varios artistas | `ui/newui/AuraPlayer.kt:960-992` (chip `:984`) | conmutador | ocasional | sigue abierto: cada fila cambia en su sitio, así se pueden seguir varios en una visita |
@@ -582,6 +689,7 @@ La barra tiene **cuatro implementaciones distintas** según el ajuste de estilo.
 | **[RETIRADO D-002]** Barra ondulada **«squiggly»** | Reproductor > línea de tiempo | `app/.../ui/player/Player.kt:2178` (impl. `ui/component/SquigglySlider.kt:40`) | acción primaria | constante | `SliderStyle = WAVY` **y** `SquigglySlider` ON **y** sin Modo Rendimiento |
 | **[RETIRADO D-002]** Barra ondulada **M3 «wavy»** | Reproductor > línea de tiempo | `app/.../ui/player/Player.kt:2207` (impl. `ui/component/WavySlider.kt:37`) | acción primaria | constante | `SliderStyle = WAVY` **y** `SquigglySlider` OFF (o Modo Rendimiento) |
 | **[RETIRADO D-002]** Barra fina **SLIM** (engorda al tocarla) | Reproductor > línea de tiempo | `app/.../ui/player/Player.kt:2253` | acción primaria | constante | `SliderStyle = SLIM`; deshabilitada si `isListenTogetherGuest` |
+| Barra **«Forma de onda»** (fila 1201): la forma de onda de la canción, lo ya sonado en el color de la barra y el resto en gris; se arrastra y busca igual que las otras | Reproductor Aura > línea de tiempo | `ui/component/PlayerSlider.kt` (rama `SliderStyle.WAVEFORM`) · dibujo `ui/component/WaveformSeekTrack.kt` (`WaveformSliderTrack`) | acción primaria | constante | `SliderStyle = WAVEFORM` (manual; por defecto sigue DEFAULT); deshabilitada si `isListenTogetherGuest`. Fila 1224: se dibuja como la de Levyra (riel de 5 dp, 96 barras centradas, bolita propia con un hueco alrededor que crece al arrastrar; en pausa o arrastrando las barras se acuestan sobre el riel). Sin datos aún (o con «descarga (offload)» y la canción sin forma guardada) dibuja el riel liso de Levyra (lo sonado en color), nunca una barra vacía |
 | **[RETIRADO D-002]** Tiempo transcurrido | Reproductor > bajo la barra, izq. | `app/.../ui/player/Player.kt:2305` | informativo | constante | siempre |
 | **[RETIRADO D-002]** Duración total | Reproductor > bajo la barra, der. | `app/.../ui/player/Player.kt:2448` | informativo | constante | solo si `duration != C.TIME_UNSET` |
 | **[RETIRADO D-002]** Chip **«Fundido cruzado»** (parpadea) | Reproductor > bajo la barra, centro | `app/.../ui/player/Player.kt:2333` | informativo | ocasional | solo mientras `isCrossfading` |
@@ -621,6 +729,7 @@ La barra tiene **cuatro implementaciones distintas** según el ajuste de estilo.
 | Aviso **«Tu sesión de YouTube caducó…»** + botón **«Volver a entrar»** (abre Ajustes ▸ Cuentas) — fila 805, decisión H8; antes era un toast sin botón | Barra de avisos de la app (snackbar del `Scaffold` de `MainActivity`, el mismo de «Cola cerrada · Deshacer») | `playback/ActionNotices.kt` ← `MusicService.kt` (`onPlayerError`) → `MainActivity.kt` (colector de `ActionNotices.events`) | acción primaria | rara | tras una racha de canciones rechazadas por sesión caducada; **con la app en segundo plano, el reproductor expandido u otro aviso ya en pantalla sigue siendo el toast de siempre** (sin botón; en el reproductor la tarjeta de error ya trae «Iniciar sesión») |
 | Aviso **«No hay nada que reproducir: tus filtros de contenido…»** + botón **«Ver filtros»** (abre Ajustes ▸ Contenido, donde está «Ocultar vídeos») — fila 805, decisión H8; antes era un toast sin botón | Barra de avisos de la app (mismo snackbar) | `playback/ActionNotices.kt` ← `MusicService.kt` (`playQueue`) → `MainActivity.kt` | acción primaria | rara | cuando los filtros quitaron todas las canciones de la cola pedida (nunca al restaurar); igual: toast de siempre en segundo plano, con el reproductor expandido o con otro aviso ya en pantalla. El ahorro de datos, que también oculta vídeos, vive en Ajustes ▸ Reproductor |
 | Overlay **«−N segundos hacia atrás» / «+N segundos hacia adelante»** | Reproductor > centro de la portada | `app/.../ui/player/Thumbnail.kt:580` (impl. `:1036`) | informativo | ocasional | 1 s tras un doble toque lateral |
+| **Tarjeta «Letra» bajo los controles** *(NUEVO 2026-12-13, fila 1196, «como SimpMusic»)* — la página del reproductor se desliza hacia abajo pasados la portada y los controles hasta una tarjeta con la letra (300 dp, avanza sola, en el estilo de letra elegido) y un botón **pantalla completa** que abre `AuraLyricsScreen` (al cerrarla se vuelve a la tarjeta) | Reproductor > bajo los controles (deslizar hacia abajo) | `ui/newui/AuraPlayerLyricsCard.kt` · llamada en `ui/newui/AuraPlayer.kt` (rama `tidalLayout`; en pantalla grande, `AuraLyricsCardPage` en el panel dividido y en la forma ancha) | contenedor + navegación | diaria | diseño nuevo en teléfono vertical **y, desde la fila 1209, en tableta / plegable abierto**: el panel del reproductor dividido y el reproductor a pantalla completa con la portada encima de los controles (no en un móvil girado, sin sitio), **«Letra bajo la portada» ON (por defecto)**, sin la letra ya en la portada y sin vídeo; la letra solo se dibuja con buena parte de la tarjeta a la vista (revisión: no con el primer píxel), el reproductor del todo abierto y la cola cerrada; no mantiene la pantalla encendida; al plegar el reproductor la página vuelve arriba; la cabecera toma el fondo del reproductor al desplazar |
 
 ## 2.7 Reproductor > vídeo inmersivo (retrato)
 
@@ -703,13 +812,14 @@ La barra tiene **cuatro implementaciones distintas** según el ajuste de estilo.
 | Tiempos transcurrido / total | Panel lateral derecho | `app/.../ui/player/NowPlayingSidePanel.kt:148`/`:153` | informativo | constante | igual |
 | (Interfaz nueva, ventana ancha) Inicio · Novedades · Biblioteca · Buscar | Cápsula flotante de abajo | `app/.../ui/newui/AuraShell.kt` (`AuraWideNavCapsule`) | navegación | constante | **2026-10-15:** sustituye al riel lateral y al panel «sonando ahora» (que se retiraron) con la interfaz nueva; en pantalla ancha comparte fila con el minirreproductor. Mismo contrato `onItemClick` que la barra del móvil. |
 | (Interfaz nueva, ventana ancha) Alternar reproductor dividido / pantalla completa | Cabecera del reproductor, arriba a la izquierda | `app/.../ui/newui/AuraPlayer.kt` (`AuraIcons.SplitView/FullView`) | conmutador (`AuraWidePlayerSplitKey`, por defecto dividido) | ocasional | Solo en ventanas ≥ 600 dp con la interfaz nueva. El reproductor expandido es un panel derecho; el panel «sonando ahora» clásico solo se sigue colocando con el shell clásico. |
-| (Interfaz nueva, ventana ancha) Cápsula con liquid glass y reproductor dividido en dos tarjetas | Cápsula de abajo + panel derecho | `app/.../ui/newui/AuraShell.kt` (`AuraWideNavCapsule`, `liquidGlassInteractive`) · `AuraWideChrome.kt` (`AuraSplitCardsFrame`) | informativo | constante | **2026-10-15 (betas 6-9):** la cápsula usa el MISMO liquid glass que la píldora del minirreproductor (mismo interruptor `interactive && globalEnabled && isGlassSupported()`, mismos respaldos). Con el reproductor dividido abierto, la pantalla de la izquierda y el reproductor se ven como dos tarjetas de 22 dp con 10 dp de hueco (capa sin medidas ni toques). Nada se quitó. |
+| (Interfaz nueva, ventana ancha) Cápsula con liquid glass y reproductor dividido en dos tarjetas | Cápsula de abajo + panel derecho | `app/.../ui/newui/AuraShell.kt` (`AuraWideNavCapsule`, `liquidGlassInteractive`) · `AuraWideChrome.kt` (`AuraSplitCardsFrame`) | informativo | constante | **2026-10-15 (betas 6-9):** la cápsula usa el MISMO liquid glass que la píldora del minirreproductor (mismo interruptor `interactive && globalEnabled && isGlassSupported()`, mismos respaldos). Con el reproductor dividido abierto, la pantalla de la izquierda y el reproductor se ven como dos tarjetas de 22 dp con 10 dp de hueco (capa sin medidas ni toques). Nada se quitó. **2026-12-14 (fila 1296, «Opción 2»):** con el diseño nuevo (fondo profundo), en el plegable abierto y en la tableta, al abrirse el dividido las dos tarjetas se oscurecen hacia un mismo oscuro (la página conserva su color y el reproductor el de la canción), el hueco y el borde de la ventana pasan a casi negro (#07080A) y cada tarjeta lleva un borde fino de 1 dp. Solo cambia el color: mismas tarjetas, mismos controles, ningún texto nuevo, nada oculto ni quitado; teléfono, TV, coche, reproductor a pantalla completa, AMOLED y Fondo propio sin cambios. |
 | (Interfaz nueva, ventana ancha) El reproductor dividido NO se minimiza al navegar | Barra de abajo, «Ir al álbum», «Ir al artista», Ajustes, Ecualizador, Sonido, podcast, búsqueda rápida | `ui/component/BottomSheet.kt` (`keepOpenWhenNavigating`, `collapseAfterNavigate`, `splitBackHandler`) | navegación | constante | **2026-10-15 (beta 8):** abrir cualquiera de esos destinos con el panel dividido abierto lo muestra en la pantalla de la IZQUIERDA y deja el reproductor; solo el chevron (minimizar) y el Modo ambiente lo cierran. «Atrás» saca primero la pantalla de la izquierda. En móvil y en pantalla completa, igual que siempre. |
 | Inicio · Novedades · Biblioteca · Buscar (cualquier ventana, interfaz nueva) | Barra de abajo | `MainActivity.kt` (`onNavItemClick`, `goHomeAlways`, `navigateToTab`) | navegación | constante | **2026-10-15 (beta 8):** Inicio ya llega SIEMPRE a Inicio (antes `navigateAsTab` restauraba la pila que se acababa de dejar si Inicio no era el destino inicial del grafo). Las demás pestañas que ya están en la pila aterrizan en su raíz. |
 | Botones de la cabecera (reconocer, escuchar juntos, historial, sin conexión, cuenta) | Cabecera de Inicio, Buscar y Novedades | `AuraContent.kt` `AuraCollapsibleHeader` | botón chevrón que muestra/oculta la fila | **2026-10-15 (beta 10):** ocultos por defecto tras UN botón (orden del dueño: estorbaban al título); NO se quitó ninguno — la fila sale al pulsarlo. El saludo va debajo del nombre. |
-| Tasa de refresco | Automática (Ajustes > Apariencia > alta tasa de refresco) | `RefreshRatePlanning`, `MainActivity.applyPreferredRefreshRate` | conmutador existente | **2026-10-15 (beta 10):** máxima del panel en frío; 90 Hz con calor moderado; 60 Hz con calor severo o ahorro de batería; se reajusta al cambiar el panel. **2026-11-26 (fila 899, beta16):** la tasa alta solo mientras se toca, se desplaza o se pulsan teclas/mando (y 3 s después); en reposo 60 Hz o el modo más bajo ≥ 60 del panel, sin cambio de modo que apague la imagen. Sigue alta mientras hay un diálogo, una hoja o un menú abiertos, con el teclado en pantalla y con un vídeo sonando; por debajo de Android 12 no baja nunca. Con el interruptor apagado, 60 Hz siempre (sin cambio). Nada se quita ni se oculta. |
+| Tasa de refresco | Automática (Ajustes > Apariencia > alta tasa de refresco) | `RefreshRatePlanning`, `MainActivity.applyPreferredRefreshRate` | conmutador existente | **2026-10-15 (beta 10):** máxima del panel en frío; 90 Hz con calor moderado; 60 Hz con calor severo o ahorro de batería; se reajusta al cambiar el panel. **2026-11-26 (fila 899, beta16):** la tasa alta solo mientras se toca, se desplaza o se pulsan teclas/mando (y 3 s después); en reposo 60 Hz o el modo más bajo ≥ 60 del panel, sin cambio de modo que apague la imagen. Sigue alta mientras hay un diálogo, una hoja o un menú abiertos, con el teclado en pantalla, con un vídeo sonando y (fila 1096) mientras una lista sigue deslizándose sola tras soltar el dedo; por debajo de Android 12 no baja nunca. Con el interruptor apagado, 60 Hz siempre (sin cambio). **2026-12-12 (fila 1097):** el Modo alto rendimiento ya no fija 60 Hz en teléfonos y tabletas (antes lo hacía sin decirlo); en TV y auto sigue en 60 Hz. Nada se quita ni se oculta. |
 | Modo alto rendimiento («ultra rendimiento») | Ajustes > Rendimiento; se enciende solo en gama baja | `utils/LeanMode.kt` · `HighPerformanceModeKey` | conmutador | constante | **2026-10-15 (beta 10):** además de lo que ya recortaba, ahora: cambio de pantalla sin animación; sin desenfoque en héroes de álbum/artista/lista ni en el fondo del reproductor y la cola; sin transición compartida de portada; portadas de menor resolución (384/800) y sin fundido; letras refrescadas a 8 Hz; marquesina e indicador «sonando» quietos; SponsorBlock apagado; buffer de audio de 60 s; Inicio sin descargar los carruseles ocultos. Con el modo apagado, todo igual que antes. |
 | (Interfaz nueva) Cuándo se usa la interfaz ancha (cápsula, reproductor dividido, tarjetas) | Toda la app | `ui/utils/TvUi.kt` (`rememberIsWideShell`, `isWideLayoutWindow`) | informativo | constante | **2026-10-15 (beta 10):** ventana ≥ 600 dp de ancho **y** ≥ 480 dp de alto. Un móvil girado (≈ 800 × 360) conserva la interfaz de móvil; el Z Fold 7 abierto y las tabletas, en cualquier orientación, la ancha. |
+| (Interfaz nueva, panel ≥ 600 dp) Tamaño de portadas, artistas, vídeos y columnas de canciones | Inicio, Novedades, Biblioteca, Buscar (tendencias, álbumes nuevos, resultados), artista, álbum/lista, «Ver todo» | `ui/newui/AuraWideSizing.kt` (`auraWideBandOf`, `auraWideShelfItemWidthDp`, `auraWideGridColumns`, `LocalAuraWideSizing`) | informativo | constante | **2026-12-13 (fila 1133):** como Apple Music, el tamaño sale del ancho del panel (en el reproductor dividido, el de la izquierda): 600–839 dp → 3 portadas, 5 artistas, 2 vídeos y 2 columnas de canciones por fila; 840–1099 → 4/6/2/3; ≥ 1100 → 5/8/3/3. Los estantes dejan asomar un tercio de la siguiente tarjeta; los «Ver todo» y Biblioteca llenan el ancho con esas columnas (Biblioteca «Pequeño», una más). Los textos no crecen. «Inicio enriquecido» y el tamaño de cuadrícula siguen aplicándose. No se quitó ni se ocultó nada. **El teléfono (< 600 dp), el teléfono girado, la TV, el coche y el diseño anterior siguen como estaban.** Sin cambio: atajos de Biblioteca (solo teléfono), Radio, héroes, géneros de Explorar, Estadísticas, Wrapped y Podcasts. **Fila 1145:** la rejilla de **Fijados** de la portada de Biblioteca sigue también esta regla en ancho (3 / 4 / 5 portadas que llenan la fila; antes, hasta 5 de ~144 dp en un panel de 700–840 dp); en el teléfono, igual que antes. **Fila 1146:** en paneles de más de 1366 dp (pantallas de 1920 dp, ventanas de escritorio) las portadas, artistas y vídeos dejan de crecer (se quedan con su tamaño a 1366 dp: portadas de ~231 dp en los estantes y ~241 dp como máximo en las rejillas) y caben más por fila: los estantes enseñan más tarjetas y las rejillas ganan columnas (8 portadas a 1920 dp). Las columnas de canciones no cambian. |
 | Cabecera de pantalla: título + 5 botones (reconocer, escuchar juntos, historial, sin conexión, cuenta) | Inicio, Novedades, Buscar | `ui/newui/AuraContent.kt` (`AuraScreenHeader`, `AuraHeaderLayout`) | informativo + navegación | constante | **2026-10-15 (beta 9):** si el título cabe junto a los botones, una sola fila como siempre; si no (móvil), los botones van a su propia línea encima y el título ocupa todo el ancho, completo. No se quitó ni se encogió nada. Biblioteca ya tenía el título en su propia fila. |
 | Cambio Vídeo ↔ Canción | Reproductor > chip «Vídeo»/«Canción» y menú | `playback/MusicService.kt` (`trySoftVideoExit`, `trySoftVideoReenter`) · `VideoModeCoordinator.kt` | conmutador | ocasional | **2026-10-15 (beta 7):** Vídeo → Canción apaga solo la pista de vídeo y el audio sigue sin cortes; volver a Vídeo la reactiva. Con vídeo muxed, Cast, crossfade o reproductor cargando se conserva la reconstrucción. |
 | Portadas de álbumes, EPs, singles, vídeos y listas | Todas las pantallas con portada | `ui/newui/AuraPrimitives.kt` (`auraArtworkEdge`, `AuraShapes.Artwork`) · `AuraPalette.kt` (`ArtworkRing`, `auraArtworkCornerDp`) | informativo | constante | **2026-10-15 (betas 5-9):** marco como Apple Music: línea opaca de ~1,7 px sobre la portada y esquinas que crecen con el tamaño (3-14 dp). Aplicado a tarjetas, carteles, miniaturas de lista, mosaicos, vídeos y las portadas grandes de álbum/lista. |
@@ -845,6 +955,7 @@ distintos para la misma función.)*
 | Reproducción automática *(título)* | Cola > Siguiente > pie | `ui/player/Queue.kt:1498` | informativo | constante | solo si no eres invitado o hay automix |
 | Interruptor de reproducción automática | Cola > Siguiente > pie | `ui/player/Queue.kt:1505-1513` | conmutador | ocasional | solo si no eres invitado. **Es la MISMA preferencia que Ajustes → «Cargar más canciones automáticamente»** |
 | Chips de orientación del autoplay *(etiquetas dinámicas del servicio)* | Cola > Siguiente > pie | `ui/player/Queue.kt:1523-1530` | conmutador / filtro | ocasional | solo si no eres invitado, autoplay ON y hay chips |
+| *(Interfaz nueva, fila 1219)* **«Conocidas · Equilibrado · Descubrir»** *(chips)* | Cola > Siguiente > pie, entre «Siguiendo: …» y los chips de orientación | `ui/newui/AuraQueue.kt:1177` (preferencia `SmartQueueFocusKey`, por defecto Equilibrado) | conmutador | ocasional | solo si no eres invitado. Solo cambia el ORDEN de lo que añade la cola inteligente (artistas que ya escuchas antes / después); no filtra |
 | «Las canciones relacionadas aparecerán aquí cuando la reproducción automática las cargue» | Cola > Relacionados (vacío) | `ui/player/Queue.kt:1227` | informativo | ocasional | solo si el automix está vacío |
 | *(Interfaz nueva, fila 581)* Filas de vista previa del automix bajo «Reproducción automática» | Cola > Siguiente > pie | `ui/newui/AuraQueue.kt` | **QUITADAS por repetidas**: son el mismo conjunto y la misma fila de la pestaña RELACIONADOS. El título, «Siguiendo: …» y los chips se conservan | — | — |
 | Reproducir a continuación *(icono `playlist_play`)* | Cola > Relacionados > fila | `ui/player/Queue.kt:1614-1626` | acción primaria | ocasional | solo si no eres invitado |
@@ -1001,7 +1112,7 @@ Se abre con el botón `more_horiz` del reproductor **solo cuando las letras est�
 
 ## 7.2 Letras > vista
 
-Alcanzable desde el Reproductor, desde Cola > pestaña LETRA y desde el Modo Ambiente.
+Alcanzable desde el Reproductor, desde Cola > pestaña LETRA y desde el Modo Ambiente; desde 2026-12-13 (fila 1196) también desde la tarjeta «Letra» bajo los controles del reproductor del diseño nuevo (§2.6).
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
@@ -1413,6 +1524,7 @@ algo. Una captura de pantalla nunca muestra más de la mitad.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
+| Tamaño de las tarjetas de Inicio en pantalla ancha (interfaz nueva) | Inicio (Aura) > todos los estantes | `ui/newui/AuraHomeScreen.kt` (`auraNewHomeCardWidth`, `homeWidePane`) · `ui/newui/AuraWideSizing.kt` | informativo | constante | panel ≥ 600 dp con la interfaz nueva (no teléfono girado, TV ni coche). **2026-12-13 (fila 1133):** 3, 4 o 5 portadas por fila según el ancho (en vez de 150 dp fijos), con la siguiente asomando; en el teléfono, 150/248 dp como siempre. Ver la fila «Tamaño de portadas, artistas, vídeos…» de la interfaz ancha. |
 | Chips de estado de ánimo de YouTube *(texto dinámico)* | Inicio > fila de chips | `ui/screens/HomeScreen.kt:1094-1100` | conmutador | diaria | solo si YouTube devuelve chips |
 | **Tus podcasts** *(cabecera)* | Inicio > podcasts fijados | `ui/screens/HomeScreen.kt:1107` | informativo | diaria | solo con podcasts fijados |
 | **Descubrimiento semanal** *(cabecera «Nueva cada lunes», abre la lista; sin «Reproducir todo» propio: lo tiene la lista)* — NUEVO 2026-12-03 | Inicio (Aura) > junto a «Recomendado para ti (IA)» | `ui/newui/AuraHomeScreen.kt:1377-1413` | navegación + acción primaria | semanal | ajuste ON y la lista existe; regla «ya mostrado» de Inicio (oculto con < 3) |
@@ -1433,7 +1545,7 @@ algo. Una captura de pantalla nunca muestra más de la mitad.
 | Insignia de fijado | Inicio > marcación rápida | `ui/component/SpeedDialGridItem.kt:59-69` | informativo | constante | solo si está fijado |
 | **Botón «aleatorio» de 5 puntos** | Inicio > marcación rápida, última celda de la pág. 1 | `ui/screens/HomeScreen.kt:1297-1321` | acción primaria | ocasional | solo en la primera página; **pulsarlo mientras carga lo cancela** |
 | **Acceso rápido** *(4 baldosas bajo el saludo: Canciones que me gustan · Descargado · Mi top · Aleatorio)* | Inicio (interfaz nueva), justo DEBAJO de Pedir música y antes de los chips (2026-10-19, sexta ronda: baldosas verticales de alto fijo, 2×2 en móvil y una fila de cuatro en pantalla ancha) | `ui/newui/AuraHomeLayout.kt` `AuraQuickAccess` | navegación (`auto_playlist/liked`, `auto_playlist/downloaded`, `top_playlist/<n>`) | diaria | siempre en línea; 2 columnas en móvil, 1 fila de 4 en ventana ancha. **2026-10-19:** el «aleatorio» ya no existía en la interfaz nueva y vuelve aquí. **Sin redundancias:** «Historial» NO se repite aquí (sigue en las acciones de la cabecera) y su lugar lo ocupa «Mi top»; los estantes de Inicio no repiten lo que ya muestra el carrusel «Para ti» (recientes, favoritas olvidadas, mix de género) y la lista IA no sale dos veces si es el carrusel. **Fila 855 (2026-11-25):** el número de «Descargado · N canciones» cuenta las mismas filas que la lista que abre (`song.isDownloaded`, sin los vídeos si «Ocultar vídeos» está activo), no el índice de descargas de Media3, que sumaba la descarga de vídeo aparte (`<id>::video`) y registros que la biblioteca ya no lista (prueba 18 del dueño: 21 en Inicio, 20 en la lista) |
-| **Pedir música** *(tarjeta de entrada: abre la hoja con el campo, el micrófono y las sugerencias; spinner mientras busca)* | Inicio, encima del Acceso rápido (solo en línea) | `ui/newui/AuraMusicRequest.kt` `AuraMusicRequestCard` → `AuraHomeLayout.kt` `AuraHomeInviteCard` | acción primaria | diaria | 2026-10-19: mismo material que las baldosas (relleno, borde, esquinas, cuadro de icono con el degradado del botón de play) con el borde del acento; conserva todas sus acciones |
+| **Pedir música** *(tarjeta de entrada: abre la hoja con el campo, el micrófono y las sugerencias; spinner mientras busca)* | Inicio, encima del Acceso rápido (solo en línea) | `ui/newui/AuraMusicRequest.kt` `AuraMusicRequestCard` → `AuraHomeLayout.kt` `AuraHomeInviteCard` | acción primaria | diaria | 2026-10-19: mismo material que las baldosas (relleno, borde, esquinas, cuadro de icono con el degradado del botón de play) con el borde del acento; conserva todas sus acciones. **Fila 1294 (2026-12-14):** en el teléfono con Inicio B abre una página entera en vez de la hoja (anexo de la fila 1294), con todo lo de la hoja |
 | **«Tu AAAA en Aura ya está listo»** *(tarjeta, NUEVO 2026-11-27, fila 910)* → `wrapped/AAAA` + **✕ «Ocultar esta tarjeta»** | Inicio (interfaz Aura) > bajo el Acceso rápido, antes de los chips | `ui/newui/AuraWrappedScreen.kt` (`AuraWrappedHomeCard`) en `AuraHomeScreen.kt` | navegación / descartar | rara | solo en diciembre y los 7 primeros días de enero, si ese año tiene al menos 10 reproducciones y 30 minutos (la misma regla que la pantalla: nunca abre «Aún no hay suficiente música») y el usuario no la ocultó ese año (vuelve el diciembre siguiente); no en el modo sin conexión (Inicio se sustituye entero, 10.1), donde el resumen sigue en Estadísticas |
 | **Botón «aleatorio»** *(baldosa «Aleatorio / Algo de tu gusto»)* | Inicio > Acceso rápido | `ui/newui/AuraHomeLayout.kt` + `AuraHomeScreen.kt` (`onSurprise`) | acción primaria | ocasional | misma elección que el botón de 5 puntos (`HomeViewModel.getRandomItem`); **pulsarlo mientras carga lo cancela** |
 | Saludo con el nombre de la cuenta *(«BUENAS TARDES, ROBERTO»)* | Cabecera de Inicio | `ui/newui/AuraHomeScreen.kt` `auraGreetingFor` | informativo | constante | solo con cuenta con nombre; invitado, vacío o un correo mantienen el saludo sin nombre |
@@ -1477,6 +1589,54 @@ algo. Una captura de pantalla nunca muestra más de la mitad.
 | **Estado de ánimo y géneros** *(cabecera)* → `mood_and_genres` + botones de género | Inicio > géneros | `ui/screens/HomeScreen.kt:2400-2421` | navegación | ocasional | **solo si «solo mi gusto» está OFF** |
 | **«Parece que no tienes conexión a internet.»** + **«Continuar sin conexión»** | Inicio > superposición sin conexión | `ui/screens/HomeScreen.kt:2504-2518` | acción primaria | rara | solo sin red y sin datos cargados |
 
+> **Fila 1122 (2026-12-13), la parte de arriba de Inicio con el diseño nuevo en el teléfono — el dueño eligió «D · Revista»**
+> **(SUSTITUIDA por la fila 1123, «B · Portada y negro»: lo que sigue ya no se dibuja así; ver la nota de debajo)**
+> (sustituye, solo en esa parte, a la de la fila 1107; lo de debajo —«DESTACADOS PARA TI», «ESCUCHAR DE NUEVO»…— no cambia):
+> la **píldora de la cuenta** (cristal, su ‹ con Reconocer, Escuchar juntos, Historial, Sin conexión) sigue igual y a su lado
+> los chips **«Tu año en Aura»**, **«Gusto + tendencias»** y los **ánimos de YouTube** pasan a **pestañas de texto** (la
+> elegida subrayada; mismo toque, mismas condiciones). **«Tu sonido de hoy»** ya no es una foto a pantalla completa: cabecera
+> **«AURA HI-RES»** espaciada, el saludo **«BUENAS NOCHES, NOMBRE»** (nombre en el acento), el título enorme en dos líneas, la
+> **foto del artista del día** como tarjeta apaisada con el **▶** sobre su borde (atenuado hasta que hay cola) y debajo las
+> **caras** con **«Empieza con …»**. **«Pedir música»**: raya blanca, rótulo **«PEDIR MÚSICA»** y la frase como cita grande con
+> un botón redondo de brillo (el círculo mientras busca; todo el bloque abre la misma hoja; solo con conexión). **Me gusta ·
+> Descargas · Top**: tres cifras grandes entre filetes (cada una abre lo mismo que su píldora) y **Sorpréndeme** como botón
+> ancho con su detalle («Mezcla de tu gusto», «Tu gusto · N nuevas» o «Algo al azar»; círculo mientras elige, otro toque
+> cancela). **«FIJADAS EN INICIO»**: lista con filetes (portada, nombre, chincheta; toque abre, pulsación larga = menú; sin
+> fijadas no sale). **«TU AÑO EN AURA»**: raya, rótulo con **✕** (oculta ese año), **«2026»** enorme en degradado, minutos,
+> artistas, tu género y tu personalidad de dos en dos (cada cifra solo si existe) y el enlace **«¡Vamos allá! →»** (abre las
+> historias); mismo periodo (diciembre y primeros días de enero) y mismo umbral. «Sincronizando tu biblioteca…», sin foto del
+> día (título «Inicio» de siempre, con las pestañas en su fila de siempre), la página de cada ánimo, sin conexión, deslizar para actualizar:
+> igual. Tableta, ventana ancha, plegable abierto, horizontal, TV, coche y diseño anterior no cambian. Nada se quita ni se oculta.
+
+> **Fila 1123 (2026-12-13), la parte de arriba de Inicio con el diseño nuevo en el teléfono — el dueño rechazó «D · Revista»
+> («no se ve bien con el cristal de la app») y eligió «B · Portada y negro»** (sustituye a la de la fila 1122; lo de debajo
+> —«DESTACADOS PARA TI», «ESCUCHAR DE NUEVO»…— no cambia). Cristal solo en lo que flota (píldora de la cuenta, mini, barra) y en
+> dos botones redondos (la chispa de Pedir música y el ✕ de «Tu año»); todo lo demás sólido o directo sobre el negro.
+> **«Tu sonido de hoy»** vuelve a ser la **foto del artista del día a sangre** desde arriba (≈ 60 % del alto), fundida a negro; sobre
+> ella la **píldora de la cuenta** (cristal, su ‹ con Reconocer, Escuchar juntos, Historial, Sin conexión) y a su lado los chips
+> **«Tu año en Aura»**, **«Gusto + tendencias»** y los **ánimos de YouTube** como **píldoras sólidas oscuras** (la elegida en el
+> acento; mismo toque, mismas condiciones; la fila desliza y no pasa por debajo de la píldora); al pie, la marca **«AURA HI-RES»**, el
+> saludo **«BUENOS DÍAS, NOMBRE»** (nombre en el acento), **«Tu sonido de hoy»** grande en dos líneas, las **caras** con **«Empieza
+> con …»** y el **▶ festoneado** (atenuado hasta que hay cola). **«Pedir música»**: fila entre separadores con la chispa en un
+> **círculo de cristal**, «Describe un momento y empieza a sonar» y › (el círculo de carga mientras busca; toda la fila abre la
+> misma hoja; solo con conexión). **Me gusta · Descargas · Top**: tres **baldosas de color** (rosa con la cuenta, turquesa con la
+> cuenta, y Top 50 con la primera portada de «Lo más escuchado este mes» —fila 1236; antes cuatro— o ámbar con su icono si no hay); cada una abre lo mismo
+> que su píldora. **Sorpréndeme**: fila con separador y su detalle («Mezcla de tu gusto», «Tu gusto · N nuevas» o «Algo al
+> azar»; círculo mientras elige, otro toque cancela). **«Fijadas en inicio»**: fila deslizable de **portadas de 104 dp** con la
+> chincheta en un círculo sólido y el nombre debajo, una vez (toque abre, pulsación larga = menú; sin fijadas no sale). **«Tu año
+> en Aura»**: **tarjeta de color** con «TU AÑO EN AURA», el año grande, el **✕ redondo de cristal** (oculta ese año), minutos,
+> artistas, tu género y tu personalidad de dos en dos (cada cifra solo si existe) y el botón blanco **«¡Vamos allá!»** (abre las
+> historias); mismo periodo (diciembre y primeros días de enero) y mismo umbral. «Sincronizando tu biblioteca…», sin foto del día
+> (título «Inicio» de siempre, con los chips —ahora sólidos— en su fila), la página de cada ánimo, sin conexión, deslizar para
+> actualizar y la barra esmerilada que entra al bajar: igual. Tableta, ventana ancha, plegable abierto, horizontal, TV, coche y
+> diseño anterior no cambian. Nada se quita ni se oculta.
+
+> **Fila 1134 (2026-12-13), «Tu sonido de hoy» en la tableta en horizontal** (maqueta `tableta.png` aprobada): cuando el panel de
+> Inicio es más ancho que alto y mide 840 dp o más (sin el teléfono tumbado), la foto del artista del día ocupa el **64 % derecho** y
+> se funde con el fondo por su borde izquierdo (y por abajo, como siempre); el texto queda a la izquierda sobre el fondo. Antes iba a
+> todo el ancho y, recortada a una franja, solo enseñaba la frente. Plegable abierto, tableta en vertical, panel del reproductor
+> dividido y teléfono: la foto a todo el ancho de siempre. Mismos textos, chips, píldora de la cuenta y ▶; nada se quita.
+
 ## 10.1 Inicio sin conexión
 
 Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo. Textos en `strings.xml` (traducidos).
@@ -1510,6 +1670,23 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | **«No se pudieron cargar las recomendaciones…»** + **Reintentar** | Búsqueda > Explorar > vacío | `ui/screens/search/SearchScreen.kt:673`, `:677-679` | acción primaria | rara | solo si falla la carga |
 | **«No se pudieron cargar los nuevos lanzamientos…»** / **«No hay nuevos lanzamientos por ahora.»** + **Reintentar** | Búsqueda > Álbum > vacío | `ui/screens/search/SearchScreen.kt:728-736` | acción primaria | rara | según el motivo |
 | Tarjeta de álbum → `album/{id}` *(pulsación larga → menú)* | Búsqueda > Álbum | `ui/screens/search/SearchScreen.kt:762-774` | navegación | diaria | por álbum |
+
+> **Buscar «C · Dial» (fila 1110, dueño 2026-12-12) — solo en el teléfono con el diseño nuevo** (`rememberAuraSearchDialPhone()`
+> en `ui/newui/AuraSearchScreen.kt`: diseño nuevo, ventana `Compact` no apaisada; tableta, ventana ancha, TV, coche y diseño
+> anterior siguen como antes). Nada se quita; esto es lo que cambia de sitio:
+> - **Pestañas** Explorar / Tendencias / Álbum → selector con iconos **Explorar · Tendencias · Álbumes nuevos** (`AuraSearchIconDial`,
+>   mismas pestañas, mismos `SEARCH_TAB_*`).
+> - **Conmutar fuente Online / Local** → con el campo vacío, fila **«Buscar en [Aura | Biblioteca]»** al principio de cada pestaña
+>   (`AuraSearchSourceRow`, `SEARCH_SOURCE_TOGGLE`); al escribir, etiqueta **«Aura» / «Biblioteca»** dentro del campo (tocarla la
+>   cambia) o **«Sin conexión»** fija (`AuraSearchSourceTag`).
+> - **Búsquedas recientes** (la tira de chips de la fila 976) → grupo **«RECIENTES»** bajo «Buscar en», con ✕ por fila, **«Borrar
+>   todo»** (pregunta antes), **«Ver las N búsquedas ›» / «Ver menos»** y la misma pulsación larga (Quitar / Borrar todo)
+>   (`AuraRecentSearchesGroup`, `SEARCH_HISTORY_EXPAND`).
+> - **Explorar**: categorías y géneros en 3 columnas, baldosas compactas, bajo rótulos en versalitas (`AuraSearchGroupLabel`).
+> - **Mientras se escribe** (`AuraLiveSearchResults`): los chips de tipo → selector con iconos **Todo · Canciones · Artistas · Álbumes
+>   · Listas · Vídeos** (solo los tipos que trae la respuesta, como los chips); dentro de «Listas», dos chips para **Listas de la
+>   comunidad / Listas destacadas**; el indicador de carga, a la derecha del selector. Historial, **«MEJOR RESULTADO»**, **«DE TU
+>   BIBLIOTECA»** y cada tipo en su grupo con rótulo; el **›** del rótulo de cada tipo hace lo mismo que su chip.
 
 ## 11.1 Panel de sugerencias e historial de búsqueda
 
@@ -1602,6 +1779,8 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | Tarjeta de álbum / artista / lista → su pantalla | Explorar YT > rejilla | `ui/screens/YouTubeBrowseScreen.kt:109-111` | navegación | constante | según el tipo |
 | Pulsación larga *(con háptica)* → menú | Explorar YT > rejilla | `ui/screens/YouTubeBrowseScreen.kt:114-143` | acción secundaria | diaria | siempre |
 
+> **Fila 1114 (2026-12-12, «C · Dial», solo teléfono con el diseño nuevo):** el ‹ flotante pasa a círculo de cristal; la portada y el título van en una placa bajo él; los títulos de las secciones salen en versalitas, las canciones en columnas de 4 dentro de una placa con su ⋯ y las listas como portadas (`AuraBitChordHomeScope`). Mismas pulsaciones, menú largo, ▶ de álbum, listas de Spotify / Apple Music al final y estados de carga / error. Tableta, ancha, TV y diseño anterior sin cambios.
+
 ## 12.3 Estado de ánimo y géneros
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
@@ -1609,6 +1788,8 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | **Estado de ánimo y géneros** + flecha atrás *(long-press = inicio)* | Géneros > cabecera | `ui/screens/MoodAndGenresScreen.kt:108-118` | navegación | constante | siempre |
 | Título de bloque *(dinámico)* | Géneros | `ui/screens/MoodAndGenresScreen.kt:79-81` | informativo | constante | siempre |
 | Botón de género/mood → `youtube_browse/…` | Géneros > cuadrícula | `ui/screens/MoodAndGenresScreen.kt:85-94` (clic real `:136`) | navegación | constante | 3 columnas en horizontal |
+
+> **Fila 1114 (2026-12-12, «C · Dial», solo teléfono con el diseño nuevo):** ‹ en círculo de cristal con el título grande (`AuraDetailHeader(big)`), títulos de bloque en versalitas (`AuraSearchGroupLabel`) y baldosas compactas de Buscar a 3 columnas (2 con letra grande). Cargando igual; el error con «Reintentar» en una placa.
 
 ## 12.4 Podcasts
 
@@ -1630,6 +1811,8 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | Fila de episodio → reproducir desde ahí reanudando el minuto | Podcasts > lista | `ui/screens/PodcastScreen.kt:217-230` | acción primaria | diaria | siempre |
 | **«Región de los podcasts»** + fila de país + **«Cerrar»** | Podcasts > diálogo de región | `ui/screens/PodcastScreen.kt:272-291` | acción primaria | rara | con el diálogo abierto |
 
+> **Fila 1114 (2026-12-12, «C · Dial», solo teléfono con el diseño nuevo):** ‹ y «Guardar» (corazón) en círculos de cristal; campo redondeado (sigue buscando solo con la tecla del teclado); NUEVO selector con iconos de las categorías que salta a su estante (todas siguen listadas debajo); «Lo más escuchado en: País» es una fila como «País» de Radio que abre la misma lista de regiones; «Continuar escuchando» en placa con barra de avance (solo si hay minuto y duración guardados); «Tus podcasts» (antes «Guardados» en el diseño clásico) y categorías bajo versalitas; resultados en placa. Programa abierto: placa con portada, título y autor; NUEVO selector de temporadas (con 2 o más) que salta a cada una; episodios en placas por temporada con los mismos textos y el ▶ dibujado; «No se pudieron cargar los episodios.» en una placa. Diálogo de región igual.
+
 ---
 
 # 13. HISTORIAL, ESTADÍSTICAS, CUENTA, SESIÓN
@@ -1642,6 +1825,7 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | Chip **Remoto** | Historial > chips | `ui/screens/HistoryScreen.kt:216` | conmutador | ocasional | **solo con sesión de YouTube iniciada** |
 | Fila remota → reproducir; pulsación larga → menú; **⋯** | Historial remoto | `ui/screens/HistoryScreen.kt:247-300` (⋯ `:253-271`) | acción primaria / secundaria | diaria | solo en modo Remoto; **se queda con el diseño clásico a propósito: los elementos de YouTube pueden llevar portadas de vídeo** |
 | **Hoy / Ayer / Esta semana / La semana pasada / `aaaa/MM`** *(cabeceras pegajosas)* | Historial local | `ui/screens/HistoryScreen.kt:304-311` | informativo | constante | solo en modo Local |
+| **Día · Semana · Mes · Año** + **‹ ›** (periodo anterior / siguiente) + cifras (Escuchado, Reproducciones, Canciones, Artistas, Álbumes) + **Lo más escuchado** (canción → la reproduce; artista → su página; álbum) + gráfico (por hora / día de la semana / día del mes / mes) *(NUEVO 2026-12-12, fila 1081)* | Historial local, arriba | `ui/newui/AuraHistoryPeriod.kt` (`AuraHistoryPeriodPanel`), montado en `ui/screens/HistoryScreen.kt` (`periodView`) | conmutador / navegación / informativo | diaria | solo con el diseño nuevo y en modo Local; debajo, las canciones del periodo con cabeceras por día (Hoy, Ayer, «sábado, 5 dic.»); con algo escrito, la búsqueda mira todo el historial (como antes) y el panel se oculta; la selección, el aleatorio y el ⋯ siguen, sobre lo que se ve. Diseño anterior, TV, coche y Remoto: como antes (salvo que la lista ya no queda bajo la barra de arriba)
 | **Renglón Apple** local → reproducir / marcar | Historial local | `ui/screens/HistoryScreen.kt:329-383` (fila `AuraSongRow` dentro de `AuraAppleListRowFrame`; misma estética que Local/Descargas — petición del dueño, v2.0.16) | acción primaria | diaria | siempre |
 | Fila local *(pulsación larga)* → entra en modo selección | Historial local | `ui/screens/HistoryScreen.kt:365-372` | acción secundaria | ocasional | fuera del modo selección |
 | Casilla de selección *(nativa de `AuraSongRow`, parámetro `selected`)* / **⋯** de fila | Historial local | `ui/screens/HistoryScreen.kt:347-348`, `:373-382` | conmutador / secundaria | diaria | según el modo |
@@ -1666,6 +1850,27 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | **«Tus hábitos»** *(NUEVO 2026-11-27, fila 909)*: «N días con música», «Racha actual: N días», «Racha más larga: N días», «N artistas nuevos», «La que más veces pusiste: … · N veces», barras **«Por hora del día»** (0 · 6 · 12 · 18) y **«Por día de la semana»** (iniciales del idioma del móvil), **«Géneros más escuchados»** con su tiempo; sin nada en el periodo, «Aún no has escuchado nada en este periodo.» | Estadísticas (interfaz Aura) > al final, tras los álbumes | `ui/newui/AuraStatsHabits.kt` (`AuraStatsHabits`) · cálculo `stats/ListeningStats.kt` | informativo | ocasional | para el periodo de los chips; aparece cuando termina el cálculo. «Racha actual» es la racha real de hoy (o hasta ayer), contada sobre todos los días con música, sea cual sea el chip; solo si es > 0, «artistas nuevos» solo si hay, «Géneros» solo con géneros que el móvil ya conoce (no se busca nada). Barras estáticas, sin animación |
 | **N Artistas / N Canciones / N Álbumes** y los números de la hoja «Resumen de escucha» *(cambio 2026-11-27, fila 909)* | Estadísticas | `viewmodels/StatsViewModel.kt` · `ui/newui/AuraStatsScreen.kt` | — | — | **Cambia lo que cuentan, nada se quita:** los artistas del móvil y de la nube ya salen (antes solo los de YouTube); una canción, artista o álbum que está en el móvil, la nube y en línea cuenta una vez (sus veces y su tiempo se suman). Tocar una canción del móvil o de la nube la reproduce (antes intentaba una radio de YouTube con un id que no lo es). Los chips de semana, mes y año empiezan a medianoche |
 
+> **Estadísticas «B · Panel de cifras» (fila 1119, dueño 2026-12-12) — solo en el teléfono con el diseño nuevo**
+> (`rememberAuraSearchDialPhone()`, la regla de Buscar «C · Dial»: diseño nuevo, ventana `Compact` no apaisada; tableta, ventana
+> ancha, TV —también «Gestionar»—, coche y diseño anterior siguen con los estantes de siempre). Nada se quita; esto es lo que
+> cambia de sitio (`ui/newui/AuraStatsScreen.kt`):
+> - **Cabecera**: ‹, el título grande «Estadísticas» y el reloj **«Resumen de escucha»** en una línea (la hoja sigue igual).
+> - **Menú «Continuo ▾»** → pestañas de texto subrayadas **Continuo · Semanas · Meses · Años** (`AuraStatsModeTabs`, `Role.Tab`,
+>   `STATS_PERIOD_PICK`; los mismos valores; con letra grande se deslizan de lado). Los **chips de periodo**, igual.
+> - **Baldosa «TIEMPO TOTAL DE ESCUCHA»**: el total del periodo («41h 12m», el formato de la hoja), «N canciones · N artistas ·
+>   N álbumes» (los números de la hoja) y las barras **«Por hora del día»** con la hora pico en verde (salen de «Tus hábitos»).
+> - **Baldosas** (dos por fila; una por fila con letra grande): **DÍAS CON MÚSICA**, **RACHA ACTUAL** con «Racha más larga: N días»
+>   debajo (sin racha actual, la baldosa es **RACHA MÁS LARGA**), **ARTISTAS NUEVOS** y **DESCUBRIDOR N/100** · Popularidad. Una
+>   baldosa sin dato no sale: los hábitos solo con escuchas en el periodo, los artistas nuevos solo si hay, el descubridor solo
+>   cuando «Popularidad» tiene nota (no en TV ni sin conexión).
+> - **«Tu año en Aura AAAA» y «Tu mes»** → dos botones anchos con icono (`AuraStatsWrappedEntries(wide = true)`), misma acción.
+> - **N Canciones / N Artistas / N Álbumes** → listas numeradas (número grande en verde, portada, «N veces • 2:31:04»; tocar,
+>   pulsación larga y las barras de «sonando» como en las tarjetas). Se ven **10 filas** y debajo **«Mostrar más» / «Mostrar
+>   menos»** (`STATS_LIST_EXPAND`), porque las listas no tienen tope. **Popularidad** va entre artistas y álbumes, con
+>   «Descubridor: N/100» a la derecha, la explicación y «TUS ARTISTAS MENOS CONOCIDOS» como filas.
+> - **«Tus hábitos»** al final, sin lo que ya está en las baldosas: «La que más veces pusiste…», «Por día de la semana» y
+>   «Géneros más escuchados»; sin escuchas, «Aún no has escuchado nada en este periodo.». El botón aleatorio, igual.
+
 ### Hoja «Resumen de escucha»
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
@@ -1679,14 +1884,20 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 ### «Tu año en Aura» / «Tu mes» (`wrapped/{periodo}`, NUEVO 2026-11-27, fila 910)
 
 Pantalla completa sin barra de navegación; todo se calcula en el móvil (sin IA ni red). Funciona sin conexión.
+Las historias (móvil, tableta y plegable; fila 1225) tapan toda la pantalla, de borde a borde, por encima del mini reproductor,
+la barra de navegación y la hoja del reproductor, en la misma ventana de la app (`AuraOverlayOutlet(auraFullScreenHost)` de
+`MainActivity.kt`; no es una ventana aparte); los iconos de la barra de estado y de navegación se ven oscuros sobre las
+tarjetas de tinta oscura (coral, amarillo, lima, rosa y menta) y vuelven a claros al cerrar. Solo se ven mientras la página
+del resumen es la de delante (nunca tapan otra página) y, al volver a ella, siguen en la misma tarjeta y con el mismo silencio
+(abrirlas desde el centro las abre con sonido). La TV no cambia.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | **✕ Cerrar** | Resumen > esquina superior derecha | `ui/newui/AuraWrappedScreen.kt` (`AuraWrappedScreen`) | navegación | ocasional | siempre (también en «Aún no hay suficiente música») |
-| Barra de progreso *(un segmento por tarjeta; TalkBack: «Tarjeta N de M»)* | Resumen > arriba | `AuraWrappedScreen.kt` (`AuraWrappedPager`) | informativo | constante | con tarjetas |
-| Tarjetas, en orden: **Tu año en Aura / Tu mes en Aura** + año o mes + «Toca o desliza para seguir» · **Escuchaste N minutos** + «Reproducciones · Días con música · Canciones · Artistas» · **Tus artistas / canciones / álbumes / géneros más escuchados** (top 5 con su tiempo) · **Tu día con más música** · **Tu racha más larga** (N días seguidos + fechas) · **Artistas que descubriste** · **Tu personalidad musical** (Búho nocturno, Madrugador, Fan incondicional, Explorador, Maratoniano o Todoterreno, con su frase) · **resumen final** | Resumen > tarjeta | `AuraWrappedScreen.kt` (`AuraWrappedCard`) · datos `stats/WrappedBuilder.kt` | informativo | ocasional | géneros solo si el móvil los conoce; racha solo si es de 2 días o más; artistas descubiertos solo si hay |
-| Pasar tarjeta: **deslizar**, **tocar** el tercio izquierdo (anterior) o el resto (siguiente); mando: **← / →** y **OK** | Resumen | `AuraWrappedScreen.kt` (`AuraWrappedPager`) | navegación | constante | siempre; con «menos movimiento», sin animación |
-| **«Compartir como imagen»** + «Hecho en tu móvil. Solo sale de él esta imagen, y solo si la compartes.» | Resumen > tarjeta final | `AuraWrappedScreen.kt` (`AuraWrappedFinal`) · imagen `utils/WrappedImage.kt` | acción primaria | rara | solo en la tarjeta final; abre el menú de compartir del sistema (la imagen va en la caché privada de la app, un único archivo que se sobrescribe; nunca en Imágenes ni en la galería) |
+| Barra de progreso *(un segmento por tarjeta; TalkBack: «Tarjeta N de M»)* | Resumen > arriba | `AuraWrappedStories.kt` (`AuraWrappedStories`) | informativo | constante | con tarjetas |
+| Tarjetas, en orden: **Tu año en Aura / Tu mes en Aura** + año o mes + «Toca o desliza para seguir» · **Escuchaste N minutos** + «Reproducciones · Días con música · Canciones · Artistas» · **Tus artistas / canciones / álbumes / géneros más escuchados** (top 5 con su tiempo) · **Tu día con más música** · **Tu racha más larga** (N días seguidos + fechas) · **Artistas que descubriste** · **Tu personalidad musical** (Búho nocturno, Madrugador, Fan incondicional, Explorador, Maratoniano o Todoterreno, con su frase) · **resumen final** | Resumen > tarjeta | `AuraWrappedStories.kt` (`AuraWrappedStoryCard`) · datos `stats/WrappedBuilder.kt` | informativo | ocasional | géneros solo si el móvil los conoce; racha solo si es de 2 días o más; artistas descubiertos solo si hay |
+| Pasar tarjeta: **deslizar**, **tocar** el tercio izquierdo (anterior) o el resto (siguiente); mando: **← / →** y **OK** | Resumen | `AuraWrappedStories.kt` (`AuraWrappedStories`) | navegación | constante | siempre; con «menos movimiento», sin animación |
+| **«Compartir como imagen»** + «Hecho en tu móvil. Solo sale de él esta imagen, y solo si la compartes.» | Resumen > tarjeta final | `AuraWrappedStories.kt` (`AuraWrappedFinal`) · botón `AuraWrappedScreen.kt` (`AuraWrappedShareButton`) · imagen `AuraWrappedShot.kt` (respaldo: `utils/WrappedImage.kt`) | acción primaria | rara | solo en la tarjeta final; abre el menú de compartir del sistema (la imagen va en la caché privada de la app, un único archivo que se sobrescribe; nunca en Imágenes ni en la galería). La imagen es la historia tal como se ve, ya quieta, sin la propia píldora (fila 1225) |
 | **«Aún no hay suficiente música»** + texto con el mínimo (10 reproducciones y 30 minutos) + lo que hay | Resumen | `AuraWrappedScreen.kt` (`AuraWrappedTooLittle`) | informativo | rara | con menos de 10 reproducciones o 30 minutos en el periodo |
 
 ## 13.3 Cuenta
@@ -1740,6 +1951,27 @@ Pantalla completa sin barra de navegación; todo se calcula en el móvil (sin IA
 | **«How it Works»** + 3 pasos *(hardcoded, en inglés)* | Juntos > ayuda | `ui/screens/ListenTogetherScreen.kt:444-464` | informativo | rara | solo fuera de sala |
 | Diálogo **Administrar usuario**: **Expulsar** / **Bloquear permanentemente** / **Transferir propiedad** / **Cancelar** | Juntos > diálogo | `ui/screens/ListenTogetherScreen.kt:1399-1523` | destructiva | ocasional | ⚠️ **las tres acciones destructivas se ejecutan a un solo toque, sin confirmación** |
 | Diálogo **«¿Unirte a la sala X?»** + **Unirme** / **Cancelar** (fila 804, decisión H9) — al abrir un enlace de invitación (`echomusic://listen?code=…` o el enlace https de la sala) ya no entra solo: pregunta antes. El enlace solo lleva el código, así que el diálogo no puede nombrar al anfitrión. Atrás o tocar fuera = Cancelar | Cualquier pantalla > diálogo | `MainActivity.kt` (`pendingListenInvite`, diálogo junto a `OpenLinksDefaultPrompt`) | acción primaria | rara | solo al abrir un enlace de invitación |
+
+> **Escuchar juntos «B · Entrada y tarjeta grande» (fila 1117, dueño 2026-12-12) — solo en el teléfono con el diseño nuevo**
+> (`rememberAuraSearchDialPhone()`, la misma puerta que Buscar y Sin conexión; tableta, ventana ancha, TV, coche y diseño
+> anterior siguen con las tarjetas de antes). Nada se quita; esto es lo que cambia de sitio en `ui/screens/ListenTogetherScreen.kt`:
+> - **Barra:** atrás y «Escuchar juntos» igual; «Desconectar» / «Conectar» pasan a una píldora con borde del acento (el círculo
+>   de «conectando» sigue igual).
+> - **Fuera de una sala, de arriba abajo:** las pestañas Crear / Unirse son dos tarjetas grandes (`RoomChoiceCard`,
+>   `selectable(role = Role.RadioButton)` en un `selectableGroup`; la elegida con borde del acento) → la franja de error (la misma,
+>   `JoinErrorBanner`) → «Nombre de usuario» con su ✕ (`UsernameField`) → «Código de sala» con su ✕ y una casilla por carácter
+>   (`RoomCodeBoxes`: debajo es UN solo campo de texto —pegar, borrar, el teclado y TalkBack lo tratan entero—; tantas casillas
+>   como `RoomCodes.length`: 6 con las salas de Aura) solo en Unirse → el botón ancho «Crear» / «Unirse» (mismas condiciones para
+>   activarse) → «Conéctate primero…» → la nota de desconexión (antes arriba del todo) → «Cómo funciona» con números grandes
+>   (`HowItWorksSteps`; antes debajo de Ajustes) → «Ajustes» como tarjeta con › (`SettingsRow`). La tarjeta «Esperando la
+>   aprobación del anfitrión» y el aviso de «no configurado» no cambian.
+> - **En una sala:** el aviso «Esperando a …» es una franja ámbar (`BufferBarrierStrip`); la tarjeta de la sala es una «entrada»
+>   (`RoomTicketCard`): código grande, «Eres el anfitrión» / «X controla la reproducción» y, solo el anfitrión, «Copiar enlace» y
+>   «Copiar código» en píldoras y el QR (104 dp, oscuro sobre blanco con su margen) en la parte cortada, con su explicación debajo
+>   de la tarjeta; con letra grande la parte del QR baja debajo. Los usuarios son burbujas grandes (`RoomMemberBubbles`) con la
+>   inicial, el nombre, el punto y el texto de estado; el anfitrión toca la burbuja de otro para «Administrar usuario» (el mismo
+>   diálogo). «Solicitudes de conexión» y «Sugerencias pendientes» son tarjetas con ✓ / ✕ (`DecisionCard`); «Salir de la sala» es
+>   un botón con borde rojo; «Ajustes» sigue al final.
 
 ## 14.2 Chat de la sala — **RETIRADO (`CommentTogether.kt` borrado; la ruta `listen_together/chat` ya no existe)**
 
@@ -1798,6 +2030,21 @@ Pantalla completa sin barra de navegación; todo se calcula en el móvil (sin IA
 | **«No recognition history» / «No results for …»** *(en inglés)* | Historial recon. > vacío | `ui/screens/recognition/RecognitionHistoryScreen.kt:281`, `:305` | informativo | rara | según el caso |
 | Diálogo de borrado total: **Limpiar** / **Cancelar** | Historial recon. > diálogo | `ui/screens/recognition/RecognitionHistoryScreen.kt:124-144` | destructiva | rara | al pulsar borrar |
 | Diálogo de borrado de un elemento: **Eliminar** / **Cancelar** | Historial recon. > diálogo | `ui/screens/recognition/RecognitionHistoryScreen.kt:156-180` | destructiva | ocasional | ⚠️ **usa el texto de confirmación de borrar una LISTA DE REPRODUCCIÓN** |
+
+> **Reconocer música «A · Como el iPhone» (fila 1115, dueño 2026-12-12) — solo en el teléfono con el diseño nuevo y suelo oscuro**
+> (`skin.darkGround && rememberAuraNewHomeScale() != null`, ventana `Compact` no apaisada; la tarjeta ancha, tableta, TV —también
+> «Gestionar»—, coche y suelo claro siguen como antes). Nada se quita; esto es lo que cambia de sitio o de aspecto:
+> - **Ventana:** título en negrita; **Historial** y **✕** en círculos grises (mismos toques, mismo cierre que apaga el micrófono).
+>   **Listo:** círculo grande con degradado (170 dp en un halo de 250 dp) y «Tap para reconocer» en negrita. **Escuchando:** el
+>   mismo círculo con dos anillos que laten (tocarlo cancela) + «Escuchando…» + **Cancelar** en píldora con borde.
+>   **Procesando**, **Sin coincidencia** (+ «Inténtalo de nuevo») y **Error** (+ «Inténtalo de nuevo») sin cambios.
+> - **Resultado:** portada grande, título en negrita, artista en el color de acento, álbum; las cinco acciones siguen en una
+>   lista gris con icono por fila (Reproducir en Aura Hi-Res Player · Me gusta · Añadir a lista de reproducción · Volver a
+>   escuchar · Cerrar). Me gusta y Añadir siguen apagadas hasta encontrar la canción, ahora las dos con su círculo de carga.
+> - **Historial:** la barra solo lleva **‹** y la **papelera** (borrar todo, solo con historial, mismo diálogo); el título grande
+>   y el campo **Buscar** (con su ✕) van al principio de la lista y se van al desplazar. Las cabeceras de fecha (Hoy / Ayer /
+>   Esta semana / mes) siguen fijas al desplazar; cada fecha es un grupo gris. Fila: portada, título, artista, fecha y papelera
+>   (mismo diálogo); tocarla busca la canción. Vacío y «Sin resultados para «…»» en el mismo sitio, bajo el campo.
 
 ---
 
@@ -2084,6 +2331,28 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 | (atrás) (solo icono, cD = null) | Artista > barra superior | app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistScreen.kt:1225-1233 | navegación | constante | siempre |
 | (copiar enlace → Toast "Enlace copiado al portapapeles") (solo icono, cD = null) | Artista > barra superior | app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistScreen.kt:1236-1250 (toast :1242) | acción secundaria | ocasional | siempre visible; solo actúa si hay `shareLink` |
 | Título de la barra (nombre) | Artista > barra superior | app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistScreen.kt:1223 | informativo | constante | solo tras desplazar > 100 px |
+
+> **Página del artista en el teléfono con el diseño nuevo, «B · Editorial» (dueño 2026-12-12, fila 1118,
+> `ui/newui/AuraArtistScreen.kt` `artistEditorial` + `ui/newui/AuraArtistAppleLayout.kt` `AuraArtistEditorial*`) — qué se movió
+> y adónde.** Solo en una ventana estrecha que no esté apaisada; tableta, ventana ancha, TV y coche no cambian. No se quita ni se
+> oculta nada:
+> - **Foto y vídeo de fondo**: los mismos, más bajos (proporción 1,3 en vez de cuadrada). Atrás y compartir siguen encima.
+> - **Nombre**: debajo de la foto, muy grande (se encoge antes de cortarse, hasta 2 líneas), con el vídeo pequeño delante.
+> - **Suscriptores, oyentes mensuales y oyentes en Spotify**: salen como cifras grandes justo bajo el nombre, con los mismos
+>   ajustes que los muestran u ocultan; solo las que tiene el artista. Ya no se repiten en «Acerca de».
+> - **Botones**: Radio · Aleatorio · Suscribirme/Suscrito, con su nombre (antes Suscrito · Radio · Aleatorio). Las mismas
+>   acciones; el invitado de «Escuchar juntos» sigue sin Radio ni Aleatorio. En la página local: Reproducir · Aleatorio ·
+>   Suscribirme.
+> - **«Canciones populares»** y **«Tu biblioteca»**: cada fila lleva delante su número grande; siguen en páginas de cuatro que
+>   se deslizan, así que están todas.
+> - **Títulos de sección**: más grandes, con una línea fina encima y «Ver todo» a la derecha; tocar la línea abre la misma lista
+>   de siempre.
+> - **«Álbumes imprescindibles»**: la nota de Apple, más grande y hasta 3 líneas.
+>   **Limitación aceptada (fila 1221, 2026-12-14):** la sección solo sale si la página de Apple Music queda demostrada como suya (dos
+>   títulos en común con su canal de YouTube Music); con títulos en otro alfabeto que Apple traduce o romaniza (IU, ONE OK ROCK) no sale.
+> - **«Acerca de»**: deja la cabecera y pasa al final de la página, con letra más grande; «Mostrar más», «Fuente» y «Traducido…
+>   Ver original» igual.
+> - Al bajar no se fija ningún título arriba, como hasta ahora (fila 1037).
 
 ### 17.2.2 Artista > lista completa de sección — `ArtistItemsScreen` (ruta `artist/{artistId}/items?browseId=…&params=…`)
 
@@ -2599,6 +2868,70 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 | «No se encontraron ajustes para "%1$s"» | Ajustes (búsqueda) | SettingsScreen.kt:340 | informativo | rara | solo si lista vacía y hay consulta |
 | Atrás (flecha barra superior) | Ajustes | SettingsScreen.kt:369 | navegación | constante | siempre |
 
+> **Índice del diseño nuevo, «C · Dial» (dueño 2026-12-12, fila 1111, `ui/newui/AuraSettingsScreen.kt`) — qué se movió y
+> adónde.** No se quita ni se oculta ningún destino: los 24 siguen ahí, con la misma ruta, y ya **nada se pliega** (los
+> desplegables y el rótulo «MÁS» desaparecen; todo se ve abierto bajo su rótulo).
+> - **Atrás** (círculo de cristal) y el título «Ajustes» en la misma línea; el buscador debajo, igual que antes (sin tildes,
+>   ✕, salto a la fila exacta). No hay barra con el título al bajar (fila 1037).
+> - **Cuentas** → es la primera fila de la tarjeta de arriba: dice el nombre de la cuenta (o «Cuentas» sin sesión) y
+>   «Cuenta de Google · sincronizado hace X» (o «Inicia sesión con tu cuenta de Google»); abre `settings/accounts`.
+> - **Suscripción Pro** → segunda fila de esa tarjeta, con la píldora «Suscribirme» y, en la demo, «Prueba gratis · quedan
+>   N días»; misma condición (solo si la app pide suscripción y no está activa) y misma pantalla de clave y planes.
+> - **Nuevo, «AJUSTES RÁPIDOS»**: Sin conexión, Ahorro de datos y Alto rendimiento (interruptores) y Calidad con Wi-Fi /
+>   con datos móviles (Alta | Ahorro). Son atajos: cada uno sigue también en su página (Contenido, Reproductor, Rendimiento).
+> - Grupos: **Reproductor y sonido** (Rendimiento muestra la clase en uso a la derecha) · **Contenido y letras** ·
+>   **Cuentas y sincronización** (Estado y programación de la sincronización, Scrobbling, Nube) · **Escuchar juntos**
+>   (Escuchar juntos, «Ajustes» ahora se llama «Ajustes de Escuchar juntos», Sincronizar dispositivos, Servicios Aura) ·
+>   **Almacenamiento y copias** (Almacenamiento, Copias de seguridad y restauración, Migrar lista; antes «Copias y
+>   migración») · **Aspecto y privacidad** (Apariencia, que estaba en «MÁS», y Privacidad) · **Ayuda e información**
+>   (Estadísticas, Registros, Reporte de errores y sugerencias, Actualizaciones, Acerca de; antes «MÁS»).
+> - Pantalla ancha: lo mismo en el panel izquierdo, con la fila de la página de la derecha marcada (también la de la cuenta).
+>
+> **Pantalla ancha como Ajustes del Mac (dueño 2026-12-13, filas 1136 y 1137).** Con dos paneles (plegable abierto,
+> tableta) **toda** fila del índice abre su contenido en el panel derecho, con su fila marcada a la izquierda; ya no sale
+> nada a pantalla completa: «Escuchar juntos» abre la misma pantalla «Juntos» a la derecha (en el teléfono sigue yendo a su
+> pestaña), «Suscripción Pro» se abre en el panel derecho (atrás la cierra), y «Estadísticas» y «Migrar listas» sustituyen
+> la página de la derecha como cualquier otra. Los submenús de cada página (Actualización del sistema, Ver cambios de esta
+> versión, Ecualizador, Tema, Migrar, Cuenta…) se abren también a la derecha; el ← de la página y el atrás del sistema
+> vuelven a la página anterior del panel. El índice de la izquierda pasa por debajo de la barra flotante y del mini y su
+> última fila sube entera por encima (antes se cortaba). Siguen fuera, por su naturaleza: iniciar sesión (ventana propia),
+> enviar correo, compartir registros, enlaces y ajustes del sistema, diálogos, y las páginas de música que abren
+> Estadísticas y Cuenta. Las páginas con grupos de ajustes llevan el estilo «C · Dial» (placas, cuadrados de color,
+> turquesa) en el diseño nuevo en todos los tamaños, también a la derecha y en el teléfono apaisado; el selector de saltos
+> sigue solo en el teléfono vertical. TV, coche y diseño anterior: como antes. Nada se ha quitado ni ocultado.
+> Desde la segunda parte de la fila 1137 también las páginas que pintan sus propios bloques llevan las placas y los rótulos
+> pequeños: Acerca de, Reporte de errores, Registros, Tema y colores, Tu gusto, Estado de servicios, Revisar
+> suscripciones, TV enviar/recibir, Novedades de la versión, Actualización del sistema, Términos, Política de privacidad,
+> Migrar listas (y Tidal, Apple, Amazon) y Cuenta (cada portada sobre su placa). Mismas filas, botones, estados y textos.
+> Con diseño propio aprobado: Estadísticas, artistas/géneros y Juntos; Ecualizador y Auto-EQ sin tocar.
+>
+> **Tocar una fila con dos paneles (dueño 2026-12-13, fila 1150).** El índice de la izquierda se queda quieto: no
+> parpadea, no vuelve al principio y marca la fila nueva; solo cambia el contenido de la derecha (sin fundido). Igual si
+> las páginas se abrieron desde la hoja de cuenta o el reproductor. Atrás vuelve como antes. En el teléfono, al volver de
+> una página el índice sigue donde estaba (como antes). Mismas secciones, mismo orden; nada se ha quitado ni ocultado.
+> **Revisión (fila 1150):** con dos paneles, al abrir a la derecha Estadísticas, Cuenta, Migrar listas o Escuchar juntos el
+> índice conserva el fondo de la portada (antes pasaba al fondo liso del tema). En el teléfono, al abrir una página el
+> índice ya no baja un trozo mientras se desvanece, y al volver la página no sube ni pierde su fondo ni sus colores.
+> **Revisión 2 (fila 1150):** con el gesto de atrás de Android el índice no se duplica mientras se arrastra; abriendo Ajustes
+> desde la hoja de cuenta o el reproductor, cada visita nueva empieza con el índice arriba (dentro de la visita se conserva).
+> **Un solo fondo en Ajustes (dueño 2026-12-14, fila 1213).** Diseño nuevo: Acerca de, Registros, Reporte de errores,
+> Estado de servicios, Retenidos, Sincronizar dispositivos, Ajustes de Escuchar juntos, Servicios Aura, Importar de Spotify, Términos y
+> Política de privacidad (en el teléfono y a la derecha), y Actualización del sistema y Juntos abiertos a la derecha, ya no
+> pintan el color liso de la portada (tampoco «Elige tus artistas favoritos» y «¿Qué géneros te gustan?» abiertos desde Contenido a
+> la derecha): muestran el mismo degradado del índice (el tono que se funde a negro), y su barra de
+> arriba (y el pie de botones de la actualización) lo continúa. Con dos paneles, la luz tenue de arriba es una sola para
+> los dos lados (antes la barra de la página de la derecha encendía una segunda luz centrada en su panel). Mismas pantallas,
+> filas, botones y textos; nada se ha quitado ni ocultado. Diseño anterior, tema claro, AMOLED, Fondo propio, TV y coche:
+> como antes; «Juntos» y «Actualización del sistema» abiertos fuera de Ajustes, como antes.
+> **Cristal de las barras de abajo en Ajustes (dueño 2026-12-14, fila 1230).** En las páginas de Ajustes (Actualización de Aura
+> Hi-Res, Cuentas, Contenido, Reproductor, Acerca de, Registros…) la barra de abajo y el mini reproductor vuelven a verse con el
+> mismo cristal líquido que en Inicio, refractando el degradado de detrás, en vez de una píldora plana de otro color. Mismas
+> barras, botones y textos; nada se ha quitado ni ocultado. Modo alto rendimiento (barra opaca) y Android anterior a 12: como antes.
+> **Y en las demás pantallas (fila 1231).** Con el cristal básico (ventana ancha con Liquid Glass y sin «Cristal interactivo»)
+> las barras y los menús de Ajustes también dejan ver el degradado; y en las pantallas sin fondo propio (Cuenta en el teléfono,
+> Álbumes recién lanzados, Explorar una sección, Reconocer…) el cristal toma el mismo color que se ve alrededor. Nada se ha
+> quitado ni ocultado.
+
 ### 1.1 Suscripción Pro (sub-pantalla en línea, no es ruta)
 
 Archivo: `app/src/main/kotlin/com/music/echo/license/LicenseScreens.kt` (invocada desde `SettingsScreen.kt:84`)
@@ -2617,6 +2950,11 @@ Archivo: `app/src/main/kotlin/com/music/echo/license/LicenseScreens.kt` (invocad
 ## 18.2 Ajustes > Apariencia — `settings/appearance`
 
 Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AppearanceSettings.kt`
+
+> **Fila 1113 (2026-12-12, «C · Dial»):** en el diseño nuevo las listas de esta página (tema, estilo, posición, etc.) se
+> abren en baldosas dentro de su placa en vez de en una ventana; los deslizadores en ventana siguen en ventana. En el
+> selector de saltos «Minirreproductor» se llama «Mini» y «Listas de reproducción automáticas» «Listas»; el grupo de enlaces «Más ajustes de
+> letras» no sale en el selector. Ninguna fila se quita.
 
 ### Grupo «Tema»
 
@@ -2647,7 +2985,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AppearanceSetti
 | Radio de esquina de la miniatura — desc. «Cambia el radio de las esquinas de la miniatura de la portada del álbum» | Ajustes > Apariencia | AppearanceSettings.kt:1231 | navegación (abre selector) | rara | siempre |
 | Recortar portada del álbum — desc. «Forzar una relación de aspecto cuadrada recortando miniaturas de vídeo» | Ajustes > Apariencia | AppearanceSettings.kt:1244 | conmutador | rara | siempre |
 | Colores de los botones del reproductor | Ajustes > Apariencia | AppearanceSettings.kt:1265 | navegación (diálogo enum) | rara | siempre |
-| Estilo de la barra del reproductor | Ajustes > Apariencia | AppearanceSettings.kt:1279 | navegación (diálogo enum) | rara | siempre |
+| Estilo de la barra del reproductor — fila 1201: el diálogo suma una quinta opción **«Forma de onda»** en su propia fila, debajo de las cuatro de siempre (Predeterminado, Ondulado, Fino, Squiggly), que no cambian; también en el buscador de Ajustes | Ajustes > Apariencia | AppearanceSettings.kt:1279 | navegación (diálogo enum) | rara | siempre |
 | Habilitar deslizar para cambiar de canción | Ajustes > Apariencia | AppearanceSettings.kt:1295 | conmutador | ocasional | siempre |
 | Canvas (lienzo) — desc. «Muestra portadas animadas (video) en el reproductor y los álbumes cuando estén disponibles» | Ajustes > Apariencia | AppearanceSettings.kt:1315 | conmutador | ocasional | siempre |
 | Miniatura giratoria — desc. «Activa un efecto de animación de miniatura giratoria» | Ajustes > Apariencia | AppearanceSettings.kt:1336 | conmutador | rara | siempre |
@@ -2661,7 +2999,8 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AppearanceSetti
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | Posición de la letra de la canción | Ajustes > Apariencia | AppearanceSettings.kt:1522 | navegación (diálogo enum: Izquierda/Centro/Derecha) | rara | siempre |
-| Estilo de animación de la letra | Ajustes > Apariencia | AppearanceSettings.kt:1536 | navegación (diálogo enum) | rara | siempre |
+| Estilo de animación de la letra — desde 2026-12-13 (fila 1195) la lista termina en **«SimpMusic (letra por letra)»**: cada letra de la línea cantada se llena según la canción, como en SimpMusic, si la letra trae tiempos por palabra; si no, la línea se enciende entera (`ui/component/SimpMusicLyrics.kt`) | Ajustes > Apariencia | AppearanceSettings.kt:1536 | navegación (diálogo enum) | rara | siempre |
+| **Letra bajo la portada** *(NUEVO 2026-12-13, fila 1196; ON por defecto)* — muestra u oculta la tarjeta «Letra» bajo los controles del reproductor (§2.6) | Ajustes > Apariencia > Letra | AppearanceSettings.kt (tras «Estilo de animación») | conmutador | rara | siempre (la tarjeta existe en el diseño nuevo en teléfono vertical y, desde la fila 1209, en tableta / plegable abierto) |
 | Habilitar efecto de brillo de la letra — desc. «Añadir animación de brillo y efecto de rebote a la letra activa» | Ajustes > Apariencia | AppearanceSettings.kt:1557 | conmutador | rara | siempre |
 | Desenfoque de letras Apple Music — desc. «Aplica desenfoque a las líneas de letra inactivas para un efecto de enfoque premium» | Ajustes > Apariencia | AppearanceSettings.kt:1579 | conmutador | rara | solo si `lyricsAnimationStyle == LyricsAnimationStyle.echomusic_1` |
 | Desenfoque de letras estándar — desc. reutiliza «Aplica desenfoque a las líneas de letra inactivas…» | Ajustes > Apariencia | AppearanceSettings.kt:1601 | conmutador | rara | siempre |
@@ -2771,6 +3110,12 @@ Botones dentro de cada diálogo de slider (Viveza / Radio / Altura lente / Canti
 
 Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/PlayerSettings.kt`
 
+> **Fila 1113 (2026-12-12, «C · Dial»):** en el diseño nuevo «Calidad con Wi-Fi» y «Calidad con datos móviles» se eligen con
+> un control «Alta | Ahorro» dentro de su fila (antes, una ventana; mismas claves y valores; con el ahorro de datos encendido
+> sigue la línea que dice que la calidad está forzada); la duración de la transición muestra los segundos a la derecha de la
+> fila; la curva de transición y demás listas se abren dentro de la placa. En el selector de saltos el grupo «Ahorro de datos»
+> se llama «Datos». Ninguna fila se quita.
+
 > **Revisado contra el código (2026-11-23, P19):** líneas al día. Cuatro filas ya NO están en esta pantalla y se
 > conservan tachadas como histórico: «Calidad de sonido» y «Calidad de descarga» (los selectores se quitaron y
 > la pantalla fija las preferencias antiguas en YouTube/Opus, `PlayerSettings.kt:101-105`), «Búsqueda
@@ -2797,11 +3142,12 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/PlayerSettings.
 | Duración de la transición suave (slider en línea, 1–15 s) | Ajustes > Reproductor | PlayerSettings.kt:497 (slider 503) | acción secundaria (slider) | ocasional | solo si `crossfadeEnabled` |
 | Estilo de transición (hardcoded) — desc. muestra la curva activa. La curva 4 (la de por defecto) se llama **«Cruce natural (una baja mientras la otra sube)»** desde la fila 812 (antes «Ascenso (entra rápido, sale lento)»); el valor guardado sigue siendo 4 | Ajustes > Reproductor | PlayerSettings.kt:561 (diálogo 377) | navegación (EnumDialog de 9 curvas) | ocasional | solo si `crossfadeEnabled` |
 | Desactivar para álbumes sin pausas — desc. «No hacer transición suave si el álbum es sin pausas» | Ajustes > Reproductor | PlayerSettings.kt:518 | conmutador | rara | solo si `crossfadeEnabled` |
+| **Transición DJ** (fila 1180) — desc. «Durante la transición, la canción que termina pierde los agudos y la siguiente entra sin graves, como en una mesa de DJ. Misma velocidad y tono.» Por defecto activado; solo actúa con «Transición suave» encendida y nunca en «Modo Fidelidad» | Ajustes > Reproductor (también en el buscador de Ajustes) | PlayerSettings.kt (bloque `if (crossfadeEnabled)`, tras «Desactivar para álbumes sin pausas») | conmutador | rara | solo si `crossfadeEnabled` |
 | Entrada suave al cambiar de canción (hardcoded) — desc. «Al saltar o elegir otra canción a mano, la nueva entra enseguida con un fundido muy corto (estilo AIMP) en vez de golpe» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:543 | conmutador | ocasional | siempre |
 | «En pausa: el Modo Fidelidad está activo (Ajustes ▸ Sonido)» (NUEVO, fila 902) — línea bajo la descripción de «Transición suave» y de «Entrada suave al cambiar de canción»; los interruptores siguen visibles y editables | Ajustes > Reproductor | PlayerSettings.kt (`FidelityPausedNote`) | informativo | ocasional | solo con el Modo Fidelidad activo |
 | *(comportamiento, sin control nuevo — fila 903)* Con «Transición suave» activa, dos canciones seguidas del mismo álbum en su orden (pista n y n+1, sin aleatorio ni repetir una) pasan **sin fundido** (sin pausas), aunque «Desactivar para álbumes sin pausas» esté apagado; si no se conoce el orden del álbum, el fundido sigue como siempre | Ajustes > Reproductor | `playback/CrossfadeEngine.kt` (`isAlbumInOrderPair`) | — | — | — |
 | Duración del historial (slider en línea, 5–120 s) | Ajustes > Reproductor | PlayerSettings.kt:556 (slider 565) | acción secundaria (slider) | rara | siempre |
-| Activar descarga (offload) — desc. larga + motivos de bloqueo («Desactivado porque la transición suave está activa» / «…el ecualizador está activo» / «…el Volumen seguro está activo» / «…el audio espacial está activo» / «…mientras estás en una sala de Escuchar juntos» / «…el compresor suave, la protección del altavoz del teléfono, los graves para altavoces pequeños (fila 920) o un ancho estéreo cambiado están activos»; fila 714: el motivo sale de `AudioOffloadGate.blockReason`, la misma decisión que el servicio) | Ajustes > Reproductor | PlayerSettings.kt:589 | conmutador | rara | operable solo si `offloadBlockedReason == null` |
+| Activar descarga (offload) — desc. larga + motivos de bloqueo («Desactivado porque la transición suave está activa» / «…el ecualizador está activo» / «…el Volumen seguro está activo» / «…el audio espacial está activo» / «…mientras estás en una sala de Escuchar juntos» / «…el compresor suave, la protección del altavoz del teléfono, los graves para altavoces pequeños (fila 920) o un ancho estéreo cambiado están activos» / «Desactivado porque «Recuperar agudos» está activo» (fila 1200, solo si no lo pausa el Modo Fidelidad) / «En pausa mientras la música suena por el altavoz del teléfono, para protegerlo» (fila 1229, `audio_offload_disabled_by_speaker_volume_cap`, es + en: mientras la música de Aura sale por el altavoz del teléfono, donde actúa el tope de volumen, y no mientras se transmite por Cast; cambia en vivo con la salida, nunca con el volumen — revisión 4; revisión 5: este motivo NO bloquea el conmutador, que sigue operable y muestra la preferencia guardada, y la línea solo aparece con la preferencia activada; los demás motivos sí lo bloquean); fila 714: el motivo sale de `AudioOffloadGate.blockReason`, la misma decisión que el servicio) | Ajustes > Reproductor | PlayerSettings.kt:589 | conmutador | rara | operable salvo con un motivo que lo bloquee (`offloadSwitchLocked`; el del altavoz no lo bloquea, fila 1229) |
 | Precargar la siguiente canción (hardcoded) — desc. «Almacena en caché la siguiente canción para reproducción sin cortes» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:615 | conmutador | ocasional | siempre |
 | Saltar segmentos sin música — desc. «Salta patrocinios, autopromoción y partes sin música usando la base comunitaria SponsorBlock…» | Ajustes > Reproductor | PlayerSettings.kt:637 | conmutador | ocasional | siempre |
 | Límite de precarga (hardcoded) (slider en línea 1–10, 9 pasos) | Ajustes > Reproductor | PlayerSettings.kt:660 (slider 664) | acción secundaria (slider) | rara | solo si `preloadNextSongEnabled` |
@@ -2851,31 +3197,46 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SoundSettings.k
 |---|---|---|---|---|---|
 | Ecualizador — desc. «Activa o desactiva el procesamiento de audio profesional» | Ajustes > Sonido | SoundSettings.kt:69 | navegación | ocasional | siempre |
 | Auto-EQ (por auricular) (hardcoded) — desc. «Busca tu modelo y aplica su perfil AutoEq» (hardcoded) | Ajustes > Sonido | SoundSettings.kt:75 | navegación | rara | siempre |
-| Volumen seguro — desc. «Iguala el volumen entre temas: baja los muy fuertes y sube los silenciosos (hasta +12 dB), con un limitador suave. Activado por defecto.» (fila 713; desde la fila 773 en `res/values*/sound_texts_strings.xml`, es + en, mismo texto en español) | Ajustes > Sonido | SoundSettings.kt:125 | conmutador | ocasional | siempre (por defecto ON) |
+| Volumen seguro — desc. «Iguala el volumen entre temas: baja los muy fuertes y sube los silenciosos (hasta +12 dB), con un limitador suave.» (fila 713; desde la fila 773 en `res/values*/sound_texts_strings.xml`, es + en, mismo texto en español; **fila 1228:** sin «Activado por defecto.», porque «Aura Universal Pro v2» lo deja apagado a todos) | Ajustes > Sonido | SoundSettings.kt:125 | conmutador | ocasional | siempre (fila 1228: **OFF** para todos tras la actualización) |
 | ~~Simulador Tidal~~ — **movido (fila 358)**: era el mismo interruptor que «Firma de sonido Tidal» del Ecualizador (misma clave `TidalSimulationEnabledKey`, depende del interruptor del EQ). Sigue en Ajustes > Sonido > Ecualizador > Efectos y en la búsqueda de Ajustes. | — | — | — | — | — |
 | Compresor suave (pegamento) — desc. «Compresión 2:1 por encima de −12 dB, sin ganancia de compensación: baja un poco los pasajes fuertes para unir la mezcla. Apagado por defecto.» (desde la fila 773 en `res/values*/sound_texts_strings.xml`, es + en, mismo texto en español) | Ajustes > Sonido > Masterización | SoundSettings.kt:196 | conmutador | rara | siempre (por defecto **OFF**, `GlueCompressorDefault`; fila 712) |
 | Dither de salida (hardcoded) — desc. **cambia con «Procesado en 32 bits»**: apagado, explica que actúa cuando la salida es de 16 bits (lo normal con Opus/AAC/MP3) y que el Hi-Res en gama media/alta ya sale en 32 bits; encendido, que solo actúa cuando la salida vuelve a 16 bits (tempo/tono, Escuchar juntos, gama baja). **Sigue visible y activo en los dos estados** — no es un control inerte: el dither sigue actuando en esos casos (plan A3, fila 336) | Ajustes > Sonido > Masterización | SoundSettings.kt:177 | conmutador | rara | siempre (por defecto ON) |
 | **Procesado en 32 bits (experimental)** (hardcoded, NUEVO plan A3) — desc. «El ecualizador y la salida trabajan en coma flotante de 32 bits también con audio de 16 bits (Opus, AAC, MP3)… Se aplica desde la siguiente canción. Vuelve a 16 bits si cambias tempo o tono y en Escuchar juntos. Sin efecto en equipos de gama baja…» | Ajustes > Sonido > Masterización | SoundSettings.kt:204 | conmutador | rara | siempre (por defecto **OFF**, `Float32ProcessingDefault`; fila 336) |
 | Proteger el altavoz del teléfono (hardcoded) | Ajustes > Sonido > Masterización | SoundSettings.kt:225 | conmutador | rara | siempre (por defecto OFF, fila 325) |
-| **Graves para altavoces pequeños** (NUEVO, fila 920; `sound_virtual_bass_title`/`_desc`, es + en; indexada en la búsqueda de Ajustes) — desc. «Hace oír los graves que el altavoz del teléfono no puede dar: quita los que no reproduce (por debajo de ≈150 Hz) y añade sus armónicos. Solo actúa en el altavoz del teléfono; nunca con auriculares, Bluetooth, un DAC USB ni en Modo Fidelidad. Apagado por defecto.» + línea «Recomendado ahora: la música sale por el altavoz del teléfono.» (`sound_virtual_bass_suggested`) solo con el interruptor apagado y la música saliendo por el altavoz del teléfono (se relee en cada alta/baja de salida, sin sondeo) | Ajustes > Sonido > Volumen y protección (tras «Proteger el altavoz del teléfono») | SoundSettings.kt (`VirtualBassEnabledKey`) | conmutador | rara | siempre (por defecto **OFF**, `VirtualBassDefault`); lleva «En pausa» con el Modo Fidelidad |
+| **Graves para altavoces pequeños** (NUEVO, fila 920; `sound_virtual_bass_title`/`_desc`, es + en; indexada en la búsqueda de Ajustes) — desc. «Hace oír los graves que el altavoz del teléfono no puede dar: quita los que no reproduce (por debajo de ≈150 Hz) y añade sus armónicos. Solo actúa en el altavoz del teléfono; nunca con auriculares, Bluetooth, un DAC USB ni en Modo Fidelidad. Activado por defecto.» (fila 1228; antes «Apagado por defecto.») + línea «Recomendado ahora: la música sale por el altavoz del teléfono.» (`sound_virtual_bass_suggested`) solo con el interruptor apagado y la música saliendo por el altavoz del teléfono (se relee en cada alta/baja de salida, sin sondeo) | Ajustes > Sonido > Volumen y protección (tras «Proteger el altavoz del teléfono») | SoundSettings.kt (`VirtualBassEnabledKey`) | conmutador | rara | siempre (por defecto **ON** desde la fila 1228, `VirtualBassDefault`; antes OFF); lleva «En pausa» con el Modo Fidelidad |
 | Headroom automático (hardcoded) | Ajustes > Sonido > Masterización | SoundSettings.kt:240 | conmutador | rara | siempre (por defecto OFF) |
 | **Graves y agudos a volumen bajo** (NUEVO, fila 918; `loudness_comp_title`/`_desc`, es + en, indexada en la búsqueda de Ajustes) — desc. «A volumen bajo el oído pierde graves y algo de agudos (curvas de igual sonoridad ISO 226). Esto los sube según el volumen de Android: hasta +8 dB de graves y +3 dB de agudos, nada al máximo. Aura no sabe cuánto suena de verdad tu salida: con el volumen absoluto del Bluetooth o con un amplificador sigue la posición del volumen, no los decibelios reales. Con «Headroom automático» encendido baja el resto lo mismo para no saturar. Android 9 o superior.» + línea «En pausa…» del Modo Fidelidad | Ajustes > Sonido > Volumen y protección (última fila, debajo de «Proteger el altavoz del teléfono») | SoundSettings.kt (`LoudnessCompensationEnabledKey`) | conmutador | rara | siempre (por defecto **OFF**, `LoudnessCompensationDefault`) |
 | «Intensidad: N %» + deslizador 0-100 % en pasos de 10 (NUEVO, fila 918; `loudness_comp_intensity`) dentro de la misma fila | Ajustes > Sonido > Volumen y protección | SoundSettings.kt (`LoudnessCompensationIntensityKey`) | deslizador | rara | **siempre visible**; solo se puede mover con el interruptor encendido (por defecto 100 %, `LoudnessCompensationIntensityDefault`) |
 | Ancho estéreo: N % (hardcoded) — deslizador 50-150 %; tocar la fila lo devuelve a 100 % | Ajustes > Sonido > Masterización | SoundSettings.kt:255 | deslizador | rara | siempre |
-| **Modo Fidelidad** (NUEVO, fila 902, decisión H17) — desc. «Envía el audio a la salida sin tocarlo. Mientras está activo no se aplican el ecualizador, Volumen seguro, el ancho estéreo, el compresor, los graves para altavoces pequeños (fila 920), el fundido entre canciones, la entrada suave al cambiar de canción ni el tempo y el tono. El Hi-Res sigue saliendo en 32 bits en coma flotante. Con un DAC USB en Android 14 o posterior la app pide salida bit-perfect, que solo se aplica si el DAC ofrece el formato exacto de la pista: un DAC sin modo de 32 bits en coma flotante solo puede darla en las pistas de 16 bits. Tus ajustes se guardan y vuelven al apagarlo.» (`fidelity_mode_title`/`_desc`, es + en; indexada en la búsqueda de Ajustes) | Ajustes > Sonido > Calidad de salida (primera fila) | SoundSettings.kt (`FidelityModeKey`) | conmutador | rara | siempre (por defecto **OFF**) |
-| «En pausa: el Modo Fidelidad está activo (Ajustes ▸ Sonido)» (NUEVO, fila 902, `fidelity_mode_paused`) — línea bajo la descripción de Ecualizador, Volumen seguro, Headroom automático, Ancho estéreo, Compresor suave, Procesado en 32 bits, Dither de salida y (fila 920) Graves para altavoces pequeños. **Los controles siguen visibles y editables** (se guarda lo que elijas y se aplica al apagar el modo); «Proteger el altavoz del teléfono» no la lleva: el modo la conserva | Ajustes > Sonido | SoundSettings.kt (`FidelityPausedNote`) | informativo | rara | solo con el Modo Fidelidad activo |
+| **Modo Fidelidad** (NUEVO, fila 902, decisión H17) — desc. «Envía el audio a la salida sin tocarlo. Mientras está activo no se aplican el ecualizador, Volumen seguro, el ancho estéreo, el compresor, los graves para altavoces pequeños (fila 920), Recuperar agudos (fila 1200), el fundido entre canciones, la entrada suave al cambiar de canción ni el tempo y el tono. En el altavoz del teléfono, con el volumen alto, el sonido se sigue limitando para protegerlo (fila 1229). El Hi-Res sigue saliendo en 32 bits en coma flotante. Con un DAC USB en Android 14 o posterior la app pide salida bit-perfect, que solo se aplica si el DAC ofrece el formato exacto de la pista: un DAC sin modo de 32 bits en coma flotante solo puede darla en las pistas de 16 bits. Tus ajustes se guardan y vuelven al apagarlo.» (`fidelity_mode_title`/`_desc`, es + en; indexada en la búsqueda de Ajustes) | Ajustes > Sonido > Calidad de salida (primera fila) | SoundSettings.kt (`FidelityModeKey`) | conmutador | rara | siempre (por defecto **OFF**) |
+| **Recuperar agudos** (NUEVO, fila 1200; `high_frequency_restoration_title`/`_desc`, es + en; indexada en la búsqueda de Ajustes) — desc. «Añade agudos estimados; no estaban en el archivo. Como el DSEE de Sony, rehace la banda que la compresión cortó. Solo actúa si mide ese corte por debajo de 19 kHz (AAC o MP3 de baja calidad). En la mayoría de canciones del catálogo en línea no falta nada, así que puede que no notes ningún cambio. Nunca en archivos sin pérdida (FLAC, WAV, ALAC) ni con el Modo Fidelidad. Mientras está activo no se usa la descarga de audio (offload). Activado por defecto.» (fila 1226) + línea «En pausa…» del Modo Fidelidad | Ajustes > Sonido > Calidad de salida (segunda fila, tras Modo Fidelidad) | SoundSettings.kt (`HighFrequencyRestorationKey`) | conmutador | rara | siempre (por defecto **ON** desde la fila 1226, `HighFrequencyRestorationDefault`); lleva «En pausa» con el Modo Fidelidad |
+| «En pausa: el Modo Fidelidad está activo (Ajustes ▸ Sonido)» (NUEVO, fila 902, `fidelity_mode_paused`) — línea bajo la descripción de Ecualizador, Volumen seguro, Headroom automático, Ancho estéreo, Compresor suave, Procesado en 32 bits, Dither de salida, (fila 920) Graves para altavoces pequeños y (fila 1200) Recuperar agudos. **Los controles siguen visibles y editables** (se guarda lo que elijas y se aplica al apagar el modo); «Proteger el altavoz del teléfono» no la lleva: el modo la conserva | Ajustes > Sonido | SoundSettings.kt (`FidelityPausedNote`) | informativo | rara | solo con el Modo Fidelidad activo |
 
 Nota: esta pantalla NO tiene barra superior ni botón Atrás propios (`SoundSettings.kt` no declara `TopAppBar`).
 
 **Fila 358 (2026-10-08) — orden nuevo de esta pantalla:** Ecualizador → **Volumen y protección** (Volumen seguro, Headroom automático, Proteger el altavoz del teléfono) → **Espacio y dinámica** (Ancho estéreo, Compresor suave) → **Calidad de salida** (Procesado en 32 bits, Dither de salida). Los números de línea de la tabla son anteriores a esta reordenación. La fila «Auto-EQ» de la tabla ya no está aquí desde antes: vive dentro del Ecualizador.
 **Fila 902 (2026-11-27):** «Calidad de salida» empieza ahora por **Modo Fidelidad** (Modo Fidelidad → Procesado en 32 bits → Dither de salida). No se quitó ni se ocultó nada.
 **Fila 918 (2026-11-27):** «Volumen y protección» suma al final **Graves y agudos a volumen bajo** (con su deslizador de intensidad); la lista de filas con la nota «En pausa» del Modo Fidelidad pasa a 8. No se quitó, movió ni ocultó nada.
+**Fila 1200 (2026-12-14):** «Calidad de salida» suma **Recuperar agudos** justo debajo de Modo Fidelidad (Modo Fidelidad → Recuperar agudos → Procesado en 32 bits → Dither de salida); las filas con la nota «En pausa» del Modo Fidelidad en esta pantalla pasan a 10 (contando la de «Graves y agudos a volumen bajo»). La descripción del Modo Fidelidad nombra ahora también «Recuperar agudos». Ajustes > Reproductor > «Activar descarga (offload)» suma el motivo «Desactivado porque «Recuperar agudos» está activo». No se quitó, movió ni ocultó nada.
+**Fila 1229 (2026-12-14):** sin control nuevo (el tope de volumen del altavoz del teléfono al nivel del 80 % es siempre activo y sin interruptor, por orden del dueño; la barra de volumen del sistema sigue mostrando lo que eligió el usuario; cuenta como altavoz cuando la música sale de verdad por él, también si se eligió «Este teléfono» en el selector de salida o en la hoja de dispositivos de la app con Bluetooth conectado — revisión 1; revisión 2: la vista previa de canciones y la del tono de llamada también respetan el tope, sin cambiar nada visible). La descripción del Modo Fidelidad suma la frase «En el altavoz del teléfono, con el volumen alto, el sonido se sigue limitando para protegerlo.» (es + en), y «Activar descarga (offload)» suma un motivo de bloqueo. No se quitó, movió ni ocultó nada.
 
 ---
 
 ## 18.7 Ajustes > Sonido > Ecualizador — `settings/equalizer`
 
 **Fila 358 (2026-10-08) — orden nuevo:** interruptor del ecualizador → Preamplificación (+ medidor FFT si está activo) → curva + presets de fábrica → presets guardados → Auto-EQ → Gráfico/Paramétrico + bandas → Guardar → **Efectos** (Firma de sonido Tidal, Audio espacial) → **Herramientas** (Medidor FFT en vivo, Verificar ecualizador) → EQ por dispositivo → Exportar / Importar. «Volumen Seguro» SALE de esta pantalla (era el mismo interruptor que el de Ajustes > Sonido, donde sigue). Fila 357: quedan 14 presets de fábrica (ver `FactoryPreset`); fila 912: 15, con «Aura Referencia» al final. Los números de línea de la tabla son anteriores.
+
+**Fila 1132 (2026-12-13) — Ecualizador «C · Estudio», qué se movió y adónde (no se quitó ni se ocultó nada; los números de línea de la tabla son anteriores):** el **interruptor del ecualizador** pasa a la barra de arriba, a la derecha (su descripción «Activa o desactiva…» queda como nombre para TalkBack); el **‹ Atrás** va en un círculo de cristal. Todo empieza con **un panel**: el **medidor FFT en vivo** se dibuja atenuado DETRÁS de la curva (ya no es una tarjeta aparte) y su **semáforo** («OK», «Cerca del límite», «Saturación», «Sin señal», «Requiere micrófono — toca para permitir») va en la esquina del panel; **Gráfico | Paramétrico** va en la cabecera del panel. En **Gráfico** la curva es el control: sus 10 puntos se arrastran (como los faders), tocar uno lo selecciona y mantenerlo abre «Escribir ganancia y Q». Debajo, el **inspector de la banda** (lo que era «Ajuste manual por banda»): ‹ banda ›, ganancia y Q, ✎ escribir, ↺ **Restablecer**, los 7 pasos (−3 … +3), deslizador y botones de Q, y el tipo de filtro (Auto · Campana · Graves · Agudos). En **Paramétrico**, el mismo editor de siempre dentro del panel. Después, **Preamp** en una fila fina (tocar el valor lo escribe), los **10 faders** plegados en «Faders (10 bandas)» (se despliegan tocando), y los **preajustes** en una fila de chips con «Todos (N) · Míos (M)», que abre una hoja con la rejilla de presets de fábrica (con la descripción del elegido) y los guardados con su ✎ para gestionarlos. Todo lo demás está en **un grupo de filas**: Auto-EQ (por auricular) con «Quitar Auto-EQ», **Comparar A/B** (igual, en la misma fila), **Prueba audible (5 s)**, **Efectos** (hoja con Firma de sonido Tidal y De-esser), **Audio espacial** (hoja con la sección de siempre y sus perfiles), **Herramientas** (hoja con Medidor FFT en vivo y Verificar ecualizador), **EQ por dispositivo**, **Exportar perfiles** e **Importar**. El botón redondo de guardar (fila 1128) sigue igual.
+
+**Fila 1144 (2026-12-13) — «Estudio» con letra grande:** los **nombres de las bandas bajo la curva** (31 … 16k) crecen con la letra del sistema solo hasta 1,5 veces y, si aun así no caben uno al lado del otro, se dibuja uno de cada dos (o de cada tres…) empezando por el primero, más siempre el de la banda elegida (en el color de acento): nunca se montan. La banda que no lleva nombre sigue en la curva y en el inspector («‹ banda ›»). En la fila **Auto-EQ** con letra grande (≥ 1,3), el botón «Quitar Auto-EQ» pasa debajo del título y su estado, así el título usa todo el ancho y ocupa sus dos líneas en vez de cortarse; con letra normal sigue a la derecha. No se quitó ni se ocultó nada.
+
+**Fila 1227 (2026-12-14) — ventana «Guardar ajustes»** (la abre el botón redondo de guardar): ahora es la misma ventana de «ponle nombre» que «Crear lista» en el diseño nuevo (tarjeta de cristal centrada, icono de guardar, título, campo y «Cancelar» / «Guardar» a la derecha); el teclado sube solo al abrirla y «Hecho» guarda. Lleva lo mismo que antes: el título, el campo con su pista, «Cancelar» y «Guardar» (apagado con el nombre vacío). No se quitó ni se ocultó nada. «EQ por dispositivo», «Gestionar preajustes» y la ventana de escribir valores siguen como estaban.
+
+**Fila 1228 (2026-12-14) — perfil «Aura Universal Pro v2» en «Míos»:** tras la actualización todos tienen en «Míos» (los guardados) un perfil nuevo, «Aura Universal Pro v2» (curva de 10 bandas, filtros «Auto», preamp 0,0 dB), activo y sonando, con el ecualizador encendido en modo Gráfico, y Ajustes ▸ Sonido queda como lo dejó el dueño (Volumen seguro, Headroom automático, Compresor suave, Modo Fidelidad y Procesado en 32 bits apagados; Proteger el altavoz, Graves y agudos a volumen bajo al 100 %, Graves para altavoces pequeños, Recuperar agudos y Dither encendidos; Ancho estéreo 100 %; Firma Tidal y De-esser encendidos). Tocar su chip en «Míos» vuelve a aplicar la curva y esos ajustes de Sonido. Asignado en «EQ por dispositivo» trae la curva y todos esos ajustes (revisión 2); una copia exportada e importada, todos salvo «Recuperar agudos». Acerca de ▸ «Volumen Seguro» y «Calidad de audio y ruta de la señal» ya no dicen que Volumen Seguro viene encendido. Es un perfil guardado como cualquier otro: se puede borrar desde «Gestionar preajustes» y no vuelve. No se quitó ni se ocultó nada; «Aura Universal Pro» sigue en los presets de fábrica.
+
+**Fila 1234 (2026-12-14) — «Aura Universal Pro v2» también en los preajustes:** en la hoja «Todos», bajo «Preajustes audiófilos», sale primero «Aura Universal Pro v2», en una fila propia a todo el ancho y con el mismo aspecto que los de fábrica; debajo, la rejilla de siempre, igual. En la fila «Preajustes» de la pantalla es el primer chip, y «Todos (N)» cuenta uno más. Tocarlo hace lo mismo que su chip de «Míos» (curva y ajustes de Sonido de la fila 1228); sale marcado cuando suena su curva, como en «Míos», y nunca a la vez que un preset de fábrica; con él elegido no sale caja de descripción. Funciona aunque se haya borrado de «Míos». Sigue también en «Míos» (en la hoja sale en las dos secciones) y en «EQ por dispositivo», a través de «Míos». No se quitó ni se ocultó nada. Archivos: `AxionEqScreen.kt` (`EqPresetsRow`, `FactoryPresetGrid`), `AuraUniversalProV2.kt` (`profileIn`, `matches`).
+
+**Fila 1270 (2026-12-14) — «Aura Universal Pro v2» ya no sale en «Míos»** (orden del dueño: que salga una sola vez, en «Preajustes audiófilos»; cambia lo dicho arriba en las filas 1228 y 1234 sobre «Míos»): no aparece entre los chips «Míos» de la hoja «Todos», no cuenta en «Míos (M)» de la fila «Preajustes» y no sale en «Gestionar preajustes», así que **ya no se puede borrar desde ahí**. Sigue en «Preajustes audiófilos» (hoja «Todos») y como primer chip de la fila «Preajustes», con su ✓ cuando suena su curva, y sigue en el menú de «EQ por dispositivo» (la actualización le asigna las salidas). **En Paramétrico** (revisión 1) también sale: la fila «Preajustes» se ve siempre, con su chip solo (los de fábrica siguen solo en Gráfico) y el texto «Todos (1) · Míos (M)»; en la hoja «Todos», bajo «Preajustes audiófilos», sale solo su entrada, sin la rejilla ni la caja de descripción. Tocarlo pasa el ecualizador a Gráfico, como antes desde «Míos». El perfil guardado no se borra: sigue siendo el activo y lo encuentran «EQ por dispositivo» y la copia de seguridad. Una copia importada (desde «Importar» o una migración selectiva) lleva otro id y sí sale en «Míos». Archivos: `AxionEqScreen.kt` (`EqMainContent`, `EqPresetsRow`, `FactoryPresetGrid` con `factoryPresets`, `ManagePresetsDialog` en la llamada), `AuraUniversalProV2.kt` (`mine`).
 
 Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/equalizer/axion/AxionEqScreen.kt`
 (También accesible desde el reproductor: `ui/menu/PlayerMenu.kt:838` y `ui/player/Player.kt:2100`.) **[RETIRADO D-002]**
@@ -3005,8 +3366,9 @@ siguiente escaneo; quien ya usa música local recibe uno automático 30 s despu�
 | Limusic (hardcoded) — desc. «Letras palabra por palabra de Limusic (lyrics.limusic.app), buscadas por el vídeo» (hardcoded) | Ajustes > Contenido | ContentSettings.kt (tras Unison) | conmutador | rara | siempre |
 | Netease Cloud Music (hardcoded) — desc. «Letras sincronizadas de Netease Cloud Music (music.163.com)» (hardcoded) | Ajustes > Contenido | ContentSettings.kt (tras Limusic) | conmutador | rara | siempre |
 | QQ Music (hardcoded) — desc. «Letras sincronizadas de QQ Music (y.qq.com)» (hardcoded) | Ajustes > Contenido | ContentSettings.kt (tras Netease) | conmutador | rara | siempre |
-| **Aura Hi-Res (subtítulos)** (hardcoded) — desc. «Subtítulos del vídeo como letra. Apagado por defecto: ahora mismo no se están entregando» (hardcoded) *(NUEVO 2026-12-10, fila 1062)* | Ajustes > Contenido | ContentSettings.kt (tras QQ Music) | conmutador | rara | siempre; **apagado por defecto** (antes la fuente se preguntaba siempre y no tenía interruptor) |
-| Prioridad de proveedores de letras — desc. «Arrastra para reordenar qué proveedor se intenta primero» | Ajustes > Contenido | ContentSettings.kt:1071 | navegación (diálogo con lista arrastrable) | rara | siempre |
+| **lrc.red** (hardcoded) — desc. «Letras sincronizadas de lrc.red, muchas palabra por palabra» (hardcoded) *(NUEVO 2026-12-13, fila 1190)* | Ajustes > Contenido | ContentSettings.kt (tras QQ Music) | conmutador | rara | siempre; activado por defecto; también en «Prioridad de proveedores de letras» y en el buscador de Ajustes |
+| **Aura Hi-Res (subtítulos)** (hardcoded) — desc. «Subtítulos del vídeo como letra. Apagado por defecto: ahora mismo no se están entregando» (hardcoded) *(NUEVO 2026-12-10, fila 1062)* | Ajustes > Contenido | ContentSettings.kt (tras lrc.red) | conmutador | rara | siempre; **apagado por defecto** (antes la fuente se preguntaba siempre y no tenía interruptor) |
+| Prioridad de proveedores de letras — desc. «Arrastra para reordenar qué proveedor se intenta primero» *(orden por defecto cambiado 2026-12-14, fila 1210: lrc.red primero, luego los de letra palabra por palabra —Better Lyrics, YouLyPlus, SimpMusic, Limusic— y luego los demás; un orden ya guardado se reordenó una vez igual, sin cambiar qué proveedores están activos; el usuario puede seguir arrastrando)* | Ajustes > Contenido | ContentSettings.kt:1071 | navegación (diálogo con lista arrastrable) | rara | siempre |
 | Romanización de letras | Ajustes > Contenido | ContentSettings.kt:1077 | navegación | rara | siempre |
 
 ### Grupo «Más ajustes de letras» (2026-11-23, fila 735)
@@ -3032,6 +3394,7 @@ Las cuatro pantallas donde viven los ajustes de letras se enlazan entre sí; **n
 | Ordenar la pantalla de inicio al azar — desc. «Reordena al azar las secciones de inicio con prioridades ponderadas» | Ajustes > Contenido | ContentSettings.kt:1202 | conmutador | rara | siempre |
 | **Descubrimiento semanal** — desc. «Una lista en Inicio y en tu Biblioteca con unas 30 canciones que aún no conoces, renovada cada lunes…» *(NUEVO 2026-12-03)* | Ajustes > Contenido | ContentSettings.kt:1602 | conmutador (por defecto ON) | rara | siempre; apagado quita el estante de Inicio y la lista de la Biblioteca (`WeeklyDiscoveryWorker.showInLibrary`, sin borrar sus canciones); al encenderlo la lista vuelve y lanza `WeeklyDiscoveryWorker.runNow(force = false)` |
 | **Actualizar ahora** — desc. «Vuelve a crear la lista de esta semana en segundo plano.» *(NUEVO 2026-12-03)* | Ajustes > Contenido | ContentSettings.kt:1627 | acción secundaria | rara | deshabilitado con «Descubrimiento semanal» apagado |
+| **Guardar en mi Biblioteca los estrenos de los artistas que sigo** — desc. «Cuando un artista que sigues saca un álbum o sencillo nuevo, se guarda en tu Biblioteca. No quita nada ni repite lo que ya tienes. Con «Ahorro de datos», espera al Wi-Fi.» *(NUEVO 2026-12-14, fila 1268)* | Ajustes > Contenido | ContentSettings.kt:1697 (`saveFollowedReleases`) | conmutador (por defecto OFF) | rara | siempre; encendido, cada pasada del radar de Novedades guarda en la Biblioteca (el guardado de «Guardar al estrenarse», sin descargar) los estrenos salidos desde que se encendió; apagado no quita nada de la Biblioteca |
 | **Ocultos** — desc. «Lo que ocultaste con «No me gusta», «No recomendar» o «Menos de esto». Desde aquí lo deshaces» (fila 811) | Ajustes > Contenido | ContentSettings.kt:1279 | navegación → `settings/content/hidden` | rara | siempre |
 | **Artistas favoritos** — desc. «Elige artistas para afinar tu inicio y tus recomendaciones» *(NUEVO 2026-11-25, fila 871: antes solo era el paso 1 de la bienvenida)* | Ajustes > Contenido | ContentSettings.kt:1367 | navegación → `onboarding_artists` | rara | siempre |
 | **Géneros que te gustan** — desc. «Opcional: ayuda a afinar tus recomendaciones» *(NUEVO 2026-11-25, fila 871: antes solo era el paso 2 de la bienvenida)* | Ajustes > Contenido | ContentSettings.kt:1373 | navegación → `onboarding_genres` | rara | siempre |
@@ -3231,13 +3594,15 @@ Pantalla con dos sub-vistas (`BackupSubScreen.MAIN` / `BackupSubScreen.IMPORT`) 
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Copia de seguridad local (hardcoded) — desc. «Crea una copia de seguridad ZIP manual de tus datos» (hardcoded) | Ajustes > Copias de seguridad | BackupAndRestore.kt:220 | acción primaria (abre selector SAF) | rara | solo en `BackupSubScreen.MAIN` |
+| Copia de seguridad local (hardcoded) — desc. «Guarda en un archivo tu biblioteca (listas, me gusta, artistas, historial y letras), tus ecualizaciones y el tamaño de la pantalla; no lleva tus demás ajustes, tu sesión ni tu licencia» (hardcoded; fila 1178, antes «…de tus datos»; revisión: la copia también lleva `echomusic_settings.xml`, la escala de pantalla de `DensityScaler`) | Ajustes > Copias de seguridad | BackupAndRestore.kt:220 | acción primaria (abre selector SAF) | rara | solo en `BackupSubScreen.MAIN` |
 | Migración selectiva (Aura) (hardcoded) — desc. «Elige qué playlists migrar, y/o todos los artistas y todos los presets de EQ» (hardcoded) | Ajustes > Copias de seguridad | BackupAndRestore.kt:233 | acción primaria | rara | solo en MAIN |
-| **Copia automática** + interruptor — desc. «Guarda la misma copia que «Copia de seguridad local» en una carpeta que elijas, cada día o cada semana, y conserva las 5 últimas. Sin tu sesión de Google, cookies ni licencia.» (apagada) / «Activada: la primera copia se hace en cuanto la batería y el espacio lo permitan» / «Última copia: fecha» / «La última copia no se pudo guardar: vuelve a elegir la carpeta» (NUEVA, fila 908) | Ajustes > Copias de seguridad | BackupAndRestore.kt (grupo tras «Migración selectiva») | conmutador | rara | solo en MAIN; **apagada por defecto**; encenderla sin carpeta abre antes el selector de carpeta (SAF) |
+| **Copia automática** + interruptor — desc. «Guarda la misma copia que «Copia de seguridad local» en una carpeta que elijas, cada día o cada semana, y conserva las 5 últimas. Sin tu sesión de Google, cookies ni licencia.» (apagada) / «Activada: la primera copia se hace en cuanto la batería y el espacio lo permitan» / «Última copia: fecha» / «La última copia no se pudo guardar: vuelve a elegir la carpeta» (NUEVA, fila 908) / «No se hizo copia: tu biblioteca está vacía. Las copias anteriores se conservan.» / «La última copia no se pudo hacer porque no se pudo leer tu biblioteca. Se volverá a intentar en la próxima.» / «Última copia: fecha. Tu biblioteca tiene menos de la mitad que en la copia del fecha, así que esa copia se conserva y no se borra.» (revisión de la fila 1176) | Ajustes > Copias de seguridad | BackupAndRestore.kt (grupo tras «Migración selectiva») | conmutador | rara | solo en MAIN; **apagada por defecto**; encenderla sin carpeta abre antes el selector de carpeta (SAF) |
 | **Frecuencia** — «Cada día» / «Cada semana» (toque alterna; semanal por defecto) (NUEVA, fila 908) | Ajustes > Copias de seguridad | BackupAndRestore.kt | conmutador | rara | solo en MAIN |
-| **Carpeta** — nombre de la carpeta o «Elige una carpeta» (abre el selector de carpetas del sistema) (NUEVA, fila 908) | Ajustes > Copias de seguridad | BackupAndRestore.kt | acción primaria | rara | solo en MAIN |
+| **Carpeta** — nombre de la carpeta o «Elige una carpeta» (abre el selector de carpetas del sistema) (NUEVA, fila 908; fila 1177: con la copia encendida, elegirla de nuevo hace una copia ya, en cuanto la batería y el espacio lo permitan) | Ajustes > Copias de seguridad | BackupAndRestore.kt | acción primaria | rara | solo en MAIN |
 | Aviso (toast) «Este dispositivo no tiene selector de carpetas» (NUEVO, fila 908; el mismo texto de Almacenamiento) | Ajustes > Copias de seguridad | BackupAndRestore.kt (`pickAutoBackupFolder`) | informativo | rara | al tocar «Copia automática» sin carpeta o «Carpeta» en un aparato sin selector (algunas TV, Android Go); la copia automática sigue apagada |
 | Texto «Para restaurar una: Importar ▸ Importar desde archivo local, y elige un archivo Aura_auto.» (NUEVO, fila 908) | Ajustes > Copias de seguridad | BackupAndRestore.kt | informativo | — | solo en MAIN |
+| **Guardar copia en la nube de Aura** (hardcoded) — desc. «Cifrada en tu móvil: el servidor solo guarda bytes que no puede leer. Se conservan las últimas 3.» / «Guardando…» / «Última copia: fecha · N guardadas» (fila 546; anotada en la auditoría de la fila 1178, ya existía) | Ajustes > Copias de seguridad | BackupAndRestore.kt (grupo tras «Copia automática») | acción primaria | rara | solo en MAIN; sin licencia ni código de emparejamiento avisa «Primero activa tu licencia o crea un código en Sincronizar dispositivos» |
+| **Restaurar la última copia de la nube** (hardcoded) — desc. «Reemplaza tu biblioteca por la de la copia y reinicia la app»; pide confirmación («Restaurar desde la nube» / Restaurar / Cancelar) (fila 546; anotada en la fila 1178) | Ajustes > Copias de seguridad | BackupAndRestore.kt | acción primaria (destructiva, con confirmación) | rara | solo en MAIN |
 | Importar (hardcoded) — desc. «Restaura datos desde copias de seguridad u otras fuentes» (hardcoded) | Ajustes > Copias de seguridad | BackupAndRestore.kt:245 | navegación (a la sub-vista Import) | rara | solo en MAIN |
 
 ### Sub-vista «Import» / grupo «Import Data» (hardcoded, sin traducir)
@@ -3362,6 +3727,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/CloudAccountsSc
 | «Preparando el inicio de sesión…» con indicador + **Cancelar** | Nube | CloudAccountsScreen.kt:246-256 | acción secundaria | rara | tras tocar «Conectar», hasta que se abre la pestaña |
 | Pestaña del navegador con la página de inicio de sesión de Microsoft o Dropbox (se abre sola una vez) | Navegador (pestaña personalizada; si no hay, el navegador) | CloudAccountsScreen.kt:79-87, :285-289 | navegación | rara | al conectar |
 | «Inicia sesión en la pestaña del navegador que se abrió y vuelve aquí.» + **Abrir de nuevo** + **Cancelar** | Nube | CloudAccountsScreen.kt:257-263 | acción primaria / secundaria | rara | mientras se espera al navegador (máx. 5 min) |
+| Página final en la pestaña del navegador (fila 1211, sustituye a la de rclone «Success! All done. Please go back to rclone.», en inglés y sin salida): «Sesión iniciada» + «Vuelve a Aura para terminar de conectar tu cuenta.» o «No se pudo iniciar sesión» + «Vuelve a Aura para ver qué pasó e intentarlo de nuevo.» + botón **«Volver a Aura»** (abre `echomusic://cloud-signin`: cierra la pestaña y muestra esta página, donde termina el inicio de sesión) | Navegador (pestaña) | `cloud/CloudLogin.kt` `CloudLoginReturnPage`, `MainActivity.kt` `handleDeepLinkIntent` | navegación | rara | tras dar el permiso en Microsoft o Dropbox; si salió bien intenta volver sola a Aura |
 | «Comprobando la cuenta…» con indicador | Nube | CloudAccountsScreen.kt:246-256 | informativo | rara | tras volver del navegador |
 | «OneDrive conectado.» / «Dropbox conectado.» | Nube | CloudAccountsScreen.kt:264 | informativo | rara | al terminar bien |
 | Aviso en rojo (sin conexión · cancelado · tardó demasiado · no se dio permiso · hay que volver a conectar · algo falló) + **Reintentar** | Nube | CloudAccountsScreen.kt:265-270 | acción primaria | rara | si el inicio de sesión no salió («no disponible en este aparato» sin Reintentar) |
@@ -3672,11 +4038,24 @@ Vive en `ui/screens/settings/` pero **no dibuja ninguna pantalla de ajustes**. S
 
 **No expone `onLongClick`.** Ninguna fila de ajustes tiene pulsación larga; la única pulsación larga de todo el árbol es la flecha Atrás.
 
+> **Fila 1113 (2026-12-12, «C · Dial» en las páginas de Ajustes):** en toda página `settings/…` del diseño nuevo (menos el
+> ecualizador y AutoEQ; nunca en TV/coche ni en modo bienvenida) este archivo dibuja el grupo como rótulo pequeño en
+> mayúsculas + placa opaca (`AuraSettingsDialGroup`) y cada fila con un cuadrado de color, la descripción gris y su control
+> a la derecha (`AuraSettingsDialRow`). Campos nuevos, opcionales: `Material3SettingsGroup(dialLabel, inDial)` (nombre corto
+> del grupo en el selector de saltos / quedarse fuera de él) y `Material3SettingsItem.choices` (`Material3SettingsChoices`:
+> una elección dibujada en la fila). En el teléfono vertical, con 3 grupos o más, un **selector de saltos** con iconos bajo la
+> barra (`AuraSettingsJumpDial`, pintado por `AuraTopAppBar`) lleva a cada grupo; el atrás va en un círculo de cristal.
+> `EnumDialog` (§30.2) abierto desde una fila de esas páginas abre sus opciones **dentro de la placa** (baldosas; la elegida
+> en turquesa) en vez de en una ventana; mismas opciones y misma selección. **Nada se quita:** mismas filas, claves,
+> valores por defecto, condicionales y avisos; el buscador de Ajustes sigue saltando a la fila (fila 735).
+
 ### 30.2 `ui/component/EnumDialog.kt`
 
 | Elemento | archivo:línea | Interacción | Notas |
 |---|---|---|---|
 | `EnumDialog(title, values, valueText, onValueSelected, onDismiss)` | EnumDialog.kt:20 | tap en una fila = selección | fila con radio (`onClick = null` en el radio, EnumDialog.kt:46; el tap va en la fila) |
+
+Fila 1113: abierto por el toque de una fila de una página de Ajustes en «C · Dial», las mismas opciones salen en baldosas dentro de esa fila (`rememberAuraSettingsInlineRow` / `AuraSettingsInlineChoiceHost`, `Material3SettingsGroup.kt`); atrás o volver a tocar la fila las cierra. En cualquier otro sitio, la ventana.
 
 ### 30.3 `ui/component/ColorPicker.kt`
 
@@ -3783,7 +4162,20 @@ pinta la pantalla). Vale igual en la interfaz nueva (`AuraSettingsScreen`) y en 
 destello solo lo llevan las filas y cabeceras de `Material3SettingsGroup`; en pantallas hechas con otros
 componentes (Tema, Ajustes de Escuchar juntos, Sincronizar dispositivos, Servicios Aura) solo se desplaza. Si el
 texto no está en pantalla (cuerpo de un diálogo, fila oculta por un ajuste o fuera de una lista perezosa) la
-pantalla se abre arriba, como antes. 31 entradas apuntan a `settings/integrations/listen_together`, pantalla que **no tiene acceso desde el menú de Ajustes** (ver MUERTO).
+pantalla se abre arriba, como antes.
+
+Nota (2026-12-13, fila 1161, «que todos los ajustes, submenú, todo lo que esté en Ajustes, todo esté indexado»): el
+índice pasa a ~720 entradas e incluye también las subpáginas, los interruptores con título como argumento, las
+secciones de «Acerca de», la subpantalla «Importar» y **cada opción de los selectores** (22 submenús en
+`getSearchableSettingSubmenus()`). Cada resultado muestra debajo **dónde está**, «Ajustes ▸ Apariencia ▸ Tema ▸ Paleta
+de colores» (`ui/newui/AuraSettingsSearchPath.kt`), en lugar de solo la sección. Tocar una opción de un selector abre
+la página y salta a **la fila que abre ese selector** (la opción solo existe dentro del diálogo); buscar esa fila
+lista también sus opciones. Nada se oculta ni se quita. Siguen fuera del índice, con su motivo en
+`SettingsSearchCompletenessGuardTest`: las 103 descripciones del catálogo de «Acerca de», listas de datos (idiomas,
+países, modelos de IA, tamaños), cabeceras que repiten su página y los dos interruptores que solo están en la hoja de
+cuenta.
+
+31 entradas apuntan a `settings/integrations/listen_together`, pantalla que **no tiene acceso desde el menú de Ajustes** (ver MUERTO).
 
 ---
 
@@ -3997,6 +4389,7 @@ diario descubre que ya no está. Todos los de abajo existen hoy y están verific
 | **[RETIRADO D-002]** **Deslizar horizontal sobre la portada a pantalla completa** | Derecha = anterior, izquierda = siguiente (umbral 100 px) | `ui/player/Player.kt:3497` (retrato), `:3238`, `:3212` (apaisado) | **solo en modo pantalla completa** |
 | **[RETIRADO D-002]** **Deslizar hacia ARRIBA en el cuerpo del reproductor** | Abre la hoja de la Cola arrastrando | `ui/player/Player.kt:3468-3488` | solo retrato sin vídeo, expandido, no pantalla completa y cola cerrada |
 | **Deslizar hacia ABAJO en el reproductor** | Colapsa a mini reproductor. Si se pasa del umbral inferior, **descarta la hoja: para la reproducción, limpia la cola y el automix**. Desde la fila 733, «Cola cerrada · Deshacer» (6 s) devuelve la cola en pausa (no el automix; no con control remoto ni a un invitado de Escuchar juntos) | `ui/component/BottomSheet.kt:92-105` · efecto `ui/newui/AuraPlayer.kt` (`onDismiss`) · deshacer `playback/DismissedQueueUndo.kt` | siempre — **es una acción destructiva escondida en un gesto** |
+| **Deslizar hacia ARRIBA en el reproductor del diseño nuevo (teléfono vertical; desde la fila 1209 también el panel dividido y la forma ancha con la portada encima de los controles, en tableta / plegable abierto)** *(cambio 2026-12-13, fila 1196)* | Con «Letra bajo la portada» ON: primero baja la página hasta la tarjeta «Letra»; al final de la página, sigue abriendo la Cola. Con el interruptor OFF, abre la Cola como antes. Tirar hacia abajo arriba del todo sigue plegando el reproductor y, pasado el umbral, lo descarta igual que antes (para la música y vacía la cola, con «Deshacer»; desde la revisión 2 de la fila 1196 la hoja retiene su contenido durante ese arrastre, así que el descarte se alcanza de verdad y el gesto siempre termina por la hoja) | `ui/newui/AuraPlayer.kt` (`openQueueOnSwipeUp`) · `ui/newui/AuraPlayerLyricsCard.kt` (`AuraPlayerScrollConnection`) | reproductor expandido, cola cerrada |
 | **[RETIRADO D-002]** **Atrás del sistema con el reproductor abierto** | Colapsa a mini reproductor (deliberadamente NO sale del modo vídeo) | `ui/component/BottomSheet.kt:114-116` · nota `ui/player/Player.kt:3311` | mientras no esté colapsado |
 | **Deslizar horizontal sobre el MINI reproductor** | Cambia de canción, con animación de arrastre e icono direccional; umbral por velocidad (ajuste «Sensibilidad del deslizamiento», 0,73 por defecto) o por distancia | `ui/player/MiniPlayer.kt:328` (diseño nuevo), `:678` (legacy) | solo con «Deslizar miniatura» ON y sin ser invitado |
 | **[RETIRADO D-002]** **Tocar el vídeo en retrato** | Alterna TODOS los controles y el título. **Sin auto-ocultado** | `ui/player/Player.kt:3316` | solo vídeo en retrato |
@@ -4807,7 +5200,7 @@ Textos de `values-es`. Los toasts de entrar y salir de la sesión sin conexión 
 |---|---|---|
 | Ajustes ▸ MÁS ▸ sección **«Acerca de»** (`ui/newui/AuraSettingsScreen.kt:417-425`) | Al tocarla se despliega en su sitio (el chevrón gira) y enseña sus dos filas, **«Actualizaciones»** → `settings/update` y **«Acerca de»** → `settings/about`, como las secciones de arriba; solo una abierta a la vez. Antes el toque no hacía nada. Las demás secciones de MÁS (Apariencia, Estadísticas, Registros, Comentarios) tienen una sola fila y siguen navegando al tocarlas | 857 |
 | Hoja de la cuenta ▸ desplegable de sincronización: **«Estado y programación de la sincronización»** (`ui/screens/SettingDialoge.kt:395`) | Misma fila, misma descripción y mismo destino (`settings/ytm_sync`); antes se llamaba «Programar sincronización» | 858 |
-| Ajustes ▸ **Cuentas y sincronización** ▸ **«Estado y programación de la sincronización»** — desc. «Cada 3 días por defecto, o elige cuándo» (`ui/newui/AuraSettingsScreen.kt:213-220`) | **Fila nueva**, detrás de «Cuentas» → `settings/ytm_sync` (la pantalla con los números por categoría, la sincronización automática y la última sincronización). Sale también sin sesión: la pantalla explica el inicio de sesión y lo ofrece. Los títulos de las filas desplegadas de Ajustes pueden ocupar dos líneas (antes una, cortada con «…»), para que este nombre se lea entero en una pantalla estrecha | 858 |
+| Ajustes ▸ **Cuentas y sincronización** ▸ **«Estado y programación de la sincronización»** — desc. «Elige si se sincroniza y cada cuánto» (`ui/newui/AuraSettingsScreen.kt:213-220`) | **Fila nueva**, detrás de «Cuentas» → `settings/ytm_sync` (la pantalla con los números por categoría, la sincronización automática y la última sincronización). Sale también sin sesión: la pantalla explica el inicio de sesión y lo ofrece. Los títulos de las filas desplegadas de Ajustes pueden ocupar dos líneas (antes una, cortada con «…»), para que este nombre se lea entero en una pantalla estrecha | 858 |
 | Ajustes ▸ buscar: «Sincronizar desde tu cuenta de Google» y «Sincronización automática», sección «Sincronización con la cuenta» (`ui/screens/settings/SearchableSettings.kt:585-586`) | Resultados nuevos → `settings/ytm_sync`. La fila nueva de Ajustes también sale al buscar «estado», «programación» o «sincronización» | 858 |
 | Reproductor Aura > fila del artista: chip **Suscribirme / Suscrito** (`ui/newui/AuraPlayer.kt:1826-1871`) | Sin cambios; solo se aclara cuándo se ve: la fila de acciones del artista está cerrada y se abre **tocando la línea del artista** bajo el título (`:1748-1752`); ahí sale el chip en las dos formas del reproductor, con o sin sesión. El menú ⋮ tiene «Ver artista» pero no «Suscribirme» | 859 |
 
@@ -5215,7 +5608,7 @@ Dueño (2026-12-03): «La biografía no siempre aparece; que la jale de la web c
 | Artista ▸ «Acerca de» | Si YouTube Music no manda biografía, se muestra la de Wikipedia (idioma de la app, luego inglés) o, si no hay, la de Last.fm (idioma de la app, luego inglés), en el mismo bloque y con el mismo interruptor de Ajustes (apagado, no se consulta nada). Debajo del texto de la web, una línea pequeña con su fuente y licencia: «Fuente: Wikipedia (CC BY-SA)» o «Fuente: Last.fm (CC BY-SA)». Si YouTube Music manda la suya, se ve la suya como antes, sin esa línea. |
 | Artista ▸ **Álbumes en vivo** (sección nueva) | Los álbumes que Apple Music marca como en vivo y que existen en YouTube Music. Salen de Álbumes / Sencillos para no verse dos veces (si una sección se queda vacía, desaparece), también de sus «Ver todos» (la lista de YouTube Music y lo que añade la discografía de iTunes). «Ver todos» abre la cuadrícula simple, sin completar con la discografía de iTunes. Va después de Sencillos, como en Apple Music. |
 | Artista ▸ «Aparece en» | A lo de YouTube Music (y lo que ya se buscaba en iTunes y «feat.») se suman, al final y sin repetir, los lanzamientos de la sección «Aparece en» de Apple Music que existen en YouTube Music. Si YouTube Music no tenía esa sección, se crea. «Ver todos» de esta sección, cuando solo tiene álbumes, abre la cuadrícula simple (antes completaba con la discografía propia del artista). |
-| Artista ▸ «A los fans podría gustarles» | Primero los artistas de YouTube Music, luego los «Artistas similares» de Apple Music que tienen canal en YouTube Music con el mismo nombre, sin repetir. Si YouTube Music no tenía esa sección, se crea. |
+| Artista ▸ «A los fans podría gustarles» | Primero los artistas de YouTube Music, luego los «Artistas similares» de Apple Music que tienen canal en YouTube Music con el mismo nombre, sin repetir. Si YouTube Music no tenía esa sección, se crea. **Limitación aceptada (fila 1221, 2026-12-14):** la parte de Apple Music solo sale si la página de Apple Music queda demostrada como suya (dos títulos en común con lo que YouTube Music lista en su canal). Un artista cuyo YouTube Music escribe sus títulos en su alfabeto (coreano, japonés…) mientras Apple los traduce o romaniza (medido: IU en la tienda `kr`, ONE OK ROCK en `jp`) se queda sin ella: incompleta antes que ajena, por orden del dueño; no hay excepción por alfabeto. |
 | Artista ▸ listas de reproducción del artista | **Solo con Spotify conectado**: primera baldosa «This Is <artista>» (la lista que hace Spotify, con su portada y «Spotify» debajo). Al tocarla: aviso «Buscándolo en el catálogo de Aura…», se buscan sus canciones en YouTube Music igual que al importar de Spotify (hasta 50), empieza a sonar y se abre como lista (la pantalla «Ver todos» de canciones del artista); si ninguna se encuentra, «No se encontró en el catálogo de Aura». Pulsación larga: nada (no es una lista de YouTube Music). Si el artista no tenía sección de listas, se crea «Listas de reproducción» con ella sola. Sin Spotify conectado no se muestra nada y no se consulta nada. «Ver todos» de esa sección no la incluye. |
 
 Solo se muestra lo que se puede reproducir: un álbum o artista de Apple Music sin su igual en YouTube Music no aparece. Todo se carga una vez por artista y sesión, en segundo plano y sin retrasar la página; si Apple Music no responde, la página queda exactamente como antes.
@@ -5384,15 +5777,15 @@ Cambia el anexo anterior en dos puntos: «This Is» ya **no** necesita Spotify c
 | Artista ▸ «Acerca de» | Si YouTube Music, Wikipedia y Last.fm no tienen biografía, la de Spotify, con la línea **«Fuente: Spotify»**. |
 | Artista ▸ canciones populares | Ordenadas como las más escuchadas en Spotify (si Spotify no tiene, las de Apple Music); una de esas que no esté en la lista de YouTube Music se añade solo si se encuentra en YouTube Music. El resto sigue en el orden de YouTube Music; la sección tiene el mismo largo. |
 | Artista ▸ **Último lanzamiento** | El que Apple Music marca como último lanzamiento, salvo que el de YouTube Music sea más nuevo. Si YouTube Music no tiene ese álbum, es una baldosa armada con sus canciones (ver abajo). |
-| Artista ▸ Álbumes / Sencillos y EP | Se suman, en su año, los álbumes y sencillos más recientes de Apple Music que la página no tenía (hasta 6 por sección): el álbum de YouTube Music, o una **baldosa armada con sus canciones** (y el vídeo si YouTube Music solo la tiene en vídeo). Si la página no tenía la sección, se crea («Álbumes», «Sencillos y EP»). Sus «Ver todos» también las incluyen (y no incluyen las recopilaciones). |
-| Artista ▸ **Recopilaciones** (sección nueva) | Las recopilaciones de Apple Music (hasta 6): el álbum de YouTube Music o una baldosa armada. Salen de las demás secciones propias para no repetirse. «Ver todos» abre la cuadrícula simple. |
+| Artista ▸ Álbumes / Sencillos y EP | Se suman, en su año, los álbumes y sencillos de Apple Music, Spotify y Deezer que la página no tenía (sin tope desde la ronda 4; cada fuente solo si su catálogo es el del artista, filas 1039 y 1221): el álbum de YouTube Music, o una **baldosa armada con sus canciones** (y el vídeo si YouTube Music solo la tiene en vídeo). Si la página no tenía la sección, se crea («Álbumes», «Sencillos y EP»). Sus «Ver todos» también las incluyen (y no incluyen las recopilaciones), los abra la página del artista u otra pantalla (fila 1286). |
+| Artista ▸ **Recopilaciones** (sección nueva) | Las recopilaciones de Apple Music (sin tope desde la ronda 4): el álbum de YouTube Music o una baldosa armada. Salen de las demás secciones propias para no repetirse. «Ver todos» abre la cuadrícula simple. |
 | Artista ▸ «Aparece en» | Al final, las listas de Spotify donde está el artista («Se incluye en»: las de Spotify y las de «Descubierto en», hasta 10), sin repetir. |
-| Artista ▸ listas de reproducción del artista | «This Is <artista>» **con o sin Spotify conectado**; detrás, las listas editoriales de Apple Music del artista («Esenciales», «Set list»…, hasta 6) con su portada y su curador. |
+| Artista ▸ listas de reproducción del artista | «This Is <artista>» **con o sin Spotify conectado**; detrás, las listas editoriales de Apple Music del artista («Esenciales», «Set list»…, hasta 6) con su portada y su curador. **Limitación aceptada (fila 1221, 2026-12-14):** las listas de Apple Music solo salen si la página de Apple Music queda demostrada como suya (dos títulos en común con lo que YouTube Music lista en su canal). Un artista cuyo YouTube Music escribe sus títulos en su alfabeto (coreano, japonés…) mientras Apple los traduce o romaniza (medido: IU en la tienda `kr`, ONE OK ROCK en `jp`) se queda sin ella: incompleta antes que ajena, por orden del dueño; no hay excepción por alfabeto. |
 | Baldosas de lista (This Is, Se incluye en, Esenciales, lanzamiento armado) | Al tocarlas **se abre la lista de canciones y no suena nada**; si aún se están buscando, la lista dice «Por favor, espera» y se va llenando; si no se encuentra ninguna, «Reintentar». Pulsación larga: nada (no son listas de YouTube Music). En las cuadrículas «Ver todos» se abren igual. |
 
 Lo que se busca: una lectura de la página de Spotify del artista (con token anónimo si no hay sesión) y la página de Apple Music que ya se
-leía; luego, como mucho, una búsqueda por cada lanzamiento de Apple que falte, 3 lanzamientos armados (4 canciones cada uno antes de
-mostrarlos), las 20 primeras canciones de «This Is» y 10 canciones populares que falten. Todo una vez por artista y sesión, en segundo
+leía; luego, como mucho, una búsqueda por cada lanzamiento de las tiendas que falte, los lanzamientos armados (1 canción encontrada
+antes de mostrar cada uno; el resto al abrirlo), las 20 primeras canciones de «This Is» y 10 canciones populares que falten. Todo una vez por artista y sesión, en segundo
 plano; si algo no responde, la página queda como antes.
 
 ## Anexo 2026-12-03: «Tu año en Aura» en Inicio como Spotify
@@ -5501,6 +5894,11 @@ rápido), justo tras «Tu año en Aura» cuando sale, si no el primero; móvil, 
 conexión. Marcado = modo Híbrido. Tocarlo activa Híbrido; volver a tocarlo vuelve al modo de antes (Todo si venía de Todo; si no,
 Solo mi gusto). Escribe las mismas claves que Ajustes, así que los dos siempre dicen lo mismo. No toca el chip de estado de ánimo
 elegido: los dos pueden estar marcados; mientras hay un estado de ánimo abierto se ve su página, y el modo se nota al cerrarlo.
+
+Nota 2026-12-13 (fila 1141, dueño: «En el apartado de Inicio solo tiene que estar el gusto del usuario, a menos que tenga activado gusto
+más tendencias»): el modo por defecto pasa de **Híbrido** a **Solo mi gusto** (`HomeHybridDefault = false`). El chip «Gusto + tendencias»
+sale **sin marcar** hasta que el usuario lo toca; quien ya eligió Híbrido o Todo lo conserva. No se quita ni se oculta ningún control: los
+tres modos, el chip y la fila de Ajustes siguen igual; solo cambia el punto de partida.
 
 Nota 2026-12-03 (4.ª ronda): al tocar una canción o un álbum de «Lo más escuchado en tu país» o de «Lanzamientos de la semana», la
 tarjeta tocada muestra un círculo de carga mientras se busca en YouTube Music (con «Reproducir todo», junto al título del estante); si no
@@ -5617,7 +6015,7 @@ porque se ven muy básico».
 
 | Pantalla | Qué cambia |
 |---|---|
-| Lista traída de otra plataforma (Spotify / Apple Music / un lanzamiento que solo tiene Deezer): se abre desde la página del artista, desde las tarjetas de listas de Spotify y desde los lanzamientos de Inicio y Novedades | Deja de ser la lista plana de «ver todos» y pasa a la página de playlist (`AuraExternalListScreen.kt`): portada (la de la tarjeta desde la que se abrió; si no hay, mosaico 2×2 de las primeras carátulas encontradas), título, «Fuente: Spotify» / «Fuente: Apple Music» / «Fuente: Deezer», línea «N canciones • duración • Explícito» (solo las encontradas), botones «Aleatorio» y «Reproducir», y fila «Descargar o exportar» · «Buscar» · «Más opciones». Filas con el estilo de las playlists: carátula, corazón, marca de descarga, duración y ⋯ (columna de género en pantalla ancha). |
+| Lista traída de otra plataforma (Spotify / Apple Music / un lanzamiento que solo tiene Deezer): se abre desde la página del artista, desde las tarjetas de listas de Spotify y desde los lanzamientos de Inicio y Novedades | Deja de ser la lista plana de «ver todos» y pasa a la página de playlist (`AuraExternalListScreen.kt`): portada (la de la tarjeta desde la que se abrió; si no hay, la carátula de la primera canción encontrada — fila 1236: ya no el mosaico 2×2), título, «Fuente: Spotify» / «Fuente: Apple Music» / «Fuente: Deezer», línea «N canciones • duración • Explícito» (solo las encontradas), botones «Aleatorio» y «Reproducir», y fila «Descargar o exportar» · «Buscar» · «Más opciones». Filas con el estilo de las playlists: carátula, corazón, marca de descarga, duración y ⋯ (columna de género en pantalla ancha). |
 | Ídem — lo nuevo | «Aleatorio» y «Reproducir» sobre las canciones encontradas; «Descargar o exportar» (hoja de descarga); «Buscar» dentro de la lista (campo en línea, «No se han encontrado resultados» si no hay coincidencias); «Más opciones» (menú de selección sobre las canciones encontradas, donde está «añadir a una lista»). |
 | Ídem — lo que se conserva | Abrir no reproduce. Orden de la plataforma de origen; las filas se van rellenando; fila atenuada e inerte «No se encontró…» mientras se busca; al terminar, «N canciones no disponibles» + «Reintentar»; carga «Por favor, espera»; fallo → «Reintentar». Tocar = reproducir desde esa canción (o pausar si es la que suena); pulsación larga y ⋯ = menú de la canción; deslizar = me gusta / añadir a una lista; foco de mando en TV. Las no encontradas no se reproducen, mezclan, descargan ni cuentan. |
 | Ídem — lo que NO tiene (decisión) | Sin «Compartir» (una lista externa no tiene enlace propio). Sin modo selección: la pulsación larga sigue abriendo el menú de la canción. «Guardar» llegó con la fila 1006 (2026-12-07, ver abajo). |
@@ -5987,10 +6385,10 @@ color de la pantalla, el menú y el ✎ «Cambiar portada» siguen igual.
 | Inicio, Explorar, Novedades, Ánimo y género, artista, «Ver todo» (teléfono, tableta y plegable) ▸ tarjeta de una lista de YouTube Music (mixes, «Mi mix», radios, listas editoriales con id `RD…`) | La portada nueva con el nombre encima; el título y el subtítulo de debajo de la tarjeta siguen ahí. La píldora del tipo (icono de lista) pasa de abajo a arriba a la izquierda para no tapar el nombre. |
 | Buscar ▸ resultados y sugerencias (fila de una lista de YouTube Music o de una lista de la biblioteca de las de abajo), Buscar a lo ancho y su panel | La portada nueva sin texto (por debajo de 100 dp solo la portada sobre sus colores). |
 | Lista de YouTube Music ▸ cabecera | En la cabecera ancha, la portada nueva con el nombre; en la cabecera a sangre del teléfono, la portada nueva sin texto (el título ya va debajo). |
-| Biblioteca ▸ Listas (cuadrícula y lista), sus fijados y los accesos fijados de Inicio ▸ una lista de Aura (recomendaciones con IA, «Descubrimiento semanal», «Tu año en Aura», las que guarda el generador de listas o «Pedir música») o la copia guardada de una lista de YouTube Music | La portada nueva (también en la vista en lista de Fijados y en una lista de YouTube Music fijada sin guardarla); la de una lista de Aura lleva «AURA» arriba, y si la tarjeta lleva el pin de «Fijado», justo debajo del pin. |
+| Biblioteca ▸ Listas (cuadrícula, y la vista de lista del diseño anterior; en la vista de lista del diseño nuevo, la portada propia de la lista: fila 1079), sus fijados y los accesos fijados de Inicio ▸ una lista de Aura (recomendaciones con IA, «Descubrimiento semanal», «Tu año en Aura», las que guarda el generador de listas o «Pedir música») o la copia guardada de una lista de YouTube Music | La portada nueva (también en la vista en lista de Fijados y en una lista de YouTube Music fijada sin guardarla); la de una lista de Aura lleva «AURA» arriba, y si la tarjeta lleva el pin de «Fijado», justo debajo del pin. |
 | Esa lista ▸ cabecera | Igual que la cabecera de arriba; en la cabecera ancha de una lista editable el nombre termina antes del ✎. |
 | Modo TV ▸ tarjetas y accesos de Inicio, Buscar, Biblioteca y artista, y la página de esas listas | La portada nueva con el nombre en las tarjetas grandes. |
-| Listas del usuario, copias de Spotify y Apple, Me gusta, Descargado, Mi top, En caché, Exportados; una lista con portada elegida con el ✎ | Sin cambios (mosaico 2×2 de la fila 458 o la portada elegida). |
+| Listas del usuario, copias de Spotify y Apple, Me gusta, Descargado, Mi top, En caché, Exportados; una lista con portada elegida con el ✎ | Sin cambios (la portada elegida; Me gusta, Descargado, Mi top, En caché y Exportados: desde la fila 1236 una sola portada, la de su primera canción, en lugar del mosaico 2×2 de la fila 458). |
 | Interfaz clásica ▸ «Añadir a lista» y cabecera del menú de lista; pósteres de «Ver todo» del artista | Sin cambios. |
 | Modo ligero | La portada nueva sin colores extraídos ni sombra (sobre el color de reserva de la tarjeta, como hasta ahora). |
 
@@ -6277,7 +6675,7 @@ la marca van siempre en blanco. La TV, el coche y el interruptor apagado conserv
 |---|---|
 | Artista ▸ «Aparece en» / «Featured on» (teléfono, tableta, plegable, el panel del artista de Buscar a lo ancho y la TV, también su «Ver todo» en la TV) | Las listas vuelven a la portada de YouTube, sin la portada nueva de la fila 961; la píldora de tipo vuelve abajo a la izquierda. |
 | Artista ▸ «Listas de reproducción» / «Playlists» (mismos sitios) | Las listas que vienen de YouTube o YouTube Music llevan el marco. «This Is» de Spotify y las listas de Spotify y Apple Music conservan su portada. |
-| Biblioteca ▸ Listas (cuadrícula y lista), sus fijados, los accesos fijados de Inicio, Buscar (sugerencias, resultados, a lo ancho) ▸ una lista tuya (creada en Aura o en tu cuenta de YouTube) cuya portada viene de YouTube o de sus primeras canciones | El marco (por debajo de 100 dp solo el color y la portada, sin nombre ni marca). |
+| Biblioteca ▸ Listas (cuadrícula, y la vista de lista del diseño anterior; en la vista de lista del diseño nuevo, la portada propia de la lista: fila 1079), sus fijados, los accesos fijados de Inicio, Buscar (sugerencias, resultados, a lo ancho) ▸ una lista tuya (creada en Aura o en tu cuenta de YouTube) cuya portada viene de YouTube o de sus primeras canciones | El marco (por debajo de 100 dp solo el color y la portada, sin nombre ni marca). |
 | Esa lista ▸ cabecera | Cabecera ancha: el marco con el nombre, que termina encima del ✎. Cabecera a sangre del teléfono: el marco sin nombre ni marca (el título va debajo), en lugar del mosaico 2×2. |
 | Tu lista abierta en línea (página de YouTube de una lista de tu cuenta) | El marco, como arriba. |
 | Modo TV ▸ tarjetas y accesos de Inicio, Buscar, Biblioteca y artista, y la página de esas listas | El marco, con el nombre en las tarjetas grandes y en la cabecera. |
@@ -6506,7 +6904,21 @@ Interruptor: Ajustes ▸ Apariencia ▸ Reproductor ▸ **«Diseño nuevo (estil
 | **Hoja de la salida de audio** | Botón del altavoz | `AudioDeviceBottomSheet.kt` (`extras`) · `AuraPlayerMenu.kt` `AuraPlayerOutputExtras` | las salidas de siempre, y debajo del volumen «Ecualizador», «Sonido» y, si este aparato está emparejado, los controles de «Mis dispositivos» (que también sigue en el ⋯) |
 | **Círculos translúcidos** | Cola, compartir, ⋯ y altavoz (Cast, en el ⋯ desde la fila 1035) | `TidalPlayerMetrics` | 48 dp, blanco al 8 %, sin sombra; las fotos de artista llevan sombra suave |
 | **Fila de abajo** | Solo el botón de la cola abre la cola (y el gesto de arrastrar); un toque junto a ⋯, compartir o el texto ya no la abre | `BottomSheet.kt` (`expandOnCollapsedTap`) · `AuraQueue.kt` | el diseño anterior sigue abriendo la cola al tocar su barra |
-| **Menú ⋯: lo de más uso primero** | Menú ⋯, primer bloque | `AuraPlayerMenu.kt` | Añadir a playlist, Descargar, Ir al artista / Suscribirme / Ver álbum, Letra, Vídeo / Música y Temporizador; luego sus tiempos de un toque, el resto de reproducción y el resto de la canción. «Compartir» sigue en la fila de abajo (el menú no lo repite) |
+| **Menú ⋯: lo de más uso primero** | Menú ⋯, primer bloque | `AuraPlayerMenu.kt` | Añadir a playlist, Descargar, Ir al artista / Suscribirme / Ver álbum, Letra, Vídeo / Música y Temporizador; luego sus tiempos de un toque, el resto de reproducción y el resto de la canción. «Compartir» sigue en la fila de abajo (el menú no lo repite). **Desde el 2026-12-13 lo sustituye la fila 1152 (tabla de abajo)** |
+
+**2026-12-13 (fila 1152, orden del dueño: «el menú de tres puntos del reproductor, que tenga un mejor orden de los elementos, o sea, entre más utilidad tengan los pones arriba; aparte no quiero nada repetido en ese menú que ya se muestre en el reproductor en pantalla completa» y «que en ese menú esté solo lo que tú consideres necesario para la mejor experiencia»)** — solo el menú ⋯ del reproductor con el diseño nuevo; el del diseño anterior, la TV y el coche no cambian. Nada queda inaccesible: lo que sale del menú está en el propio reproductor o en «Más opciones».
+
+| Elemento del menú ⋯ | Dónde está ahora | Archivo |
+|---|---|---|
+| Arriba, sin cambios | Canción, «Transmitiendo a …», volumen, temporizador en marcha y aviso «Sin conexión» | `AuraPlayerMenu.kt` |
+| **Primer bloque (lo más útil)** | Mezcla inteligente «Añadir a …» / «Quitar» (si la canción es una sugerencia pendiente) · **Descargar** · «Suscribirme» (solo si la ⭐ de la portada no se dibuja: vídeo o portada demasiado pequeña) · **Ver álbum** · «Letra» (solo si la portada no muestra la suya y la letra está cerrada: con el vídeo, o una portada demasiado pequeña) · «Vídeo / Música» (solo si la píldora «Canción \| Vídeo» de la cabecera no se dibuja: letra abierta o sin sitio) · **Iniciar radio** (no para invitados de Escuchar juntos; antes en «Reproducción») · **Temporizador**, con sus tiempos de un toque debajo | `AuraPlayerMenu.kt` (`artistAndAlbumRows`, `startRadioRow`) · `AuraPlayer.kt` (`newDesignMenuExtras`) |
+| **Segundo bloque** | «Transmitir con Google Cast» (compilación `gms`) · «No me gusta» · «Ir a la lista» (si la canción está en tus listas) · **«Más opciones» ›** (la última fila) | ídem |
+| **«Más opciones»** (ventana del mismo cristal que «Ver artista») | Buscar · Comentarios (si están activados) · Pantalla dividida / completa (ventanas anchas) · Minimizar · Detalles · Ajustes · Aleatorio (solo controlando otro dispositivo) · Avanzado (velocidad y tono) · Volver a obtener · Añadir a / Quitar de la biblioteca · Poner como tono · Ir al pódcast (episodios) · Vídeo (vídeo exportado) · Escuchar juntos · Resincronizar (invitado) · Modo ambiente — las mismas filas y acciones de antes, sin acordeón | `AuraPlayerMenu.kt` (`restOfMenu`, `showMoreOptions`, `AuraMenuExpandableSection(flat)`) |
+| Añadir a una lista | **Quitada del menú:** es el «+» junto al ♥ de la línea del artista (siempre visible) | `AuraPlayer.kt` `newDesignLikeAndAdd` |
+| Ver artista | **Quitada del menú:** la foto o fotos del artista de la cabecera y tocar el nombre del artista bajo el título | `AuraPlayer.kt` `newDesignHeader` · `controlsContent` |
+| Mis dispositivos | **Quitada del menú:** la hoja del altavoz la muestra mientras este aparato está emparejado | `AuraPlayerMenu.kt` `AuraPlayerOutputExtras` |
+| Letra · Vídeo / Música · Suscribirme | Fuera del menú **solo mientras** el reproductor dibuja su botón («Letra» y ⭐ de la portada; «Canción \| Vídeo» de la cabecera; con la letra abierta, la flecha de cerrar de la cabecera) | `AuraNewDesignPlayerParts.kt` (`onDrawn`) |
+| Ecualizador · Sonido · Compartir · Exportar · Repetir · Aleatorio · Dispositivos de audio | Como ya estaban: el altavoz; la fila de abajo; «Descargar»; el transporte | — |
 
 **Inicio (teléfono y tableta)**
 
@@ -6620,7 +7032,7 @@ Solo con el diseño nuevo en un teléfono o tableta (`rememberAuraNewHomeScale()
 | Elemento (diseño anterior) | Dónde está con el diseño de BitChord | Archivo |
 |---|---|---|
 | Título «Biblioteca» de la cabecera | Título grande que se desplaza con la lista; la barra esmerilada no muestra título al bajar (fila 1037) | `AuraLibraryTabs.kt` `AuraLibraryHub` · `AuraBitChordLibrary.kt` `AuraBitChordPageTitle` |
-| Botones de arriba (Reconocer, Escuchar juntos, Historial, Sin conexión, cuenta) y su conmutador | Píldora de la barra, a la derecha: la cuenta y el conmutador siempre; los demás al abrirlo (el mismo estado compartido que la cabecera plegada) | `AuraBitChordLibrary.kt` `AuraBitChordTopActions` |
+| Botones de arriba (Reconocer, Escuchar juntos, Historial, Sin conexión, cuenta) y su conmutador | Píldora de la barra, a la derecha: la cuenta y el conmutador siempre; los demás al abrirlo (el mismo estado compartido que la cabecera plegada). **Desde la fila 1151, solo en Inicio**: Biblioteca ya no la lleva | `AuraBitChordLibrary.kt` `AuraBitChordTopActions` |
 | Chips Listas / Canciones / Álbumes / Artistas | En el hub, bajo el título grande (se desplazan con él); en cada pestaña, bajo la barra | `AuraLibraryScreen.kt` (`chipRow`) |
 | Accesos (Me gusta, Exportadas, Vídeos exportados, Más escuchadas, Descargadas, En caché, Álbumes favoritos, Podcasts, Local) | Filas de carpeta de BitChord (icono, nombre en hasta dos líneas, chevrón), los mismos y con la misma acción; se apartan al reordenar los fijados, como antes | `AuraBitChordLibrary.kt` `AuraBitChordLinkList` |
 | «Fijados», su número y «Editar» / «Listo» | Encabezado de estante de BitChord: título, número debajo y «Editar» / «Listo» como texto de acción a la derecha | `AuraLibraryTabs.kt` |
@@ -6628,11 +7040,21 @@ Solo con el diseño nuevo en un teléfono o tableta (`rememberAuraNewHomeScale()
 | Actualizar tirando | Igual, el indicador bajo la barra | `AuraLibraryTabs.kt` |
 | Pestaña abierta (Listas, Canciones, Álbumes, Artistas, Local) | Página «Ver todo» de BitChord: barra con «Atrás» (vuelve al hub, igual que el atrás del sistema o volver a tocar el chip) y el nombre de la pestaña; orden, búsqueda, subfiltros, vista lista / rejilla, deslizar, menús y FAB sin cambios; orden, filtros y portadas a 16 dp del borde (la vista de lista, como antes) | `AuraLibraryScreen.kt` · `AuraLibraryTabs.kt` (`auraLibraryGutter`) |
 
+> **Fila 1124 (2026-12-13), Biblioteca «C · Compacto sólido» (sustituye a «D · Revista» de la fila 1121; solo teléfono vertical con el diseño nuevo; tableta, plegable, ventana ancha, TV y coche como arriba) — no se quitó ni se ocultó nada, cambian de sitio y de forma. Cristal solo en lo que flota (píldora de la cuenta, mini, barra); lo demás, superficies sólidas:**
+> - Cabecera de portadas y píldora de la cuenta (cristal): igual, el mosaico más bajo (~200 dp). Sin portadas, el título de siempre.
+> - Chips Listas de reproducción · Canciones · Álbumes · Artistas → **control segmentado sólido** «Listas · Canciones · Álbumes · Artistas» bajo la cabecera, los mismos destinos (tocar el activo o Atrás vuelve al hub); con letra grande las celdas se deslizan de lado. Su **última celda «+»** abre el MISMO menú del «+» (Crear lista, Lista AI si está activa, Importar desde Spotify, Importar desde un enlace de YouTube, Migrar lista). En este hub ya no flota el «+»; en la pestaña Listas sigue. En las páginas de cada lista siguen los chips.
+> - Los 9 atajos → **baldosas sólidas pequeñas, 3 por fila** (icono de color, nombre entero; 2 o 1 por fila si una palabra no cabe entera); «Me gusta» y «Descargado» con el mismo número que Inicio debajo. Cada atajo conserva su interruptor de Ajustes y su destino (Local abre la pestaña LOCAL). Se apartan al editar los fijados, como antes.
+> - «Fijados» → **un panel sólido**: rótulo «FIJADOS · N» con, en la misma línea, el orden (⇅ «Mi orden», el mismo menú y la flecha salvo en «Mi orden») y cuadrícula/lista (con 2 o más) y «Editar»/«Listo» (bajan de línea con letra grande, «Editar» nunca se queda sin sitio); el filtro Todo · Listas · Álbumes · Artistas como segmentado fino dentro del panel (con más de un tipo).
+> - Fijados en vista de lista → **filas del panel**: portada de 44 (la generada o enmarcada de siempre), nombre una vez, tipo · número, marca «sonando», ▶ en un álbum de la biblioteca, ⋯ y pulsación larga con su menú. En vista de cuadrícula, la rejilla de portadas de siempre bajo el panel.
+> - Sin fijados → el panel sigue con la chincheta a la izquierda, «Fija lo que más escuchas», el texto y Listas · Álbumes · Artistas. Editar → dentro del panel: «Arrastra para reordenar…», filas con asa y ✕.
+> - «Ver todo» (chips) → **barra sólida fina** «VER TODO  Listas  Álbumes  Artistas» bajo el panel (sin fijados, esas tres puertas están en el panel).
+> - Actualizar tirando y sin conexión (pantalla de descargas): igual.
+
 **Novedades**
 
 | Elemento (diseño anterior) | Dónde está con el diseño de BitChord | Archivo |
 |---|---|---|
-| Título «Novedades» y botones de arriba | Título grande con el espaciado de Explorar; barra esmerilada con desenfoque encima y la píldora de acciones (como en Biblioteca); también sin conexión | `AuraNovedadesScreen.kt` |
+| Título «Novedades» y botones de arriba | Título grande con el espaciado de Explorar; barra esmerilada con desenfoque encima y la píldora de acciones (como en Biblioteca); también sin conexión. **Desde la fila 1151 la píldora solo está en Inicio**: Novedades ya no la lleva | `AuraNovedadesScreen.kt` |
 | Filtros (Todo, Álbumes, Sencillos y EP, Canciones, Próximamente) | Igual, a 16 dp del borde | ídem |
 | «Radar de novedades», portada destacada, carrusel ancho, «No recomendar» con su aviso, menú de cada tarjeta, vacío y esqueleto | Igual (**desde la fila 1052**, solo en el teléfono: la portada destacada es la de Apple Music y «Más estrenos» / «Lanzamientos recientes» pasan a filas por tipo; ver su anexo. En ventana ancha, todo igual, carrusel ancho incluido) | ídem |
 | Encabezado de cada estante con «Ver todo» / «Ver menos» | Encabezado de BitChord: título a la izquierda, «Ver todo» / «Ver menos» como texto de acento a la derecha; 26 dp bajo cada estante | `AuraNovedadesScreen.kt` `novedadesShelf` |
@@ -6644,7 +7066,7 @@ Solo con el diseño nuevo en un teléfono o tableta (`rememberAuraNewHomeScale()
 
 | Elemento (diseño anterior) | Dónde está con el diseño nuevo | Archivo |
 |---|---|---|
-| Avatar, chevrón y la fila de botones que aparecía debajo (Reconocer, Escuchar juntos, Historial, Sin conexión) | La misma píldora de cristal de Inicio, Novedades y Biblioteca, en la fila del título «Buscar»: la cuenta y el conmutador siempre; los demás dentro de la píldora al abrirla (mismo estado compartido); abierta, ocupa la fila y el título se aparta hasta cerrarla | `AuraSearchScreen.kt` `AuraBitChordSearchHeader` · `AuraBitChordLibrary.kt` `AuraBitChordTopActions` |
+| Avatar, chevrón y la fila de botones que aparecía debajo (Reconocer, Escuchar juntos, Historial, Sin conexión) | La misma píldora de cristal de Inicio, Novedades y Biblioteca, en la fila del título «Buscar»: la cuenta y el conmutador siempre; los demás dentro de la píldora al abrirla (mismo estado compartido); abierta, ocupa la fila y el título se aparta hasta cerrarla. **Desde la fila 1151 (dueño: «solo lo quiero en la pantalla de Inicio»), Buscar ya no la lleva**: la fila queda con el título «Buscar» solo, a 21 dp; los botones siguen en la píldora de Inicio | `AuraSearchScreen.kt` `AuraBitChordSearchHeader` · `AuraBitChordLibrary.kt` `AuraBitChordTopActions` |
 **Barra de abajo y minirreproductor clonados de BitChord, con plegado al desplazar (fila 1027; dueño 2026-12-09: «el mini reproductor y la barra de abajo exactamente igual al de BitChord, clonarlo hasta con sus mismos iconos y comportamiento») — no se quitó ni se ocultó nada**
 
 Completa la tabla de la fila 1023 de arriba. Las cinco pestañas, sus textos, sus códigos de registro y la celda Ajustes siguen donde estaban.
@@ -6683,6 +7105,12 @@ Completa la tabla de la fila 1023 de arriba. Las cinco pestañas, sus textos, su
 > **Sustituida por la fila 1044 (2026-12-09)** con el diseño nuevo: álbum, EP, single, listas de YouTube Music, tus listas y las de Spotify / Apple Music vuelven a su propia distribución (la de las capturas del dueño: la misma que con el interruptor apagado) con los botones y los chips de cristal de BitChord. El código de esta fila sigue en el repositorio, sin usarse. Ver el anexo de la fila 1044 al final. Desde la revisión de la fila 1044, también Me gusta, Descargadas, Más escuchadas, Caché y las listas automáticas (`AuraCollectionScreens.kt`).
 >
 > **Fila 1049 (2026-12-09, beta8):** el **álbum, EP y single** vuelven a ser esta página de BitChord con el diseño nuevo (las filas «Álbum…» de esta tabla vuelven a valer); las listas y las colecciones siguen con la fila 1044.
+>
+> **Fila 1080 (2026-12-12):** las **listas** (YouTube Music, tuyas, Spotify / Apple) y las **colecciones** (Me gusta, Descargadas, Más escuchadas, Caché, automáticas) vuelven también a esta página con el diseño nuevo, con la portada en su funda como la del álbum y nunca el marco entero. No se quita ni se oculta ninguna función.
+>
+> **Fila 1134 (2026-12-13), en pantalla ancha (plegable abierto, tableta, panel de 600 dp o más; dueño: «cuando abro un álbum con el cel desplegado no me gusta como sale»):** la cabecera de esta página (álbum, EP, single, listas de YouTube Music, tuyas, de Spotify / Apple y colecciones; también la cabecera provisional mientras carga) pasa a la de Apple Music: la **portada fija de 270 dp a la izquierda** y, a su derecha y alineados a la izquierda, el título, el autor (pulsable), la línea de datos, lo que Aura añade debajo (fecha, ℗, audio de Apple, «E», descargado), **«Acerca de»** (2 líneas + «Mostrar más», con sus fuentes y la traducción; en ancho sin el rótulo «Acerca de», como en la maqueta), los **mismos botones** de cada página y lo de debajo (Aleatorio mejorado; en tus listas, Mezcla inteligente y Mejorar). Debajo, en la misma lista, «Lo que dijo la crítica» (si la hay), las canciones **a todo el ancho** y después «Otras versiones» y las baldas. Descargar, compartir, buscar y ⋯ siguen en la píldora de la barra de arriba. Por debajo de 600 dp (teléfono, panel izquierdo del reproductor dividido en el plegable) y con el teléfono tumbado: igual que antes. Nada se quita: solo se recoloca.
+>
+> **Fila 1147 (2026-12-13), la misma cabecera ancha, quieta:** mientras el álbum carga, la cabecera provisional deja vacío (invisible) el hueco de «Acerca de» plegado (2 líneas + «Mostrar más») entre los datos y los botones, y la del álbum nunca ocupa menos ahí; así **Aleatorio · Reproducir · Guardar no saltan** cuando llega el álbum (si «Acerca de» es de una línea queda ese hueco). Al cruzar los 600 dp (abrir o cerrar el reproductor dividido en el plegable) la portada (también la animada) y «Acerca de» se **mueven** de un lado a otro en vez de crearse de nuevo: la portada animada sigue sonando y «Mostrar más» se queda como estaba. Nada se quita ni se oculta.
 
 Con el diseño nuevo en teléfono, tableta y plegable (siempre que el diseño nuevo esté activo, fuera del reproductor y de Buscar). Arriba de todas: la barra flotante de la fila 1026 (atrás en su círculo, las acciones juntas en una píldora; sin título al desplazarse, fila 1037, salvo «N seleccionadas» en selección y el nombre mientras una lista carga) sobre el desenfoque de arriba. Debajo: portada grande centrada, título, autor (pulsable), una línea «tipo · año · N canciones · duración», la fila de botones, «Acerca de», las canciones con las filas de BitChord y las baldas.
 
@@ -6716,6 +7144,8 @@ Con el diseño nuevo en teléfono, tableta y plegable (siempre que el diseño nu
 | «Acerca de» del álbum: ya no se pide la descripción a la API de Apple con el token de su reproductor web (último paso) | — | `AlbumViewModel.kt` | — | el orden YouTube ▸ Wikipedia ▸ notas públicas de Apple no cambia |
 
 ## Anexo 2026-12-09 (fila 1044): artista, álbum y listas con su propia distribución y botones de cristal; listas de YouTube Music y tuyas con la portada grande de las de Spotify — orden del dueño (no se quitó ni se ocultó nada)
+
+> **Fila 1080 (2026-12-12):** con el diseño nuevo, las listas y colecciones ya no usan la portada grande de este anexo: usan la página del álbum (portada en funda). El artista sigue como aquí.
 
 Dueño (2026-12-09), con capturas: «Estos estilos me gustan más… adapta esos diseños al nuevo estilo con el cristal líquido que ya tienes. Y así como muestra los marcos de Spotify en pantalla completa de sus playlists, así mismo las quiero para las de YouTube Music»; preguntado: «Mismo diseño, botones de cristal» y «Portada grande arriba» (también en sus listas de Aura). Solo con el diseño nuevo; el interruptor apagado, la TV, el coche, el reproductor y Buscar, sin cambios. Sustituye, con el diseño nuevo, la página del artista de las filas 1025 / 1029 y todas las páginas de la fila 1030 (las colecciones, desde la revisión).
 
@@ -6757,6 +7187,54 @@ Dueño (2026-12-09): «En Radar de novedades siento que sería bueno un rediseñ
 | Píldora de tipo sobre cada tarjeta (Álbum / EP / Sencillo) | El tipo es el título de la fila; la portada lleva solo la edad | ídem | sí: el tipo sigue escrito (título de la fila) |
 | Título y barra, filtros por tipo, «Radar de novedades» (abrir y reproducir la lista), «Próximamente» (con «Guardar al estrenarse» e «Ir al artista»), «Lanzamientos por género», actualizar tirando, «Reintentar», «Estás al día» / «Aún no hay novedades», sin conexión, esqueleto | Sin cambios | `AuraNovedadesScreen.kt` | sí |
 
+> **Fila 1116 (2026-12-12), Novedades «C · Dial» — solo en el teléfono con el diseño nuevo** (`rememberAuraSearchDialPhone()`, la
+> puerta de Buscar «C · Dial»; tableta, plegable, ventana ancha, teléfono en horizontal, TV, coche y diseño anterior siguen como
+> antes). Nada se quita ni se oculta; esto es lo que cambia de sitio o de forma (`ui/newui/AuraNovedadesScreen.kt`):
+> - **Título «Novedades» y píldora de la cuenta**: igual; al bajar la barra sigue sin título (fila 1037).
+> - **Chips Todo · Álbumes · Sencillos y EP · Próximamente** → selector con iconos (`AuraSearchIconDial`); solo salen los que tienen
+>   algo, como los chips. «Próximamente» lleva el icono de cronómetro (la app no tiene uno de calendario).
+> - **«Radar de novedades · Nueva cada viernes»** → placa con su portada: tocar la fila abre la lista, el ▶ turquesa la reproduce
+>   entera, › indica que abre.
+> - **Estreno destacado** → placa con portada de 112 dp (tocarla abre), «NUEVO · TIPO», «E» y título, «Artista ›» (abre su página o
+>   lo busca), «Hoy · fecha» y tres botones anchos: **Reproducir** (o Pausa), **Abrir** y **⋯** (menú con «No recomendar»).
+> - **Filas Álbumes · EP · Sencillos** → rótulos pequeños en mayúsculas con **«Ver todo» / «Ver menos»** a la derecha y baldosas
+>   compactas (caben tres y media) con la píldora Hoy / Ayer / Esta semana / Este mes, título en dos líneas, artista y fecha; tocar
+>   abre, pulsación larga = el mismo menú. «Ver todo» sigue abriendo la fila como rejilla.
+> - **«Próximamente»** → filas en una placa: estado en verde («Próximamente · 19 dic» / «No disponible aún»), título, artista y
+>   fecha; a la derecha **«＋ Guardar» ↔ «✓ Guardado»** y el botón del **artista** (con letra grande, debajo del texto). Las tres
+>   primeras hasta «Ver todo»; con el filtro «Próximamente», todas. La fila sigue sin ser botón (fila 969).
+> - **«Lanzamientos por género · PAÍS»** → al final, rótulo pequeño, chips de género macizos, baldosas compactas y las
+>   **canciones** como filas de una placa (tocar reproduce; la rueda mientras se busca). Cargando, «No se pudieron cargar…» y
+>   «Ninguno de tus artistas…» / «…ya están arriba», igual.
+> - **Vacío** («Estás al día» / «Aún no hay novedades» + «Reintentar») y **sin conexión** → los mismos textos dentro de una placa.
+> - Sin cambio: esqueleto de carga, deslizar para actualizar, volver a tocar la pestaña sube arriba, marcas de visto, cristal solo
+>   en la cuenta, el mini y la barra.
+
+> **Fila 1130 (2026-12-13), Novedades «A · Portada y negro» — reemplaza a la «C · Dial» de la fila 1116** con la misma puerta (solo
+> el teléfono con el diseño nuevo; tableta, plegable, ventana ancha, teléfono en horizontal, TV, coche y diseño anterior siguen como
+> antes). Nada se quita ni se oculta; esto es lo que cambia de sitio o de forma (`ui/newui/AuraNovedadesScreen.kt`):
+> - **Estreno destacado** → su portada a todo el ancho desde arriba, fundida al negro (como la foto de Inicio B). Encima, el título
+>   **«Novedades»** (con la píldora de la cuenta flotando a su lado; al bajar la píldora se queda y la barra sigue sin título, fila
+>   1037) y los **filtros**. Al pie: «NUEVO · TIPO», «E» y el título grande, **«Artista ›»** (abre su página o lo busca), «edad ·
+>   fecha» y **Reproducir** (o Pausa) · **Abrir** · **⋯** (menú con «No recomendar»). Tocar la foto abre el lanzamiento.
+>   Sin destacado (por ejemplo con el filtro «Próximamente»), el título y los filtros vuelven arriba como antes.
+> - **Filtros Todo · Álbumes · Sencillos y EP · Próximamente** → píldoras sólidas con icono (las de Inicio B); solo salen los que
+>   tienen algo. «Próximamente» lleva el cronómetro (la app no tiene icono de calendario).
+> - **«Radar de novedades · Nueva cada viernes»** → justo debajo del destacado, una fila entre dos líneas finas: portada, tocar la
+>   fila abre la lista, el ▶ turquesa la reproduce entera, › indica que abre.
+> - **Filas Álbumes · EP · Sencillos** → títulos de sección grandes con **«Ver todo» / «Ver menos»** y portadas de 150 sobre el negro
+>   (edad sobre la portada, título en dos líneas, artista y fecha; tocar abre, pulsación larga = el mismo menú).
+> - **«Próximamente»** → filas entre líneas finas: estado en turquesa («Próximamente · 19 dic» / «No disponible aún»), título,
+>   artista y fecha; a la derecha **«＋ Guardar» ↔ «✓ Guardado»** y debajo el botón del **artista** (con letra grande, los dos bajo
+>   el texto). Las tres primeras hasta «Ver todo»; con el filtro «Próximamente», todas. La fila sigue sin ser botón (fila 969).
+> - **«Lanzamientos por género»** → título de sección grande con el país debajo, chips de género sólidos, portadas de 128 y las
+>   **canciones** como filas entre líneas finas (tocar reproduce; la rueda mientras se busca). Cargando, «No se pudieron cargar…» y
+>   «Ninguno de tus artistas…» / «…ya están arriba», igual.
+> - **Vacío** («Estás al día» / «Aún no hay novedades» + «Reintentar») y **sin conexión** → los mismos textos sobre el negro (sin la
+>   placa de la «C · Dial»).
+> - Sin cambio: esqueleto de carga, deslizar para actualizar, volver a tocar la pestaña sube arriba, marcas de visto, rejilla de
+>   «Ver todo», cristal solo en la cuenta, el mini y la barra.
+
 ## Anexo 2026-12-10 (fila 1069): la página del artista con el orden y los tamaños de Apple Music — no se quitó ni se ocultó nada; se añade «Álbumes imprescindibles»
 
 Dueño (beta9): «Cuando entre a un artista quiero ese orden y esos tamaños de todos los elementos. Eso lo estoy sacando de Apple Music»; después, «nunca más pequeño que hoy», los artistas similares redondos como en Apple y «Álbumes imprescindibles» / «Más para escuchar» desde la página de Apple que Aura ya descarga. Solo con el diseño nuevo en el **teléfono** (panel estrecho); **tableta, panel ancho, TV, coche y el diseño anterior = exactamente como antes**. La cabecera (foto, Canvas, título, botones) no cambia.
@@ -6772,3 +7250,361 @@ Dueño (beta9): «Cuando entre a un artista quiero ese orden y esos tamaños de 
 | **Álbumes imprescindibles** (nuevo) | — | filas con portada de 102 dp, título, la nota de Apple en una línea y «›», tras Top canciones; solo los álbumes que la página ya muestra (sin búsquedas ni filas que no abran nada); sin datos de Apple, no sale | `AppleMusicArtistPage.kt`, `ArtistExtraSources.kt` `essentialItems`, `AuraArtistAppleLayout.kt` | tocar abre el álbum, pulsación larga su menú |
 | «Más para escuchar» de Apple | — | no se añade: Apple solo pone ahí emisoras de radio de Apple Music, que Aura no puede abrir | — | — |
 | Canvas, «Acerca de», oyentes / suscriptores, radio, aleatorio, seguir, «Tu biblioteca», «Último lanzamiento», lo añadido de Deezer / Spotify / Apple | — | sin cambios, en su sitio | `AuraArtistScreen.kt` | sí |
+
+## Anexo 2026-12-12 (fila 1082): contenido sugerido siempre al final de álbumes, EP, sencillos, listas y colecciones — se añade, no se quitó ni se ocultó nada
+
+Dueño (2026-12-12): «Al final de las listas, álbumes, EP, sencillos siempre tiene que haber abajo de ellos contenido sugerido, ya sea de
+listas propias o externas»; elegido «Mezcla de todo». Solo con el diseño nuevo en el teléfono; diseño anterior, TV y coche sin cambios.
+Los estantes que cada página ya tenía siguen en su sitio y en su orden.
+
+| Pantalla | Qué se añade al final |
+|---|---|
+| Álbum, EP, sencillo; lista de YouTube Music; lista tuya o seguida; lista de Spotify / Apple Music | Si la página no trae ya sugerencias propias: «También te puede gustar» de YouTube Music (listas, álbumes y artistas parecidos a su primera canción; no sin conexión ni con Ahorro de datos). Siempre: «Seguir escuchando», tus listas con canciones, las últimas cambiadas primero; tocar una abre tu lista |
+| Me gusta, Descargadas, Más escuchadas, Caché, listas automáticas | Los dos estantes de arriba («También te puede gustar» y «Seguir escuchando») |
+
+> **Fila 1205 (2026-12-14), dueño: «En quisas te interese … me salen recomendaciones que nada que ver» y «Los álbumes tiene
+> información genérica»:** se quita contenido equivocado, no funciones. (1) El estante de YouTube Music de este pie («Quizá te
+> interese») se pide para la primera canción del artista con más canciones en la página (no la primera que toque) y solo enseña
+> artistas parecidos, álbumes de los artistas de la página o de esos parecidos y listas que nombran a uno de ellos; si no queda
+> nada, no sale. (2) En las listas de YouTube Music, las otras listas del autor solo salen si el autor es un artista de la lista
+> (antes salían también las del canal de YouTube Music o de un oyente). (3) Álbum ▸ «Más para escuchar»: solo lanzamientos de los
+> artistas del álbum. (4) Álbum ▸ «Acerca de» (móvil, tableta, plegable y TV): solo con un texto real del álbum (YouTube Music,
+> Wikipedia o Apple); sin él ya no sale la frase de relleno («… muestran su talento musical») ni el bloque. «Seguir escuchando»,
+> «Lista relacionada» y los artistas parecidos del álbum, sin cambios.
+> **Revisión 1:** las relacionadas de YouTube Music de la propia lista (el «Quizá te interese» de una lista de YouTube Music y de
+> una lista seguida, móvil y TV) pasan por la misma regla que el pie: solo lo que tiene que ver con los artistas de la lista; si no
+> queda nada, ese estante no sale y en su sitio queda el pie de la fila 1082. Con el relacionado de vuelta (fila 1205, punto 5),
+> el pie sale por primera vez con contenido de YouTube Music en Me gusta, colecciones y tus listas (decisión consciente, fila 1082).
+
+> **Filas 1083 y 1084 (2026-12-12):** «Elige un país» de la Radio se abre en la misma hoja de cristal que los menús ⋯ (mismo
+> contenido). En «Próximamente», «Guardar al estrenarse» e «Ir al artista» siguen los dos, ahora en una fila de botones bajo la
+> tarjeta: «＋ Guardar» / «✓ Guardado» y el artista como botón redondo (el lector de pantalla dice la acción completa).
+
+> **Fila 1090 (2026-12-12), Biblioteca ▸ Listas con el diseño nuevo:** en cuadrícula, tres columnas en el teléfono (cuatro con
+> «Pequeño») y, arriba, la tarjeta **«La que más escuchas»** (la lista cuyas canciones más sonaron en 30 días; tocarla abre la
+> lista, la pulsación larga da su menú y **«Reproducir»** la pone en orden; no sale sin escuchas, ni al filtrar por nombre, ni a
+> un invitado de Escuchar juntos el «Reproducir»). Esa lista sigue también en la cuadrícula. En lista (una columna), los accesos
+> («Nueva lista», «Me gusta», «MP3 exportados», «Vídeos exportados») y las listas van en dos grupos de cristal con separadores y
+> «›»; mismos toques y pulsación larga. Nada se quita: los accesos siguen en ambas vistas, y en la tableta (dos o tres columnas de
+> filas) la lista queda como antes.
+
+> **Fila 1091 (2026-12-12), marcos de las listas de YouTube Music y de Aura («A · Pila»):** el color de la lista en degradado, su
+> portada centrada arriba sobre dos copias giradas, el nombre abajo a la izquierda y la marca de Aura arriba a la derecha. Las
+> mismas listas llevan el marco que antes; nada se quita (nombre, marca y ✎ siguen).
+
+> **Fila 1105 (2026-12-12), Radio con el diseño nuevo — el dueño eligió «C · Dial»:** de arriba abajo, «Radio» y la píldora de
+> cuenta, «Buscar estaciones», las seis categorías (Popular, Música, Rock, Jazz, Noticias, Mundial) en UN selector de cristal
+> (icono sobre el nombre, la elegida en verde) en lugar de los mosaicos de color; con «Mundial», la fila «País: …» («Mundial por
+> país · toca para cambiarlo», «›») abre la misma hoja «Elige un país» (con «Buscar países») que el chip de antes;
+> «ESTACIONES FAVORITAS» y «ESTACIONES · <país o categoría>» como grupos de cristal con separadores (logo, nombre,
+> «país · códec / kbps», la que suena en acento con las barras, corazón); «ESCUCHADAS RECIENTEMENTE» como tira de logos con el
+> nombre debajo, **ahora también cuando hay favoritas** (elección del dueño), con el corazón y las barras como insignias en el
+> logo. No se quita nada: buscar oculta lo de arriba como antes, cargando, error con «Reintentar», «No se encontraron
+> resultados», más emisoras al final, el invitado sin reproducir. Diseño anterior, TV y coche sin cambios.
+> **Fila 1120 (2026-12-13), Radio en el teléfono — el dueño eligió «D · Revista»:** «Radio» enorme; «Buscar estaciones» con
+> esquinas suaves; las seis categorías pasan del selector a una rejilla 3×2 de baldosas de color (la elegida con borde blanco y ✓;
+> «Mundial» con el país elegido debajo; misma acción: Mundial abre «Elige un país», tocarla otra vez lo cambia) y la fila «País: …»
+> sigue debajo; NUEVA franja «ÚLTIMA ESCUCHADA» con la primera de las recientes (logo, nombre, bandera · país · calidad, «▶ Escuchar»,
+> ♥), que pasa a «SONANDO AHORA» con «En directo» y ⏸/▶ si es la que suena (el invitado de Escuchar juntos no puede tocarla);
+> «Favoritas» en placa (país + etiquetas, calidad a la derecha, ♥); «Recientes» como logos redondos con ♥, barras y «país · calidad»
+> (la primera está en la franja; siguen siendo 8 en total); «Estaciones <categoría o país>» agrupadas por país con bandera, nombre del
+> país y número (con Mundial, un solo grupo), cada fila con las etiquetas bajo el nombre, la calidad a la derecha, la que suena en
+> acento con barras y ♥. No se quita nada: búsqueda, cargando, error con «Reintentar», sin resultados, más emisoras al final, hoja de
+> país, píldora de cuenta. Tableta, ventana ancha, plegable abierto, TV, coche y diseño anterior siguen como en la fila 1105.
+> **Fila 1103 (2026-12-12), «Tu año en Aura» / «Tu mes», página en el teléfono («B · Panel de cifras»):** arriba, el título
+> grande «Tu año en Aura AAAA» (o «Tu mes en Aura …») con el **✕** a su lado; la tarjeta grande es ahora una tarjeta cálida con
+> «Descubre la banda sonora de tu año/mes.», las caras de tus artistas, **«▶ ¡Vamos allá!»** (abre las historias desde la primera)
+> y un collage de tus portadas. Los seis accesos siguen, como baldosas que enseñan su dato y abren lo mismo que antes: **Tus
+> minutos** (cifra y barras por mes, o por día en «Tu mes»), **Tus artistas** (foto, nombre y tiempo del nº 1), **Tu
+> personalidad** (nombre e icono), **Tus géneros** (nº 1, su porcentaje y la barra), **Canciones** (abre la lista) y **Álbumes**.
+> Cada una solo si antes salía. Debajo, los mismos estantes con los mismos toques y menús; las cabeceras de artistas, álbumes y
+> géneros llevan «›» (abren las historias en su tarjeta). Sin cambios: «Aún no hay suficiente música», las historias, la lista,
+> la tarjeta de Inicio y la página de la TV. Nada se quita ni se oculta.
+> **Fila 1104 (2026-12-12), «Tu año en Aura» ▸ historias en el estilo «B · Tipografía gigante» (orden del dueño; no se quitó
+> ni se ocultó nada):** cada historia es un color plano y fuerte (una paleta fija que se repite) con letras negras o blancas,
+> la cifra, el nombre del nº 1 y los títulos en letras gigantes, la etiqueta arriba en mayúsculas espaciadas y la palabra de la
+> historia repetida en contorno al fondo; tablas con reglas gruesas y números grandes; en «Tus artistas más escuchados» el
+> podio pasa a ser el nº 1 en grande con el bloque **«Nº 1»**, su tiempo y su foto inclinada, y del 2 al 5 en la tabla (siguen
+> los cinco). Siguen las 19 historias con los mismos datos, la barra de segmentos, **Silenciar / Activar el sonido**,
+> **Compartir esta tarjeta**, **✕**, la canción que suena, tocar / deslizar / mantener, el mando de la TV y, en el resumen,
+> **«Compartir como imagen»** con su nota (la imagen compartida no cambia). Ya no se pinta la portada de fondo de cada
+> historia ni sus colores (cambio de aspecto pedido); las portadas y fotos siguen dentro de cada historia.
+> **Fila 1129 (2026-12-13), «Tu año en Aura» / «Tu mes», página en el teléfono — el dueño eligió «A · Foto del Nº 1» (no se quitó ni se ocultó nada):** arriba, la foto de tu artista Nº 1 (la misma de su estante; sin foto, la portada de su
+> canción más escuchada; sin ninguna, el degradado violeta de antes) a todo el ancho desde el borde de arriba, fundida a negro;
+> encima «Tu año en Aura» (o «Tu mes en Aura»), el año (o el mes) enorme en degradado, «Descubre la banda sonora de tu año/mes.»,
+> las caras de tus artistas, **«▶ ¡Vamos allá!»** (abre las historias) y el mosaico inclinado de tus portadas. El **✕** es ahora
+> el botón redondo de cristal y se queda flotando al bajar. Los seis accesos pasan de baldosas a **filas con separadores**
+> sobre el negro (insignia, rótulo, cifra y ›), con el mismo dato y el mismo destino: **Tus minutos** (cifra y barras),
+> **Tus artistas** (foto, «Nº 1 · nombre», tiempo), **Tu personalidad**, **Tus géneros** (nº 1, % y barra), **Canciones** (abre
+> la lista) y **Álbumes**. Debajo, los cinco estantes como antes (las baldosas de géneros, sólidas). La **lista** de canciones
+> (y la de cada género) abre con su portada a todo el ancho fundida a negro y el **←** de cristal; Reproducir, aleatorio,
+> «Guardar en tu biblioteca» ↔ «Guardada…» y las filas siguen igual. «Aún no hay suficiente música» y Cargando, igual, sobre el
+> negro. Sin cambios: las historias, la tarjeta de Inicio, la tableta, el plegable abierto, la TV, el coche y el diseño anterior.
+> **Fila 1207 (2026-12-14), «Tu año en Aura» / «Tu mes», la parte de abajo de la página con el estilo de todo Aura (no se quitó
+> ni se ocultó nada):** dueño, dictado: «la parte de abajo de tu año en Aura, donde salen los géneros, quiero que tenga el mismo
+> estilo de los géneros de la búsqueda, y las listas también: el mismo estilo de todo Aura … álbumes, artistas, playlists,
+> géneros». Teléfono, tableta y plegable (la TV, `TvWrappedScreen.kt`, no cambia). Los cinco apartados siguen, en el mismo orden,
+> con los mismos elementos, números y toques: **Tus canciones más escuchadas** (cabecera → lista, ▶ reproduce; la tarjeta de la
+> lista; las 10 primeras, «1. …», toque = suena la lista desde ella, pulsación larga = menú), **Tus listas por género** (una
+> tarjeta por género → su lista), **Tus artistas más escuchados** («1. …», tiempo, foto redonda → artista), **Tus álbumes más
+> escuchados** («1. …» → álbum si tiene id) y **Tus géneros más escuchados** (→ historia de géneros). Lo que cambia es el aspecto:
+> los estantes son el estante de Inicio (`AuraShelf`) y cada tarjeta, la tarjeta de Aura (`AuraCoverCard`) al tamaño de Aura
+> para su tipo (diseño nuevo: el de Inicio, 150 dp y la regla de anchos de tableta; diseño anterior: el tamaño tipado, ~151 dp
+> portadas y 132 dp artistas; antes, 128 dp fijos); las canciones llevan además el indicador de «sonando» y la «E» de explícito,
+> como en el resto de Aura. Las **listas** (la de canciones y las de género) pasan a esa misma tarjeta, con sus mismas portadas
+> (mosaico de 4 o la del género), el nombre entero y su línea debajo («Las canciones que más has escuchado.» / «N canciones», en
+> dos líneas como antes); el año o el mes que iba escrito encima de la portada ya no se pinta ahí porque está en el nombre de la
+> lista («… en 2026»). Los **géneros** son la baldosa de Buscar con su regla: en el diseño nuevo, sólida con la portada inclinada;
+> en el teléfono, tres por fila y más bajas (dos con letra grande), como Buscar; en la tableta, de 3 a 5 por fila según el ancho;
+> en el diseño anterior, la baldosa de cristal de antes (conserva su inicial), con las mismas columnas que Buscar (2 en el
+> teléfono). Batería: nada por fotograma, sin peticiones nuevas (las portadas se piden igual que antes).
+
+> **Fila 1106 (2026-12-12), el contenido pasa bajo la barra y el mini de cristal:** en Ajustes (Apariencia, Reproductor,
+> Sonido, Contenido, Privacidad, Almacenamiento, IA, Last.fm, Rendimiento, Actualizaciones, Romanización, Ocultos, Cuentas,
+> Nube, Copia de seguridad, Opiniones, Acerca de, Estado de servicios, Tu gusto, Limpiar suscripciones, Sincronizar con YouTube
+> Music, Vincular TV, Servicios de Aura, Sincronizar dispositivos, Eliminaciones retenidas, Escuchar juntos, Descifrado de
+> YouTube), Novedades de la versión, Importar de Spotify y Radar de novedades, la página ya no se corta encima de la barra y el mini:
+> se desplaza por debajo de su cristal y, al final, la última fila queda entera encima, como antes. No se quita, oculta ni mueve
+> ningún elemento. Sin cambio: el índice de Ajustes (pendiente de decisión), Registros, Términos y privacidad, Wrapped y el
+> ecualizador.
+> **Fila 1109 (2026-12-12), «Sin conexión» con el diseño nuevo en el teléfono — el dueño eligió «C · Dial»:** de arriba abajo,
+> «Sin conexión» y «N CANCIONES DISPONIBLES», el buscador de siempre; «ESTADO» como grupo de cristal con «Modo sin conexión» /
+> «Solo descargas…» (o el aviso del modo automático) y debajo la fila **«Volver online ›»** (o **«Reintentar en línea»** en
+> automático con red); «ESCUCHAR» con **Reproducir todo** (N canciones), **Aleatorio** (De todo lo disponible), **Mis descargas**
+> (N canciones ›) y **Almacenamiento** (tamaño ›); «ÁLBUMES DESCARGADOS N» y «LISTAS DESCARGADAS N» como filas (portada, nombre,
+> «N canciones» o «X de Y descargadas» con barra, ▶ que reproduce lo descargado; tocar abre el álbum o la lista); «ESCUCHADO
+> RECIENTEMENTE ▶» con tarjetas pequeñas; «CANCIONES DESCARGADAS», «EN CACHÉ», «MP3 EXPORTADOS» y «VÍDEOS EXPORTADOS», cada uno con
+> su cuenta y ▶, sus canciones en un grupo (mismos toques, menú ⋯ y pulsación larga, corazón, «E», calidad, duración, deslizar a
+> la cola). Nada se quita: buscar sigue igual, el estado vacío con «Volver online para descargar música» también. Diseño anterior,
+> TV, coche y ventana ancha (dos columnas) sin cambios.
+
+> **Fila 1108 (2026-12-12), Historial con el diseño nuevo en el teléfono — el dueño eligió «C · Ajustes / Dial»:** arriba, Atrás
+> y Buscar flotantes y el título grande **«Historial»**; **Local / Remoto** (Remoto solo con sesión) con **«N canciones»** en la
+> misma línea; **Día · Semana · Mes · Año** en un selector de cristal (la elegida en blanco); **‹ Hoy / «Sábado, 12 dic.» ›** en
+> una caja de cristal (› apagado en el periodo actual); **RESUMEN** con las cinco cifras (Escuchado, Reproducciones, Canciones,
+> Artistas, Álbumes) en filas con su icono de color; **LO MÁS ESCUCHADO** (canción ▶ la reproduce, artista › abre su página,
+> álbum; con su tiempo); el gráfico (por hora / día de la semana / día del mes / mes) en una caja de cristal con el pico en
+> acento; cada día con su cabecera fija («HOY · N canciones») y sus canciones en un grupo de cristal: portada, «E», título,
+> artista, ♥, la insignia de calidad (en gris), duración y **⋯** (menú con «Eliminar del historial»); tocar = reproducir,
+> pulsación larga = selección, deslizar a la cola, botón **Aleatorio**. Al bajar, la barra no enseña título (fila 1037). En selección o búsqueda vuelve la barra de siempre: **✕**, **«N seleccionadas»**, **Seleccionar todo**,
+> **⋯** (Reproducir, Aleatorio, A continuación, Cola, Lista, Me gusta, Descargar) y el campo **Buscar** (mira todo el
+> historial y oculta el panel). Remoto conserva sus filas, su ⋯ y su pulsación larga. Textos de vacío y cargando, como antes.
+> Tableta / ventana ancha, TV, coche y diseño anterior sin cambios. Nada se quita ni se oculta.
+
+> **Fila 1107 (2026-12-12), Inicio con el diseño nuevo en el teléfono — el dueño eligió «C · Revista»:** arriba sigue la foto
+> «Tu sonido de hoy», ahora algo más baja (45 % del alto), con la píldora de cuenta y sus cuatro acciones, los chips de cristal,
+> la marca y el saludo donde estaban. Debajo, por orden: **«Pedir música»** (la misma barra), los cuatro accesos **Me gusta ·
+> Descargas · Top · Sorpréndeme** con su cuenta en UN selector de cristal como el de la Radio (mismos destinos; Sorpréndeme sigue
+> cancelando mientras elige), las **fijadas en inicio** como píldoras con chincheta debajo (toque y pulsación larga iguales) y
+> **«Tu año en Aura»** como panel de cifras (minutos, artistas, género, personalidad; una cifra que no hay no sale) con
+> **«▶ ¡Vamos allá!»** y **✕** (mismo periodo, mismo umbral, mismo «ocultar este año»). Al bajar, «Destacados para ti» con
+> «Reproducir todo» sigue siendo la primera balda; los títulos de las baldas van en versalitas grises pequeñas (con «Ver todo» /
+> «Ver menos» como antes) y las canciones de Inicio van en grupos de cristal de cuatro filas; el resto de baldas, igual y en el
+> mismo orden. Sin cambios: la página de cada chip de ánimo (toma el mismo estilo de títulos y filas), «Sincronizando», Inicio
+> vacío, esqueleto, sin internet, sin conexión, deslizar para actualizar. Tableta, ventana ancha, TV, coche y diseño anterior
+> no cambian. Nada se quita ni se oculta.
+
+> **Fila 1127 (2026-12-13), selector de artista del reproductor** — al tocar los artistas bajo el título (modo «Ver
+> artista» y modo «Suscribirme») y en «Ver artista» del menú ⋯ con varios artistas, las filas van agrupadas en la losa
+> de cristal del menú ⋯ (como «Añadir a lista»), con el texto de las filas del menú. Mismas filas, mismo orden, mismo
+> chip «Suscribirme / Suscrito», misma navegación. Nada se quita ni se oculta.
+
+> **Fila 1128 (2026-12-13), ecualizador ▸ botón flotante «Guardar»** — ahora es un botón redondo solo con el icono de
+> guardar, abajo a la derecha. Misma acción (abre «Guardar perfil»), misma condición (ecualizador encendido); el nombre
+> «Guardar» se mantiene para TalkBack. Nada se quita ni se oculta.
+
+> **Fila 1131 (2026-12-13), colores «C · Profundo con textura» — elección del dueño, diseño nuevo en teléfono, tableta y
+> plegable:** el fondo de todas las pantallas del shell, del reproductor y de su cola ya no es un color liso: el tono de la
+> portada arriba se va oscureciendo hasta casi negro abajo, con una luz tenue del mismo tono arriba en el centro y un grano
+> de película muy fino. Las tarjetas de contenido (bloques y baldosas de Inicio, Sorpréndeme, crítica del álbum, fijadas
+> vacías, listas destacadas, cifras de Estadísticas e Historial, ajustes rápidos y calidad, almacenamiento de Descargas,
+> tarjetas de Sin conexión y de la migración) van en el mismo tono, un poco más claras, en lugar del blanco translúcido. Las
+> fotos de cabecera de Inicio y Biblioteca se funden con el fondo por transparencia. Sin nada sonando, el fondo sigue negro.
+> Cristales flotantes, mini, barra de abajo, menús, hojas, diálogos, TV, coche y diseño anterior: igual que antes. Nada se
+> mueve de sitio, nada se quita ni se oculta.
+
+> **Fila 1140 (2026-12-13), el desenfoque de arriba en Inicio, Novedades, Radio y Biblioteca como en el álbum** — al bajar
+> por estas cuatro pestañas, lo que pasa por debajo de la barra de estado y de la píldora de la cuenta se desenfoca y se tiñe
+> igual que en la página de un álbum o de un artista, aunque Liquid Glass esté apagado (antes, sin Liquid Glass, solo salía el
+> fundido de color). Misma regla que el álbum: en una pantalla o panel ancho (plegable abierto, tableta) lo decide el
+> interruptor de Liquid Glass; con el Modo alto rendimiento o antes de Android 12, el fundido de color de siempre. Sobre la
+> foto de Inicio y de Novedades («Portada») y sobre las portadas de Biblioteca no hay desenfoque en reposo, como sobre la
+> portada del álbum. Sin título al bajar y la píldora de la cuenta a la izquierda, como antes. Las páginas completas de
+> Biblioteca (Listas, Canciones, Álbumes, Artistas, Local) no cambian: su barra va encima de la lista y nada pasa por debajo.
+> Diseño anterior, TV y coche sin cambios. Nada se quita ni se oculta.
+
+> **Fila 1153 (2026-12-13), marcos de las listas:** la portada dentro del marco «A · Pila» es más grande (unos dos tercios del lado, antes algo más de la mitad); el nombre, la marca y el ✎ siguen en su sitio. No se quita nada.
+> **Fila 1139 (2026-12-13), todas las ventanas flotantes con el cristal del menú ⋯ del reproductor — diseño nuevo:** las
+> ventanas que se abren desde el reproductor a pantalla completa (selector de artistas, «Ir a la lista», «Añadir a lista»,
+> Temporizador, Descargas, el propio ⋯…) desenfocan ahora el reproductor entero, fondo incluido, en lugar de pintar una losa
+> del color de la ventana donde no había nada dibujado. La hoja de la cuenta (avatar) deja de ser opaca y lleva el mismo
+> cristal, con su misma cabecera, baldosas y grupos. El selector de artistas bajo el título dice en cada fila si sigues a ese
+> artista (chip «Suscrito» encendido o «Suscribirme», el mismo del selector de seguir y con el mismo toque); tocar el nombre
+> sigue abriendo el artista. «Ir a la lista» con varias listas: filas en la losa del ⋯. Sin cambios: Pedir música (ya era
+> esa ventana y esas losas), las hojas de Material que son ventanas aparte (Comentarios, Actividad, región de sugerencias,
+> escaneo local, importar de Spotify), TV, coche y diseño anterior. Nada se mueve de sitio, nada se quita ni se oculta.
+>
+> **Fila 1214 (dueño 2026-12-14), las ventanas flotantes del plegable abierto y la tableta, como en el móvil:** los menús (⋯ de
+> una canción, álbum, lista…), las páginas flotantes («Añadir a lista», selectores) y las ventanas propias (salida de audio,
+> descargas…) dejan de ser una tarjeta centrada con cuatro esquinas, sombra y borde iluminado: salen desde abajo con la barrita
+> de arrastre (se cierran arrastrándola, tocando fuera o con Atrás), esquinas arriba y la línea fina del móvil, con el ancho
+> acotado y centrado de la pantalla ancha (menú 500 dp, página 560 dp, ventana compacta 460 dp). La hoja de la cuenta (avatar)
+> lleva en plegable/tableta con el diseño nuevo el mismo cuerpo «C · Dial» que en el móvil (fila 1112), con las mismas opciones.
+> Sin cambios: TV, coche y cajas Android manejadas con mando (siguen con la tarjeta), diseño anterior, la búsqueda rápida. Nada
+> se quita ni se oculta: son las
+> mismas ventanas con las mismas opciones; solo cambia su forma y de dónde salen.
+>
+> **Fila 1148 (2026-12-13), el mismo fondo, más barato y centrado:** se ve igual, pero el fondo de las páginas, de la letra y
+> del reproductor y su cola se guarda ya pintado y solo se repinta cuando cambia el color o el tamaño (menos trabajo de la
+> pantalla mientras algo se mueve encima). En pantalla ancha y con el reproductor dividido, la luz tenue de arriba de las
+> barras y paneles opacos queda centrada donde la del fondo de su panel, no en el centro de cada barra. Nada se quita ni se oculta.
+> **Fila 1156 (2026-12-13), fluidez — cristal más ligero:** las barras de «sonando» (las tres rayitas) se mueven igual pero a
+> 15 fotogramas por segundo; el desenfoque de la portada de la cabecera de álbum, artista y lista de YouTube Music se calcula a
+> un tercio de la resolución, sin el grano fino de antes; y el mini reproductor del diseño nuevo en el teléfono, solo mientras
+> se desliza al plegarse o desplegarse la barra, conserva su desenfoque y su tinte pero sin la lente ni la sombra (vuelven al
+> pararse). Nada se mueve de sitio, nada se quita ni se oculta.
+> **Fila 1159 (2026-12-13), fluidez — muelles más rápidos:** el plegado / desplegado de la barra de abajo, el deslizamiento del
+> mini a su sitio y la aparición / desaparición de la barra terminan antes (muelle «medio-bajo» en vez de «bajo», sin rebote); abrir
+> y cerrar el reproductor con un toque o con Atrás va con el mismo muelle que al lanzarlo con el dedo. Mismo recorrido, nada se mueve
+> de sitio, nada se quita ni se oculta.
+> **Fila 1208 (2026-12-14), marcos de las listas sin texto dentro:** la miniatura con marco («A · Pila») ya no escribe el nombre
+> de la lista dentro; la portada ocupa ese sitio, centrada en todo el marco y más grande (algo más de las tres cuartas partes del
+> lado, antes dos tercios). Siguen el color, las dos copias giradas detrás, la marca de Aura arriba a la derecha y el ✎. El
+> nombre no se pierde: todas las tarjetas, filas y cabeceras que dibujan el marco (Biblioteca, fijados, Inicio, Buscar, artista,
+> Novedades, páginas de lista y TV) ya lo escriben debajo o al lado, y así sigue. Una lista vacía muestra el color, la pila sin
+> foto y la marca. Nada más se quita ni se oculta.
+> **Fila 1232 (2026-12-14), ninguna palabra sobre la miniatura de una lista:** las filas de Biblioteca ▸ Fijados (vista en
+> lista), Buscar (biblioteca, sugerencias y resultados de YouTube Music) y la búsqueda sin conexión ya no ponen la pastilla
+> «Playlist» encima de la portada de una lista; en Buscar a lo ancho (plegable, tableta) la pastilla de la cuadrícula se queda
+> solo con su icono en las listas. El tipo no se pierde: la línea bajo el nombre sigue diciendo «Playlist · …», el icono sigue en
+> la cuadrícula ancha y TalkBack lo sigue leyendo. Álbumes, artistas, vídeos, EP y sencillos conservan su pastilla con palabra. El
+> marco («A · Pila») y su tamaño no cambian. Nada se quita ni se oculta.
+
+## Anexo 2026-12-14 (fila 1212): Biblioteca ▸ «Nube» — se añade, no se quitó ni se ocultó nada
+
+Petición del dueño: «necesito que en la biblioteca haya un apartado para esa música de nube, que se sincronice desde allí».
+La música de la nube ya estaba en la Biblioteca (artistas, álbumes, búsqueda, fila 891) pero sin un sitio propio; Local sigue
+siendo solo lo del móvil (fila 855). Los nueve atajos de siempre siguen en su sitio y con sus interruptores; el nuevo va el último.
+**Revisión (fila 1212):** para no ver dos nubes juntas, la nube es solo de «Nube»; el atajo **«En caché»** (mismo sitio, mismo
+interruptor, misma ruta `cache_playlist/cached`) cambia su icono de nube por las flechas circulares de «en caché» que ya usa la
+interfaz clásica (`R.drawable.cached`, `Items.kt`). No se quitó nada.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Atajo **«Nube»** (icono de nube) → `cloud_library` | Biblioteca > atajos del inicio (todas las formas del inicio: «C · Compacto sólido», cuadrícula, filas de BitChord) | `ui/newui/AuraLibraryTabs.kt` (lista `shortcuts`, tras «Local») | navegación | ocasional | siempre (sin interruptor propio); la TV no lo lleva |
+| Página **«Nube»**: portada, título, Aleatorio / Reproducir / ⋯ (Añadir a la cola, Descargar), buscar, selección, ⋯ de cada canción y las canciones de las carpetas elegidas por título; tocar una la reproduce desde la nube (o desde su descarga) | Biblioteca ▸ Nube | `ui/newui/AuraCloudLibraryScreen.kt` (`AuraSongCollectionScaffold`, la misma forma que Descargado, En caché y Mi top) | acción primaria | ocasional | con canciones de la nube |
+| Tarjeta **«Sincronizar»** — «Busca canciones nuevas en las carpetas elegidas» · «Buscando tu música en la nube…» con indicador · «N canciones en tu nube» (+ «Algunas carpetas no se pudieron leer; se conserva lo que había.») · «Algo falló. Inténtalo de nuevo.»; también tirando de la lista hacia abajo | Biblioteca ▸ Nube | `ui/newui/AuraCloudLibraryScreen.kt` `AuraCloudCard` | acción primaria | ocasional | con al menos una carpeta elegida; deshabilitada mientras busca (también si la búsqueda se lanzó desde Ajustes ▸ Nube) |
+| Tarjeta **«Nube (OneDrive y Dropbox)»** — «Elegir carpetas de música» → Ajustes ▸ Nube | Biblioteca ▸ Nube | `ui/newui/AuraCloudLibraryScreen.kt` `AuraCloudCard` | navegación | rara | con carpetas elegidas o con canciones |
+| Estado vacío: «Conecta tu OneDrive o tu Dropbox y elige tus carpetas de música para ver aquí la música de tu nube.» + **«Nube (OneDrive y Dropbox)»** → Ajustes ▸ Nube, o «Aún no hay canciones de tu nube. Toca Sincronizar para buscarlas en tus carpetas.» (con la tarjeta «Sincronizar» debajo) | Biblioteca ▸ Nube | `ui/newui/AuraCloudLibraryScreen.kt` | acción primaria | rara | sin canciones de la nube |
+
+> **Fila 1215 (2026-12-14), Novedades ▸ «Próximamente» ▸ «No disponible aún»:** al abrir Novedades (y al volver de «Ir al
+> artista», y al deslizar para actualizar), una tarjeta de Apple Music cuyo día ya llegó se busca en la página de YouTube Music de
+> su artista (también la víspera: los estrenos latinos salen el jueves por la noche); si ya está allí con el mismo título y las
+> mismas canciones que en Apple Music, sale de «Próximamente» y aparece como estreno normal en «Estrenos» con la fecha de Apple
+> (con «Guardar al estrenarse» marcado, además se guarda en la biblioteca). Una edición «Deluxe», una «Pt. 2» o un disco anterior
+> con el mismo nombre no cuentan, ni un disco con canciones en gris (aún no sale en tu país). Si no hay prueba, sigue diciendo
+> «No disponible aún» hasta 7 días, como antes. Único cambio en «Estrenos»: si ya había un sencillo anterior con el MISMO nombre que el
+> álbum que acaba de salir, la tarjeta de ese sencillo pasa a ser la del álbum (el radar guarda un disco por artista y título; antes el
+> álbum no llegaba nunca). «Guardar al estrenarse» guarda solo el álbum de ese estreno, nunca el sencillo anterior del mismo nombre.
+> Quinta revisión: una tarjeta como «Instagram (feat. Blessd & Wisin)» sale de «Próximamente» en cuanto «Estrenos» tiene
+> «Instagram» de esos días (antes se quedaba 7 días y luego el disco salía dos veces); «Estrenos» ya no repite un mismo álbum;
+> una tarjeta con «Guardar al estrenarse» que no se pudo comprobar se busca su último día en lugar de borrarse sin guardar; y si
+> Apple cambia el id de una preventa, la tarjeta vieja se va y la nueva conserva «Guardar al estrenarse». Nada se quita ni se oculta
+> que no esté ya en «Estrenos». Sexta revisión: «Guardar al estrenarse» guarda el disco de su título exacto («Amor», nunca «Amor de
+> Verano»); la marca no salta a otra tarjeta del mismo nombre y otro día (el sencillo de la semana anterior al álbum); la tarjeta del
+> álbum «X» ya no desaparece porque salga el sencillo «X (feat. Y)»; y un estreno de solo año ya no desaparece de «Estrenos» sin otro
+> que lo sustituya. Séptima revisión: sin Spotify, los estrenos «de solo año» de un artista se van de «Estrenos» en cuanto iTunes
+> responde por él (ya no se quedan 60 días tras un corte de iTunes); un sencillo nunca abre un disco distinto cuyo título solo contiene
+> el suyo; «Guardar al estrenarse» de una tarjeta sin tipo (Spotify) ya no guarda el sencillo de meses antes con el mismo nombre: espera
+> al estreno, y si no se puede comprobar, la tarjeta se va sin guardar; la marca del álbum «X» no pasa al sencillo «X (feat. Y)».
+> Octava/novena revisión: esos estrenos «de solo año» se ocultan, no se borran — si iTunes vuelve a fallar no reaparecen como nuevos ni
+> avisan otra vez, y no vuelven a verse; «X (con Mariachi)» sigue siendo otra versión, no «X»; «LOVE 사랑» y «LOVE 이별» son dos
+> estrenos distintos. Décima revisión: un estreno de solo año que la comprobación de «Próximamente» prueba pasa a «Estrenos» con su
+> fecha exacta (antes se quedaba oculto); una tarjeta que el usuario está mirando no desaparece hasta la próxima visita. Mismos botones,
+> mismo aspecto.
+
+> **Fila 1216 (2026-12-14), Novedades ▸ «Próximamente» (tarjetas de Spotify):** si Spotify adelanta la fecha de un disco o sale
+> antes, la tarjeta toma la fecha nueva y se va el día real en lugar de seguir con la vieja; cada actualización del radar la
+> corrige también, así que no convive con el mismo disco en «Estrenos». Nada se quita ni se oculta.
+
+> **Fila 1217 (2026-12-14), Novedades ▸ «Próximamente»:** al oeste de UTC (América) una tarjeta ya no desaparece la tarde
+> anterior a su estreno; se va el día que le toca, por la fecha del teléfono. Nada se quita ni se oculta.
+
+## Anexo 2026-12-14 (fila 1236): una sola portada en las listas, sin cuadrícula — orden del dueño (solo se quita la cuadrícula, por su orden)
+
+Orden del dueño: «No quiero cuadrícula en las listas solo quiero una sola portada»; para el collage 2×2 que manda YouTube, «Recortar
+la 1.ª»; para las cuadrículas que arma Aura, «Sí, en todas»; y «Las playlist que ya solo vienen con una portada de YouTube las dejas
+tal cual con la misma portada».
+
+| Pantalla | Qué cambia |
+|---|---|
+| Toda portada de lista con marco («A · Pila»: Inicio, Buscar, artista, Biblioteca en cuadrícula, fijados, cabeceras con marco, TV) | Si la imagen de la lista que da YouTube es un collage 2×2, se ve solo su primera portada (arriba a la izquierda). Una lista que ya trae una sola portada se ve igual que antes. |
+| Lista de YouTube ▸ cabecera (funda del diseño nuevo, cabecera ancha, portada grande) | Igual: la portada propia de la lista; un collage 2×2 se recorta a su primera portada. |
+| Biblioteca ▸ Listas (filas, grupos de cristal, «La que más escuchas») y la página de una lista guardada | Igual: la portada propia de la lista; un collage 2×2 se recorta a su primera portada. Una lista sin portada propia sigue mostrando la de su primera canción, como antes. |
+| Me gusta, Descargado, Mi top, En caché, Exportados y Biblioteca ▸ «Nube» (cabecera del teléfono, cabecera ancha y funda) | Una sola portada: la de la primera canción (o la de la colección si la tiene), en lugar del mosaico 2×2 de cuatro. Sin canciones, el degradado de siempre. |
+| Lista de otra plataforma (Spotify, Apple Music, Deezer) sin portada propia, en el teléfono y en la TV | Una sola portada: la de la primera canción encontrada, en lugar del mosaico 2×2. |
+| Portadas sin marco de una lista de YouTube: Inicio (también mientras carga el marco), accesos rápidos, Buscar (filas, resultado principal, sugerencias, pantalla ancha y su panel), fijados de Biblioteca (tarjeta y «Compacto») y TV (tarjeta, acceso rápido y la página de la lista: portada y fondo) | Revisión: un collage 2×2 de YouTube se ve también aquí como su primera portada. |
+| Colores de la página de una lista (fondo y resplandor; en la TV, el tinte) | Revisión: salen de la primera portada que se ve, no del collage entero. |
+| Segunda revisión: Biblioteca ▸ Fijados en vista de lista y en modo reordenar; menús de una lista (cabecera); filas y tarjetas clásicas de listas, también en «Añadir a lista»; página de género (su imagen y sus colores, cuando es la de su primera lista) | Un collage 2×2 de YouTube se ve como su primera portada; la cuadrícula de Spotify, como su primera portada. Sin conexión, una lista guardada cuya imagen aún no se descargó entera muestra la imagen guardada (puede ser la cuadrícula) en vez de solo el degradado. |
+| Lista de Spotify cuya portada es la cuadrícula de Spotify (`mosaic.scdn.co`), en cualquier pantalla | Revisión, por la orden «Sí, en todas»: se ve solo su primera portada, la de arriba a la izquierda. |
+| Portada elegida con el ✎, portada subida a YouTube, portadas diseñadas por YouTube Music (listas de éxitos, «Released», editoriales), portadas de Apple, álbumes, mixes y listas automáticas | Sin cambios: nunca se recortan (un collage de YouTube se reconoce exactamente por su forma y su tamaño, 1000×1000; nada se adivina). |
+| Tercera revisión: cabecera de Biblioteca del teléfono (la portada grande y cada casilla del mosaico 3×2); tarjeta y baldosas de género (Inicio, Buscar, Ánimos y géneros, TV); widget de listas; baldosa «Top» de Inicio; sin conexión, filas y tarjetas clásicas, cabecera del menú de una lista, fondo de la TV y colores de la página | La imagen propia de una lista de YouTube que es un collage 2×2 se ve como su primera portada (en la cabecera y el widget, nunca la de una canción que hace de suplente ni la de un álbum; en géneros, solo la imagen de la baldosa, no tus portadas). «Top» muestra una sola portada, la primera, en vez de un 2×2 de cuatro. Sin conexión, si la imagen entera no está descargada, se ve la imagen guardada (puede ser la cuadrícula) en vez del logo, y vuelve a pedirse entera cuando hay red. Android Auto sigue igual (la imagen la carga el coche). |
+| Cuarta revisión: widget de listas (lista guardada fijada en Inicio, lista importada de Spotify), fondo y colores del Inicio de la TV, imagen guardada sin conexión | En el widget, una lista guardada fijada desde su menú y una lista de Spotify se ven con su primera portada, como en la app. En el Inicio de la TV, al enfocar una lista el fondo grande y sus colores son los de su primera portada, como la tarjeta. Cuando una portada mostró la imagen guardada por un fallo de red, vuelve a pedirse entera una vez al volver la conexión. |
+| Quinta revisión: filas y tarjetas clásicas de listas, cabecera del menú de una lista y fondo y colores de la TV, con una red inestable; vuelta al Inicio de la TV | Al recuperar la portada recortada, sigue viéndose la imagen guardada en lugar del logo de carga (en la TV, sin fondo en blanco). Los colores de la TV ya no se guardan con los del collage. Al volver al Inicio de la TV, el fondo de una lista se ve con su primera portada. |
+| Sexta revisión: colores del Inicio de la TV | Cuando la TV recupera la portada recortada, sus colores de fondo pasan a ser los de esa portada sin mover el foco. |
+| Octava y novena revisión (sustituyen a la sexta y la séptima en esto): filas y tarjetas clásicas de listas, cabecera del menú de una lista y fondo de la TV mientras muestran la imagen guardada (sin conexión, red inestable, VPN, portal de hotel, cambio de wifi a datos, router que se quedó sin línea) | La portada recortada se vuelve a pedir: una vez cada vez que llega una red (o Android la da por buena, por ejemplo al iniciar sesión en un portal), en cuanto la app tiene internet en ella; una vez por red cuando otra miniatura de estas listas se descarga por internet (por ejemplo, si volvió la línea del router, en cuanto se desplaza la lista o se abre otra pantalla; quieto en una pantalla ya cargada no se nota); y una vez por red pasado un rato (también con VPN). Perder la red nunca gasta un intento, y si un intento falla, la red siguiente lo vuelve a probar. Mientras carga se sigue viendo lo que había: la imagen guardada; si esa también había fallado, la portada de una canción o el logo. Una lista cuya imagen guardada también falló también vuelve a intentarlo, tanto si muestra las portadas de sus canciones como si no tiene ninguna (una lista de YouTube guardada sin canciones aquí: se ve el icono de lista mientras tanto). Las listas cuya imagen no es un mosaico de YouTube (una sola canción, Spotify, Apple, portada propia) no se reintentan solas: lo hacen al volver a la pantalla. |
+
+Nada más se quita ni se oculta: títulos, botones, el ✎, el marco y sus colores siguen igual. Fuera de esta orden (no son listas): «Tu
+año en Aura» y la bienvenida (la cabecera 3×2 de Biblioteca sigue siendo un mosaico de seis elementos; solo sus listas se recortan).
+
+## Anexo 2026-12-14 (fila 1237): las listas de «Tu año en Aura» con el diseño de las listas de Aura — orden del dueño (no se quitó ni se ocultó nada)
+
+Orden del dueño: «En tu año en aura las playlist no se ven con el nuevo diseño».
+
+| Pantalla | Qué cambia |
+|---|---|
+| «Tu año en Aura» / «Tu mes» ▸ «Tus canciones más escuchadas» (la tarjeta de la lista) y «Tus listas por género» (una tarjeta por género), teléfono, tableta y plegable | La portada es el marco de las listas de Aura («A · Pila», con la marca de Aura) con UNA portada: la de la primera canción, o en las de género la primera portada del género; antes, un 2×2 de cuatro portadas. El nombre entero con su periodo, «N canciones» / la línea de la lista, el toque (abre la lista) y el anillo de foco siguen igual. |
+| La página de esas listas (cabecera del teléfono, portada a sangre de «A · Foto del Nº 1» y página de la TV) | La portada grande es esa misma portada: con el diseño nuevo, limpia, sin marco, como la cabecera de una lista guardada; con el diseño anterior y en la TV, dentro del marco; la portada a sangre, la portada sola y nítida; nada escrito encima: el nombre con su periodo sigue debajo, como título. Reproducir, Aleatorio, «Guardar en tu biblioteca» ↔ «Guardada…», las filas de canciones, su menú y Atrás, igual. |
+| TV ▸ «Tus listas por género» (estante) | Cada tarjeta lleva el marco de las listas de Aura con la primera portada del género; su nombre, «N canciones», el toque y el foco del mando, igual. |
+
+Sin cambios: los accesos de arriba de la página (la ficha «Canciones» con sus cuatro portadas, artistas, álbumes, géneros), las cifras, las historias y las imágenes para compartir, la tarjeta de Inicio y la «Ver todo» de la TV.
+> **Fila 1239 (2026-12-14), Artista ▸ «Aparece en»:** se suman todos los discos de «Aparece en» de Spotify (antes solo los primeros
+> que da su resumen y como mucho 15), sin repetir los que ya da Apple Music aunque cambie la edición, el año o el crédito de un
+> recopilatorio («Various Artists» / «Varios artistas»). Siguen saliendo solo los que existen en YouTube Music. Su «Ver todo»,
+> cuando abre la lista de YouTube Music, también muestra al final los discos que la página añadió de Apple Music y Spotify, y ya no
+> añade álbumes propios del artista que no son colaboraciones. Nada se quita ni se oculta.
+> **Fila 1262 (2026-12-14), página del álbum:** una línea nueva, arriba de las canciones, solo cuando pasa algo con la edición
+> completa de un álbum de recortes o recortado: «Se abrió la edición completa · Ver la otra» (abre la que se sustituyó, tal cual)
+> o, si la edición completa se encontró tarde, «Hay una edición completa (N canciones) · Abrir». Sin ella la página es la de
+> siempre. En la TV no aparece. Nada se quita ni se oculta.
+> Revisión (mismo día): la página del artista muestra en «Aparece en» lo que encuentra entre los 12 primeros discos de las tiendas
+> (más los que ya encontró antes); el resto llega en su «Ver todo» a medida que se desplaza hasta el final (de 12 en 12, en la lista
+> de YouTube Music y en la cuadrícula, también en TV). Los discos de otros artistas ya no aparecen al final de sus Canciones,
+> Álbumes o Sencillos. Nada se quita ni se oculta: lo que antes salía de golpe ahora sale al desplazarse.
+> Segunda revisión (mismo día): ese «Ver todo» sigue cargando el resto también después de cerrar la app, y una lista corta que
+> cabe en la pantalla (sobre todo en TV) sigue cargando sola, sin tener que desplazarse. Nada se quita ni se oculta.
+> **Fila 1286 (2026-12-14), Artista ▸ «Ver todo» de Álbumes y de Sencillos y EP:** abierto desde cualquier pantalla (también el
+> «Más de…» de un álbum) muestra lo mismo que la página del artista añadió de Apple Music, Spotify y Deezer, y la lista ya no hereda
+> lo de otra sección abierta antes. Al completarse busca, además de la discografía de iTunes, la discografía entera del artista en
+> Spotify (antes solo sus primeros lanzamientos) y la de Deezer, cada una solo si es la del artista; un lanzamiento que no está en
+> YouTube Music no aparece. La página del artista no lee nada nuevo. Sin textos nuevos. Nada se quita ni se oculta.
+> **Fila 1288 (2026-12-14), Artista ▸ «Ver todo» de Álbumes, de Sencillos y EP y de «Aparece en» (teléfono, tableta, plegable y TV):**
+> al llegar al final de la lista se añaden, de 12 en 12, los lanzamientos que YouTube Music no tiene como álbum ni como lista,
+> **armados con las canciones que sí encuentra** (la misma baldosa de lista de la página del artista: al tocarla se abre la lista, con
+> las canciones que faltan atenuadas y «N canciones no disponibles»). En «Aparece en» solo después de los discos encontrados, solo los
+> que ya se aceptaron como del artista y nunca los recopilatorios de «Various Artists». La página del artista no cambia. Sin textos
+> nuevos. Nada se quita ni se oculta.
+
+## Anexo 2026-12-14 (fila 1294): «Pedir música» a pantalla completa con el estilo de Inicio B — el dueño eligió «Opción 1 · Portada y negro» (no se quitó ni se ocultó nada)
+
+Solo en el teléfono con el diseño nuevo (Inicio B, en vertical). Tableta, plegable abierto, teléfono en horizontal, diseño
+anterior y TV siguen como antes (la hoja de cristal o la página de la TV); si se gira el teléfono con la página abierta, pasa a la
+hoja con el mismo resultado. Sustituye, solo ahí, a «Pedir música (hoja)» del anexo 2026-10-21 (2) (fila 498) y a la hoja que
+abre la fila «Pedir música» de Inicio B (fila 1123).
+
+| Pantalla | Qué cambia |
+|---|---|
+| Inicio B ▸ «Pedir música» (toque) | Ya no sube una hoja: se abre una página entera, encima de Inicio, del mini reproductor y de la barra, sobre el color de la canción que suena que se funde a negro. **‹** de cristal arriba (y atrás) la cierra; cerrar no cancela una búsqueda en marcha. El teclado sale solo. |
+| … ▸ al abrir | Chispa y «PEDIR MÚSICA»; «Describe un momento y empieza a sonar» en grande; el campo como barra de cristal con el **micrófono** (su ventana «Escuchando…» con Cancelar / OK, igual) y **«Empezar»** en el ▶ festoneado de Inicio (apagado sin texto, el giro mientras busca; el Enter del teclado también envía); **«No encontré nada para eso…»** bajo el campo; **«Todo / Conocido / Descubrir»** como píldoras sólidas; las **sugerencias** (las 2 personales + 6 al azar, sin repetir las de «Pedir de nuevo») como tarjetas: la de «Algo parecido a …» con la portada de lo que sonaba, las demás con su color; **«Pedir de nuevo»** en filas sobre el negro (tocar repite, ✕ quita una, **«Borrar todo»**). |
+| … ▸ buscando | «BUSCANDO MÚSICA…», lo pedido en grande, **«7 de 12 listas»** con su barra cuando se sabe el total, **«Cancelar»** (devuelve lo que sonaba). Lo que sonaba se pausa mientras busca, como antes. |
+| … ▸ resultado | Una portada: **la de la primera canción**, de borde a borde, fundida a negro (la maqueta dibujaba un mosaico de 4; la fila 1236 manda una sola portada). «Sonando: …» en grande, «N canciones», el **aviso del filtro**, **«Guardar como lista»** (botón blanco) / **«Completando la lista…»** / **«Guardada en tu biblioteca»**, **«Pequeña / Grande»**, **✕** arriba a la derecha (cierra el resultado), las canciones con portada (tocar pone la lista desde esa), **«Ver las N» / «Ver menos»** con la **✕ por canción** y la nota de editar. Al **deslizar**, la **2.ª opción** con su propia portada: hasta 8 canciones, **«+N más»**, **«Escuchar esta opción»**, **«Guardar como lista» / «Guardada…»** y **«Buscando otra opción…»** / «no encontré otra opción»; puntos de página y «Desliza para ver otra opción». Con un resultado el campo pasa al pie de la página y, al bajar, debajo del resultado siguen las píldoras, «Pedir de nuevo» y las sugerencias (el orden del texto aprobado; al abrir, como la maqueta, las sugerencias van antes que «Pedir de nuevo»). Con TalkBack, mientras la página está abierta no se puede salir de ella hacia Inicio, el mini reproductor o las pestañas de debajo (como con la hoja). |

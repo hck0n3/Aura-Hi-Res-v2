@@ -1,5 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,11 +16,13 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -52,6 +56,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
@@ -111,13 +116,22 @@ private fun AuraPillAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Owner 2026-12-12 («hay mucho cristal»): the new design's pill is solid, without the glass hairline.
+    val solid = rememberAuraNewHomeScale() != null
     Box(
         modifier = modifier
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
             .auraTvRing(AuraShapes.Pill)
             .clip(AuraShapes.Pill)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+            .then(
+                when {
+                    solid -> Modifier.background(AuraSearchSolidFill)
+                    auraBitChordGlass() -> Modifier.auraTopControlGlass(AuraShapes.Pill)
+                    else -> Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+                },
+            )
             .auraClickableInternal(onClick = onClick, contentDescription = label)
             .padding(horizontal = 22.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
@@ -193,6 +207,20 @@ internal fun auraExploreColumns(paneWidth: Dp, wide: Boolean): Int {
     return ((available + spacing) / (190.dp + spacing)).toInt().coerceIn(3, 5)
 }
 
+/**
+ * Buscar's mood / genre tiles per row, shared with «Tu año en Aura»'s genres (row 1207): on the dial phone (row 1110) three while
+ * each keeps room for a long word at the user's font size (review 2026-12-12, row 1072), else two; elsewhere [auraExploreColumns]. Pure.
+ */
+internal fun auraExploreTileColumns(paneWidth: Dp, fontScale: Float, dial: Boolean, wide: Boolean): Int =
+    if (dial) {
+        if ((paneWidth - 32.dp) / 3 >= 96.dp * fontScale) 3 else 2
+    } else {
+        auraExploreColumns(paneWidth, wide)
+    }
+
+/** Buscar's mood / genre tile height, shared with «Tu año en Aura»'s genres (row 1207). Pure. */
+internal fun auraExploreTileHeight(dial: Boolean, wide: Boolean): Dp = if (dial) 58.dp else if (wide) 84.dp else 64.dp
+
 /** How much bigger the shelf covers of the Sugerencias tab are in a wide window. */
 internal const val AURA_WIDE_SHELF_SCALE = 1.3f
 
@@ -217,6 +245,12 @@ fun AuraExploreTab(
     ScrollStateBusReporter { listState.isScrollInProgress }
 
     val wideTabs = rememberAuraWideTabs()
+    // Owner 2026-12-12 («hay mucho cristal»): the new design's tiles are solid (never the TV, never the previous design).
+    val solidTiles = rememberAuraNewHomeScale() != null
+    // Row 1110 (Buscar «C · Dial» on the phone): «Buscar en» + «RECIENTES» open the list; compact tiles in 3 columns.
+    val dialHeader = LocalAuraSearchDialHeader.current
+    val dial = dialHeader != null
+    val tileHeight = auraExploreTileHeight(dial, wideTabs)
 
     // Owner 2026-12-03 («Explorar con categorías reales»): Spotify's categories, asked for once the moods are there (or failed).
     // Phone, foldable and tablet only: the TV's Buscar (which reuses this tab) stays as it was.
@@ -239,13 +273,14 @@ fun AuraExploreTab(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val columns = auraExploreColumns(maxWidth, wideTabs)
+    val columns = auraExploreTileColumns(maxWidth, LocalDensity.current.fontScale, dial, wideTabs)
     // The categories arrive above the moods: when the list is still at its top, it stays at the top (they come into view) instead
     // of keeping the moods' header first. Any other position is kept as it is.
     val categoryItems = categories?.takeIf { it.isNotEmpty() }?.let { 1 + (it.size + columns - 1) / columns } ?: 0
+    val leadItems = if (dial) 1 else 0
     LaunchedEffect(categoryItems) {
         if (categoryItems > 0 && !listState.isScrollInProgress &&
-            listState.firstVisibleItemIndex == categoryItems && listState.firstVisibleItemScrollOffset == 0
+            listState.firstVisibleItemIndex == leadItems + categoryItems && listState.firstVisibleItemScrollOffset == 0
         ) {
             listState.scrollToItem(0)
         }
@@ -256,11 +291,18 @@ fun AuraExploreTab(
         // Row 897: the remote comes back to the row it left.
         modifier = Modifier.fillMaxSize().tvFocusRestorer(),
     ) {
+        if (dialHeader != null) {
+            item(key = "aura_search_dial_header", contentType = "aura_search_dial_header") {
+                dialHeader(Modifier.padding(horizontal = AuraSpacing.Gutter))
+            }
+        }
         auraDiscoveryCategoryItems(
             categories = categories,
             columns = columns,
-            minHeight = if (wideTabs) 84.dp else 64.dp,
+            minHeight = tileHeight,
             onCategory = openCategory,
+            solid = solidTiles,
+            dial = dial,
         )
 
         // KEYS BY POSITION, NOT BY CONTENT. The previous key was
@@ -273,7 +315,11 @@ fun AuraExploreTab(
         // across recomposition (this list never reorders), which is what `animateItem` needs.
         sections?.forEachIndexed { sectionIndex, section ->
             item(key = "aura_explore_header_$sectionIndex", contentType = "aura_explore_header") {
-                AuraSectionHeader(title = section.title, modifier = Modifier.animateItem())
+                if (dial) {
+                    AuraSearchGroupLabel(text = section.title, modifier = Modifier.animateItem().padding(horizontal = AuraSpacing.Gutter))
+                } else {
+                    AuraSectionHeader(title = section.title, modifier = Modifier.animateItem())
+                }
             }
 
             val rows = section.items.chunked(columns)
@@ -298,9 +344,11 @@ fun AuraExploreTab(
                                 )
                             },
                             modifier = Modifier.weight(1f),
-                            minHeight = if (wideTabs) 84.dp else 64.dp,
+                            minHeight = tileHeight,
                             imageUrl = rememberAuraGenreArtUrl(entry),
                             color = Color(entry.stripeColor),
+                            solid = solidTiles,
+                            compact = dial,
                         )
                     }
                     // Keep a lone tile at its own width instead of letting it stretch.
@@ -328,7 +376,13 @@ fun AuraExploreTab(
     }
 }
 
-/** A mood/genre entry: a `SurfaceFill` card with a hairline, the label and the genre's cover at its end. */
+/** The solid tile's cover, tilted past its corner, and the veil that keeps its white label readable on any genre colour. */
+private val AuraSolidTileArt = 64.dp
+/** Row 1110: the cover of Buscar «C · Dial»'s compact three-column tiles. */
+private val AuraSolidTileArtCompact = 40.dp
+private val AuraSolidTileShade = Color.Black.copy(alpha = 0.22f)
+
+/** A mood/genre entry: BitChord crystal in the new design (owner 2026-12-11), else `SurfaceFill` + hairline; solid (owner 2026-12-12) wins. */
 @Composable
 internal fun AuraGenreTile(
     label: String,
@@ -345,19 +399,89 @@ internal fun AuraGenreTile(
     /** Owner 2026-12-04 («Como Apple Music», «sin letras»): no initial on the colour while the artwork loads or when there is none;
      *  true only for «Tu año en Aura», whose genres keep their initial. */
     showInitial: Boolean = false,
+    /** Owner 2026-12-12 («en búsqueda hay mucho cristal»): Apple Music's browse tile — the genre's colour, its cover tilted at the corner. */
+    solid: Boolean = false,
+    /** Row 1110 (Buscar «C · Dial» on the phone): the solid tile at three per row — a smaller cover and label. */
+    compact: Boolean = false,
+    /** Row 1129 («Tu año en Aura» on the phone): false = the plate without the glass, on the black ground. */
+    glass: Boolean = true,
 ) {
+    if (solid) {
+        val art = remember(covers, imageUrl, label) { GenreArt.pick(covers, imageUrl, label) }
+        // Row 1236 third review: the tile's artwork (never a song cover of the user's) is a list's own picture: its first cover.
+        val tileArt = art is GenreArt.Art.Single && art.url == imageUrl
+        Box(
+            modifier = modifier
+                .sizeIn(minHeight = minHeight)
+                .auraTvRing(AuraShapes.Card)
+                .clip(AuraShapes.Card)
+                .then(if (color != null) Modifier.background(color) else Modifier.background(AuraPalette.coverPlaceholder(label)))
+                .background(AuraSolidTileShade)
+                .auraClickableInternal(onClick = onClick, contentDescription = label),
+        ) {
+            AuraGenreArt(
+                art = art,
+                size = if (compact) AuraSolidTileArtCompact else AuraSolidTileArt,
+                seed = label,
+                color = color,
+                decodeTo = 128,
+                // Only Explorar's tiles are solid, and they never draw the letter (owner 2026-12-04, «sin letras»).
+                showInitial = false,
+                listArt = tileArt,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = if (compact) 8.dp else 14.dp, y = if (compact) 8.dp else 12.dp)
+                    .graphicsLayer { rotationZ = 22f },
+            )
+            // Review 2026-12-12: the name keeps clear of the cover's corner unless its longest word would then be cut in the middle.
+            val solidStyle = (if (compact) AuraType.Chip.copy(fontSize = 13.sp, lineHeight = 16.sp) else AuraType.RowTitle).copy(fontWeight = FontWeight.Bold)
+            val solidMeasurer = rememberTextMeasurer()
+            val solidDensity = LocalDensity.current
+            val solidLongestWordDp = remember(label, solidMeasurer, solidDensity, solidStyle) {
+                val px = label.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+                    .maxOfOrNull { solidMeasurer.measure(it, solidStyle, softWrap = false).size.width } ?: 0
+                with(solidDensity) { px.toDp().value }
+            }
+            BoxWithConstraints(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
+                val clearEnd = !constraints.hasBoundedWidth || solidLongestWordDp <= maxWidth.value - 12f - 44f
+                // Owner 2026-12-12: a word that does not fit even then shrinks just enough to stay whole (never below 75 %).
+                // Review 2026-12-12: 1 dp spare for the padding's rounding to whole pixels.
+                val roomDp = maxWidth.value - 24f - 1f
+                val fit = if (clearEnd || solidLongestWordDp <= roomDp) 1f else (roomDp / solidLongestWordDp).coerceIn(0.75f, 1f)
+                Text(
+                    text = label,
+                    // Scaled in pixels, not sp: Android 14+'s non-linear font scaling would otherwise leave the word too wide.
+                    style = if (fit < 1f) solidStyle.copy(fontSize = with(solidDensity) { (solidStyle.fontSize.toPx() * fit).toSp() }) else solidStyle,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.padding(start = 12.dp, top = 10.dp, end = if (clearEnd) 44.dp else 12.dp, bottom = 10.dp),
+                )
+            }
+        }
+        return
+    }
     Box(
         modifier = modifier
             .sizeIn(minHeight = minHeight)
             .auraTvRing(AuraShapes.Card)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+            .then(
+                if (glass && auraBitChordGlass()) {
+                    Modifier.auraTopControlGlass(AuraShapes.Card)
+                } else {
+                    Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+                },
+            )
             .auraClickableInternal(onClick = onClick, contentDescription = label)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         val art = remember(covers, imageUrl, label) { GenreArt.pick(covers, imageUrl, label) }
+        // Row 1236 third review: as the solid tile's.
+        val tileArt = art is GenreArt.Art.Single && art.url == imageUrl
         // Review 2026-12-04: on a narrow tile (two columns on a small phone, Inicio's small grid) the cover beside the name
         // shrinks, and when even then the name would be cut inside a word it goes behind the name instead.
         val measurer = rememberTextMeasurer()
@@ -382,7 +506,7 @@ internal fun AuraGenreTile(
                         overflow = AuraDefaultOverflow,
                         modifier = Modifier.weight(1f),
                     )
-                    AuraGenreArt(art = art, size = coverDp.dp, seed = label, color = color, decodeTo = 128, showInitial = showInitial)
+                    AuraGenreArt(art = art, size = coverDp.dp, seed = label, color = color, decodeTo = 128, showInitial = showInitial, listArt = tileArt)
                 }
             } else {
                 AuraGenreArt(
@@ -392,6 +516,7 @@ internal fun AuraGenreTile(
                     color = color,
                     decodeTo = 128,
                     showInitial = showInitial,
+                    listArt = tileArt,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .graphicsLayer { alpha = 0.35f },
@@ -444,6 +569,9 @@ fun AuraTrendingTab(
 
     val (regionCode) = rememberPreference(key = SuggestionRegionKey, defaultValue = "system")
     val shelfScale = if (rememberAuraWideTabs()) AURA_WIDE_SHELF_SCALE else 1f
+    // Row 1133: on a wide pane of the new design, the sizing rule's covers, artists and videos (AuraWideSizing.kt).
+    val widePane = auraWideSizingPaneDp()
+    val coverWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Album) ?: (130.dp * shelfScale)
 
     LaunchedEffect(regionCode) { viewModel.refresh(regionCode) }
 
@@ -464,6 +592,8 @@ fun AuraTrendingTab(
         videos == null && youtubeTop == null
 
     val pullState = rememberPullToRefreshState()
+    // Row 1110 (Buscar «C · Dial» on the phone): «Buscar en» + «RECIENTES» open the list.
+    val dialHeader = LocalAuraSearchDialHeader.current
 
     val listState = rememberLazyListState()
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
@@ -486,6 +616,11 @@ fun AuraTrendingTab(
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
             modifier = Modifier.fillMaxSize().tvFocusRestorer(),
         ) {
+            if (dialHeader != null) {
+                item(key = "aura_search_dial_header", contentType = "aura_search_dial_header") {
+                    dialHeader(Modifier.padding(horizontal = AuraSpacing.Gutter))
+                }
+            }
             if (isLoading && !isManualLoading && everythingEmpty) {
                 item(key = "aura_trending_loading", contentType = "aura_trending_loading") { AuraLoadingLine() }
             }
@@ -496,7 +631,7 @@ fun AuraTrendingTab(
                         title = stringResource(R.string.trending_top_global),
                         label = null,
                         tracks = list,
-                        cardWidth = 130.dp * shelfScale,
+                        cardWidth = coverWidth,
                         onMore = { uriHandler.openUri("https://music.youtube.com/charts") },
                         onTrack = { track ->
                             Toast.makeText(
@@ -516,7 +651,7 @@ fun AuraTrendingTab(
                         title = stringResource(R.string.trending_apple_top),
                         label = regionLabel,
                         tracks = list,
-                        cardWidth = 130.dp * shelfScale,
+                        cardWidth = coverWidth,
                         onMore = { uriHandler.openUri(appleChartsUrl("")) },
                         onTrack = { track ->
                             Toast.makeText(
@@ -535,7 +670,7 @@ fun AuraTrendingTab(
                     AuraAlbumShelf(
                         title = stringResource(R.string.trending_albums),
                         albums = list,
-                        cardWidth = 130.dp * shelfScale,
+                        cardWidth = coverWidth,
                         onMore = { uriHandler.openUri(appleChartsUrl("/albums")) },
                         onAlbum = { album ->
                             Toast.makeText(
@@ -554,7 +689,7 @@ fun AuraTrendingTab(
                     AuraArtistShelf(
                         title = stringResource(R.string.trending_artists),
                         artists = list,
-                        cardWidth = 104.dp * shelfScale,
+                        cardWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Artist) ?: (104.dp * shelfScale),
                         onArtist = { artist ->
                             Toast.makeText(
                                 context,
@@ -575,7 +710,7 @@ fun AuraTrendingTab(
                         tracks = list,
                         // Videos keep their native 16:9 frame, as the results list does.
                         ratio = 16f / 9f,
-                        cardWidth = 210.dp * shelfScale,
+                        cardWidth = auraWideShelfCardWidth(widePane, AuraContentKind.Video) ?: (210.dp * shelfScale),
                         onMore = { uriHandler.openUri(appleChartsUrl("/videos")) },
                         onTrack = { video ->
                             Toast.makeText(
@@ -786,26 +921,43 @@ fun AuraNewAlbumsTab(
 
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
     val wideTabs = rememberAuraWideTabs()
+    // Row 1110 (Buscar «C · Dial» on the phone): «Buscar en» + «RECIENTES» open the page, in every state.
+    val dialHeader = LocalAuraSearchDialHeader.current
 
     // isNullOrEmpty (not == null): after a successful-but-empty load the page is non-null with an
     // empty album list — Reintentar must show the loading line again, not freeze on the empty state.
     when {
-        isLoading && albums.isNullOrEmpty() -> Box(
-            Modifier.fillMaxSize(),
-            contentAlignment = Alignment.TopCenter,
-        ) { AuraLoadingLine() }
-
-        albums.isNullOrEmpty() -> Box(
-            Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
+        // Review 2026-12-12: with the dial header (an expanded history can be taller than the screen) these states scroll.
+        isLoading && albums.isNullOrEmpty() -> Column(
+            Modifier
+                .fillMaxSize()
+                .then(if (dialHeader != null) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AuraStateWithAction(
-                text = stringResource(
-                    if (loadFailed) R.string.couldnt_load_new_releases else R.string.no_new_releases,
-                ),
-                actionLabel = stringResource(R.string.retry),
-                onAction = viewModel::retry,
-            )
+            dialHeader?.invoke(Modifier.padding(horizontal = AuraSpacing.Gutter))
+            AuraLoadingLine()
+        }
+
+        albums.isNullOrEmpty() -> Column(
+            Modifier
+                .fillMaxSize()
+                .then(if (dialHeader != null) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+        ) {
+            dialHeader?.invoke(Modifier.padding(horizontal = AuraSpacing.Gutter))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (dialHeader != null) Modifier.padding(vertical = 48.dp) else Modifier.weight(1f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                AuraStateWithAction(
+                    text = stringResource(
+                        if (loadFailed) R.string.couldnt_load_new_releases else R.string.no_new_releases,
+                    ),
+                    actionLabel = stringResource(R.string.retry),
+                    onAction = viewModel::retry,
+                )
+            }
         }
 
         else -> BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -817,7 +969,9 @@ fun AuraNewAlbumsTab(
                 else -> 104.dp
             }
             val available = maxWidth - AuraSpacing.Gutter * 2
-            val columns = max(2, ((available + spacing) / (minCard + spacing)).toInt())
+            // Row 1133: on a wide pane of the new design, the sizing rule's columns of covers (the grid's own width when narrower).
+            val columns = auraWideGridColumns(minOf(auraWideSizingPaneDp(), maxWidth.value), AuraWideItem.Cover)
+                ?: max(2, ((available + spacing) / (minCard + spacing)).toInt())
             val cardWidth = (available - spacing * (columns - 1)) / columns
             val listState = rememberLazyGridState()
             // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
@@ -838,6 +992,11 @@ fun AuraNewAlbumsTab(
                 ),
                 modifier = Modifier.fillMaxSize().tvFocusRestorer(),
             ) {
+                if (dialHeader != null) {
+                    item(key = "aura_search_dial_header", contentType = "aura_search_dial_header", span = { GridItemSpan(maxLineSpan) }) {
+                        dialHeader(Modifier)
+                    }
+                }
                 items(
                     items = albums.distinctBy { it.id },
                     key = { it.id },

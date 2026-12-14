@@ -26,7 +26,10 @@ class AutoPlaylistHeaderGuardTest {
         assertTrue(header.contains("maxWidth >= AURA_WIDE_HERO_MIN_WIDTH"))
         assertTrue("plegado abierto: portada a la izquierda", header.contains("AuraWideTop(") && header.contains("coverContent = { cover(AURA_WIDE_TOP_COVER) }"))
         assertTrue("móvil: la portada a pantalla completa", header.contains("AuraAlbumHero(") && header.contains("listState = listState"))
-        assertTrue("mosaico de cuatro, nunca una celda vacía", header.contains("List(4) { covers[it % covers.size] }"))
+        // Row 458's 2×2 mosaic was superseded by row 1236 (owner 2026-12-14: «No quiero cuadrícula en las listas solo quiero una
+        // sola portada» → «Sí, en todas»): one cover, the caller's or the first song's; none → the brand gradient.
+        assertTrue("una sola portada", header.contains("}.take(1)") && header.contains("thumbnailUrl = covers.firstOrNull(),") && header.contains("mosaic = null,"))
+        assertFalse("ni mosaico de cuatro", header.contains("List(4)"))
         assertFalse("el cuadrado de 260 dp de antes", header.contains("else -> 260.dp"))
     }
 

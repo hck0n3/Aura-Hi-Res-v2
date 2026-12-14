@@ -304,7 +304,8 @@ class VirtualBassTest {
         assertTrue(service.contains("(it[iad1tya.echo.music.constants.VirtualBassEnabledKey] ?: iad1tya.echo.music.constants.VirtualBassDefault)"))
         val keys = source("app/src/main/kotlin/com/music/echo/constants/PreferenceKeys.kt")
         assertTrue(keys.contains("val VirtualBassEnabledKey = booleanPreferencesKey(\"mastering_virtual_bass_enabled\")"))
-        assertTrue(keys.contains("const val VirtualBassDefault = false"))
+        // Row 1228 (owner 2026-12-14, «todos estos ajustes aplicados en sonido por default activados»): ON by default now.
+        assertTrue(keys.contains("const val VirtualBassDefault = true"))
         val sound = source("app/src/main/kotlin/com/music/echo/ui/screens/settings/SoundSettings.kt")
         assertTrue(sound.contains("iad1tya.echo.music.constants.VirtualBassEnabledKey,\n            defaultValue = iad1tya.echo.music.constants.VirtualBassDefault,"))
         assertTrue(sound.contains("Text(stringResource(R.string.sound_virtual_bass_title))"))

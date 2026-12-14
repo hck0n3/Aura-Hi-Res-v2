@@ -30,6 +30,19 @@ val WelcomeDoneKey = booleanPreferencesKey("welcome_v2_done")
 val WelcomeNotificationsDeclinedKey = booleanPreferencesKey("welcome_v2_notifications_declined")
 // Last release tag the weekly update-check worker already notified about (notify once per version).
 val LastUpdateNotifiedTagKey = stringPreferencesKey("lastUpdateNotifiedTag")
+// Owner 2026-12-14: «Posponer» on the floating update card — the release postponed and when (epoch ms). New keys: never rename.
+val UpdatePostponedTagKey = stringPreferencesKey("update_postponed_tag")
+val UpdatePostponedAtKey = longPreferencesKey("update_postponed_at")
+// Row 1244 (review): library size of the last full pre-update copy (row 1176: a copy of a library under half of it never becomes the reference).
+val UpdateBackupLastSizeKey = intPreferencesKey("update_backup_last_size")
+// Row 1244 (tenth review): the name of that last full, verified pre-update copy — never rotated out (twelfth review: with the five newest and the largest).
+val UpdateBackupAnchorKey = stringPreferencesKey("update_backup_anchor")
+// Row 1244 (fourteenth review): the library size (songs) and name of the copy of the LARGEST library copied before an update —
+// never rotated out, so a provider that reports no file sizes still keeps it.
+val UpdateBackupLargestSizeKey = intPreferencesKey("update_backup_largest_size")
+val UpdateBackupLargestNameKey = stringPreferencesKey("update_backup_largest_name")
+// Row 1244 (review): the build whose «Novedades» sheet is still owed (offline first start); 0 = none. Cleared when it is shown.
+val WhatsNewPendingCodeKey = intPreferencesKey("whats_new_pending_code")
 // Home shows ONLY taste-based suggestions (followed artists / history / favourites + YouTube's
 // algorithm on those). When true, the generic "From the community" and "Mood & genres" browse
 // sections are hidden so nothing unrelated to the user's taste appears.
@@ -38,6 +51,9 @@ val HomeTasteOnlyKey = booleanPreferencesKey("homeTasteOnly")
 // «Híbrido»: the taste shelves plus «Lo más escuchado en tu país» and «Lanzamientos de la semana» (YouTube's generic shelves
 // stay out); false = «Solo mi gusto». See AuraHomeMode.
 val HomeHybridKey = booleanPreferencesKey("homeHybrid")
+// Row 1141 (owner 2026-12-13: «En el apartado de Inicio solo tiene que estar el gusto del usuario, a menos que tenga activado gusto
+// más tendencias»): unset = «Solo mi gusto». Only the user turns «Gusto + tendencias» on (Inicio's chip or Ajustes ▸ Contenido).
+const val HomeHybridDefault = false
 // Richer/editorial home layout (bigger artwork cards in the taste rows). On by default; the user
 // can turn it off from Appearance settings to return to the compact card look.
 val HomeRichLayoutKey = booleanPreferencesKey("homeRichLayout")
@@ -61,6 +77,8 @@ val DislikedItemsKey = stringPreferencesKey("dislikedItems")
 // "Mantener el estilo": keep autoplay in the same lane as what's playing (e.g. Christian -> Christian,
 // not jumping to secular). On by default; best-effort keyword heuristic, never dead-ends playback.
 val KeepGenreLaneKey = booleanPreferencesKey("keepGenreLane")
+// Row 1219: «Conocidas · Equilibrado · Descubrir» of the smart queue (SmartQueueFocus name). Missing = Equilibrado = before.
+val SmartQueueFocusKey = stringPreferencesKey("smartQueueFocus")
 // Allow GenreCache to fetch artist genres from iTunes over MOBILE data too. Default OFF = WiFi-only,
 // today's exact behaviour — without opting in, mobile-only users never populate the genre cache and the
 // smart queue's genre steering stays silently dead for them. The requests are tiny (~1 KB each, bounded
@@ -400,7 +418,9 @@ val KeepScreenOn = booleanPreferencesKey("keepScreenOn")
 enum class SliderStyle {
     DEFAULT,
     WAVY,
-    SLIM
+    SLIM,
+    // Registry row 1201: the song's waveform, played part tinted (Levyra). Stored by name, so it is appended.
+    WAVEFORM,
 }
 
 const val SYSTEM_DEFAULT = "SYSTEM_DEFAULT"
@@ -418,6 +438,7 @@ val UnisonLyricsEnabledKey = booleanPreferencesKey("unison_lyrics_enabled")
 val EnableLimusicKey = booleanPreferencesKey("enableLimusic")
 val EnableNeteaseKey = booleanPreferencesKey("enableNetease")
 val EnableQQMusicKey = booleanPreferencesKey("enableQQMusic")
+val EnableLrcRedKey = booleanPreferencesKey("enableLrcRed")
 // Row 1062: OFF by default (owner 2026-12-10, «Quitarla del orden por defecto»); the switch in Ajustes > Contenido turns it on.
 val EnableYouTubeSubtitleLyricsKey = booleanPreferencesKey("enableYouTubeSubtitleLyrics")
 // RETIRED (owner 2026-10-20: "que la app pueda mostrar todo el contenido que es para mayores de edad, que no
@@ -532,6 +553,9 @@ val CrossfadeGaplessKey = booleanPreferencesKey("crossfadeGapless")
 // Transition curve: 0 = Linear, 1 = Smooth/equal-power (default, no volume dip), 2 = Long S-curve,
 // 3 = Exponential (quick). (Matches CrossfadeMath.getGains + the PlayerSettings labels.)
 val CrossfadeCurveKey = intPreferencesKey("crossfadeCurve")
+
+/** Fila 1180 («Transición DJ»): filter sweep during the crossfade. Every read default: ON (acts only with crossfade on). */
+val CrossfadeDjTransitionKey = booleanPreferencesKey("crossfadeDjTransition")
 
 // 0.6.92 Descifrado de YouTube — wall-clock ms of the last user-initiated cipher refresh, for a light
 // UI cooldown on the "Descifrado de YouTube" settings screen. Does not affect cipher behaviour.
@@ -692,6 +716,8 @@ val PlaylistEditLockKey = booleanPreferencesKey("playlistEditLock")
 val QuickPicksKey = stringPreferencesKey("discover")
 val PreferredLyricsProviderKey = stringPreferencesKey("lyricsProvider")
 val LyricsProviderOrderKey = stringPreferencesKey("lyricsProviderOrder")
+// Row 1210: the saved order got the owner's priority (lrc.red, then the word-synced providers) once.
+val LyricsProviderOrderWordFirstV1AppliedKey = booleanPreferencesKey("lyrics_provider_order_word_first_v1_applied")
 val QueueEditLockKey = booleanPreferencesKey("queueEditLockV2")
 val RandomizeHomeOrderKey = booleanPreferencesKey("randomizeHomeOrder")
 val AlbumCanvasEnabledKey = booleanPreferencesKey("albumCanvasEnabled")
@@ -921,6 +947,9 @@ val AiRecommendedPlaylistKey = booleanPreferencesKey("aiRecommendedPlaylist")
 val WeeklyDiscoveryKey = booleanPreferencesKey("weeklyDiscovery")
 val WeeklyDiscoveryHistoryKey = stringPreferencesKey("weeklyDiscoveryHistory")
 val WeeklyDiscoveryAttemptKey = longPreferencesKey("weeklyDiscoveryAttemptMs")
+// Row 1268 (owner 2026-12-14): «Guardar en mi Biblioteca los estrenos de los artistas que sigo», OFF by default. When it was turned
+// on (epoch ms); 0 or unset = off. Only releases the radar stores from then on are saved (ReleaseRadarWorker.Pass.saveFollowedReleases).
+val SaveFollowedReleasesSinceKey = longPreferencesKey("saveFollowedReleasesSince")
 val OpenRouterApiKey = stringPreferencesKey("openRouterApiKey")
 val AiProviderKey = stringPreferencesKey("aiProvider")
 val OpenRouterBaseUrlKey = stringPreferencesKey("openRouterBaseUrl")
@@ -948,7 +977,16 @@ enum class LyricsAnimationStyle {
     echomusic_1,
     LYRICS_V2,
     METRO_LYRICS,
+    // Owner 2026-12-13 (registry row 1195): SimpMusic's letter-by-letter fill (ui/component/SimpMusicLyrics.kt).
+    SIMPMUSIC,
 }
+
+/**
+ * Owner 2026-12-13 (registry row 1196): «Letra bajo la portada» — in the new design's phone player the page scrolls on below
+ * the controls into a lyrics card, as SimpMusic's does. On by default: the owner asked for it.
+ */
+val LyricsUnderCoverKey = booleanPreferencesKey("lyricsUnderCover")
+const val LyricsUnderCoverDefault = true
 
 val LyricsTextSizeKey = floatPreferencesKey("lyricsTextSize")
 val LyricsLineSpacingKey = floatPreferencesKey("lyricsLineSpacing")
@@ -1347,6 +1385,18 @@ val GlueCompressorOff20261124AppliedKey = booleanPreferencesKey("glue_compressor
 /** Owner 2026-12-01 — one-shot: «Aura Universal Pro» + his Sound settings for everyone (App.migrateUniversalProDefaults20261201). */
 val UniversalProDefaults20261201AppliedKey = booleanPreferencesKey("universal_pro_defaults_20261201_applied")
 
+/** Row 1228 (owner 2026-12-14) — one-shot: «Aura Universal Pro v2» + his Sound settings for everyone (App.migrateUniversalProV2Defaults20261214). */
+val UniversalProV2Defaults20261214AppliedKey = booleanPreferencesKey("universal_pro_v2_defaults_20261214_applied")
+
+/** Row 1253 (owner 2026-12-14, «sí o sí») — the same defaults once more on this update, also where the 20261214 stamp is set. */
+val UniversalProV2Defaults20261215AppliedKey = booleanPreferencesKey("universal_pro_v2_defaults_20261215_applied")
+
+/** Row 1253: set by a restore that brought back EQ files from before «Aura Universal Pro v2»; the next start applies it again. */
+val UniversalProV2ReapplyAfterRestoreKey = booleanPreferencesKey("universal_pro_v2_reapply_after_restore")
+
+/** Row 1253: with [UniversalProV2ReapplyAfterRestoreKey], the restore also brought `eq_device_profiles` (its assignments move to v2). */
+val UniversalProV2RestoredDeviceProfilesKey = booleanPreferencesKey("universal_pro_v2_restored_device_profiles")
+
 /** Mastering: TPDF dither + noise shaping on the 16-bit output. Default ON (inaudible, cleaner quiet passages). */
 val OutputDitherEnabledKey = booleanPreferencesKey("mastering_output_dither_enabled")
 
@@ -1359,12 +1409,12 @@ val SpeakerBassProtectEnabledKey = booleanPreferencesKey("mastering_speaker_bass
 
 /**
  * Row 920: «Graves para altavoces pequeños» — psychoacoustic bass (cpp/superpowered/AuraVirtualBass.h), only while the
- * PHONE SPEAKER is the output. New key, default OFF: MusicService and the switch both read [VirtualBassDefault].
+ * PHONE SPEAKER is the output. Default ON since row 1228 (owner 2026-12-14): MusicService and the switch both read [VirtualBassDefault].
  */
 val VirtualBassEnabledKey = booleanPreferencesKey("mastering_virtual_bass_enabled")
 
 /** The ONE default of [VirtualBassEnabledKey]. */
-const val VirtualBassDefault = false
+const val VirtualBassDefault = true
 
 /**
  * Plan A3: run the EQ chain and the AudioTrack in 32-bit float ALSO for 16-bit decoder output (the
@@ -1426,6 +1476,13 @@ val LoudnessCompensationIntensityKey = floatPreferencesKey("loudness_compensatio
 
 /** The ONE default of [LoudnessCompensationIntensityKey]. */
 const val LoudnessCompensationIntensityDefault = 1f
+
+// Registry row 1200: «Recuperar agudos» (Ajustes ▸ Sonido) — estimated treble above a lossy codec's cutoff, like Sony's
+// DSEE. ON by default (row 1226), the user can switch it off. MusicService (hint, offload gate) and the screens (switch, offload reason) read the same constants.
+val HighFrequencyRestorationKey = booleanPreferencesKey("high_frequency_restoration_enabled")
+
+/** The ONE default of [HighFrequencyRestorationKey]: on (row 1226, owner: «LA QUIERO ACTIVADO POR DEFAULT»). */
+const val HighFrequencyRestorationDefault = true
 
 // Owner 2026-12-08: the new player (square cover, controls in one row, «Reproduciendo desde» at the foot) and the new Inicio
 // (one-size covers in one row, «Videos musicales», song lists in pages of four). Ajustes ▸ Apariencia; off = the previous design.

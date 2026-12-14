@@ -34,13 +34,17 @@ internal object ShazamSignatureGenerator {
     }
 
     
-    fun fromI16(samples: ByteArray): String {
+    fun fromI16(samples: ByteArray): String = fingerprint(samples).first
+
+    /** The signature and how many spectral peaks it carries (the peak count is for the shared log only). */
+    fun fingerprint(samples: ByteArray): Pair<String, Int> {
         require(samples.size >= 2 && samples.size % 2 == 0) {
             "samples must be a non-empty byte array with even length (16-bit PCM)"
         }
         val pcm = ShortArray(samples.size / 2)
         ByteBuffer.wrap(samples).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(pcm)
-        return SignatureGeneratorState().process(pcm)
+        val state = SignatureGeneratorState()
+        return state.process(pcm) to state.totalPeaks
     }
 
     private class SignatureGeneratorState {
@@ -63,7 +67,8 @@ internal object ShazamSignatureGenerator {
 
         
         private val bandPeaks = Array(4) { mutableListOf<FrequencyPeak>() }
-        private var totalPeaks = 0
+        var totalPeaks = 0
+            private set
 
         fun process(pcm: ShortArray): String {
             var offset = 0

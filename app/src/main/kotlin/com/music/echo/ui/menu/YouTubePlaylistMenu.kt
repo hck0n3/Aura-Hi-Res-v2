@@ -226,7 +226,7 @@ fun YouTubePlaylistMenu(
         title = playlist.title,
         subtitle = playlist.author?.name,
         meta = playlist.songCountText,
-        thumbnail = { MenuHeaderCover(thumbnailUrl = playlist.thumbnail) },
+        thumbnail = { MenuHeaderCover(thumbnailUrl = playlist.thumbnail, listArt = true) },
         trailing = if (playlist.id != "LM" && !playlist.isEditable) {
             {
                 MenuLikeButton(

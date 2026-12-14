@@ -39,16 +39,19 @@ class AuraOwnLayoutGlassGuardTest {
     }
 
     @Test
-    fun `the new design keeps the pages' own layout - no BitChord artist or release layout on them`() {
+    fun `the new design keeps the artist page's own layout, and every list wears the album's release page`() {
         assertTrue(main("ui/newui/AuraArtistScreen.kt").contains("    val bitChord = false\n"))
+        // Row 1080 (owner 2026-12-12, «las portadas de las playlist… con el mismo estilo de las portadas de los álbumes»,
+        // «Todas las listas»), reversing row 1044 for the lists: each list page enters the album's release page once, behind
+        // the new design's gate. Their own layout below stays for the previous design.
         for (page in listOf(
             "ui/newui/AuraOnlinePlaylistScreen.kt",
             "ui/newui/AuraLocalPlaylistScreen.kt",
             "ui/newui/AuraExternalListScreen.kt",
-            // Review of row 1044: the collections too (Me gusta, Descargadas, Más escuchadas, Caché, automatic lists).
             "ui/newui/AuraCollectionScreens.kt",
         )) {
-            assertFalse(page, main(page).contains("LocalAuraBitChordRelease provides true"))
+            assertEquals(page, 1, count(main(page), "LocalAuraBitChordRelease provides true"))
+            assertEquals(page, 1, count(main(page), "if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {"))
         }
         // Row 1049 (owner 2026-12-09, beta8): albums, EPs and singles are BitChord's release page again in the new design, once,
         // behind the new design's gate (pinned in AuraBitChordReleaseGuardTest).

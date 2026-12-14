@@ -596,6 +596,9 @@
     <string name="apple_music_lyrics_blur_desc">Apply blur to inactive lyrics lines for a premium focus effect</string>
     <string name="lyrics_v2_fluid">Lyrics V2 (Fluid)</string>
     <string name="lyrics_animation_metro">MetroLyrics</string>
+    <string name="lyrics_under_cover">Lyrics under the cover</string>
+    <string name="lyrics_under_cover_desc">In the player, scroll below the controls to a lyrics card, like SimpMusic</string>
+    <string name="lyrics_animation_simpmusic">SimpMusic (Letter by Letter)</string>
     <string name="lyrics_text_size">Lyrics text size</string>
     <string name="lyrics_line_spacing">Lyrics line spacing</string>
     <string name="album_art_for">Album art for %s</string>
@@ -1525,6 +1528,10 @@
     <string name="style_follow_any">Any style</string>
     <string name="style_follow_change">Change to</string>
     <string name="style_follow_cd">Change the style the queue follows</string>
+    <!-- Row 1219: what the smart queue prefers (order only) -->
+    <string name="smart_queue_focus_familiar">Familiar</string>
+    <string name="smart_queue_focus_balanced">Balanced</string>
+    <string name="smart_queue_focus_discover">Discover</string>
     <string name="header_actions_show">Show quick actions</string>
     <string name="header_actions_hide">Hide quick actions</string>
     <!-- Offline body: downloaded albums / playlists (registry 425) -->
@@ -1585,7 +1592,8 @@
     <string name="device_sync_status_off">Not paired</string>
     <string name="device_sync_status_connecting">Connecting…</string>
     <string name="device_sync_status_connected">Connected · %1$d devices</string>
-    <string name="device_sync_status_retrying">Retrying in %1$d s</string>
+    <string name="device_sync_status_retrying">Retrying…</string>
+    <string name="device_sync_status_waiting_network">No connection, waiting for a network</string>
     <string name="device_sync_devices">Your devices</string>
     <string name="device_sync_this_device">This device</string>
     <string name="device_sync_privacy">The code never leaves this device: the server only sees a fingerprint of it. While paired, the server does see what you are playing (titles, artists and covers).</string>

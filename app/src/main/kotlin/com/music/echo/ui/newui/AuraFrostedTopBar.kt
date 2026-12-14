@@ -148,6 +148,14 @@ fun auraTopBarHeight(): Dp =
 fun auraTopBarContentPadding(): Dp = auraTopBarHeight() + AuraTopBarContentGap
 
 /**
+ * Row 1151 (review): where a tab with no frosted bar (Novedades, Radio, the Library hub) starts its page — right under the status
+ * bar; its big title brings its own 8 dp, so it lines up with Buscar's (status bar + 8 dp).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun auraTabContentTop(): Dp = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
+
+/**
  * BitChord's top bar on every page: no pane of its own, just floating glass over the page — the back circle at the
  * leading gutter, one pill holding [actions] at the trailing one — and a small centred [title] that fades in once
  * [scrolled] returns true (or while [trailingTitle] is set).
@@ -169,7 +177,10 @@ fun AuraFrostedTopBar(
     onBack: (() -> Unit)? = null,
     accessory: (@Composable () -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
+    /** Row 1135 (owner 2026-12-13: «en todas las pantallas donde sale el avatar las quiero del lado izquierdo»): the pill at the leading side, after «Atrás». */
+    actionsAtStart: Boolean = false,
 ) {
+    val pillAtStart = actionsAtStart && accessory == null && actions != null
     val showTitle = title != null && (scrolled() || trailingTitle != null)
     val titleAlpha = animateFloatAsState(
         targetValue = if (showTitle) 1f else 0f,
@@ -189,7 +200,10 @@ fun AuraFrostedTopBar(
     // between the back button and the pill instead (asymmetric); everywhere else it stays on the bar's centre, as before.
     var barWidthPx by remember { mutableIntStateOf(0) }
     val leftInset = if (onBack != null) BackInset else WordmarkInset
-    val mirroredInset = max(max(leftInset, ActionsInset), actionsReserve)
+    // Row 1135: with the pill at the start, the title keeps clear of «Atrás» and the pill on the left — the pill's measured width
+    // already spans from the screen edge (its start padding, «Atrás» included), so the reserve is all the room it needs.
+    val startClear = actionsReserve
+    val mirroredInset = if (pillAtStart) max(startClear, ActionsInset) else max(max(leftInset, ActionsInset), actionsReserve)
     val titleFitsCentred = barWidthPx == 0 ||
         with(LocalDensity.current) { barWidthPx.toDp() } - mirroredInset * 2 >= MinCentredTitle
     Box(
@@ -212,7 +226,9 @@ fun AuraFrostedTopBar(
                     // The same room on both sides, so the title stays on the bar's centre (FrostedTopBar.kt) — unless that
                     // leaves it too narrow: then the room between back and the pill (row 1030 review).
                     .then(
-                        if (titleFitsCentred) {
+                        if (pillAtStart) {
+                            if (titleFitsCentred) Modifier.padding(horizontal = mirroredInset) else Modifier.padding(start = startClear, end = BarGutter)
+                        } else if (titleFitsCentred) {
                             Modifier.padding(horizontal = max(max(if (onBack != null) BackInset else WordmarkInset, ActionsInset), actionsReserve))
                         } else {
                             // Beside the pill the title starts past the back circle's 44 dp glass (14 + 2 + 44 = 60 dp), not under it.
@@ -275,11 +291,18 @@ fun AuraFrostedTopBar(
         if (accessory != null || actions != null) {
             Row(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
+                    .align(if (pillAtStart) Alignment.CenterStart else Alignment.CenterEnd)
                     .then(if (accessory != null) Modifier.fillMaxWidth().padding(start = BarGutter) else Modifier)
                     // A filling accessory leaves no title to centre: only the pill alone is measured.
                     .then(if (accessory == null) Modifier.onSizeChanged { actionsWidthPx = it.width } else Modifier)
-                    .padding(end = BarGutter - TouchSlack),
+                    .then(
+                        if (pillAtStart) {
+                            // Row 1135: on the leading gutter, or after «Atrás» (its 48 dp box and the bar's 8 dp gap).
+                            Modifier.padding(start = BarGutter - TouchSlack + (if (onBack != null) AuraSpacing.MinTouchTarget + AccessoryGap else 0.dp))
+                        } else {
+                            Modifier.padding(end = BarGutter - TouchSlack)
+                        },
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (accessory != null) {
@@ -414,6 +437,7 @@ private const val SCRIM_STOPS = 16
  * Row 1064 (review): with [phoneDetail] (the artist and list pages of the new design on the phone) the Liquid Glass switch does
  * not count — the blur samples the page's own haze source, never the shell's — as the bar of row 1051; Modo ligero and
  * Android < 12 still get the page-colour fade.
+ * Row 1140: the tabs (Inicio, Novedades, Radio, the Library hub) pass the album page's own gate, [auraDetailTopFadeOn].
  */
 @Composable
 private fun auraTopFadeGlassOn(phoneDetail: Boolean = false): Boolean =
@@ -428,23 +452,18 @@ private fun auraTopFadeGlassOn(phoneDetail: Boolean = false): Boolean =
 internal fun auraDetailTopFadeOn(): Boolean = auraBitChordChrome() && auraPaneWidthDp().dp < AURA_WIDE_HERO_MIN_WIDTH
 
 /**
- * Row 1064: the top blur of a list page (YouTube Music, own, Spotify / Apple, collections), at full strength where it is a real
- * blur. Where it is not ([hazeState] null: Modo ligero, Android < 12) the page-colour fade comes in over the strip's own height of
- * scroll, so it never washes the list's cover at rest. The page's tone ([AuraPalette.PageGroundDrawn]) is read while drawing:
- * its ease redraws this strip, it recomposes nothing (row 1065).
+ * Row 1064 + owner 2026-12-11: the top blur of a list page (YouTube Music, own, Spotify / Apple, collections). Like Inicio —
+ * none over the cover at rest; full once the header (cover) has scrolled away, then it stays on while the list scrolls. The
+ * page's tone ([AuraPalette.PageGroundDrawn]) is read while drawing: its ease redraws this strip, it recomposes nothing
+ * (row 1065).
  */
 @Composable
 internal fun AuraListTopFade(hazeState: HazeState?, listState: LazyListState, modifier: Modifier = Modifier) {
-    val stripPx = with(LocalDensity.current) { (auraTopBarHeight() + FadeRun).toPx() }
-    val scrimAlpha = remember(listState, stripPx) {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / stripPx).coerceIn(0f, 1f)
-        }
-    }
+    val coverFade = rememberAuraTopChromeScroll(listState)
     AuraTopFadeBlur(
         hazeState = hazeState,
         pageColor = { AuraPalette.PageGroundDrawn },
-        topFadeAlpha = if (hazeState != null) ({ 1f }) else ({ scrimAlpha.value }),
+        topFadeAlpha = coverFade.topFadeAlpha,
         modifier = modifier,
         phoneDetail = true,
     )
@@ -462,9 +481,13 @@ fun rememberAuraTopFadeHazeState(phoneDetail: Boolean = false): HazeState? =
  * Marks the page content (the list) as what [AuraTopFadeBlur] blurs. Nothing with a null [state].
  * Row 1032 (review): also tells the «sonando» bars inside it to hold still while under the strip ([auraTopFadeCoverWatch]),
  * so music playing never makes the blur redo itself every frame.
+ *
+ * Row 1151 (review): [noBar] on a tab with no frosted bar, the same as its [AuraTopFadeBlur]'s, so the bars hold still only
+ * under its shorter strip.
  */
-fun Modifier.auraTopFadeSource(state: HazeState?): Modifier =
-    (if (state == null) this else this.then(AuraTopFadeSourceElement)).run { if (state == null) this else hazeSource(state) }
+fun Modifier.auraTopFadeSource(state: HazeState?, noBar: Boolean = false): Modifier =
+    (if (state == null) this else if (noBar) this.then(AuraTopFadeSourceNoBarElement) else this.then(AuraTopFadeSourceElement))
+        .run { if (state == null) this else hazeSource(state) }
 
 /**
  * BitChord's scroll edge at the top of the screen: what scrolls up under the status bar and the floating controls is
@@ -487,6 +510,8 @@ fun AuraTopFadeBlur(
     modifier: Modifier = Modifier,
     /** Row 1064 (review): the artist and list pages of the new design on the phone; see [auraTopFadeGlassOn]. */
     phoneDetail: Boolean = false,
+    /** Row 1151 (review): a tab with no frosted bar ([auraTabContentTop]): the strip covers the status bar and its [FadeRun] only. */
+    noBar: Boolean = false,
 ) {
     val currentAlpha by rememberUpdatedState(topFadeAlpha)
     val visible by remember { derivedStateOf { currentAlpha() > 0f } }
@@ -495,7 +520,7 @@ fun AuraTopFadeBlur(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(auraTopBarHeight() + FadeRun)
+                .height(if (noBar) auraTabContentTop() + FadeRun else auraTopBarHeight() + FadeRun)
                 .graphicsLayer {
                     alpha = currentAlpha().coerceIn(0f, 1f)
                     compositingStrategy = CompositingStrategy.Offscreen
@@ -522,7 +547,7 @@ fun AuraTopFadeBlur(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(inset + ScrimHeight)
+                .height(inset + if (noBar) FadeRun else ScrimHeight)
                 .graphicsLayer { alpha = currentAlpha().coerceIn(0f, 1f) }
                 .drawWithCache {
                     val color = pageColor()

@@ -125,7 +125,7 @@ class ArtistVideoGridGuardTest {
         for (path in listOf("ui/newui/AuraArtistItemsScreen.kt", "ui/newui/AuraAlbumGridScreens.kt")) {
             val src = main(path)
             assertTrue(path, src.contains("val videoHeavy = "))
-            assertTrue(path, src.contains("val columns = auraSeeAllColumns(maxWidth)\n"))
+            assertTrue(path, src.contains("val columns = auraWideGridColumns(auraWideSizingPaneDp(), if (videoHeavy) AuraWideItem.Video else AuraWideItem.Cover) ?: auraSeeAllColumns(maxWidth)\n"))
             assertTrue(path, src.contains("val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }"))
             assertTrue(path, src.contains("videoCellWidth = videoCellWidth,"))
             assertFalse(path, src.contains("auraSeeAllColumns(maxWidth, videoHeavy)"))

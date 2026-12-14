@@ -41,7 +41,7 @@ def main():
         js = None
         for base in probe.BASES:
             try:
-                js = probe.fetch(base.format(h=h))
+                js = probe.fetch(base.format(hash=h))
                 break
             except Exception:  # noqa: BLE001
                 continue

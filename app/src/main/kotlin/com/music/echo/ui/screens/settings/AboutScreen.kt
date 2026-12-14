@@ -2,6 +2,8 @@
 
 package iad1tya.echo.music.ui.screens.settings
 
+import iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround
+import iad1tya.echo.music.ui.component.auraSettingsBarPlate
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,6 +41,11 @@ import iad1tya.echo.music.ui.newui.AuraPanelSkin
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.component.AuraSettingsDialIconSquare
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel
+import iad1tya.echo.music.ui.component.auraSettingsDialOn
+import iad1tya.echo.music.ui.component.auraSettingsDialSquareFill
+import iad1tya.echo.music.ui.component.dialPlates
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import java.util.Calendar
@@ -49,8 +56,8 @@ private data class Feature(val icon: Int, val title: String, val subtitle: Strin
 
 private val PLAYBACK_FEATURES = listOf(
     Feature(R.drawable.play, "Reproducción sin cortes y transiciones", "Reproducción gapless y transición suave entre canciones, activada de fábrica: 5 segundos con la curva Cruce natural, en la que las dos canciones suenan juntas y la que sale SIEMPRE baja de verdad (cada una con su propio reloj, sin hueco). Puedes elegir entre 9 curvas y de 1 a 15 segundos en Ajustes ▸ Reproductor. La app memoriza dónde acaba la música real de cada canción, así el fundido cubre música y nunca silencio; y al cambiar de canción a mano la entrada es suave (estilo AIMP), desactivable"),
-    Feature(R.drawable.volume_up, "Volumen Seguro", "Activado por defecto. Iguala el volumen entre canciones: baja las muy altas y sube las silenciosas (hasta +12 dB), con un ajuste progresivo para que no se noten tirones, y las protege con un limitador de picos: ninguna pista salta de golpe. Puedes apagarlo en Ajustes ▸ Sonido. Es la única nivelación de volumen que hay en la app; no corre ninguna otra por debajo"),
-    Feature(R.drawable.tune, "Calidad de audio y ruta de la señal", "La cadena interna trabaja en coma flotante de 32 bits en equipos de gama media y alta (en gama baja se usa entero, para no penalizar la fluidez). Si no activas nada —ni ecualizador ni Volumen Seguro— la señal pasa intacta; ten en cuenta que de fábrica el Volumen Seguro viene encendido, así que sí hay procesado salvo que lo apagues. La música se transmite en Opus a la máxima calidad disponible"),
+    Feature(R.drawable.volume_up, "Volumen Seguro", "Iguala el volumen entre canciones: baja las muy altas y sube las silenciosas (hasta +12 dB), con un ajuste progresivo para que no se noten tirones, y las protege con un limitador de picos: ninguna pista salta de golpe. Se enciende y se apaga en Ajustes ▸ Sonido. Es la única nivelación de volumen que hay en la app; no corre ninguna otra por debajo"),
+    Feature(R.drawable.tune, "Calidad de audio y ruta de la señal", "La cadena interna trabaja en coma flotante de 32 bits en equipos de gama media y alta (en gama baja se usa entero, para no penalizar la fluidez). Si no hay nada activado en el ecualizador ni en Ajustes ▸ Sonido, la señal pasa intacta; ten en cuenta que de fábrica vienen encendidos el ecualizador (perfil «Aura Universal Pro v2») y varios ajustes de Sonido, así que sí hay procesado salvo que los apagues. La música se transmite en Opus a la máxima calidad disponible"),
     Feature(R.drawable.refresh, "Recargar en Opus", "Desde el menú del reproductor, vuelve a cargar el audio de la canción actual en Opus si un stream viene con fallos o quieres refrescarlo, conservando el punto donde ibas. No aplica a archivos locales ni mientras emites por Cast"),
     Feature(R.drawable.offline, "Modo ahorro de datos", "Un solo interruptor en Ajustes ▸ Reproductor que fuerza el audio en Opus y desactiva letras automáticas, videos, precarga, fondos animados y scrobbling mientras está activo, para gastar el mínimo de datos. Apagado por defecto: tus ajustes de calidad quedan guardados y vuelven intactos al desactivarlo"),
     Feature(R.drawable.equalizer, "Tempo y tono", "Ajusta la velocidad y el tono de forma independiente desde el menú del reproductor"),
@@ -90,7 +97,7 @@ private val LYRICS_FEATURES = listOf(
 )
 
 private val LIBRARY_FEATURES = listOf(
-    Feature(R.drawable.library_music, "Biblioteca y sincronización", "Sincroniza el contenido de tu cuenta de Google desde el avatar («Sincronizar biblioteca ahora») o Ajustes ▸ Importar: me gusta, álbumes, artistas, suscripciones, playlists, subidas y biblioteca. En segundo plano se actualiza sola cada 3 días (también puedes elegir cada día, cada semana, o apagarla). La hora de la última sincronización solo se marca cuando termina de verdad"),
+    Feature(R.drawable.library_music, "Biblioteca y sincronización", "Sincroniza el contenido de tu cuenta de Google desde el avatar («Sincronizar biblioteca ahora») o Ajustes ▸ Importar: me gusta, álbumes, artistas, suscripciones, playlists, subidas y biblioteca. En segundo plano puede actualizarse sola cada día, cada 3 días o cada semana (en una instalación nueva empieza apagada). La hora de la última sincronización solo se marca cuando termina de verdad"),
     Feature(R.drawable.account, "Cuentas", "Un solo apartado reúne tus servicios conectados —tu cuenta de Google, Spotify, Last.fm y ListenBrainz— para ver el estado, iniciar sesión o desconectar cada uno desde el mismo sitio; al tocar tu cuenta de Google o Spotify vas directo a su sección de importación, y Last.fm/ListenBrainz abren su configuración de Scrobbling"),
     Feature(R.drawable.search, "Buscadores en Biblioteca", "Un buscador dentro de tus artistas seguidos, otro dentro de tus canciones, otro entre tus playlists y otro dentro de cada playlist, para encontrar al instante lo que ya tienes guardado"),
     Feature(R.drawable.add, "Agregar música a tus playlists", "Al final de tus playlists editables aparece 'Canciones sugeridas' según el contenido de la lista (con vista previa sin salir y botón + para agregar al instante) y 'Artistas destacados'. El botón 'Agregar música' abre una ventana con búsqueda global en todo el catálogo, Desde Replay, Agregado recientemente y selección múltiple de tu biblioteca para meter varias de una vez. Al agregar a playlist, las listas que usaste hace poco aparecen primero"),
@@ -110,7 +117,7 @@ private val IMPORT_FEATURES = listOf(
     Feature(R.drawable.library_music, "Deezer y Tidal (biblioteca completa)", "De Deezer: pega el enlace de una playlist pública, o el de tu PERFIL para traer de golpe tus canciones favoritas, álbumes guardados, artistas seguidos y playlists. Límite real y sin rodeos: tu perfil y tus listas tienen que ser PÚBLICOS, porque Deezer cerró el registro de aplicaciones nuevas y no existe forma de iniciar sesión. De Tidal (en beta): inicias sesión con tu cuenta y traes toda tu colección, incluidas las listas privadas, o pegas el enlace de una — pero siempre con sesión de Tidal iniciada"),
     Feature(R.drawable.share, "Apple Music", "Aquí no hay importación dentro de la app y no queremos fingir que la hay: Apple no permite que otras apps entren en tu biblioteca. Lo que Aura hace es guiarte paso a paso por la transferencia oficial de Apple y abrirte la página correcta, que es la vía que de verdad funciona"),
     Feature(R.drawable.account, "Importar de Spotify", "Trae tus playlists, tus me gusta y tus álbumes guardados, y vuelve a seguir a tus artistas. También puedes pegar el enlace de cualquier lista pública de Spotify —aunque no sea tuya y sin iniciar sesión— para importarla. Lo importado se queda en tu biblioteca de Aura: aquí no hace falta tu cuenta de Google"),
-    Feature(R.drawable.sync, "Sincronización programada", "Mantén al día tu cuenta de Google (toda la biblioteca) y las listas de Spotify que elijas. Cuenta de Google: cada 3 días por defecto, o cada día / cada semana / apagada. Spotify: la frecuencia que elijas"),
+    Feature(R.drawable.sync, "Sincronización programada", "Mantén al día tu cuenta de Google (toda la biblioteca) y las listas de Spotify que elijas. Cuenta de Google: apagada en una instalación nueva, o cada día / cada 3 días / cada semana. Spotify: la frecuencia que elijas"),
 )
 
 private val SOCIAL_FEATURES = listOf(
@@ -205,10 +212,13 @@ fun AboutScreen(
 ) {
     // ONE flag read for the whole screen — 13 panels and ~70 rows all take it as a parameter, so the
     // screen holds exactly one DataStore subscription instead of one per card.
-    val skin = rememberAuraPanelSkin()
+    // Row 1137: on «C · Dial» every panel of the page is a group's opaque plate.
+    val skin = rememberAuraPanelSkin().dialPlates()
     // The redesign's ground. Only on a dark theme: on a light one `darkGround` is false and the page
     // keeps `surface`, exactly as today.
-    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
+    val deepSettings = skin.darkGround && auraOnSettingsDeepGround()
+    val ground = if (deepSettings) Color.Transparent else if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -217,6 +227,7 @@ fun AboutScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             LargeTopAppBar(
+                modifier = Modifier.auraSettingsBarPlate(deepSettings),
                 title = {
                     Text(
                         text = stringResource(R.string.about),
@@ -250,14 +261,14 @@ fun AboutScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(
                     LocalPlayerAwareWindowInsets.current.only(
-                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                        WindowInsetsSides.Horizontal,
                     ),
                 ),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 top = innerPadding.calculateTopPadding() + 8.dp,
                 end = 16.dp,
-                bottom = 32.dp,
+                bottom = 32.dp + LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(),
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -541,7 +552,8 @@ private fun AboutSectionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
+        // Row 1137: «C · Dial»'s group label (capitals only drawn; TalkBack reads the title as passed).
+        if (auraSettingsDialOn()) AuraSettingsDialPlateLabel(title) else Text(
             text = title,
             // The render's `.mh` group header: tracked monospace at low opacity. The STRING is never
             // touched — no `.uppercase()`, no retype — so the Spanish and its accents stay exactly
@@ -587,7 +599,8 @@ private fun AboutFeatureRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Surface(
+        // Row 1137: «C · Dial»'s coloured square with the white glyph.
+        if (auraSettingsDialOn()) AuraSettingsDialIconSquare(icon, auraSettingsDialSquareFill(title)) else Surface(
             // The frame keeps its classic 42 dp in BOTH paths so the text column does not shift the
             // moment the flag flips; only the plate behind the glyph goes, exactly as the render
             // draws a bare accent glyph with no icon plate.
@@ -631,7 +644,8 @@ private fun AboutFeatureRow(
 @Composable
 private fun AboutDivider(skin: AuraPanelSkin) {
     HorizontalDivider(
-        modifier = Modifier.padding(start = 78.dp, end = 20.dp),
+        // Row 1137: on «C · Dial» the text starts after the 30 dp square (20 + 30 + 14), and so does the divider.
+        modifier = Modifier.padding(start = if (auraSettingsDialOn()) 64.dp else 78.dp, end = 20.dp),
         thickness = 0.5.dp,
         color = skin.hairline,
     )

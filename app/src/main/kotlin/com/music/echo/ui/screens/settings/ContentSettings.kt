@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -86,6 +88,7 @@ import iad1tya.echo.music.constants.EnableYouLyPlusKey
 import iad1tya.echo.music.constants.EnablePaxsenixKey
 import iad1tya.echo.music.constants.UnisonLyricsEnabledKey
 import iad1tya.echo.music.constants.EnableLimusicKey
+import iad1tya.echo.music.constants.EnableLrcRedKey
 import iad1tya.echo.music.constants.EnableNeteaseKey
 import iad1tya.echo.music.constants.EnableQQMusicKey
 import iad1tya.echo.music.constants.EnableYouTubeSubtitleLyricsKey
@@ -230,6 +233,7 @@ fun ContentSettings(
     val (enableLimusic, onEnableLimusicChange) = rememberPreference(key = EnableLimusicKey, defaultValue = true)
     val (enableNetease, onEnableNeteaseChange) = rememberPreference(key = EnableNeteaseKey, defaultValue = true)
     val (enableQQMusic, onEnableQQMusicChange) = rememberPreference(key = EnableQQMusicKey, defaultValue = true)
+    val (enableLrcRed, onEnableLrcRedChange) = rememberPreference(key = EnableLrcRedKey, defaultValue = true)
     val (enableYouTubeSubtitle, onEnableYouTubeSubtitleChange) = rememberPreference(key = EnableYouTubeSubtitleLyricsKey, defaultValue = false)
     // SPOTIFY LYRICS (SimpMusic parity): opt-in, default OFF, login-gated.
     val (enableSpotifyLyrics, onEnableSpotifyLyricsChange) = rememberPreference(
@@ -261,7 +265,7 @@ fun ContentSettings(
     )
     val (homeHybrid, onHomeHybridChange) = rememberPreference(
         iad1tya.echo.music.constants.HomeHybridKey,
-        defaultValue = true
+        defaultValue = iad1tya.echo.music.constants.HomeHybridDefault
     )
     val homeMode = iad1tya.echo.music.ui.newui.AuraHomeMode.of(tasteOnlyHome, homeHybrid)
     var showHomeModeDialog by rememberSaveable { mutableStateOf(false) }
@@ -287,6 +291,16 @@ fun ContentSettings(
             runCatching { iad1tya.echo.music.reco.WeeklyDiscoveryWorker.showInLibrary(app, checked) }
         }
         if (checked) iad1tya.echo.music.reco.WeeklyDiscoveryWorker.runNow(context, force = false)
+    }
+    // Row 1268 (owner 2026-12-14): «Guardar en mi Biblioteca los estrenos de los artistas que sigo», OFF by default. The key holds when it
+    // was turned on (0 = off): only the releases the radar stores from then on are saved (ReleaseRadarWorker.Pass.saveFollowedReleases).
+    val (saveFollowedReleasesSince, onSaveFollowedReleasesSinceChange) = rememberPreference(
+        iad1tya.echo.music.constants.SaveFollowedReleasesSinceKey,
+        defaultValue = 0L
+    )
+    val saveFollowedReleases = saveFollowedReleasesSince > 0L
+    val onSaveFollowedReleasesToggle: (Boolean) -> Unit = { checked ->
+        onSaveFollowedReleasesSinceChange(if (checked) System.currentTimeMillis() else 0L)
     }
     // Default ON: WiFi-only genre learning made GenreCache dead in the car (mobile data), which is where
     // the infinite queue runs — so the genre steer had nothing to steer with. MUST stay in sync with the
@@ -618,12 +632,13 @@ fun ContentSettings(
             "Limusic".takeIf { enableLimusic },
             "Netease".takeIf { enableNetease },
             "QQMusic".takeIf { enableQQMusic },
+            "LrcRed".takeIf { enableLrcRed },
             // Login-gated provider: only draggable when both the toggle and the sp_dc session exist.
             "Spotify".takeIf { enableSpotifyLyrics && spotifySession },
         )
 
         
-        val savedOrder = LyricsProviderRegistry.deserializeProviderOrder(lyricsProviderOrder)
+        val savedOrder = LyricsProviderRegistry.deserializeProviderOrder(lyricsProviderOrder) { it in enabledProviders }
         val normalizedOrder = savedOrder + defaultOrder.filter { it !in savedOrder }
 
         val lyricsIcon = painterResource(R.drawable.lyrics)
@@ -888,8 +903,9 @@ fun ContentSettings(
 
     Column(
         Modifier
-            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
+            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
             .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
             .padding(horizontal = 16.dp),
     ) {
         Material3SettingsGroup(
@@ -1425,6 +1441,27 @@ fun ContentSettings(
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.lyrics),
+                    title = { Text("lrc.red") },
+                    description = { Text("Letras sincronizadas de lrc.red, muchas palabra por palabra") },
+                    trailingContent = {
+                        Switch(
+                            checked = enableLrcRed,
+                            onCheckedChange = onEnableLrcRedChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (enableLrcRed) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onEnableLrcRedChange(!enableLrcRed) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
                     title = { Text("Aura Hi-Res (subtítulos)") },
                     description = { Text("Subtítulos del vídeo como letra. Apagado por defecto: ahora mismo no se están entregando") },
                     trailingContent = {
@@ -1680,6 +1717,28 @@ fun ContentSettings(
                             android.widget.Toast.LENGTH_SHORT,
                         ).show()
                     }
+                ),
+                // Row 1268: the followed artists' new releases saved to the library by the radar pass (OFF by default).
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.library_add),
+                    title = { Text(stringResource(R.string.save_followed_releases_title)) },
+                    description = { Text(stringResource(R.string.save_followed_releases_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = saveFollowedReleases,
+                            onCheckedChange = onSaveFollowedReleasesToggle,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (saveFollowedReleases) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onSaveFollowedReleasesToggle(!saveFollowedReleases) }
                 ),
                 // Registry 811 (owner H6a): everything hidden from recommendations, with an undo per row.
                 Material3SettingsItem(

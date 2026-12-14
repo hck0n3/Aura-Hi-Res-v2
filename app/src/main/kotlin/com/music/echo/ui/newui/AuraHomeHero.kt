@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -35,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,8 +58,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -73,9 +78,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -253,16 +262,16 @@ private object AuraHomeHeroArtistSongs {
 }
 
 /**
- * The hero for the new design's Inicio on a phone held upright, or null: off ([enabled] false — the previous design, TV and
- * car), on a wide or short window (tablet, unfolded foldable, landscape: their Inicio is unchanged), or with nothing to show
- * ([auraHomeHeroPlan]). The saved day's artist is drawn at once — also on a new day's first start, until that day's is read
- * (once) — and the faces shown are saved back for the next start. The day turns at midnight (one wait, no polling) and is
- * read again whenever Inicio resumes.
+ * The hero for the new design's Inicio, or null: off ([enabled] false — the previous design, TV and car), on a short window
+ * (landscape phone: not enough height), or with nothing to show ([auraHomeHeroPlan]). Owner 2026-12-11: also on an unfolded
+ * foldable / tablet (not only Compact), so «Tu sonido de hoy» stays premium when desplegado. The saved day's artist is drawn
+ * at once — also on a new day's first start, until that day's is read (once) — and the faces shown are saved back for the next
+ * start. The day turns at midnight (one wait, no polling) and is read again whenever Inicio resumes.
  */
 @Composable
 internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): AuraHomeHeroPlan? {
     val window = auraWindowInfo()
-    if (!enabled || window.widthClass != AuraWidthClass.Compact || window.isCompactHeight) return null
+    if (!enabled || window.isCompactHeight) return null
     val database = LocalDatabase.current
     var day by remember { mutableLongStateOf(LocalDate.now().toEpochDay()) }
     LaunchedEffect(day) {
@@ -310,6 +319,15 @@ internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): Aur
 /** How much of the window's height the hero takes on a phone (owner: «~45-50 %»). */
 private const val AURA_HERO_SCREEN_SHARE = 0.48f
 
+/** Row 1131: the share of Inicio's (and Biblioteca's) photo, from the bottom, its ground fade covered (from 46 %): it dissolves there. */
+internal const val AURA_HERO_FOOT_DISSOLVE = 1f - 0.46f
+
+/** Row 1123: the phone's share in «B · Portada y negro» (mock16: the photo 470 of 780 px). */
+private const val AURA_HERO_PORTADA_SHARE = 470f / 780f
+
+/** Wide / foldable: same share, but capped so a tall tablet does not open on a half-screen billboard. */
+private val AURA_HERO_WIDE_MAX = 380.dp
+
 /** The ▶ (DefaultSoundtrackCard.kt `SoundtrackPlaySize`, `SoundtrackPlayClearance`, `SoundtrackPlayOverhang`). */
 private val AURA_HERO_PLAY = 72.dp
 private val AURA_HERO_PLAY_CLEARANCE = AURA_HERO_PLAY + 12.dp
@@ -344,6 +362,9 @@ private val AuraHeroPlayShape = GenericShape { size, _ ->
     close()
 }
 
+/** Row 1294: the same scalloped ▶ for «Pedir música»'s «Empezar» on its full-screen page ([AuraMusicRequestPortadaPage]). */
+internal val AuraHomePlayShape: androidx.compose.ui.graphics.Shape get() = AuraHeroPlayShape
+
 /**
  * «Tu sonido de hoy» (Levyra's `DefaultSoundtrackCard`, with Aura's data, actions and palette): the photo from the top of the
  * screen (under the status bar) fading into [AuraPalette.Ground]; on it, the account's actions pill (the shared
@@ -361,9 +382,14 @@ internal fun AuraHomeHero(
     chrome: AuraHomeHeroChrome,
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Row 1123 (owner 2026-12-13, Inicio «B · Portada y negro», phone): the taller photo, the greeting and the title in two lines. */
+    portada: Boolean = false,
 ) {
     val window = auraWindowInfo()
-    val heroHeight = (window.heightDp * AURA_HERO_SCREEN_SHARE).dp
+    val wide = window.widthClass != AuraWidthClass.Compact
+    // Row 1123 (owner 2026-12-13, «B · Portada y negro»): on a phone the photo is taller; wide keeps its share and cap.
+    val share = if (portada) AURA_HERO_PORTADA_SHARE else AURA_HERO_SCREEN_SHARE
+    val heroHeight = (window.heightDp * share).dp.let { if (wide) it.coerceAtMost(AURA_HERO_WIDE_MAX) else it }
     val pullUp = auraTopBarContentPadding()
     val statusBar = auraTopBarHeight() - AuraTopBarContentHeight
     val statusBarPx = with(LocalDensity.current) { statusBar.roundToPx() }
@@ -371,27 +397,49 @@ internal fun AuraHomeHero(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints)
-                val up = pullUp.roundToPx().coerceAtMost(placeable.height)
-                layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
-            },
+            .auraHomeHeroPullUp(pullUp),
     ) {
-        AuraHomeHeroPhoto(plan = plan, px = photoPx, modifier = Modifier.matchParentSize())
+        // Row 1131: on the new design's deep ground (darker further down) the photo's foot dissolves into it, as the album's hero does.
+        val deep = AuraPalette.FlatGround
+        // Row 1134 (owner's approved mock, tablet on its side): a pane wider than tall and expanded puts the photo on the right
+        // [AURA_HERO_SIDE_SHARE], dissolving into the ground on its left edge, instead of a full-bleed crop that shows only a
+        // forehead. The open foldable, a tablet upright, the split player's pane and the phone keep the full-bleed photo.
+        val paneWidth = auraPaneWidthDp()
+        val sidePhoto = !window.isCompactHeight && paneWidth > window.heightDp && paneWidth >= AURA_EXPANDED_MIN_WIDTH_DP
+        if (sidePhoto) {
+            Box(Modifier.matchParentSize(), contentAlignment = Alignment.TopEnd) {
+                AuraHomeHeroPhoto(
+                    plan = plan,
+                    px = photoPx,
+                    modifier = Modifier.fillMaxHeight().fillMaxWidth(AURA_HERO_SIDE_SHARE).auraHomeHeroSideDissolve(deep),
+                )
+            }
+        } else {
+            AuraHomeHeroPhoto(
+                plan = plan,
+                px = photoPx,
+                modifier = Modifier.matchParentSize().then(if (deep) Modifier.auraHeroDissolve(AURA_HERO_FOOT_DISSOLVE) else Modifier),
+            )
+        }
         // Levyra's ground fade (DefaultSoundtrackCard.kt), its top stop raised so the status bar's icons read over any photo.
         Box(
             Modifier
                 .matchParentSize()
                 .drawWithCache {
                     val ground = AuraPalette.GroundDrawn
-                    val fade = Brush.verticalGradient(
-                        0f to ground.copy(alpha = 0.5f),
-                        0.18f to Color.Transparent,
-                        0.46f to Color.Transparent,
-                        0.66f to ground.copy(alpha = 0.3f),
-                        0.84f to ground.copy(alpha = 0.68f),
-                        1f to ground,
-                    )
+                    // Row 1131: on the deep ground only the status bar's stop — the photo's own foot dissolves into the ground instead.
+                    val fade = if (AuraPalette.FlatGround) {
+                        Brush.verticalGradient(0f to ground.copy(alpha = 0.5f), 0.18f to Color.Transparent)
+                    } else {
+                        Brush.verticalGradient(
+                            0f to ground.copy(alpha = 0.5f),
+                            0.18f to Color.Transparent,
+                            0.46f to Color.Transparent,
+                            0.66f to ground.copy(alpha = 0.3f),
+                            0.84f to ground.copy(alpha = 0.68f),
+                            1f to ground,
+                        )
+                    }
                     onDrawBehind { drawRect(fade) }
                 },
         )
@@ -405,6 +453,7 @@ internal fun AuraHomeHero(
                     wordmark = wordmark,
                     greeting = greeting,
                     name = name,
+                    portada = portada,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
@@ -425,11 +474,46 @@ internal fun AuraHomeHero(
     }
 }
 
+/** Row 1134: the share of the hero's width the photo takes on the right of a tablet on its side (the mock's 64 %). */
+private const val AURA_HERO_SIDE_SHARE = 0.64f
+
+/** Row 1134: the share of that photo, from its left edge, that dissolves into the ground (the mock's mask: opaque from 38 %). */
+private const val AURA_HERO_SIDE_DISSOLVE = 0.38f
+
+/**
+ * Row 1134: the side photo's mask — its left edge dissolves into the ground ([auraHeroDissolve]'s eased ramp, mirrored) and, on
+ * the deep ground ([foot]), its foot too, as the full-bleed photo's does (row 1131). One offscreen layer, redrawn only when the
+ * photo redraws: nothing per frame.
+ */
+private fun Modifier.auraHomeHeroSideDissolve(foot: Boolean): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val side = Brush.horizontalGradient(
+            *heroDissolveStops(AURA_HERO_SIDE_DISSOLVE).map { (at, color) -> (1f - at) to color }.reversed().toTypedArray(),
+        )
+        val bottom = if (foot) Brush.verticalGradient(*heroDissolveStops(AURA_HERO_FOOT_DISSOLVE)) else null
+        onDrawWithContent {
+            drawContent()
+            drawRect(brush = side, blendMode = BlendMode.DstIn)
+            if (bottom != null) drawRect(brush = bottom, blendMode = BlendMode.DstIn)
+        }
+    }
+
+/** The item pulled up by [pullUp] (the list's top padding), so it starts at the screen's top edge. */
+internal fun Modifier.auraHomeHeroPullUp(pullUp: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val up = pullUp.roundToPx().coerceAtMost(placeable.height)
+    layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
+}
+
 /** The largest photo the hero asks for (the full-screen player cover's own cap, `PLAYER_COVER_MAX_PX`). */
 private const val AURA_HERO_PHOTO_MAX_PX = 2048
 
 /** The ▶ while there is nothing to play yet (Material's disabled content alpha, as `AuraBitChordArtist.kt`'s DISABLED_ALPHA). */
 private const val AURA_HERO_PLAY_WAITING_ALPHA = 0.38f
+
+/** Row 1294: that same dimming on «Pedir música»'s «Empezar» while there is no text to send. */
+internal const val AURA_HOME_PLAY_WAITING_ALPHA = AURA_HERO_PLAY_WAITING_ALPHA
 
 /**
  * The photo, crossfaded in once when it loads, at the hero's own size in pixels [px] — or at the player cover's smaller sizes
@@ -441,9 +525,11 @@ private fun AuraHomeHeroPhoto(plan: AuraHomeHeroPlan, px: Int, modifier: Modifie
     val lean = rememberLeanMode()
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
     var failed by remember(plan.photo) { mutableStateOf(false) }
+    // Review 2026-12-12: an avatar the server refuses at the hero's size is tried at its own size before the song's cover.
+    var avatarAsIs by remember(plan.photo) { mutableStateOf(false) }
     val source = (if (failed) plan.fallbackPhoto else plan.photo) ?: return
-    val url = remember(source, dataSaver, lean, px) {
-        if (dataSaver || lean) playerCoverUrl(source, dataSaver, lean, px.toFloat()) else source.resizePlayerCover(px)
+    val url = remember(source, dataSaver, lean, px, avatarAsIs) {
+        if (dataSaver || lean) playerCoverUrl(source, dataSaver, lean, px.toFloat()) else source.resizePlayerCover(px).let { if (avatarAsIs) it else it.auraHeroSizedAvatar(px) }
     }
     val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(true).build() }
     AsyncImage(
@@ -451,9 +537,27 @@ private fun AuraHomeHeroPhoto(plan: AuraHomeHeroPlan, px: Int, modifier: Modifie
         contentDescription = null,
         contentScale = ContentScale.Crop,
         alignment = BiasAlignment(0f, -0.35f),
-        onError = { if (!failed && plan.fallbackPhoto != null && plan.fallbackPhoto != plan.photo) failed = true },
+        onError = {
+            when {
+                !failed && !avatarAsIs && !dataSaver && !lean && source.resizePlayerCover(px).auraHeroSizedAvatar(px) != source.resizePlayerCover(px) ->
+                    avatarAsIs = true
+                !failed && plan.fallbackPhoto != null && plan.fallbackPhoto != plan.photo -> failed = true
+            }
+        },
         modifier = modifier,
     )
+}
+
+/**
+ * Owner 2026-12-12 («Tu sonido de hoy tiene que mostrar las portadas en mejor calidad»): a channel's avatar (`yt3…=s176-c-k…`),
+ * which [resizePlayerCover] leaves at its small fixed size, asked for at the hero's [px] instead — Google's image server sizes
+ * those too (checked 2026-12-12: `=w2048-h2048-p-l95-rj` answers 2048 px). Anything else, unchanged. Pure.
+ */
+internal fun String.auraHeroSizedAvatar(px: Int): String {
+    if (!contains("yt3.ggpht.com/") && !contains("yt3.googleusercontent.com/")) return this
+    val cut = lastIndexOf('=')
+    if (cut < indexOf(".com/") || !Regex("""s\d+(-.*)?""").matches(substring(cut + 1))) return this
+    return substring(0, cut) + "=w$px-h$px-p-l95-rj"
 }
 
 /**
@@ -528,9 +632,9 @@ private fun AuraHomeHeroDetails(
     wordmark: AnnotatedString,
     greeting: String,
     name: String?,
+    portada: Boolean,
     modifier: Modifier,
 ) {
-    val accent = AuraPalette.Teal
     val ink = AuraPalette.OnGround
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -540,26 +644,38 @@ private fun AuraHomeHeroDetails(
             maxLines = 1,
             overflow = AuraDefaultOverflow,
         )
-        val overline = remember(greeting, name, accent) {
-            buildAnnotatedString {
-                append(greeting)
-                if (name != null) {
-                    append(", ")
-                    pushStyle(SpanStyle(color = accent))
-                    append(name)
-                    pop()
-                }
-            }
-        }
+        val overline = rememberAuraHomeHeroGreeting(greeting, name)
         Text(
             text = overline,
             // Row 1055: BitChord's strapline over a title (TopPicksShelf.kt `CardCaption` eyebrow, bodyMedium).
             style = AuraType.RowSubtitle,
-            color = AuraPalette.OnGroundMuted,
+            // Row 1123: «B · Portada y negro» draws it bigger and in full ink over the photo.
+            color = if (portada) ink else AuraPalette.OnGroundMuted,
+            fontSize = if (portada) 15.sp else TextUnit.Unspecified,
+            fontWeight = if (portada) FontWeight.SemiBold else null,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
         )
-        Text(
+        if (portada) {
+            // Row 1123: the title big, in two lines («Tu sonido / de hoy»), smaller only when it does not fit.
+            Text(
+                text = AnnotatedString(stringResource(R.string.home_hero_title)),
+                style = AuraType.ScreenTitle.copy(
+                    fontSize = 40.sp,
+                    lineHeight = 1.em,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.035).em,
+                    lineBreak = LineBreak.Heading,
+                ),
+                color = ink,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+                autoSize = TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = 40.sp),
+                modifier = Modifier
+                    .padding(end = AURA_HERO_PLAY_CLEARANCE)
+                    .semantics { heading() },
+            )
+        } else Text(
             // The same overload as [AuraBitChordHomeTitle]'s, the one that takes autoSize.
             text = AnnotatedString(stringResource(R.string.home_hero_title)),
             style = AuraType.ScreenTitle,
@@ -571,32 +687,56 @@ private fun AuraHomeHeroDetails(
                 .padding(end = AURA_HERO_PLAY_CLEARANCE)
                 .semantics { heading() },
         )
-        val leadName = plan.leadName
-        if (leadName != null || plan.faces.isNotEmpty()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(end = AURA_HERO_PLAY_CLEARANCE),
-            ) {
-                if (plan.faces.isNotEmpty()) AuraHomeHeroFaces(plan.faces)
-                if (leadName != null) {
-                    val lead = stringResource(R.string.home_hero_lead, leadName)
-                    val text = remember(lead, leadName, ink) {
-                        buildAnnotatedString {
-                            append(lead)
-                            val start = lead.indexOf(leadName)
-                            if (start >= 0) addStyle(SpanStyle(color = ink, fontWeight = FontWeight.SemiBold), start, start + leadName.length)
-                        }
+        AuraHomeHeroLead(plan = plan, modifier = Modifier.padding(end = AURA_HERO_PLAY_CLEARANCE))
+    }
+}
+
+/** The greeting with the [name] in the accent («BUENAS NOCHES, JESUS»). */
+@Composable
+private fun rememberAuraHomeHeroGreeting(greeting: String, name: String?): AnnotatedString {
+    val accent = AuraPalette.Teal
+    return remember(greeting, name, accent) {
+        buildAnnotatedString {
+            append(greeting)
+            if (name != null) {
+                append(", ")
+                pushStyle(SpanStyle(color = accent))
+                append(name)
+                pop()
+            }
+        }
+    }
+}
+
+/** The faces and «Empieza con …» (the day's artist in bold), when there is either. */
+@Composable
+private fun AuraHomeHeroLead(plan: AuraHomeHeroPlan, modifier: Modifier) {
+    val ink = AuraPalette.OnGround
+    val leadName = plan.leadName
+    if (leadName != null || plan.faces.isNotEmpty()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = modifier,
+        ) {
+            if (plan.faces.isNotEmpty()) AuraHomeHeroFaces(plan.faces)
+            if (leadName != null) {
+                val lead = stringResource(R.string.home_hero_lead, leadName)
+                val text = remember(lead, leadName, ink) {
+                    buildAnnotatedString {
+                        append(lead)
+                        val start = lead.indexOf(leadName)
+                        if (start >= 0) addStyle(SpanStyle(color = ink, fontWeight = FontWeight.SemiBold), start, start + leadName.length)
                     }
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = ink.copy(alpha = 0.72f),
-                        maxLines = 2,
-                        overflow = AuraDefaultOverflow,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
                 }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = ink.copy(alpha = 0.72f),
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
             }
         }
     }

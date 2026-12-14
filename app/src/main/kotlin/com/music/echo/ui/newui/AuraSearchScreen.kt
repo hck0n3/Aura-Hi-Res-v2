@@ -1,5 +1,8 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.ime
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -33,6 +36,21 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
@@ -47,10 +65,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.LinearEasing
@@ -176,6 +196,15 @@ fun AuraSearchScreen(
     val offlineMode = rememberOfflineState().offline
     val effectiveSource = if (offlineMode) SearchSource.LOCAL else searchSource
     val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
+    // Row 1110 (owner 2026-12-12, «C · Dial»): the phone's Buscar with the new design — icon dials, groups, small capitals.
+    val dialPhone = rememberAuraSearchDialPhone()
+    // Row 976 (review 2026-12-12): while the keyboard is up, «Buscar en» and the RECIENTES group would push the genres under it;
+    // then the source is the tag in the field and the history the one chip row above the content, as before «C · Dial».
+    val imeInsets = WindowInsets.ime
+    val imeDensity = LocalDensity.current
+    // Only the up/down flip recomposes, not every frame of the keyboard's slide.
+    val imeUp by remember(imeInsets, imeDensity) { derivedStateOf { imeInsets.getBottom(imeDensity) > 0 } }
+    val dialPlates = dialPhone && !imeUp
 
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
@@ -220,14 +249,23 @@ fun AuraSearchScreen(
         )
     }
 
+    var voiceFilled by remember { mutableStateOf(false) }
     val voice = rememberAuraVoiceSearch(
         onPartial = { spoken ->
             query = TextFieldValue(spoken, TextRange(spoken.length))
         },
+        // Owner 2026-12-12: «cuando busco por voz los resultados… no son los mismos que cuando busco por texto ni el mismo
+        // diseño». The spoken text lands in the field like typed text, so the same live panel answers it (row 977).
         onResult = { spoken ->
             query = TextFieldValue(spoken, TextRange(spoken.length))
-            searchActive = true
-            onSearch(spoken)
+            if (searchActive) {
+                keyboardController?.hide()
+            } else {
+                // Review of row 1085: opening the field asks for its focus (row 204), which would bring the keyboard back over
+                // what was just dictated; the effect below drops that focus once.
+                voiceFilled = true
+                searchActive = true
+            }
         },
     )
 
@@ -240,6 +278,10 @@ fun AuraSearchScreen(
 
     LaunchedEffect(searchActive) {
         if (searchActive) runCatching { focusRequester.requestFocus() }
+        if (voiceFilled) {
+            voiceFilled = false
+            focusManager.clearFocus()
+        }
     }
 
     // Owner directive 2026-09-04: tapping the Buscar tab of the bottom bar must land with the
@@ -259,6 +301,25 @@ fun AuraSearchScreen(
     val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
         ?: remember { mutableStateOf(null) }
     val bloom = rememberAuraBloom(mediaMetadata?.id)
+
+    // Row 1110: «Buscar en» and «RECIENTES» open each tab's list on the dial phone (they scroll away with it, row 976).
+    val dialHeader: @Composable (Modifier) -> Unit = { headerModifier ->
+        AuraSearchDialHeader(
+            offlineMode = offlineMode,
+            sourceIsLocal = effectiveSource == SearchSource.LOCAL,
+            onSource = { local -> searchSource = if (local) SearchSource.LOCAL else SearchSource.ONLINE },
+            showSource = !imeUp,
+            showRecents = query.text.isEmpty() && !pauseSearchHistory && !imeUp,
+            viewModel = linkSuggestionViewModel,
+            onSearch = { picked ->
+                query = TextFieldValue(picked, TextRange(picked.length))
+                searchActive = true
+                onSearch(picked)
+                if (!offlineMode) closePanel()
+            },
+            modifier = headerModifier,
+        )
+    }
 
     val currentInsets = LocalPlayerAwareWindowInsets.current
     val topInsetOnly = remember(currentInsets) { currentInsets.only(WindowInsetsSides.Top) }
@@ -340,6 +401,9 @@ fun AuraSearchScreen(
                 },
                 focusRequester = focusRequester,
                 onFieldTap = { searchActive = true },
+                solid = rememberAuraNewHomeScale() != null,
+                showSource = !dialPlates || query.text.isNotEmpty(),
+                sourceTag = dialPhone,
             )
 
             // Row 976 follow-up (owner 2026-12-06: «haz que el historial se adapte mejor para que… el usuario sepa que allí hay más
@@ -354,6 +418,7 @@ fun AuraSearchScreen(
                     onSearch(picked)
                     if (!offlineMode) closePanel()
                 },
+                inContent = dialPlates,
             )
 
             AnimatedVisibility(
@@ -363,6 +428,22 @@ fun AuraSearchScreen(
                 exit = shrinkVertically(animationSpec = AuraMotion.intSize) +
                     fadeOut(animationSpec = AuraMotion.float),
             ) {
+                val selectTab: (Int) -> Unit = { index ->
+                    when (index) {
+                        0 -> ActionLog.tap(ActionId.SEARCH_TAB_EXPLORE)
+                        1 -> ActionLog.tap(ActionId.SEARCH_TAB_SUGGESTIONS)
+                        else -> ActionLog.tap(ActionId.SEARCH_TAB_ALBUMS)
+                    }
+                    selectedTabIndex = index
+                }
+                if (dialPhone) {
+                    AuraSearchIconDial(
+                        cells = auraSearchDialTabs().map { (icon, labelRes) -> icon to stringResource(labelRes) },
+                        selected = selectedTabIndex,
+                        onSelect = selectTab,
+                        modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = 2.dp),
+                    )
+                } else {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
@@ -371,18 +452,13 @@ fun AuraSearchScreen(
                 ) {
                     auraSearchTabs().forEachIndexed { index, labelRes ->
                         AuraChip(
+                            glass = true,
                             text = stringResource(labelRes),
                             selected = selectedTabIndex == index,
-                            onClick = {
-                                when (index) {
-                                    0 -> ActionLog.tap(ActionId.SEARCH_TAB_EXPLORE)
-                                    1 -> ActionLog.tap(ActionId.SEARCH_TAB_SUGGESTIONS)
-                                    else -> ActionLog.tap(ActionId.SEARCH_TAB_ALBUMS)
-                                }
-                                selectedTabIndex = index
-                            },
+                            onClick = { selectTab(index) },
                         )
                     }
+                }
                 }
             }
 
@@ -456,10 +532,12 @@ fun AuraSearchScreen(
                                     }
                                 },
                         ) {
+                            CompositionLocalProvider(LocalAuraSearchDialHeader provides if (dialPhone) dialHeader else null) {
                             when (selectedTabIndex) {
                                 0 -> AuraExploreTab(navController)
                                 1 -> AuraTrendingTab(navController)
                                 else -> AuraNewAlbumsTab(navController)
+                            }
                             }
                         }
                     }
@@ -496,20 +574,16 @@ fun AuraSearchScreen(
 }
 
 /**
- * Row 1037 (owner 2026-12-09: «el menú desplegable de donde aparece mi avatar también lo quiero en la búsqueda»): Buscar's header
- * in the new design — its title as before, and on its row the actions pill of Inicio, Novedades and Biblioteca
- * ([AuraBitChordTopActions] in [AuraTopBarActionsPill]). Open, the pill takes the row and the title gives way
- * ([auraBitChordBarTitle]), as on those tabs' bar. The pill keeps the bar's 14 dp edge and gets the same width to open in, so
- * its buttons fit exactly as there; the row keeps the title line's height while it is hidden, so nothing below moves.
+ * Buscar's header in the new design: its title alone, 21 dp in. Row 1151 (owner 2026-12-13: «el botón donde sale mi avatar … solo lo
+ * quiero en la pantalla de Inicio») takes back row 1037's account pill; the row keeps the title line's height.
  */
 @Composable
 private fun AuraBitChordSearchHeader(title: String) {
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp),
     ) {
-        val barWidth = maxWidth
         val titleLine = with(LocalDensity.current) { AuraType.ScreenTitle.lineHeight.toDp() }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -522,24 +596,20 @@ private fun AuraBitChordSearchHeader(title: String) {
                     .padding(start = AuraSpacing.Gutter - SearchPillEdge),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                val shown = auraBitChordBarTitle(title)
-                if (shown != null) {
-                    Text(
-                        text = shown,
-                        style = AuraType.ScreenTitle,
-                        color = AuraPalette.OnGround,
-                        maxLines = 1,
-                        overflow = AuraDefaultOverflow,
-                        autoSize = if (auraInterInForce()) AuraScreenTitleAutoSize else null,
-                    )
-                }
+                Text(
+                    text = title,
+                    style = AuraType.ScreenTitle,
+                    color = AuraPalette.OnGround,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    autoSize = if (auraInterInForce()) AuraScreenTitleAutoSize else null,
+                )
             }
-            AuraTopBarActionsPill { AuraBitChordTopActions(barWidth = barWidth) }
         }
     }
 }
 
-/** The bar's pill edge (AuraFrostedTopBar.kt `BarGutter - TouchSlack`): the pill's outer edge, as on the other tabs. */
+/** The bar's edge (AuraFrostedTopBar.kt `BarGutter - TouchSlack`), as on the other tabs. */
 private val SearchPillEdge = 14.dp
 
 /** The three content tabs of Buscar, in the classic order and with the classic labels. */
@@ -549,7 +619,440 @@ private fun auraSearchTabs(): List<Int> = listOf(
     R.string.tab_album,
 )
 
+// ── Buscar «C · Dial» (row 1110, owner 2026-12-12) ─────────────────────────────────────────────────
+
+/** Row 1110: the phone's Buscar in the new design (OfflineHome's gate) — never the TV, the car, a tablet or a landscape phone. */
+@Composable
+internal fun rememberAuraSearchDialPhone(): Boolean {
+    val window = auraWindowInfo()
+    return rememberAuraNewHomeScale() != null && window.widthClass == AuraWidthClass.Compact && !window.isCompactHeight
+}
+
+/** Row 1110: what opens each content tab's list on the dial phone («Buscar en» + «RECIENTES»); null everywhere else. */
+internal val LocalAuraSearchDialHeader = compositionLocalOf<(@Composable (Modifier) -> Unit)?> { null }
+
+/** The chosen cell's fill in Buscar «C · Dial»: the mock's green. */
+internal val AuraSearchDialOn = Color(0xFF3E7D70)
+
+/** Buscar's three content tabs as dial cells: Radio's icons-over-labels («Explorar · Tendencias · Álbumes nuevos»). */
+private fun auraSearchDialTabs(): List<Pair<Int, Int>> = listOf(
+    R.drawable.explore_outlined to R.string.tab_explore,
+    R.drawable.trending_up to R.string.trending,
+    R.drawable.album to R.string.search_dial_new_albums,
+)
+
+/** Radio's category dial ([AuraLiveRadioCategoryDial]) filled solid for Buscar: one icon + label cell per choice, as tabs. */
+@Composable
+internal fun AuraSearchIconDial(
+    cells: List<Pair<Int, String>>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) = AuraIconDial(cells.map { (icon, label) -> painterResource(icon) to label }, selected, onSelect, modifier)
+
+/**
+ * The same dial for any [Painter] icon: Buscar's above, and the jump dial of the Ajustes pages (row 1113, `Material3SettingsGroup.kt`),
+ * whose group names may take [labelLines] lines instead of being cut.
+ */
+@Composable
+internal fun AuraIconDial(
+    cells: List<Pair<Painter, String>>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    labelLines: Int = 1,
+) {
+    val shape = RoundedCornerShape(AuraGlassCorner)
+    val cellShape = RoundedCornerShape(AuraGlassCorner - 5.dp)
+    // Review 2026-12-12: equal cells while each keeps room for its label; otherwise (six types on a narrow phone, a large
+    // font) every cell takes that room and the dial slides sideways, so no label is cut and every cell stays 48 dp or wider.
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+    val minCell = 66.dp * LocalDensity.current.fontScale
+    val share = (maxWidth - 10.dp - 6.dp * (cells.size - 1)) / cells.size
+    val equal = share >= minCell
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(AuraSearchSolidFill)
+            .then(if (equal) Modifier else Modifier.horizontalScroll(rememberScrollState()))
+            .padding(5.dp)
+            .selectableGroup(),
+    ) {
+        cells.forEachIndexed { index, (icon, label) ->
+            val on = index == selected
+            val ink = if (on) Color.White else AuraPalette.OnGround.copy(alpha = 0.85f)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                modifier = Modifier
+                    .then(if (equal) Modifier.weight(1f) else Modifier.width(minCell))
+                    .heightIn(min = AuraSpacing.MinTouchTarget)
+                    .clip(cellShape)
+                    .then(
+                        if (on) {
+                            Modifier
+                                .background(AuraSearchDialOn)
+                                .border(1.5.dp, Color.White.copy(alpha = 0.85f), cellShape)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(index) })
+                    .padding(horizontal = 2.dp, vertical = 6.dp),
+            ) {
+                Icon(
+                    painter = icon,
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = label,
+                    style = AuraType.RowSubtitle.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold),
+                    color = ink,
+                    textAlign = TextAlign.Center,
+                    maxLines = labelLines,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp),
+                )
+            }
+        }
+    }
+    }
+}
+
+/**
+ * A group's title in Buscar «C · Dial»: small capitals as Historial's ([AuraHistoryGroupLabel]), with an optional text action
+ * on the right («Borrar todo») and an optional › that opens everything of that group (the type's chip).
+ */
+@Composable
+internal fun AuraSearchGroupLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    onMore: (() -> Unit)? = null,
+    actionDescription: String? = null,
+    labelLines: Int = 1,
+) {
+    val style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 36.dp)
+            .padding(top = 10.dp, bottom = 2.dp),
+    ) {
+        Text(
+            text = text.uppercase(),
+            style = style,
+            color = AuraPalette.OnGroundMuted,
+            maxLines = labelLines,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier.weight(1f),
+        )
+        if (actionLabel != null && onAction != null) {
+            Box(
+                contentAlignment = Alignment.CenterEnd,
+                modifier = Modifier
+                    .heightIn(min = AuraSpacing.MinTouchTarget)
+                    .auraClickableInternal(onClick = onAction)
+                    .then(if (actionDescription != null) Modifier.semantics { contentDescription = actionDescription } else Modifier)
+                    .padding(start = 8.dp),
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.SemiBold),
+                    color = AuraPalette.Teal,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+        }
+        if (onMore != null) {
+            AuraIconButton(
+                icon = AuraIcons.ChevronRight,
+                contentDescription = stringResource(R.string.search_group_see_all, text),
+                onClick = onMore,
+                size = 16.dp,
+                tint = AuraPalette.Teal,
+            )
+        }
+    }
+}
+
+/** How far a row's content sits from its plate's edge in Buscar «C · Dial» (the screen's gutter is the plate's). */
+internal val AuraSearchPlateInset = 12.dp
+
+/** One row of a Buscar «C · Dial» group: a segment of one solid plate, its rows split by a hairline. */
+@Composable
+internal fun AuraSearchPlateRow(
+    first: Boolean,
+    last: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier
+            .padding(horizontal = AuraSpacing.Gutter)
+            .fillMaxWidth()
+            .auraSearchSolidSegment(first = first, last = last, dividerInset = AuraSearchPlateInset),
+    ) {
+        content()
+    }
+}
+
+/** «Buscar en» and «RECIENTES» at the top of each content tab on the dial phone (row 1110). */
+@Composable
+private fun AuraSearchDialHeader(
+    offlineMode: Boolean,
+    sourceIsLocal: Boolean,
+    onSource: (Boolean) -> Unit,
+    showSource: Boolean,
+    showRecents: Boolean,
+    viewModel: OnlineSearchSuggestionViewModel,
+    onSearch: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!showSource && !showRecents) return
+    Column(modifier.fillMaxWidth().padding(top = 6.dp)) {
+        if (showSource) AuraSearchSourceRow(offlineMode = offlineMode, sourceIsLocal = sourceIsLocal, onSource = onSource)
+        if (showRecents) AuraRecentSearchesGroup(viewModel = viewModel, onSearch = onSearch)
+    }
+}
+
+/**
+ * «Buscar en [Aura | Biblioteca]»: the field's source toggle ([SearchSourceKey]) as a plate with a two-way choice. Offline the
+ * source is pinned to what plays without a connection, so the choice gives way to «Sin conexión» and says why.
+ */
+@Composable
+private fun AuraSearchSourceRow(
+    offlineMode: Boolean,
+    sourceIsLocal: Boolean,
+    onSource: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Review 2026-12-12: from a 130 % font the choice goes under the title, so neither «Buscar en» nor «Biblioteca» is cut.
+    val stacked = LocalDensity.current.fontScale >= 1.3f
+    val choice: @Composable () -> Unit = {
+        if (offlineMode) {
+            Text(
+                text = stringResource(R.string.offline_home_title),
+                style = AuraType.Chip.copy(fontSize = 13.sp),
+                color = AuraPalette.Teal,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier
+                    .widthIn(max = 120.dp)
+                    .padding(end = 6.dp),
+            )
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(AuraShapes.Pill)
+                    .background(Color.Black.copy(alpha = 0.22f))
+                    .selectableGroup(),
+            ) {
+                listOf(false to R.string.search_scope_aura, true to R.string.filter_library).forEach { (local, labelRes) ->
+                    val on = local == sourceIsLocal
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .heightIn(min = AuraSpacing.MinTouchTarget)
+                            .selectable(
+                                selected = on,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    if (!on) {
+                                        ActionLog.tap(ActionId.SEARCH_SOURCE_TOGGLE)
+                                        onSource(local)
+                                    }
+                                },
+                            )
+                            .padding(horizontal = 4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(labelRes),
+                            style = AuraType.Chip.copy(fontSize = 13.sp),
+                            color = if (on) Color.White else AuraPalette.OnGroundMuted,
+                            maxLines = 1,
+                            overflow = AuraDefaultOverflow,
+                            modifier = Modifier
+                                .widthIn(max = if (stacked) 200.dp else 104.dp)
+                                .clip(AuraShapes.Pill)
+                                .then(if (on) Modifier.background(AuraSearchDialOn) else Modifier)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+    val plate = modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(AuraGlassCorner))
+        .background(AuraSearchSolidFill)
+        .heightIn(min = AuraGlassRowMinHeight)
+        .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+    if (stacked) {
+        Column(plate) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(32.dp)
+                .clip(AuraShapes.Card)
+                .background(AuraSearchDialOn),
+        ) {
+            AuraIconGlyph(
+                icon = when {
+                    offlineMode -> AuraIcons.CloudOff
+                    sourceIsLocal -> AuraIcons.Library
+                    else -> AuraIcons.Cloud
+                },
+                contentDescription = null,
+                size = 18.dp,
+                tint = Color.White,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.search_scope_title),
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGround,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+            Text(
+                text = stringResource(
+                    when {
+                        offlineMode -> R.string.offline_search_only_offline
+                        sourceIsLocal -> R.string.search_scope_library_hint
+                        else -> R.string.search_scope_online_hint
+                    },
+                ),
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+            }
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.CenterEnd) { choice() }
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = plate) {
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(32.dp)
+                .clip(AuraShapes.Card)
+                .background(AuraSearchDialOn),
+        ) {
+            AuraIconGlyph(
+                icon = when {
+                    offlineMode -> AuraIcons.CloudOff
+                    sourceIsLocal -> AuraIcons.Library
+                    else -> AuraIcons.Cloud
+                },
+                contentDescription = null,
+                size = 18.dp,
+                tint = Color.White,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.search_scope_title),
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGround,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+            Text(
+                text = stringResource(
+                    when {
+                        offlineMode -> R.string.offline_search_only_offline
+                        sourceIsLocal -> R.string.search_scope_library_hint
+                        else -> R.string.search_scope_online_hint
+                    },
+                ),
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+            Spacer(Modifier.width(8.dp))
+            choice()
+        }
+    }
+}
+
+/**
+ * While typing on the dial phone, the source rides in the field as a tag — «Aura» / «Biblioteca», a tap flips it as the
+ * «Buscar en» row does — or «Sin conexión», which is not a control: offline pins the source to the library.
+ */
+@Composable
+private fun AuraSearchSourceTag(offlineMode: Boolean, sourceIsLocal: Boolean, onToggleSource: () -> Unit) {
+    val label = stringResource(
+        when {
+            offlineMode -> R.string.offline_home_title
+            sourceIsLocal -> R.string.filter_library
+            else -> R.string.search_scope_aura
+        },
+    )
+    val action = stringResource(if (sourceIsLocal) R.string.search_online else R.string.search_library)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .widthIn(max = 112.dp)
+            .heightIn(min = AuraSpacing.MinTouchTarget)
+            .then(
+                if (offlineMode) {
+                    Modifier
+                } else {
+                    Modifier.auraClickableInternal(
+                        onClick = { ActionLog.tap(ActionId.SEARCH_SOURCE_TOGGLE); onToggleSource() },
+                        contentDescription = action,
+                    )
+                },
+            )
+            .padding(horizontal = 4.dp),
+    ) {
+        Text(
+            text = label,
+            style = AuraType.Chip.copy(fontSize = 12.sp),
+            color = if (offlineMode || sourceIsLocal) Color.White else AuraPalette.OnGround,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier
+                .clip(AuraShapes.Pill)
+                .background(if (offlineMode || sourceIsLocal) AuraSearchDialOn else Color.White.copy(alpha = 0.12f))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
 // ── The bar ───────────────────────────────────────────────────────────────────────────────────────
+
+/** Owner 2026-12-12 («en búsqueda hay mucho cristal»): Buscar's filled surfaces in the new design — no glass hairline. */
+internal val AuraSearchSolidFill = Color.White.copy(alpha = 0.10f)
+
+/** True inside Buscar with the new design (owner 2026-12-12, «Todo el contenido»): its chips are solid, not BitChord crystal. */
+internal val LocalAuraSearchSolid = staticCompositionLocalOf { false }
+
+/** Buscar's hosts: [LocalAuraSearchSolid] on with the new design (never the TV, the car or the previous design). */
+@Composable
+internal fun AuraSearchSolidScope(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalAuraSearchSolid provides (rememberAuraNewHomeScale() != null), content = content)
+}
 
 /**
  * The render's search field: a `SurfaceFill` card with a hairline, holding every control the classic
@@ -576,6 +1079,10 @@ internal fun AuraSearchInputBar(
     offlineMode: Boolean = false,
     sourceIsLocal: Boolean = false,
     onToggleSource: () -> Unit = {},
+    /** Owner 2026-12-12 («hay mucho cristal»): Apple Music's filled field — no glass hairline. */
+    solid: Boolean = false,
+    /** Row 1110 (Buscar «C · Dial» on the phone): the source as a text tag in the field instead of the cloud/library glyph. */
+    sourceTag: Boolean = false,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -583,8 +1090,15 @@ internal fun AuraSearchInputBar(
             .fillMaxWidth()
             .padding(horizontal = AuraSpacing.Gutter, vertical = 12.dp)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+            .then(
+                when {
+                    solid -> Modifier.background(AuraSearchSolidFill)
+                    auraBitChordGlass() -> Modifier.auraTopControlGlass(AuraShapes.Card)
+                    else -> Modifier
+                        .background(AuraPalette.SurfaceFill)
+                        .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+                },
+            )
             .padding(start = 4.dp, end = 4.dp),
     ) {
         AuraIconButton(
@@ -672,7 +1186,9 @@ internal fun AuraSearchInputBar(
         )
 
         if (showSource) {
-            if (offlineMode) {
+            if (sourceTag) {
+                AuraSearchSourceTag(offlineMode = offlineMode, sourceIsLocal = sourceIsLocal, onToggleSource = onToggleSource)
+            } else if (offlineMode) {
                 // Not a control: offline mode pins the source to the library, so a toggle here would
                 // be a button that changes nothing on screen. This states WHY instead.
                 AuraIconGlyph(

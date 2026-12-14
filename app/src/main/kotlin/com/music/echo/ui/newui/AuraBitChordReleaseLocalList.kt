@@ -113,6 +113,8 @@ internal fun AuraLocalPlaylistReleaseHeader(
             meta = meta,
             topPadding = auraReleaseHeaderTop(),
             sleeve = { side -> cover(side) },
+            // Row 1298: the list's cover grows here from the one tapped (a synced list answers to its YouTube id).
+            sleeveModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Playlist, playlist.playlist.browseId ?: playlist.playlist.id),
             actions = {
                 AuraReleasePill(
                     icon = AuraIcons.Play,
@@ -225,12 +227,15 @@ internal fun AuraLocalPlaylistReleaseHeader(
                     }
                 }
             },
-        )
-        AuraReleaseAboutTitle(stringResource(R.string.about_playlist))
-        AuraExpandableText(
-            text = stringResource(R.string.aura_local_playlist_about, playlist.playlist.name),
-            collapsedMaxLines = 2,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = AuraReleaseAboutGutter),
+            // Row 1134: beside the sleeve on a wide pane, under the header otherwise (as before).
+            about = { wide ->
+                if (!wide) AuraReleaseAboutTitle(stringResource(R.string.about_playlist))
+                AuraExpandableText(
+                    text = stringResource(R.string.aura_local_playlist_about, playlist.playlist.name),
+                    collapsedMaxLines = 2,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = if (wide) 0.dp else AuraReleaseAboutGutter),
+                )
+            },
         )
         Spacer(Modifier.height(12.dp))
     }

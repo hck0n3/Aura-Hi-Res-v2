@@ -6,6 +6,8 @@ import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround
+import iad1tya.echo.music.ui.component.auraSettingsBarPlate
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,7 +75,9 @@ fun SpotifyImportScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val context = LocalContext.current
     val skin = rememberAuraPanelSkin()
-    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.background
+    // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
+    val deepSettings = skin.darkGround && auraOnSettingsDeepGround()
+    val ground = if (deepSettings) Color.Transparent else if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.background
 
     var showSpotifySources by remember { mutableStateOf(false) }
     var showAddByLinkDialog by remember { mutableStateOf(false) }
@@ -115,6 +119,7 @@ fun SpotifyImportScreen(
         containerColor = ground,
         topBar = {
             LargeTopAppBar(
+                modifier = Modifier.auraSettingsBarPlate(deepSettings),
                 title = { Text(stringResource(R.string.spotify_import_title)) },
                 navigationIcon = {
                     IconButton(
@@ -158,11 +163,11 @@ fun SpotifyImportScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(
-                    LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                    LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)
                 ),
             contentPadding = PaddingValues(
                 top = innerPadding.calculateTopPadding(),
-                bottom = innerPadding.calculateBottomPadding() + 32.dp,
+                bottom = innerPadding.calculateBottomPadding() + 32.dp + LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(),
                 start = 16.dp,
                 end = 16.dp
             ),
@@ -706,7 +711,8 @@ private fun SpotifySourceThumbnail(source: SpotifyImportSourceUi) {
     ) {
         if (!source.thumbnailUrl.isNullOrBlank()) {
             AsyncImage(
-                model = source.thumbnailUrl,
+                // Row 1236 (owner: «Sí, en todas»): Spotify's grid of a list is its first cover.
+                model = iad1tya.echo.music.ui.newui.auraSpotifyMosaicFirst(source.thumbnailUrl.orEmpty()),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
             )

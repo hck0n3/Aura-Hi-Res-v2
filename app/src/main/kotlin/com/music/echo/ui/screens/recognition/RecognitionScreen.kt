@@ -6,6 +6,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.annotation.DrawableRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -69,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -83,17 +86,24 @@ import coil3.compose.AsyncImage
 import com.music.innertube.YouTube
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
+import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.recognition.RecognitionResolveLadder
+import iad1tya.echo.music.recognition.RecognitionResolveSlot
+import iad1tya.echo.music.recognition.RecognitionSongMatcher
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraPanelSkin
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.newui.AuraWidthClass
+import iad1tya.echo.music.ui.newui.auraWindowInfo
+import iad1tya.echo.music.ui.newui.rememberAuraNewHomeScale
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.ui.menu.AddToPlaylistDialog
 import iad1tya.echo.music.ui.newui.AuraGlassDivider
@@ -283,6 +293,8 @@ private fun RecognitionWindow(
     var resolvedSong by remember { mutableStateOf<SongItem?>(null) }
     var resolveFailed by remember { mutableStateOf(false) }
     var resolvedTrackId by remember { mutableStateOf<String?>(null) }
+    // One ladder per recognition, shared by the pre-resolve and the Play tap (review 2026-12-13).
+    val resolveSlot = remember { RecognitionResolveSlot<SongItem?>() }
 
     val successResult = (recognitionStatus as? RecognitionStatus.Success)?.result
     LaunchedEffect(successResult?.trackId) {
@@ -296,14 +308,21 @@ private fun RecognitionWindow(
         }
         resolvedSong = null
         resolveFailed = false
-        val match = resolveRecognizedSong(result)
+        val resolved = resolveSlot.resolve(result.trackId, coroutineScope) { resolveRecognizedSong(result) }
+        val match = resolved.getOrNull()
         if (match != null) {
             resolvedSong = match
             resolvedTrackId = result.trackId
         } else {
+            // A search that could not be made is not «not found»: it says so, and the id is not latched, so
+            // Play resolves again instead of keeping a failure that was only the network.
             resolveFailed = true
-            resolvedTrackId = result.trackId
-            Toast.makeText(context, R.string.recognition_resolve_failed, Toast.LENGTH_SHORT).show()
+            if (resolved.isSuccess) resolvedTrackId = result.trackId
+            Toast.makeText(
+                context,
+                if (resolved.isSuccess) R.string.recognition_resolve_failed else R.string.error_no_internet,
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 
@@ -311,7 +330,8 @@ private fun RecognitionWindow(
     // agree — see bestSongMatch), so this either plays the recognized track or plays NOTHING; it never
     // falls back to a blind first search result (that was the "plays an unrelated song" bug). The tap
     // does NOT depend on the maybe-null pre-resolved value: if the one-shot resolve hasn't finished (or
-    // resolved a PREVIOUS recognition), it resolves the shown title+artist now, in the coroutine.
+    // resolved a PREVIOUS recognition), it resolves the shown title+artist now, in the coroutine — joining
+    // the pre-resolve if it is still running, and reusing a «not found» already answered for this recognition.
     fun playRecognizedSong(result: RecognitionResult) {
         val connection = playerConnection
         if (connection == null) {
@@ -327,21 +347,31 @@ private fun RecognitionWindow(
             // for a previous recognition could still be latched for a sub-frame after a new result
             // renders. Otherwise resolve NOW, so a fast tap can't fall into a blind path.
             val cached = resolvedSong
-            val song = if (
+            val resolved = if (
                 cached != null &&
-                titleMatches(cached.title, result.title) &&
-                cached.artists.any { a -> artistMatches(a.name, result.artist) }
+                recognizedMatch(cached, result) != RecognitionSongMatcher.TitleMatch.NONE
             ) {
-                cached
+                Result.success(cached)
             } else {
-                resolveRecognizedSong(result)
+                resolveSlot.resolve(result.trackId, coroutineScope) { resolveRecognizedSong(result) }
             }
+            val song = resolved.getOrNull()
             if (song == null) {
                 // No confident YouTube Music match: tell the user and play NOTHING. Playing an
                 // unrelated top result would again be "shown != played" — the exact bug being fixed.
+                // A search that could not be made says so instead (the next tap searches again).
                 Timber.i("Recognition Play: no confident match; playing nothing")
-                Toast.makeText(context, R.string.recognition_resolve_failed, Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    if (resolved.isSuccess) R.string.recognition_resolve_failed else R.string.error_no_internet,
+                    Toast.LENGTH_SHORT,
+                ).show()
                 return@launch
+            }
+            if (cached == null && (recognitionStatus as? RecognitionStatus.Success)?.result?.trackId == result.trackId) {
+                // Found on the tap after a failed pre-resolve: Like and Add-to-playlist use it too.
+                resolvedSong = song
+                resolvedTrackId = result.trackId
             }
             // shown == played: log the resolved video id right before play (rule 4: no titles or artists).
             Timber.i("Recognition Play: resolved -> videoId=%s", song.id)
@@ -398,6 +428,12 @@ private fun RecognitionWindow(
     // chrome only: ground, glyph colours, type, radii.
     val skin = rememberAuraPanelSkin()
 
+    // Owner 2026-12-12 chose «A · Como el iPhone» (row 1115): on a phone with the new design, the big gradient circle, its
+    // rings while listening and the large cover. A wide card, the TV, the car and a light ground keep the window as before.
+    val window = auraWindowInfo()
+    val iosPhone = skin.darkGround && rememberAuraNewHomeScale() != null &&
+        window.widthClass == AuraWidthClass.Compact && !window.isCompactHeight
+
     // Mirrors YouTubeSongMenu's AddToPlaylistDialog wiring. Remote sync is NOT done here: the dialog
     // itself pushes the returned ids to the synced playlist's browseId (AddToPlaylistDialog) — adding
     // here too sent the song TWICE to the remote playlist.
@@ -430,6 +466,7 @@ private fun RecognitionWindow(
         ) {
             RecognitionWindowHeader(
                 skin = skin,
+                ios = iosPhone,
                 onHistory = {
                     // The history is still a full screen: the window goes first (its teardown also stops a live listen).
                     RecognitionWindowState.close()
@@ -447,11 +484,12 @@ private fun RecognitionWindow(
             ) { status ->
                 when (status) {
                     is RecognitionStatus.Ready -> {
-                        ReadyState(skin = skin, onStartRecognition = ::startRecognition)
+                        ReadyState(skin = skin, ios = iosPhone, onStartRecognition = ::startRecognition)
                     }
                     is RecognitionStatus.Listening -> {
                         ListeningState(
                             skin = skin,
+                            ios = iosPhone,
                             onCancel = ::cancelRecognition
                         )
                     }
@@ -462,6 +500,7 @@ private fun RecognitionWindow(
                         SuccessState(
                             result = status.result,
                             skin = skin,
+                            ios = iosPhone,
                             onPlayOnApp = { result -> playRecognizedSong(result) },
                             isResolving = resolvedSong == null && !resolveFailed,
                             isResolved = resolvedSong != null,
@@ -530,6 +569,7 @@ private fun RecognitionWindow(
 @Composable
 private fun RecognitionWindowHeader(
     skin: AuraPanelSkin,
+    ios: Boolean,
     onHistory: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -541,6 +581,7 @@ private fun RecognitionWindowHeader(
         Text(
             text = stringResource(R.string.recognize_music),
             style = AuraType.RowTitle,
+            fontWeight = if (ios) FontWeight.Bold else null,
             color = ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -549,19 +590,49 @@ private fun RecognitionWindowHeader(
                 .padding(start = 4.dp),
         )
         IconButton(onClick = { ActionLog.tap(ActionId.REC_HISTORY); onHistory() }) {
-            Icon(
-                painter = painterResource(R.drawable.history),
+            RecognitionHeaderIcon(
+                icon = R.drawable.history,
                 contentDescription = stringResource(R.string.recognition_history),
                 tint = ink,
+                circle = ios,
             )
         }
         IconButton(onClick = { ActionLog.tap(ActionId.REC_CLOSE); onClose() }) {
-            Icon(
-                painter = painterResource(R.drawable.close),
+            RecognitionHeaderIcon(
+                icon = R.drawable.close,
                 contentDescription = stringResource(R.string.close),
                 tint = ink,
+                circle = ios,
             )
         }
+    }
+}
+
+/** «A · Como el iPhone» draws each header glyph on a small grey circle; the 48 dp touch target is the IconButton around it. */
+@Composable
+private fun RecognitionHeaderIcon(
+    @DrawableRes icon: Int,
+    contentDescription: String,
+    tint: Color,
+    circle: Boolean,
+) {
+    if (!circle) {
+        Icon(painter = painterResource(icon), contentDescription = contentDescription, tint = tint)
+        return
+    }
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
@@ -603,15 +674,16 @@ private fun micInk(skin: AuraPanelSkin): Color =
 @Composable
 private fun ReadyState(
     skin: AuraPanelSkin,
+    ios: Boolean,
     onStartRecognition: () -> Unit
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+        verticalArrangement = Arrangement.spacedBy(if (ios) 4.dp else 24.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(168.dp)
+                .size(if (ios) RecognitionIosHalo else 168.dp)
                 .clip(CircleShape)
                 .background(micHalo(skin))
                 .clickable { ActionLog.tap(ActionId.REC_START); onStartRecognition() },
@@ -619,7 +691,7 @@ private fun ReadyState(
         ) {
             Box(
                 modifier = Modifier
-                    .size(132.dp)
+                    .size(if (ios) RecognitionIosMic else 132.dp)
                     .clip(CircleShape)
                     .micFill(skin),
                 contentAlignment = Alignment.Center
@@ -627,7 +699,7 @@ private fun ReadyState(
                 Icon(
                     painter = painterResource(R.drawable.mic),
                     contentDescription = null,
-                    modifier = Modifier.size(56.dp),
+                    modifier = Modifier.size(if (ios) 64.dp else 56.dp),
                     tint = micInk(skin)
                 )
             }
@@ -635,15 +707,22 @@ private fun ReadyState(
 
         Text(
             text = stringResource(R.string.tap_to_recognize),
-            style = AuraType.PlayerArtist,
-            color = skin.ink
+            style = if (ios) AuraType.PlayerTitle else AuraType.PlayerArtist,
+            fontWeight = if (ios) FontWeight.Bold else null,
+            color = skin.ink,
+            textAlign = TextAlign.Center,
         )
     }
 }
 
+/** «A · Como el iPhone»: the glow around the mic and the gradient circle itself (the mock's 250 / 170). */
+private val RecognitionIosHalo = 250.dp
+private val RecognitionIosMic = 170.dp
+
 @Composable
 private fun ListeningState(
     skin: AuraPanelSkin,
+    ios: Boolean,
     onCancel: () -> Unit
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
@@ -659,9 +738,53 @@ private fun ListeningState(
     
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+        verticalArrangement = Arrangement.spacedBy(if (ios) 12.dp else 24.dp)
     ) {
-        
+        if (ios) {
+            // «A · Como el iPhone»: the same circle with two concentric rings. The pulse is read only inside graphicsLayer (the
+            // layer phase), so it redraws the two rings and never recomposes; it lives only while this state is shown.
+            Box(
+                modifier = Modifier.size(RecognitionIosHalo),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(CircleShape)
+                        .background(micHalo(skin))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(RecognitionIosHalo - 4.dp)
+                        .graphicsLayer { alpha = 1f - 3f * (scale - 1f) }
+                        .border(2.dp, AuraPalette.Teal.copy(alpha = 0.25f), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(RecognitionIosHalo - 40.dp)
+                        .graphicsLayer {
+                            scaleX = 1f + 0.2f * (scale - 1f)
+                            scaleY = scaleX
+                        }
+                        .border(2.dp, AuraPalette.Teal.copy(alpha = 0.5f), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(RecognitionIosMic)
+                        .clip(CircleShape)
+                        .micFill(skin)
+                        .clickable { ActionLog.tap(ActionId.REC_STOP); onCancel() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.mic),
+                        contentDescription = null,
+                        modifier = Modifier.size(64.dp),
+                        tint = micInk(skin)
+                    )
+                }
+            }
+        } else
         Box(
             modifier = Modifier.size(220.dp),
             contentAlignment = Alignment.Center
@@ -711,12 +834,14 @@ private fun ListeningState(
         Text(
             text = stringResource(R.string.listening),
             // "ESCUCHANDO" is a live status, which the render sets as a tracked technical label.
-            style = AuraType.SectionLabel,
-            color = skin.accent
+            style = if (ios) AuraType.PlayerTitle else AuraType.SectionLabel,
+            fontWeight = if (ios) FontWeight.Bold else null,
+            color = if (ios) skin.ink else skin.accent
         )
 
         iad1tya.echo.music.ui.component.AuraOutlinedButton(
             onClick = { ActionLog.tap(ActionId.REC_CANCEL); onCancel() },
+            modifier = if (ios) Modifier.widthIn(min = 150.dp) else Modifier,
             shape = AuraShapes.Pill,
         ) {
             Text(stringResource(R.string.cancel))
@@ -780,55 +905,49 @@ private fun ProcessingState(skin: AuraPanelSkin) {
     }
 }
 
-// Normalize a title/artist for matching. Shazam metadata uses typographic punctuation (curly quotes,
-// en/em dashes) and one-sided "feat." credits where YouTube Music uses straight ASCII; a strict
-// equals/contains fails those LEGIT matches. Mirrors SuggestionsViewModel.normalize so the recognized
-// song resolves to the SAME YouTube Music id the rest of the app would pick.
-private fun normalizeForMatch(s: String): String =
-    s.lowercase()
-        .replace('‘', '\'') // ' left single quote
-        .replace('’', '\'') // ' right single quote (Apple-style apostrophe)
-        .replace('“', '"')  // " left double quote
-        .replace('”', '"')  // " right double quote
-        .replace('–', '-')  // – en dash
-        .replace('—', '-')  // — em dash
-        .replace(Regex("""\s*[(\[](?:feat|ft|featuring)\.?\s[^)\]]*[)\]]"""), " ")
-        .replace(Regex("""\s+(?:feat|ft|featuring)\.?\s.*$"""), " ")
-        .replace(Regex("""\s+"""), " ")
-        .trim()
-
-// Bidirectional artist match, compared NORMALIZED — same semantics as SuggestionsViewModel, so the
-// recognized song (Play / Like / Add-to-playlist) resolves to the SAME track the rest of the app picks.
-private fun artistMatches(ytArtistName: String, recognizedArtist: String): Boolean {
-    val ytNorm = normalizeForMatch(ytArtistName)
-    val recNorm = normalizeForMatch(recognizedArtist)
-    if (ytNorm.isEmpty() || recNorm.isEmpty()) return false
-    return recNorm.contains(ytNorm) || ytNorm.contains(recNorm)
-}
-
-// Bidirectional NORMALIZED title match (either side may carry a "(Remastered)"-style tail the other
-// lacks; feat credits are already stripped by normalizeForMatch).
-private fun titleMatches(ytTitle: String, recognizedTitle: String): Boolean {
-    val ytNorm = normalizeForMatch(ytTitle)
-    val recNorm = normalizeForMatch(recognizedTitle)
-    if (ytNorm.isEmpty() || recNorm.isEmpty()) return false
-    return ytNorm.contains(recNorm) || recNorm.contains(ytNorm)
-}
-
-// The single search + best-match used everywhere in this screen (one-shot pre-resolve AND the Play
-// tap), so Play, Like and Add-to-playlist all target the SAME YouTube Music song. Returns null on
-// network failure or when nothing matches confidently.
-private suspend fun resolveRecognizedSong(result: RecognitionResult): SongItem? =
-    withContext(Dispatchers.IO) {
-        YouTube.search("${result.title} ${result.artist}", YouTube.SearchFilter.FILTER_SONG)
-            .getOrNull()
-            ?.items
-            ?.filterIsInstance<SongItem>()
-            .orEmpty()
-            .let { songs -> bestSongMatch(songs, result) }
+// Title + artist agreement for a candidate, compared through RecognitionSongMatcher (accents, punctuation and
+// decorations folded on BOTH sides, the displayed text untouched). Never true without the artist check.
+private fun recognizedMatch(song: SongItem, result: RecognitionResult): RecognitionSongMatcher.TitleMatch =
+    if (RecognitionSongMatcher.artistsAgree(song.artists.map { it.name }, result.artist)) {
+        RecognitionSongMatcher.titleMatch(song.title, result.title, song.artists.map { it.name } + result.artist)
+    } else {
+        RecognitionSongMatcher.TitleMatch.NONE
     }
 
-private fun bestSongMatch(songs: List<SongItem>, result: RecognitionResult): SongItem? {
+// The single search + best-match used everywhere in this screen (one-shot pre-resolve AND the Play
+// tap), so Play, Like and Add-to-playlist all target the SAME YouTube Music song. A ladder
+// (owner 2026-12-13: «que sí o sí la busque y la reproduzca»; RecognitionResolveLadder): songs, then
+// videos (also playable), then the title without its decorations, then the unfiltered search the
+// search screen shows — at most four requests, a failed one skipped, an exact hit ends it.
+// success(null) = searched and nothing agreed; failure = no search could be made (offline), which
+// must not read as «not found».
+private suspend fun resolveRecognizedSong(result: RecognitionResult): Result<SongItem?> =
+    withContext(Dispatchers.IO) {
+        val query = "${result.title} ${result.artist}"
+        val songs = ArrayList<SongItem>()
+        fun Result<List<YTItem>>.asSongs(): Result<List<SongItem>> =
+            map { items -> items.filterIsInstance<SongItem>().filterNot { it.unavailable } }
+                .onSuccess { songs += it }
+                .onFailure { e ->
+                    Timber.w("Recognition: song search failed (%s)", e.javaClass.simpleName)
+                }
+        val steps = listOf<suspend () -> Result<List<SongItem>>>(
+            { YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).map { it.items }.asSongs() },
+            { YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO).map { it.items }.asSongs() },
+            {
+                YouTube.search(RecognitionSongMatcher.cleanTitleForSearch(result.title), YouTube.SearchFilter.FILTER_SONG)
+                    .map { it.items }.asSongs()
+            },
+            { YouTube.searchSummary(query).map { page -> page.summaries.flatMap { it.items } }.asSongs() },
+        )
+        val resolved = RecognitionResolveLadder.resolve(steps) { found -> bestSongMatch(found, result) }
+        if (resolved.isSuccess && resolved.getOrNull() == null) {
+            Timber.w("Recognition: no confident YouTube Music match (searched %d songs)", songs.size)
+        }
+        resolved
+    }
+
+private fun bestSongMatch(songs: List<SongItem>, result: RecognitionResult): RecognitionResolveLadder.Pick<SongItem>? {
     // Resolve the recognized song (the EXACT title + artist shown on screen) to a real YouTube Music
     // song. BOTH the title AND the artist must agree — there is deliberately NO title-only / first-
     // result fallback. The old title-only fallbacks resolved to a same-title (or merely substring-
@@ -836,42 +955,24 @@ private fun bestSongMatch(songs: List<SongItem>, result: RecognitionResult): Son
     // search results, so Play played a COMPLETELY UNRELATED track ("nada que ver", shown != played).
     // We also do NOT blindly trust result.youtubeVideoId (Shazam's music-VIDEO id, parsed with an
     // 11-char uri heuristic that can false-positive): it is honored ONLY as a disambiguator when that
-    // exact id is present among the FILTER_SONG results AND its title + artist already agree.
-    val match =
-        // Shazam's own YouTube id, but ONLY when confirmed among results with matching title+artist.
-        result.youtubeVideoId?.let { id ->
-            songs.firstOrNull { s ->
-                s.id == id &&
-                    titleMatches(s.title, result.title) &&
-                    s.artists.any { a -> artistMatches(a.name, result.artist) }
-            }
-        }
-        // Exact normalized title + artist.
-        ?: songs.firstOrNull { s ->
-            normalizeForMatch(s.title) == normalizeForMatch(result.title) &&
-                s.artists.any { a -> artistMatches(a.name, result.artist) }
-        }
-        // Bidirectional normalized title contains + artist. This is the only LOOSE branch, and plain
-        // substring containment is too loose on its own: "ella baila sola" CONTAINS "sola", so a
-        // recognition of "Sola" would happily resolve to "Ella Baila Sola" whenever the same artist
-        // performs both — shown != played, by the same mechanism the earlier fixes chased elsewhere.
-        // Containment stays (it is what tolerates a "(Remastered)"/"(Official Video)" tail on either
-        // side), but the pair must ALSO agree word-wise: the recognized title has to be the candidate's
-        // title modulo decoration, not merely a fragment appearing somewhere inside it.
-        ?: songs.firstOrNull { s ->
-            titleMatches(s.title, result.title) &&
-                s.artists.any { a -> artistMatches(a.name, result.artist) }
-        }
-    if (match == null) {
-        Timber.w("Recognition: no confident YouTube Music match (searched %d songs)", songs.size)
-    }
-    return match
+    // exact id is present among the results AND its title + artist already agree.
+    // The loose level is word-for-word equality without decorations, not containment: "ella baila
+    // sola" CONTAINS "sola", and a recognition of "Sola" must not resolve to "Ella Baila Sola".
+    // Shazam's confirmed id and an EXACT title end the ladder; a LOOSE one is kept while later steps look for exact.
+    result.youtubeVideoId?.let { id ->
+        songs.firstOrNull { s -> s.id == id && recognizedMatch(s, result) != RecognitionSongMatcher.TitleMatch.NONE }
+    }?.let { return RecognitionResolveLadder.Pick(it, exact = true) }
+    songs.firstOrNull { s -> recognizedMatch(s, result) == RecognitionSongMatcher.TitleMatch.EXACT }
+        ?.let { return RecognitionResolveLadder.Pick(it, exact = true) }
+    return songs.firstOrNull { s -> recognizedMatch(s, result) == RecognitionSongMatcher.TitleMatch.LOOSE }
+        ?.let { RecognitionResolveLadder.Pick(it, exact = false) }
 }
 
 @Composable
 private fun SuccessState(
     result: RecognitionResult,
     skin: AuraPanelSkin,
+    ios: Boolean,
     onPlayOnApp: (RecognitionResult) -> Unit,
     isResolving: Boolean,
     isResolved: Boolean,
@@ -884,12 +985,13 @@ private fun SuccessState(
     val resultBody: @Composable () -> Unit = {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (ios) 4.dp else 16.dp),
         ) {
             val artworkShape = AuraShapes.PlayerArtwork
             Box(
                 modifier = Modifier
-                    .size(148.dp)
+                    // «A · Como el iPhone»: the large cover, then the title in bold and the artist in the accent.
+                    .size(if (ios) 176.dp else 148.dp)
                     .aspectRatio(1f)
                     .clip(artworkShape)
                     .then(
@@ -909,7 +1011,7 @@ private fun SuccessState(
             Text(
                 text = result.title,
                 style = AuraType.PlayerTitle,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (ios) FontWeight.Bold else FontWeight.SemiBold,
                 color = skin.ink,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
@@ -919,7 +1021,7 @@ private fun SuccessState(
             Text(
                 text = result.artist,
                 style = AuraType.PlayerArtist,
-                color = skin.inkMuted,
+                color = if (ios) skin.accent else skin.inkMuted,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -954,7 +1056,7 @@ private fun SuccessState(
                         onClick = { ActionLog.tap(ActionId.REC_LIKE); onToggleLike() },
                         enabled = isResolved,
                         icon = if (isLiked) R.drawable.favorite else R.drawable.favorite_border,
-                        iconTint = if (isLiked) MaterialTheme.colorScheme.error else AuraPalette.OnGround,
+                        iconTint = if (isLiked) MaterialTheme.colorScheme.error else if (ios) AuraPalette.Teal else AuraPalette.OnGround,
                         trailing = if (isResolving) {
                             { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }
                         } else null,
@@ -965,18 +1067,24 @@ private fun SuccessState(
                         onClick = { ActionLog.tap(ActionId.REC_ADD_TO_PLAYLIST); onAddToPlaylist() },
                         enabled = isResolved,
                         icon = R.drawable.playlist_add,
+                        iconTint = if (ios) AuraPalette.Teal else AuraPalette.OnGround,
+                        trailing = if (ios && isResolving) {
+                            { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }
+                        } else null,
                     )
                     AuraGlassDivider(inset = 56.dp)
                     AuraGlassRow(
                         title = stringResource(R.string.re_listen),
                         onClick = { ActionLog.tap(ActionId.REC_AGAIN); onTryAgain() },
                         icon = R.drawable.mic,
+                        iconTint = if (ios) AuraPalette.Teal else AuraPalette.OnGround,
                     )
                     AuraGlassDivider(inset = 56.dp)
                     AuraGlassRow(
                         title = stringResource(R.string.close),
                         onClick = { ActionLog.tap(ActionId.REC_RESULT_CLOSE); onClose() },
                         icon = R.drawable.close,
+                        iconTint = if (ios) AuraPalette.Teal else AuraPalette.OnGround,
                     )
                 }
             } else Column(

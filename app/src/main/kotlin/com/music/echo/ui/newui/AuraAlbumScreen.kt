@@ -62,9 +62,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -141,6 +143,8 @@ import java.util.Locale
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -240,6 +244,9 @@ fun AuraAlbumScreen(
     val betterEdition by viewModel.betterEdition.collectAsState()
     val lookingForBetterEdition by viewModel.lookingForBetterEdition.collectAsState()
     val swapping = rememberAlbumSwap(navController, viewModel.albumId, betterEdition)
+    // Row 1262: this page took a bundle's place («Ver la otra» opens that one as itself), or its full edition came late («Abrir»).
+    val openedInsteadOf by viewModel.openedInsteadOf.collectAsState()
+    val lateEdition by viewModel.lateEdition.collectAsState()
 
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     // Ahorro de datos, exactly as the classic screen reads it: video songs hidden and the album canvas
@@ -348,6 +355,11 @@ fun AuraAlbumScreen(
     val album = albumWithSongs.takeUnless { lookingForBetterEdition || swapping }
     // Row 1040: «Lo que dijo la crítica» is read once the album is on screen (the TV has its own page and never asks).
     val criticAlbum = album?.takeIf { it.songs.isNotEmpty() }
+    // Row 1205 (review 2): at screen level, not in the foot's list item: the item leaves composition when scrolled away and would
+    // come back with no page, its shelf popping in above «Seguir escuchando» again.
+    val footerPage = rememberFooterPage<iad1tya.echo.music.db.entities.Song>(if (bitChordRelease) album?.songs.orEmpty() else emptyList()) {
+        it.asFooterSong()
+    }
     LaunchedEffect(criticAlbum?.album?.id) {
         criticAlbum?.let { viewModel.loadCriticReview(it.album.title, it.artists.firstOrNull()?.name) }
     }
@@ -428,7 +440,7 @@ fun AuraAlbumScreen(
                             thumbnailUrl = album.album.thumbnailUrl,
                             seed = album.album.thumbnailUrl,
                             lean = lean,
-                            coverModifier = Modifier.auraSharedAlbumCoverElement(album.album.id),
+                            coverModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Album, album.album.id),
                             coverOverlay = if (albumCanvasEnabled &&
                                 (canvasArtwork?.animated != null || canvasArtwork?.videoUrl != null)
                             ) {
@@ -469,6 +481,33 @@ fun AuraAlbumScreen(
             },
         ) {
             if (album != null && album.songs.isNotEmpty()) {
+                val late = lateEdition?.takeIf { it.second > 0 && it.first.browseId != album.album.id }
+                val other = openedInsteadOf
+                if (late != null || other != null) {
+                    item(key = "aura_album_edition_notice", contentType = "aura_album_edition_notice") {
+                        if (late != null) {
+                            AlbumEditionNotice(
+                                text = stringResource(R.string.album_full_edition_available, late.second),
+                                action = stringResource(R.string.album_full_edition_open),
+                                onAction = {
+                                    ActionLog.tap(ActionId.ALBUM_EDITION_OPEN)
+                                    navController.navigateOnce("album/${late.first.browseId}")
+                                },
+                                modifier = Modifier.animateItem(),
+                            )
+                        } else if (other != null) {
+                            AlbumEditionNotice(
+                                text = stringResource(R.string.album_full_edition_opened),
+                                action = stringResource(R.string.album_full_edition_see_other),
+                                onAction = {
+                                    ActionLog.tap(ActionId.ALBUM_EDITION_OTHER)
+                                    navController.navigateOnce("album/$other?asIs=true")
+                                },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                }
                 if (filteredSongs.isNotEmpty()) {
                     if (!bitChordRelease) item(key = "aura_album_songs_label", contentType = "aura_album_songs_label") {
                         AuraSectionHeader(
@@ -717,6 +756,19 @@ fun AuraAlbumScreen(
                         isPlaying = isPlaying,
                     )
                 }
+                // Owner 2026-12-12 («siempre tiene que haber abajo contenido sugerido»): the foot always ends with suggestions.
+                if (bitChordRelease && album.songs.isNotEmpty()) {
+                    item(key = "aura_album_suggested", contentType = "aura_album_suggested") {
+                        AuraSuggestedFooter(
+                            footerPage = footerPage,
+                            withOnline = versions.isEmpty() && releases.isEmpty() && related.isEmpty() && featuredOn.isEmpty() &&
+                                fromArtist.isEmpty(),
+                            excludeIds = setOf(album.album.id),
+                            navController = navController,
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
             } else if (notFound) {
                 // Terminal NOT_FOUND: the album is gone from YouTube. Deliberately NO retry — the
                 // classic screen makes the same distinction, because retrying a deleted album can only
@@ -885,6 +937,7 @@ fun AuraAlbumScreen(
  * like a phone) does not use this hero at all: the screen draws [AuraWideTop] (AuraWideHero.kt) — cover on the
  * left, title and actions on its right — because a full-width square hero on a foldable or a TV eats the screen.
  */
+@OptIn(ExperimentalHazeApi::class)
 @Composable
 internal fun AuraAlbumHero(
     thumbnailUrl: String?,
@@ -921,6 +974,8 @@ internal fun AuraAlbumHero(
      * the status bar), so the status-bar icons stay the app's light ones even over a light frame.
      */
     frameTopBarOpaque: Boolean = false,
+    /** Row 1236: [thumbnailUrl] is a list's own picture ([AuraCover]'s `listArt`). */
+    listArt: Boolean = LocalAuraListArt.current,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Hoisted: inside the inner Box the closest implicit receiver is BoxScope, not
@@ -1002,12 +1057,13 @@ internal fun AuraAlbumHero(
                         size = heroWidth,
                         // Ronda 5: destino de la transición hero — ver AuraSharedTransition.kt.
                         modifier = if (albumId != null) {
-                            Modifier.auraSharedAlbumCoverElement(albumId)
+                            Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Album, albumId)
                         } else Modifier,
                         seed = seed,
                         shape = androidx.compose.ui.graphics.RectangleShape,
                         decodeTo = if (lean) 640 else 1200,
                         ratio = 1f,
+                        listArt = listArt,
                     )
                 }
 
@@ -1026,6 +1082,12 @@ internal fun AuraAlbumHero(
             }
 
             // El desenfoque progresivo. 200 dp y radio 32 dp, los valores del original.
+            // Owner 2026-12-11: same as the artist — the cover is sharp at rest; the crystal band comes in once it scrolls.
+            val coverBlurOn by remember(listState) {
+                derivedStateOf {
+                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1037,9 +1099,15 @@ internal fun AuraAlbumHero(
                         } else if (!blurMovingMedia && canvasEnabled && (canvasPrimaryUrl != null || canvasFallbackUrl != null)) {
                             // Row 876: a hero that never scrolls away must not re-blur every canvas frame (rule 7).
                             Modifier
+                        } else if (!coverBlurOn) {
+                            Modifier
                         } else {
                             Modifier.hazeEffect(heroHaze) {
                                 blurRadius = 32.dp
+                                // Row 1156: sampled at a third of the resolution, like the shell's glass (without noise: row 1063's mosaic at
+                                // that scale).
+                                noiseFactor = 0f
+                                inputScale = HazeInputScale.Fixed(AuraFixedGlass.HAZE_INPUT_SCALE)
                                 progressive = HazeProgressive.verticalGradient(
                                     startIntensity = 0f,
                                     endIntensity = 1f,
@@ -1573,19 +1641,16 @@ private fun AuraAlbumHeader(
 
         Spacer(Modifier.height(20.dp))
 
-        // "Acerca de este álbum". The fallback sentence is the classic one, kept so an album with no
-        // fetched description still says something instead of showing an empty block.
-        val staticDescription = albumStaticDescription(album, releaseType)
-        // Owner 2026-12-03: a fetched description not in the app's language is offered translated (the static sentence never is).
-        val translation = rememberAboutTranslation(
-            descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description,
-            descriptionLanguage,
-        )
-        Column(Modifier.fillMaxWidth()) {
+        // "Acerca de este álbum". Row 1205 (owner 2026-12-14, «Los álbumes tiene información genérica»): only a text written about
+        // this album; without one there is no block (the sentence made up from its title, artist and song count is gone).
+        val fetchedAbout = descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description
+        // Owner 2026-12-03: a fetched description not in the app's language is offered translated.
+        val translation = rememberAboutTranslation(fetchedAbout, descriptionLanguage)
+        if (!fetchedAbout.isNullOrBlank()) Column(Modifier.fillMaxWidth()) {
             AuraSectionLabel(text = stringResource(R.string.about_album).uppercase(Locale.ROOT))
             Spacer(Modifier.height(6.dp))
             AuraDetailDescription(
-                text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: staticDescription,
+                text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: fetchedAbout,
                 runs = descriptionRuns?.takeUnless { translation.showsTranslation }?.map {
                     LinkSegment(text = it.text, url = it.navigationEndpoint?.urlEndpoint?.url)
                 },
@@ -1709,6 +1774,9 @@ private fun AuraAlbumReleaseHeader(
     }
     val saved = album.album.bookmarkedAt != null
     val playingThis = isPlaying && isCurrentAlbum
+    // Row 1205: only a text written about this album, never the sentence made up from its title, artist and song count.
+    val fetchedAbout = descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description
+    val translation = rememberAboutTranslation(fetchedAbout, descriptionLanguage)
     Column(modifier.fillMaxWidth()) {
         AuraBitChordReleaseHeader(
             title = album.album.title,
@@ -1718,7 +1786,7 @@ private fun AuraAlbumReleaseHeader(
             creditWraps = album.artists.size > 1,
             meta = meta,
             topPadding = auraReleaseHeaderTop(),
-            sleeveModifier = Modifier.auraSharedAlbumCoverElement(album.album.id),
+            sleeveModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Album, album.album.id),
             sleeve = { side ->
                 AuraReleaseSleeveCover(
                     thumbnailUrl = album.album.thumbnailUrl,
@@ -1812,32 +1880,33 @@ private fun AuraAlbumReleaseHeader(
                     modifier = Modifier.padding(top = 12.dp),
                 )
             },
+            // Row 1134: on a wide pane «Acerca de» sits beside the sleeve, under the title (Apple Music's album page).
+            about = { wide ->
+                if (!wide && !fetchedAbout.isNullOrBlank()) AuraReleaseAboutTitle(stringResource(R.string.about_album))
+                // Row 1147: beside the sleeve it is never shorter than the loading header's reserved room, so the buttons stay put.
+                Box {
+                    if (wide) AuraReleaseWideAboutRoom()
+                    Column(Modifier.fillMaxWidth().padding(horizontal = if (wide) 0.dp else AuraReleaseAboutGutter)) {
+                        if (!fetchedAbout.isNullOrBlank()) AuraDetailDescription(
+                            text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: fetchedAbout,
+                            runs = descriptionRuns?.takeUnless { translation.showsTranslation }?.map {
+                                LinkSegment(text = it.text, url = it.navigationEndpoint?.urlEndpoint?.url)
+                            },
+                        )
+                        if (descriptionFromApple) {
+                            Text(
+                                text = stringResource(R.string.album_description_source_apple),
+                                style = AuraType.NavLabel,
+                                color = AuraPalette.OnGroundMuted,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        descriptionWikipediaUrl?.let { AlbumWikipediaSourceLine(it) }
+                        AboutTranslationLine(translation)
+                    }
+                }
+            },
         )
-
-        val staticDescription = albumStaticDescription(album, releaseType)
-        val translation = rememberAboutTranslation(
-            descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description,
-            descriptionLanguage,
-        )
-        AuraReleaseAboutTitle(stringResource(R.string.about_album))
-        Column(Modifier.fillMaxWidth().padding(horizontal = AuraReleaseAboutGutter)) {
-            AuraDetailDescription(
-                text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: staticDescription,
-                runs = descriptionRuns?.takeUnless { translation.showsTranslation }?.map {
-                    LinkSegment(text = it.text, url = it.navigationEndpoint?.urlEndpoint?.url)
-                },
-            )
-            if (descriptionFromApple) {
-                Text(
-                    text = stringResource(R.string.album_description_source_apple),
-                    style = AuraType.NavLabel,
-                    color = AuraPalette.OnGroundMuted,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            descriptionWikipediaUrl?.let { AlbumWikipediaSourceLine(it) }
-            AboutTranslationLine(translation)
-        }
         criticReview?.let { review ->
             Spacer(Modifier.height(16.dp))
             AuraReleaseAboutTitle(stringResource(R.string.album_critics_title))
@@ -1862,6 +1931,25 @@ private fun AlbumWikipediaSourceLine(url: String) {
     )
 }
 
+/** Row 1262: one line on the album page — what happened with its full edition — and its action, in the accent colour. */
+@Composable
+private fun AlbumEditionNotice(text: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
+    Text(
+        text = buildAnnotatedString {
+            append(text)
+            append(" · ")
+            withStyle(SpanStyle(color = AuraPalette.Teal)) { append(action) }
+        },
+        style = AuraType.NavLabel,
+        color = AuraPalette.OnGroundMuted,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = AuraSpacing.Gutter, vertical = 8.dp)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAction)
+            .tvFocusable(rememberIsTvOrCar(), AuraShapes.Pill, scaleFocused = 1f),
+    )
+}
+
 /**
  * Row 1040: «Lo que dijo la crítica» — the score line («Metacritic · 90/100»), the quote (offered in the app's language like
  * «Acerca de»), its critic and publication, and Wikipedia's credit; a tap on the credit opens the article.
@@ -1874,7 +1962,7 @@ private fun AlbumCriticsCard(review: iad1tya.echo.music.utils.AlbumCriticReview,
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .padding(14.dp),
     ) {
         if (review.scoreSource != null && review.score != null) {
@@ -1958,6 +2046,8 @@ private fun AuraAlbumPreviewHeader(album: com.music.innertube.models.AlbumItem, 
         meta = album.year?.toString().orEmpty(),
         topPadding = auraReleaseHeaderTop(),
         sleeve = { side -> AuraReleaseSleeveCover(thumbnailUrl = album.thumbnail, side = side, seed = album.thumbnail) },
+        // Row 1298: the cover also lands here while the songs are read (with the rich motion only: Ronda 5 never had it).
+        sleeveModifier = if (LocalAuraRichMotion.current) Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Album, album.id) else Modifier,
         // Review: without a year the meta line is skipped; its room (the 4 dp and one labelMedium line) is kept, so the
         // buttons do not move when the real header's «Álbum · 2019 · 12 canciones · 48:31» arrives.
         extras = if (album.year == null) {
@@ -1978,28 +2068,41 @@ private fun AuraAlbumPreviewHeader(album: com.music.innertube.models.AlbumItem, 
             )
             AuraReleaseCircle(icon = AuraIcons.Plus, contentDescription = stringResource(R.string.add_to_library), onClick = {}, enabled = false)
         },
+        // Row 1147: on a wide pane «Acerca de» sits between the extras and the buttons; its collapsed room is kept empty here so
+        // Shuffle · Play · Save and the sleeve beside them do not jump when the real header arrives (row 1070).
+        about = { wide -> if (wide) AuraReleaseWideAboutRoom() },
     )
+}
+
+/**
+ * Row 1147: the room the collapsed «Acerca de» takes beside the sleeve — two lines of the release About text and its
+ * «Mostrar más» line, as [AuraDetailDescription] lays them out on a release page — drawn invisibly and silent for TalkBack.
+ * The loading header shows only this; the real one draws its About over it, so it is never shorter.
+ */
+@Composable
+private fun AuraReleaseWideAboutRoom() {
+    Column(Modifier.alpha(0f).clearAndSetSemantics {}) {
+        Text(
+            text = " \n ",
+            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge
+                .copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+            maxLines = 2,
+            overflow = AuraDefaultOverflow,
+        )
+        Text(
+            text = " ",
+            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier.padding(vertical = 4.dp),
+        )
+    }
 }
 
 internal fun albumTypeLabelRes(releaseType: String): Int = when (releaseType) {
     iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_SINGLE -> R.string.novedades_type_single
     iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_EP -> R.string.novedades_type_ep
     else -> R.string.album_text
-}
-
-/** The «Acerca de» fallback sentence when nothing was fetched, worded for [releaseType]. */
-@Composable
-internal fun albumStaticDescription(album: iad1tya.echo.music.db.entities.AlbumWithSongs, releaseType: String): String {
-    val year = album.album.year?.let { stringResource(R.string.about_release_year, it) }.orEmpty()
-    val title = album.album.title
-    val artists = album.artists.joinToString { it.name }
-    return when (releaseType) {
-        iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_SINGLE ->
-            stringResource(R.string.about_release_single, title, artists, year)
-        iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_EP ->
-            stringResource(R.string.about_release_ep, title, artists, year, album.songs.size)
-        else -> stringResource(R.string.about_release_album, title, artists, year, album.songs.size)
-    }
 }
 
 // ── Piezas compartidas con AuraArtistScreen ───────────────────────────────────────────────────────
@@ -2032,6 +2135,8 @@ internal fun AuraDetailTopBar(
 ) {
     // Row 1030: an album / playlist page of the new design wears BitChord's floating bar over its top blur.
     if (LocalAuraBitChordRelease.current) {
+        // Owner 2026-12-11: like Inicio — blur none over the cover at rest; full once the header (cover) scrolls away.
+        val coverFade = rememberAuraTopChromeScroll(listState)
         AuraReleaseTopChrome(
             title = title,
             onBack = onBack,
@@ -2043,6 +2148,7 @@ internal fun AuraDetailTopBar(
             actions = actions,
             // Row 1030 review: while there is no header (a list still loading, or its error), the bar shows the name.
             showTitle = forceOpaque,
+            topFadeAlpha = coverFade.topFadeAlpha,
         )
         return
     }

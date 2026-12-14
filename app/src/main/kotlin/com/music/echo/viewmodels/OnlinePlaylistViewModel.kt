@@ -166,6 +166,14 @@ class OnlinePlaylistViewModel @Inject constructor(
                 playlist.value = kept.playlist
                 _rawSongs.value = kept.songs
             }
+            // Row 1094: back to a list read whole this session, its kept header and that list show at once too (the network refreshes them).
+            val shownFromMemory = completedCache[name]
+            if (kept == null && shownFromMemory != null && playlist.value == null) {
+                readKept(hideVideos)?.let {
+                    playlist.value = it.playlist
+                    _rawSongs.value = shownFromMemory
+                }
+            }
 
             YouTube.playlist(playlistId)
                 .onSuccess { playlistPage ->
@@ -178,6 +186,10 @@ class OnlinePlaylistViewModel @Inject constructor(
                     val unchanged = kept?.takeIf { it.sameAs(playlistPage.playlist, pageIds, hideVideos, System.currentTimeMillis()) }
                     _rawSongs.value = unchanged?.songs ?: pageSongs
                     relatedItems.value = playlistPage.related ?: emptyList()
+                    // row 1093: the related shelves YouTube leaves for a second answer are read after the list is shown.
+                    if (playlistPage.related == null) playlistPage.continuation?.let { token ->
+                        viewModelScope.launch(Dispatchers.IO) { YouTube.playlistRelated(token).onSuccess { relatedItems.value = it } }
+                    }
                     continuation = playlistPage.songsContinuation
                     _isLoading.value = false
                     refreshStoredThumbnail(playlistPage.playlist)

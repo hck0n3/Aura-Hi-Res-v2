@@ -2,6 +2,7 @@ package iad1tya.echo.music.cloud
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import iad1tya.echo.music.R
 import iad1tya.echo.music.extensions.isInternetConnected
 import java.io.IOException
 import javax.inject.Inject
@@ -56,7 +57,14 @@ class CloudRepository @Inject constructor(
 
     /** Forgets the account: its section of rclone.conf is deleted. Nothing in the cloud is touched. */
     suspend fun disconnect(provider: CloudProvider) {
-        rc { it.call(RcRequests.deleteRemote(provider.remoteName)) }
+        try {
+            rc { it.call(RcRequests.deleteRemote(provider.remoteName)) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.tag(TAG).w("cloud: %s disconnect failed (%s)", provider.label, CloudLogLabel.of(e))
+            throw e
+        }
         Timber.tag(TAG).i("cloud: %s disconnected", provider.label)
     }
 
@@ -90,6 +98,7 @@ class CloudRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            Timber.tag(TAG).w("cloud: %s sign-in stopped by %s", provider.label, CloudLogLabel.of(e))
             on(CloudLoginEvent.Fail(failureOf(e)))
         } finally {
             val outcome = state
@@ -112,27 +121,76 @@ class CloudRepository @Inject constructor(
     private suspend fun signIn(client: RcClient, provider: CloudProvider, on: (CloudLoginEvent) -> Unit) {
         // A sign-in left half-way by an earlier attempt still holds port 53682: free it first.
         runCatching { client.call(RcRequests.oauthStop()) }
-        val parameters = CloudLoginPolicy.createParameters(provider)
+        // Row 1211: rclone's own «go back to rclone» page is replaced by Aura's, whose button brings the app back.
+        val parameters = CloudLoginPolicy.createParameters(provider) + (CloudLoginReturnPage.PARAMETER to returnPage())
         val jobId = RcResponses.jobId(client.call(RcRequests.createRemoteAsync(provider.remoteName, provider.type, parameters)))
-        if (jobId < 0) return on(CloudLoginEvent.Fail(CloudFailure.OTHER))
+        if (jobId < 0) {
+            Timber.tag(TAG).w("cloud: %s sign-in got no job", provider.label)
+            return on(CloudLoginEvent.Fail(CloudFailure.OTHER))
+        }
 
         val job = awaitJob(client, jobId, on) ?: return
-        if (!job.success) return on(CloudLoginEvent.Fail(CloudLoginPolicy.classify(job.error)))
+        if (!job.success) {
+            Timber.tag(TAG).w("cloud: %s sign-in job ended unsuccessfully", provider.label)
+            return on(CloudLoginEvent.Fail(CloudLoginPolicy.classify(job.error)))
+        }
+        Timber.tag(TAG).i("cloud: %s browser step done", provider.label)
         on(CloudLoginEvent.BrowserDone)
 
         var out = RcResponses.configOut(job.output)
         var asked = 0
+        var failure = CloudFailure.OTHER
+        var stepFailures = 0
+        var otherFailures = 0
+        // Row 1235: drives the provider refused (ids stay in memory, never in the log), the one just offered, and how many
+        // candidates there are.
+        val refusedDrives = mutableSetOf<String>()
+        var offeredDrive: String? = null
+        var driveCount = 0
         while (out.state.isNotEmpty()) {
+            // Row 1235: a step with no question carries rclone's Error; only its HTTP status and the reason are logged.
+            if (out.error.isNotEmpty()) {
+                // Once a step said «sign in again» (401), that stays the reason.
+                if (failure != CloudFailure.RECONNECT) failure = CloudLoginPolicy.classifyStep(out.error)
+                val status = CloudLoginPolicy.httpStatusOf(out.error)
+                val drive = offeredDrive
+                var refusal = false
+                if (drive != null && CloudLoginPolicy.isDriveRefusal(status)) {
+                    refusedDrives += drive
+                    refusal = true
+                }
+                offeredDrive = null
+                // Refusals get one try per candidate; any other step error (403, 401, 5xx, network) at most MAX_STEP_ERRORS.
+                if (++stepFailures >= CloudLoginPolicy.stepErrorLimit(driveCount) ||
+                    (!refusal && ++otherFailures >= CloudLoginPolicy.MAX_STEP_ERRORS)
+                ) {
+                    Timber.tag(TAG).w("cloud: %s sign-in step failed %d times (%s, http=%d)", provider.label, stepFailures, failure, status)
+                    return on(CloudLoginEvent.Fail(failure))
+                }
+                Timber.tag(TAG).w("cloud: %s sign-in step reported a problem (%s, http=%d)", provider.label, failure, status)
+            }
             val question = out.question
-            val answer = question?.let { CloudLoginPolicy.answer(provider, it) }
-            if (answer == null || ++asked > CloudLoginPolicy.MAX_QUESTIONS) return on(CloudLoginEvent.Fail(CloudFailure.OTHER))
+            val answer = CloudLoginPolicy.reply(provider, out, refusedDrives)
+            if (answer == null || ++asked > CloudLoginPolicy.MAX_QUESTIONS) {
+                // The option name is rclone's own constant (e.g. config_driveid), never the user's data.
+                Timber.tag(TAG).w("cloud: %s sign-in question not answered (%s, asked=%d)", provider.label, question?.name, asked)
+                return on(CloudLoginEvent.Fail(failure))
+            }
+            if (question?.name == "config_driveid") {
+                val candidates = CloudLoginPolicy.driveCandidates(question.examples)
+                driveCount = candidates.size
+                offeredDrive = answer
+                Timber.tag(TAG).i("cloud: %s drive candidate %d/%d", provider.label, candidates.indexOf(answer) + 1, question.examples.size)
+            }
             out = RcResponses.configOut(client.call(RcRequests.continueConfig(provider.remoteName, out.state, answer, parameters)))
         }
         // The token works: the root of the account lists.
         try {
             client.call(RcRequests.list(provider.remoteName, ""))
         } catch (e: RcException) {
-            return on(CloudLoginEvent.Fail(CloudLoginPolicy.classify(e.rcError)))
+            val reason = CloudLoginPolicy.classify(e.rcError)
+            Timber.tag(TAG).w("cloud: %s first listing failed (%s, http=%d)", provider.label, reason, e.status)
+            return on(CloudLoginEvent.Fail(reason))
         }
         on(CloudLoginEvent.Verified)
     }
@@ -151,17 +209,47 @@ class CloudRepository @Inject constructor(
                 if (status.running && url != null) {
                     on(CloudLoginEvent.AuthUrl(url))
                     if (!CloudLoginPolicy.isLoopbackAuthUrl(url)) return null
+                    Timber.tag(TAG).i("cloud: sign-in page handed to the browser")
                     pageShown = true
                 } else if (System.currentTimeMillis() - started > CloudLoginPolicy.AUTH_URL_WAIT_MS) {
+                    Timber.tag(TAG).w("cloud: sign-in page never came up")
                     on(CloudLoginEvent.Fail(CloudFailure.OTHER))
                     return null
                 }
             }
             delay(CloudLoginPolicy.POLL_MS)
         }
+        // Row 1211: Android may hold Aura (and rclone with it) still while the browser is in front, so the clock can run out
+        // before the first look after coming back; a sign-in that finished meanwhile (token saved) is finished, not thrown
+        // away as too slow. One look is not enough when the code came in just now: a short bounded grace, counted from this
+        // look, and longer only while rclone is trading the code for the token (review of row 1211).
+        val lateStart = System.currentTimeMillis()
+        var last = RcResponses.jobStatus(client.call(RcRequests.jobStatus(jobId)))
+        while (!last.finished && CloudLoginPolicy.keepWaitingAfterDeadline(
+                System.currentTimeMillis() - lateStart,
+                codeReceived = pageShown && !RcResponses.oauthStatus(client.call(RcRequests.oauthStatus())).running,
+            )
+        ) {
+            delay(CloudLoginPolicy.POLL_MS)
+            currentCoroutineContext().ensureActive()
+            last = RcResponses.jobStatus(client.call(RcRequests.jobStatus(jobId)))
+        }
+        if (last.finished) return last
         on(CloudLoginEvent.Timeout)
         return null
     }
+
+    /** Row 1211: the page the browser shows after the provider's consent, in the user's language. */
+    private fun returnPage(): String = CloudLoginReturnPage.template(
+        CloudLoginReturnPage.Texts(
+            doneTitle = context.getString(R.string.cloud_return_done_title),
+            doneBody = context.getString(R.string.cloud_return_done_body),
+            failedTitle = context.getString(R.string.cloud_return_failed_title),
+            failedBody = context.getString(R.string.cloud_return_failed_body),
+            back = context.getString(R.string.cloud_return_back),
+        ),
+        context.resources.configuration.locales[0].toLanguageTag(),
+    )
 
     /** After anything but success: rclone's webserver and job stopped, the half-made remote removed. */
     private suspend fun cleanUp(provider: CloudProvider) {

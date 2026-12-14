@@ -1,5 +1,6 @@
 package iad1tya.echo.music.releaseradar
 
+import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import iad1tya.echo.music.db.entities.UpcomingReleaseEntity
 import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
 import iad1tya.echo.music.utils.AppleMusicAlbumPage
@@ -102,6 +103,28 @@ object AppleReleases {
         }
     }.getOrNull()
 
+    /** Second review of row 1215: one collection's songs (ms, 0 when Apple gave none) and how many music videos its count holds. */
+    data class Tracks(val songsMs: List<Int>, val videos: Int)
+
+    /**
+     * Review of row 1215: each collection's songs and music videos of a `lookup?id=…&entity=song` answer — the proof
+     * [UpcomingDueCheck.proves] needs. Only `kind` song is a song: «the eternal sunshine tour live» counts 24 = 23 songs + 1 video,
+     * «HABIBTI (FOMO)» 24 with 9 videos (2026-12-14). A collection with no track row is absent. Null when it is not an iTunes answer.
+     */
+    internal fun parseTracks(body: String): Map<String, Tracks>? = runCatching {
+        val results = json.parseToJsonElement(body.trim()).obj()?.get("results").arr() ?: return@runCatching null
+        results.mapNotNull { it.obj() }
+            .filter { it["wrapperType"].str() == "track" }
+            .mapNotNull { o -> o["collectionId"].str()?.let { it to o } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, tracks) ->
+                Tracks(
+                    songsMs = tracks.filter { it["kind"].str() == "song" }.map { (it["trackTimeMillis"] as? JsonPrimitive)?.intOrNull ?: 0 },
+                    videos = tracks.count { it["kind"].str() == "music-video" },
+                )
+            }
+    }.getOrNull()
+
     /** What one pass learns, split: released inside [windowStart]..[today] and announced for after [today]; only the artists' OWN albums. */
     data class Split(val released: List<Release>, val upcoming: List<Release>)
 
@@ -133,6 +156,19 @@ object AppleReleases {
 
     fun epochOf(date: LocalDate): Long = date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
 
+    /** Row 1217: `prunePastUpcoming`'s bound — the cards whose day is before the user's [today] (never one still to come). */
+    fun pruneBefore(today: LocalDate): Long = epochOf(today)
+
+    /**
+     * Review of row 1216: another source's (Spotify's) cards whose album the radar pass read with another date — Spotify's date now,
+     * never a guessed one. Matched by the album id only (the card's id is Spotify's album id), so a single with the album's name never
+     * moves the album's card.
+     */
+    fun correctedSpotifyCards(rows: List<UpcomingReleaseEntity>, dates: Map<String, LocalDate>): List<UpcomingReleaseEntity> =
+        rows.filterNot(::isAppleUpcoming).mapNotNull { row ->
+            dates[row.id]?.takeIf { it != dayOf(row) }?.let { row.copy(releaseEpochMs = epochOf(it)) }
+        }
+
     /** The «Próximamente» row of an Apple release; [previous] keeps the user's «Guardar al salir». */
     fun upcomingRow(release: Release, auraArtistId: String, previous: UpcomingReleaseEntity?): UpcomingReleaseEntity =
         UpcomingReleaseEntity(
@@ -149,18 +185,208 @@ object AppleReleases {
     /**
      * The «Próximamente» shelf as drawn: an Apple card for a release another source already announces is left out (the other card
      * stays), and an Apple «No disponible aún» card older than [unavailableKeptSince] is dropped even before the next pass prunes it.
+     * Owner 2026-12-12 («los estrenos si ya estrenaron no los mantengas allí»): a card whose release is already in the radar goes —
+     * [released] is the radar's latest day per `ReleaseRadarMatching.dedupeKey`, matched only from the card's day (a day early for
+     * the stores' time zones; a title-track single out weeks before its album does not take the album's card) and only when both
+     * artist and title keep letters after the key's folding ([letterKey], eighth review: a non-Latin title by its own letters) — and another source's card goes
+     * on its day, presaved or not (the radar pass still saves a presaved album from the stored row). Fifth/sixth reviews of row 1215:
+     * [released] as [releasedDays] builds it — Apple's «Instagram (feat. Blessd & Wisin)» card is out with Spotify's single «Instagram»
+     * ([releasedOn]); and an Apple card goes beside another source's card of the same release, a guest credit apart, of the same days.
      */
-    fun visibleUpcoming(rows: List<UpcomingReleaseEntity>, today: LocalDate): List<UpcomingReleaseEntity> {
-        val others = rows.filterNot(::isAppleUpcoming).mapTo(HashSet()) { ReleaseRadarMatching.dedupeKey(it.artistName, it.title) }
+    fun visibleUpcoming(
+        rows: List<UpcomingReleaseEntity>,
+        today: LocalDate,
+        released: Map<String, LocalDate> = emptyMap(),
+    ): List<UpcomingReleaseEntity> {
+        val othersRows = rows.filterNot(::isAppleUpcoming)
+        // Eighth review: by [letterKey] (every letter kept: «LOVE 사랑» is not «LOVE 이별»).
+        val others = othersRows.mapNotNullTo(HashSet()) { letterKey(it.artistName, it.title) }
+        // Sixth review (M7): another source's card by its own key (a title without a guest credit) → its days.
+        val othersDays = othersRows.mapNotNull { card -> letterKey(card.artistName, card.title)?.let { it to dayOf(card) } }
+            .groupBy({ it.first }, { it.second })
         val oldest = unavailableKeptSince(today)
         return rows.filter { row ->
-            !isAppleUpcoming(row) ||
-                (ReleaseRadarMatching.dedupeKey(row.artistName, row.title) !in others && !dayOf(row).isBefore(oldest))
+            val key = letterKey(row.artistName, row.title)
+            val out = releasedOn(row.artistName, row.title, released)?.let { !it.isBefore(dayOf(row).minusDays(1)) } == true
+            val announcedElsewhere = (key != null && key in others) || letterCreditFreeKey(row.artistName, row.title)?.let { bare ->
+                othersDays[bare].orEmpty().any { kotlin.math.abs(it.toEpochDay() - dayOf(row).toEpochDay()) <= 1 }
+            } == true
+            when {
+                out -> false
+                isAppleUpcoming(row) -> !announcedElsewhere && !dayOf(row).isBefore(oldest)
+                else -> dayOf(row).isAfter(today)
+            }
         }
     }
 
+    /**
+     * Third review of row 1215: the Apple cards a pass is about to write back, without those whose release a «Próximamente» check
+     * turned into a radar row meanwhile ([rows] of their keys) — the rule [visibleUpcoming] hides them by: a row of the same release
+     * ([releasedOn]) from the card's day − 1 on. An older single of the album's name keeps the album's card.
+     */
+    fun withoutReleased(cards: List<UpcomingReleaseEntity>, rows: List<ReleaseRadarItem>): List<UpcomingReleaseEntity> {
+        val released = releasedDays(rows)
+        return cards.filterNot { card ->
+            releasedOn(card.artistName, card.title, released)?.let { !it.isBefore(dayOf(card).minusDays(1)) } == true
+        }
+    }
+
+    /**
+     * Fifth review of row 1215: the keys a release answers to — its radar key ([ReleaseRadarMatching.dedupeKey]) and the same without a
+     * guest credit, a store suffix or an explicit mark ([UpcomingDueCheck.creditlessKey]); none whose artist or title folds to nothing
+     * (a non-Latin title would collide with every other one of its artist). Sixth/seventh reviews: only for the rows a pass reads by
+     * key; whether a release is OUT goes by [releasedOn], and which card inherits «Guardar al estrenarse» by [sameCardRelease], one way.
+     */
+    fun releaseKeys(artist: String, title: String): List<String> =
+        listOf(ReleaseRadarMatching.dedupeKey(artist, title), UpcomingDueCheck.creditlessKey(artist, title))
+            .filter { !it.startsWith("|") && !it.endsWith("|") }
+            .distinct()
+
+    /** A radar key that folds to letters on both sides (a non-Latin title folds to nothing: it would collide). */
+    private fun validKey(key: String): String? = key.takeIf { !it.startsWith("|") && !it.endsWith("|") }
+
+    /**
+     * Sixth review of row 1215: the key of a title WITH a store suffix, an explicit mark or a guest credit, without them («Instagram
+     * (feat. Blessd & Wisin)» → «Instagram»); null when the title has none (its own key is all there is).
+     */
+    fun creditFreeKey(artist: String, title: String): String? {
+        val bare = validKey(UpcomingDueCheck.creditlessKey(artist, title)) ?: return null
+        return bare.takeIf { it != ReleaseRadarMatching.dedupeKey(artist, title) }
+    }
+
+    private val ASCII_FOLD = Regex("[a-z0-9 ]*")
+
+    /**
+     * Row 1215 (eighth review): the key [releasedDays], [releasedOn] and [visibleUpcoming] compare by — the radar key
+     * ([ReleaseRadarMatching.dedupeKey]) when the artist and the title fold to Latin letters and digits only (unchanged for them), else
+     * both folded with every letter kept ([ArtistDiscography.fold]: the radar key keeps only a-z and 0-9, so «LOVE 사랑» and «LOVE 이별»
+     * were both «love» and one hid or skipped the other). Null when either folds to nothing.
+     */
+    fun letterKey(artist: String, title: String): String? {
+        val a = ArtistDiscography.fold(artist)
+        val t = ArtistDiscography.fold(title)
+        if (a.isEmpty() || t.isEmpty()) return null
+        return if (ASCII_FOLD.matches(a) && ASCII_FOLD.matches(t)) validKey(ReleaseRadarMatching.dedupeKey(artist, title)) else "$a|$t"
+    }
+
+    /** [creditFreeKey] in [letterKey] form. */
+    private fun letterCreditFreeKey(artist: String, title: String): String? {
+        val bare = letterKey(artist, UpcomingDueCheck.creditlessTitle(title)) ?: return null
+        return bare.takeIf { it != letterKey(artist, title) }
+    }
+
+    /** [releasedDays]' entries for a single or an EP, by its own key: what a card with a guest credit may match ([releasedOn]). */
+    private const val SINGLE_KEY_PREFIX = "single:"
+
+    /**
+     * Fifth/sixth reviews of row 1215: the radar's latest day per key of its rows (what [visibleUpcoming] and [withoutReleased] read) —
+     * every row by its own key, and a single or an EP also as [SINGLE_KEY_PREFIX] + its key.
+     */
+    fun releasedDays(rows: Collection<ReleaseRadarItem>): Map<String, LocalDate> {
+        val released = HashMap<String, LocalDate>()
+        for (row in rows) {
+            // Eighth review: a hidden year-only row is not drawn anywhere; it does not stand for a release either.
+            if (ReleaseRadarRetention.isHiddenYt(row)) continue
+            val day = row.releaseDate.toLocalDate()
+            val key = letterKey(row.artist, row.title) ?: continue
+            released.merge(key, day) { a, b -> maxOf(a, b) }
+            if (row.type == ReleaseRadarMatching.TYPE_SINGLE || row.type == ReleaseRadarMatching.TYPE_EP) {
+                released.merge(SINGLE_KEY_PREFIX + key, day) { a, b -> maxOf(a, b) }
+            }
+        }
+        return released
+    }
+
+    /**
+     * Sixth review of row 1215: the radar's latest day of a card's release — a row of its own key; or, for a card whose title carries
+     * a guest credit or a store suffix ([creditFreeKey]: Apple keeps «(feat. X)» in a single's name), a SINGLE or an EP of the title
+     * without it (Spotify's «Instagram»). Never the other way round: an album «X» is not out because the single «X (feat. Y)» of its
+     * eve is, and a single does not take an album card's credit-free name.
+     */
+    fun releasedOn(artist: String, title: String, released: Map<String, LocalDate>): LocalDate? {
+        val own = letterKey(artist, title)?.let { released[it] }
+        val single = letterCreditFreeKey(artist, title)?.let { released[SINGLE_KEY_PREFIX + it] }
+        return listOfNotNull(own, single).maxOrNull()
+    }
+
+    /**
+     * Row 1215 (fourth review): a card the pass must not drop although Apple no longer gives it as a card — its eve, its day or the
+     * days the radar still searches it ([unavailableKeptSince]), with no release row of its key yet ([withoutReleased]). The pass
+     * skipped it (held by an older single of that name, or not the artist's newest): the «Próximamente» check proves it. Sixth review:
+     * never a card whose title has no radar key (a non-Latin title): the check cannot look it up, so it is not kept for it.
+     */
+    fun awaitsItsRow(card: UpcomingReleaseEntity, today: LocalDate, rows: Collection<ReleaseRadarItem>): Boolean {
+        val day = dayOf(card)
+        return releaseKeys(card.artistName, card.title).isNotEmpty() &&
+            !day.isAfter(today.plusDays(1)) && !day.isBefore(unavailableKeptSince(today)) &&
+            withoutReleased(listOf(card), rows.toList()).isNotEmpty()
+    }
+
+    /**
+     * Sixth review of row 1215: the marked («Guardar al estrenarse») Apple cards Apple no longer gives at all ([splitIds]: every id of
+     * its answer) for an artist it answered ([answeredArtists]) — a pre-order's id replaced at release, or withdrawn. Only these pass
+     * their mark on ([sameCardRelease]).
+     */
+    fun goneMarkedCards(
+        existing: List<UpcomingReleaseEntity>,
+        splitIds: Set<String>,
+        answeredArtists: Set<String>,
+    ): List<UpcomingReleaseEntity> =
+        existing.filter { isAppleUpcoming(it) && it.presaved && it.id !in splitIds && it.artistId in answeredArtists }
+
+    /**
+     * Sixth review of row 1215: whether the new card [b] is the release of the gone marked card [a] — the same day and artist, and the
+     * same title. Seventh review: one way only, as [creditFreeKey]: the same title a store suffix or an explicit mark apart
+     * ([UpcomingDueCheck.exactTitleKey]: «X» and «X [Clean]»), or [a]'s title without its guest credit is [b]'s («Instagram (feat.
+     * Blessd & Wisin)» → «Instagram»); never the marked album «X» to the single «X (feat. Y)». Titles compared with every letter kept.
+     */
+    fun sameCardRelease(a: UpcomingReleaseEntity, b: UpcomingReleaseEntity): Boolean {
+        if (dayOf(a) != dayOf(b) || nameKey(a.artistName) != nameKey(b.artistName)) return false
+        val own = UpcomingDueCheck.exactTitleKey(b.title)
+        if (own.isEmpty()) return false
+        return own == UpcomingDueCheck.exactTitleKey(a.title) || own == UpcomingDueCheck.creditlessTitleKey(a.title)
+    }
+
+    /**
+     * Sixth review of row 1215: the «Próximamente» cards a check found already out under another radar key (card id → that album's
+     * playId), stored as `id<TAB>playId` (the same form as the remembered Apple ids).
+     */
+    fun readHeldCards(entries: Set<String>): Map<String, String> = entries.mapNotNull { entry ->
+        val tab = entry.indexOf('\t')
+        if (tab > 0 && tab < entry.length - 1) entry.substring(0, tab) to entry.substring(tab + 1) else null
+    }.toMap()
+
+    fun writeHeldCards(held: Map<String, String>): Set<String> = held.map { (id, playId) -> "$id\t$playId" }.toSet()
+
     /** Apple answers the iTunes API's rate limit with 403 (seen 2026-12-03, empty body); 429 is the standard code for it. */
     fun isRateLimited(status: Int): Boolean = status == 403 || status == 429
+
+    /**
+     * After a pass met the rate limit, the Apple step asks nothing for this long: Apple documents about 20 calls a minute, so a pull
+     * made right after it would only be refused again and keep the limit on. The next pass after it asks as usual.
+     */
+    const val RATE_LIMIT_COOLDOWN_MS = 60_000L
+
+    fun coolingDown(limitedAtMs: Long, nowMs: Long): Boolean = nowMs - limitedAtMs in 0L until RATE_LIMIT_COOLDOWN_MS
+
+    /**
+     * The order of a pass's lookups: the artists Apple answered longest ago (or never) first. A rate limit stops a pass part-way
+     * through, always after the same first batches, so the artists past that point were never asked; now they go first next pass.
+     * Ties keep their order.
+     */
+    fun oldestAnsweredFirst(appleIds: List<String>, answeredAt: Map<String, Long>): List<String> =
+        appleIds.sortedBy { answeredAt[it] ?: Long.MIN_VALUE }
+
+    /** When Apple last answered each artist's lookup, stored as "appleId\tepochMs"; unreadable entries are dropped. */
+    fun readAnsweredAt(stored: Set<String>): Map<String, Long> = stored.mapNotNull { entry ->
+        val tab = entry.indexOf('\t')
+        if (tab <= 0) return@mapNotNull null
+        entry.substring(tab + 1).toLongOrNull()?.let { entry.substring(0, tab) to it }
+    }.toMap()
+
+    /** [answeredAt] with the [answered] artists stamped [nowMs], kept only for the Apple ids still remembered ([keep]). */
+    fun writeAnsweredAt(answeredAt: Map<String, Long>, answered: Set<String>, nowMs: Long, keep: Set<String>): Set<String> =
+        (answeredAt + answered.associateWith { nowMs }).filterKeys { it in keep }.map { (id, at) -> "$id\t$at" }.toSet()
 
     /**
      * The Apple id of [name] from album hits already fetched (artist name to artist id, e.g. the radar's iTunes album search): the id

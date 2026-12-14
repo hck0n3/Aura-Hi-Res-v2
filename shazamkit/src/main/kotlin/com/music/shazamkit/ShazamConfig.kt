@@ -26,6 +26,9 @@ object ShazamConfig {
 
     const val DEFAULT_HOST = "amp.shazam.com"
 
+    /** Second keyless host answering the same tag request (provider "direct-cdn"), tried before the relay. */
+    const val DEFAULT_CDN_HOST = "cdn.shazam.com"
+
     /** {uuid1}/{uuid2} are substituted per request; keep them literal in any override. */
     const val DEFAULT_PATH_TEMPLATE = "/discovery/v5/en/US/android/-/tag/{uuid1}/{uuid2}"
 
@@ -44,8 +47,12 @@ object ShazamConfig {
      */
     const val DEFAULT_RELAY_URL = "https://round-math-d64e.toberto4000.workers.dev/recognize"
 
-    /** Cascade order of recognition providers. "direct" = keyless amp.shazam.com, "relay" = Aura Worker probe. */
-    val DEFAULT_PROVIDER_ORDER: List<String> = listOf("direct", "relay")
+    /**
+     * Cascade order of recognition providers. "direct" = keyless amp.shazam.com, "direct-cdn" = the same request to
+     * cdn.shazam.com, "relay" = Aura Worker probe. A published providerOrder REPLACES this list: one written before
+     * "direct-cdn" existed (["direct", "relay"]) simply leaves it out.
+     */
+    val DEFAULT_PROVIDER_ORDER: List<String> = listOf("direct", "direct-cdn", "relay")
 
     // ── Live config (starts at defaults; overridden only by a valid published value) ─────────────
 
@@ -54,6 +61,9 @@ object ShazamConfig {
 
     @Volatile
     var host: String = DEFAULT_HOST
+
+    @Volatile
+    var cdnHost: String = DEFAULT_CDN_HOST
 
     @Volatile
     var pathTemplate: String = DEFAULT_PATH_TEMPLATE
@@ -79,9 +89,11 @@ object ShazamConfig {
         userAgents: List<String>? = null,
         relayUrl: String? = null,
         providerOrder: List<String>? = null,
+        cdnHost: String? = null,
     ) {
         enabled?.let { this.enabled = it }
         host?.trim()?.takeIf { it.isNotEmpty() }?.let { this.host = it }
+        cdnHost?.trim()?.takeIf { it.isNotEmpty() }?.let { this.cdnHost = it }
         // A path template is only usable if it still carries both placeholders.
         pathTemplate?.trim()?.takeIf {
             it.contains("{uuid1}") && it.contains("{uuid2}")
@@ -97,6 +109,7 @@ object ShazamConfig {
     fun resetToDefaults() {
         enabled = true
         host = DEFAULT_HOST
+        cdnHost = DEFAULT_CDN_HOST
         pathTemplate = DEFAULT_PATH_TEMPLATE
         userAgents = DEFAULT_USER_AGENTS
         relayUrl = DEFAULT_RELAY_URL

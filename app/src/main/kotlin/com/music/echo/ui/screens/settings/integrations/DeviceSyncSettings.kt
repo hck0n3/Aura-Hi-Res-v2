@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -86,7 +88,9 @@ fun DeviceSyncSettings(
     val context = LocalContext.current
 
     val skin: AuraPanelSkin = rememberAuraPanelSkin()
-    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
+    val deepSettings = skin.darkGround && auraOnSettingsDeepGround()
+    val ground = if (deepSettings) Color.Transparent else if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
 
     var server by rememberPreference(DeviceSyncServerKey, "")
     var code by rememberPreference(DeviceSyncCodeKey, "")
@@ -173,7 +177,9 @@ fun DeviceSyncSettings(
         DeviceSyncHub.Connection.Off -> stringResource(R.string.device_sync_status_off)
         DeviceSyncHub.Connection.Connecting -> stringResource(R.string.device_sync_status_connecting)
         DeviceSyncHub.Connection.Connected -> stringResource(R.string.device_sync_status_connected, devices.size.coerceAtLeast(1))
-        is DeviceSyncHub.Connection.Retrying -> stringResource(R.string.device_sync_status_retrying, c.inSeconds)
+        // Row 1276: the wait is not counted down any more, so the text names no seconds.
+        is DeviceSyncHub.Connection.Retrying -> stringResource(R.string.device_sync_status_retrying)
+        DeviceSyncHub.Connection.WaitingForNetwork -> stringResource(R.string.device_sync_status_waiting_network)
     }
     val codeCopied = stringResource(R.string.device_sync_code_copied)
     val libraryText = when (val s = libraryStatus) {
@@ -215,8 +221,9 @@ fun DeviceSyncSettings(
     ) {
         Column(
             Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal))
                 .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
         ) {
             Spacer(
                 Modifier.windowInsetsPadding(
@@ -422,6 +429,7 @@ fun DeviceSyncSettings(
         }
 
         iad1tya.echo.music.ui.component.AuraTopAppBar(
+            deepGround = deepSettings, // Row 1131 review: a flat ground keeps a flat bar; row 1213: on the Ajustes deep ground, its depth.
             title = { Text(stringResource(R.string.device_sync_title)) },
             navigationIcon = {
                 IconButton(

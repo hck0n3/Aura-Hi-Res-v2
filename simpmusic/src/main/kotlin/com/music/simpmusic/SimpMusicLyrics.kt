@@ -18,7 +18,8 @@ import kotlin.math.abs
 
 object SimpMusicLyrics {
     private const val BASE_URL = "https://api-lyrics.simpmusic.org/v1/"
-    private const val FALLBACK_URL = "https://vivi-yt-music-server.onrender.com/v1/"
+    // Row 1182: the old fallback host (vivi-yt-music-server.onrender.com) answers 503 «suspend-by-user» — dead. Asking it
+    // after every primary failure only doubled the wait before the next lyrics source, so there is no fallback any more.
 
     private val client by lazy {
         HttpClient(OkHttp) {
@@ -50,7 +51,7 @@ object SimpMusicLyrics {
     }
 
     suspend fun getLyricsByVideoId(videoId: String): List<LyricsData> {
-        val primaryAttempt = runCatching {
+        return runCatching {
             val response = client.get(BASE_URL + videoId)
             
             if (response.status == HttpStatusCode.OK) {
@@ -61,27 +62,7 @@ object SimpMusicLyrics {
                     emptyList() // Successfully responded, but no lyrics
                 }
             } else {
-                null // Return null to trigger fallback (e.g. 502, 403, etc.)
-            }
-        }.getOrNull()
-
-        if (primaryAttempt != null) {
-            return primaryAttempt
-        }
-
-        // Fallback attempt
-        return runCatching {
-            val response = client.get(FALLBACK_URL + videoId)
-            
-            if (response.status == HttpStatusCode.OK) {
-                val apiResponse = response.body<SimpMusicApiResponse>()
-                if (apiResponse.success) {
-                    apiResponse.data
-                } else {
-                    emptyList()
-                }
-            } else {
-                emptyList()
+                emptyList() // e.g. 502, 403: what the dead fallback host ended up returning anyway
             }
         }.getOrDefault(emptyList())
     }

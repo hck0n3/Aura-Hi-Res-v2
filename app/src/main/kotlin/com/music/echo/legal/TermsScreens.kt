@@ -1,11 +1,15 @@
 package iad1tya.echo.music.legal
 
 import android.app.Activity
+import iad1tya.echo.music.ui.component.auraSettingsBarPlate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,6 +66,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.edit
@@ -76,6 +81,16 @@ import iad1tya.echo.music.constants.TermsAcceptedVersionKey
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraType
+import iad1tya.echo.music.ui.screens.welcome.WelcomeGhostButton
+import iad1tya.echo.music.ui.screens.welcome.WelcomePillButton
+import iad1tya.echo.music.ui.screens.welcome.WelcomePortadaArt
+import iad1tya.echo.music.ui.screens.welcome.WelcomePortadaScreen
+import iad1tya.echo.music.ui.screens.welcome.WelcomePortadaTitle
+import iad1tya.echo.music.ui.screens.welcome.WelcomeFlow
+import iad1tya.echo.music.ui.screens.welcome.WelcomeStepIndicator
+import iad1tya.echo.music.ui.screens.welcome.rememberWelcomeOwed
+import iad1tya.echo.music.ui.screens.welcome.rememberWelcomePortada
+import iad1tya.echo.music.ui.screens.welcome.welcomePortadaGroup
 import iad1tya.echo.music.ui.theme.BrandAccent
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusable
@@ -141,6 +156,42 @@ private fun TermsAcceptanceScreen() {
     val markdown = rememberTermsMarkdown()
     val isTvOrCar = rememberIsTvOrCar()
     val acceptFocus = remember { FocusRequester() }
+    // Row 1138 (owner 2026-12-13, first-launch «A · Portada y negro»): the new design's look; TV, car and the previous design as before.
+    val portada = rememberWelcomePortada()
+
+    fun exit() {
+        ActionLog.tap(ActionId.LEGAL_EXIT); (context as? Activity)?.finish()
+    }
+
+    fun accept() {
+        ActionLog.tap(ActionId.LEGAL_ACCEPT)
+        scope.launch {
+            // One transaction: accepted terms version + timestamp + app versionCode.
+            context.dataStore.edit { p ->
+                // Policy v8 notice (owner 2026-12-04): a first acceptance reads the current policy with it, so the
+                // «Política de privacidad actualizada» notice is only for those who accepted an earlier version.
+                p[PrivacyPolicySeenVersionKey] = LegalNotices.policySeenOnAcceptance(
+                    previousAcceptedTerms = p[TermsAcceptedVersionKey] ?: 0,
+                    storedSeen = p[PrivacyPolicySeenVersionKey] ?: 0,
+                )
+                p[TermsAcceptedVersionKey] = TermsInfo.TERMS_VERSION
+                p[TermsAcceptedAtKey] = System.currentTimeMillis()
+                // Terms v5 (owner 2026-12-04): a re-acceptance keeps the build of the FIRST one — WelcomeFlow reads
+                // it to tell an install that predates the welcome, which must never see the welcome after an update.
+                p[TermsAcceptedAppVersionKey] = LegalNotices.firstAcceptanceBuild(
+                    stored = p[TermsAcceptedAppVersionKey] ?: 0,
+                    current = BuildConfig.VERSION_CODE,
+                )
+            }
+        }
+    }
+
+    if (portada) {
+        MaterialTheme(colorScheme = TermsAuraScheme) {
+            TermsPortada(markdown = markdown, listState = listState, onExit = { exit() }, onAccept = { accept() })
+        }
+        return
+    }
 
     MaterialTheme(colorScheme = TermsAuraScheme) {
         Column(
@@ -167,19 +218,7 @@ private fun TermsAcceptanceScreen() {
                 .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = AuraPalette.OnGround, fontWeight = FontWeight.Light)) {
-                        append("AURA ")
-                    }
-                    withStyle(SpanStyle(color = AuraPalette.Teal, fontWeight = FontWeight.SemiBold)) {
-                        append("HI-RES")
-                    }
-                },
-                style = AuraType.SectionLabel,
-                fontSize = 22.sp,
-                letterSpacing = 5.sp,
-            )
+            TermsWordmark(fontSize = 22.sp)
             Spacer(Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.terms_title),
@@ -211,7 +250,7 @@ private fun TermsAcceptanceScreen() {
                 horizontalArrangement = Arrangement.Center,
             ) {
                 TextButton(
-                    onClick = { ActionLog.tap(ActionId.LEGAL_EXIT); (context as? Activity)?.finish() },
+                    onClick = { exit() },
                     modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
                 ) {
                     Text(
@@ -222,28 +261,7 @@ private fun TermsAcceptanceScreen() {
                 }
                 Spacer(Modifier.width(16.dp))
                 Button(
-                    onClick = {
-                        ActionLog.tap(ActionId.LEGAL_ACCEPT)
-                        scope.launch {
-                            // One transaction: accepted terms version + timestamp + app versionCode.
-                            context.dataStore.edit { p ->
-                                // Policy v8 notice (owner 2026-12-04): a first acceptance reads the current policy with it, so the
-                                // «Política de privacidad actualizada» notice is only for those who accepted an earlier version.
-                                p[PrivacyPolicySeenVersionKey] = LegalNotices.policySeenOnAcceptance(
-                                    previousAcceptedTerms = p[TermsAcceptedVersionKey] ?: 0,
-                                    storedSeen = p[PrivacyPolicySeenVersionKey] ?: 0,
-                                )
-                                p[TermsAcceptedVersionKey] = TermsInfo.TERMS_VERSION
-                                p[TermsAcceptedAtKey] = System.currentTimeMillis()
-                                // Terms v5 (owner 2026-12-04): a re-acceptance keeps the build of the FIRST one — WelcomeFlow reads
-                                // it to tell an install that predates the welcome, which must never see the welcome after an update.
-                                p[TermsAcceptedAppVersionKey] = LegalNotices.firstAcceptanceBuild(
-                                    stored = p[TermsAcceptedAppVersionKey] ?: 0,
-                                    current = BuildConfig.VERSION_CODE,
-                                )
-                            }
-                        }
-                    },
+                    onClick = { accept() },
                     modifier = Modifier
                         .focusRequester(acceptFocus)
                         .tvFocusable(isTvOrCar, scaleFocused = 1f),
@@ -267,6 +285,74 @@ private fun TermsAcceptanceScreen() {
     // TV/remote: land initial focus on the accept button so a single OK press can accept.
     androidx.compose.runtime.LaunchedEffect(isTvOrCar) {
         if (isTvOrCar) runCatching { acceptFocus.requestFocus() }
+    }
+}
+
+/** The «AURA HI-RES» wordmark over the terms. */
+@Composable
+private fun TermsWordmark(fontSize: TextUnit) {
+    Text(
+        text = buildAnnotatedString {
+            withStyle(SpanStyle(color = AuraPalette.OnGround, fontWeight = FontWeight.Light)) {
+                append("AURA ")
+            }
+            withStyle(SpanStyle(color = AuraPalette.Teal, fontWeight = FontWeight.SemiBold)) {
+                append("HI-RES")
+            }
+        },
+        style = AuraType.SectionLabel,
+        fontSize = fontSize,
+        letterSpacing = 5.sp,
+    )
+}
+
+/**
+ * Row 1138 (owner 2026-12-13, first-launch «A · Portada y negro»): the same acceptance — the wordmark, the title, the whole
+ * document scrolling in its group, «Salir» and «Aceptar y continuar» — under the covers of the moment (`WelcomeCovers`).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TermsPortada(
+    markdown: String,
+    listState: LazyListState,
+    onExit: () -> Unit,
+    onAccept: () -> Unit,
+) {
+    WelcomePortadaScreen(
+        art = WelcomePortadaArt.Terms,
+        bottomBar = {
+            // Wraps onto two lines with a large font instead of cutting a label.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+            ) {
+                WelcomeGhostButton(
+                    text = stringResource(R.string.terms_exit),
+                    onClick = onExit,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+                WelcomePillButton(
+                    text = stringResource(R.string.terms_accept),
+                    onClick = onAccept,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+            }
+        },
+        // The document keeps the room: the header folds away as it scrolls (WelcomeCollapsingColumn).
+        body = { bodyModifier ->
+            TermsDocumentBody(
+                markdown = markdown,
+                listState = listState,
+                modifier = bodyModifier
+                    .welcomePortadaGroup()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        },
+    ) {
+        // Row 1143: step 1 only on a fresh install's own acceptance, not when a new terms version comes back for everybody.
+        if (rememberWelcomeOwed()) WelcomeStepIndicator(WelcomeFlow.Step.TERMS)
+        TermsWordmark(fontSize = 20.sp)
+        WelcomePortadaTitle(stringResource(R.string.terms_title))
     }
 }
 
@@ -331,16 +417,22 @@ private fun LegalReaderScreen(
     footer: String?,
 ) {
     val listState = rememberLazyListState()
+    // Row 1137: on «C · Dial» the text sits on a group's opaque plate (read before the reader's own scheme).
+    val dial = iad1tya.echo.music.ui.component.auraSettingsDialOn()
+    // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the reader lets the index's ground show.
+    val deepSettings = iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround()
+    val ground = if (deepSettings) Color.Transparent else AuraPalette.Ground
 
     MaterialTheme(colorScheme = TermsAuraScheme) {
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
-            containerColor = AuraPalette.Ground,
+            containerColor = ground,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 LargeTopAppBar(
+                    modifier = Modifier.auraSettingsBarPlate(deepSettings),
                     title = {
                         Text(
                             text = title,
@@ -364,7 +456,7 @@ private fun LegalReaderScreen(
                     },
                     windowInsets = TopAppBarDefaults.windowInsets,
                     colors = TopAppBarDefaults.largeTopAppBarColors(
-                        containerColor = AuraPalette.Ground,
+                        containerColor = ground,
                         scrolledContainerColor = AuraPalette.GroundRaised,
                         titleContentColor = AuraPalette.OnGround,
                         navigationIconContentColor = AuraPalette.OnGround,
@@ -385,9 +477,18 @@ private fun LegalReaderScreen(
                     )
                     .padding(horizontal = 16.dp)
                     .padding(top = innerPadding.calculateTopPadding() + 8.dp, bottom = 16.dp)
-                    .clip(TermsPanelShape)
-                    .background(AuraPalette.GroundRaised)
-                    .border(0.5.dp, AuraPalette.SurfaceLine, TermsPanelShape),
+                    .then(
+                        if (dial) {
+                            Modifier
+                                .clip(iad1tya.echo.music.ui.component.AuraSettingsDialPlateShape)
+                                .background(iad1tya.echo.music.ui.component.AuraSettingsDialPlateFill)
+                        } else {
+                            Modifier
+                                .clip(TermsPanelShape)
+                                .background(AuraPalette.GroundRaised)
+                                .border(0.5.dp, AuraPalette.SurfaceLine, TermsPanelShape)
+                        },
+                    ),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     top = 12.dp,

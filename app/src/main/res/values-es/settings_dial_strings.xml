@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fila 1113: nombres cortos de grupo para el selector de salto de las páginas de Ajustes («C · Dial»), donde el título no cabe en una celda. -->
+    <string name="settings_dial_mini_player">Mini</string>
+    <string name="settings_dial_auto_playlists">Listas</string>
+</resources>

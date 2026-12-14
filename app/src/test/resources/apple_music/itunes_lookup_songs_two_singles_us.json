@@ -1,0 +1,59 @@
+{
+ "resultCount": 4,
+ "results": [
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 448916501,
+   "collectionId": 6843133572,
+   "artistName": "Maluma & Grupo Niche",
+   "collectionName": "Loco x Volver (Versión Salsa) - Single",
+   "trackCount": 1,
+   "releaseDate": "2026-12-07T08:00:00Z",
+   "country": "USA"
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "artistId": 448916501,
+   "collectionId": 6843133572,
+   "trackId": 6843133578,
+   "artistName": "Maluma & Grupo Niche",
+   "collectionName": "Loco x Volver (Versión Salsa) - Single",
+   "trackName": "Loco x Volver (Versión Salsa)",
+   "trackCount": 1,
+   "trackNumber": 1,
+   "discNumber": 1,
+   "trackTimeMillis": 213825,
+   "releaseDate": "2026-12-07T12:00:00Z",
+   "country": "USA"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 996166916,
+   "collectionId": 6840215161,
+   "artistName": "Anuel AA",
+   "collectionName": "Instagram (feat. Blessd & Wisin) - Single",
+   "trackCount": 1,
+   "releaseDate": "2026-11-26T08:00:00Z",
+   "country": "USA"
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "artistId": 996166916,
+   "collectionId": 6840215161,
+   "trackId": 6840215162,
+   "artistName": "Anuel AA",
+   "collectionName": "Instagram (feat. Blessd & Wisin) - Single",
+   "trackName": "Instagram (feat. Blessd & Wisin)",
+   "trackCount": 1,
+   "trackNumber": 1,
+   "discNumber": 1,
+   "trackTimeMillis": 269533,
+   "releaseDate": "2026-11-26T12:00:00Z",
+   "country": "USA"
+  }
+ ]
+}

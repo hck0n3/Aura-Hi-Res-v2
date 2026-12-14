@@ -92,12 +92,43 @@ object CrossfadePlanning {
         durationMs: Long,
         crossfadeDurationMs: Long,
         gaplessBypass: Boolean,
-    ): Boolean = liveTargetMediaId != null &&
-        timelineVersionUnchanged &&
-        secondaryMediaId == liveTargetMediaId &&
-        !highPerformanceModeHint && crossfadeEnabled && !videoMode &&
-        durationMs != TIME_UNSET && durationMs > crossfadeDurationMs &&
-        !gaplessBypass
+    ): Boolean = preloadDropReason(
+        liveTargetMediaId, timelineVersionUnchanged, secondaryMediaId, highPerformanceModeHint,
+        crossfadeEnabled, videoMode, durationMs, crossfadeDurationMs, gaplessBypass
+    ) == null
+
+    /** Row 1260: the first condition [shouldKeepPreload] misses (for the `preload-drop` log line), or null to keep it. */
+    fun preloadDropReason(
+        liveTargetMediaId: String?,
+        timelineVersionUnchanged: Boolean,
+        secondaryMediaId: String?,
+        highPerformanceModeHint: Boolean,
+        crossfadeEnabled: Boolean,
+        videoMode: Boolean,
+        durationMs: Long,
+        crossfadeDurationMs: Long,
+        gaplessBypass: Boolean,
+    ): String? = when {
+        liveTargetMediaId == null -> "no-target"
+        !timelineVersionUnchanged -> "timeline"
+        secondaryMediaId != liveTargetMediaId -> "target"
+        highPerformanceModeHint -> "perf"
+        !crossfadeEnabled -> "off"
+        videoMode -> "video"
+        durationMs == TIME_UNSET || durationMs <= crossfadeDurationMs -> "duration"
+        gaplessBypass -> "gapless"
+        else -> null
+    }
+
+    /**
+     * Row 1260 — the incoming player stopped rendering only to rebuffer (still meant to play, not suppressed): the
+     * outgoing is NOT paused with it. Anything else (a pause, a suppression, an error, the end) still pauses both.
+     * [playbackState] is media3's Player.STATE_* value (STATE_BUFFERING = 2).
+     */
+    fun isTransientIncomingStall(playWhenReady: Boolean, playbackState: Int, suppressed: Boolean): Boolean =
+        playWhenReady && !suppressed && playbackState == STATE_BUFFERING
+
+    const val STATE_BUFFERING = 2 // Player.STATE_BUFFERING
 
     /**
      * Region 2 — effective tail hint. Clamps the learned trailing-silence hint to 2/5 of the

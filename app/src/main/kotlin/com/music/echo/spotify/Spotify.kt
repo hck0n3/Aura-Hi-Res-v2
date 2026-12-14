@@ -1689,19 +1689,37 @@ object Spotify {
     /**
      * Owner 2026-12-08: the records of other artists [artistId] appears on (Spotify's «Aparece en»), one page of [limit]: the raw
      * `artistUnion` of `queryArtistAppearsOn` (its `relatedContent.appearsOn`), read by [iad1tya.echo.music.spotify.SpotifyArtistInfo].
-     * No `order` variable: the query refuses one.
+     * No `order` variable: the query refuses one. Row 1239: the page at [offset] (psst pages it so, 50 a time, up to `totalCount`).
      */
-    suspend fun artistAppearsOn(artistId: String, limit: Int = 50): Result<JsonObject> =
+    suspend fun artistAppearsOn(artistId: String, limit: Int = 50, offset: Int = 0): Result<JsonObject> =
         runCatching {
             val vars =
                 buildJsonObject {
                     put("uri", "spotify:artist:$artistId")
-                    put("offset", 0)
+                    put("offset", offset)
                     put("limit", limit)
                 }
             graphqlPost(operationName = "queryArtistAppearsOn", variables = vars)
                 .obj("data")?.obj("artistUnion")
                 ?: throw SpotifyException(500, "Invalid queryArtistAppearsOn response")
+        }
+
+    /**
+     * Row 1286: one page of [limit] of [artistId]'s whole discography, newest first — the raw `artistUnion` of
+     * `queryArtistDiscographyAll` (its `discography.all`), read by [iad1tya.echo.music.spotify.SpotifyArtistInfo.allDiscography].
+     */
+    suspend fun artistDiscographyAll(artistId: String, limit: Int = 50, offset: Int = 0): Result<JsonObject> =
+        runCatching {
+            val vars =
+                buildJsonObject {
+                    put("uri", "spotify:artist:$artistId")
+                    put("offset", offset)
+                    put("limit", limit)
+                    put("order", "DATE_DESC")
+                }
+            graphqlPost(operationName = "queryArtistDiscographyAll", variables = vars)
+                .obj("data")?.obj("artistUnion")
+                ?: throw SpotifyException(500, "Invalid queryArtistDiscographyAll response")
         }
 
     suspend fun artist(artistId: String): Result<SpotifyArtist> =

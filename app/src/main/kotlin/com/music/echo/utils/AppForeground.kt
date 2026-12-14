@@ -14,8 +14,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * Anything that only exists to feed a visible screen should park on this instead of ticking with the screen
  * off. Fed by `MainActivity.onStart` / `onStop`, next to `AuraVisualizerHub.setAppVisible`.
  *
- * Starts `false`: until the activity reports STARTED there is no UI to feed. The service, the workers and the
- * playback path never read this — audio keeps going exactly as before.
+ * Starts `false`: until the activity reports STARTED there is no UI to feed. The workers and the playback path never
+ * read this — audio keeps going exactly as before; the service reads it only to skip work nobody can see at that moment.
  */
 object AppForeground {
     private val _visible = MutableStateFlow(false)
@@ -25,5 +25,17 @@ object AppForeground {
 
     fun set(visible: Boolean) {
         _visible.value = visible
+    }
+
+    private val _inPictureInPicture = MutableStateFlow(false)
+
+    /**
+     * Row 1274: true while `MainActivity` floats as a picture-in-picture window — still started, so [visible] stays true,
+     * but the home screen is showing around it. [visible] keeps its meaning for everyone else.
+     */
+    val inPictureInPicture: StateFlow<Boolean> = _inPictureInPicture.asStateFlow()
+
+    fun setPictureInPicture(inPip: Boolean) {
+        _inPictureInPicture.value = inPip
     }
 }

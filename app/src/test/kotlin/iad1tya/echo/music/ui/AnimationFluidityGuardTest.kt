@@ -20,7 +20,7 @@ class AnimationFluidityGuardTest {
         File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
 
     @Test
-    fun `the shell glass is its tint while it slides with the player sheet`() {
+    fun `the shell glass is its tint only once the player sheet is fully open`() {
         val shell = main("ui/newui/AuraShell.kt")
         // Mini pill: only once it has faded out with the opening sheet (owner 2026-12-03: it keeps its glass mid-swipe;
         // owner 2026-12-05: and through the vertical drag while it shows).
@@ -35,7 +35,8 @@ class AnimationFluidityGuardTest {
         assertTrue(capsule.contains("glassMoving && (liquidGlass || (hazeState != null && glass.navBarEnabled)) -> base.background(shellGlassTint)"))
         // Fed from the sheet, read INSIDE the bar (a lambda), never in MainActivity's large scope.
         val activity = main("MainActivity.kt")
-        assertTrue(activity.contains("val navGlassPaused = { !navHidden && !splitActive && !playerBottomSheetState.isCollapsed }"))
+        // Owner 2026-12-12: the bar keeps its glass through every gesture; the tint only once the player is fully open (bar off screen).
+        assertTrue(activity.contains("val navGlassPaused = { !navHidden && !splitActive && playerBottomSheetState.isExpanded }"))
         assertTrue(activity.split("glassPaused = navGlassPaused,").size - 1 == 2)
         assertFalse(activity.contains("glassPaused = !"))
     }

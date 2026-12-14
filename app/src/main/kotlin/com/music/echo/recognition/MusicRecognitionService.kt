@@ -13,10 +13,13 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.music.shazamkit.Shazam
+import iad1tya.echo.music.R
 import com.music.shazamkit.models.RecognitionStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -29,8 +32,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import java.io.ByteArrayOutputStream
 import java.nio.ByteOrder
+import java.util.Locale
 
 
 object MusicRecognitionService {
@@ -157,26 +162,26 @@ object MusicRecognitionService {
      *    encima le haría culpar a la música en vez de a su conexión.
      */
     private suspend fun runProgressiveRecognition(context: Context): RecognitionStatus = coroutineScope {
-        val capture = RecordingBuffer()
-        val recorder = launch(Dispatchers.IO) {
-            try {
-                recordInto(context, capture, ProgressiveRecognition.MAX_RECORDING_MS)
-            } catch (e: CancellationException) {
-                // Una coincidencia temprana cancela al grabador a propósito: eso no es un fallo de
-                // captura y NO debe quedar registrado como tal (marcarlo haría que el consumidor
-                // lanzara la cancelación como si el micrófono se hubiera roto).
-                throw e
-            } catch (e: Exception) {
-                capture.fail(e)
-            } finally {
-                capture.finish()
-            }
-        }
+        val sources = captureSources(context)
+        var checkpoints = ProgressiveRecognition.CHECKPOINTS_MS
+        // The 12 s budget runs from the start of the FIRST capture; a capture opened on another source gets only what is
+        // left of it (review 2 of 2026-12-13). [captureOffsetMs] is where the current capture starts on that clock.
+        val sessionStartMs = SystemClock.elapsedRealtime()
+        var captureOffsetMs = 0L
+        var capture = RecordingBuffer()
+        var recorder = launchRecorder(capture, sources, checkpoints.last())
 
         var lastNoMatch: RecognitionStatus.NoMatch? = null
         var lastError: RecognitionStatus.Error? = null
+        // Owner 2026-12-13 (row 1126, «nunca reconoce nada»): a muted or blocked microphone delivers digital silence, and a
+        // fingerprint of silence comes back as «no match» — blaming the music. Silent windows are not sent, and if no
+        // window heard anything the answer says so.
+        var heardSound = false
+        var silentWindows = 0
         try {
-            for (checkpointMs in ProgressiveRecognition.CHECKPOINTS_MS) {
+            var index = 0
+            while (index < checkpoints.size) {
+                val checkpointMs = checkpoints[index]
                 // Esperar a que haya audio suficiente para ESTE punto (o a que la grabación acabe).
                 while (
                     !ProgressiveRecognition.readyToQuery(
@@ -199,35 +204,92 @@ object MusicRecognitionService {
                 )
                 if (bytes.size < ProgressiveRecognition.MIN_QUERYABLE_BYTES) {
                     // Sin audio utilizable y la grabación ya terminó: el micrófono no entregó nada.
-                    if (capture.isFinished()) break else continue
+                    if (capture.isFinished()) break
+                    index++
+                    continue
                 }
 
                 // El indicador solo pasa a "procesando" en el ÚLTIMO punto. En los intermedios el
                 // micrófono sigue abierto de verdad, así que decir "escuchando" es lo que está pasando
                 // — y alternar entre los dos estados cuatro veces sería un parpadeo sin información.
-                if (ProgressiveRecognition.isFinal(checkpointMs)) {
+                if (checkpointMs == checkpoints.last()) {
                     _recognitionStatus.value = RecognitionStatus.Processing
                 }
 
-                when (val outcome = queryWindow(bytes)) {
-                    is RecognitionStatus.Success -> {
-                        recorder.cancel()
-                        return@coroutineScope outcome
+                val level = RecognitionAudioLevel.measure(bytes)
+                val silent = RecognitionAudioLevel.isSilent(level)
+                if (silent) {
+                    silentWindows++
+                    logWindow(bytes, level, peaks = -1, routes = "silent, not sent", status = "skipped")
+                } else {
+                    heardSound = true
+                    when (val outcome = queryWindow(bytes, level)) {
+                        is RecognitionStatus.Success -> {
+                            recorder.cancel()
+                            return@coroutineScope outcome
+                        }
+                        is RecognitionStatus.NoMatch -> lastNoMatch = outcome
+                        is RecognitionStatus.Error -> lastError = outcome
+                        else -> Unit
                     }
-                    is RecognitionStatus.NoMatch -> lastNoMatch = outcome
-                    is RecognitionStatus.Error -> lastError = outcome
-                    else -> Unit
+                }
+                // The FIRST window of a capture is silent (or, on UNPROCESSED, which has no gain, too quiet): the next
+                // source in the cascade (UNPROCESSED → VOICE_RECOGNITION → MIC) gets the rest of the same 12 s, on its
+                // own clock. «Too quiet» does not move VOICE_RECOGNITION to MIC: MIC's speech AGC/NS is what row 8 avoids.
+                val next = sources.indexOf(capture.source) + 1
+                val switchSource = index == 0 && next in 1 until sources.size && checkpoints.size > 1 && (
+                    silent || (capture.source == MediaRecorder.AudioSource.UNPROCESSED && RecognitionAudioLevel.isTooQuiet(level))
+                )
+                val elapsedMs = SystemClock.elapsedRealtime() - sessionStartMs
+                val rebased = if (switchSource) {
+                    ProgressiveRecognition.rebase(checkpoints.drop(1).map { captureOffsetMs + it }, elapsedMs)
+                } else {
+                    emptyList()
+                }
+                if (rebased.isNotEmpty()) {
+                    recorder.cancel()
+                    recorder.join()
+                    Timber.i("Recognition capture: %s is %s, trying the next source", sourceName(capture.source), if (silent) "silent" else "too quiet")
+                    checkpoints = rebased
+                    captureOffsetMs = elapsedMs
+                    capture = RecordingBuffer()
+                    recorder = launchRecorder(capture, sources.drop(next), checkpoints.last())
+                    index = 0
+                    continue
                 }
                 if (capture.isFinished() && capture.size() <= bytes.size) break
+                index++
             }
         } finally {
             recorder.cancel()
         }
 
+        if (!heardSound && silentWindows > 0) {
+            return@coroutineScope RecognitionStatus.Error(context.getString(R.string.recognition_mic_silent))
+        }
         // Un error de red pesa más que un "no encontrado": ver el KDoc.
         lastError
             ?: lastNoMatch
             ?: RecognitionStatus.Error("No se pudo capturar audio del micrófono")
+    }
+
+    private fun CoroutineScope.launchRecorder(
+        capture: RecordingBuffer,
+        sources: List<Int>,
+        durationMs: Long,
+    ): Job = launch(Dispatchers.IO) {
+        try {
+            recordInto(capture, sources, durationMs)
+        } catch (e: CancellationException) {
+            // Una coincidencia temprana cancela al grabador a propósito: eso no es un fallo de
+            // captura y NO debe quedar registrado como tal (marcarlo haría que el consumidor
+            // lanzara la cancelación como si el micrófono se hubiera roto).
+            throw e
+        } catch (e: Exception) {
+            capture.fail(e)
+        } finally {
+            capture.finish()
+        }
     }
 
     /** Cada cuánto se mira si el búfer ya llegó al punto siguiente. */
@@ -245,6 +307,8 @@ object MusicRecognitionService {
         private val stream = ByteArrayOutputStream()
         @Volatile private var finished = false
         @Volatile private var error: Throwable? = null
+        /** The AudioSource the recorder opened; -1 until it has opened one. */
+        @Volatile var source: Int = -1
 
         fun write(data: ByteArray, length: Int) = synchronized(lock) { stream.write(data, 0, length) }
         fun size(): Int = synchronized(lock) { stream.size() }
@@ -262,7 +326,14 @@ object MusicRecognitionService {
     }
 
     /** Remuestrea, genera la huella y pregunta. Devuelve un estado TERMINAL, nunca lanza por un no-match. */
-    private suspend fun queryWindow(audioData: ByteArray): RecognitionStatus {
+    private suspend fun queryWindow(audioData: ByteArray, level: RecognitionAudioLevel.Level): RecognitionStatus {
+        var peaks = -1
+        val routes = StringBuilder()
+        fun logged(status: RecognitionStatus): RecognitionStatus {
+            logWindow(audioData, level, peaks, routes.ifEmpty { "no query" }, status.javaClass.simpleName)
+            return status
+        }
+
         val decodedAudio = DecodedAudio(
             data = audioData,
             channelCount = 1,
@@ -270,7 +341,7 @@ object MusicRecognitionService {
             pcmEncoding = AUDIO_FORMAT,
         )
         val resampledAudio = AudioResampler.resample(decodedAudio, VibraSignature.REQUIRED_SAMPLE_RATE)
-            .getOrElse { error -> return RecognitionStatus.Error("Failed to resample audio: ${error.message}") }
+            .getOrElse { error -> return logged(RecognitionStatus.Error("Failed to resample audio: ${error.message}")) }
 
         if (resampledAudio.channelCount != 1 ||
             resampledAudio.sampleRate != VibraSignature.REQUIRED_SAMPLE_RATE ||
@@ -281,18 +352,21 @@ object MusicRecognitionService {
         ) {
             // `require` habría lanzado y matado la sesión entera por una ventana mala; aquí una ventana
             // que no cuadra solo se salta y el punto siguiente sigue teniendo su oportunidad.
-            return RecognitionStatus.Error("Invalid audio format for fingerprint generation")
+            return logged(RecognitionStatus.Error("Invalid audio format for fingerprint generation"))
         }
 
         val signature = try {
-            VibraSignature.fromI16(resampledAudio.data)
+            ShazamSignatureGenerator.fingerprint(resampledAudio.data).also { peaks = it.second }.first
         } catch (e: Exception) {
-            return RecognitionStatus.Error("Failed to generate fingerprint: ${e.message}")
+            return logged(RecognitionStatus.Error("Failed to generate fingerprint: ${e.message}"))
         }
 
         val sampleDurationMs = (resampledAudio.data.size / 2) * 1000L / VibraSignature.REQUIRED_SAMPLE_RATE
 
-        return Shazam.recognizeWithFallback(signature, sampleDurationMs).fold(
+        return logged(Shazam.recognizeWithFallback(signature, sampleDurationMs) { route, outcome ->
+            if (routes.isNotEmpty()) routes.append(", ")
+            routes.append(route).append(' ').append(outcome)
+        }.fold(
             onSuccess = { RecognitionStatus.Success(it) },
             onFailure = { error ->
                 val message = error.message ?: "Unknown error"
@@ -302,6 +376,31 @@ object MusicRecognitionService {
                     RecognitionStatus.Error(message)
                 }
             },
+        ))
+    }
+
+    /**
+     * One line per window in the shared log (rule 4: levels, peak count, routes and HTTP outcome; never a title, an
+     * artist or a URL), so «never recognises anything» shows whether the mic heard sound and what Shazam answered.
+     */
+    private fun logWindow(
+        audioData: ByteArray,
+        level: RecognitionAudioLevel.Level,
+        peaks: Int,
+        routes: CharSequence,
+        status: String,
+    ) {
+        Timber.i(
+            String.format(
+                Locale.US,
+                "Recognition window: %.1fs rms=%sdBFS peak=%sdBFS peaks=%d -> %s (%s)",
+                audioData.size / (RECORDING_SAMPLE_RATE * 2.0),
+                RecognitionAudioLevel.format(level.rmsDbfs),
+                RecognitionAudioLevel.format(level.peakDbfs),
+                peaks,
+                routes,
+                status,
+            )
         )
     }
 
@@ -316,7 +415,11 @@ object MusicRecognitionService {
      * 44.1 kHz mono 16-bit — es **idéntica**: esa parte estaba bien y tocarla habría sido cambiar la
      * calidad de la huella, que es justo lo que pidió que no sufriera.
      */
-    private suspend fun recordInto(context: Context, sink: RecordingBuffer, durationMs: Long): Unit = withContext(Dispatchers.IO) {
+    private suspend fun recordInto(
+        sink: RecordingBuffer,
+        sources: List<Int>,
+        durationMs: Long,
+    ): Unit = withContext(Dispatchers.IO) {
         val bufferSize = AudioRecord.getMinBufferSize(
             RECORDING_SAMPLE_RATE,
             CHANNEL_CONFIG,
@@ -331,7 +434,9 @@ object MusicRecognitionService {
         // CAPTURE-SOURCE CASCADE: AudioSource.MIC applies AGC + noise suppression tuned for SPEECH, which
         // smears the musical spectrum the Shazam fingerprint relies on. Prefer the cleanest source the
         // device offers, falling back only if construction fails.
-        val audioRecord = createCleanAudioRecord(context, bufferSize)
+        val audioRecord = createCleanAudioRecord(sources, bufferSize)
+        sink.source = audioRecord.audioSource
+        Timber.i("Recognition capture: source=%s rate=%d", sourceName(audioRecord.audioSource), audioRecord.sampleRate)
 
         // Belt-and-suspenders: even on VOICE_RECOGNITION/UNPROCESSED, some OEMs attach AGC/NS to the
         // capture session. Disable both if present — we want RAW music, not voice-cleaned audio. The
@@ -369,14 +474,15 @@ object MusicRecognitionService {
      *   3. MIC — always available last resort (may apply voice DSP on some OEMs).
      * Returns an INITIALIZED record, or throws if every source failed to construct/initialize.
      */
-    @SuppressLint("MissingPermission")
-    private fun createCleanAudioRecord(context: Context, bufferSize: Int): AudioRecord {
-        val sources = buildList {
+    private fun captureSources(context: Context): List<Int> =
+        buildList {
             if (deviceSupportsUnprocessed(context)) add(MediaRecorder.AudioSource.UNPROCESSED)
             add(MediaRecorder.AudioSource.VOICE_RECOGNITION)
             add(MediaRecorder.AudioSource.MIC)
         }.distinct()
 
+    @SuppressLint("MissingPermission")
+    private fun createCleanAudioRecord(sources: List<Int>, bufferSize: Int): AudioRecord {
         var lastError: Exception? = null
         for (source in sources) {
             try {
@@ -395,6 +501,13 @@ object MusicRecognitionService {
         }
         throw lastError
             ?: IllegalStateException("No se pudo inicializar el micrófono (¿lo está usando otra app?)")
+    }
+
+    private fun sourceName(source: Int): String = when (source) {
+        MediaRecorder.AudioSource.UNPROCESSED -> "UNPROCESSED"
+        MediaRecorder.AudioSource.VOICE_RECOGNITION -> "VOICE_RECOGNITION"
+        MediaRecorder.AudioSource.MIC -> "MIC"
+        else -> source.toString()
     }
 
     /** True if the device declares hardware support for the UNPROCESSED (no-DSP) capture source. */

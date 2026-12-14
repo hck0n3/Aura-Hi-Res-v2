@@ -89,6 +89,27 @@ class CloudConfigAtRestTest {
         assertTrue("an inherited RCLONE_ variable never reaches rclone", store.contains("env.keys.filter { it.startsWith(\"RCLONE_\") }.forEach { env.remove(it) }"))
     }
 
+    /**
+     * Row 1165 (owner 2026-12-13: «las nubes … no me funcionan nada»): the trimmed rclone had no `config` command, so the
+     * one-time `config encryption set` exited 2 («unknown command "config"»), no encrypted rclone.conf was ever made and
+     * the daemon never started: every cloud action failed. Each rclone command the app runs must be compiled in.
+     */
+    @Test
+    fun `the packaged rclone has every command the app runs`() {
+        val main = read("tools/rclone-android/main.go")
+        assertTrue("the bootstrap runs `config encryption set`", store.contains("ProcessBuilder(binary.path, \"config\", \"encryption\", \"set\""))
+        assertTrue("…so cmd/config is compiled in", main.contains("_ \"github.com/rclone/rclone/cmd/config\""))
+        val daemon = read("app/src/main/kotlin/com/music/echo/cloud/RcloneDaemon.kt")
+        assertTrue("the daemon runs `rcd`", daemon.contains("\"rcd\","))
+        assertTrue("…so cmd/rcd is compiled in", main.contains("_ \"github.com/rclone/rclone/cmd/rcd\""))
+        val protocol = read("app/src/main/kotlin/com/music/echo/cloud/RcProtocol.kt")
+        assertTrue("streaming starts an http serve", protocol.contains(".put(\"type\", \"http\")"))
+        assertTrue("…so cmd/serve/http is compiled in", main.contains("_ \"github.com/rclone/rclone/cmd/serve/http\""))
+        for (backend in listOf("onedrive", "dropbox")) {
+            assertTrue("backend $backend", main.contains("_ \"github.com/rclone/rclone/backend/$backend\""))
+        }
+    }
+
     @Test
     fun `nothing secret is logged`() {
         val logs = Regex("""Timber\.tag\(TAG\)\.[a-z]\(([^\n]*)\)""").findAll(store).map { it.groupValues[1] }.toList()

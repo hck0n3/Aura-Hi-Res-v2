@@ -61,10 +61,11 @@ fun SoundSettings(
         Modifier
             .windowInsetsPadding(
                 LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                    WindowInsetsSides.Horizontal
                 )
             )
             .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
             .padding(horizontal = 16.dp)
     ) {
         // Row 902 — «Modo Fidelidad». Read once here: every control it pauses says «En pausa» under itself.
@@ -139,11 +140,16 @@ fun SoundSettings(
             iad1tya.echo.music.constants.LoudnessCompensationIntensityKey,
             defaultValue = iad1tya.echo.music.constants.LoudnessCompensationIntensityDefault,
         )
-        // Row 920: off by default (same constant as MusicService). Suggested, never switched on, while the phone's own
+        // Row 920: on by default since row 1228 (same constant as MusicService). Suggested, never switched on, while the phone's own
         // speaker plays: re-read on each audio-device event (AudioDeviceCallback), nothing polls.
         val (virtualBass, onVirtualBassChange) = rememberPreference(
             iad1tya.echo.music.constants.VirtualBassEnabledKey,
             defaultValue = iad1tya.echo.music.constants.VirtualBassDefault,
+        )
+        // Row 1200: «Recuperar agudos», on by default since row 1226 (same constant MusicService reads).
+        val (highFrequencyRestoration, onHighFrequencyRestorationChange) = rememberPreference(
+            iad1tya.echo.music.constants.HighFrequencyRestorationKey,
+            defaultValue = iad1tya.echo.music.constants.HighFrequencyRestorationDefault,
         )
         val soundContext = androidx.compose.ui.platform.LocalContext.current
         val outputChanges = iad1tya.echo.music.ui.screens.equalizer.autoeq.rememberAudioOutputChanges()
@@ -318,6 +324,25 @@ fun SoundSettings(
                         )
                     },
                     onClick = { onFidelityModeChange(!fidelityMode) },
+                ),
+                // Row 1200: «Recuperar agudos» (like Sony's DSEE). The description says what it adds and when it does nothing.
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.graphic_eq),
+                    title = { Text(stringResource(R.string.high_frequency_restoration_title)) },
+                    description = {
+                        Column {
+                            Text(stringResource(R.string.high_frequency_restoration_desc))
+                            FidelityPausedNote(fidelityMode)
+                        }
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = highFrequencyRestoration,
+                            onCheckedChange = onHighFrequencyRestorationChange,
+                            thumbContent = thumb(highFrequencyRestoration),
+                        )
+                    },
+                    onClick = { onHighFrequencyRestorationChange(!highFrequencyRestoration) },
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.music_note),

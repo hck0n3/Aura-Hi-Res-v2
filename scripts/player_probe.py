@@ -10,11 +10,12 @@ import re
 import sys
 import urllib.request
 
+from player_watch import APP_PLAYER_JS_URL
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-BASES = [
-    "https://www.youtube.com/s/player/{h}/player_ias.vflset/en_US/base.js",
-    "https://music.youtube.com/s/player/{h}/player_ias.vflset/en_US/base.js",
-]
+# The exact file the app loads (PlayerJsFetcher, via player_watch.APP_PLAYER_JS_URL): another build of the same hash is other JS
+# (the b6fad11a incident, 2026-12-11: an entry checked against player_es6 never worked on phones).
+BASES = [APP_PLAYER_JS_URL]
 
 
 def fetch(url):
@@ -40,7 +41,7 @@ def main():
         js = None
         for base in BASES:
             try:
-                js = fetch(base.format(h=h))
+                js = fetch(base.format(hash=h))
                 break
             except Exception as ex:  # noqa: BLE001
                 print(f"[{h}] {base.split('/')[2]}: {type(ex).__name__} {getattr(ex, 'code', '')}")

@@ -209,7 +209,7 @@ class RecognitionForegroundService : Service() {
             }
 
             is RecognitionStatus.Success -> {
-                Timber.tag(TAG).i("Status: Success — '%s' by %s", status.result.title, status.result.artist)
+                Timber.tag(TAG).i("Status: Success — videoId=%s", status.result.youtubeVideoId)
                 handleSuccess(status.result)
             }
 

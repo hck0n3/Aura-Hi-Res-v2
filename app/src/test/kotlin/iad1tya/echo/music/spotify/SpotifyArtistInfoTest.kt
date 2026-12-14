@@ -5,7 +5,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -166,5 +168,150 @@ class SpotifyArtistInfoTest {
         assertEquals(listOf("Danilo Montero", "Marcos Witt"), appearsOn[0].artists)
         assertTrue(SpotifyArtistInfo.appearsOnOf(null).isEmpty())
         assertTrue("the trimmed overview fixture carries none", SpotifyArtistInfo.appearsOnOf(overview()).isEmpty())
+    }
+
+    /** One `queryArtistAppearsOn` page (the shape psst reads: `relatedContent.appearsOn` with `totalCount` and `items`). */
+    private fun appearsOnPage(total: Int?, ids: List<String>): JsonObject = Json.parseToJsonElement(
+        """{"relatedContent":{"appearsOn":{${total?.let { "\"totalCount\":$it," }.orEmpty()}"items":[""" +
+            ids.joinToString(",") { id ->
+                """{"releases":{"items":[{"id":"$id","uri":"spotify:album:$id","name":"Record $id","type":"ALBUM",""" +
+                    """"artists":{"items":[{"profile":{"name":"Guest $id"}}]}}]}}"""
+            } + "]}}}",
+    ).jsonObject
+
+    @Test
+    fun `row 1239 - every page of Spotify's Aparece en is read, 50 at a time, until its totalCount`() = runBlocking {
+        // 120 records: three pages (0, 50, 100); the overview's own first records come after them, each once.
+        val asked = ArrayList<Int>()
+        val read = SpotifyArtistInfo.allAppearsOn(
+            preview = SpotifyArtistInfo.appearsOnOf(appearsOnPage(120, listOf("r0", "r1", "extra"))),
+        ) { offset ->
+            asked += offset
+            appearsOnPage(120, (offset until minOf(offset + SpotifyArtistInfo.APPEARS_ON_PAGE, 120)).map { "r$it" })
+        }
+        val all = read.items
+        assertTrue("every page answered", read.complete)
+        assertEquals(listOf(0, 50, 100), asked)
+        assertEquals(121, all.size)
+        assertEquals("Spotify's order first", "r0", all.first().release.id)
+        assertEquals("the overview's record no page brought, last", "extra", all.last().release.id)
+        assertEquals(all.size, all.distinctBy { it.release.id }.size)
+    }
+
+    @Test
+    fun `row 1239 - an empty page ends it, an unanswered one keeps what came before, and it stops at the cap`() = runBlocking {
+        // No totalCount: pages until an empty one.
+        val noTotal = SpotifyArtistInfo.allAppearsOn(emptyList()) { offset ->
+            appearsOnPage(null, if (offset < 100) (offset until offset + 50).map { "n$it" } else emptyList())
+        }.items
+        assertEquals(100, noTotal.size)
+        // The second page unanswered (a rejected hash, no network): the first page's records and the overview's.
+        val preview = SpotifyArtistInfo.appearsOnOf(appearsOnPage(3, listOf("p1")))
+        val partial = SpotifyArtistInfo.allAppearsOn(preview) { offset -> if (offset == 0) appearsOnPage(300, (0 until 50).map { "q$it" }) else null }
+        assertEquals(51, partial.items.size)
+        // Review M1: that read is not complete — never kept on the phone as final for a day.
+        assertFalse(partial.complete)
+        // Nothing answered: the overview's records, as before row 1239 (the query Spotify does not serve: final as the overview was).
+        assertEquals(SpotifyArtistInfo.AppearsOnRead(preview, complete = true), SpotifyArtistInfo.allAppearsOn(preview) { null })
+        // Second review (M-a): the first page unanswered for another reason (a 429, the network) is no «not served»: partial, asked again.
+        assertEquals(
+            SpotifyArtistInfo.AppearsOnRead(preview, complete = false),
+            SpotifyArtistInfo.allAppearsOn(preview, notServed = { false }) { null },
+        )
+        // Only the first page asks why: a later one unanswered is partial whatever the reason.
+        var why = 0
+        val later = SpotifyArtistInfo.allAppearsOn(preview, notServed = { why++; true }) { offset ->
+            if (offset == 0) appearsOnPage(300, (0 until 50).map { "w$it" }) else null
+        }
+        assertFalse(later.complete)
+        assertEquals(0, why)
+        // A huge list stops at the cap (rule 7: each record is one YouTube Music search).
+        val asked = ArrayList<Int>()
+        val capped = SpotifyArtistInfo.allAppearsOn(emptyList()) { offset ->
+            asked += offset
+            appearsOnPage(5000, (offset until offset + 50).map { "c$it" })
+        }.items
+        val max = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.MAX_SPOTIFY_APPEARS_ON
+        assertEquals(max, capped.size)
+        assertEquals(max / SpotifyArtistInfo.APPEARS_ON_PAGE, asked.size)
+    }
+
+    /** One `queryArtistDiscographyAll` page (`discography.all` with `totalCount` and `items[].releases.items[]`); [type] each release's. */
+    private fun discographyPage(total: Int?, ids: List<String>, type: String = "ALBUM"): JsonObject = Json.parseToJsonElement(
+        """{"discography":{"all":{${total?.let { "\"totalCount\":$it," }.orEmpty()}"items":[""" +
+            ids.joinToString(",") { id ->
+                """{"releases":{"items":[{"id":"$id","uri":"spotify:album:$id","name":"Release $id","type":"$type",""" +
+                    """"date":{"year":"2020","month":"5","day":"1","precision":"DAY"}}]}}"""
+            } + "]}}}",
+    ).jsonObject
+
+    @Test
+    fun `row 1286 - the whole discography is read 50 at a time until its totalCount, then the overview's releases, each once`() = runBlocking {
+        val preview = listOf(SpotifyArtistInfo.Release("d0", "Release d0", null, 2020, null, "ALBUM"), SpotifyArtistInfo.Release("own", "Own", null, 2019, null, "SINGLE"))
+        val asked = ArrayList<Int>()
+        val read = SpotifyArtistInfo.allDiscography(preview) { offset ->
+            asked += offset
+            discographyPage(120, (offset until minOf(offset + SpotifyArtistInfo.DISCOGRAPHY_PAGE, 120)).map { "d$it" }, type = "SINGLE")
+        }
+        assertTrue(read.complete)
+        assertEquals(listOf(0, 50, 100), asked)
+        assertEquals(121, read.releases.size)
+        assertEquals("Spotify's order first", "d0", read.releases.first().id)
+        assertEquals("SINGLE", read.releases.first().kind)
+        assertEquals("2020-05-01", read.releases.first().releaseDate)
+        assertEquals("the overview's release no page brought, last", "own", read.releases.last().id)
+        assertEquals(read.releases.size, read.releases.distinctBy { it.id }.size)
+    }
+
+    @Test
+    fun `row 1286 - a refused query keeps today's overview, a later page unanswered is partial, and it stops at the cap`() = runBlocking {
+        val preview = listOf(SpotifyArtistInfo.Release("p1", "P1", null, null, null, "ALBUM"))
+        // Spotify does not serve the query (412): the overview's releases, as before, final.
+        assertEquals(SpotifyArtistInfo.DiscographyRead(preview, complete = true), SpotifyArtistInfo.allDiscography(preview) { null })
+        // The first page unanswered for another reason (429, network): the overview's, asked again later.
+        assertEquals(SpotifyArtistInfo.DiscographyRead(preview, complete = false), SpotifyArtistInfo.allDiscography(preview, notServed = { false }) { null })
+        // A later page unanswered: what came, never kept as final.
+        val partial = SpotifyArtistInfo.allDiscography(preview) { offset -> if (offset == 0) discographyPage(300, (0 until 50).map { "q$it" }) else null }
+        assertFalse(partial.complete)
+        assertEquals(51, partial.releases.size)
+        // No totalCount: until an empty page.
+        val noTotal = SpotifyArtistInfo.allDiscography(emptyList()) { offset ->
+            discographyPage(null, if (offset < 100) (offset until offset + 50).map { "n$it" } else emptyList())
+        }
+        assertEquals(100, noTotal.releases.size)
+        assertTrue(noTotal.complete)
+        // The cap (rule 7): never more than iTunes' own lookup bound, the overview's releases included.
+        val asked = ArrayList<Int>()
+        val capped = SpotifyArtistInfo.allDiscography(preview) { offset ->
+            asked += offset
+            discographyPage(5000, (offset until offset + 50).map { "c$it" })
+        }
+        val max = iad1tya.echo.music.utils.AppleMusicArtistPage.LOOKUP_CAP
+        assertEquals(max, capped.releases.size)
+        assertEquals(max / SpotifyArtistInfo.DISCOGRAPHY_PAGE, asked.size)
+        assertTrue(SpotifyArtistInfo.discographyAllOf(null).isEmpty())
+    }
+
+    @Test
+    fun `row 1286 review - an expired token (401) is refreshed once per read, never for a refused query (412)`() = runBlocking {
+        var refreshes = 0
+        var used = false
+        val mayRefresh = { !used.also { used = true } }
+        val refresh: suspend () -> Boolean = { refreshes++; true }
+        val expired = Result.failure<String>(Spotify.SpotifyException(401, "expired"))
+        val answers = ArrayDeque(listOf(expired, Result.success("page")))
+        assertEquals("page", SpotifyArtistInfo.withFreshToken(mayRefresh, refresh) { answers.removeFirst() }.getOrNull())
+        assertEquals(1, refreshes)
+        // Once per read: a second 401 of the same read is its answer.
+        assertTrue(SpotifyArtistInfo.withFreshToken(mayRefresh, refresh) { expired }.isFailure)
+        assertEquals(1, refreshes)
+        // A refused query (412) or another failure never mints a token.
+        var fresh = false
+        val once = { !fresh.also { fresh = true } }
+        assertEquals(412, (SpotifyArtistInfo.withFreshToken(once, refresh) { Result.failure<String>(Spotify.SpotifyException(412, "refused")) }
+            .exceptionOrNull() as Spotify.SpotifyException).statusCode)
+        assertEquals(1, refreshes)
+        // No token to be had: the first answer stands.
+        assertTrue(SpotifyArtistInfo.withFreshToken({ true }, { false }) { expired }.isFailure)
     }
 }

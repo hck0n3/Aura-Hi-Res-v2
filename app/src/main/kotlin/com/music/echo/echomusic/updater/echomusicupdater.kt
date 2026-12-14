@@ -58,6 +58,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import iad1tya.echo.music.ui.component.auraSettingsBarPlate
 import iad1tya.echo.music.BuildConfig
 import iad1tya.echo.music.utils.get
 import iad1tya.echo.music.utils.dataStore
@@ -322,11 +323,15 @@ fun UpdateScreen(navController: NavHostController) {
     val wideWindow = iad1tya.echo.music.ui.utils.isWideLayoutWindow(window.widthDp, window.heightDp)
     val twoPane = wideWindow && status is EchoUpdateStatus.Available &&
         iad1tya.echo.music.ui.newui.auraPaneWidthDp() >= iad1tya.echo.music.ui.newui.AURA_EXPANDED_MIN_WIDTH_DP
-    val ground = if (premium) AuraPalette.Ground else MaterialTheme.colorScheme.background
+    // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): in Ajustes' right pane, on the deep ground, the screen lets the
+    // index's ground show; its bar and its foot wear the bar plate.
+    val deepSettings = premium && iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround()
+    val ground = if (deepSettings) Color.Transparent else if (premium) AuraPalette.Ground else MaterialTheme.colorScheme.background
 
     Scaffold(
         topBar = {
             LargeTopAppBar(
+                modifier = Modifier.auraSettingsBarPlate(deepSettings),
                 title = {
                     val titleText = if (status is EchoUpdateStatus.Available) {
                         buildAnnotatedString {
@@ -361,7 +366,7 @@ fun UpdateScreen(navController: NavHostController) {
                 colors = if (premium) {
                     // The Aura bar (the ground, then the raised ground once scrolled), as Música local and Registros.
                     TopAppBarDefaults.largeTopAppBarColors(
-                        containerColor = AuraPalette.Ground,
+                        containerColor = ground,
                         scrolledContainerColor = AuraPalette.GroundRaised,
                         titleContentColor = AuraPalette.OnGround,
                     )
@@ -376,8 +381,8 @@ fun UpdateScreen(navController: NavHostController) {
         },
         bottomBar = {
             Surface(
-                color = if (premium) AuraPalette.Ground else MaterialTheme.colorScheme.background,
-                modifier = Modifier.fillMaxWidth()
+                color = ground,
+                modifier = Modifier.fillMaxWidth().auraSettingsBarPlate(deepSettings)
             ) {
                 Column(
                     modifier = Modifier
@@ -529,7 +534,7 @@ fun UpdateScreen(navController: NavHostController) {
             }
         },
         snackbarHost = { ErrorSnackbar(hostState = snackbarHostState) },
-        containerColor = if (premium) AuraPalette.Ground else MaterialTheme.colorScheme.background,
+        containerColor = ground,
         modifier = Modifier
             .then(
                 when {
@@ -723,7 +728,13 @@ private fun UpdateReleaseDetails(status: EchoUpdateStatus.Available, premium: Bo
             modifier = Modifier
                 .fillMaxWidth()
                 .height(200.dp)
-                .clip(if (premium) AuraShapes.Card else RoundedCornerShape(24.dp)),
+                .clip(
+                    when {
+                        iad1tya.echo.music.ui.component.auraSettingsDialOn() -> iad1tya.echo.music.ui.component.AuraSettingsDialPlateShape
+                        premium -> AuraShapes.Card
+                        else -> RoundedCornerShape(24.dp)
+                    }
+                ),
             contentScale = ContentScale.Crop
         )
         Spacer(modifier = Modifier.height(24.dp))
@@ -751,8 +762,12 @@ private fun UpdateReleaseDetails(status: EchoUpdateStatus.Available, premium: Bo
 /** The changelog of the release, a title per group and its bullet cards. */
 @Composable
 private fun UpdateChangelogSections(changelog: List<ChangelogSection>, premium: Boolean) {
+    // Row 1137: in «C · Dial» a group is a small-capitals label over one opaque plate (its items, segment by segment).
+    val dial = iad1tya.echo.music.ui.component.auraSettingsDialOn()
     changelog.forEach { section ->
-        Text(
+        if (dial) {
+            iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel(section.title)
+        } else Text(
             text = section.title,
             style = if (premium) AuraType.RowTitle else MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
@@ -761,13 +776,17 @@ private fun UpdateChangelogSections(changelog: List<ChangelogSection>, premium: 
         )
         section.items.forEachIndexed { index, item ->
             val shape = when {
+                dial -> iad1tya.echo.music.ui.newui.auraSettingsSegmentShape(
+                    first = index == 0,
+                    last = index == section.items.size - 1,
+                )
                 section.items.size == 1 -> detachedItemShape()
                 index == 0 -> leadingItemShape()
                 index == section.items.size - 1 -> endItemShape()
                 else -> middleItemShape()
             }
             ChangelogItem(text = item, shape = shape)
-            if (index != section.items.size - 1) {
+            if (index != section.items.size - 1 && !dial) {
                 Spacer(modifier = Modifier.height(2.dp))
             }
         }

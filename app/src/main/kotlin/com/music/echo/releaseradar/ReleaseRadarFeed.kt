@@ -65,7 +65,8 @@ class ReleaseRadarFeed(
         DislikeStoreEntryPoint.get(context).disliked.distinctUntilChanged()
             .map { it to runCatching { dislikedArtistNames(database, it) }.getOrDefault(emptySet()) },
     ) { rows, retired, shown, (disliked, dislikedNames) ->
-        val visible = ReleaseRadarRetention.visible(rows, retired.toSet(), shown, LocalDate.now())
+        // Row 1215 (fifth review): an album is listed once, even if two rows play it ([ReleaseRadarRetention.onePerAlbum]).
+        val visible = ReleaseRadarRetention.onePerAlbum(ReleaseRadarRetention.visible(rows, retired.toSet(), shown, LocalDate.now()))
             .filterNot { DislikeMatch.isDisliked(disliked, it, dislikedNames) }
         RadarView(visible, ReleaseRadarRetention.caughtUp(rows, visible, ReleaseRadarWorker.hadReleases(context)))
     }

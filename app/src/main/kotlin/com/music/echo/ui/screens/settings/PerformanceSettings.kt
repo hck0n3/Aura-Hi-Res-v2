@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
 
 /** Row 898: the visible name of a performance class (Entrada / Equilibrada / Premium). */
 @Composable
-private fun performanceClassLabel(cls: PerformanceClass): String = stringResource(
+internal fun performanceClassLabel(cls: PerformanceClass): String = stringResource(
     when (cls) {
         PerformanceClass.ENTRY -> R.string.perf_class_entry
         PerformanceClass.BALANCED -> R.string.perf_class_balanced
@@ -138,10 +138,11 @@ fun PerformanceSettings(
         Modifier
             .windowInsetsPadding(
                 LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                    WindowInsetsSides.Horizontal
                 )
             )
             .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
             .padding(horizontal = 16.dp)
     ) {
         Spacer(

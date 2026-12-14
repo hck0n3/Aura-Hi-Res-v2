@@ -11,7 +11,6 @@ import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.Artist
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
-import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.BrowseEndpoint
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.filterExplicit
@@ -25,6 +24,7 @@ import com.music.innertube.utils.completed
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
+import iad1tya.echo.music.constants.HomeTasteOnlyKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.OnboardingArtistsDoneKey
 import iad1tya.echo.music.constants.QuickPicks
@@ -41,6 +41,7 @@ import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.GenreMix
 import iad1tya.echo.music.models.SimilarRecommendation
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.utils.RelatedPageCache
 import iad1tya.echo.music.utils.SyncUtils
 import iad1tya.echo.music.utils.anySyncActive
 import iad1tya.echo.music.utils.dataStore
@@ -216,6 +217,9 @@ class HomeViewModel @Inject constructor(
     private val musicVideosLoading = java.util.concurrent.atomic.AtomicBoolean(false)
     // One try per Inicio load, found or not: an empty answer must not repeat the searches on every return to Inicio.
     private val musicVideosTried = java.util.concurrent.atomic.AtomicBoolean(false)
+    // Row 1141: one «De la comunidad» load at a time, whichever asked (the network phase or the switch to «Todo»).
+    private val communityLoading = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val loadRunning = MutableStateFlow(false)
     // Owner 2026-12-02: the signed-in home feed's shelves by role (see [planYtmHome]); null when signed out, in lean
     // mode or when the feed failed — Inicio then uses its own local shelves.
     val ytmShelves = MutableStateFlow<YtmHomeShelves?>(null)
@@ -690,16 +694,21 @@ class HomeViewModel @Inject constructor(
         if (seedPool.isEmpty()) return
 
         val seeds = seedPool.distinctBy { it.id }.rankedByTaste().take(3)
+        // Row 1205 (review 1): since the Related tab is found again these mixes are filled for the first time, so they drop
+        // «No me gusta» like every other related shelf of Inicio (explicit content is never hidden, row 486).
+        val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
 
         val mixes = java.util.Collections.synchronizedList(mutableListOf<DailyMix>())
 
         kotlinx.coroutines.coroutineScope {
             seeds.map { seed ->
                 launch(Dispatchers.IO) {
-                    val endpoint = YouTube.next(WatchEndpoint(videoId = seed.id)).getOrNull()?.relatedEndpoint
+                    // Row 1205 (review 1): one read per seed and session, under the shared cap of RelatedPageCache.
+                    val answer = RelatedPageCache.related(seed.id)
+                    val endpoint = answer?.endpoint
                     if (endpoint != null) {
-                        YouTube.related(endpoint).onSuccess { page ->
-                            val recommendations = page.songs
+                        answer?.page?.let { page ->
+                            val recommendations = page.songs.filterDisliked(dislikedNow).filterIsInstance<SongItem>()
                                 .filter { item ->
                                     if (hideVideoSongs && item.isVideoSong) return@filter false
                                     true
@@ -743,7 +752,9 @@ class HomeViewModel @Inject constructor(
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         when (quickPicksEnum.first()) {
             QuickPicks.QUICK_PICKS -> {
-                val relatedSongs = database.quickPicks().first().filterVideoSongs(hideVideoSongs)
+                // Row 1205 (review 1): «No me gusta» is dropped here too, as in «forgotten» below; the related songs of the user's
+                // plays fill this pool for the first time since the Related tab is found again.
+                val relatedSongs = database.quickPicks().first().filterVideoSongs(hideVideoSongs).withoutDisliked()
                 val forgotten = database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).withoutDisliked().take(8)
 
                 // Paint quick picks from LOCAL data immediately so the home appears fast — don't block the
@@ -785,9 +796,8 @@ class HomeViewModel @Inject constructor(
                         val ytSimilarSongs = ArrayList<Song>(24)
                         val seen = HashSet<String>()
                         for (seed in seeds) {
-                            val endpoint = YouTube.next(WatchEndpoint(videoId = seed.id))
-                                .getOrNull()?.relatedEndpoint ?: continue
-                            val page = YouTube.related(endpoint).getOrNull() ?: continue
+                            // Row 1205 (review 1): one read per seed and session, under the shared cap of RelatedPageCache.
+                            val page = RelatedPageCache.related(seed.id)?.page ?: continue
                             for (ytSong in page.songs.take(10)) {
                                 if (!seen.add(ytSong.id)) continue
                                 if (hideExplicit && ytSong.explicit) continue
@@ -801,8 +811,9 @@ class HomeViewModel @Inject constructor(
                             }
                             if (ytSimilarSongs.size >= 18) break
                         }
-                        if (ytSimilarSongs.isEmpty()) return@launch
-                        val combinedPool = (relatedSongs + forgotten + ytSimilarSongs)
+                        val ytSimilar = ytSimilarSongs.withoutDisliked()
+                        if (ytSimilar.isEmpty()) return@launch
+                        val combinedPool = (relatedSongs + forgotten + ytSimilar)
                             .distinctBy { it.id }.rankedByTaste().take(48)
                         val combined = if (combinedPool.size <= 20) {
                             combinedPool
@@ -819,10 +830,38 @@ class HomeViewModel @Inject constructor(
                     val daySeed = LocalDate.now().toEpochDay()
                     quickPicks.value = database.getRelatedSongs(song.id).first()
                         .filterVideoSongs(hideVideoSongs)
+                        .withoutDisliked()
                         .shuffled(Random(daySeed))
                         .take(20)
                 }
             }
+        }
+    }
+
+    /** Row 1141: «De la comunidad» is drawn only in «Todo» (HomeTasteOnlyKey off); «Solo mi gusto» and «Híbrido» never ask. */
+    private suspend fun communityWanted(): Boolean = context.dataStore.data.first()[HomeTasteOnlyKey] == false
+
+    /**
+     * Row 1141 (review): called by the Inicio that draws the shelf with «is «Todo» on». When the home has no community lists
+     * (the mode was switched to «Todo», or a same-day snapshot came back without them) they load once after any running load,
+     * and the snapshot is saved again. Only the screen calls it, so the activity's own view model never fetches a copy.
+     */
+    fun setCommunityShelfShown(shown: Boolean) {
+        if (!shown || iad1tya.echo.music.utils.LeanMode.isOn()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            loadRunning.first { !it }
+            if (!communityPlaylists.value.isNullOrEmpty() || !hasPlayHistory.value) return@launch
+            runCatching { loadCommunityPlaylists() }.onFailure { reportException(it) }
+            if (!communityPlaylists.value.isNullOrEmpty()) saveSnapshot()
+        }
+    }
+
+    private suspend fun loadCommunityPlaylists() {
+        if (!communityLoading.compareAndSet(false, true)) return
+        try {
+            getCommunityPlaylists()
+        } finally {
+            communityLoading.set(false)
         }
     }
 
@@ -867,9 +906,10 @@ class HomeViewModel @Inject constructor(
 
             songSeeds.map { seed ->
                 launch(Dispatchers.IO) {
-                    val endpoint = YouTube.next(WatchEndpoint(videoId = seed.id)).getOrNull()?.relatedEndpoint
-                    if (endpoint != null) {
-                        YouTube.related(endpoint).onSuccess { page ->
+                    // Row 1205 (review 1): one read per seed and session, under the shared cap of RelatedPageCache.
+                    val answer = RelatedPageCache.related(seed.id)
+                    if (answer?.endpoint != null) {
+                        answer?.page?.let { page ->
                             page.playlists.forEach { playlist ->
                                 if (playlist.author?.name != "YouTube Music" &&
                                     playlist.author?.name != "YouTube" &&
@@ -1117,9 +1157,8 @@ class HomeViewModel @Inject constructor(
                 .shuffled().take(5)
                 .map { song ->
                     async(Dispatchers.IO) {
-                        val endpoint = YouTube.next(WatchEndpoint(videoId = song.id)).getOrNull()?.relatedEndpoint
-                            ?: return@async null
-                        val page = YouTube.related(endpoint).getOrNull() ?: return@async null
+                        // Row 1205 (review 1): one read per seed and session, under the shared cap of RelatedPageCache.
+                        val page = RelatedPageCache.related(song.id)?.page ?: return@async null
                         SimilarRecommendation(
                             title = song,
                             items = (page.songs.shuffled().take(10) +
@@ -1388,7 +1427,7 @@ class HomeViewModel @Inject constructor(
         withTimeoutOrNull(25_000) {
         coroutineScope {
             launch(Dispatchers.IO) { getDailyMixes() }
-            if (!lean) launch(Dispatchers.IO) { getCommunityPlaylists() }
+            if (!lean && communityWanted()) launch(Dispatchers.IO) { loadCommunityPlaylists() }
             if (!lean) launch(Dispatchers.IO) { loadSimilarRecommendations() }
             if (!lean) launch(Dispatchers.IO) { fetchYouTubeHome() }
             if (!lean) launch(Dispatchers.IO) {
@@ -1416,6 +1455,15 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun load() {
+        loadRunning.value = true
+        try {
+            loadFeed()
+        } finally {
+            loadRunning.value = false
+        }
+    }
+
+    private suspend fun loadFeed() {
         isLoading.value = true
         feedLoadedAtMs = System.currentTimeMillis()
         musicVideosTried.set(false)

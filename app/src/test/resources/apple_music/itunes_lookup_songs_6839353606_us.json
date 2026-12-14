@@ -1,0 +1,207 @@
+{
+ "resultCount": 25,
+ "results": [
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 412778295,
+   "collectionId": 6839353606,
+   "artistName": "Ariana Grande",
+   "collectionName": "the eternal sunshine tour live",
+   "trackCount": 24,
+   "releaseDate": "2026-12-12T08:00:00Z",
+   "country": "USA"
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 1,
+   "discNumber": 1,
+   "trackTimeMillis": 216113
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 2,
+   "discNumber": 1,
+   "trackTimeMillis": 187000
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 3,
+   "discNumber": 1,
+   "trackTimeMillis": 214516
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 4,
+   "discNumber": 1,
+   "trackTimeMillis": 272984
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 5,
+   "discNumber": 1,
+   "trackTimeMillis": 337935
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 6,
+   "discNumber": 1,
+   "trackTimeMillis": 159065
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 7,
+   "discNumber": 1,
+   "trackTimeMillis": 238750
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 8,
+   "discNumber": 1,
+   "trackTimeMillis": 208500
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 9,
+   "discNumber": 1,
+   "trackTimeMillis": 183576
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 10,
+   "discNumber": 1,
+   "trackTimeMillis": 206424
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 11,
+   "discNumber": 1,
+   "trackTimeMillis": 204500
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 12,
+   "discNumber": 1,
+   "trackTimeMillis": 197303
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 13,
+   "discNumber": 1,
+   "trackTimeMillis": 189947
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 14,
+   "discNumber": 1,
+   "trackTimeMillis": 214455
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 15,
+   "discNumber": 1,
+   "trackTimeMillis": 193049
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 16,
+   "discNumber": 1,
+   "trackTimeMillis": 213996
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 17,
+   "discNumber": 1,
+   "trackTimeMillis": 227855
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 18,
+   "discNumber": 1,
+   "trackTimeMillis": 185061
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 19,
+   "discNumber": 1,
+   "trackTimeMillis": 303040
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 20,
+   "discNumber": 1,
+   "trackTimeMillis": 214610
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 21,
+   "discNumber": 1,
+   "trackTimeMillis": 196640
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 22,
+   "discNumber": 1,
+   "trackTimeMillis": 220898
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "collectionId": 6839353606,
+   "trackNumber": 23,
+   "discNumber": 1,
+   "trackTimeMillis": 141591
+  },
+  {
+   "wrapperType": "track",
+   "kind": "music-video",
+   "collectionId": 6839353606,
+   "trackNumber": 24,
+   "discNumber": 1
+  }
+ ]
+}

@@ -52,6 +52,7 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.AiRecommendedPlaylistKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
+import iad1tya.echo.music.constants.HomeHybridDefault
 import iad1tya.echo.music.constants.HomeHybridKey
 import iad1tya.echo.music.constants.HomeTasteOnlyKey
 import iad1tya.echo.music.constants.RandomizeHomeOrderKey
@@ -129,8 +130,9 @@ internal fun TvHomeScreen(
     val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, false)
     val (showSpeedDial) = rememberPreference(ShowSpeedDialKey, true)
     val (tasteOnlyHome) = rememberPreference(HomeTasteOnlyKey, true)
-    val (homeHybrid) = rememberPreference(HomeHybridKey, true)
+    val (homeHybrid) = rememberPreference(HomeHybridKey, HomeHybridDefault)
     val homeMode = AuraHomeMode.of(tasteOnlyHome, homeHybrid)
+    LaunchedEffect(tasteOnlyHome) { viewModel.setCommunityShelfShown(!tasteOnlyHome) }
     val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, true)
     val topSize by rememberPreference(TopSize, "50")
     var randomSeed by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
@@ -652,10 +654,17 @@ private const val TV_HOME_SHELF = "tv_home_shelf"
 /** The seasonal shelf's key: its cards play their list instead of opening it (owner 2026-12-08). */
 private const val TV_SEASONAL_KEY = "tv_seasonal"
 
-/** Inicio's focused card across navigation: what the backdrop and the hero draw of it (its glyph is drawn by the card only). */
+/**
+ * Inicio's focused card across navigation: what the backdrop and the hero draw of it (its glyph is drawn by the card only).
+ * Row 1236 fifth review: with its [TvTile.listArt], so a list's backdrop comes back cut; a state saved before it reads false.
+ */
 internal val TvFocusTileSaver = listSaver<TvTile?, Any?>(
     save = { tile ->
-        if (tile == null) emptyList() else listOf(tile.key, tile.title, tile.subtitle, tile.artworkUrl, tile.round, tile.description)
+        if (tile == null) {
+            emptyList()
+        } else {
+            listOf(tile.key, tile.title, tile.subtitle, tile.artworkUrl, tile.round, tile.description, tile.listArt)
+        }
     },
     restore = {
         TvTile(
@@ -665,6 +674,7 @@ internal val TvFocusTileSaver = listSaver<TvTile?, Any?>(
             artworkUrl = it[3] as String?,
             round = it[4] as Boolean,
             description = it[5] as String?,
+            listArt = it.getOrNull(6) as? Boolean ?: false,
         )
     },
 )
@@ -681,7 +691,12 @@ private fun TvHomeBackdrop(focus: State<TvTile?>) {
     // never empties by itself (owner 2026-12-05: «los fondos del Inicio de la nada desaparecen»).
     var lastArt by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(heroTile?.artworkUrl) { heroTile?.artworkUrl?.let { lastArt = it } }
-    TvBackdrop(url = heroTile?.artworkUrl ?: lastArt, modifier = Modifier.tvBleedUnderTopBar(), wash = true)
+    // Row 1236 fourth review: a list card's own picture ([TvTile.listArt]) is its first cover here too, as on the card; the artwork
+    // kept behind a card without one keeps its own flag.
+    var lastListArt by remember { mutableStateOf(false) }
+    LaunchedEffect(heroTile?.artworkUrl, heroTile?.listArt) { if (heroTile?.artworkUrl != null) lastListArt = heroTile.listArt }
+    val backdropListArt = if (heroTile?.artworkUrl != null) heroTile.listArt else lastListArt
+    TvBackdrop(url = heroTile?.artworkUrl ?: lastArt, modifier = Modifier.tvBleedUnderTopBar(), wash = true, listArt = backdropListArt)
 }
 
 /** The hero text of Inicio, following the same rested focus; reads the focus HERE. */

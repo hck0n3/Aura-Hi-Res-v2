@@ -57,6 +57,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -119,6 +121,7 @@ import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import iad1tya.echo.music.ui.screens.artist.ArtistGuestBacklog
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos
@@ -131,6 +134,7 @@ import iad1tya.echo.music.utils.rememberDeviceThrottle
 import iad1tya.echo.music.utils.rememberPerfGatedBoolean
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.ArtistViewModel
+import iad1tya.echo.music.viewmodels.ArtistReleaseBuilds
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -441,22 +445,32 @@ fun AuraArtistScreen(
 
     // Row 1025: BitChord closes the artist page with «Acerca de» and, under it, the counts (each behind its own setting, as
     // in the header of the previous design), 28 dp under the last shelf. Nothing to show = nothing drawn.
-    val bitChordAbout: @Composable () -> Unit = {
+    // Row 1118 («B · Editorial», phone): the same «Acerca de» closes the editorial page, with its big heading and the bio in larger
+    // type; the counts are not repeated there (they are the figures under the name).
+    val bitChordAbout: @Composable (Boolean) -> Unit = { editorial ->
         val about = artistPage?.takeIf { !showLocal && showArtistDescription }
             ?.let { artistAbout(it, fallbackBio) ?: artistGeneratedAbout(it, fallbackBioSettled) }
-        val subscribers = artistPage?.subscriberCountText?.takeIf { showArtistSubscriberCount && it.isNotBlank() }
-        val monthly = if (showMonthlyListeners) iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(artistPage) else null
-        val spotifyMonthly = if (showMonthlyListeners) spotifyInfo?.monthlyListeners else null
+        val subscribers = artistPage?.subscriberCountText?.takeIf { !editorial && showArtistSubscriberCount && it.isNotBlank() }
+        val monthly = if (showMonthlyListeners && !editorial) iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(artistPage) else null
+        val spotifyMonthly = if (showMonthlyListeners && !editorial) spotifyInfo?.monthlyListeners else null
         // Review fix (row 1043): while the bio's sources are still asked (12 s at most, [ArtistViewModel.fallbackBioSettled]),
         // «Acerca de» shows loading lines, never its title over the counts alone.
         val aboutLoading = about == null && artistPage != null && !showLocal && showArtistDescription && !fallbackBioSettled
         if (about != null || aboutLoading || subscribers != null || monthly != null || spotifyMonthly != null) {
+            val aboutGutter = if (editorial) AuraSpacing.Gutter else AURA_BITCHORD_GUTTER
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = AURA_BITCHORD_ABOUT_TOP, start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER),
+                    .padding(top = if (editorial) 0.dp else AURA_BITCHORD_ABOUT_TOP, start = aboutGutter, end = aboutGutter),
             ) {
-                Text(
+                if (editorial) {
+                    AuraArtistEditorialHeading(
+                        title = stringResource(R.string.about_artist),
+                        onShowAll = null,
+                        gutter = 0.dp,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                } else Text(
                     text = stringResource(R.string.about_artist),
                     style = AuraType.RowTitle,
                     color = AuraPalette.OnGround,
@@ -488,8 +502,12 @@ fun AuraArtistScreen(
                             )
                         },
                         collapsedMaxLines = 2,
-                        // Row 1029: BitChord's About text (bodyLarge, medium).
-                        textStyle = AuraType.MenuLabel.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                        // Row 1029: BitChord's About text (bodyLarge, medium). Row 1118: larger in the editorial page (16 sp).
+                        textStyle = if (editorial) {
+                            AuraType.MenuLabel.copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
+                        } else {
+                            AuraType.MenuLabel.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                        },
                     )
                     // Attribution of the web bio: Wikipedia's text is CC BY-SA.
                     if (webBio != null) {
@@ -571,6 +589,12 @@ fun AuraArtistScreen(
         // Row 1069 (owner, beta9): on a phone the new design takes Apple Music's order and sizes under the header
         // (AuraArtistAppleLayout.kt); tablets and wide panes keep the new Inicio's. Null = not this layout.
         val artistApple = newHomeScale?.takeIf { !wideTop && headerWidth == null }
+        // Row 1118 (owner 2026-12-12, «B · Editorial»): on a phone (a compact window, not landscape) the page under Apple's order
+        // takes the editorial layout — lower photo, huge name, the counts as figures under it, labelled buttons, numbered top songs,
+        // big headings and «Acerca de» last ([AuraArtistAppleLayout.kt]). Tablets, wide panes, landscape, the TV and car keep theirs.
+        val editorialWindow = auraWindowInfo()
+        val artistEditorial = artistApple != null &&
+            editorialWindow.widthClass == AuraWidthClass.Compact && !editorialWindow.isCompactHeight
         // Review fix: the page's width (a single column on a phone), so a video card never runs past a narrow screen.
         val applePaneWidth = maxWidth
         val appleSectionOrder = remember(onlineArtistSections, artistApple != null) {
@@ -609,8 +633,15 @@ fun AuraArtistScreen(
                 }
             } else if (!isKnownArtist && !showLocal) {
                 item(key = "aura_artist_skeleton", contentType = "aura_artist_skeleton") {
+                    // Row 1298 second review: a page a cover's press opened shows that cover's picture where the photo will be
+                    // (the phone's single column), wearing the destination the photo takes over — row 1070's way for albums.
+                    val opening = auraHeroOpening(AuraSharedHeroKind.Artist)?.takeIf { !wideTop && rememberAuraDetailHeaderWidth() == null }
                     Column {
-                        Spacer(Modifier.height(auraStatusBarPadding() + 56.dp))
+                        if (opening != null) {
+                            AuraArtistOpeningPhoto(opening, ratio = if (artistEditorial) AURA_ARTIST_EDITORIAL_PHOTO_RATIO else 1f)
+                        } else {
+                            Spacer(Modifier.height(auraStatusBarPadding() + 56.dp))
+                        }
                         ShimmerHost { repeat(8) { AuraDetailSkeletonRow() } }
                     }
                 }
@@ -644,13 +675,24 @@ fun AuraArtistScreen(
                     // Row 1050 (owner 2026-12-09): under the hero, the new design centres the name and the counts in BitChord's
                     // release-header type (AuraBitChordReleaseHeader); the wide top keeps its start-aligned header.
                     val centred = !startAligned && auraBitChordChrome()
+                    // Row 1118 («B · Editorial», phone): the huge name sits up on the photo's foot (when there is a photo), the counts
+                    // as figures under it, then the labelled buttons; «Acerca de» moves to the end of the page.
+                    val editorial = artistEditorial && !startAligned
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                if (editorial && (screenCover != null || backgroundVideoUrl != null)) {
+                                    Modifier.auraArtistEditorialLift(AURA_ARTIST_EDITORIAL_NAME_LIFT)
+                                } else Modifier,
+                            )
                             .padding(horizontal = if (startAligned) 0.dp else if (bitChord) AURA_BITCHORD_HEADER_GUTTER else AuraSpacing.Gutter),
                     ) {
                         // Row 1029: in the new design's narrow page the name (and the small video) sit on BitChord's photo instead.
-                        if (!bitChord || startAligned) Row(
+                        if (editorial) AuraArtistEditorialName(
+                            name = artistName ?: stringResource(R.string.unknown_artist),
+                            leading = smallArtistVideo,
+                        ) else if (!bitChord || startAligned) Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = if (centred) {
                                 Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
@@ -669,7 +711,34 @@ fun AuraArtistScreen(
                         }
 
                         // Row 1025: in the new design the counts close the page, under «Acerca de» ([bitChordAbout]).
-                        if (!bitChord && centred) {
+                        if (editorial) {
+                            // Row 1118: the same counts, each behind its own setting and with its own number, as big figures; only
+                            // the ones this artist has.
+                            val subscribersFigure = artistPage?.subscriberCountText
+                                ?.takeIf { showArtistSubscriberCount && it.isNotBlank() }
+                                ?.let { AuraArtistEditorialFigure(it, stringResource(R.string.subscribers)) }
+                            val monthlyFigure = if (showMonthlyListeners) {
+                                iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(artistPage)?.let { count ->
+                                    AuraArtistEditorialFigure(
+                                        count,
+                                        auraArtistEditorialFigureLabel(stringResource(R.string.artist_monthly_listeners, count), count),
+                                    )
+                                }
+                            } else null
+                            val spotifyFigure = if (showMonthlyListeners) {
+                                spotifyInfo?.monthlyListeners?.let { listeners ->
+                                    val count = SpotifyArtistInfo.formatListeners(listeners, LocalConfiguration.current.locales[0])
+                                    AuraArtistEditorialFigure(
+                                        count,
+                                        auraArtistEditorialFigureLabel(stringResource(R.string.artist_spotify_monthly_listeners, count), count),
+                                    )
+                                }
+                            } else null
+                            AuraArtistEditorialFigures(
+                                figures = listOfNotNull(subscribersFigure, monthlyFigure, spotifyFigure),
+                                modifier = Modifier.padding(top = 12.dp),
+                            )
+                        } else if (!bitChord && centred) {
                             // Row 1050: the counts as the release header's credit and meta lines, centred; same settings and texts.
                             val subscribers = artistPage?.subscriberCountText?.takeIf { showArtistSubscriberCount && it.isNotBlank() }
                             val listeners = if (showMonthlyListeners) {
@@ -747,7 +816,8 @@ fun AuraArtistScreen(
                             }
                         }
 
-                        if (!bitChord && !showLocal && showArtistDescription && artistPage != null) {
+                        // Row 1118: the editorial page draws «Acerca de» last, after the shelves ([bitChordAbout]).
+                        if (!editorial) if (!bitChord && !showLocal && showArtistDescription && artistPage != null) {
                             val about = artistAbout(artistPage, fallbackBio) ?: artistGeneratedAbout(artistPage, fallbackBioSettled)
                             if (about != null) {
                                 val webBio = about.webBio
@@ -871,6 +941,49 @@ fun AuraArtistScreen(
                                 },
                                 centered = !startAligned,
                             )
+                        } else if (editorial) {
+                            // Row 1118: Radio · Aleatorio · Suscribirme with their names — the same actions, endpoints and logs as
+                            // the row below, in the mockup's order. A guest of «Escuchar juntos» gets no Radio nor Aleatorio, as
+                            // today; the local page has Reproducir · Aleatorio (Aleatorio mejorado) · Suscribirme.
+                            val subscribed by viewModel.isSubscribed.collectAsState()
+                            val actions = if (!showLocal && !isGuest) {
+                                listOfNotNull(
+                                    artistPage?.artist?.radioEndpoint?.let { radioEndpoint ->
+                                        AuraArtistEditorialAction(AuraIcons.Radio, stringResource(R.string.radio), accent = true) {
+                                            ActionLog.tap(ActionId.ART_RADIO)
+                                            artistPage?.artist?.let { artist ->
+                                                playerConnection.playQueue(
+                                                    auraArtistRadioQueue(context, radioEndpoint, artist, onlineArtistSections, orderedPopularSongs),
+                                                )
+                                            }
+                                        }
+                                    },
+                                    artistPage?.artist?.shuffleEndpoint?.let { shuffleEndpoint ->
+                                        AuraArtistEditorialAction(AuraIcons.Shuffle, stringResource(R.string.shuffle), accent = false) {
+                                            ActionLog.tap(ActionId.ART_SHUFFLE)
+                                            playerConnection.playQueue(YouTubeQueue(shuffleEndpoint))
+                                        }
+                                    },
+                                )
+                            } else if (onArtistShuffleClick != null) {
+                                listOfNotNull(
+                                    localPlay?.let { AuraArtistEditorialAction(AuraIcons.Play, stringResource(R.string.play), accent = true, onClick = it) },
+                                    AuraArtistEditorialAction(
+                                        AuraIcons.Shuffle,
+                                        stringResource(R.string.shuffle),
+                                        accent = localPlay == null,
+                                        onClick = onArtistShuffleClick,
+                                    ),
+                                )
+                            } else emptyList()
+                            AuraArtistEditorialActions(
+                                actions = actions,
+                                subscribed = subscribed,
+                                onSubscribe = {
+                                    ActionLog.tap(ActionId.ART_SUBSCRIBE)
+                                    viewModel.toggleSubscription()
+                                },
+                            )
                         } else Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -969,6 +1082,7 @@ fun AuraArtistScreen(
                             thumbnailUrl = portrait,
                             seed = portrait ?: artistName,
                             lean = lean,
+                            coverModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Artist, viewModel.artistId),
                             // The Apple-Music background clip plays over the cover square: nothing the hero had is lost.
                             coverOverlay = if (showArtistBackgroundVideo && clip != null) {
                                 {
@@ -1001,6 +1115,7 @@ fun AuraArtistScreen(
                                 }
                             } else null,
                             leading = smallArtistVideo,
+                            photoModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Artist, viewModel.artistId),
                         )
                     }
 
@@ -1018,6 +1133,9 @@ fun AuraArtistScreen(
                             listState = heroListState,
                             blurMovingMedia = headerWidth == null,
                             topBlur = auraBitChordChrome(),
+                            ratio = if (artistEditorial) AURA_ARTIST_EDITORIAL_PHOTO_RATIO else 1f,
+                            photoModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Artist, viewModel.artistId),
+                            openingPicture = auraHeroOpening(AuraSharedHeroKind.Artist)?.picture,
                         )
                     }
 
@@ -1066,6 +1184,9 @@ fun AuraArtistScreen(
                                     onShowAll = openSongs,
                                     modifier = Modifier.animateItem().padding(top = AURA_BITCHORD_SHELF_TOP),
                                 )
+                            } else if (artistEditorial) {
+                                // Row 1118: the editorial page's big heading, «Ver todo» at its end (the same list).
+                                AuraArtistEditorialHeading(title = stringResource(titleRes), onShowAll = openSongs, modifier = Modifier.animateItem())
                             } else AuraSectionHeader(
                                 title = stringResource(titleRes),
                                 onClick = openSongs,
@@ -1117,6 +1238,12 @@ fun AuraArtistScreen(
                                     onShowAll = openAlbums,
                                     modifier = Modifier.animateItem().padding(top = AURA_BITCHORD_SHELF_TOP),
                                 )
+                            } else if (artistEditorial) {
+                                AuraArtistEditorialHeading(
+                                    title = stringResource(R.string.albums),
+                                    onShowAll = openAlbums,
+                                    modifier = Modifier.animateItem(),
+                                )
                             } else AuraSectionHeader(
                                 title = stringResource(R.string.albums),
                                 onClick = openAlbums,
@@ -1129,7 +1256,7 @@ fun AuraArtistScreen(
                             // Same scale as the artist's video cards, like the online album shelves below.
                             // New design: the new Inicio's album size, in one row as its shelves. Row 1069: Apple's on a phone.
                             val albumW = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Album, it, applePaneWidth) }
-                                ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it) }
+                                ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Album, it, auraWideSizingPaneDp()) }
                                 ?: AuraAlbumShelfWidth * 1.2f
                             val albumCard: @Composable (Int) -> Unit = { position ->
                                 val album = filteredLibraryAlbums[position]
@@ -1218,6 +1345,7 @@ fun AuraArtistScreen(
                             haptic = haptic,
                             bitChord = bitChord,
                             apple = artistApple != null,
+                            editorial = artistEditorial,
                         )
                         libraryPreviewAdded = true
                     }
@@ -1293,6 +1421,7 @@ fun AuraArtistScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 openYtMenu(item)
                             },
+                            editorial = artistEditorial,
                         )
                     }
                     appleSectionOrder.forEachIndexed { position, sectionIndex ->
@@ -1316,6 +1445,7 @@ fun AuraArtistScreen(
                                 haptic = haptic,
                                 bitChord = bitChord,
                                 apple = artistApple != null,
+                                editorial = artistEditorial,
                             )
                             libraryPreviewAdded = true
                         }
@@ -1355,6 +1485,9 @@ fun AuraArtistScreen(
                                         top = if (isArtistPopularSectionTitle(section.title)) 0.dp else AURA_BITCHORD_SHELF_TOP,
                                     ),
                                 )
+                            } else if (artistEditorial) {
+                                // Row 1118: every shelf under a big heading with «Ver todo» at its end (the same «ver todos»).
+                                AuraArtistEditorialHeading(title = section.title, onShowAll = openSectionAll, modifier = Modifier.animateItem())
                             } else AuraSectionHeader(
                                 title = section.title,
                                 onClick = openSectionAll,
@@ -1386,6 +1519,8 @@ fun AuraArtistScreen(
                                         bitChord = bitChord,
                                         itemCount = sectionSongs.size,
                                         modifier = Modifier.animateItem(),
+                                        // Row 1118: the editorial page numbers its popular songs.
+                                        numbered = artistEditorial && isArtistPopularSectionTitle(section.title),
                                     ) { index ->
                                         val song = sectionSongs[index]
                                         AuraArtistYtSongRow(
@@ -1446,7 +1581,7 @@ fun AuraArtistScreen(
                                             AuraSimilarArtistCard(
                                                 item = item,
                                                 width = artistApple?.let { auraArtistAppleCardWidth(AuraContentKind.Artist, it, applePaneWidth) }
-                                                    ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Artist, it) }
+                                                    ?: newHomeScale?.let { auraNewHomeCardWidth(AuraContentKind.Artist, it, auraWideSizingPaneDp()) }
                                                     ?: AuraAlbumShelfWidth * 1.2f,
                                                 onClick = {
                                                     ActionLog.tap(ActionId.ART_SECTION_GRID_ITEM)
@@ -1479,7 +1614,7 @@ fun AuraArtistScreen(
                                             AuraTypedYtCoverCard(
                                                 item = item,
                                                 cardScale = artistApple?.let { auraArtistAppleCardScale(item, it, applePaneWidth) }
-                                                    ?: newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: 1.2f,
+                                                    ?: newHomeScale?.let { auraNewHomeCardScale(item, it, auraWideSizingPaneDp()) } ?: 1.2f,
                                                 artistShelf = coverShelf,
                                                 isActive = when (item) {
                                                     is SongItem -> mediaMetadata?.id == item.id
@@ -1546,7 +1681,7 @@ fun AuraArtistScreen(
                                     AuraTypedYtCoverCard(
                                         item = item,
                                         cardScale = artistApple?.let { auraArtistAppleCardScale(item, it, applePaneWidth) }
-                                            ?: newHomeScale?.let { auraNewHomeCardScale(item, it) } ?: albumCardScale,
+                                            ?: newHomeScale?.let { auraNewHomeCardScale(item, it, auraWideSizingPaneDp()) } ?: albumCardScale,
                                         artistShelf = coverShelf,
                                         isActive = when (item) {
                                             is SongItem -> mediaMetadata?.id == item.id
@@ -1630,13 +1765,15 @@ fun AuraArtistScreen(
                             haptic = haptic,
                             bitChord = bitChord,
                             apple = artistApple != null,
+                            editorial = artistEditorial,
                         )
                         libraryPreviewAdded = true
                     }
                 }
-                if (bitChord) {
+                // Row 1118: the editorial page ends on «Acerca de» too (its counts are already under the name).
+                if (bitChord || artistEditorial) {
                     item(key = "aura_artist_about", contentType = "aura_artist_about") {
-                        bitChordAbout()
+                        bitChordAbout(artistEditorial)
                     }
                 }
             }
@@ -1737,6 +1874,36 @@ private fun AuraArtistTopFade(
     )
 }
 
+/**
+ * Row 1298 second review: the provisional photo of an artist page a cover's press opened, while the artist loads — the tapped
+ * picture as that cover asked for it, on the box the photo will have ([AuraArtistHero]: full width, [ratio], its dissolve) and
+ * with the destination of its flight, which the photo takes over when it arrives.
+ */
+@Composable
+private fun AuraArtistOpeningPhoto(opening: AuraHeroOrigin.Flight, ratio: Float) {
+    val picture = opening.picture ?: return
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val photoWidth = maxWidth
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(ratio)
+                .auraSharedOpeningElement(opening)
+                .auraHeroDissolve(),
+        ) {
+            AuraCover(
+                thumbnailUrl = picture.url,
+                size = photoWidth,
+                seed = picture.url,
+                shape = RectangleShape,
+                decodeTo = picture.decodeTo,
+                ratio = ratio,
+                listArt = picture.listArt,
+            )
+        }
+    }
+}
+
 // ── Hero ──────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -1750,6 +1917,7 @@ private fun AuraArtistTopFade(
  * The parallax is a DRAW-phase read of the list offset inside [graphicsLayer]: the hero translates and
  * fades without recomposing, which is what keeps scrolling an artist off the thermal budget.
  */
+@OptIn(ExperimentalHazeApi::class)
 @Composable
 private fun AuraArtistHero(
     thumbnailUrl: String?,
@@ -1769,6 +1937,18 @@ private fun AuraArtistHero(
      * the foot; the foot keeps the scrim and the dissolve. The same band and the same gates (Modo ligero, [blurMovingMedia]).
      */
     topBlur: Boolean = false,
+    /** Row 1118: width ÷ height of the photo — the square of always, or the editorial page's lower one. */
+    ratio: Float = 1f,
+    /**
+     * Row 1298 review: on the photo's whole box, before its parallax and its dissolve — the artist's circle grows into it with
+     * its video, its glass and its dissolve (the shared bounds cross-fade the circle out and the photo in, no broken frame).
+     */
+    photoModifier: Modifier = Modifier,
+    /**
+     * Row 1298 third review: the picture of the cover whose press opened the page ([auraHeroOpening]), null otherwise. It stays over
+     * the photo until the photo's own picture is on screen: the provisional photo hands over without the empty gradient between.
+     */
+    openingPicture: AuraHeroOrigin.Picture? = null,
 ) {
     if (thumbnailUrl == null && backgroundVideoUrl == null) {
         // No portrait and no video: leave the status-bar clearance the top bar needs and nothing else,
@@ -1785,7 +1965,8 @@ private fun AuraArtistHero(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
+                .aspectRatio(ratio)
+                .then(photoModifier)
                 .graphicsLayer {
                     val scrolled = if (listState.firstVisibleItemIndex == 0) {
                         listState.firstVisibleItemScrollOffset.toFloat()
@@ -1821,13 +2002,17 @@ private fun AuraArtistHero(
             // Lean mode (registry 395): no blur sampling, a smaller decode — the hero keeps its scrim and its dissolve.
             val lean = rememberLeanMode()
             Box(modifier = Modifier.fillMaxSize().then(if (lean) Modifier else Modifier.hazeSource(heroHaze))) {
+                // Row 1298 third review: once the photo's own picture is on screen, the press's picture leaves for good.
+                var photoShown by remember { mutableStateOf(false) }
                 AuraCover(
                     thumbnailUrl = thumbnailUrl,
                     size = heroWidth,
                     seed = thumbnailUrl ?: artistName,
                     shape = RectangleShape,
                     decodeTo = if (lean) 640 else 1200,
-                    ratio = 1f,
+                    ratio = ratio,
+                    onShown = if (openingPicture != null) ({ photoShown = true }) else null,
+                    overlay = if (openingPicture != null && !photoShown) ({ AuraHeroOpeningPicture(openingPicture, Modifier.fillMaxSize()) }) else null,
                 )
 
                 val videoUrl = backgroundVideoUrl
@@ -1842,20 +2027,42 @@ private fun AuraArtistHero(
 
             // El desenfoque progresivo. 200 dp y radio 32 dp, los valores del original.
             // Row 1050: with [topBlur], the band of BitChord's top blur (the bar's height + FadeRun), hardest along the top edge.
+            // Owner 2026-12-11: that top band stays off until the cover scrolls; the foot crystal (topBlur false) stays.
+            val coverBlurOn by remember(listState, topBlur) {
+                derivedStateOf {
+                    !topBlur || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+                }
+            }
+            val topBlurStripPx = with(LocalDensity.current) { (auraTopBarHeight() + FadeRun).toPx() }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(if (topBlur) auraTopBarHeight() + FadeRun else 200.dp)
                     .align(if (topBlur) Alignment.TopCenter else Alignment.BottomCenter)
+                    .graphicsLayer {
+                        if (!topBlur) return@graphicsLayer
+                        val scrolled = if (listState.firstVisibleItemIndex == 0) {
+                            listState.firstVisibleItemScrollOffset.toFloat()
+                        } else {
+                            topBlurStripPx
+                        }
+                        alpha = (scrolled / topBlurStripPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    }
                     .then(
                         if (lean) {
                             Modifier
                         } else if (!blurMovingMedia && backgroundVideoUrl != null && showBackgroundVideo) {
                             // Row 876: a hero that never scrolls away must not re-blur every video frame (rule 7).
                             Modifier
+                        } else if (topBlur && !coverBlurOn) {
+                            Modifier
                         } else {
                             Modifier.hazeEffect(heroHaze) {
                                 blurRadius = 32.dp
+                                // Row 1156: sampled at a third of the resolution, like the shell's glass (without noise: row 1063's mosaic at
+                                // that scale).
+                                noiseFactor = 0f
+                                inputScale = HazeInputScale.Fixed(AuraFixedGlass.HAZE_INPUT_SCALE)
                                 progressive = HazeProgressive.verticalGradient(
                                     startIntensity = if (topBlur) 1f else 0f,
                                     endIntensity = if (topBlur) 0f else 1f,
@@ -1874,7 +2081,7 @@ private fun AuraArtistHero(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(heroWidth * 0.7f)
+                    .height(heroWidth / ratio * 0.7f)
                     .align(Alignment.BottomCenter)
                     .drawWithCache {
                         val scrim = Brush.verticalGradient(
@@ -1909,6 +2116,8 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
     bitChord: Boolean = false,
     /** Row 1069: Apple Music's heading (the new design on a phone). */
     apple: Boolean = false,
+    /** Row 1118: the editorial page's big heading and numbered rows (owner's «B · Editorial»). */
+    editorial: Boolean = false,
 ) {
     if (songs.isEmpty()) return
     item(key = "aura_artist_library_preview_label", contentType = "aura_artist_library_preview_label") {
@@ -1920,6 +2129,8 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
                 onShowAll = openAll,
                 modifier = Modifier.animateItem().padding(top = AURA_BITCHORD_SHELF_TOP),
             )
+        } else if (editorial) {
+            AuraArtistEditorialHeading(title = headerTitle, onShowAll = openAll, modifier = Modifier.animateItem())
         } else AuraSectionHeader(
             title = headerTitle,
             onClick = { navController.navigate(artistOwnLibrarySongsRoute(artistId, matchName)) },
@@ -1933,6 +2144,7 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
             bitChord = bitChord,
             itemCount = songs.size,
             modifier = Modifier.animateItem(),
+            numbered = editorial,
         ) { index ->
             AuraArtistLibrarySongRow(
                 song = songs[index],
@@ -1960,6 +2172,8 @@ private fun AuraArtistSongBlock(
     bitChord: Boolean,
     itemCount: Int,
     modifier: Modifier = Modifier,
+    /** Row 1118: a big teal number before each row (the editorial page); the same pages, so every song stays a swipe away. */
+    numbered: Boolean = false,
     itemContent: @Composable (index: Int) -> Unit,
 ) {
     if (bitChord) {
@@ -1968,6 +2182,10 @@ private fun AuraArtistSongBlock(
             modifier = modifier,
             itemContent = itemContent,
         )
+    } else if (numbered) {
+        AuraSongPages(itemCount = itemCount, modifier = modifier) { index ->
+            AuraArtistEditorialNumbered(number = index + 1) { itemContent(index) }
+        }
     } else {
         AuraSongPages(itemCount = itemCount, modifier = modifier, itemContent = itemContent)
     }
@@ -2058,7 +2276,7 @@ private fun AuraArtistYtSongRow(
     bitChord: Boolean = false,
 ) {
     val database = LocalDatabase.current
-    val dbSong by database.song(song.id).collectAsState(initial = null)
+    val dbSong by remember(song.id) { database.song(song.id) }.collectAsState(initial = null)
     AuraSongRow(
         title = song.title,
         subtitle = song.artists.joinToString { it.name },
@@ -2412,6 +2630,27 @@ internal fun auraArtistOpenSectionAll(
         .takeIf { sectionItems.any { item -> item is AlbumItem } && ownShelf }
         .orEmpty()
     ArtistSectionBuffer.appleAdditions = ArtistExtraSources.additionsFor(section.title, artistExtras).takeIf { ownShelf }.orEmpty()
+    // Row 1286: the list these additions go with — another list of his (or this one opened without them) reads the page's own. Review:
+    // by its browse id AND params (his Albums and Singles share the browse id).
+    ArtistSectionBuffer.additionsKnown = artistExtras != null
+    ArtistSectionBuffer.shelfBrowseId = section.moreEndpoint?.browseId ?: "${ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID}_$bufferKey"
+    ArtistSectionBuffer.shelfParams = section.moreEndpoint?.params
+    // Row 1239 (owner, beta 19: «"Aparece en"… autocompletes de verdad»): the «Aparece en» «Ver todo» opened on YouTube Music's own list
+    // also shows the Apple / Spotify records the page added to the shelf, and is no discography. Review D1: those records go with that
+    // list only ([ArtistSectionBuffer.GuestList]) — never into his own lists. The records the page left unmatched come as it is scrolled
+    // ([ArtistGuestBacklog]).
+    val guestShelf = isArtistGuestSectionTitle(section.title)
+    val guestMore = section.moreEndpoint?.takeIf { guestShelf }
+    if (guestMore != null) {
+        val storeGuests = artistExtras?.appearsOn.orEmpty().mapTo(HashSet()) { it.id }
+        ArtistSectionBuffer.noteGuestList(
+            artistId,
+            ArtistSectionBuffer.GuestList(
+                guestMore.browseId, guestMore.params, sectionItems.filter { it.id in storeGuests }, ArtistExtraSources.isRecordsGuestShelf(section),
+                pageSections,
+            ),
+        )
+    }
     ArtistSectionBuffer.singlesShelf = pageSections.firstOrNull { ArtistExtraSources.isSinglesShelf(it.title) }
         // Only a shelf with albums of its own: its «Ver todos» is the one that completes the EPs and singles.
         ?.takeIf { singles -> ownShelf && ArtistExtraSources.isAlbumsShelf(section.title) && singles.items.any { it is AlbumItem } }
@@ -2454,7 +2693,24 @@ internal fun auraArtistOpenSectionAll(
         if (gridItems.isEmpty()) {
             sectionItems.firstOrNull()?.let(onYtItemClick)
         } else {
-            ArtistSectionBuffer.open(section.title, gridItems, musicVideos = ArtistMusicVideos.isMusicVideosShelf(section))
+            // Row 1239 (third review): an «Aparece en» grid with what it found as it was scrolled, until the page's next pass shows it.
+            // Fourth review: only what the page's guest-shelf rule admits, here and as it is scrolled.
+            val guestSections = pageSections.takeIf { ArtistExtraSources.isRecordsGuestShelf(section) }
+            val guestFinds = guestSections?.let { ArtistViewModel.guestFindsOf(artistId, ArtistViewModel.guestRuleOf(artistId, it)) }.orEmpty()
+            ArtistSectionBuffer.open(
+                section.title,
+                ArtistExtraSources.withAdditions(gridItems, guestFinds),
+                musicVideos = ArtistMusicVideos.isMusicVideosShelf(section),
+                guestSections = guestSections,
+            )
+            // Row 1239 (review): an «Aparece en» grid goes on with the records its page left unmatched, as it is scrolled.
+            if (ArtistExtraSources.isRecordsGuestShelf(section) && ArtistGuestBacklog.hasMore(artistId)) {
+                ArtistSectionBuffer.continuation = ArtistGuestBacklog.MORE
+            } else if (ArtistExtraSources.isRecordsGuestShelf(section)) {
+                // Row 1288: its records' matching over, it goes on with those answered «none», built from their songs as it is scrolled.
+                ArtistViewModel.offerGuestBuilds(artistId)
+                if (ArtistReleaseBuilds.hasMore(ArtistReleaseBuilds.guestList(artistId))) ArtistSectionBuffer.continuation = ArtistReleaseBuilds.MORE
+            }
             navController.navigate("artist_section_buffer")
         }
     }

@@ -65,6 +65,19 @@ internal class RadioStore(private val preferences: SharedPreferences) {
 
     fun observeRecent() = observeStations(KEY_RECENT)
 
+    suspend fun worldwideCountry(): String? = withContext(Dispatchers.IO) {
+        preferences.getString(KEY_WORLDWIDE_COUNTRY, null)
+            ?.trim()
+            ?.uppercase(Locale.ROOT)
+            ?.takeIf { it.length == 2 }
+    }
+
+    suspend fun setWorldwideCountry(code: String) = withContext(Dispatchers.IO) {
+        val normalized = code.trim().uppercase(Locale.ROOT).take(2)
+        if (normalized.length != 2) return@withContext
+        preferences.edit().putString(KEY_WORLDWIDE_COUNTRY, normalized).commit()
+    }
+
     private fun observeStations(key: String) = observe(key) { decode(preferences.getString(key, null)) }
 
     private fun <T> observe(key: String, read: () -> T) = callbackFlow {
@@ -143,6 +156,7 @@ internal class RadioStore(private val preferences: SharedPreferences) {
         const val PREFERENCES = "aura_live_radio"
         const val KEY_FAVORITES = "favorites"
         const val KEY_RECENT = "recent"
+        const val KEY_WORLDWIDE_COUNTRY = "worldwide_country"
         const val MAX_FAVORITES = 200
         const val MAX_RECENT = 30
         const val MAX_DECODED_STATIONS = 256

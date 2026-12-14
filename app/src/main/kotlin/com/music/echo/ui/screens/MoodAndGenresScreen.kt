@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -46,15 +47,18 @@ import iad1tya.echo.music.ui.newui.AuraDetailHeader
 import iad1tya.echo.music.ui.newui.AuraEmpty
 import iad1tya.echo.music.ui.newui.AuraGenreTile
 import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.AuraSearchGroupLabel
 import iad1tya.echo.music.ui.newui.AuraSectionHeader
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.ScrollStateBusReporter
 import iad1tya.echo.music.ui.newui.auraExploreColumns
+import iad1tya.echo.music.ui.newui.auraGlassSegment
 import iad1tya.echo.music.ui.newui.auraScreenBackground
 import iad1tya.echo.music.ui.newui.auraStatusBarPadding
 import iad1tya.echo.music.ui.newui.rememberAuraBloom
 import iad1tya.echo.music.ui.newui.rememberAuraGenreArtUrl
+import iad1tya.echo.music.ui.newui.rememberAuraSearchDialPhone
 import iad1tya.echo.music.ui.newui.rememberAuraWideTabs
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
@@ -75,6 +79,10 @@ fun MoodAndGenresScreen(
     val moodAndGenresList by viewModel.moodAndGenres.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val wideTabs = rememberAuraWideTabs()
+    // Row 1114 (owner 2026-12-12, «C · Dial» on the phone): Buscar ▸ Explorar's dial look — the glass back circle and the big
+    // title, small capitals over each block and its compact solid tiles three a row. Tablet, wide, TV, car and the previous
+    // design keep this page as it was.
+    val dial = rememberAuraSearchDialPhone()
 
     val playerConnection = LocalPlayerConnection.current
     val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
@@ -102,8 +110,10 @@ fun MoodAndGenresScreen(
                     .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal)),
             ) {
                 // Never fewer than before (two, three with the phone on its side); a wide pane gets Explorar's three to five.
-                val columns = maxOf(itemsPerRow, auraExploreColumns(maxWidth, wideTabs))
-                val tileMinHeight = if (wideTabs) 84.dp else 64.dp
+                // Row 1114: three tiles a row only while each keeps room for a long word at the user's font size (Buscar's rule).
+                val dialColumns = if ((maxWidth - 32.dp) / 3 >= 96.dp * LocalDensity.current.fontScale) 3 else 2
+                val columns = if (dial) dialColumns else maxOf(itemsPerRow, auraExploreColumns(maxWidth, wideTabs))
+                val tileMinHeight = if (dial) 58.dp else if (wideTabs) 84.dp else 64.dp
                 LazyColumn(
                     state = listState,
                     // Row 518: the status bar only — this screen draws no bar over the list, its header is the first item.
@@ -120,6 +130,7 @@ fun MoodAndGenresScreen(
                             title = stringResource(R.string.mood_and_genres),
                             onBack = { ActionLog.tap(ActionId.MOODS_BACK); navController.navigateUp() },
                             modifier = Modifier.animateItem(),
+                            big = dial,
                         )
                     }
 
@@ -160,7 +171,18 @@ fun MoodAndGenresScreen(
                         item(key = "mood_and_genres_failed", contentType = "mood_and_genres_failed") {
                             AuraEmpty(
                                 text = stringResource(R.string.couldnt_load_recommendations),
-                                modifier = Modifier.animateItem(),
+                                // Row 1114: in its plate on the dial phone.
+                                modifier = Modifier
+                                    .animateItem()
+                                    .then(
+                                        if (dial) {
+                                            Modifier
+                                                .padding(horizontal = AuraSpacing.Gutter, vertical = 12.dp)
+                                                .auraGlassSegment(first = true, last = true)
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                                 actionLabel = stringResource(R.string.retry),
                                 onAction = { ActionLog.tap(ActionId.MOODS_RETRY); viewModel.retry() },
                             )
@@ -171,7 +193,14 @@ fun MoodAndGenresScreen(
                     // composed and only their tiles ask for their artwork.
                     moodAndGenresList?.forEachIndexed { index, moodAndGenres ->
                         item(key = "mood_and_genres_section_$index") {
-                            AuraSectionHeader(title = moodAndGenres.title, modifier = Modifier.animateItem())
+                            if (dial) {
+                                AuraSearchGroupLabel(
+                                    text = moodAndGenres.title,
+                                    modifier = Modifier.animateItem().padding(horizontal = AuraSpacing.Gutter),
+                                )
+                            } else {
+                                AuraSectionHeader(title = moodAndGenres.title, modifier = Modifier.animateItem())
+                            }
                         }
                         itemsIndexed(
                             items = moodAndGenres.items.chunked(columns),
@@ -195,6 +224,8 @@ fun MoodAndGenresScreen(
                                         minHeight = tileMinHeight,
                                         imageUrl = rememberAuraGenreArtUrl(it),
                                         color = Color(it.stripeColor),
+                                        solid = dial,
+                                        compact = dial,
                                     )
                                 }
 

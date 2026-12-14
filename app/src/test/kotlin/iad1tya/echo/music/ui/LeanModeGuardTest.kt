@@ -81,7 +81,7 @@ class LeanModeGuardTest {
         assertTrue(service.contains("!(it[iad1tya.echo.music.constants.HighPerformanceModeKey] ?: false)"))
         // Home: the hidden shelves are not fetched.
         val home = src("viewmodels/HomeViewModel.kt")
-        assertTrue(home.contains("if (!lean) launch(Dispatchers.IO) { getCommunityPlaylists() }"))
+        assertTrue(home.contains("if (!lean && communityWanted()) launch(Dispatchers.IO) { loadCommunityPlaylists() }"))
         assertTrue(home.contains("if (!iad1tya.echo.music.utils.LeanMode.isOn()) {"))
     }
 }

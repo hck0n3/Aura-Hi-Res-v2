@@ -116,6 +116,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -149,8 +151,15 @@ fun AuraOnlinePlaylistScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: OnlinePlaylistViewModel = hiltViewModel(),
 ) {
-    // Row 1044 (owner 2026-12-09, «estos estilos me gustan más»): the new design no longer draws this page as BitChord's release
-    // page (row 1030); it keeps the page's own layout with BitChord's glass on its buttons.
+    // Row 1080 (owner 2026-12-12, «las portadas de las playlist… tienen que salir con el mismo estilo de las portadas de los
+    // álbumes», «Todas las listas»), reversing row 1044 here: the new design draws this page as the album's release page
+    // (row 1030, LocalAuraBitChordRelease) — the framed, centred sleeve, never the full-screen cover.
+    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+            AuraOnlinePlaylistScreen(navController, scrollBehavior, viewModel)
+        }
+        return
+    }
     val bitChordRelease = LocalAuraBitChordRelease.current
     val context = LocalContext.current
     val menuState = LocalMenuState.current
@@ -169,7 +178,11 @@ fun AuraOnlinePlaylistScreen(
     val playlist by viewModel.playlist.collectAsState()
     val songs by viewModel.playlistSongs.collectAsState()
     val dbPlaylist by viewModel.dbPlaylist.collectAsState()
-    val relatedItems by viewModel.relatedItems.collectAsState()
+    // Row 1205 (review 1): YouTube Music's related items of the list, only what is tied to the list's artists (owner 2026-12-14:
+    // «me salen recomendaciones que nada que ver»); the same page also seeds the foot below.
+    val allRelatedItems by viewModel.relatedItems.collectAsState()
+    val footerPage = rememberFooterPage(songs) { it.asFooterSong() }
+    val relatedItems = rememberRelatedForPage(allRelatedItems, footerPage)
     // Beta9 D (owner 2026-12-10): the foot of the Spotify and Apple lists (row 975); its requests only while this list is seen.
     val footerState by viewModel.footer.state.collectAsState()
     // Row 1066: only with the new design (this page also opens with the switch off).
@@ -292,8 +305,9 @@ fun AuraOnlinePlaylistScreen(
 
     // Fila 360: this screen wears ITS cover's colours (not the song playing) while it is shown.
     val screenCover = playlist?.thumbnail
-    AuraCoverFocusEffect(screenCover)
-    val bloom = rememberAuraBloomForCover(screenCover, mediaMetadata?.id)
+    // Row 1236 review: the list's own picture — its colours are the first cover's when YouTube sends its 2×2 collage.
+    AuraCoverFocusEffect(screenCover, listArt = true)
+    val bloom = rememberAuraBloomForCover(screenCover, mediaMetadata?.id, listArt = true)
     val currentPlaylist = playlist
     // Row 876 (plan, phase 1 item 4): a pane wide enough for two columns keeps the phone header (cover, title, buttons,
     // «Acerca de») in a left column that stays in view; the songs, the paging and «También te puede gustar» scroll on their
@@ -303,7 +317,7 @@ fun AuraOnlinePlaylistScreen(
     val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { currentPlaylist != null && !isSearching }
     // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
     val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && currentPlaylist != null && !isSearching
-    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn || bitChordRelease && auraDetailTopFadeOn()) else null
     if (bitChordRelease) {
         // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
         val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
@@ -352,13 +366,27 @@ fun AuraOnlinePlaylistScreen(
             if (currentPlaylist == null) {
                 if (isLoading) {
                     item(key = "aura_op_loading", contentType = "aura_op_loading") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 120.dp, bottom = 32.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(color = AuraPalette.Teal)
+                        // Row 1298 second review: a page a cover's press opened shows that cover's picture in the sleeve while the
+                        // list loads (the single column), wearing the destination the real sleeve takes over — row 1070's way.
+                        val opening = auraHeroOpening(AuraSharedHeroKind.Playlist)
+                            ?.takeIf { bitChordRelease && rememberAuraDetailHeaderWidth() == null }
+                        val spinner: @Composable (Boolean) -> Unit = { underHeader ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = if (underHeader) 24.dp else 120.dp, bottom = 32.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(color = AuraPalette.Teal)
+                            }
+                        }
+                        if (opening != null) {
+                            Column {
+                                AuraOnlinePlaylistOpeningHeader(opening)
+                                spinner(true)
+                            }
+                        } else {
+                            spinner(false)
                         }
                     }
                 } else {
@@ -399,21 +427,30 @@ fun AuraOnlinePlaylistScreen(
             } else {
                 if (!isSearching || bitChordRelease) {
                     item(key = "aura_op_header", contentType = "aura_op_header") {
-                        AuraOnlinePlaylistHeader(
-                            playlist = currentPlaylist,
-                            songs = songs,
-                            dbPlaylist = dbPlaylist,
-                            downloadState = downloadState,
-                            coroutineScope = coroutineScope,
-                            continuation = viewModel.continuation,
-                            onSearch = { isSearching = true },
-                            videoPlaylist = videoPlaylist,
-                            shuffleContextId = onlineShuffleContextId,
-                            shufflePlayedSet = shufflePlayedSet,
-                            heardIds = heardIds,
-                            listState = if (headerWidth != null) headerListState else lazyListState,
-                            modifier = Modifier.animateItem(),
-                        )
+                        // Row 1298 third review: the picture of the cover whose press opened the page (null otherwise).
+                        val openingPicture = auraHeroOpening(AuraSharedHeroKind.Playlist)?.picture
+                        // Row 1236: the header's covers are the list's own YouTube picture: a 2×2 collage is cut to its first
+                        // cover, a single picture is drawn as it comes.
+                        androidx.compose.runtime.CompositionLocalProvider(LocalAuraListArt provides true) {
+                            AuraOnlinePlaylistHeader(
+                                playlist = currentPlaylist,
+                                songs = songs,
+                                dbPlaylist = dbPlaylist,
+                                downloadState = downloadState,
+                                coroutineScope = coroutineScope,
+                                continuation = viewModel.continuation,
+                                onSearch = { isSearching = true },
+                                videoPlaylist = videoPlaylist,
+                                shuffleContextId = onlineShuffleContextId,
+                                shufflePlayedSet = shufflePlayedSet,
+                                heardIds = heardIds,
+                                listState = if (headerWidth != null) headerListState else lazyListState,
+                                // Row 1298 third review: after a press, the header takes the provisional one's place at once — no fade in
+                                // from nothing over it (the loading item leaves without one).
+                                modifier = if (openingPicture != null) Modifier.animateItem(fadeInSpec = null) else Modifier.animateItem(),
+                                openingPicture = openingPicture,
+                            )
+                        }
                     }
                 }
             }
@@ -451,7 +488,7 @@ fun AuraOnlinePlaylistScreen(
                     }
                     val isActive = mediaMetadata?.id == songItem.id
                     val blocked = hideExplicit && songItem.explicit
-                    val dbSong by database.song(songItem.id).collectAsState(initial = null)
+                    val dbSong by remember(songItem.id) { database.song(songItem.id) }.collectAsState(initial = null)
                     val alreadyPlayed = (
                         songItem.id in shufflePlayedSet ||
                             songItem.id in heardIds ||
@@ -697,6 +734,18 @@ fun AuraOnlinePlaylistScreen(
                                     iad1tya.echo.music.db.entities.ArtistEntity(id = it.id, name = it.title, thumbnailUrl = it.thumbnail)
                                 }
                             },
+                            navController = navController,
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+                // Owner 2026-12-12 («siempre tiene que haber abajo contenido sugerido»): the foot always ends with suggestions.
+                if (bitChordRelease && !isSearching && !isLoading && !isLoadingMore && !hasMorePages && songs.isNotEmpty()) {
+                    item(key = "aura_op_suggested", contentType = "aura_op_suggested") {
+                        AuraSuggestedFooter(
+                            footerPage = footerPage,
+                            withOnline = shelfItems.isEmpty(),
+                            excludeIds = setOf(currentPlaylist.id),
                             navController = navController,
                             modifier = Modifier.animateItem(),
                         )
@@ -978,6 +1027,47 @@ internal fun rememberAuraOnlinePlaylistShuffle(
     }
 }
 
+/**
+ * Row 1298 second review: the provisional release header of a list page a cover's press opened, while the list loads — the
+ * tapped picture as that cover asked for it in the sleeve, with the destination of its flight (the real sleeve takes it over),
+ * and the buttons drawn disabled where the real ones will be ([AuraAlbumPreviewHeader]'s way).
+ */
+@Composable
+private fun AuraOnlinePlaylistOpeningHeader(opening: AuraHeroOrigin.Flight) {
+    val picture = opening.picture ?: return
+    AuraBitChordReleaseHeader(
+        title = "",
+        credit = null,
+        meta = "",
+        topPadding = auraReleaseHeaderTop(),
+        sleeve = { side ->
+            AuraCover(
+                thumbnailUrl = picture.url,
+                size = side,
+                seed = picture.url,
+                shape = RectangleShape,
+                decodeTo = picture.decodeTo,
+                fillBleed = true,
+                listArt = picture.listArt,
+            )
+        },
+        sleeveModifier = Modifier.auraSharedOpeningElement(opening),
+        actions = {
+            AuraReleaseCircle(icon = AuraIcons.Shuffle, contentDescription = stringResource(R.string.shuffle_label), onClick = {}, enabled = false)
+            AuraReleasePill(
+                icon = AuraIcons.Play,
+                label = stringResource(R.string.play),
+                filled = true,
+                onClick = {},
+                modifier = Modifier.weight(1f),
+                enabled = false,
+            )
+            AuraReleaseCircle(icon = AuraIcons.Plus, contentDescription = stringResource(R.string.add_to_library), onClick = {}, enabled = false)
+        },
+    )
+}
+
+@OptIn(ExperimentalHazeApi::class)
 @Composable
 private fun AuraOnlinePlaylistHeader(
     playlist: PlaylistItem,
@@ -994,6 +1084,11 @@ private fun AuraOnlinePlaylistHeader(
     /** Row 1044: what the new design's hero follows for its parallax (the Spotify list page's [AuraAlbumHero]). */
     listState: androidx.compose.foundation.lazy.LazyListState? = null,
     modifier: Modifier = Modifier,
+    /**
+     * Row 1298 third review: the picture of the cover whose press opened the page, null otherwise. It stays over the sleeve until
+     * the sleeve's own picture is on screen: the provisional header hands over without the empty gradient between.
+     */
+    openingPicture: AuraHeroOrigin.Picture? = null,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -1034,7 +1129,10 @@ private fun AuraOnlinePlaylistHeader(
     }
 
     if (LocalAuraBitChordRelease.current) {
-        // Row 1030: BitChord's release header. The cover a list wears framed (row 1002) is drawn framed in the sleeve.
+        // Row 1298 third review: once the sleeve's own picture is on screen, the press's picture leaves for good.
+        var sleeveShown by remember { mutableStateOf(false) }
+        // Row 1030: BitChord's release header. Row 1080 (row 1049(2): the owner disliked the whole frame as a preview): the
+        // sleeve shows the list's own cover, never the frame.
         val onShuffleClick = rememberAuraOnlinePlaylistShuffle(
             playlist = playlist,
             songs = songs,
@@ -1064,9 +1162,12 @@ private fun AuraOnlinePlaylistHeader(
                     thumbnailUrl = playlist.thumbnail,
                     side = side,
                     seed = playlist.id,
-                    generated = auraGeneratedCoverFor(playlist),
+                    onShown = if (openingPicture != null) ({ sleeveShown = true }) else null,
+                    overlay = if (openingPicture != null && !sleeveShown) ({ AuraHeroOpeningPicture(openingPicture, Modifier.fillMaxSize()) }) else null,
                 )
             },
+            // Row 1298: the list's cover grows here from the one tapped.
+            sleeveModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Playlist, playlist.id),
             extras = if (hasExplicitContent) {
                 { AuraExplicitBadge(modifier = Modifier.padding(top = 6.dp)) }
             } else null,
@@ -1321,6 +1422,7 @@ private fun AuraOnlinePlaylistHeader(
                 seed = playlist.id,
                 lean = rememberLeanMode(),
                 modifier = Modifier.padding(bottom = 8.dp),
+                coverModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Playlist, playlist.id),
                 // Row 1049 (review): with the new design the wide header draws no frame either — the list's plain cover.
                 generated = if (auraBitChordChrome()) null else auraGeneratedCoverFor(playlist),
                 info = info,
@@ -1409,6 +1511,12 @@ private fun AuraOnlinePlaylistHeader(
                     }
 
                     // El desenfoque progresivo. 200 dp y radio 32 dp, los valores del original.
+                    // Owner 2026-12-11: sharp at rest, like the artist cover; the crystal band comes in once it scrolls.
+                    val coverBlurOn by remember(listState) {
+                        derivedStateOf {
+                            listState != null && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1417,9 +1525,15 @@ private fun AuraOnlinePlaylistHeader(
                             .then(
                                 if (lean) {
                                     Modifier
+                                } else if (!coverBlurOn) {
+                                    Modifier
                                 } else {
                                     Modifier.hazeEffect(heroHaze) {
                                         blurRadius = 32.dp
+                                        // Row 1156: sampled at a third of the resolution, like the shell's glass (without noise: row 1063's mosaic at
+                                        // that scale).
+                                        noiseFactor = 0f
+                                        inputScale = HazeInputScale.Fixed(AuraFixedGlass.HAZE_INPUT_SCALE)
                                         progressive = HazeProgressive.verticalGradient(
                                             startIntensity = 0f,
                                             endIntensity = 1f,

@@ -70,7 +70,9 @@ class AuraFlatGroundTest {
             assertRules(ground)
             distance
         }
-        assertTrue("mean ΔE ${distances.average()}", distances.average() <= 6.0)
+        // Owner 2026-12-12 (option B, «más de acuerdo con los colores de las portadas»): more of the cover's own colour than TIDAL's,
+        // so the mean moves off TIDAL a little (6.3); none may go far off.
+        assertTrue("mean ΔE ${distances.average()}", distances.average() <= 7.0)
     }
 
     @Test
@@ -89,6 +91,11 @@ class AuraFlatGroundTest {
             assertNotOlive(ground)
             assertTrue("#${hex(yellow)} → #${hex(ground)}: hue ${hue(ground)}",
                 hueDistance(hue(ground), TIDAL_AMBER_HUE) <= 10f || chroma(ground) < AuraFlatGround.PIXEL_MIN_CHROMA)
+        }
+        // Review of row 1086: option B leaves the yellow-to-green covers exactly where row 1065 put them.
+        for ((cover, ground) in listOf(0xFFF2C21B to 0xFF5C3C22, 0xFFFFD700 to 0xFF56381F, 0xFFFFC107 to 0xFF70502D, 0xFFFFFF00 to 0xFF564022)) {
+            val got = AuraFlatGround.groundArgb(IntArray(200) { cover.toInt() })
+            assertTrue("#${hex(cover.toInt())} → #${hex(got)}, row 1065 gave #${hex(ground.toInt())}", deltaE(got, ground.toInt()) <= 0.5f)
         }
         // Review 2: they all went to the one #5B4023; a pastel and a dark yellow keep their own lightness now.
         val pastel = AuraFlatGround.groundArgb(IntArray(200) { 0xFFFFF176.toInt() })
@@ -128,7 +135,9 @@ class AuraFlatGroundTest {
     @Test
     fun `a saturated cover reaches TIDAL's own most colourful ground, never more`() {
         // Review of row 1065: the cap was 0.07, under TIDAL's own lips ground (C 0.081) — a dark red came out greyer than TIDAL.
-        assertEquals(0.081f, AuraFlatGround.MAX_GROUND_CHROMA, 0.0005f)
+        // Owner 2026-12-12 (option B): the cap rises to 0.13, the yellow-to-green hues keep TIDAL's 0.081.
+        assertEquals(0.13f, AuraFlatGround.MAX_GROUND_CHROMA, 0.0005f)
+        assertEquals(0.081f, AuraFlatGround.TIDAL_MAX_CHROMA, 0.0005f)
         assertTrue(AuraFlatGround.MAX_GROUND_CHROMA >= chroma(0xFF6A3523.toInt()) - 0.001f)
         for (red in listOf(0xFF8B0000, 0xFFFF0000).map { it.toInt() }) {
             val ground = AuraFlatGround.groundArgb(IntArray(200) { red })

@@ -3,6 +3,7 @@ package iad1tya.echo.music.ui.newui
 import androidx.compose.ui.unit.dp
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,8 +44,9 @@ class AuraBitChordLibraryTest {
         assertEquals(224f, auraBitChordTopActionsScrollWidth(360.dp, withBack = false).value, 0.01f)
         // Never below one button on a tiny bar.
         assertEquals(48f, auraBitChordTopActionsScrollWidth(150.dp, withBack = true).value, 0.01f)
+        // Row 1151: the full lists' bar no longer carries the pill (Inicio alone has it).
         val screen = main("ui/newui/AuraLibraryScreen.kt")
-        assertTrue(screen.contains("AuraBitChordTopActions(barWidth = barWidth, withBack = true)"))
+        assertFalse(screen.contains("AuraBitChordTopActions("))
     }
 
     @Test
@@ -53,7 +55,8 @@ class AuraBitChordLibraryTest {
         assertTrue(bar.contains("Modifier.onSizeChanged { actionsWidthPx = it.width }"))
         assertTrue(bar.contains(".padding(horizontal = max(max(if (onBack != null) BackInset else WordmarkInset, ActionsInset), actionsReserve))"))
         // Measured outside the pill's end padding, so the reserve reaches the screen edge.
-        assertTrue(bar.indexOf("onSizeChanged { actionsWidthPx") < bar.indexOf(".padding(end = BarGutter - TouchSlack),"))
+        // Row 1135: the end padding now sits in a branch (the pill can go to the start).
+        assertTrue(bar.indexOf("onSizeChanged { actionsWidthPx") < bar.indexOf("Modifier.padding(end = BarGutter - TouchSlack)"))
     }
 
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
@@ -77,14 +80,23 @@ class AuraBitChordLibraryTest {
     }
 
     @Test
-    fun `the top chrome is drawn over the list it blurs, and the list starts under the bar`() {
+    fun `the top chrome is drawn over the list it blurs, and the list starts under the status bar`() {
         for (path in listOf("ui/newui/AuraLibraryTabs.kt", "ui/newui/AuraNovedadesScreen.kt")) {
             val src = main(path)
-            assertTrue(path, src.contains(".auraTopFadeSource(topFadeHaze)"))
-            assertTrue(path, src.contains("topFadeAlpha = { 1f },"))
-            assertTrue(path, src.contains("auraTopBarContentPadding()"))
-            // The blur and the bar come after the list in the same box: drawn over it, never under.
-            assertTrue(path, src.indexOf("AuraTopFadeBlur(") > src.indexOf(".auraTopFadeSource(topFadeHaze)"))
+            assertTrue(path, src.contains(".auraTopFadeSource(topFadeHaze, noBar = true)"))
+            if (path.endsWith("AuraLibraryTabs.kt")) {
+                // Owner 2026-12-12 («arregla todo»): full blur everywhere but over the covers' heading, as over Inicio's hero.
+                assertTrue(path, src.contains("topFadeAlpha = hubTopFade,"))
+                assertTrue(path, src.contains("rememberAuraHomeHeroTopFade(listState, heroCovers.isNotEmpty(), heroTopFadeChrome) { 1f }"))
+            } else {
+                // Row 1130 (owner 2026-12-13, Novedades «A · Portada y negro»): none over the cover photo at rest, as over Inicio's hero.
+                assertTrue(path, src.contains("topFadeAlpha = novedadesTopFade,"))
+                assertTrue(path, src.contains("rememberAuraHomeHeroTopFade(listState, portadaTop, portadaChrome) { 1f }"))
+            }
+            // Row 1151 (review): no frosted bar any more — the list starts right under the status bar.
+            assertTrue(path, src.contains("auraTabContentTop()"))
+            // The blur comes after the list in the same box: drawn over it, never under.
+            assertTrue(path, src.indexOf("AuraTopFadeBlur(") > src.indexOf(".auraTopFadeSource(topFadeHaze, noBar = true)"))
         }
     }
 
@@ -118,7 +130,7 @@ class AuraBitChordLibraryTest {
         assertTrue(Regex("""AuraBitChordLinkList\(\s*links = shortcuts,""").containsMatchIn(tabs))
         assertTrue(tabs.contains("onAction = { ActionLog.tap(ActionId.LIBPIN_PINS_EDIT); toggleEdit() },"))
         assertTrue(tabs.contains("onToggleEdit = toggleEdit,"))
-        // Dragging a pin up scrolls from the bar's edge, not once the row is hidden under it.
-        assertTrue(tabs.contains("auraBitChordContentPadding(reorderInsets, reorderInsets.calculateTopPadding() + auraTopBarContentPadding())"))
+        // Dragging a pin up scrolls from the list's top edge, not once the row is hidden there (row 1151: under the status bar).
+        assertTrue(tabs.contains("auraBitChordContentPadding(reorderInsets, reorderInsets.calculateTopPadding() + auraTabContentTop())"))
     }
 }

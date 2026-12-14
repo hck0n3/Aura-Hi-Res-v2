@@ -89,8 +89,37 @@ class AppleReleasesTest {
     fun `a «No disponible aún» card stays while the radar still searches YouTube Music for it`() {
         val fresh = row("apple:2", "Marcos Witt", "Es Navidad", today.minusDays(ReleaseRadarRetention.LOOKUP_RETRY_DAYS))
         val stale = row("apple:3", "Marcos Witt", "Otro", today.minusDays(ReleaseRadarRetention.LOOKUP_RETRY_DAYS + 1))
+        assertEquals(listOf(fresh), AppleReleases.visibleUpcoming(listOf(fresh, stale), today))
+    }
+
+    @Test
+    fun `a release already out leaves «Próximamente»`() {
+        // Owner 2026-12-12: «los estrenos si ya estrenaron no los mantengas allí para siempre en las novedades».
         val spotifyPast = row("5", "X", "Y", today.minusDays(30))
-        assertEquals(listOf(fresh, spotifyPast), AppleReleases.visibleUpcoming(listOf(fresh, stale, spotifyPast), today))
+        val spotifyToday = row("6", "X", "Hoy", today, presaved = true)
+        val spotifyTomorrow = row("7", "X", "Mañana", today.plusDays(1), presaved = true)
+        val appleOut = row("apple:4", "Marcos Witt", "Es Navidad", today)
+        val appleAhead = row("apple:5", "Marcos Witt", "Navidad 2", today.plusDays(3))
+        val released = mapOf(ReleaseRadarMatching.dedupeKey("Marcos Witt", "Es Navidad") to today)
+        assertEquals(
+            listOf(spotifyTomorrow, appleAhead),
+            AppleReleases.visibleUpcoming(listOf(spotifyPast, spotifyToday, spotifyTomorrow, appleOut, appleAhead), today, released),
+        )
+        assertEquals(listOf(appleOut), AppleReleases.visibleUpcoming(listOf(appleOut), today))
+    }
+
+    @Test
+    fun `an earlier single with the album's name, or a title with no Latin letters, does not take an announced card`() {
+        // Review of row 1087: the key folds case and anything outside [a-z0-9], and has no type.
+        val album = row("8", "Bad Bunny", "Debí Tirar", today.plusDays(30))
+        val single = mapOf(ReleaseRadarMatching.dedupeKey("Bad Bunny", "Debí Tirar") to today.minusDays(10))
+        assertEquals(listOf(album), AppleReleases.visibleUpcoming(listOf(album), today, single))
+        val hangul = row("9", "BTS", "봄날", today.plusDays(5))
+        val otherHangul = mapOf(ReleaseRadarMatching.dedupeKey("BTS", "다이너마이트") to today.plusDays(5))
+        assertEquals(listOf(hangul), AppleReleases.visibleUpcoming(listOf(hangul), today, otherHangul))
+        val sameDay = mapOf(ReleaseRadarMatching.dedupeKey("Bad Bunny", "Debí Tirar") to today.plusDays(29))
+        assertEquals("a store a day ahead of the card still counts", emptyList<UpcomingReleaseEntity>(),
+            AppleReleases.visibleUpcoming(listOf(album), today, sameDay))
     }
 
     /** A fake iTunes API: the n-th request gets the n-th answer (the last one repeats); every request is counted. */
@@ -116,6 +145,45 @@ class AppleReleasesTest {
             assertTrue(releases.isEmpty() && answered.isEmpty())
             assertEquals("no lookup once limited", 1, fake.countries.size)
         }
+    }
+
+    @Test
+    fun `a rate limit does not cut off the same artists every pass, and a pull right after it asks nothing`() = runBlocking<Unit> {
+        // 25 artists, 10 a lookup; Apple answers the first lookup of each pass and refuses the next one.
+        val ids = (1..25).map { it.toString() }
+        val keep = ids.toSet()
+        var stored = emptySet<String>()
+        val answeredPerPass = (1..3).map { pass ->
+            val order = AppleReleases.oldestAnsweredFirst(ids, AppleReleases.readAnsweredAt(stored))
+            val session = AppleReleases.ItunesSession("mx", FakeItunes(listOf(200 to "{\"results\":[]}", 403 to null))::get)
+            val (_, answered) = AppleReleases.fetchRecent(order, session)
+            assertTrue(session.limited)
+            stored = AppleReleases.writeAnsweredAt(AppleReleases.readAnsweredAt(stored), answered, nowMs = pass * 1_000L, keep = keep)
+            answered
+        }
+        assertEquals((1..10).map { it.toString() }.toSet(), answeredPerPass[0])
+        assertEquals("the ones the limit left unasked go first", (11..20).map { it.toString() }.toSet(), answeredPerPass[1])
+        assertEquals("never asked, then the oldest answer", ((21..25) + (1..5)).map { it.toString() }.toSet(), answeredPerPass[2])
+        // An artist no longer remembered is not kept; an unreadable entry is dropped.
+        assertEquals(setOf("1\t5"), AppleReleases.writeAnsweredAt(emptyMap(), setOf("1", "gone"), 5L, setOf("1")))
+        assertEquals(mapOf("7" to 9L), AppleReleases.readAnsweredAt(setOf("7\t9", "broken", "\t3", "8\tx")))
+
+        // The cooldown after a limit: a minute, never forever (a clock moved back does not hold it).
+        val now = 10_000_000L
+        assertFalse("never limited", AppleReleases.coolingDown(0L, now))
+        assertTrue(AppleReleases.coolingDown(now - 1_000L, now))
+        assertFalse(AppleReleases.coolingDown(now - AppleReleases.RATE_LIMIT_COOLDOWN_MS, now))
+        assertFalse(AppleReleases.coolingDown(now + 5_000L, now))
+
+        // Wiring: the cooldown before any request, the order, the stamps.
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
+        val worker = File(root, "app/src/main/kotlin/com/music/echo/releaseradar/ReleaseRadarWorker.kt").readText()
+        val gather = worker.substringAfter("private suspend fun gatherApple(").substringBefore("/** Pages the user's followed Spotify artists")
+        val cooldown = gather.indexOf("if (AppleReleases.coolingDown(prefs.getLong(APPLE_LIMITED_AT_KEY, 0L), System.currentTimeMillis())) return onlyUnfollowed")
+        assertTrue(cooldown in 0 until gather.indexOf("AppleReleases.ItunesSession(store)"))
+        assertTrue(gather.contains("AppleReleases.fetchRecent(AppleReleases.oldestAnsweredFirst(byAppleId.keys.toList(), answeredAt), session)"))
+        assertEquals("after the id searches and after the lookups", 2, Regex("""\n\s+noteLimit\(\)\n""").findAll(gather).count())
+        assertTrue(gather.contains("AppleReleases.writeAnsweredAt(answeredAt, answered, System.currentTimeMillis(), keep)"))
     }
 
     @Test

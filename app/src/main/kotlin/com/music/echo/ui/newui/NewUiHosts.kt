@@ -208,8 +208,11 @@ fun SearchScreenHost(
 ) {
     AuraPaletteSync()
     // Row 1024 (owner 2026-12-09: «la búsqueda de Aura déjamela como está»): Buscar keeps today's type.
+    // Owner 2026-12-12 («en búsqueda hay mucho cristal»): Buscar's chips solid in the new design.
+    AuraSearchSolidScope {
     AuraKeepTodayFace {
     AuraTvFocusScope { AuraSearchScreen(navController = navController, pureBlack = pureBlack) }
+    }
     }
 }
 
@@ -228,8 +231,11 @@ fun SearchResultHost(
     // instance as the screen's own `hiltViewModel()` (this route's back-stack entry); nothing changes on screen.
     SaveSearchHistoryCover(hiltViewModel<OnlineSearchViewModel>())
     // Row 1024: the results keep today's type, like the Buscar tab.
+    // Owner 2026-12-12 («en búsqueda hay mucho cristal»): Buscar's chips solid in the new design.
+    AuraSearchSolidScope {
     AuraKeepTodayFace {
     AuraTvFocusScope { AuraSearchResultScreen(navController = navController, pureBlack = pureBlack) }
+    }
     }
 }
 

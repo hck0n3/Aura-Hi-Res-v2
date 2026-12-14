@@ -1,14 +1,21 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
+import iad1tya.echo.music.ui.component.AuraSettingsDialScope
 import iad1tya.echo.music.ui.screens.welcome.WELCOME_CONNECT_ROUTE
+import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 
 /*
  * The Compose side of the two-pane Ajustes (registry row 873). The decisions are pure, in AuraSettingsPanes.kt; the index
@@ -51,6 +58,19 @@ private fun NavController.openedFromSettings(entry: NavBackStackEntry): Boolean 
     return false
 }
 
+/**
+ * Row 1136: was [entry] opened by the Ajustes index itself (the entry right below it is `settings`)? Review: or is it a
+ * sub-screen of a screen the index opened (Migrar listas ▸ Tidal)? Then that screen's route; else null.
+ */
+private fun NavController.indexScreenOf(entry: NavBackStackEntry): String? {
+    val stack = currentBackStack.value
+    // Second review: an entry the index marked itself (opened beside a page from outside Ajustes) counts as well.
+    val marked = stack.map { below ->
+        runCatching { below.savedStateHandle.get<Boolean>(AURA_SETTINGS_FROM_INDEX_KEY) == true }.getOrDefault(false)
+    }
+    return auraSettingsIndexScreenBelow(stack.map { it.destination.route }, stack.indexOfFirst { it.id == entry.id }, marked)
+}
+
 private fun NavController.isWelcomeStep(entry: NavBackStackEntry): Boolean {
     if (entry.isOnboarding()) return true
     val stack = currentBackStack.value
@@ -79,6 +99,28 @@ fun auraSettingsInstantSwap(navController: NavController, from: NavBackStackEntr
     )
 
 /**
+ * Row 1150 (owner 2026-12-13: «cada sección que toco hace un destello»): is [entry], whose exit is running, being left by a change
+ * of the right pane only (the instant swap above)? Its successor is the entry now on top. Review 2: while the predictive back
+ * gesture runs, [entry] is still on top and its exit already runs toward the entry below it (the pop transitions of an instant
+ * swap are none too, so both copies of the index were drawn over each other while the finger was down): that entry is its
+ * successor then. Cancelling the gesture ends the exit, and the copy draws again.
+ */
+private fun NavController.leftByInstantSwap(entry: NavBackStackEntry): Boolean {
+    val current = currentBackStackEntry ?: return false
+    if (current.id != entry.id) return auraSettingsInstantSwap(this, entry, current)
+    val below = previousBackStackEntry ?: return false
+    return auraSettingsInstantSwap(this, entry, below)
+}
+
+/**
+ * Row 1150: true while the Ajustes route drawing this two-pane index is being left by an instant swap. Read only when
+ * drawing (AuraSettingsScreen.kt): the instant swap has no exit transition, so the NavHost keeps the copy it leaves on
+ * screen until the swap ends, under the new copy; both copies are drawn on the same ground, so their glass groups and
+ * their pages showed through each other — the flash. Defaults to never left.
+ */
+internal val LocalAuraSettingsFrameLeft = staticCompositionLocalOf<() -> Boolean> { { false } }
+
+/**
  * Wraps the screen of an Ajustes route ([AURA_SETTINGS_ROUTE], or a page of [AURA_SETTINGS_PANE_ROUTES] /
  * [AURA_SETTINGS_PANE_CHILDREN]). The page as it always was — or, on a two-pane window with the new interface and not
  * in welcome mode, the same page in the right pane of the Ajustes index. `settings` itself draws its own two panes.
@@ -87,13 +129,14 @@ fun auraSettingsInstantSwap(navController: NavController, from: NavBackStackEntr
  * instead of building it again.
  */
 @Composable
-fun AuraSettingsPaneFrame(
+fun AnimatedVisibilityScope.AuraSettingsPaneFrame(
     navController: NavController,
     entry: NavBackStackEntry,
     content: @Composable () -> Unit,
 ) {
     val twoPanes = rememberAuraSettingsTwoPanes()
     SideEffect { AuraSettingsPanes.twoPanesNow = twoPanes }
+    SideEffect { auraSettingsTwoPanesShown.value = twoPanes }
     val route = entry.destination.route
     val currentContent by rememberUpdatedState(content)
     val page = remember { movableContentOf { currentContent() } }
@@ -101,9 +144,77 @@ fun AuraSettingsPaneFrame(
     // popped it is no longer there to be looked up.
     val welcome = remember(entry) { navController.isWelcomeStep(entry) }
     val selection = remember(entry) { auraSettingsPaneSelectionOf(route, navController.openedFromSettings(entry)) }
+    // Row 1113 («C · Dial»): the Ajustes pages wear the Dial template, never on the TV or the car nor in welcome mode; the jump
+    // dial only on an upright phone with the page alone on screen.
+    val dialRoute = remember(entry) { auraSettingsDialRoute(route) }
+    val tvOrCar = rememberIsTvOrCar()
+    // Row 1136: a screen the index itself opened in the right pane highlights its own row (never on the TV or the car).
+    val indexSelection = remember(entry, tvOrCar) {
+        if (tvOrCar) selection else navController.indexScreenOf(entry) ?: selection
+    }
+    val window = auraWindowInfo()
+    val uprightPhone = window.widthClass == AuraWidthClass.Compact && !window.isCompactHeight
+    // Row 1137 (owner 2026-12-13): the template wherever the new design is on — phone, landscape, fold and tablet (the
+    // right pane too); the old design, the TV and the car as before. The jump dial stays on the upright phone only.
+    val newDesign = rememberAuraNewHomeScale() != null
+    // Row 1150: this route's exit (EnterExitState.PostExit, set in the same pass that composes the next route) read when drawing.
+    val left = remember(entry) { { transition.targetState == EnterExitState.PostExit && navController.leftByInstantSwap(entry) } }
+    // Row 1150 (review): the cover's scheme by this route's own, so it never changes while this route is on screen.
+    val coverScheme = auraCoverThemeRoute(route)
+    // Row 1213: the screen stands on the Ajustes ground — the shell's under every `settings/…` page and `uptime`, and under any
+    // screen in the right pane, as the index beside it (MainActivity's `auraShellScreenBackground` gate).
+    val onSettingsGround = coverScheme || (selection != null && twoPanes && !welcome)
+    CompositionLocalProvider(LocalAuraSettingsFrameLeft provides left) {
+    CompositionLocalProvider(LocalAuraOnSettingsGround provides onSettingsGround) {
+    AuraCoverThemeEntryScope(enabled = coverScheme) {
+    AuraSettingsDialScope(enabled = dialRoute && !welcome && !tvOrCar && newDesign, jumpAllowed = uprightPhone && !twoPanes) {
     if (selection == null || !twoPanes || welcome) {
         page()
     } else {
-        AuraSettingsIndexHost(navController = navController, hostRoute = route.orEmpty(), page = page, selection = selection)
+        AuraSettingsIndexHost(navController = navController, hostRoute = route.orEmpty(), page = page, selection = indexSelection)
+    }
+    }
+    }
+    }
+    }
+}
+
+/**
+ * Row 1213 (owner 2026-12-14, «que el mismo fondo degradado lo muestre en todos los ajustes… todo tiene que coincidir»): does the
+ * screen stand on the ground the shell paints for Ajustes (the index's own)? Set by [AuraSettingsPaneFrame]. A page that paints
+ * its own flat ground there leaves it out on the new design's deep ground ([auraOnSettingsDeepGround]).
+ */
+internal val LocalAuraOnSettingsGround = staticCompositionLocalOf { false }
+
+/**
+ * Row 1213: true where a page that painted the flat [AuraPalette.Ground] over the whole screen must let the Ajustes deep ground
+ * (the index's, the song's tone fading to black) show instead — the new design's deep ground only (never the TV, the car,
+ * AMOLED or a custom Fondo: [AuraPalette.FlatGround]); its bar then wears [AuraTopAppBar]'s plate.
+ */
+@Composable
+internal fun auraOnSettingsDeepGround(): Boolean = LocalAuraOnSettingsGround.current && AuraPalette.FlatGround
+
+/**
+ * Row 1150 (review): [AuraSettingsPanes.twoPanesNow] as snapshot state, for the shell to read ([rememberAuraSettingsScreenInPane]).
+ * Written by every Ajustes frame after it composes, only when the window changes between one pane and two.
+ */
+private val auraSettingsTwoPanesShown = mutableStateOf(false)
+
+/**
+ * Row 1150 (review; owner 2026-12-13: «cada sección que toco hace un destello»): is [entry] a screen Ajustes opened in its right
+ * pane that is not a `settings/…` page (Estadísticas, Cuenta, Migrar listas, Escuchar juntos…)? The frame then draws the index
+ * beside it, and the index stands on the ground the shell paints for the Ajustes pages: the shell keeps painting it under these
+ * screens too, or every pick between one of them and a page turned the whole index from the cover's ground to the flat theme
+ * ground and back. Decided once per entry on top (what sits below an entry never changes while it is on top).
+ */
+@Composable
+fun rememberAuraSettingsScreenInPane(navController: NavController, entry: NavBackStackEntry?): Boolean {
+    val twoPanes = auraSettingsTwoPanesShown.value
+    return remember(navController, entry, twoPanes) {
+        if (entry == null || !twoPanes) return@remember false
+        val route = entry.destination.route
+        auraSettingsRouteBase(route) in AURA_SETTINGS_PANE_FROM_SETTINGS &&
+            !navController.isWelcomeStep(entry) &&
+            auraSettingsPaneSelectionOf(route, navController.openedFromSettings(entry)) != null
     }
 }

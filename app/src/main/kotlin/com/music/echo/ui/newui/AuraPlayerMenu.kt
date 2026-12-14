@@ -18,16 +18,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -41,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -73,6 +79,7 @@ import iad1tya.echo.music.playback.SongModePlanning
 import iad1tya.echo.music.playback.removeSongDownloads
 import iad1tya.echo.music.ui.component.BottomSheetState
 import iad1tya.echo.music.ui.component.ListDialog
+import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.VolumeSlider
 import iad1tya.echo.music.ui.menu.AddToPlaylistDialog
 import iad1tya.echo.music.ui.menu.ListenTogetherDialog
@@ -113,6 +120,8 @@ class AuraPlayerMenuRow(
     val trailing: (@Composable () -> Unit)? = null,
     /** Owner 2026-12-09: one of the rows the menu puts first (see [AuraPlayerMenu]'s first slab). */
     val atHand: Boolean = false,
+    /** Row 1152 (owner 2026-12-13): one of the rows behind the menu's last row, «Más opciones». */
+    val more: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -125,6 +134,8 @@ class AuraPlayerMenuExtras(
     val playback: List<AuraPlayerMenuRow>,
     val song: List<AuraPlayerMenuRow>,
     val playsHere: Boolean,
+    /** Row 1152: the cover shows its «Letra» and the artist's ⭐ right now, so the menu leaves out «Suscribirme». */
+    val coverButtons: Boolean = false,
 )
 
 /**
@@ -227,6 +238,7 @@ fun AuraPlayerMenu(
     var showAudioDeviceSheet by rememberSaveable { mutableStateOf(false) }
     var showExportFormatDialog by rememberSaveable { mutableStateOf(false) }
     var showSleepTimerDialog by rememberSaveable { mutableStateOf(false) }
+    var showMoreOptions by rememberSaveable { mutableStateOf(false) }
     // Start collapsed: pinned rows (artist/album/EQ/details/settings) are the only visible actions.
     var openSection by rememberSaveable { mutableStateOf("") }
 
@@ -282,13 +294,26 @@ fun AuraPlayerMenu(
     }
 
     if (showSelectArtistDialog) {
+        // Owner 2026-12-13: the ⋯ menu's glass slab (row 498), like every other floating window.
+        val artistSlab = rememberAuraPanelSkin().darkGround
         ListDialog(onDismiss = { showSelectArtistDialog = false }) {
-            items(artists) { artist ->
+            itemsIndexed(artists) { index, artist ->
                 Box(
                     contentAlignment = Alignment.CenterStart,
                     modifier = Modifier
-                        .fillParentMaxWidth()
-                        .height(ListItemHeight)
+                        .then(
+                            if (artistSlab) {
+                                Modifier
+                                    .padding(horizontal = 20.dp)
+                                    .fillMaxWidth()
+                                    .auraGlassSegment(first = index == 0, last = index == artists.lastIndex)
+                                    .heightIn(min = AuraGlassRowMinHeight)
+                            } else {
+                                Modifier
+                                    .fillParentMaxWidth()
+                                    .height(ListItemHeight)
+                            },
+                        )
                         .auraTvRing(AuraShapes.Highlight)
                         .clickable {
                             ActionLog.tap(ActionId.PMENU_ARTIST_PICK)
@@ -312,12 +337,14 @@ fun AuraPlayerMenu(
                                 onDismiss()
                             }
                         }
-                        .padding(horizontal = 24.dp),
+                        .padding(horizontal = if (artistSlab) 16.dp else 24.dp),
                 ) {
                     Text(
                         text = artist.name,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = if (artistSlab) auraMenuRowLabel() else LocalTextStyle.current,
+                        color = if (artistSlab) AuraPalette.OnGround else Color.Unspecified,
+                        fontSize = if (artistSlab) TextUnit.Unspecified else 18.sp,
+                        fontWeight = if (artistSlab) null else FontWeight.Bold,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
                     )
@@ -334,14 +361,15 @@ fun AuraPlayerMenu(
         !mediaMetadata.podcastVideoUrl.isNullOrEmpty()
     val hasVideo = videoChipOnPlayer || isExportedVideo
     // The player's chips («Ver álbum», «Ir al artista», «Suscribirme») are drawn whenever the song names an artist.
-    // The new design has no chips under the title, so its menu keeps the artist, subscribe and album rows.
+    // The new design has no chips under the title, so its menu keeps the subscribe and album rows (the artist: row 1152).
     val artistChipsOnPlayer = fromPlayer && extras == null && mediaMetadata.artists.any { it.name.isNotBlank() }
     // Sheet already paints FrostFill ([BottomSheetMenu] + LocalAuraFloatingChrome).
     val floatingChrome = LocalAuraFloatingChrome.current
 
     // «Ver artista», «Suscribirme» and «Ver álbum»: in the pinned slab, or (the new design, owner 2026-12-09) in its first slab.
     val artistAndAlbumRows: @Composable SlabRows.() -> Unit = {
-        if (artists.isNotEmpty() && !artistChipsOnPlayer) {
+        // Row 1152: the new design's header photos and artist line already open the artist.
+        if (artists.isNotEmpty() && !artistChipsOnPlayer && extras == null) {
             row(
                 icon = AuraIcons.Artist,
                 label = stringResource(R.string.go_to_artist),
@@ -378,7 +406,7 @@ fun AuraPlayerMenu(
         val followable = mediaMetadata.artists.filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
         if (followDoor != null && followable.isNotEmpty() &&
             followDoor.songId == mediaMetadata.id && playingMetadata?.id == mediaMetadata.id &&
-            !artistChipsOnPlayer
+            !artistChipsOnPlayer && extras?.coverButtons != true
         ) {
             val followedEach = followable.map { artist ->
                 androidx.compose.runtime.key(PlayerArtistFollow.key(artist)) {
@@ -455,173 +483,29 @@ fun AuraPlayerMenu(
             onClick = { ActionLog.tap(ActionId.PMENU_SLEEP_TIMER); showSleepTimerDialog = true },
         )
     }
+    // «Iniciar radio»: in «Reproducción», or (row 1152) in the new design's first slab.
+    val startRadioRow: @Composable SlabRows.() -> Unit = {
+        val startingRadioText = stringResource(R.string.starting_radio)
+        row(
+            icon = AuraIcons.Radio,
+            label = stringResource(R.string.start_radio),
+            onClick = {
+                ActionLog.tap(ActionId.PMENU_START_RADIO)
+                Toast.makeText(context, startingRadioText, Toast.LENGTH_SHORT).show()
+                playerConnection.startRadioSeamlessly()
+                onDismiss()
+            },
+        )
+    }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxWidth()
-            .auraBleedHorizontal(20.dp)
-            .background(if (floatingChrome) Color.Transparent else AuraPalette.GroundRaised)
-            // Row 897: the remote comes back to the row it left.
-            .tvFocusRestorer(),
-        contentPadding = PaddingValues(
-            bottom = 16.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
-        ),
-    ) {
-        // ── Cabecera (siempre) ────────────────────────────────────────────────────────────────────
-        item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(13.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = AuraSpacing.Gutter, vertical = 12.dp),
-            ) {
-                AuraCover(
-                    thumbnailUrl = mediaMetadata.thumbnailUrl,
-                    size = 48.dp,
-                    seed = mediaMetadata.id,
-                    fillBleed = true,
-                    ratio = if (mediaMetadata.isVideoSong) 16f / 9f else 1f,
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = mediaMetadata.title,
-                        style = AuraType.RowTitle,
-                        color = AuraPalette.OnGround,
-                        maxLines = 1,
-                        overflow = AuraDefaultOverflow,
-                    )
-                    Text(
-                        text = mediaMetadata.artists.joinToString(", ") { it.name },
-                        style = AuraType.RowSubtitle,
-                        color = AuraPalette.OnGroundMuted,
-                        maxLines = 1,
-                        overflow = AuraDefaultOverflow,
-                    )
-                }
-            }
-        }
-
-        if (isCasting && castDeviceName != null) {
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, bottom = 8.dp),
-                ) {
-                    AuraIconGlyph(AuraIcons.Cast, null, size = 18.dp, tint = AuraPalette.Teal)
-                    AuraTechnicalText(
-                        text = stringResource(R.string.casting_to, castDeviceName ?: ""),
-                        color = AuraPalette.Teal,
-                    )
-                }
-            }
-        }
-
-        if (showPlayerVolumeControl(hidePlayerVolume)) {
-            // Row 593: when the slider drives ANOTHER device, say whose volume it is.
-            if (remoteActive) {
-                item {
-                    AuraTechnicalText(
-                        text = stringResource(R.string.device_sync_remote_volume, remoteTargetForVolume?.deviceName?.ifBlank { "—" } ?: "—").uppercase(),
-                        color = AuraPalette.Teal,
-                        modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
-                    )
-                }
-            }
-            item {
-                VolumeSlider(
-                    value = if (remoteActive) remoteVolume else if (isCasting) castVolume else playerVolume,
-                    onValueChange = { volume ->
-                        // Another of my devices is playing: the slider moves ITS volume (owner 2026-10-31).
-                        if (iad1tya.echo.music.devicesync.RemotePlayback.setVolume(volume)) return@VolumeSlider
-                        if (isCasting) castHandler?.setVolume(volume)
-                        else playerConnection.service.playerVolume.value = volume
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = AuraSpacing.Gutter),
-                    accentColor = AuraPalette.Teal,
-                )
-            }
-        }
-
-        // Streaming quality cycling (Opus / Saavn / Qobuz) removed — Opus is the only stream path.
-        item { Spacer(Modifier.height(6.dp)) }
-
-        if (extras != null) {
-            // The new design's header has no room for them: a running sleep timer (row 734) and the offline notice (row 795).
-            item {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = AuraSpacing.Gutter),
-                ) {
-                    AuraSleepTimerChip(visible = true)
-                    AuraOfflinePlaybackChip(playsHere = extras.playsHere)
-                }
-            }
-            item { Spacer(Modifier.height(6.dp)) }
-            // Owner 2026-12-09: what one needs most, first — «Añadir a una lista», «Descargar», the artist and the album,
-            // «Letra», «Vídeo / Música» and «Temporizador» (its one-tap times right under it); the rest follows.
-            item {
-                AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
-                    SlabRowsColumn {
-                        extras.song.forEach { extra -> if (extra.atHand) extraRow(extra, onDismiss) }
-                        artistAndAlbumRows()
-                        extras.playback.forEach { extra -> if (extra.atHand) extraRow(extra, onDismiss) }
-                        sleepTimerRow()
-                    }
-                }
-            }
-            item { Spacer(Modifier.height(12.dp)) }
-        }
-
-        // Row 734 (UX audit P22C): the sleep timer in one tap. The «Reproducción» row below still opens the full dialog.
-        item {
-            AuraSleepTimerPresets(onPicked = onDismiss, modifier = Modifier.padding(horizontal = AuraSpacing.Gutter))
-        }
-        item { Spacer(Modifier.height(12.dp)) }
-
-        if (extras != null) {
-            // Playback first (letra, vídeo, búsqueda, comentarios, mis dispositivos…), then the song's own actions.
-            item {
-                val pairedBy by iad1tya.echo.music.devicesync.DeviceSyncHub.pairedBy.collectAsState()
-                val bottomSheetPageState = iad1tya.echo.music.ui.component.LocalBottomSheetPageState.current
-                AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
-                    SlabRowsColumn {
-                        extras.playback.forEach { extra -> if (!extra.atHand) extraRow(extra, onDismiss) }
-                        // Mis dispositivos (rows 528 / 535): only while this device is paired, as on the old bar.
-                        if (pairedBy != iad1tya.echo.music.devicesync.DeviceSyncHub.PairedBy.None) row(
-                            icon = AuraIcons.Device,
-                            label = stringResource(R.string.device_sync_sheet_title),
-                            onClick = {
-                                ActionLog.tap(ActionId.QBAR_DEVICES)
-                                onDismiss()
-                                bottomSheetPageState.show {
-                                    AuraDevicesSheetContent(navController = navController, onDismiss = bottomSheetPageState::dismiss)
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-            item { Spacer(Modifier.height(12.dp)) }
-            if (extras.song.any { !it.atHand }) {
-                item {
-                    AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
-                        SlabRowsColumn { extras.song.forEach { extra -> if (!extra.atHand) extraRow(extra, onDismiss) } }
-                    }
-                }
-                item { Spacer(Modifier.height(12.dp)) }
-            }
-        }
-
+    // Everything after the first rows: the menu itself in the previous design; in the new one (row 1152), «Más opciones».
+    val restOfMenu: LazyListScope.() -> Unit = {
         // ── Fijas (siempre visibles): UNA losa de cristal, como el menú ⋯ de una canción ────────────
         item {
             AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
                 SlabRowsColumn {
+                    // Row 1152: in the new design's «Más opciones», its own rows first (Buscar, Comentarios, Minimizar…).
+                    extras?.playback?.forEach { extra -> if (extra.more) extraRow(extra, onDismiss) }
                     if (extras == null) artistAndAlbumRows()
                     // The new design moves these two to its speaker's output sheet ([AuraPlayerOutputExtras]).
                     if (extras == null) soundRows(navController, playerBottomSheetState, onDismiss)
@@ -656,6 +540,7 @@ fun AuraPlayerMenu(
                 title = "Reproducción",
                 expanded = openSection == SECTION_PLAYBACK,
                 onToggle = { toggleSection(SECTION_PLAYBACK) },
+                flat = extras != null,
             ) {
                 if (!isListenTogetherGuest) {
                     if (!fromPlayer || remoteActive) row(
@@ -707,17 +592,7 @@ fun AuraPlayerMenu(
                             )
                         },
                     )
-                    val startingRadioText = stringResource(R.string.starting_radio)
-                    row(
-                        icon = AuraIcons.Radio,
-                        label = stringResource(R.string.start_radio),
-                        onClick = {
-                            ActionLog.tap(ActionId.PMENU_START_RADIO)
-                            Toast.makeText(context, startingRadioText, Toast.LENGTH_SHORT).show()
-                            playerConnection.startRadioSeamlessly()
-                            onDismiss()
-                        },
-                    )
+                    if (extras == null) startRadioRow()
                 }
                 row(
                     icon = AuraIcons.Speed,
@@ -741,6 +616,7 @@ fun AuraPlayerMenu(
                 title = "Biblioteca",
                 expanded = openSection == SECTION_LIBRARY,
                 onToggle = { toggleSection(SECTION_LIBRARY) },
+                flat = extras != null,
             ) {
                 row(
                     icon = if (isInLibrary) AuraIcons.Check else AuraIcons.Plus,
@@ -801,6 +677,7 @@ fun AuraPlayerMenu(
                 title = "Más opciones",
                 expanded = openSection == SECTION_MORE,
                 onToggle = { toggleSection(SECTION_MORE) },
+                flat = extras != null,
             ) {
                 if (mediaMetadata.id.startsWith("http")) {
                     row(
@@ -914,6 +791,173 @@ fun AuraPlayerMenu(
             }
         }
     }
+    // The sub-list opens in the window the menu's own choosers use («Ver artista»), its rows in the same glass slabs; it goes
+    // with the menu (a row that closes the menu closes it too, instead of staying through the menu's fade).
+    val menuVisible = LocalMenuState.current.isVisible
+    LaunchedEffect(menuVisible) { if (!menuVisible) showMoreOptions = false }
+    if (showMoreOptions && extras != null && menuVisible) {
+        ListDialog(onDismiss = { showMoreOptions = false }) { restOfMenu() }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .auraBleedHorizontal(20.dp)
+            .background(if (floatingChrome) Color.Transparent else AuraPalette.GroundRaised)
+            // Row 897: the remote comes back to the row it left.
+            .tvFocusRestorer(),
+        contentPadding = PaddingValues(
+            bottom = 16.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
+        ),
+    ) {
+        // ── Cabecera (siempre) ────────────────────────────────────────────────────────────────────
+        item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(13.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AuraSpacing.Gutter, vertical = 12.dp),
+            ) {
+                AuraCover(
+                    thumbnailUrl = mediaMetadata.thumbnailUrl,
+                    size = 48.dp,
+                    seed = mediaMetadata.id,
+                    fillBleed = true,
+                    ratio = if (mediaMetadata.isVideoSong) 16f / 9f else 1f,
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = mediaMetadata.title,
+                        style = AuraType.RowTitle,
+                        color = AuraPalette.OnGround,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                    )
+                    Text(
+                        text = mediaMetadata.artists.joinToString(", ") { it.name },
+                        style = AuraType.RowSubtitle,
+                        color = AuraPalette.OnGroundMuted,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                    )
+                }
+            }
+        }
+
+        if (isCasting && castDeviceName != null) {
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, bottom = 8.dp),
+                ) {
+                    AuraIconGlyph(AuraIcons.Cast, null, size = 18.dp, tint = AuraPalette.Teal)
+                    AuraTechnicalText(
+                        text = stringResource(R.string.casting_to, castDeviceName ?: ""),
+                        color = AuraPalette.Teal,
+                    )
+                }
+            }
+        }
+
+        if (showPlayerVolumeControl(hidePlayerVolume)) {
+            // Row 593: when the slider drives ANOTHER device, say whose volume it is.
+            if (remoteActive) {
+                item {
+                    AuraTechnicalText(
+                        text = stringResource(R.string.device_sync_remote_volume, remoteTargetForVolume?.deviceName?.ifBlank { "—" } ?: "—").uppercase(),
+                        color = AuraPalette.Teal,
+                        modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
+                    )
+                }
+            }
+            item {
+                VolumeSlider(
+                    value = if (remoteActive) remoteVolume else if (isCasting) castVolume else playerVolume,
+                    onValueChange = { volume ->
+                        // Another of my devices is playing: the slider moves ITS volume (owner 2026-10-31).
+                        if (iad1tya.echo.music.devicesync.RemotePlayback.setVolume(volume)) return@VolumeSlider
+                        if (isCasting) castHandler?.setVolume(volume)
+                        else playerConnection.service.playerVolume.value = volume
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AuraSpacing.Gutter),
+                    accentColor = AuraPalette.Teal,
+                )
+            }
+        }
+
+        // Streaming quality cycling (Opus / Saavn / Qobuz) removed — Opus is the only stream path.
+        item { Spacer(Modifier.height(6.dp)) }
+
+        if (extras != null) {
+            // The new design's header has no room for them: a running sleep timer (row 734) and the offline notice (row 795).
+            item {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = AuraSpacing.Gutter),
+                ) {
+                    AuraSleepTimerChip(visible = true)
+                    AuraOfflinePlaybackChip(playsHere = extras.playsHere)
+                }
+            }
+            item { Spacer(Modifier.height(6.dp)) }
+            // Row 1152 (owner 2026-12-13, «entre más utilidad tengan los pones arriba»): what one needs most, first, and nothing the
+            // player already shows — the smart mix's two, «Descargar», «Suscribirme» (while the cover's ⭐ is not drawn) and the
+            // album, «Letra» / «Vídeo / Música» (while the player does not draw them), «Iniciar radio» and «Temporizador» (its
+            // one-tap times right under it).
+            item {
+                AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
+                    SlabRowsColumn {
+                        extras.song.forEach { extra -> if (extra.atHand) extraRow(extra, onDismiss) }
+                        artistAndAlbumRows()
+                        extras.playback.forEach { extra -> if (extra.atHand) extraRow(extra, onDismiss) }
+                        if (!isListenTogetherGuest) startRadioRow()
+                        sleepTimerRow()
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(12.dp)) }
+        }
+
+        // Row 734 (UX audit P22C): the sleep timer in one tap. The «Reproducción» row below still opens the full dialog.
+        item {
+            AuraSleepTimerPresets(onPicked = onDismiss, modifier = Modifier.padding(horizontal = AuraSpacing.Gutter))
+        }
+        item { Spacer(Modifier.height(12.dp)) }
+
+        if (extras != null) {
+            // Row 1152 (owner 2026-12-13): then what the player does not show and is used less — Google Cast, «Ir a la lista»,
+            // «No me gusta» — and, last, «Más opciones»: the rest of this menu, in a sub-list.
+            item {
+                AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
+                    SlabRowsColumn {
+                        extras.playback.forEach { extra -> if (!extra.atHand && !extra.more) extraRow(extra, onDismiss) }
+                        extras.song.forEach { extra -> if (!extra.atHand && !extra.more) extraRow(extra, onDismiss) }
+                        row(
+                            icon = AuraIcons.More,
+                            label = stringResource(R.string.more_options),
+                            onClick = { ActionLog.tap(ActionId.PMENU_MORE_OPTIONS); showMoreOptions = true },
+                            trailing = {
+                                Icon(
+                                    imageVector = AuraIcons.ChevronRight,
+                                    contentDescription = null,
+                                    tint = tvMenuTrailingInk(AuraPalette.OnGroundMuted),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        } else {
+            restOfMenu()
+        }
+    }
 
 }
 
@@ -1016,8 +1060,14 @@ private fun AuraMenuExpandableSection(
     title: String,
     expanded: Boolean,
     onToggle: () -> Unit,
+    /** Row 1152: inside the new design's «Más opciones» the section's rows are listed as they are, with no accordion. */
+    flat: Boolean = false,
     sectionBody: @Composable SlabRows.() -> Unit,
 ) {
+    if (flat) {
+        AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) { SlabRowsColumn(sectionBody) }
+        return
+    }
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
         animationSpec = AuraMotion.float,

@@ -43,6 +43,8 @@ fun LyricsSettingsLinks(navController: NavController, here: LyricsSettingsPlace)
     )
     Material3SettingsGroup(
         title = stringResource(R.string.lyrics_more_settings),
+        // Row 1113: links to other pages, not a group of this page's settings: left out of the page's jump dial.
+        inDial = false,
         items = links.map { (place, icon, label) ->
             val isHere = place == here
             Material3SettingsItem(

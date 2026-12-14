@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
@@ -72,10 +73,12 @@ private val AURA_BC_LINK_GAP = 16.dp
 /**
  * BitChord's `libraryGrid`: how many cards sit across [available] dp of row (the pane less both gutters) and how wide each is —
  * as many 140 dp cards as fit with 12 dp between them, never fewer than 2 nor more than 5. Pure.
+ * Row 1145: [wideColumns] (the wide sizing rule's columns of covers, null on a phone) replaces that count on a wide pane; the
+ * cards still fill the row exactly.
  */
-internal fun auraBitChordLibraryGrid(available: Dp): Pair<Int, Dp> {
+internal fun auraBitChordLibraryGrid(available: Dp, wideColumns: Int? = null): Pair<Int, Dp> {
     val raw = ((available + AURA_BC_GRID_SPACING) / (AURA_BC_GRID_MIN_CARD + AURA_BC_GRID_SPACING)).toInt()
-    val columns = raw.coerceIn(AURA_BC_GRID_MIN_COLUMNS, AURA_BC_GRID_MAX_COLUMNS)
+    val columns = wideColumns ?: raw.coerceIn(AURA_BC_GRID_MIN_COLUMNS, AURA_BC_GRID_MAX_COLUMNS)
     return columns to (available - AURA_BC_GRID_SPACING * (columns - 1)) / columns
 }
 
@@ -124,6 +127,8 @@ internal fun AuraBitChordShelfHeader(
     action: String? = null,
     actionDescription: String? = action,
     onAction: (() -> Unit)? = null,
+    /** Row 1130 (Novedades «A · Portada y negro»): Inicio B's 21 sp section title instead of titleMedium. */
+    titleStyle: TextStyle? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -135,7 +140,7 @@ internal fun AuraBitChordShelfHeader(
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             Text(
                 text = title,
-                style = AuraType.RowTitle,
+                style = titleStyle ?: AuraType.RowTitle,
                 color = AuraPalette.OnGround,
                 maxLines = 2,
                 overflow = AuraDefaultOverflow,
@@ -224,8 +229,8 @@ internal fun auraHasTopActions(): Boolean = LocalAuraTopActions.current != null
 /**
  * The global actions inside BitChord's actions pill ([AuraFrostedTopBar]'s `actions`). The collapsed header's rule (owner
  * 2026-10-17: «el avatar siempre se mire y los demás botones de arriba quedan ocultos»): the account and one toggle at rest, the
- * other buttons (Reconocer, Escuchar juntos, Historial, Sin conexión) appear in the same pill, before the account, when it is
- * open. The same shared choice as [AuraScreenHeader] ([AuraHeaderActions]).
+ * other buttons (Reconocer, Escuchar juntos, Historial, Sin conexión) appear in the same pill, after the account and toggle
+ * (row 1135: the pill sits at the leading side), when it is open. The same shared choice as [AuraScreenHeader] ([AuraHeaderActions]).
  *
  * Row 1032 (review): [barWidth] is the bar's width. Open, the extra buttons scroll sideways inside what is left of it — clear of
  * «Atrás» when [withBack] — so the pill never runs over the back circle or past the screen's edge; account and toggle stay put.
@@ -235,9 +240,17 @@ internal fun AuraBitChordTopActions(barWidth: Dp? = null, withBack: Boolean = fa
     val expanded = AuraHeaderActions.expanded
     val lean = rememberLeanMode()
     val turn by animateFloatAsState(
-        targetValue = if (expanded) 0f else 180f,
+        // Row 1135: the pill sits at the leading side, so it opens to the right: the chevron points right while closed.
+        targetValue = if (expanded) 180f else 0f,
         animationSpec = if (lean) snap() else tween(180),
         label = "aura_bc_top_actions_chevron",
+    )
+    CompositionLocalProvider(LocalAuraTopActionsPart provides AuraTopActionsPart.AccountOnly) { AuraTopActions() }
+    AuraIconButton(
+        icon = AuraIcons.ChevronRight,
+        contentDescription = stringResource(if (expanded) R.string.header_actions_hide else R.string.header_actions_show),
+        onClick = { ActionLog.tap(ActionId.HDR_HEADER_TOGGLE); AuraHeaderActions.expanded = !AuraHeaderActions.expanded },
+        modifier = Modifier.graphicsLayer { rotationZ = turn },
     )
     if (expanded) {
         val extras: @Composable () -> Unit = {
@@ -255,13 +268,6 @@ internal fun AuraBitChordTopActions(barWidth: Dp? = null, withBack: Boolean = fa
             ) { extras() }
         }
     }
-    CompositionLocalProvider(LocalAuraTopActionsPart provides AuraTopActionsPart.AccountOnly) { AuraTopActions() }
-    AuraIconButton(
-        icon = AuraIcons.ChevronRight,
-        contentDescription = stringResource(if (expanded) R.string.header_actions_hide else R.string.header_actions_show),
-        onClick = { ActionLog.tap(ActionId.HDR_HEADER_TOGGLE); AuraHeaderActions.expanded = !AuraHeaderActions.expanded },
-        modifier = Modifier.graphicsLayer { rotationZ = turn },
-    )
 }
 
 /** The bar's geometry (AuraFrostedTopBar.kt): controls' outer edge 14 dp in, 48 dp touch boxes 6 dp apart, 8 dp after «Atrás». */

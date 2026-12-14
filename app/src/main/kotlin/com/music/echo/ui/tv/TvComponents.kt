@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -81,9 +82,15 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.newui.AuraBloomEntry
 import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraGeneratedCover
+import iad1tya.echo.music.ui.newui.AuraCoverFocus
 import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.AuraInternetProof
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.auraGroundBrush
+import iad1tya.echo.music.ui.newui.auraListArt
+import iad1tya.echo.music.ui.newui.auraListArtOver
+import iad1tya.echo.music.ui.newui.auraListArtStored
+import iad1tya.echo.music.ui.newui.rememberAuraListArtWhole
 import iad1tya.echo.music.ui.newui.bloomLobeColors
 import iad1tya.echo.music.ui.newui.bloomLobeGeometry
 import iad1tya.echo.music.ui.newui.extractAuraBloom
@@ -111,6 +118,8 @@ internal data class TvTile(
     val icon: ImageVector? = null,
     /** A list YouTube Music or Aura made: its generated cover (registry 961); [artworkUrl] stays the real artwork. */
     val generated: AuraGeneratedCover? = null,
+    /** Row 1236: [artworkUrl] is a list's own picture (YouTube's 2×2 collage drawn as its first cover). */
+    val listArt: Boolean = false,
     /** Row 997: a YouTube Music artist, whose monthly listeners [TvCard] writes under the name (none: no line). */
     val artist: com.music.innertube.models.ArtistItem? = null,
 )
@@ -167,6 +176,7 @@ internal fun TvCard(
                     shape = shape,
                     decodeTo = TV_CARD_DECODE_PX,
                     generated = tile.generated,
+                    listArt = tile.listArt,
                 )
             }
             // The white outline fades in with the pop (TV_FOCUS_ANIM_MS), read in the layer: no recomposition per frame.
@@ -269,6 +279,7 @@ internal fun TvQuickTile(
                 shape = RoundedCornerShape(0.dp),
                 decodeTo = 120,
                 generated = tile.generated,
+                listArt = tile.listArt,
             )
         }
         Text(
@@ -512,6 +523,8 @@ internal fun TvBackdrop(
     heightFraction: Float = 0.78f,
     fromStart: Boolean = false,
     wash: Boolean = false,
+    /** Row 1236: [url] is a list's own picture — YouTube's 2×2 collage shows as its first cover, as the page's cover. */
+    listArt: Boolean = false,
 ) {
     val context = LocalContext.current
     // Remembered: the draw caches below keep their brushes (and the picture's layer) across the focus moves that recompose this.
@@ -534,25 +547,46 @@ internal fun TvBackdrop(
                 },
             ),
     ) {
-        if (wash) TvCoverWash(url)
+        // Row 1236 sixth review: bumped once when the list's whole picture is drawn after its retry, so the wash reads its colours
+        // again (they may have come off the stored 2×2 while it stood in) — one re-read, never per frame.
+        var washAgain by remember { mutableIntStateOf(0) }
+        if (wash) TvCoverWash(url, listArt, washAgain)
+        // Row 1236 fourth review: the picture and whether it is a list's own travel together, so the outgoing one of a crossfade
+        // keeps its own cut.
         Crossfade(
-            targetState = url,
+            targetState = url?.let { it to listArt },
             animationSpec = tween(TV_BACKDROP_FADE_MS),
             label = "tvBackdrop",
             modifier = Modifier
                 .align(if (fromStart) Alignment.TopStart else Alignment.TopEnd)
                 .fillMaxWidth(widthFraction)
                 .fillMaxHeight(heightFraction),
-        ) { shown ->
-            if (shown != null) {
+        ) { shownArt ->
+            if (shownArt != null) {
+                val (shown, shownListArt) = shownArt
+                val sized = shown.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)
+                // Row 1236 third review: the list's picture as it is stored once the whole one failed (offline: the one on the disk);
+                // fourth review: the whole one asked once more when the network is back ([rememberAuraListArtWhole]).
+                val stored = if (shownListArt) auraListArtStored(sized) else null
+                val whole = rememberAuraListArtWhole(stored)
                 AsyncImage(
                     model = ImageRequest.Builder(context)
-                        .data(shown.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX))
+                        .apply { if (shownListArt && !whole.failed) auraListArt(sized, TV_BACKDROP_DECODE_PX).auraListArtOver(whole) else data(sized) }
                         .crossfade(false)
                         .build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alpha = 0.85f,
+                    // Row 1236 fifth review: the retry keeps the stored picture on screen while it loads (row 940: never a blank backdrop).
+                    onLoading = { if (stored != null) whole.started() },
+                    onSuccess = {
+                        if (!whole.failed) AuraInternetProof.note(it.result)
+                        if (stored != null) {
+                            whole.painted(it.result.memoryCacheKey)
+                            if (wash && whole.recovered && shownArt == url?.let { now -> now to listArt }) washAgain++
+                        }
+                    },
+                    onError = { if (stored != null) whole.markFailed() },
                     modifier = Modifier
                         .fillMaxSize()
                         // Over the wash the fades cut the picture's alpha (DstOut), which needs a layer of its own.
@@ -607,13 +641,22 @@ internal fun <T> rememberTvDebounced(value: T, delayMs: Long = TV_BACKDROP_DEBOU
  * are read, or if they cannot be, the last ones stay: never a flash of the flat ground.
  */
 @Composable
-private fun TvCoverWash(url: String?) {
+private fun TvCoverWash(url: String?, listArt: Boolean = false, again: Int = 0) {
     val context = LocalContext.current
-    val colours by produceState<AuraBloomEntry?>(url?.let { tvWashColours[it] }, url) {
+    // Row 1236 fourth review: a list's own picture gives its first cover's colours ([extractAuraBloom]'s `listArt`), memoised apart.
+    val memo = url?.let { AuraCoverFocus.keyOf(it, listArt) }
+    // Row 1236 sixth review: [again] re-reads them (TvBackdrop: the whole picture back after its retry); the last ones stay meanwhile.
+    val colours by produceState<AuraBloomEntry?>(memo?.let { tvWashColours[it] }, memo, again) {
         val art = url ?: return@produceState
-        tvWashColours[art]?.let { value = it; return@produceState }
-        runCatching { extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)) }.getOrNull()?.let {
-            tvWashColours.put(art, it)
+        val key = memo ?: return@produceState
+        tvWashColours[key]?.let { value = it; return@produceState }
+        // Row 1236 fifth review: colours read off the list's stored picture (offline: possibly the 2×2) are drawn, never memoised
+        // under the cut's key — the next time the whole picture is read again.
+        var standIn = false
+        runCatching {
+            extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt, onStoredPicture = { standIn = true })
+        }.getOrNull()?.let {
+            if (!standIn) tvWashColours.put(key, it)
             value = it
         }
     }

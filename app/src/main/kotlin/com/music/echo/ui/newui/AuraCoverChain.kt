@@ -8,7 +8,7 @@ package iad1tya.echo.music.ui.newui
  */
 internal class AuraCoverChain private constructor(
     val steps: List<String>,
-    /** How many of [steps] are the original's; the rest are the fallback's. */
+    /** How many of [steps] are the original's; the rest are stand-ins (the original as stored, then the fallback's). */
     val originalCount: Int,
 ) {
     /**
@@ -26,10 +26,18 @@ internal class AuraCoverChain private constructor(
     fun originalExhaustedAt(failed: Int): Boolean = failed < originalCount && failed + 1 >= originalCount
 
     companion object {
-        fun of(url: String?, fallbackUrl: String?, request: (String) -> String): AuraCoverChain {
+        fun of(url: String?, fallbackUrl: String?, request: (String) -> String): AuraCoverChain = of(url, fallbackUrl, request, asIs = null)
+
+        /**
+         * [asIs]: the original asked exactly as given, the first step after the original's own (row 1236: a list's stored picture).
+         * It is a stand-in, not part of the original (third review): the original failing still schedules its one retry (row 1003),
+         * so the whole picture comes back once the network does even when the stored one was drawn meanwhile.
+         */
+        fun of(url: String?, fallbackUrl: String?, request: (String) -> String, asIs: String?): AuraCoverChain {
             val original = stepsOf(url, request)
-            val fallback = stepsOf(fallbackUrl, request).filter { it !in original }
-            return AuraCoverChain(original + fallback, original.size)
+            val stored = listOfNotNull(asIs?.takeIf { it.isNotBlank() && it !in original })
+            val fallback = stepsOf(fallbackUrl, request).filter { it !in original && it !in stored }
+            return AuraCoverChain(original + stored + fallback, original.size)
         }
 
         private fun stepsOf(raw: String?, request: (String) -> String): List<String> {

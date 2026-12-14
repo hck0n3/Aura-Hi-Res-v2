@@ -96,6 +96,18 @@ object AudioOffloadGate {
          * (`EqBypass` leaves them out on purpose), so each one vetoes on its own (row 714).
          */
         val masteringActive: Boolean = false,
+        /**
+         * Row 1200: «Recuperar agudos» is on (and not paused by «Modo Fidelidad»). Its processor works on the decoded PCM,
+         * so an offloaded (still encoded) stream would make the switch a placebo.
+         */
+        val highFrequencyRestorationActive: Boolean = false,
+        /**
+         * Row 1229: the music plays on the phone's own speaker, where the volume cap acts. The cap rides on the AudioTrack
+         * volume, which media3 also sets on an offloaded track, but there the vendor's DSP applies it and that is not
+         * verified on any device, so the speaker route vetoes offload. The route, not «cutting right now» (review 4): a
+         * volume key crossing the 80 % index must never re-init the renderer mid-song.
+         */
+        val speakerVolumeCapActive: Boolean = false,
     )
 
     /** Why offload is impossible right now, independently of the user's own switch. */
@@ -106,6 +118,8 @@ object AudioOffloadGate {
         SPATIAL,
         LISTEN_TOGETHER,
         MASTERING,
+        HIGH_FREQUENCY_RESTORATION,
+        SPEAKER_VOLUME_CAP,
     }
 
     /**
@@ -133,6 +147,10 @@ object AudioOffloadGate {
         inputs.listenTogetherActive -> BlockReason.LISTEN_TOGETHER
         // Appended after the others for the same reason: an unchanged configuration keeps its reason.
         inputs.masteringActive -> BlockReason.MASTERING
+        // Row 1200, appended last for the same reason.
+        inputs.highFrequencyRestorationActive -> BlockReason.HIGH_FREQUENCY_RESTORATION
+        // Row 1229, appended last for the same reason.
+        inputs.speakerVolumeCapActive -> BlockReason.SPEAKER_VOLUME_CAP
         else -> null
     }
 

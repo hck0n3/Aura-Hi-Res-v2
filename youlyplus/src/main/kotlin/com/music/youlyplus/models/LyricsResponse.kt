@@ -1,6 +1,7 @@
 package com.music.youlyplus.models
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 /**
  * Response model for the LyricsPlus / KPoe API (/v2/lyrics/get).
@@ -22,6 +23,10 @@ data class LyricsResponse(
     val artistName: String? = null,
     val albumName: String? = null,
     val duration: Double? = null,
+
+    // KPoe style: `metadata.title` / `metadata.artist`, when the source gives them. Any JSON is taken here
+    // and only an object is read, so an unexpected shape in it never costs the lyrics.
+    val metadata: JsonElement? = null,
 )
 
 @Serializable

@@ -15,6 +15,7 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.filterExplicit
 import com.music.innertube.models.filterVideoSongs
+import iad1tya.echo.music.ui.screens.artist.ArtistGuestBacklog
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import iad1tya.echo.music.utils.ItunesAlbumHit
 import iad1tya.echo.music.utils.iTunesDiscography
@@ -89,7 +90,15 @@ const val LIVE_MARKER = "|live"
  * independent of which title it matched. Only ever built from a probe that actually RETURNED data — a
  * failed probe is represented by `null`, never by an instance (see fetchAlbumQuality).
  */
-data class AlbumQuality(val songCount: Int, val basicOk: Boolean)
+data class AlbumQuality(
+    val songCount: Int,
+    val basicOk: Boolean,
+    /**
+     * Row 1222 (review): an album of clips ([looksLikeClipBundle]: Lauren Daigle's 8-clip bundle), not one failing only for a short
+     * «Reprise» or «Prelude» — what makes the artist page look for another edition, as the album page does.
+     */
+    val clipBundle: Boolean = false,
+)
 
 /**
  * Dedup key: normalized title PLUS a marker so live/acoustic editions stay distinct from the studio
@@ -222,6 +231,28 @@ private val EP_OR_SINGLE = Regex("(?i)[-–—]\\s*(ep|single)\\b|\\((?:ep|singl
 /** Does iTunes mark [title] as an EP or a Single (e.g. "Privé - EP", "Solo (Single)")? */
 fun isEpOrSingle(title: String): Boolean = EP_OR_SINGLE.containsMatchIn(title)
 
+/**
+ * Row 1288 (second review): the iTunes hit a missing [title] is built from, among [hits] of its [reconKey] («X - Single» and «X» share
+ * it) — one of the title's own type (single/EP or not), the fullest; the other type only in the Albums list, never in the Singles &
+ * EP one (an album built there would repeat his Albums, rows 16/292). Pure.
+ */
+internal fun buildHitFor(title: String, hits: List<ItunesAlbumHit>, isSinglesSection: Boolean): ItunesAlbumHit? {
+    val sameKey = hits.filter { reconKey(it.title) == reconKey(title) }
+    val sameType = sameKey.filter { isEpOrSingle(it.title) == isEpOrSingle(title) }
+    return sameType.ifEmpty { if (isSinglesSection) emptyList() else sameKey }.maxByOrNull { it.trackCount }
+}
+
+/**
+ * Row 1286: a Spotify or Deezer release ([name], of their type [kind]) under the name iTunes would give it — «- Single» / «- EP» on a single
+ * or an EP, so the completion's Albums / Singles rules ([isEpOrSingle]) read it as they read iTunes' own.
+ */
+fun storeCompletionTitle(name: String, kind: String?): String = when {
+    isEpOrSingle(name) -> name
+    kind == "SINGLE" -> "$name - Single"
+    kind == "EP" -> "$name - EP"
+    else -> name
+}
+
 fun buildReleaseDates(itunesMeta: List<Pair<String, String?>>): Map<String, String> {
     val out = HashMap<String, String>()
     for ((rawTitle, date) in itunesMeta) {
@@ -330,6 +361,21 @@ fun homonymAlbumIds(albums: List<AlbumItem>, otherTitles: Collection<String>, ca
 }
 
 /**
+ * Row 1221 (owner 2026-12-14, «en las discografías me sigue agregando cosas que nada que ver»): of [hits] (iTunes' search by the artist's
+ * NAME, every store; each store keeps its most frequent artist id, [iTunesDiscography.filterHomonyms]) only those of an iTunes artist
+ * proven to be this one: its titles share titles with [ownTitles] (what YouTube Music lists as his) by
+ * [iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.provenSameArtist]. Measured: for «Kali» the US store's most frequent id is an
+ * indie-rock band (9 of 13 hits), not the Slovak rapper, whose page then got «Circles», «Lucy», «Addicted». A hit with no artist id, or of
+ * an id that proves nothing, completes nothing.
+ */
+internal fun provenCatalogue(hits: List<ItunesAlbumHit>, ownTitles: Collection<String>, artistName: String): List<ItunesAlbumHit> {
+    val proven = hits.filter { it.artistId != null }.groupBy { it.artistId }.filterValues { group ->
+        iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.provenSameArtist(group.map { it.title }, ownTitles, artistName)
+    }.keys
+    return hits.filter { it.artistId in proven }
+}
+
+/**
  * Row 1039: what the namesake rule knows of one artist — gathered by his page and its «Ver todos» lists, never a verdict: the verdict
  * is worked out again from all of it ([verdict]), so a list with more albums or a later catalogue may still decide.
  */
@@ -375,6 +421,48 @@ object ArtistHomonyms {
             val merged = (current[artistId] ?: NamesakeEvidence()).with(albums, others, page)
             (if (current.size >= 300) emptyMap() else current) + (artistId to merged)
         }
+    }
+
+    // Row 1221 (review): what YouTube Music ITSELF lists as the artist's — the titles of his page's own shelves as YouTube sent them
+    // (no guest shelf, nothing Apple, Spotify or Deezer added) and of their «Ver todos» lists — by artist id, for the session. The only
+    // proof whose an iTunes catalogue found by name is: the drawn shelves ([evidence]) hold the stores' additions, so a namesake's two
+    // releases added there once would «prove» his whole catalogue.
+    // Second review: kept as the items (by id), so the albums the namesake rule hides are no proof either (below).
+    private val proof = java.util.concurrent.ConcurrentHashMap<String, Map<String, YTItem>>()
+
+    /** Row 1221: adds [items] (YouTube Music's own items of [artistId]) to his proof. */
+    fun noteProof(artistId: String, items: Collection<YTItem>) {
+        if (items.isEmpty()) return
+        if (proof.size >= 300) proof.clear()
+        proof.merge(artistId, items.associateBy { it.id }) { kept, new -> if (kept.size >= 2_000) new else kept + new }
+    }
+
+    /**
+     * Row 1221: YouTube Music's own titles of [artistId] noted this session ([noteProof]); empty when none. Second review: without the
+     * albums the namesake rule (row 1039) hides or still holds back — YouTube Music merges namesakes into one channel (Funky: the
+     * Lithuanian and the Russian group), and the other group's albums would prove the other group's iTunes catalogue.
+     */
+    fun proofTitles(artistId: String): Set<String> {
+        val items = proof[artistId]?.values?.toList() ?: return emptySet()
+        val hidden = evidence(artistId)?.let { proofHiddenIds(items, it) }.orEmpty()
+        return items.filter { it.id !in hidden }.mapTo(HashSet()) { it.title }
+    }
+
+    /** Row 1221 (second review): the albums of [items] the namesake rule hides by [evidence] (with them added), pending ones too. */
+    internal fun proofHiddenIds(items: List<YTItem>, evidence: NamesakeEvidence): Set<String> {
+        val albums = items.filterIsInstance<AlbumItem>()
+        if (albums.isEmpty()) return emptySet()
+        return hiddenIds(items, evidence.with(albums, emptyList(), page = false).verdict(), holding = true)
+    }
+
+    /**
+     * Row 1221 (review): [knownCatalogue] of [artistName] kept only for an iTunes artist proven to be [artistId] ([provenCatalogue]
+     * against [proofTitles] and [moreOwn]): the floors of the editions' check never come from a namesake's track counts. Unproven:
+     * empty — no floor.
+     */
+    internal fun provenKnownCatalogue(artistId: String?, artistName: String, moreOwn: Collection<String> = emptyList()): List<ItunesAlbumHit> {
+        val own = artistId?.let { proofTitles(it) }.orEmpty() + moreOwn
+        return provenCatalogue(knownCatalogue(artistName), own, artistName)
     }
 
     private fun noteCatalogue(artistId: String, titles: List<String>) {
@@ -521,28 +609,73 @@ object AlbumEditions {
 
     /**
      * Review 2: [replacement] is the same release as [failing] — the same normalized title (no containment: «Greatest Hits» is not
-     * «Greatest Hits, Vol. 2»), the same liveness, and a year at most one apart (known, when [failing]'s is).
+     * «Greatest Hits, Vol. 2»), the same liveness, and a year at most one apart (known, when [failing]'s is). Row 1262: [yearOptional]
+     * — a [replacement] without a year is not rejected for it (a search result or a shelf card that does not show one).
      */
-    fun sameRelease(failing: AlbumItem, replacement: AlbumItem): Boolean {
+    fun sameRelease(failing: AlbumItem, replacement: AlbumItem, yearOptional: Boolean = false): Boolean {
         val title = iTunesDiscography.normalizeTitle(failing.title)
         if (title.isBlank() || iTunesDiscography.normalizeTitle(replacement.title) != title) return false
         if (!matchesLiveness(replacement.title, reconKey(failing.title))) return false
+        // Row 1222 (review): «X (Remixes)», «X (Sped Up)» or «X (Slowed + Reverb)» share X's normalized title and year, but are
+        // another record of it — never the edition a failing «X» opens.
+        if (versionMarkers(replacement.title) != versionMarkers(failing.title)) return false
         val year = failing.year ?: return true
-        val other = replacement.year ?: return false
+        val other = replacement.year ?: return yearOptional
         return abs(other - year) <= 1
     }
 
-    fun record(failing: AlbumItem, replacement: AlbumItem) {
+    /** Row 1222: the version words of [title] ([VERSION_WORDS]) — a remix or a sped-up record is not the album. */
+    internal fun versionMarkers(title: String): Set<String> =
+        VERSION_WORDS.findAll(title).mapTo(HashSet()) { it.value.lowercase().replace(Regex("[^a-z0-9]"), "").removeSuffix("es") }
+
+    private val VERSION_WORDS =
+        Regex("(?i)\\b(remix(?:es)?|sped[\\s-]*up|speed[\\s-]*up|slowed|reverb|nightcore|8d|a\\s*cappella|acapella|karaoke|instrumental)\\b")
+
+    fun record(failing: AlbumItem, found: AlbumItem) {
+        // Row 1262: an edition whose page shows no year is taken by its title, channel and songs ([FullEdition.accepts]) — the failing
+        // album's year stands for it, as [withBetter] already shows it.
+        val replacement = dated(failing, found)
         if (replacement.browseId == failing.browseId || !sameRelease(failing, replacement)) return
         better.update { (if (it.size >= 300) emptyMap() else it) + (failing.browseId to replacement) }
     }
+
+    private fun dated(failing: AlbumItem, found: AlbumItem): AlbumItem = if (found.year == null) found.copy(year = failing.year) else found
+
+    /** Row 1262 review (H2): whether [record] keeps [found] for [failing] — the album page opens or keeps nothing it would not. */
+    fun takes(failing: AlbumItem, found: AlbumItem): Boolean {
+        val replacement = dated(failing, found)
+        return replacement.browseId != failing.browseId && sameRelease(failing, replacement)
+    }
+
+    /** Row 1262 review (H6): [browseId]'s edition is gone (its page answered NOT_FOUND): that album opens as itself again. */
+    fun forget(browseId: String) {
+        better.update { if (browseId in it) it - browseId else it }
+    }
+
+    /** Row 1262: the edition the phone kept for [browseId] ([FullEdition.restore]; judged when it was found). */
+    fun restore(browseId: String, replacement: AlbumItem) {
+        if (replacement.browseId == browseId) return
+        better.update { (if (it.size >= 300) emptyMap() else it) + (browseId to replacement) }
+    }
+
+    // Row 1262: the album page that opened its full edition in place of a bundle ([noteSwap], by the edition's id → the bundle's): that
+    // page says so once, with the way back to the other one ([takeSwap]).
+    private val swaps = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun noteSwap(fromAlbumId: String, toAlbumId: String) {
+        if (swaps.size >= 300) swaps.clear()
+        swaps[toAlbumId] = fromAlbumId
+    }
+
+    fun takeSwap(albumId: String): String? = swaps.remove(albumId)
 
     // Review 4: the albums the album page has a definite answer for (found or none), those it is looking for now, and when a look
     // that ended without an answer (no network, a hit not judged) did — asked again on the next open, not sooner than [LOOK_BACKOFF_MS];
     // one cut off by leaving the page is asked again on the next open. Review 5: after [MAX_UNANSWERED_RETRIES] retries without an
     // answer, none for the session. An album opened as itself («Otras versiones») carries that in its own route (`asIs`), not here
     // (review 8: and a queue started from it, in its saved source page: [asIsSourceRoute]).
-    private val looked = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    // Row 1262: when each definite answer came (elapsed ms): a «none» is asked again [FullEdition.RECHECK_MS] later, not frozen.
+    private val looked = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val looking = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     private val unanswered = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Int>>()
     const val LOOK_BACKOFF_MS = 30_000L
@@ -572,7 +705,7 @@ object AlbumEditions {
      * (the second look of one load of the page, after its first ended without an answer) is not held by that wait.
      */
     fun startLook(browseId: String, nowMs: Long, retry: Boolean = false): Boolean {
-        if (browseId in looked) return false
+        looked[browseId]?.let { at -> if (nowMs - at < FullEdition.RECHECK_MS) return false else looked.remove(browseId) }
         if (!retry && unanswered[browseId]?.let { nowMs - it.first < LOOK_BACKOFF_MS } == true) return false
         if (looking.size >= 300) looking.clear()
         return looking.add(browseId)
@@ -588,13 +721,18 @@ object AlbumEditions {
         if (cutOff && !answered) return
         val misses = if (answered) 0 else (unanswered[browseId]?.second ?: 0) + 1
         if (answered || misses > MAX_UNANSWERED_RETRIES) {
-            if (looked.size >= 300) looked.clear()
-            looked += browseId
-            unanswered.remove(browseId)
+            noteAnswered(browseId, nowMs)
         } else {
             if (unanswered.size >= 300) unanswered.clear()
             unanswered[browseId] = nowMs to misses
         }
+    }
+
+    /** Row 1262: [browseId] had a definite answer at [atMs] (elapsed): no look before [FullEdition.RECHECK_MS] after it. */
+    fun noteAnswered(browseId: String, atMs: Long) {
+        if (looked.size >= 300) looked.clear()
+        looked[browseId] = atMs
+        unanswered.remove(browseId)
     }
 
     /**
@@ -616,6 +754,9 @@ object AlbumEditions {
                     id = replacement.id,
                     thumbnail = replacement.thumbnail,
                     year = replacement.year ?: album.year,
+                    // Row 1262 (fifth review, redone): an explicit mark is never taken away (row 486) — an edition read from its own page
+                    // carries none (`YouTube.album` and a list's materialized album set none), and an explicit edition gives the tile its own.
+                    explicit = album.explicit || replacement.explicit,
                 )
             }
         }
@@ -684,6 +825,106 @@ fun looksLikeClipBundle(durations: List<Int>): Boolean {
 }
 
 /**
+ * Row 1039: the edition to take among search [matches] (already filtered to the release): one known to pass first, else the first one
+ * not known to fail; null when every match is known to fail. No network: the session's verdicts only ([quality], by browse id).
+ *
+ * Row 1222 (review): those titled exactly as the release ([target], normalized) go first. The title relation accepts containment, so
+ * the search for Lauren Daigle's «Lauren Daigle» may also bring her single «Lauren Daigle with The Preservation Hall Jazz Band
+ * Christmas» (iTunes, 2026); taken first, it would be the only hit probed, fail the floor of 23, and leave the 8-clip bundle as the
+ * best of the group.
+ */
+internal fun pickEdition(
+    matches: List<AlbumItem>,
+    floor: Int?,
+    target: String,
+    albumRelease: Boolean,
+    quality: (String) -> AlbumQuality?,
+): AlbumItem? {
+    val ordered = matches.filterNot { singleForAlbum(it, albumRelease) }.sortedWith(
+        compareByDescending<AlbumItem> { iTunesDiscography.normalizeTitle(it.title) == target }
+            .thenByDescending { quality(it.browseId)?.songCount ?: 0 },
+    )
+    return ordered.firstOrNull { isComplete(quality(it.browseId), floor) }
+        ?: ordered.firstOrNull { quality(it.browseId) == null }
+}
+
+/**
+ * Row 1221 (fifth review): the YouTube channels («UC…») of each artist page opened this session, by its route id — a channel, or a
+ * library row (`LA…`) whose channel the page resolved by name — so its «Ver todos» lists ([ArtistItemsViewModel], opened with the
+ * same route id) credit by them. In memory only, like the resolution itself.
+ */
+object ArtistChannels {
+    private val known = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+
+    fun note(routeId: String, ids: Collection<String>) {
+        val channels = ids.filterTo(HashSet()) { it.startsWith("UC") }
+        if (channels.isEmpty()) return
+        if (known.size >= 300) known.clear()
+        known.merge(routeId, channels) { kept, new -> kept + new }
+    }
+
+    /** [routeId]'s channels: itself when a channel, and those its page noted; empty when none is known (then by whole name). */
+    fun of(routeId: String?): Set<String> {
+        val id = routeId ?: return emptySet()
+        return known[id].orEmpty() + listOfNotNull(id.takeIf { it.startsWith("UC") })
+    }
+}
+
+/**
+ * Row 1221 (fourth review, owner 2026-12-14: «cosas que nada que ver»): an album hit is [artistName]'s. With no credit, yes (the
+ * artist page lists its own so). Fifth review: [iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.creditsOwn]'s rule — by his
+ * channels ([channelIds], [ArtistChannels.of]: a library row's too) when the hit carries ids (the electronic Mora's «La Culpa» shares
+ * the urban Mora's name, never his channel), else by one credited artist's whole name, never split. Pure.
+ */
+internal fun creditedAlbum(artists: List<com.music.innertube.models.Artist>?, channelIds: Set<String>, artistName: String): Boolean =
+    artists.isNullOrEmpty() ||
+        iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.creditsOwn(
+            artists, iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.ownName(artistName), channelIds,
+        )
+
+/**
+ * Row 1222 (second review): [hit] is a single YouTube Music offers for an ALBUM of iTunes ([albumRelease]: [buildAlbumTitles]). The
+ * normalized title drops «- Single» and YouTube titles its singles without it, so a same-titled single ties with the album as an exact
+ * match; it is never the album's edition. The type is the search line's first word ([AlbumItem.typeText]), known in English and Spanish
+ * ([iad1tya.echo.music.releaseradar.ReleaseRadarMatching.youTubeHeaderType]); in another language nothing is excluded (its song count
+ * then decides, once read). Third review: by iTunes' own naming, no song-count threshold — an EP («X (Remixes) - EP», 5 songs) that
+ * YouTube types «Single» may still be its edition.
+ */
+internal fun singleForAlbum(hit: AlbumItem, albumRelease: Boolean): Boolean =
+    albumRelease &&
+        iad1tya.echo.music.releaseradar.ReleaseRadarMatching.youTubeHeaderType(hit.typeText) ==
+        iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_SINGLE
+
+/**
+ * Row 1222 (third review): the normalized titles iTunes lists as an album — a release of that title not marked «- EP» or «- Single»
+ * ([isEpOrSingle]) in its name.
+ */
+fun buildAlbumTitles(itunesMeta: List<Pair<String, Int>>): Set<String> =
+    itunesMeta.filterNot { (raw, _) -> isEpOrSingle(raw) }
+        .mapNotNullTo(HashSet()) { (raw, _) -> iTunesDiscography.normalizeTitle(raw).takeIf { it.isNotBlank() } }
+
+/**
+ * Row 1222 (review): the order the artist page reads its edition [candidates] in, within its few reads: a title the page lists twice
+ * ([repeatedIds]) first, then one the phone knows to have fewer songs ([keptCounts], by browse id) than 60 % of the iTunes floor of its
+ * title ([floors]: a clip bundle or a cut upload, whatever its floor's size), then the largest floors. Pure.
+ */
+internal fun editionProbeOrder(
+    candidates: List<AlbumItem>,
+    repeatedIds: Set<String>,
+    floors: Map<String, Int>,
+    keptCounts: Map<String, Int>,
+): List<AlbumItem> {
+    fun floor(album: AlbumItem) = floors[plainKey(reconKey(album.title))] ?: 0
+    fun suspect(album: AlbumItem): Boolean {
+        val count = keptCounts[album.browseId] ?: return false
+        return floor(album) > 0 && count < ceil(floor(album) * 0.6).toInt()
+    }
+    return candidates.sortedWith(
+        compareByDescending<AlbumItem> { it.browseId in repeatedIds }.thenByDescending { suspect(it) }.thenByDescending { floor(it) },
+    )
+}
+
+/**
  * Row 1039: the score [iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupe] keeps the better of two editions of one release
  * by: one known to pass the quality check, then one not probed, then one known to fail; more songs between two of the same kind.
  */
@@ -714,7 +955,12 @@ private data class MaterializedAlbum(val album: AlbumItem, val quality: AlbumQua
  * nothing) and "this run was starved by the network" (a re-run on a better connection would find more) — the
  * only thing that makes a cached discography worth repairing later.
  */
-private data class DiscographyRun(val items: List<YTItem>, val degraded: Boolean)
+private data class DiscographyRun(
+    val items: List<YTItem>,
+    val degraded: Boolean,
+    /** Row 1288: the releases its searches answered with nothing, to build from their songs at the list's end ([ArtistReleaseBuilds]). */
+    val builds: List<ArtistReleaseBuilds.Candidate> = emptyList(),
+)
 
 /**
  * One completed discography as cached for the process (see ArtistItemsViewModel.completedCache).
@@ -735,6 +981,7 @@ private data class CompletedDiscography(
     val items: List<YTItem>,
     val degraded: Boolean,
     val builtAtElapsedMs: Long,
+    val builds: List<ArtistReleaseBuilds.Candidate> = emptyList(),
 )
 
 @HiltViewModel
@@ -748,6 +995,11 @@ constructor(
     private val browseId = savedStateHandle.get<String>("browseId")!!
     private val params = savedStateHandle.get<String>("params")
     private val artistId = savedStateHandle.get<String>("artistId")
+
+    // Row 1286 (review): what tells this list from another of the same browse id (his Albums from his Singles): its params, decoded as
+    // [ArtistSectionBuffer.sameParams] compares them; empty without them.
+    private val listParams: String =
+        params?.takeUnless { it == "null" || it.isEmpty() }?.let { ":" + ArtistSectionBuffer.percentDecoded(it) }.orEmpty()
 
     /** The Spotify «This Is» list: songs, drawn as a song list even when one of its matches is a video (owner 2026-12-03). */
     val isSongPlaylist: Boolean = browseId == ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID
@@ -778,21 +1030,47 @@ constructor(
 
     // The «Álbumes en vivo» of the artist page this list was opened from: shown there, so never repeated here — neither from YouTube
     // Music's list nor from the iTunes completion (owner 2026-12-03). Empty for any other list.
+    // Row 1286 (review): that very list — by its browse id AND params ([ArtistSectionBuffer.isShelfList]): his Albums and Singles share the
+    // browse id, so the page's buffers of one never go with the other opened from elsewhere. The same for the buffers below.
+    private val pageShelf: Boolean = ArtistSectionBuffer.isShelfList(browseId, params)
     private val liveAlbumsShown: List<AlbumItem> =
-        if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.liveAlbums else emptyList()
+        if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.liveAlbums else emptyList()
 
     // Round 2 (owner 2026-12-03: «toda su discografía sea la de YouTube más la de Apple Music»): the Apple releases the artist page
     // added to the shelf this list was opened from. Empty for any other list.
-    private val appleAdditions: List<YTItem> =
-        if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.appleAdditions else emptyList()
+    // Row 1286 (owner: «"Ver todo" se queda corto si no lo abres desde la página del artista»): they come with this very list only when
+    // the page opened it knowing them ([ArtistSectionBuffer.additionsKnown]); any other opening reads the page's own when it loads.
+    private val additionsFromPage: Boolean =
+        artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId && ArtistSectionBuffer.additionsKnown && pageShelf
+    @Volatile private var appleAdditions: List<YTItem> =
+        if (additionsFromPage) ArtistSectionBuffer.appleAdditions else emptyList()
+
+    // Row 1239: this list is YouTube Music's own behind the artist page's «Aparece en» «Ver todo» — other artists' records: never
+    // completed with nor counted as his discography (his own albums were added to it). Review D1: the stores' guests the page added to
+    // that shelf ([guestAdditions]) are shown in this list only; review M3: known by its browse id AND params, per artist — after the
+    // process was lost, by the page kept on the disk ([guestListFromKeptPage]).
+    private val guestEntry: ArtistSectionBuffer.GuestList? =
+        artistId?.let { ArtistSectionBuffer.guestListOf(it) }?.takeIf { it.isList(browseId, params) }
+    @Volatile private var guestList: Boolean = guestEntry != null
+    // Third review: with what its «Ver todo» found as it was scrolled ([ArtistViewModel.guestFindsOf]), until the page's next pass shows it.
+    // Fourth review: only what the page's guest-shelf rule admits ([guestRule]).
+    private val guestAdditions: List<YTItem> =
+        (guestEntry?.additions.orEmpty() + guestEntry?.takeIf { it.records }?.let { guestRule() }?.let { rule -> artistId?.let { ArtistViewModel.guestFindsOf(it, rule) } }.orEmpty())
+            .distinctBy { it.id }
+
+    /** Row 1239 (fifth review): the page's guest-shelf rule now — its shelves as drawn and its latest releases; null with no page. */
+    private fun guestRule(): iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.GuestShelfRule? {
+        val id = artistId ?: return null
+        return guestEntry?.sections?.let { ArtistViewModel.guestRuleOf(id, it) }
+    }
 
     // Row 971: the view counts of the artist-page shelf this list was opened from. Empty for any other list.
     private val shelfViewCounts: Map<String, String> =
-        if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.shelfViewCounts else emptyMap()
+        if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.shelfViewCounts else emptyMap()
 
     // Owner 2026-12-08: what the artist page's Singles & EP shelf shows, when this list is that page's Albums «Ver todos». Empty otherwise.
     private val singlesShelfIds: Set<String> =
-        if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) {
+        if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) {
             ArtistSectionBuffer.singlesShelf.mapTo(HashSet()) { it.id }
         } else {
             emptySet()
@@ -804,6 +1082,18 @@ constructor(
     private val heldNamesakes = java.util.Collections.synchronizedMap(LinkedHashMap<String, YTItem>())
     @Volatile private var namesakeBase: List<YTItem> = emptyList()
     private var namesakeWatch: kotlinx.coroutines.Job? = null
+
+    /**
+     * Row 1221 (review): the titles that prove whose an iTunes catalogue is, for this list — its own items ([base]) without those the
+     * artist page added from the stores ([appleAdditions]), its live albums ([liveAlbumsShown]: Apple's) and the albums the namesake rule
+     * hides, plus YouTube Music's own titles of his page ([pageProof]).
+     */
+    private fun proofTitlesOf(base: List<YTItem>, pageProof: Collection<String>): List<String> {
+        val added = (appleAdditions + liveAlbumsShown).mapTo(HashSet()) { it.id }
+        val hidden = namesakeHidden(base)
+        val own = base.filter { it.id !in added && it.id !in hidden && !iad1tya.echo.music.ui.screens.artist.ArtistLists.isListTile(it) }
+        return own.map { it.title } + pageProof
+    }
 
     private fun namesakeHidden(items: List<YTItem>): Set<String> {
         val id = artistId ?: return emptySet()
@@ -826,6 +1116,7 @@ constructor(
      */
     private fun holdNamesakes(baseItems: List<YTItem>, singles: Boolean) {
         val id = artistId ?: return
+        if (guestList) return
         val albums = baseItems.filterIsInstance<AlbumItem>()
         if (singles) {
             ArtistHomonyms.note(id, emptyList(), albums.map { it.title }, page = false)
@@ -881,7 +1172,7 @@ constructor(
                         withoutNamesakes(items),
                         liveAlbumsShown,
                     ),
-                    appleAdditions,
+                    if (guestList) guestAdditions else appleAdditions,
                 ),
                 shelfViewCounts,
             ),
@@ -1008,6 +1299,24 @@ constructor(
             return cacheAlbumQuality(browseId, songs)
         }
 
+        /**
+         * Row 1262: [browseId]'s page for a full-edition look — its album (artists with their channels, year) and songs ([FullEdition.Read],
+         * kept for the session) — its verdict stored as [fetchAlbumQuality]'s. Null when it could not be read or came back empty. Fourth
+         * review: an empty page is no firm answer (a structure the parser does not know also gives none, see [fetchAlbumQuality]) — not
+         * kept, «not judged», its turn given back ([FullEdition.read]).
+         */
+        internal suspend fun readEdition(browseId: String): FullEdition.Read? {
+            FullEdition.readOf(browseId)?.let { return it }
+            val page = YouTube.album(browseId).getOrNull() ?: return null
+            if (page.songs.isEmpty()) return null
+            cacheAlbumQuality(browseId, page.songs)
+            return FullEdition.keep(browseId, FullEdition.Read(page.album, page.songs.map { (it.duration ?: 0) to it.title }))
+        }
+
+        /** Row 1262: [album] (its [songCount] songs) is a cut edition of its title — under 60 % of the iTunes floor already known. No network. */
+        internal fun truncatedEdition(album: AlbumItem, songCount: Int, artistName: String, artistId: String): Boolean =
+            FullEdition.truncated(songCount, editionFloor(album, artistName, artistId))
+
         /** Row 1039: the session's verdict on one album, when it was already probed (no network); null when unknown. */
         internal fun knownAlbumQuality(browseId: String): AlbumQuality? = albumQualityCache[browseId]
 
@@ -1016,8 +1325,9 @@ constructor(
 
         /**
          * Row 1039 (review): another edition of [album] (one that failed the check: Lauren Daigle's 8-clip «Lauren Daigle») that
-         * passes it — the same search and filters as the «Ver todos» completion (credit, title, liveness, instrumental), the first of
-         * at most three hits that passes ([fetchAlbumQuality], shared). Null when none does: the tile stays as it is. Review 2: only
+         * passes it — the same search and filters as the «Ver todos» completion (credit, title, liveness, instrumental), of at most
+         * three hits the one [preferredEdition] takes ([fetchAlbumQuality], shared; row 1262 second review: no longer the first that
+         * passes). Null when none does: the tile stays as it is. Review 2: only
          * the same release ([AlbumEditions.sameRelease]: same title, year ±1 — never «Greatest Hits, Vol. 2» for «Greatest Hits»),
          * complete against the iTunes count this session already read ([isComplete], the completion's floor) and with at least as
          * many songs as [failing]; an album not read yet only while [reads] stays within [maxReads] (the page's budget).
@@ -1034,6 +1344,8 @@ constructor(
         /**
          * Review 4: [betterEdition] telling «none» apart from «not known»: a failure when the search did not answer or a hit could not
          * be judged (its read failed or the budget ran out) and none passed; success (the edition, or null: there is none) otherwise.
+         * Row 1262 third review: [listed] — an album the page already lists (by browse id), after one it does not list with the same
+         * explicit mark (fourth review: never before an explicit one, row 486).
          */
         internal suspend fun betterEditionAnswer(
             album: AlbumItem,
@@ -1042,36 +1354,192 @@ constructor(
             artistId: String,
             reads: java.util.concurrent.atomic.AtomicInteger,
             maxReads: Int,
+            listed: (String) -> Boolean = { false },
         ): Result<AlbumItem?> {
-            val instrumental = INSTRUMENTAL.containsMatchIn(album.title)
-            val page = YouTube.search("$artistName ${album.title}", YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
+            // Row 1221 (review): the floor only from an iTunes artist proven to be this one — never a namesake's track count.
+            val floor = editionFloor(album, artistName, artistId)
+            // Row 1222 (third review): no proven floor, no replacement (a 10-of-23 upload would pass). Fourth review: never a definite
+            // «none» either — his iTunes catalogue or his page's proof may still be on its way ([noteEditionProof], [readEditionCatalogue]): asked again.
+            if (floor == null) return Result.failure(IllegalStateException("no proven floor yet"))
+            val page = YouTube.search(editionQuery(artistName, album), YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
                 ?: return Result.failure(IllegalStateException("search not answered"))
-            val hits = page.items
-                .filterIsInstance<AlbumItem>()
-                .filter { hit ->
-                    hit.browseId != album.browseId && AlbumEditions.sameRelease(album, hit) &&
-                        (instrumental || !INSTRUMENTAL.containsMatchIn(hit.title)) &&
-                        (hit.artists.isNullOrEmpty() || hit.artists.orEmpty().any { it.id == artistId || iTunesDiscography.creditedTo(it.name, artistName) })
-                }
-                .take(3)
-            val floor = buildFloorTracks(ArtistHomonyms.knownCatalogue(artistName).map { it.title to it.trackCount })[plainKey(reconKey(album.title))]
+            val hits = editionCandidates(album, page.items, artistName, artistId)
             var unjudged = false
-            val found = hits.firstOrNull { hit ->
+            val judged = hits.map { hit ->
                 val quality = albumQualityCache[hit.browseId]
                     ?: if (reads.incrementAndGet() <= maxReads) fetchAlbumQuality(hit.browseId) else null
                 if (quality == null) unjudged = true
-                isComplete(quality, floor) && quality!!.songCount >= failing.songCount
+                hit to quality
             }
+            val found = preferredEdition(judged, failing, floor, listed)
             return if (found == null && unjudged) Result.failure(IllegalStateException("not judged")) else Result.success(found)
         }
 
         /**
-         * Row 1039: the edition to take among search [matches] (already filtered to the release): one known to pass first, else the
-         * first one not known to fail; null when every match is known to fail. No network: the session's verdicts only.
+         * Row 1222 (fourth review): what [betterEditionAnswer]'s floor needs, for a screen that is not the artist page (the album page,
+         * opened from a search, the library or the player) — the proof of whose an iTunes catalogue is, from [artistPage]: his page as
+         * YouTube Music sent it (kept or live), its own shelves only ([ArtistHomonyms.noteProof]: no guest shelf, not the «Videos
+         * oficiales» an older version kept with it).
          */
-        private fun pickEdition(matches: List<AlbumItem>, floor: Int?): AlbumItem? =
-            matches.firstOrNull { isComplete(albumQualityCache[it.browseId], floor) }
-                ?: matches.firstOrNull { albumQualityCache[it.browseId] == null }
+        internal fun noteEditionProof(artistId: String, artistPage: com.music.innertube.pages.ArtistPage?) {
+            val page = artistPage ?: return
+            ArtistHomonyms.noteProof(
+                artistId,
+                iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.ownItemsOf(
+                    page.sections.filterNot { it.title.equals("Videos oficiales", ignoreCase = true) },
+                ),
+            )
+        }
+
+        /**
+         * Row 1222 (fourth review): [artistName]'s iTunes catalogue for the floor ([ArtistHomonyms.catalogue]: shared, once a session).
+         * Fifth review: its stores are asked at the same time, and the wait ends as soon as [enough] (the floor is there) — the other
+         * store's answer is still kept when it comes ([ArtistHomonyms.catalogue] reads in its own scope).
+         */
+        internal suspend fun readEditionCatalogue(artistName: String, enough: () -> Boolean = { false }) {
+            if (enough()) return
+            coroutineScope {
+                val reads = ArtistHomonyms.stores().map { store ->
+                    async { runCatching { ArtistHomonyms.catalogue(artistName, store, paced = false) } }
+                }
+                if (reads.isEmpty()) return@coroutineScope
+                val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+                reads.forEach { read ->
+                    launch {
+                        read.await()
+                        if (enough() || reads.all { it.isCompleted }) done.complete(Unit)
+                    }
+                }
+                done.await()
+                // Only this wait is cut: each store's read goes on in [ArtistHomonyms]' scope and is kept.
+                reads.forEach { it.cancel() }
+            }
+        }
+
+        /** Row 1222 (fifth review): [album]'s floor — the track count of its title in the iTunes catalogue proven to be his; null: none yet. */
+        internal fun editionFloor(album: AlbumItem, artistName: String, artistId: String): Int? =
+            buildFloorTracks(ArtistHomonyms.provenKnownCatalogue(artistId, artistName).map { it.title to it.trackCount })[plainKey(reconKey(album.title))]
+
+        // Row 1222 (fifth review): the candidates of each album's search this session (by its id): the album page's retries search once.
+        private val editionHitsCache = java.util.concurrent.ConcurrentHashMap<String, List<AlbumItem>>()
+
+        /**
+         * Row 1222 (fifth review): the album page's search for [album]'s other edition and its candidates' verdicts, read at the same
+         * time (at most [maxReads] reads; a known verdict costs none) — run while the floor is still being made ready, so the answer comes
+         * within the page's wait. A failure when the search did not answer.
+         *
+         * Row 1262: cheapest first — the bundle's own «Otras versiones» ([versions]) and the album of its longest song ([songs])
+         * ([FullEdition.nearHits], their own reads); the album search's hits read only when none of them is its full edition, and a hit
+         * of it without a year is not rejected for that. Every hit is read whole ([readEdition]) so [FullEdition.accepts] can judge it;
+         * [reads] is the album search's alone (review H3).
+         */
+        internal suspend fun readEditionHits(
+            album: AlbumItem,
+            artistName: String,
+            artistId: String,
+            reads: java.util.concurrent.atomic.AtomicInteger,
+            maxReads: Int,
+            versions: List<AlbumItem> = emptyList(),
+            songs: List<Pair<Int, String>> = emptyList(),
+            look: FullEdition.Look? = null,
+        ): Result<List<Pair<AlbumItem, AlbumQuality?>>> = coroutineScope {
+            // Review (H3): the album search goes at the same time as the near candidates' reads (the answer within the page's wait);
+            // its hits are read only when none of them is the full edition, with [reads] for them alone. No read left: no search.
+            val searched = async<List<AlbumItem>?> {
+                if (reads.get() >= maxReads && !editionHitsCache.containsKey(album.browseId)) return@async emptyList()
+                val hits = editionHitsCache[album.browseId] ?: run {
+                    // Review (H4): sent without the account — an automatic search, not one of the user's (row 997).
+                    val page = YouTube.search(editionQuery(artistName, album), YouTube.SearchFilter.FILTER_ALBUM, anonymous = true).getOrNull()
+                        ?: return@async null
+                    editionCandidates(album, page.items, artistName, artistId, yearOptional = true).also {
+                        if (editionHitsCache.size >= 300) editionHitsCache.clear()
+                        editionHitsCache[album.browseId] = it
+                    }
+                }
+                hits
+            }
+            val near = FullEdition.nearHits(album, songs, artistName, artistId, versions, editionFloor(album, artistName, artistId), look)
+            if (near.found) {
+                searched.cancel()
+                return@coroutineScope Result.success(near.hits)
+            }
+            val hits = searched.await() ?: return@coroutineScope Result.failure(IllegalStateException("search not answered"))
+            val nearIds = near.hits.mapTo(HashSet()) { it.first.browseId }
+            Result.success(
+                near.hits + hits.filter { it.browseId !in nearIds }.map { hit ->
+                    async {
+                        look?.sources?.putIfAbsent(hit.browseId, "search")
+                        FullEdition.read(hit.browseId, reads, maxReads)
+                        hit to albumQualityCache[hit.browseId]
+                    }
+                }.awaitAll(),
+            )
+        }
+
+        /**
+         * Row 1222 (fifth review): [betterEditionAnswer]'s verdict on hits read beforehand ([readEditionHits]) against [floor]: a failure
+         * with no floor (asked again), when the search did not answer, or when a hit could not be judged and none passed. Pure.
+         * Row 1262 review: of the hits it accepts, the one [preferredEdition] takes.
+         */
+        internal fun answerEdition(hits: Result<List<Pair<AlbumItem, AlbumQuality?>>>, failing: AlbumQuality, floor: Int?): Result<AlbumItem?> {
+            if (floor == null) return Result.failure(IllegalStateException("no proven floor yet"))
+            val read = hits.getOrElse { return Result.failure(it) }
+            val found = preferredEdition(read, failing, floor)
+            return if (found == null && read.any { it.second == null }) Result.failure(IllegalStateException("not judged")) else Result.success(found)
+        }
+
+        /**
+         * Row 1262 second review: of [judged] hits (in search order, with their verdicts), those [acceptsEdition] takes, the explicit card
+         * first, then the one with more songs ([FullEdition.answer]'s H7; row 486: explicit is never hidden); a tie keeps the search
+         * order. Null when none is taken. Pure — the artist page's search ([betterEditionAnswer]) and the album page's ([answerEdition]).
+         * Third review: between those with the same explicit mark, one the page does not already list ([listed]) before the songs — a
+         * «(Deluxe)» already on the page would leave the bundle's tile as it is ([AlbumEditions.withBetter] never lists an id twice).
+         * Fourth review: never a clean one before an explicit one, listed or not (row 486; the choice is kept for the whole session).
+         */
+        internal fun preferredEdition(
+            judged: List<Pair<AlbumItem, AlbumQuality?>>,
+            failing: AlbumQuality,
+            floor: Int?,
+            listed: (String) -> Boolean = { false },
+        ): AlbumItem? =
+            judged.filter { (_, quality) -> acceptsEdition(quality, failing, floor) }
+                .maxWithOrNull(
+                    compareBy<Pair<AlbumItem, AlbumQuality?>>({ it.first.explicit }, { !listed(it.first.browseId) }, { it.second?.songCount }),
+                )?.first
+
+        /** Row 1222: the album search [betterEditionAnswer] makes for [album]'s other edition. */
+        internal fun editionQuery(artistName: String, album: AlbumItem): String = "$artistName ${album.title}"
+
+        /**
+         * Row 1222 (review): of a search's [items], the first three that may be [album]'s other edition: another album, the same release
+         * ([AlbumEditions.sameRelease]: title, liveness, version words, year ±1), no instrumental one for a vocal album, credited to the
+         * artist ([artistId] or [artistName]) when it names anyone. Pure. Row 1262: [yearOptional] — a hit without a year (the album
+         * page's own search) is not rejected for it.
+         */
+        internal fun editionCandidates(
+            album: AlbumItem,
+            items: List<YTItem>,
+            artistName: String,
+            artistId: String,
+            yearOptional: Boolean = false,
+        ): List<AlbumItem> {
+            val instrumental = INSTRUMENTAL.containsMatchIn(album.title)
+            return items
+                .filterIsInstance<AlbumItem>()
+                .filter { hit ->
+                    hit.browseId != album.browseId && AlbumEditions.sameRelease(album, hit, yearOptional) &&
+                        (instrumental || !INSTRUMENTAL.containsMatchIn(hit.title)) &&
+                        creditedAlbum(hit.artists, ArtistChannels.of(artistId), artistName)
+                }
+                .take(3)
+        }
+
+        /**
+         * Row 1222: a read edition ([quality]) replaces [failing] — complete against [floor] and at least as many songs. Pure. Third
+         * review: never without a floor (an unproven catalogue): any edition of ≥ 8 good songs would pass for a 23-song album.
+         */
+        internal fun acceptsEdition(quality: AlbumQuality?, failing: AlbumQuality, floor: Int?): Boolean =
+            floor != null && isComplete(quality, floor) && quality!!.songCount >= failing.songCount
 
         /**
          * The ONLY writer of [albumQualityCache]. Turns an already-fetched track list into a verdict and stores it
@@ -1087,9 +1555,19 @@ constructor(
          *
          * Returns the verdict now in force for [browseId] (which may be the previously cached, better one).
          */
-        private fun cacheAlbumQuality(browseId: String, songs: List<SongItem>): AlbumQuality? {
-            if (songs.isEmpty()) return null
-            val fresh = qualityFromSongs(songs)
+        private fun cacheAlbumQuality(browseId: String, songs: List<SongItem>): AlbumQuality? =
+            if (songs.isEmpty()) null else cacheAlbumVerdict(browseId, qualityFromSongs(songs))
+
+        /**
+         * Row 1222 (review): the verdict on an album whose songs the phone keeps ((seconds, title), 0 or less = unknown), stored as one
+         * read from YouTube would be — so the artist page judges it without a read. Second review: only when there are at least two songs
+         * and the phone knows every one's duration (a song saved but never played keeps -1): unknown durations would read as a median
+         * of 0, a failing verdict kept for the session that «Ver todos» would then replace. Null otherwise — the album is read instead.
+         */
+        internal fun noteAlbumDurations(browseId: String, songs: List<Pair<Int, String>>): AlbumQuality? =
+            if (songs.size < 2 || songs.any { it.first <= 0 }) null else cacheAlbumVerdict(browseId, qualityOf(songs))
+
+        private fun cacheAlbumVerdict(browseId: String, fresh: AlbumQuality): AlbumQuality {
             val prev = albumQualityCache[browseId]
             if (prev != null && !fresh.betterThan(prev)) return prev
             putCapped(albumQualityCache, browseId, fresh)
@@ -1127,7 +1605,7 @@ constructor(
                         durations.count { it < 60 && it < median / 2 }, songs.size, median,
                     )
                 }
-                AlbumQuality(songCount = songs.size, basicOk = median >= 90 && !truncatedTrack)
+                AlbumQuality(songCount = songs.size, basicOk = median >= 90 && !truncatedTrack, clipBundle = looksLikeClipBundle(durations))
             }
     }
 
@@ -1190,7 +1668,7 @@ constructor(
                         params = params,
                     ),
                 ).onSuccess { artistItemsPage ->
-                    onItemsLoaded(artistItemsPage.title, artistItemsPage.items, artistItemsPage.continuation)
+                    onItemsLoaded(artistItemsPage.title, artistItemsPage.items, artistItemsPage.continuation ?: guestMore())
                 }.onFailure {
                     reportException(it)
                     hasFailed.value = true
@@ -1199,6 +1677,7 @@ constructor(
     }
 
     private suspend fun onItemsLoaded(pageTitle: String?, items: List<YTItem>, continuation: String?) {
+                    if (!guestList) guestList = guestListFromKeptPage()
                     val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                     val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
                     title.value = pageTitle.orEmpty()
@@ -1211,6 +1690,15 @@ constructor(
                         .filterExplicit(hideExplicit)
                         .filterVideoSongs(hideVideoSongs)
                         .let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
+                    // Row 1286: opened from another screen (or without them), his own Albums / Singles list shows what his page added from
+                    // Apple Music, Spotify and Deezer too — this session's pass, else the copy kept on the phone; no request.
+                    val ownId = artistId
+                    if (!additionsFromPage && !guestList && ownId != null && baseItems.any { it is AlbumItem }) {
+                        appleAdditions = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.additionsFor(
+                            pageTitle.orEmpty(),
+                            ArtistViewModel.extrasOf(context, ownId),
+                        )
+                    }
                     // For the albums list, build the COMPLETE discography up front (iTunes-driven, in
                     // parallel) and publish it in ONE shot, so the whole discography shows at once instead
                     // of extra albums popping in seconds later. Other lists publish as-is.
@@ -1229,7 +1717,7 @@ constructor(
                                 (first.items + more).filterIsInstance<SongItem>()
                             }.orEmpty()
                             val extra = iad1tya.echo.music.ui.screens.artist.ArtistDiscography
-                                .missingSongs(baseItems.filterIsInstance<SongItem>(), found, name)
+                                .missingSongs(baseItems.filterIsInstance<SongItem>(), found, name, artistIds = ArtistChannels.of(artistId))
                                 .filterExplicit(hideExplicit)
                                 .filterVideoSongs(hideVideoSongs)
                                 .let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
@@ -1243,21 +1731,24 @@ constructor(
                             }
                         }
                     }
-                    if (baseItems.any { it is AlbumItem }) {
+                    if (baseItems.any { it is AlbumItem } && !guestList) {
                         // Key by artist AND browse: the same artist's Albums and Singles/EP see-all screens
                         // share artistId but differ by browseId. Keying by artistId alone made opening one
                         // section serve the OTHER's cached list (albums showing under Singles).
-                        val cacheKey = "${artistId ?: ""}:$browseId"
+                        // Review (row 1286): and by params — his Albums and Singles share the browse id (row 1239 M3).
+                        val cacheKey = "${artistId ?: ""}:$browseId" + listParams
                         val cached = completedCache[cacheKey]
                         if (cached != null) {
                             // Re-opening the same section: show the full discography instantly. Merge with
                             // whatever is already shown and KEEP the live continuation — never rewind paging.
                             // The reconciled `cached` is the authority, so mergeDiscography also drops any
                             // base duplicate (e.g. instrumental) that the fresh base publish re-introduced.
+                            // Row 1288: its releases to build, offered again (those answered cost nothing: their answer is kept).
+                            artistId?.let { id -> ArtistReleaseBuilds.offer(ArtistReleaseBuilds.ownList(id, browseId + listParams), id, cached.builds) }
                             val current = itemsPage.value
                             itemsPage.value = ItemsPage(
                                 items = withoutLive(mergeDiscography(cached.items, current?.items ?: emptyList())),
-                                continuation = current?.continuation ?: continuation,
+                                continuation = current?.continuation ?: continuation ?: guestMore(),
                             )
                             // ONLY AFTER that instant publish (no shimmer, no added latency, no network on
                             // this path): if the cached entry was built on a starved network it is stale-
@@ -1272,6 +1763,8 @@ constructor(
                                     runCatching { buildCompleteDiscography(baseItems, hideExplicit, isSinglesSection) }
                                         .getOrDefault(DiscographyRun(baseItems, degraded = true))
                                 val complete = completion.items
+                                // Row 1288: the releases its searches found nothing for, built at the list's end as it is scrolled.
+                                artistId?.let { id -> ArtistReleaseBuilds.offer(ArtistReleaseBuilds.ownList(id, browseId + listParams), id, completion.builds) }
                                 // Publish whenever reconciliation CHANGED the list — it may add albums, but it
                                 // may also just de-duplicate (drop an instrumental/truncated copy) or swap a
                                 // truncated upload for a full one, which need not grow the count. `!=` covers
@@ -1280,7 +1773,7 @@ constructor(
                                     putCapped(
                                         completedCache,
                                         cacheKey,
-                                        CompletedDiscography(complete, completion.degraded, SystemClock.elapsedRealtime()),
+                                        CompletedDiscography(complete, completion.degraded, SystemClock.elapsedRealtime(), completion.builds),
                                     )
                                     // Merge with whatever the user has scrolled in by now and keep the LIVE
                                     // continuation, so the completion never overwrites loaded pages or
@@ -1288,8 +1781,10 @@ constructor(
                                     val current = itemsPage.value
                                     itemsPage.value = ItemsPage(
                                         items = withoutLive(mergeDiscography(complete, current?.items ?: emptyList())),
-                                        continuation = current?.continuation ?: continuation,
+                                        continuation = current?.continuation ?: continuation ?: guestMore(),
                                     )
+                                } else if (completion.builds.isNotEmpty()) {
+                                    itemsPage.update { current -> current?.let { ItemsPage(it.items, it.continuation ?: guestMore()) } }
                                 }
                             }
                         }
@@ -1343,11 +1838,9 @@ constructor(
         // mostrarse en la sección equivocada.
         val baseAlbums = baseItems.filterIsInstance<AlbumItem>().filter { isEpOrSingle(it.title) == isSinglesSection }
 
-        fun credited(a: AlbumItem): Boolean {
-            val arts = a.artists
-            if (arts.isNullOrEmpty()) return true
-            return arts.any { it.id == artistId || iTunesDiscography.creditedTo(it.name, artistName) }
-        }
+        // Row 1221 (fourth review): by his channel id when the hit carries ids ([creditedAlbum]).
+        val channels = ArtistChannels.of(artistId)
+        fun credited(a: AlbumItem): Boolean = creditedAlbum(a.artists, channels, artistName)
         // titleMatch is now a top-level helper (see above): the community-playlist materialization must
         // apply the SAME title relation as the album search, and a local function is invisible to it.
 
@@ -1355,18 +1848,35 @@ constructor(
         // several stores in parallel and merge — the US store, the device's local store, and the main
         // Spanish-speaking markets — so a Latin/regional artist's catalog (e.g. Alex Campos) isn't cut
         // short by the US store alone. Each store is one cheap request; only releases that ALSO resolve on
-        // YouTube are actually added, so extra stores can only make the list more complete, never add junk.
+        // YouTube are actually added — row 1221: and only those of an iTunes artist proven to be this one ([provenCatalogue]).
         val stores = listOf("us", systemRegionCode(), "mx", "es", "co", "ar", "cl").distinct()
+        // Row 1221: what YouTube Music ITSELF lists as his — this list as YouTube sent it (no album the namesake rule hides, nothing the
+        // artist page added from Apple, Spotify or Deezer, no live album of its own shelf) and his page's own shelves ([ArtistHomonyms.
+        // proofTitles]). Review: never the drawn shelves ([ArtistHomonyms.evidence]): they hold the stores' additions and «Aparece en», so
+        // two releases of a namesake added there once «proved» his whole catalogue.
+        val ownTitles = proofTitlesOf(baseItems, artistId?.let(ArtistHomonyms::proofTitles).orEmpty())
+        // Row 1286 (owner: «completar la discografía que se ve en pantalla», whatever screen opened it): Spotify's WHOLE discography and
+        // Deezer's, each only from a catalogue proven his ([ArtistViewModel.storeReleases]), read alongside iTunes', bounded as it is.
+        val storeRead = artistId?.let { id ->
+            // Review: each store under its own bound, inside — a slow one never costs the other's answer.
+            async { ArtistViewModel.storeReleases(context, id, artistName, ownTitles) }
+        }
+        // Row 1288: the store each iTunes release was read from, by its id — what one YouTube Music has no album for is built from.
+        val storeOfRelease = java.util.concurrent.ConcurrentHashMap<String, String>()
         val itunesMeta = stores
             // Row 1039 (review): through the session's shared answers, so the artist page's and this list's look ask each store once;
             // review 2: a store another screen is still asking is waited for a bounded time, then left out.
             .map { store ->
                 async {
-                    withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) { ArtistHomonyms.catalogue(artistName, store, paced = false) }.orEmpty()
+                    store to withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) { ArtistHomonyms.catalogue(artistName, store, paced = false) }.orEmpty()
                 }
             }
             .awaitAll()
+            // Review: in the stores' order, not whichever answered first — a release is always built from the same store (its list key).
+            .onEach { (store, hits) -> hits.forEach { hit -> hit.collectionId?.let { storeOfRelease.putIfAbsent(it, store) } } }
+            .map { it.second }
             .flatten()
+            .let { hits -> provenCatalogue(hits, ownTitles, artistName) }
         // Two views of the SAME iTunes track counts, per normalized title (built by the pure, unit-tested
         // helpers at the top of this file — see DiscographyKeysTest):
         //  • expectedTracks = MAX across stores — the fullest known edition. Used ONLY to RANK candidates
@@ -1383,10 +1893,25 @@ constructor(
         // instrumental YouTube candidates (a real instrumental album is not a karaoke duplicate). Matched
         // AFTER normalization, so a parenthesised "(Instrumental)" edition cannot whitelist the studio title.
         val itunesInstrumental: Set<String> = buildInstrumentalTitles(itunesPairs)
-        val itunes = itunesMeta.map { it.title }.distinct()
+        // Row 1222 (third review): the titles iTunes lists as albums — only for those is YouTube's «Single» never the edition.
+        val itunesAlbums: Set<String> = buildAlbumTitles(itunesPairs)
+        // Row 1286: after iTunes' titles, the stores' — under the name iTunes would give them ([storeCompletionTitle]), never a
+        // compilation, nor a title iTunes or the page's additions already have (the same release: [reconKey], editions and years aside).
+        // A read cut off by its budget is a degraded run (repaired later); no store answer at all is just no store titles. Review: so is a
+        // store that did not answer, or Spotify's pages cut short — never cached as a clean list.
+        val storeAnswer = storeRead?.await()
+        if (storeAnswer != null && !storeAnswer.complete) degraded.set(true)
+        val storeReleases = storeAnswer?.releases.orEmpty().filter { it.release.kind != "COMPILATION" }
+        val knownKeys = (itunesMeta.map { it.title } + appleAdditions.map { it.title }).mapTo(HashSet()) { reconKey(it) }
+        val storeDated = storeReleases
+            .map { storeCompletionTitle(it.release.name, it.release.kind) to (it.release.releaseDate ?: it.release.year?.toString()) }
+            .filter { (title, _) -> reconKey(title) !in knownKeys }
+        val storeTitles = storeDated.map { it.first }
+        Timber.tag(TAG).i("STORE_TITLES releases=%d added=%d", storeReleases.size, storeTitles.distinct().size)
+        val itunes = (itunesMeta.map { it.title } + storeTitles).distinct()
         // Ronda 9 (dueño): "que se apegue al orden de las discografías de iTunes y Apple Music" — see
         // buildReleaseDates. Used only at final assembly, below, to ORDER the published list.
-        val releaseDateByKey: Map<String, String> = buildReleaseDates(itunesMeta.map { it.title to it.releaseDate })
+        val releaseDateByKey: Map<String, String> = buildReleaseDates(itunesMeta.map { it.title to it.releaseDate } + storeDated)
 
         // 6 concurrent network calls (album fetches + searches): more can itself trip YouTube throttling,
         // which then times out individual lookups and silently drops real albums. Shared across all phases.
@@ -1401,8 +1926,8 @@ constructor(
         if (baseUnique.size > probedBase.size) {
             // No silent caps: say out loud that the rest were NOT probed (they are trusted as present).
             Timber.tag(TAG).i(
-                "quality probe cap for '%s': probed %d of %d base albums; the remaining %d are trusted as present",
-                artistName, probedBase.size, baseUnique.size, baseUnique.size - probedBase.size,
+                "quality probe cap: probed %d of %d base albums; the remaining %d are trusted as present",
+                probedBase.size, baseUnique.size, baseUnique.size - probedBase.size,
             )
             // This IS a degradation, not just a log line: an unprobed base album is trusted as present
             // (countsAsHave), so a truncated one past the cap silently keeps its slot forever unless a
@@ -1431,7 +1956,7 @@ constructor(
         }
         if (reSearchable > 0) {
             Timber.tag(TAG).i(
-                "'%s': %d base album(s) probed as truncated → eligible for re-completion", artistName, reSearchable,
+                "%d base album(s) probed as truncated → eligible for re-completion", reSearchable,
             )
         }
 
@@ -1477,10 +2002,12 @@ constructor(
             degraded.set(true)
         }
         Timber.tag(TAG).i(
-            "'%s': %d base albums, %d already present, %d to look up", artistName, baseAlbums.size, have.size, missing.size,
+            "%d base albums, %d already present, %d to look up", baseAlbums.size, have.size, missing.size,
         )
 
         // Phase B — resolve each missing release on YouTube (album first, else community playlist).
+        // Row 1288: the releases whose album and playlist searches ran to their end (none cut off by its budget).
+        val answered: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         val found = missing.map { mt ->
             async {
                 semaphore.withPermit {
@@ -1495,7 +2022,8 @@ constructor(
                     // can never be filed under (and claimed by) the studio release of the same name.
                     val key = reconKey(mt)
                     val allowInstrumental = target in itunesInstrumental
-                    val matches = YouTube.search("$artistName $mt", YouTube.SearchFilter.FILTER_ALBUM)
+                    val albumSearch = YouTube.search("$artistName $mt", YouTube.SearchFilter.FILTER_ALBUM)
+                    val matches = albumSearch
                         .getOrNull()?.items?.filterIsInstance<AlbumItem>()
                         ?.filter {
                             credited(it) && titleMatch(it.title, target) &&
@@ -1518,20 +2046,23 @@ constructor(
                     // Row 1039: not just the first hit — an edition this session already probed as failing (Lauren Daigle's 8-clip
                     // bundle, filed under the album's own title) is skipped for one that passed or is not known yet; when every hit is
                     // known to fail, the community-playlist fallback below still runs, and the first hit stays the last resort.
-                    val album = pickEdition(matches, floorTracks[target])
-                    val lastResort = matches.firstOrNull()?.let { key to (it as YTItem) }
+                    val album = pickEdition(matches, floorTracks[target], target, target in itunesAlbums) { albumQualityCache[it] }
+                    val lastResort = matches.firstOrNull { !singleForAlbum(it, target in itunesAlbums) }?.let { key to (it as YTItem) }
                     if (album != null) {
                         // Quality is gated later during reconciliation (Phase C/D), so a truncated album
                         // hit here can still lose to a full community upload for the same title.
                         key to (album as YTItem)
                     } else {
-                        val candidates = YouTube.search("$artistName $mt", YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST)
+                        val playlistSearch = YouTube.search("$artistName $mt", YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST)
+                        val candidates = playlistSearch
                             .getOrNull()?.items?.filterIsInstance<PlaylistItem>()
                             ?.filter { p ->
                                 val t = norm(p.title)
                                 (t == target || (target.length >= 4 && (t.contains(target) || target.contains(t)))) &&
-                                    (p.title.contains(artistName, ignoreCase = true) ||
-                                        p.author?.name?.contains(artistName, ignoreCase = true) == true) &&
+                                    // Row 1221 (fourth review): his list by author id or by a whole name in its title — not «Morat».
+                                    iad1tya.echo.music.ui.screens.artist.ArtistDiscography.creditsList(
+                                        p, channels, artistName,
+                                    ) &&
                                     // Same "liveness" as the release we searched for, so a studio upload is
                                     // never filed as the live edition (or the other way round).
                                     matchesLiveness(p.title, key)
@@ -1600,6 +2131,7 @@ constructor(
                                     iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.mostlyArtistSongs(
                                         artistName,
                                         plSongs,
+                                        channelIds = channels,
                                         // The release itself is an instrumental / backing-track one («Álbum (Pistas)»): its
                                         // songs are alternative versions by design.
                                         allowAltVersions = allowInstrumental ||
@@ -1611,6 +2143,8 @@ constructor(
                             }
                             if (picked != null) break
                         }
+                        // Review: only when both searches answered — a failed one (offline, throttled) is no «nothing there».
+                        if (albumSearch.isSuccess && playlistSearch.isSuccess) answered.add(key)
                         picked ?: lastResort
                     }
                   }
@@ -1761,11 +2295,34 @@ constructor(
         val items = if (hideExplicit) result.filterExplicit(true) else result
         if (degraded.get()) {
             Timber.tag(TAG).w(
-                "'%s': DEGRADED run (a lookup/probe hit its budget, or a release fell back to a partial " +
-                    "playlist) → %d items cached as repairable", artistName, items.size,
+                "DEGRADED run (a lookup/probe hit its budget, or a release fell back to a partial " +
+                    "playlist) → %d items cached as repairable", items.size,
             )
         }
-        DiscographyRun(items, degraded.get())
+        // Row 1288 (owner, point 16): a release its searches answered with nothing — no album, no list — is built from its songs at the
+        // list's end, as it is scrolled ([ArtistReleaseBuilds]): Apple's from the store it was read from, Spotify's and Deezer's by id.
+        val builds = missing.filter { reconKey(it) in answered && reconKey(it) !in emitted }.distinctBy { reconKey(it) }.mapNotNull { title ->
+            // Review: «X - Single» and «X» share a key — the one of the title's own type is built ([buildHitFor]).
+            val apple = buildHitFor(title, itunesMeta.filter { it.collectionId?.let(storeOfRelease::containsKey) == true }, isSinglesSection)
+            val appleId = apple?.collectionId
+            val store = storeReleases.firstOrNull { storeCompletionTitle(it.release.name, it.release.kind) == title }
+            when {
+                apple != null && appleId != null -> iad1tya.echo.music.ui.screens.artist.ArtistLists
+                    .appleKey(iad1tya.echo.music.ui.screens.artist.ArtistLists.Kind.APPLE_RELEASE, storeOfRelease.getValue(appleId), appleId)
+                    ?.let { key ->
+                        ArtistReleaseBuilds.Candidate(
+                            key, iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.displayTitle(apple.title), artistName,
+                            apple.artwork?.replace("100x100bb", "600x600bb"), apple.releaseDate?.take(4)?.toIntOrNull(),
+                        )
+                    }
+                store != null -> ArtistReleaseBuilds.keyOf(store.id, "-")?.let { key ->
+                    ArtistReleaseBuilds.Candidate(key, store.release.name, artistName, store.release.artwork, store.release.year)
+                }
+                else -> null
+            }
+        }
+        Timber.tag(TAG).i("RELEASES_TO_BUILD %d", builds.size)
+        DiscographyRun(items, degraded.get(), builds)
     }
 
     /**
@@ -1887,7 +2444,7 @@ constructor(
             putCapped(
                 completedCache,
                 cacheKey,
-                CompletedDiscography(healed, fresh.degraded, SystemClock.elapsedRealtime()),
+                CompletedDiscography(healed, fresh.degraded, SystemClock.elapsedRealtime(), fresh.builds),
             )
             if (healedIds == cachedIds) {
                 Timber.tag(TAG).i(
@@ -1976,8 +2533,8 @@ constructor(
         }
         if (candidates.isEmpty()) {
             Timber.tag(TAG).i(
-                "no track of the community playlist for '%s' points at a matching album (saw: %s) → keeping the partial playlist",
-                requestedKey, nameById.values.take(5).joinToString(", "),
+                "no track of the community playlist points at a matching album (saw: %s) → keeping the partial playlist",
+                nameById.keys.take(5).joinToString(", "),
             )
             return null
         }
@@ -2008,8 +2565,8 @@ constructor(
         if (quality == null) {
             // Fetch succeeded but carried no parseable songs. NEVER publish a zero-track album.
             Timber.tag(TAG).w(
-                "materialized album %s ('%s') came back with no tracks → keeping the partial playlist for '%s'",
-                albumId, album.title, requestedKey,
+                "materialized album %s came back with no tracks → keeping the partial playlist",
+                albumId,
             )
             return null
         }
@@ -2021,8 +2578,8 @@ constructor(
             (!allowInstrumental && INSTRUMENTAL.containsMatchIn(album.title))
         ) {
             Timber.tag(TAG).i(
-                "materialized album '%s' (%s) is not the release '%s' was asking for → keeping the partial playlist",
-                album.title, albumId, requestedKey,
+                "materialized album %s is not the requested release → keeping the partial playlist",
+                albumId,
             )
             return null
         }
@@ -2030,8 +2587,8 @@ constructor(
             // The whole point of the floor: a community playlist pointing at a truncated upload must add
             // NOTHING rather than publish a 3-of-13 album as the missing release.
             Timber.tag(TAG).i(
-                "materialized album '%s' (%s) has %d track(s), below the floor (%s) for '%s' → keeping the partial playlist",
-                album.title, albumId, quality.songCount, floor?.toString() ?: "none", requestedKey,
+                "materialized album %s has %d track(s), below the floor (%s) → keeping the partial playlist",
+                albumId, quality.songCount, floor?.toString() ?: "none",
             )
             return null
         }
@@ -2111,6 +2668,103 @@ constructor(
         super.onCleared()
     }
 
+    /**
+     * Row 1239 (review, rule 7): past YouTube Music's last page, the «Aparece en» list goes on with the stores' records its artist page
+     * left unmatched ([ArtistGuestBacklog]) — null for any other list, or when none is left.
+     */
+    private fun guestMore(): String? =
+        ArtistGuestBacklog.MORE.takeIf { guestEntry?.records == true && artistId?.let(ArtistGuestBacklog::hasMore) == true } ?: buildMore()
+
+    // Row 1288: the guest list's releases to build are offered once per opening, when its records' matching is over.
+    @Volatile private var guestBuildsOffered = false
+
+    /**
+     * Row 1288: the list's releases to build from their songs ([ArtistReleaseBuilds]) — its own releases the completion found nothing for,
+     * or, in the «Aparece en» list once its records' backlog is over, the records answered «none». Null when none is left.
+     */
+    private fun buildMore(): String? {
+        val id = artistId ?: return null
+        val list = if (guestList) {
+            if (guestEntry?.records != true || ArtistGuestBacklog.hasMore(id)) return null
+            if (!guestBuildsOffered) {
+                guestBuildsOffered = true
+                ArtistViewModel.offerGuestBuilds(id)
+            }
+            ArtistReleaseBuilds.guestList(id)
+        } else {
+            ArtistReleaseBuilds.ownList(id, browseId + listParams)
+        }
+        return ArtistReleaseBuilds.MORE.takeIf { ArtistReleaseBuilds.hasMore(list) }
+    }
+
+    /** Row 1288: the next releases built ([buildMore]) at the end of the list, as [loadGuestMore] does with the records. */
+    private suspend fun loadBuildMore() {
+        val id = artistId ?: return
+        val list = if (guestList) ArtistReleaseBuilds.guestList(id) else ArtistReleaseBuilds.ownList(id, browseId + listParams)
+        val rule = if (guestList) guestRule() else null
+        var batches = 0
+        while (batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES) {
+            val page = ArtistViewModel.nextBuilds(context, id, list, ArtistGuestBacklog.MAX_EMPTY_BATCHES - batches)
+            batches += page.batches
+            val found = page.found.filter { rule?.admits(it) != false }
+            var added = false
+            itemsPage.update { current ->
+                val before = current?.items.orEmpty()
+                val after = distinctReleases(iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(before, found))
+                added = after.size > before.size
+                val more = page.more && (added || batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES)
+                ItemsPage(items = after, continuation = ArtistReleaseBuilds.MORE.takeIf { more })
+            }
+            if (added || !page.more) return
+        }
+    }
+
+    /** Row 1239 (review): the next records of the backlog ([guestMore]) at the end of the list, never repeating one it shows. */
+    private suspend fun loadGuestMore() {
+        val id = artistId ?: return
+        val hideExplicit = context.dataStore.get(HideExplicitKey, false)
+        // Second review (D3): a page whose finds the list already shows adds nothing — the next one is asked at once. Third review (rule
+        // 7): those batches count as finding nothing — at most [ArtistGuestBacklog.MAX_EMPTY_BATCHES] batches with nothing new per call,
+        // then the list stops (its next opening goes on).
+        val rule = guestRule()
+        var batches = 0
+        while (batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES) {
+            val page = ArtistGuestBacklog.next(id, ArtistGuestBacklog.MAX_EMPTY_BATCHES - batches)
+            batches += page.batches
+            // Fourth review: never one the page keeps off its guest shelf (one of his own, a collaboration it shows by title).
+            val found = page.found.filterNot { hideExplicit && it.explicit }.filter { rule?.admits(it) != false }
+            var added = false
+            itemsPage.update { current ->
+                val before = current?.items.orEmpty()
+                val after = distinctReleases(iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(before, found))
+                added = after.size > before.size
+                val more = page.more && (added || batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES)
+                ItemsPage(items = after, continuation = if (more) ArtistGuestBacklog.MORE else buildMore())
+            }
+            if (added || !page.more) return
+        }
+    }
+
+    /**
+     * Review M3: a list opened with no «Aparece en» «Ver todo» of this process behind it (the player's «Reproduciendo desde» after the app
+     * was closed) is the «Aparece en» one when the artist's page — this session's, else the one kept on the disk — has a guest shelf with
+     * this very list ([browseId], [params]). Unknown (no page, or its guest shelf is the app's own, with no list): false, as before.
+     * Second review (M-c): also when another shelf of the same artist was opened since the restart.
+     */
+    private suspend fun guestListFromKeptPage(): Boolean {
+        val id = artistId ?: return false
+        if (ArtistSectionBuffer.guestListOf(id) != null) return false
+        if (browseId.startsWith(ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID)) return false
+        val kept = ArtistViewModel.sessionPageOf(id)
+            ?: runCatching { iad1tya.echo.music.utils.ArtistPageCache.load(context, id) }.getOrNull()
+            ?: return false
+        return kept.sections.any { section ->
+            val more = section.moreEndpoint
+            more != null && iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(section.title) &&
+                ArtistSectionBuffer.GuestList(more.browseId, more.params, emptyList()).isList(browseId, params)
+        }
+    }
+
     /** The continuation a [loadMore] request is out for (main thread only). */
     private var loadingContinuation: String? = null
 
@@ -2135,6 +2789,14 @@ constructor(
             if (continuation == loadingContinuation) return@launch
             loadingContinuation = continuation
             try {
+                if (continuation == ArtistGuestBacklog.MORE) {
+                    loadGuestMore()
+                    return@launch
+                }
+                if (continuation == ArtistReleaseBuilds.MORE) {
+                    loadBuildMore()
+                    return@launch
+                }
                 YouTube
                     .artistItemsContinuation(continuation)
                     .onSuccess { artistItemsContinuationPage ->
@@ -2153,7 +2815,7 @@ constructor(
                                 // `current` wins over a duplicate id arriving in the new page; distinctReleases does the
                                 // same for a release the completion found under another id (owner 2026-12-08).
                                 items = distinctReleases(((current?.items ?: emptyList()) + newItems).distinctBy { it.id }),
-                                continuation = artistItemsContinuationPage.continuation,
+                                continuation = artistItemsContinuationPage.continuation ?: guestMore(),
                             )
                         }
                     }.onFailure {

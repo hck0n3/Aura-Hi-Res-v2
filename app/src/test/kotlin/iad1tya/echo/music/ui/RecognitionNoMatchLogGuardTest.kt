@@ -42,4 +42,30 @@ class RecognitionNoMatchLogGuardTest {
         }
         assertTrue(source.contains("Timber.i(\"Recognition Play: resolved -> videoId=%s\", song.id)"))
     }
+
+    @Test
+    fun `the recognition service and its foreground service log no title or artist`() {
+        // Owner 2026-12-13 (row 1126): the Success line wrote the recognised title and artist to app.log at INFO.
+        for (path in listOf(
+            "app/src/main/kotlin/com/music/echo/recognition/RecognitionForegroundService.kt",
+            "app/src/main/kotlin/com/music/echo/recognition/MusicRecognitionService.kt",
+        )) {
+            val file = File(root, path)
+            assertTrue("$path moved: update this test", file.isFile)
+            val source = file.readText()
+            var from = 0
+            var calls = 0
+            while (true) {
+                val start = Regex("""Timber(?:\.tag\([^)]*\))?\.[iwe]\(""").find(source, from)?.range?.first ?: break
+                val end = source.indexOf(")\n", start).takeIf { it > 0 } ?: source.length
+                val call = source.substring(start, end)
+                for (leak in listOf(".title", ".artist", "result.album")) {
+                    assertFalse("rule 4: $leak in $call", call.contains(leak))
+                }
+                calls++
+                from = start + 1
+            }
+            assertTrue("no persisted log line found in $path", calls > 0)
+        }
+    }
 }

@@ -56,7 +56,7 @@ class GenreArtTest {
     fun `every genre tile draws a cover - Inicio, Explorar and the genres screen`() {
         val tabs = main("ui/newui/AuraSearchTabs.kt")
         val tile = tabs.substringAfter("internal fun AuraGenreTile(").substringBefore("// ── 2. Sugerencias")
-        assertTrue("the tile always draws the cover", tile.contains("AuraGenreArt(art = art, size = coverDp.dp, seed = label, color = color, decodeTo = 128, showInitial = showInitial)"))
+        assertTrue("the tile always draws the cover", tile.contains("AuraGenreArt(art = art, size = coverDp.dp, seed = label, color = color, decodeTo = 128, showInitial = showInitial, listArt = tileArt)"))
         assertTrue("or behind the name on a narrow tile", tile.contains("size = GenreArt.TILE_COVER_DP.dp,"))
         assertTrue("the size comes from the tile's width and its longest word", tile.contains("GenreArt.tileCoverDp(maxWidth.value, longestWordDp)"))
         assertTrue(tile.contains("GenreArt.pick(covers, imageUrl, label)"))

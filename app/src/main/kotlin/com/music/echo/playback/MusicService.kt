@@ -4,6 +4,8 @@
 
 package iad1tya.echo.music.playback
 
+import iad1tya.echo.music.utils.RelatedLookupMemo
+import iad1tya.echo.music.utils.RelatedPageCache
 import iad1tya.echo.music.utils.ShareLinks
 
 import android.app.Notification
@@ -222,6 +224,7 @@ import iad1tya.echo.music.constants.ExportedFileUrisKey
 import iad1tya.echo.music.constants.ExportedSongIdsKey
 import iad1tya.echo.music.constants.ExportedVideoIdsKey
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -781,7 +784,11 @@ class MusicService :
             val devices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             val deviceInfo = devices.find { it.id == deviceId }
             player.setPreferredAudioDevice(deviceInfo)
+            instantVideoPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229: paused pre-player, not yet published
+            secondaryPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229: crossfade's incoming player, as its prepare did
+            fadingPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229: crossfade's outgoing player, still sounding in the fade
             preferredDeviceId = deviceId
+            speakerVolumeCap.onOutputChanged() // row 1229
         }
     }
 
@@ -901,6 +908,30 @@ class MusicService :
     internal val playerNormProcessors = HashMap<Player, NormalizationGainAudioProcessor>()
     internal val playerLimiterProcessors = HashMap<Player, TruePeakLimiterAudioProcessor>()
     internal val playerEqProcessors = mutableMapOf<ExoPlayer, CustomEqualizerAudioProcessor>()
+    // Row 1180: «Transición DJ» filter per player (weak keys: a released player needs no teardown). Main thread only.
+    internal val playerDjFilters = java.util.WeakHashMap<Player, iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor>()
+    // Row 1180: the «Transición DJ» switch (default ON), read where a fade arms the filters (main thread).
+    @Volatile internal var crossfadeDjHint: Boolean = true
+    // Row 1200: the «Recuperar agudos» switch, read by each player's processor on the audio thread (per block).
+    @Volatile internal var highFrequencyRestorationHint: Boolean = iad1tya.echo.music.constants.HighFrequencyRestorationDefault
+    // Row 1180 (reviews 3 and 4): > 0 while an app-initiated seek's events can still arrive (SponsorBlock, silence skip,
+    // stream reloads and error recovery, Listen Together room sync), so the crossfade's release listener can tell them
+    // from a user seek. ExoPlayer reports a seek inside seekTo() itself, except when seekTo() runs inside another
+    // listener callback (error recovery): then the event is queued until that callback returns, still within the same
+    // main-thread message (media3 ListenerSet.flushEvents). So the count goes back down on the NEXT main-thread message,
+    // not when seekTo() returns. Main thread only.
+    internal var internalSeekDepth = 0
+    private val internalSeekHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    /** Row 1180 (reviews 3 and 4): runs an app-initiated seek that must not end the incoming song's «Transición DJ» sweep. */
+    internal fun internalSeek(seek: () -> Unit) {
+        internalSeekDepth++
+        try {
+            seek()
+        } finally {
+            internalSeekHandler.post { internalSeekDepth-- }
+        }
+    }
 
 
     private val instantSilenceSkipEnabled = MutableStateFlow(false)
@@ -961,6 +992,14 @@ class MusicService :
         }
     }
     private val lowVolumeLoudness by lowVolumeLoudnessDelegate
+    // Row 1229: the phone-speaker cap at the 80 % volume level. Written on Main by the controller, read on the playback
+    // thread by every player's audio sink, which multiplies it into its AudioTrack volume.
+    @Volatile private var speakerVolumeCapGain: Float = 1f
+    private val speakerVolumeCap by lazy {
+        iad1tya.echo.music.playback.audio.SpeakerVolumeCapController(this, { routedOutputDeviceType() }) { gain ->
+            speakerVolumeCapGain = gain
+        }
+    }
     // Row 920: «Graves para altavoces pequeños», the user's switch (the route and Fidelidad are applied on top).
     @Volatile private var virtualBassHint: Boolean = iad1tya.echo.music.constants.VirtualBassDefault
     // PLAN A3: 32-bit float processing for 16-bit decoder output (Opus/AAC). Read by the audio sink on
@@ -1045,6 +1084,8 @@ class MusicService :
     // identical to the live queue before reusing it.
     internal var timelineVersion = 0L
     internal var secondaryTimelineVersion = -1L
+    // Row 1260: reason of the last onTimelineChanged, for the `preload-drop` log line only.
+    internal var lastTimelineChangeReason = -1
 
     // Shuffle score cache, SPLIT by what each half actually depends on. It used to be one
     // mediaId -> (tasteScore, primaryArtist) map cleared WHOLESALE whenever the taste profile instance
@@ -1091,6 +1132,10 @@ class MusicService :
     // always safe: no hint → exact 0.6.133 behavior.
     internal val tailSilenceHintMs = HashMap<String, Long>()
     internal val leadSilenceHintMs = HashMap<String, Long>()
+    // Row 1260: the tail memory is also kept on disk (TailSilenceHintStore), loaded once at start; writes wait for that.
+    internal var tailSilenceHintsLoaded = false
+    internal val tailSilenceHintDurationMs = HashMap<String, Long>() // row 1260: the duration each tail was learnt on
+    internal val tailSilenceHintWriteDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     // LEAD-HINT TRUST: the intro measurement is only meaningful if counting started at the song's REAL
     // beginning. A mid-song start (session restore seeks to the persisted position; a near-start seek
@@ -1099,6 +1144,8 @@ class MusicService :
     internal var leadHintTrustedForArmedTrack = false
     @Volatile internal var keepGenreLaneHint: Boolean = true
     @Volatile internal var queueExternalSourcesHint: Boolean = true
+    /** Row 1219: «Conocidas · Equilibrado · Descubrir» (SmartQueueFocusKey); BALANCED = the order before the control existed. */
+    @Volatile internal var queueFocusHint: SmartQueueFocus = SmartQueueFocus.BALANCED
     @Volatile private var persistentQueueHint: Boolean = true
     @Volatile private var historyDurationMsHint: Float = 30000f
     @Volatile private var pauseListenHistoryHint: Boolean = false
@@ -1159,6 +1206,38 @@ class MusicService :
     @Volatile private var cachedCoRel: Map<String, Int>? = null
     @Volatile private var cachedCoRelAt: Long = 0L
 
+    // Row 1218 — the songs the smart queue itself put in THIS queue (appendSeed, an autoplay chip, a smart radio page), id →
+    // keepOrder (a page already ordered by its queue: only «Menos de esto» moves it, as in orderedByTaste). Only these are
+    // re-ranked or dropped when the user's taste changes ([reactToTasteChange]); a song he queued by hand or dragged leaves the
+    // set. Written on the player thread; a new queue (queueGeneration) starts empty.
+    private val smartTailIds = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    @Volatile private var smartTailGeneration = -1
+    // Row 1218: a like, dislike or «Menos de esto» since this instant; a taste / co-relation map built before it is not served
+    // (same shape as QuickSkipLog.clearedAtMs: a build that STARTED before the change can finish after it).
+    @Volatile private var tasteInvalidatedAt: Long = 0L
+    private var tasteReactJob: kotlinx.coroutines.Job? = null
+    // What the upcoming smart songs were ordered with, captured at the FIRST change of a burst of taps (player thread only).
+    private var tasteReactBaseline: TasteReactBaseline? = null
+    // Review 2026-12-14: a running re-rank is never cancelled ([TasteReactGate]); the latest «No me gusta» set as the watcher got
+    // it (no DataStore read on the main thread); a re-rank held back while the crossfade preload is loaded (player thread).
+    private val tasteReactGate = TasteReactGate()
+    private var tasteReactDisliked = iad1tya.echo.music.dislike.DislikeStore.Disliked()
+    private var tasteReactDeferred = false
+    // Smart songs appended while a re-rank waits: their batch was already ordered with the new taste, so they only leave on a
+    // «No me gusta» and never move twice (player thread).
+    private val smartTailSettled = HashSet<String>()
+    // Second review 2026-12-14: when the batch that brought each smart song STARTED being ordered ([orderedByTaste] reads the
+    // taste and the marks at its start), and the time of the latest taste change; only a batch started after it is settled.
+    private val smartOrderStartedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private var tasteChangedAt = 0L
+
+    private class TasteReactBaseline(
+        val taste: iad1tya.echo.music.reco.TasteProfile?,
+        val coRel: Map<String, Int>?,
+        val disliked: iad1tya.echo.music.dislike.DislikeStore.Disliked,
+        val focus: SmartQueueFocus,
+    )
+
     // Bounded, cached set of song ids the user has RECENTLY PLAYED (from the on-device event history), so the
     // infinite radio doesn't re-append songs already heard days/weeks ago — the last ~120 in-session transitions
     // in [recentRadioIds] can't see that far back. One DB read every few minutes; O(1) membership at append
@@ -1169,6 +1248,8 @@ class MusicService :
     @Volatile private var cachedEverPlayedIdsAt: Long = 0L
     @Volatile private var cachedEverPlayedKeys: Set<String>? = null
     @Volatile private var cachedEverPlayedKeysAt: Long = 0L
+    @Volatile private var cachedEverPlayedVersionKeys: Set<String>? = null
+    @Volatile private var cachedEverPlayedVersionKeysAt: Long = 0L
 
     // Active "mood" (a Home mood chip the user tapped). When set, the infinite radio SEEDS from the mood
     // (YouTube.home(params = moodParams) sections' songs) instead of the last song — still passed through
@@ -1474,6 +1555,23 @@ class MusicService :
         val md = metadata ?: return null
         return NoRepeatKey.queueOf(md.title, md.artists.firstOrNull()?.name)
     }
+    /** Row 1220: a live / remix version's own key ([NoRepeatKey.versionOrNull]); recorded beside [dedupKeyOrNull] in EVERY mode. */
+    internal fun MediaItem.versionKeyOrNull(): String? {
+        val md = metadata ?: return null
+        return NoRepeatKey.versionOrNull(md.title, md.artists.firstOrNull()?.name)
+    }
+    /**
+     * Row 1220 (owner 2026-12-14, «Solo en Descubrir»): the key a smart-queue candidate is compared with. Only in «Descubrir» a
+     * live / remix version of a heard song is its own song; the same video id is still caught by id everywhere.
+     */
+    internal fun MediaItem.noRepeatLookupKey(versionsApart: Boolean = queueFocusHint == SmartQueueFocus.DISCOVER): String? =
+        (if (versionsApart) versionKeyOrNull() else null) ?: dedupKeyOrNull()
+    /** Row 1220: a heard live / remix version is remembered as itself too, so «Descubrir» still never repeats IT. */
+    private fun rememberHeardVersion(md: iad1tya.echo.music.models.MediaMetadata?) {
+        val key = md?.let { NoRepeatKey.versionOrNull(it.title, it.artists.firstOrNull()?.name) } ?: return
+        sessionPlayedDedupKeys.add(key)
+        sessionHeardDedupKeys.add(key)
+    }
     @Volatile private var persistedNoRepeatIds: Set<String> = emptySet()
     @Volatile private var persistedNoRepeatKeys: Set<String> = emptySet()
     @Volatile private var persistedNoRepeatReady = false
@@ -1530,6 +1628,33 @@ class MusicService :
     private fun rememberQueuedItems(items: List<MediaItem>) {
         sessionPlayedIds.addAll(items.mapNotNull { it.mediaId.takeIf(String::isNotEmpty) })
         sessionPlayedDedupKeys.addAll(items.mapNotNull { it.dedupKeyOrNull() })
+        sessionPlayedDedupKeys.addAll(items.mapNotNull { it.versionKeyOrNull() }) // Row 1220
+        // Row 1218: what the user queues is his, never re-ranked by the smart queue.
+        items.forEach { smartTailIds.remove(it.mediaId) }
+    }
+
+    /** Row 1218: [items] were appended by the smart queue to the current queue. Player thread. */
+    internal fun rememberSmartTail(items: List<MediaItem>, keepOrder: Boolean = false) {
+        if (smartTailGeneration != queueGeneration) {
+            smartTailIds.clear()
+            smartTailSettled.clear()
+            smartTailGeneration = queueGeneration
+        }
+        items.forEach { if (it.mediaId.isNotEmpty()) smartTailIds[it.mediaId] = keepOrder }
+        // Settled = its batch was ordered with the newest taste; one started before the change is re-ranked like the rest.
+        items.forEach { mi ->
+            val startedAt = smartOrderStartedAt.remove(mi.mediaId) ?: return@forEach
+            if (tasteReactBaseline != null && startedAt > tasteChangedAt && mi.mediaId.isNotEmpty()) smartTailSettled.add(mi.mediaId)
+        }
+        if (smartTailIds.size > PERSISTED_NO_REPEAT_LIMIT) {
+            val live = (0 until player.mediaItemCount).mapNotNullTo(HashSet()) { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
+            smartTailIds.keys.retainAll(live)
+        }
+    }
+
+    /** Row 1218: a song the user dragged to a place is his now; the smart queue no longer moves it. */
+    fun forgetSmartTail(mediaId: String?) {
+        if (mediaId != null) smartTailIds.remove(mediaId)
     }
     private fun rememberRecentRadioId(id: String?, dedupKey: String? = null) {
         noteOfflineQueueTransition(id)
@@ -1956,6 +2081,7 @@ class MusicService :
         // A crossfade keeps a second/fading player audible: pause every one, as the foreground-refusal path does.
         runCatching { player.pause() }
         secondaryPlayer?.let { runCatching { it.pause() } }
+        markCrossfadeOutPaused() // row 1260: resumes with the incoming
         fadingPlayer?.let { runCatching { it.pause() } }
         Timber.tag(TAG).i("SLEEP_TIMER fired, playback paused")
     }
@@ -2263,6 +2389,7 @@ class MusicService :
             applySpatialFromPrefs()
             applyMasteringFromPrefs()
             if (lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.onOutputChanged() // row 918
+            speakerVolumeCap.onOutputChanged() // row 1229
             bitPerfectUsb.onAudioDevicesChanged() // row 902: a DAC plugged in
         }
 
@@ -2272,6 +2399,7 @@ class MusicService :
             applySpatialFromPrefs()
             applyMasteringFromPrefs()
             if (lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.onOutputChanged() // row 918
+            speakerVolumeCap.onOutputChanged() // row 1229
             bitPerfectUsb.onAudioDevicesChanged() // row 902: unplugged → cleared
         }
     }
@@ -2480,20 +2608,40 @@ class MusicService :
         secondaryPlayer?.setOffloadEnabled(enabled)
     }
 
+    /**
+     * Row 1228: the output → profile pair [applyEqForCurrentOutput] last applied (Main only), so «Recuperar agudos» of «Aura
+     * Universal Pro v2» is written when that assignment changes, not on every device callback with the same profile.
+     */
+    private var lastOutputProfileAssignment: Pair<String, String?>? = null
+
+    /** Row 1253: the startup wait in [applyEqForCurrentOutput] timing out is logged once (Main only). */
+    private var eqStartupWaitTimeoutLogged = false
+
     private fun applyEqForCurrentOutput() {
         if (!::eqProfileRepository.isInitialized || !::equalizerService.isInitialized) return
         scope.launch {
+            // Row 1253: the first callback comes right at registration, while App may still be applying this start's EQ defaults;
+            // reading the assignment before they move it would play the old profile over them for the whole session.
+            if (kotlinx.coroutines.withTimeoutOrNull(3_000) { iad1tya.echo.music.App.eqStartupDefaultsDone.await() } == null &&
+                !eqStartupWaitTimeoutLogged
+            ) {
+                eqStartupWaitTimeoutLogged = true
+                Timber.tag(TAG).w("EQ_DEVICE_PROFILE startup defaults not done after 3s")
+            }
             val store = iad1tya.echo.music.eq.data.EqDeviceProfileStore
             // Feature off or no assignment → leave the live EQ exactly as the user left it.
             // Never call equalizerService.disable() / putBoolean("enabled", false) from this path.
             val key = store.currentOutputKey(this@MusicService)
             if (!store.isAutoApplyEnabled(this@MusicService)) {
                 // Row 915: even then a headphone's correction goes away on any other output, as its offer promised.
+                lastOutputProfileAssignment = null
                 applyDeviceAutoEq(key, releaseOnly = true)
                 return@launch
             }
             val profileId = store.assignedProfileId(this@MusicService, key)
             val profile = profileId?.let { id -> eqProfileRepository.getAllProfiles().firstOrNull { it.id == id } }
+            val assignmentChanged = (key to profile?.id) != lastOutputProfileAssignment
+            lastOutputProfileAssignment = key to profile?.id
             // Row 915: the headphone's automatic AutoEq correction, on top of whatever profile the output has.
             if (profile == null) {
                 applyDeviceAutoEq(key)
@@ -2522,6 +2670,10 @@ class MusicService :
             runCatching {
                 iad1tya.echo.music.eq.data.SoundEffectsSnapshot.apply(this@MusicService, profile.effects)
                 iad1tya.echo.music.playback.audio.ProfileFidelityField.apply(this@MusicService, profile.effects)
+                // Row 1228: the one setting of «Aura Universal Pro v2» its snapshot cannot carry.
+                if (assignmentChanged && profile.id == iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2.ID) {
+                    iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2.applyHighFrequencyRestoration(this@MusicService)
+                }
             }
             applyDeviceAutoEq(key, afterDeviceProfile = true)
         }
@@ -2726,6 +2878,7 @@ class MusicService :
         // Row 528: the user's devices in step (only does anything while the app is paired in Ajustes ▸ Sincronizar dispositivos).
         deviceSync = iad1tya.echo.music.devicesync.DeviceSyncEngine(this).also { it.start() }
         watchSyncedDislikes()
+        watchTasteReactions()
         // The Cast handler OBJECT exists from the start; only its initialize() (GMS listeners) waits for the first real
         // playback (initializeCast). It used to be created there, so everything that captured `castConnectionHandler` earlier
         // — PlayerConnection.isEffectivelyPlaying at construction, the player/mini/queue composables with
@@ -2763,6 +2916,7 @@ class MusicService :
                     // "playing with no notification, no transport, reapable" state, just for ~9s.
                     // Pause only: no change to the fade timing, curve or swap logic.
                     secondaryPlayer?.pause()
+                    markCrossfadeOutPaused() // row 1260: resumes with the incoming
                     fadingPlayer?.pause()
                 }.onFailure {
                     // media3 asserts the application thread on every call. If this listener is ever
@@ -2822,6 +2976,7 @@ class MusicService :
         // after an app-update restart can serve a still-valid resolved URL instead of re-running the slow
         // resolver. Best-effort, off the main thread; only non-expired entries are restored.
         loadPersistedSongUrlCache()
+        loadTailSilenceHints() // row 1260
 
         // Warm up the poToken WebView shortly after startup so the FIRST song starts faster (the slow
         // botguard/WebView init happens ahead of play time instead of when you press play). Fully guarded;
@@ -2959,6 +3114,7 @@ class MusicService :
         registerReceiver(screenStateReceiver, screenStateFilter)
 
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
+        speakerVolumeCap.start() // row 1229: always on, follows the volume broadcast and the device callback
         registerReceiver(
             becomingNoisyReceiver,
             IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
@@ -3244,7 +3400,7 @@ class MusicService :
 
                     
                     player.stop()
-                    player.seekTo(currentIndex, currentPosition)
+                    internalSeek { player.seekTo(currentIndex, currentPosition) } // row 1180: not a user seek
                     player.prepare()
                     if (wasPlaying) {
                         player.play()
@@ -3714,9 +3870,21 @@ class MusicService :
                     combine(
                         dsp,
                         listenTogetherManager.session.state.map { it.inRoom }.distinctUntilChanged(),
-                    ) { (tone, mastering), inRoom -> Triple(tone, mastering, inRoom) }
+                        // Row 1200: «Recuperar agudos» works on the decoded PCM (paused, and so no veto, under Fidelidad).
+                        dataStore.data.map {
+                            (it[iad1tya.echo.music.constants.HighFrequencyRestorationKey] ?: iad1tya.echo.music.constants.HighFrequencyRestorationDefault) &&
+                                !(it[iad1tya.echo.music.constants.FidelityModeKey] ?: false)
+                        }.distinctUntilChanged(),
+                        // Row 1229: music on the phone speaker, where the cap acts (the route only: volume keys never
+                        // change the offload decision, review 4).
+                        iad1tya.echo.music.playback.audio.SpeakerVolumeCap.onSpeakerRoute,
+                    ) { (tone, mastering), inRoom, highFrequency, speakerCap ->
+                        Triple(tone, mastering, inRoom) to (highFrequency to speakerCap)
+                    }
                 },
-        ) { offloadPref, (crossfadeKey, perfMode), safeVolume, eqActive, (tone, mastering, inRoom) ->
+        ) { offloadPref, (crossfadeKey, perfMode), safeVolume, eqActive, (dspState, pcmStages) ->
+            val (tone, mastering, inRoom) = dspState
+            val (highFrequency, speakerCap) = pcmStages
             AudioOffloadGate.allowOffload(
                 AudioOffloadGate.Inputs(
                     userWantsOffload = offloadPref,
@@ -3727,6 +3895,8 @@ class MusicService :
                     spatialEnabled = AudioOffloadGate.eqToneStagesLive(eqActive, tone.first, tone.second),
                     listenTogetherActive = inRoom,
                     masteringActive = mastering,
+                    highFrequencyRestorationActive = highFrequency,
+                    speakerVolumeCapActive = speakerCap,
                 ),
             )
         }.distinctUntilChanged()
@@ -3752,6 +3922,7 @@ class MusicService :
                 fadeOnManualChangeHint = prefs[iad1tya.echo.music.constants.FadeOnManualChangeKey] ?: true
                 keepGenreLaneHint = prefs[KeepGenreLaneKey] ?: true
                 queueExternalSourcesHint = prefs[iad1tya.echo.music.constants.QueueExternalSourcesKey] ?: true
+                queueFocusHint = SmartQueueFocus.of(prefs[iad1tya.echo.music.constants.SmartQueueFocusKey])
                 persistentQueueHint = prefs[PersistentQueueKey] ?: true
                 historyDurationMsHint = (prefs[HistoryDuration]?.times(1000f)) ?: 30000f
                 pauseListenHistoryHint = prefs[PauseListenHistoryKey] ?: false
@@ -3800,6 +3971,19 @@ class MusicService :
                 crossfadeEnabled = enabled
                 crossfadeDuration = duration * 1000f 
                 crossfadeGapless = gapless
+            }
+        dataStore.data.map { it[iad1tya.echo.music.constants.CrossfadeDjTransitionKey] ?: true }
+            .distinctUntilChanged()
+            .collect(scope) { crossfadeDjHint = it } // row 1180
+        // Row 1201: the sink taps feed the «Forma de onda» bar only while that style is the one selected.
+        dataStore.data.map { it[iad1tya.echo.music.constants.SliderStyleKey] == iad1tya.echo.music.constants.SliderStyle.WAVEFORM.name }
+            .distinctUntilChanged()
+            .collect(scope) { iad1tya.echo.music.playback.waveseek.WaveSeekTap.enabled = it }
+        dataStore.data.map { it[iad1tya.echo.music.constants.HighFrequencyRestorationKey] ?: iad1tya.echo.music.constants.HighFrequencyRestorationDefault }
+            .distinctUntilChanged()
+            .collect(scope) { on ->
+                highFrequencyRestorationHint = on
+                Timber.tag("HighFreqRestore").i("switch %s", if (on) "on" else "off") // row 1200
             }
 
 
@@ -4022,34 +4206,6 @@ class MusicService :
             }
         }
 
-        
-        scope.launch {
-            while (isActive) {
-                delay(10.seconds)
-                // POSITION only — not saveQueueToDisk(). This loop serialized THREE full object graphs
-                // (queue + automix + state, O(N) getMediaItemAt walk on Main) every 10 s of playback:
-                // on a 5000-item radio queue that was ~1 MB of flash writes six times a minute, all to
-                // refresh a position the periodic persist already saves.
-                // COHERENCE guard: while queueDirty, the queue FILE still describes the OLD timeline —
-                // writing a position/index measured against the NEW one would desync the pair, and a
-                // process kill in that window restored the wrong song (index applied to the old queue).
-                // So a dirty queue takes the full save here (clearing the flag); clean queues take the
-                // cheap position-only write. Net cost: one full save per real mutation, not six/minute.
-                if (dataStore.getNonBlocking(PersistentQueueKey, true) && player.isPlaying) {
-                    if (queueDirty) {
-                        queueDirty = false
-                        saveQueueToDisk()
-                    } else if (offlineQueueSwap != null && offlineSwapWriteFailed.get()) {
-                        // Review of row 953: a failed originals write is retried here, not only at the next queue change
-                        // (offline that can take long, and a kill before then lost the switch). Costs nothing unless one failed.
-                        saveQueueToDisk()
-                    } else {
-                        runCatching { savePlaybackPositionToDisk() }
-                        if (offlineSwapPersistDirty) saveOfflineSwapToDisk()
-                    }
-                }
-            }
-        }
     }
 
     internal fun createExoPlayer(isSecondary: Boolean = false): ExoPlayer {
@@ -4071,6 +4227,15 @@ class MusicService :
         }
         val normProcessor = iad1tya.echo.music.eq.audio.NormalizationGainAudioProcessor()
         val limiterProcessor = iad1tya.echo.music.eq.audio.TruePeakLimiterAudioProcessor()
+        // Row 1180: «Transición DJ». In the pipeline unless «Modo Fidelidad» (read per track); idle it hands buffers on
+        // uncopied, and the switch is read when a fade arms it.
+        val djFilter = iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor { !fidelityModeHint }
+        // Row 1200: «Recuperar agudos». In the pipeline unless «Modo Fidelidad» (read per track); off, on a lossless source
+        // or on a full-band track it hands buffers on uncopied. The switch and Fidelidad are read again on every block.
+        val highFrequencyRestorer = iad1tya.echo.music.playback.audio.HighFrequencyRestorationAudioProcessor(
+            fidelity = { fidelityModeHint },
+            switchOn = { highFrequencyRestorationHint },
+        )
 
         // High-Performance Mode trims ONLY the max-buffer + byte ceiling (less RAM on weak/TV/car devices).
         // Min-buffer, rebuffer and prioritizeTimeOverSizeThresholds are left untouched so hi-res/FLAC never
@@ -4130,11 +4295,15 @@ class MusicService :
             .setMediaSourceFactory(createMediaSourceFactory())
             .setTrackSelector(videoTrackSelector)
             .setRenderersFactory(
-                createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor),
+                createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor, djFilter, highFrequencyRestorer),
             )
             .setLoadControl(
                 DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(
+                    // Row 1280: the STREAMING setters, so a local file (media3 1.11.1 tells it by the item's URI scheme:
+                    // file, content, data, android.resource, rawresource, asset — DefaultLoadControl.isLocalPlayback) is not held
+                    // to the 200 s that only exist for the network and the listen-cache (row 209). With the generic setters media3
+                    // copied these values onto local playback too (Builder.build, onlyGenericConfigurationMethodsCalled).
+                    .setBufferDurationsMsForStreaming(
                         // min == max (SimpMusic model, see the buffer-model note above): no dead
                         // zone, loading resumes the instant the buffer drains below the cap.
                         maxBufferMs,
@@ -4156,7 +4325,16 @@ class MusicService :
                     // duration is actually honored for hi-res streams instead of being clipped to the byte cap.
                     // (High-Performance Mode uses 32MB.)
                     .setTargetBufferBytes(targetBufferBytes)
-                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .setPrioritizeTimeOverSizeThresholdsForStreaming(true)
+                    // Row 1280: a local file buffers media3's own default (DEFAULT_MIN/MAX_BUFFER_MS, 50 s, still min == max so
+                    // no dead zone) with the same start gates; time still wins over the byte cap, as for streaming.
+                    .setBufferDurationsMsForLocalPlayback(
+                        DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                        DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                        if (useSmallBuffer) 400 else 700,
+                        if (useSmallBuffer) 1_500 else 2_000,
+                    )
+                    .setPrioritizeTimeOverSizeThresholdsForLocalPlayback(true)
                     .build(),
             )
             .setHandleAudioBecomingNoisy(true)
@@ -4178,6 +4356,8 @@ class MusicService :
         playerSilenceProcessors[player] = silenceProcessor
         playerNormProcessors[player] = normProcessor
         playerLimiterProcessors[player] = limiterProcessor
+        playerDjFilters[player] = djFilter
+        iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.bindPlayer(player, silenceProcessor) // row 1201
         applySpatialFromPrefs()
         applyTidalFromPrefs()
         applyDeEsserFromPrefs()
@@ -4196,6 +4376,14 @@ class MusicService :
                 if (!isSecondary) addListener(this@MusicService)
                 addAnalyticsListener(PlaybackStatsListener(false, this@MusicService))
                 addAnalyticsListener(audioTrackDiagnosticsListener)
+                // Row 1200: the decoder's input format tells the processor which codec each new stream (period) comes from.
+                addAnalyticsListener(object : AnalyticsListener {
+                    override fun onAudioInputFormatChanged(
+                        eventTime: AnalyticsListener.EventTime,
+                        format: androidx.media3.common.Format,
+                        decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+                    ) = highFrequencyRestorer.onSourceFormat(eventTime.mediaPeriodId?.periodUid, format.sampleMimeType)
+                })
                 // Debug-only video-swap latency probe (see videoSwapDebugListener). Registered on every
                 // player instance so it survives the crossfade publish of a new main player; it only logs
                 // while a measurement window is armed (videoSwapT0 != 0) and is absent on release builds.
@@ -4375,7 +4563,7 @@ class MusicService :
                 // Row 828 (S-003): the seek alone kept the cached URL; dropping it makes prepare() resolve afresh. Bytes stay.
                 player.currentMediaItem?.mediaId?.let { songUrlCache.remove(it) }
                 val currentPosition = player.currentPosition
-                player.seekTo(player.currentMediaItemIndex, currentPosition)
+                internalSeek { player.seekTo(player.currentMediaItemIndex, currentPosition) } // row 1180: not a user seek
             }
             player.prepare()
             // If playback was PAUSED by the network dead-end (not by the user), resume now that connectivity is
@@ -5726,11 +5914,10 @@ class MusicService :
                 }
             }
         }
-        if (!isOfflinePlayback && !database.hasRelatedSongs(mediaId)) {
-            val relatedEndpoint =
-                YouTube.next(WatchEndpoint(videoId = mediaId)).getOrNull()?.relatedEndpoint
-                    ?: return
-            val relatedPage = YouTube.related(relatedEndpoint).getOrNull() ?: return
+        // Row 1205 (review 1): one try per song and day (an answer with no related songs, or a failed read, is not asked again on
+        // every play), through the same session cache and parallel cap as Inicio's related shelves.
+        if (!isOfflinePlayback && !database.hasRelatedSongs(mediaId) && RelatedLookupMemo.firstToday(mediaId)) {
+            val relatedPage = RelatedPageCache.related(mediaId)?.page ?: return
             database.query {
                 relatedPage.songs
                     .map(SongItem::toMediaMetadata)
@@ -6100,9 +6287,9 @@ class MusicService :
                 val split = laneStatus.mediaItemIndex.coerceIn(0, laneStatus.items.size - 1) + 1
                 val tail = laneStatus.items.subList(split, laneStatus.items.size)
                 val seenIds = laneStatus.items.subList(0, split).mapTo(HashSet()) { it.mediaId }
-                val seenKeys = laneStatus.items.subList(0, split).mapNotNullTo(HashSet()) { it.dedupKeyOrNull() }
+                val seenKeys = laneStatus.items.subList(0, split).mapNotNullTo(HashSet()) { it.noRepeatLookupKey() }
                 val kept = tail.filterNot { it.isHeardForSmartQueue(null) }.filter { item ->
-                    val key = item.dedupKeyOrNull()
+                    val key = item.noRepeatLookupKey()
                     item.mediaId !in seenIds && (key == null || key !in seenKeys) &&
                         seenIds.add(item.mediaId) && (key == null || seenKeys.add(key))
                 }
@@ -6235,6 +6422,7 @@ class MusicService :
             // started from. Records the full list regardless of the preload/normal branch above.
             sessionPlayedIds.addAll(initialStatus.items.mapNotNull { it.mediaId })
             sessionPlayedDedupKeys.addAll(initialStatus.items.mapNotNull { it.dedupKeyOrNull() })
+            sessionPlayedDedupKeys.addAll(initialStatus.items.mapNotNull { it.versionKeyOrNull() }) // Row 1220
 
             // Phase A #1/#6 — multi-seed pool: snapshot the collection's tracks so a later re-seed preserves its
             // artist/genre mix instead of collapsing to the single last song. Skip pure radios (YouTubeQueue) —
@@ -6701,6 +6889,8 @@ class MusicService :
                 sessionPlayedIds.addAll(toAppend.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
                 queueAddedIds.addAll(toAppend.mapNotNull { it.mediaId })
                 sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.dedupKeyOrNull() })
+                sessionPlayedDedupKeys.addAll(toAppend.mapNotNull { it.versionKeyOrNull() }) // Row 1220
+                rememberSmartTail(toAppend) // Row 1218
                 _mixActive.value = true
                 if (initialStatus.title != null) queueTitle = initialStatus.title
                 if (player.shuffleModeEnabled) {
@@ -6793,7 +6983,7 @@ class MusicService :
 
     internal suspend fun tasteProfile(): iad1tya.echo.music.reco.TasteProfile? {
         val now = System.currentTimeMillis()
-        cachedTaste?.let { if (now - cachedTasteAt < 5 * 60_000L && cachedTasteAt > iad1tya.echo.music.reco.QuickSkipLog.clearedAtMs) return it }
+        cachedTaste?.let { if (now - cachedTasteAt < 5 * 60_000L && cachedTasteAt > iad1tya.echo.music.reco.QuickSkipLog.clearedAtMs && cachedTasteAt > tasteInvalidatedAt) return it }
         return runCatching {
             val events = withContext(Dispatchers.IO) { database.recentEventsWithSong(3000).first() }
             val library = withContext(Dispatchers.IO) {
@@ -6804,8 +6994,9 @@ class MusicService :
             val followed = withContext(Dispatchers.IO) {
                 runCatching { database.artistsBookmarkedByCreateDateAsc().first().map { it.artist } }.getOrDefault(emptyList())
             }
-            val disliked = runCatching { dislikeStore.snapshot() }
-                .getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+            val disliked = withContext(Dispatchers.IO) {
+                runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+            }
             val genres = iad1tya.echo.music.reco.GenreCache.snapshot(this@MusicService)
             val onboarding = iad1tya.echo.music.reco.OnboardingGenres.itunesGenres(this@MusicService)
             // SECONDARY, opt-in ListenBrainz taste seed. Only when the switch is ON and a token is set, otherwise
@@ -6825,10 +7016,12 @@ class MusicService :
             withContext(Dispatchers.Default) {
                 iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs)
             }.also {
+                // Row 1218 review: a build whose coroutine was cancelled is never cached (its inner reads may have come back empty).
+                if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw CancellationException("taste build cancelled")
                 cachedTaste = it
                 cachedTasteAt = now
             }
-        }.getOrNull()
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
     }
 
     /**
@@ -6841,7 +7034,7 @@ class MusicService :
      */
     private suspend fun coRelMap(): Map<String, Int> {
         val now = System.currentTimeMillis()
-        cachedCoRel?.let { if (now - cachedCoRelAt < 5 * 60_000L) return it }
+        cachedCoRel?.let { if (now - cachedCoRelAt < 5 * 60_000L && cachedCoRelAt > tasteInvalidatedAt) return it }
         val map = runCatching {
             withContext(Dispatchers.IO) {
                 val graph = iad1tya.echo.music.reco.SongGraphCache.snapshot(this@MusicService)
@@ -6855,7 +7048,9 @@ class MusicService :
                 }
                 counts
             }
-        }.getOrDefault(emptyMap())
+        }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyMap())
+        // Row 1218 review: a cancelled build (empty map) must not be served for 5 minutes.
+        if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw CancellationException("co-relation build cancelled")
         cachedCoRel = map
         cachedCoRelAt = now
         return map
@@ -6914,6 +7109,24 @@ class MusicService :
     }
 
     /**
+     * Row 1220: the live / remix versions in the play history as themselves ([NoRepeatKey.versionOrNull]), so «Descubrir»
+     * never brings back a version already heard. Only read in «Descubrir»; cached like [everPlayedKeys].
+     */
+    private suspend fun everPlayedVersionKeys(): Set<String> {
+        val now = System.currentTimeMillis()
+        cachedEverPlayedVersionKeys?.let { if (now - cachedEverPlayedVersionKeysAt < 5 * 60_000L) return it }
+        val keys = runCatching {
+            withContext(Dispatchers.IO) {
+                database.recentPlayedTitleArtists(NO_REPEAT_HISTORY_LIMIT)
+                    .mapNotNullTo(HashSet<String>()) { NoRepeatKey.versionOrNull(it.title, it.artist) }
+            }
+        }.getOrDefault(emptySet())
+        cachedEverPlayedVersionKeys = keys
+        cachedEverPlayedVersionKeysAt = now
+        return keys
+    }
+
+    /**
      * Ids and [NoRepeatKey]s of everything sitting in the live queue right now (played, current and
      * upcoming — including what the user queued by hand). PLAYER THREAD ONLY: callers capture it before
      * hopping to IO and hand the result to [orderedByTaste].
@@ -6926,6 +7139,7 @@ class MusicService :
             val mi = runCatching { player.getMediaItemAt(i) }.getOrNull() ?: continue
             if (mi.mediaId.isNotEmpty()) ids.add(mi.mediaId)
             mi.dedupKeyOrNull()?.let { keys.add(it) }
+            mi.versionKeyOrNull()?.let { keys.add(it) } // Row 1220
         }
         // The songs the next batch will FOLLOW (primary artists, oldest first), for the artist spacing at the seam.
         // Callers that replace the tail after the current song (appendSeed, autoplay chips) follow the CURRENT item
@@ -6978,6 +7192,8 @@ class MusicService :
         val artistLock = if (exactStyle.chipSteered || activeMoodParams != null) null
         else iad1tya.echo.music.playlistimport.RequestArtistTargets.get(radioOriginContextId)
         if (size < 2 && !strictNoRepeat && artistLock == null) return this
+        // Row 1218 (second review): taken BEFORE the taste and the marks are read below; stamped on the smart batch it returns.
+        val orderStartedAt = System.currentTimeMillis()
         val disliked = runCatching { dislikeStore.snapshot() }
             .getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
         // Fila 462: the queue that follows the backing track of ONE song ("Pedir música" → "karaoke de X") must not bring more
@@ -6997,6 +7213,9 @@ class MusicService :
             m.id !in disliked.songs && m.artists.none { it.id != null && it.id in disliked.artists }
         }
         val p = tasteProfile() // may be null (no taste yet) → pure relatedness order, still recency/dislike-filtered
+        // Row 1219: «Conocidas · Descubrir» only orders the smart queue's own batches (strict), never a page already ordered by
+        // its queue nor a list the user chose. BALANCED (the default) adds 0 to every key: the order of before.
+        val focus = if (strictNoRepeat && !keepOrder) queueFocusHint else SmartQueueFocus.BALANCED
         // "Already heard" now has TWO memories: the last ~120 in-session transitions ([recentRadioIds]) AND the
         // broader on-device listening history ([recentlyPlayedIds], cached ~5 min). A song in EITHER is excluded
         // from the primary radio pool and kept only as a fallback TAIL — so the infinite queue stops resurfacing
@@ -7008,6 +7227,9 @@ class MusicService :
         val playedHistory = recentlyPlayedIds()
         val everPlayed = if (strictNoRepeat) everPlayedIds() else emptySet()
         val playedKeyHistory = if (strictNoRepeat) everPlayedKeys() else emptySet()
+        // Row 1220: only the smart queue in «Descubrir» tells a live / remix version apart from its original.
+        val versionsApart = strictNoRepeat && queueFocusHint == SmartQueueFocus.DISCOVER
+        val playedVersionHistory = if (versionsApart) everPlayedVersionKeys() else emptySet()
         // Phase B #5 — read the cached co-relatedness counts ONCE here (NEVER per item): candidateId -> how many
         // liked-song anchors YouTube says it's related to. Empty on cold start / until the WiFi-gated graph fills.
         val coRelCounts = coRelMap()
@@ -7089,10 +7311,7 @@ class MusicService :
             val coRel = if (m == null) 0 else (coRelCounts[m.id] ?: 0).coerceAtMost(3)
             // Phase B #7 — "Menos de esto" graded feedback: a BOUNDED penalty (~6 spots LATER), NOT a drop. The
             // hard-dislike sledgehammer (filtered out above) stays untouched and separate. Reuses `disliked`.
-            val soft = if (m != null && (
-                    m.id in disliked.softSongs ||
-                    m.artists.any { (it.id != null && it.id in disliked.softArtists) || it.name.lowercase() in disliked.softArtists }
-                )) 6.0 else 0.0
+            val soft = if (m != null && softMarked(m, disliked)) TailRerank.SOFT_DEMOTION else 0.0
             // Genre-aware continuation: the candidate's context-affinity nudge. Bounded [-4, +6] inside
             // steerTerm; runCatching so a surprise in the lane lookup can never kill the batch (the term
             // just goes neutral). 0.0 whenever the profile is off — the key below is then byte-identical.
@@ -7129,7 +7348,7 @@ class MusicService :
             val deezerVote = if (m == null) 0 else listOf(deezerRelated, listenBrainzRelated).count { related ->
                 related.isNotEmpty() && m.artists.any { iad1tya.echo.music.reco.DeezerRelated.key(it.name) in related }
             }
-            val pull = (taste * 5.5 + (coRel + deezerVote) * 2.5).coerceAtMost(10.0)
+            val pull = TailRerank.pull(taste, coRel + deezerVote)
             // See [deprioritized]: dominates every other term so a sunk off-context candidate can never be
             // lifted back into the head by the pull cap or the exploration quota.
             val sunk = if (m != null && m.id in deprioritized) 1000.0 else 0.0
@@ -7140,18 +7359,22 @@ class MusicService :
             if (skipDemotion > 0.0) skipDemoted++
             if (versionDemotion > 0.0) versionDemoted++
             val learned = m?.artists?.firstOrNull()?.name?.trim()?.lowercase()?.let { queueOutcomes[it] } ?: 0.0
-            val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion -
+            val focusTerm = if (focus == SmartQueueFocus.BALANCED || m == null || p == null) 0.0
+            else SmartQueueFocus.term(focus, SmartQueueFocus.isKnown(m.artists.map { it.name }, p::isKnownArtist))
+            val key = index.toDouble() - pull + soft + jitter + ctx + sunk + skipDemotion + versionDemotion + focusTerm -
                 learned * iad1tya.echo.music.reco.QueueOutcomes.OUTCOME_RANKS
             // NO-REPEAT: "heard" is now SESSION-WIDE ([sessionPlayedIds] — everything played OR appended this
             // session), broadened beyond the last-~120 [recentSnapshot] and the ~5-min DB [playedHistory].
             // Ronda 10: also caught by TITLE+artist ([sessionPlayedDedupKeys]) so a different upload of a
             // song already heard (same name, different mediaId) counts as heard too.
-            val dedupKey = m?.let { NoRepeatKey.queueOf(it.title, it.artists.firstOrNull()?.name) }
+            val dedupKey = if (versionsApart) mi.noRepeatLookupKey(versionsApart = true)
+            else m?.let { NoRepeatKey.queueOf(it.title, it.artists.firstOrNull()?.name) }
             val heard = m != null && (
                 inSessionMemory(m.id) || m.id in recentSnapshot || m.id in playedHistory || m.id in everPlayed ||
                     inSessionKeys(dedupKey) ||
                     (strictNoRepeat && (m.id in persistedNoRepeatIds || dedupKey in persistedNoRepeatKeys)) ||
                     (strictNoRepeat && dedupKey in playedKeyHistory) ||
+                    (versionsApart && dedupKey in playedVersionHistory) ||
                     (queued != null && (m.id in queued.ids || dedupKey in queued.keys))
             )
             val orderKey = if (keepOrder) index.toDouble() + soft + sunk + skipDemotion + versionDemotion else key
@@ -7193,7 +7416,7 @@ class MusicService :
         val rankedUnheard = keyed.filterNot { it.third }.sortedBy { it.second }.map { it.first }.filter { mi ->
             val freshId = mi.mediaId.isEmpty() || batchIds.add(mi.mediaId)
             // Row 400: a list the user chose keeps its live / acoustic / remix versions (the queue's key folds them).
-            val k = if (strictNoRepeat) mi.dedupKeyOrNull()
+            val k = if (strictNoRepeat) mi.noRepeatLookupKey(versionsApart)
             else mi.metadata?.let { NoRepeatKey.of(it.title, it.artists.firstOrNull()?.name) }
             val freshKey = k == null || batchKeys.add(k)
             freshId && freshKey
@@ -7241,10 +7464,192 @@ class MusicService :
         // soft tail). Only when everything is already heard do we fall back to the heard tail — the last-resort
         // "never dead-end / never silence" guarantee. `index` still dominates each bucket's sort (relatedness
         // order preserved; taste only nudges — we filter, never re-sort).
+        if (strictNoRepeat) {
+            if (smartOrderStartedAt.size > PERSISTED_NO_REPEAT_LIMIT) smartOrderStartedAt.clear()
+            unheard.forEach { if (it.mediaId.isNotEmpty()) smartOrderStartedAt[it.mediaId] = orderStartedAt }
+        }
         return if (unheard.isNotEmpty() || strictNoRepeat) unheard else heardTail
     }
 
     // Artist spacing and the exploration quota moved to RadioQueueShaping (HALLAZGO-021 split, phase A).
+
+    /** Row 721: the «Menos de esto» marks of [m] (the song, or its artist by id or name), as orderedByTaste reads them. */
+    private fun softMarked(
+        m: iad1tya.echo.music.models.MediaMetadata,
+        disliked: iad1tya.echo.music.dislike.DislikeStore.Disliked,
+    ): Boolean = m.id in disliked.softSongs ||
+        m.artists.any { (it.id != null && it.id in disliked.softArtists) || it.name.lowercase() in disliked.softArtists }
+
+    /**
+     * Row 1218 (owner 2026-12-14: «la sensibilidad explícita de Apple Music ante tus favoritos y bloqueos para refinar la cola al
+     * instante»): a like / unlike (any screen, any device: the liked set in the database), a «No me gusta», a «Menos de esto» or
+     * an artist block (local or synced: [dislikeStore]) re-ranks the smart queue's upcoming songs at once ([reactToTasteChange]),
+     * and so does a new «Conocidas · Equilibrado · Descubrir» choice (row 1219, no taste rebuild for it).
+     * The first emission of each source is the baseline; afterwards every emission is a real change (distinct).
+     */
+    private fun watchTasteReactions() {
+        scope.launch(SilentHandler) {
+            val likes = database.likedSongIds()
+                .map { ids -> ids.toSet() }
+                .distinctUntilChanged()
+                .flowOn(Dispatchers.IO)
+            val focus = dataStore.data
+                .map { SmartQueueFocus.of(it[iad1tya.echo.music.constants.SmartQueueFocusKey]) }
+                .distinctUntilChanged()
+            var last: Triple<Set<String>, iad1tya.echo.music.dislike.DislikeStore.Disliked, SmartQueueFocus>? = null
+            combine(likes, dislikeStore.disliked.distinctUntilChanged().flowOn(Dispatchers.IO), focus) { l, d, f -> Triple(l, d, f) }
+                .collect { now ->
+                    val before = last
+                    last = now
+                    tasteReactDisliked = now.second
+                    // Row 1220: the player-thread checks (isHeardForSmartQueue) only read the cache: load it once.
+                    if (now.third == SmartQueueFocus.DISCOVER && before?.third != SmartQueueFocus.DISCOVER) {
+                        scope.launch(Dispatchers.IO) { everPlayedVersionKeys() }
+                    }
+                    if (before == null) return@collect
+                    // A real change (not a follow-up or a resumed re-rank): batches ordered before it are not settled.
+                    tasteChangedAt = System.currentTimeMillis()
+                    val tasteChanged = before.first != now.first || before.second != now.second
+                    scheduleTasteReaction(before.second, before.third, invalidateTaste = tasteChanged)
+                }
+        }
+    }
+
+    /** Player thread. Debounced: a burst of taps is one re-rank, measured against what the queue was ordered with before it. */
+    private fun scheduleTasteReaction(
+        previousDisliked: iad1tya.echo.music.dislike.DislikeStore.Disliked,
+        previousFocus: SmartQueueFocus,
+        invalidateTaste: Boolean,
+    ) {
+        // While one runs, the baseline is what that run applies (it sets it before it ends).
+        if (tasteReactBaseline == null && !tasteReactGate.isRunning) {
+            tasteReactBaseline = TasteReactBaseline(cachedTaste, cachedCoRel, previousDisliked, previousFocus)
+        }
+        // The next batch is ordered with the new taste too, not with one up to 5 minutes old.
+        if (invalidateTaste) tasteInvalidatedAt = System.currentTimeMillis()
+        // Review 2026-12-14: only a re-rank still in its debounce wait is cancelled; a running one finishes, then runs again.
+        if (!tasteReactGate.onChange()) return
+        tasteReactJob?.cancel()
+        tasteReactJob = scope.launch(SilentHandler) {
+            delay(TASTE_REACT_DEBOUNCE_MS)
+            tasteReactGate.onRunStart()
+            try {
+                reactToTasteChange()
+            } finally {
+                if (tasteReactGate.onRunEnd()) {
+                    tasteReactBaseline?.let { scheduleTasteReaction(it.disliked, it.focus, invalidateTaste = false) }
+                }
+            }
+        }
+    }
+
+    /** Player thread, at a song change: a re-rank held back while the crossfade preload was loaded runs now. */
+    private fun resumeDeferredTasteReaction() {
+        if (!tasteReactDeferred) return
+        tasteReactDeferred = false
+        tasteReactBaseline?.let { scheduleTasteReaction(it.disliked, it.focus, invalidateTaste = false) }
+    }
+
+    /**
+     * Review 2026-12-14 (row 1218): under shuffle a bulk drop can become a `replaceMediaItems`, which media3 re-inserts at
+     * random places of the shuffle order (a heard song could become the next one). The order is set back as it was, minus
+     * the dropped songs ([setShuffleOrderAsItWas], the offline edits' own call).
+     */
+    private fun keepShuffleOrderAfterDrops(orderBefore: List<Int>?, target: IntArray): Boolean {
+        if (orderBefore == null || !player.shuffleModeEnabled) return false
+        val newIndex = HashMap<Int, Int>(target.size * 2)
+        target.forEachIndexed { newI, oldI -> newIndex[oldI] = newI }
+        val order = orderBefore.mapNotNull { newIndex[it] }
+        if (order.size != player.mediaItemCount || order.toHashSet().size != order.size) return false
+        setShuffleOrderAsItWas(order.toIntArray())
+        return true
+    }
+
+    /**
+     * Row 1218. Only the songs the smart queue appended ([smartTailIds]) move or leave, among the places they already hold:
+     * the playing song, what already played and what the user queued keep their places, and the next song keeps its place.
+     * A hard-disliked song or artist leaves (not the next song while it is fading in); «Menos de esto» only moves a song later.
+     * Under shuffle only the drops apply, and the shuffle order is kept. One bulk change (row 1007). While the crossfade has the
+     * next song's preload loaded, the whole change waits for the song change (any queue change rebuilds that preload), unless
+     * the next song itself leaves. Review 2026-12-14: never cancelled once it runs ([TasteReactGate]).
+     */
+    private suspend fun reactToTasteChange() {
+        val base = tasteReactBaseline ?: return
+        // Nothing of the smart queue in this queue: no rebuild here (the next batch rebuilds it lazily).
+        if (smartTailIds.isEmpty() || smartTailGeneration != queueGeneration) {
+            tasteReactBaseline = null
+            smartTailSettled.clear()
+            return
+        }
+        // The rebuild runs off the main thread (it reads the database and files).
+        val rebuilt = withContext(Dispatchers.IO) { tasteProfile() to coRelMap() }
+        val taste = rebuilt.first
+        val coRel = rebuilt.second
+        val disliked = tasteReactDisliked
+        val focus = queueFocusHint
+        // Back on the player thread: read, plan and apply in this one turn, so nothing else changes the queue in between.
+        // What this run orders with becomes the baseline of the one that follows it, if a change came in meanwhile.
+        tasteReactBaseline = if (tasteReactGate.followUpPending) TasteReactBaseline(taste, coRel, disliked, focus) else null
+        val settled = HashSet(smartTailSettled)
+        smartTailSettled.clear()
+        if (!playerInitialized.value || smartTailGeneration != queueGeneration) return
+        if (iad1tya.echo.music.devicesync.RemotePlayback.target.value != null) return
+        if (::listenTogetherManager.isInitialized &&
+            runCatching { listenTogetherManager.shouldBlockPlaybackChanges() }.getOrDefault(false)
+        ) return
+        val upcoming = indicesInPlayOrder(forward = true) ?: return
+        val next = upcoming.firstOrNull()
+        val oldCoRel = base.coRel ?: coRel
+        val slots = upcoming.map { i ->
+            val mi = player.getMediaItemAt(i)
+            val keepOrder = smartTailIds[mi.mediaId]
+            val m = mi.metadata
+            if (keepOrder == null || m == null) {
+                TailRerank.Slot(i, smart = false, fixed = true, drop = false, shift = 0.0)
+            } else {
+                val drop = (m.id in disliked.songs || m.artists.any { it.id != null && it.id in disliked.artists }) &&
+                    !(i == next && isCrossfading)
+                val soft = (if (softMarked(m, disliked)) TailRerank.SOFT_DEMOTION else 0.0) -
+                    (if (softMarked(m, base.disliked)) TailRerank.SOFT_DEMOTION else 0.0)
+                val names = m.artists.map { it.name }
+                val pullDelta = if (keepOrder) 0.0 else TailRerank.pullDelta(
+                    oldTaste = base.taste?.scoreNames(names, m.title),
+                    newTaste = taste?.scoreNames(names, m.title),
+                    oldCoRel = oldCoRel[m.id] ?: 0,
+                    newCoRel = coRel[m.id] ?: 0,
+                )
+                // Row 1219: the «Conocidas · Descubrir» term as orderedByTaste adds it (not on a page ordered by its queue).
+                val focusDelta = if (keepOrder || taste == null) 0.0 else {
+                    val knownNow = SmartQueueFocus.isKnown(names, taste::isKnownArtist)
+                    val knownBefore = base.taste?.let { SmartQueueFocus.isKnown(names, it::isKnownArtist) } ?: knownNow
+                    SmartQueueFocus.term(focus, knownNow) - SmartQueueFocus.term(base.focus, knownBefore)
+                }
+                val shift = if (mi.mediaId in settled) 0.0 else soft - pullDelta + focusDelta
+                TailRerank.Slot(i, smart = true, fixed = i == next, drop = drop, shift = shift)
+            }
+        }
+        val plan = TailRerank.plan(player.mediaItemCount, slots, reorder = !player.shuffleModeEnabled) ?: return
+        val nextBefore = next?.let { player.getMediaItemAt(it).mediaId }
+        // Review 2026-12-14: any queue change makes the crossfade rebuild a preload it already loaded for the next song (a
+        // like in the last seconds would cut late). Unless the next song itself leaves, wait for the song change.
+        val nextLeaves = next != null && next !in plan.target
+        if (!nextLeaves && secondaryPlayer != null) {
+            tasteReactBaseline = base
+            smartTailSettled.addAll(settled)
+            tasteReactDeferred = true
+            return
+        }
+        val shuffleOrderBefore = if (player.shuffleModeEnabled && plan.dropped > 0) fullPlayOrder() else null
+        // Second review 2026-12-14: setShuffleOrderAsItWas clears [shuffleOrderStale], the mark a manual jump or an unabsorbed
+        // queue change left so the next crossfade boundary re-draws the order (rows 650/1015). Only the drop's own mark goes.
+        val shuffleStaleBefore = shuffleOrderStale
+        if (!applyQueueTarget(plan.target, emptyList())) return
+        if (keepShuffleOrderAfterDrops(shuffleOrderBefore, plan.target)) shuffleOrderStale = shuffleStaleBefore
+        // Counts only (AGENTS.md rule 4).
+        Timber.tag(TAG).i("TASTE_REACT reordered=%d dropped=%d", plan.reordered, plan.dropped)
+        val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
+        if (nextAfter != nextBefore) scheduleCrossfade()
+    }
 
     fun getAutomixAlbum(albumId: String) {
         scope.launch(SilentHandler) {
@@ -7418,9 +7823,11 @@ class MusicService :
                     cachedEverPlayedIds?.contains(id) == true || queued?.ids?.contains(id) == true || id in sessionHeardIds
                 )
         ) return true
-        val key = dedupKeyOrNull() ?: return false
+        val versionsApart = queueFocusHint == SmartQueueFocus.DISCOVER
+        val key = noRepeatLookupKey(versionsApart) ?: return false
         return key in sessionPlayedDedupKeys || key in persistedNoRepeatKeys || queued?.keys?.contains(key) == true ||
-            cachedEverPlayedKeys?.contains(key) == true || key in sessionHeardDedupKeys
+            cachedEverPlayedKeys?.contains(key) == true || key in sessionHeardDedupKeys ||
+            (versionsApart && cachedEverPlayedVersionKeys?.contains(key) == true)
     }
 
     fun playNextAutomix(
@@ -7630,6 +8037,7 @@ class MusicService :
         contextCoverageSize += items.size
         sessionPlayedIds.addAll(items.mapNotNull { it.mediaId })
         sessionPlayedDedupKeys.addAll(items.mapNotNull { it.dedupKeyOrNull() })
+        sessionPlayedDedupKeys.addAll(items.mapNotNull { it.versionKeyOrNull() }) // Row 1220
         // Auditoría del algoritmo (ronda 9, dueño: "vela que nada sea placebo"): a diferencia de
         // appendSeed (la otra vía de "cola infinita"), esta función nunca reprogramaba el crossfade.
         // Si el reproductor llegaba a la última canción del primer lote de "pedir música" justo antes
@@ -8336,7 +8744,11 @@ class MusicService :
         // swap, so it may only be reused while the timeline it copied is byte-identical. A counter — not
         // a content compare — because ANY mutation (append, remove, reorder, replaceMediaItem with the
         // same id) must invalidate, and comparing 5000 ids per reschedule would defeat the optimization.
-        timelineVersion++
+        // Row 1260: only a PLAYLIST change (every one of those, setShuffleOrder and replaceMediaItems included, in media3
+        // 1.11.1). A SOURCE_UPDATE (a duration arriving, the next item being prepared) leaves the copied items as they
+        // were, and dropping the preload there rebuilt it seconds before the fade: a late, short blend.
+        lastTimelineChangeReason = reason
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) timelineVersion++
     }
 
     /** Consecutive automatic-radio NO_MUSIC skips; see the skip-storm guard in [onMediaItemTransition]. */
@@ -8384,6 +8796,8 @@ class MusicService :
         }
         // Fila 356, punto 3 — the exact-style gate learns from quick skips / full listens (no I/O).
         exactStyleOnTransition(mediaItem, reason)
+        // Row 1201: keeps the song that ended naturally (when ≥ 98 % was heard); the sink tap finds the songs' edges itself.
+        iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.onMediaItemTransition(this, player, previousMediaId, reason)
         // Metrics session net (SimpMusic sendBackToGoogle): a new track means the previous listen is
         // over. Cancel the heartbeat loop and clear the session so the next track's threshold crossing
         // starts a FRESH cpn. (SimpMusic restarts initPlayback per track; a skip mid-listen simply
@@ -8420,6 +8834,8 @@ class MusicService :
                 NoRepeatKey.queueOf(it.title, it.artists.firstOrNull()?.name)
             },
         )
+        rememberHeardVersion(mediaItem?.metadata ?: player.currentMetadata) // Row 1220
+        resumeDeferredTasteReaction() // Row 1218
         // Automatic YouTube radio only: skip non-music uploads (tutorials/how-tos) with null musicVideoType.
         // Never skip user-tapped songs / playlists (YouTubeQueue without automaticRadio) — those often lack
         // a type when hydrated from DB and must still play.
@@ -8975,7 +9391,7 @@ class MusicService :
                         emptySet()
                     }
                     next = next.filterNot {
-                        inSessionMemory(it.mediaId) || (styleGateQueue && inSessionKeys(it.dedupKeyOrNull())) ||
+                        inSessionMemory(it.mediaId) || (styleGateQueue && inSessionKeys(it.noRepeatLookupKey())) ||
                             it.mediaId in playedBefore ||
                             // Owner 2026-10-06: a song known to be unavailable would only fail and skip.
                             iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(it.mediaId)
@@ -9018,7 +9434,7 @@ class MusicService :
                 val freshIds = HashSet<String>()
                 val freshKeys = HashSet<String>()
                 val fresh = mediaItems.filter { item ->
-                    val key = item.dedupKeyOrNull()
+                    val key = item.noRepeatLookupKey()
                     // A page of a list the user chose keeps every song of it: ids only (row 400).
                     !inSessionMemory(item.mediaId) && !(styleGateQueue && inSessionKeys(key)) &&
                         freshIds.add(item.mediaId) && (!styleGateQueue || key == null || freshKeys.add(key))
@@ -9029,6 +9445,9 @@ class MusicService :
                     sessionPlayedIds.addAll(mediaItems.mapNotNull { it.mediaId }) // NO-REPEAT: record what we appended
                     if (styleGateQueue) queueAddedIds.addAll(mediaItems.mapNotNull { it.mediaId })
                     sessionPlayedDedupKeys.addAll(mediaItems.mapNotNull { it.dedupKeyOrNull() })
+                    sessionPlayedDedupKeys.addAll(mediaItems.mapNotNull { it.versionKeyOrNull() }) // Row 1220
+                    // Row 1218: a smart radio page (strict, as orderedByTaste above) is the smart queue's; a list the user chose is not.
+                    if (styleGateQueue) rememberSmartTail(mediaItems, keepOrder = shapedPage)
                     // Ronda 10 (persistent) — see [radioOriginContextId]'s own doc comment.
                     if (pageOriginContextId != null) {
                         val now = System.currentTimeMillis()
@@ -9128,6 +9547,8 @@ class MusicService :
         }
         previousMediaItemIndex = player.currentMediaItemIndex
         player.currentMediaItem?.let { rememberRecentRadioId(it.mediaId, it.dedupKeyOrNull()) }
+        player.currentMediaItem?.let { if (it.mediaId.isNotBlank()) rememberHeardVersion(it.metadata) } // Row 1220
+        resumeDeferredTasteReaction() // Row 1218
         // The exact-style gate and the queue's quick-skip memory track "the song that really plays" from
         // onMediaItemTransition — which a crossfade swap (the DEFAULT) never fires, so after every auto-advance
         // they still pointed at the song BEFORE: the next skip was attributed to the wrong song and timed from
@@ -9220,7 +9641,9 @@ class MusicService :
             val target = sponsorBlock.skipTargetFor(pos) ?: continue
             val duration = player.duration
             val safeTarget = if (duration > 0) minOf(target, duration) else target
-            if (safeTarget > pos) player.seekTo(safeTarget)
+            // Row 1260: ids and numbers only (AGENTS.md rule 4).
+            if (safeTarget > pos) Timber.tag(TAG).i("SPONSORBLOCK_SKIP id=%s fromMs=%d toMs=%d xfade=%d", player.currentMediaItem?.mediaId, pos, safeTarget, if (isCrossfading) 1 else 0)
+            if (safeTarget > pos) internalSeek { player.seekTo(safeTarget) } // row 1180: not a user seek
         }
     }
 
@@ -9256,7 +9679,7 @@ class MusicService :
             songUrlCache.remove(mediaId)
 
             player.stop()
-            player.seekTo(currentIndex, currentPosition)
+            internalSeek { player.seekTo(currentIndex, currentPosition) } // row 1180: not a user seek
             player.prepare()
             if (wasPlaying) player.play()
 
@@ -9386,18 +9809,25 @@ class MusicService :
                 }
                 podcast?.let { (id, pos, dur) -> runCatching { podcastProgressStore.save(id, pos, dur) } }
                 // Persist queue position every other tick (~10s) so a mid-song kill resumes in place.
+                // Row 1284: the ONE 10 s checkpoint (a second, service-long loop in onCreate wrote the same position too).
+                // POSITION only on a clean queue — not saveQueueToDisk(), which serializes THREE full object graphs.
+                // COHERENCE guard: while queueDirty, the queue FILE still describes the OLD timeline — writing a
+                // position/index measured against the NEW one would desync the pair, and a process kill in that window
+                // restored the wrong song. So a dirty queue takes the full save here (clearing the flag); clean queues take
+                // the cheap position-only write. Net cost: one full save per real mutation, not six/minute.
                 if (tick % 2 == 0 && persistentQueueHint) {
                     val ok = withContext(Dispatchers.Main) { player.isPlaying && player.mediaItemCount > 0 }
-                    if (ok) {
-                        // COHERENCE: while queueDirty the queue FILE still describes the OLD timeline, so a
-                        // position written now would point INTO a queue that no longer matches — restore
-                        // then lands on the wrong song. This tick used to FLUSH the whole queue here
-                        // (a full triple-graph snapshot on Main) to close that window, but the dedicated
-                        // coherence loop already flushes dirty queues on its own 10 s cadence — doing it
-                        // from BOTH writers doubled the Main-thread churn for nothing. Now: skip the
-                        // position write while dirty (never write an incoherent pair) and let the
-                        // dedicated loop do the one flush.
-                        if (!queueDirty) runCatching { savePlaybackPositionToDisk() }
+                    if (!ok) continue
+                    if (queueDirty) {
+                        queueDirty = false
+                        saveQueueToDisk()
+                    } else if (offlineQueueSwap != null && offlineSwapWriteFailed.get()) {
+                        // Review of row 953: a failed originals write is retried here, not only at the next queue change
+                        // (offline that can take long, and a kill before then lost the switch). Costs nothing unless one failed.
+                        saveQueueToDisk()
+                    } else {
+                        runCatching { savePlaybackPositionToDisk() }
+                        if (offlineSwapPersistDirty) saveOfflineSwapToDisk()
                     }
                 }
             }
@@ -11088,7 +11518,7 @@ class MusicService :
 
                 
                 silenceProcessor.resetTracking()
-                player.seekTo(target)
+                internalSeek { player.seekTo(target) } // row 1180: not a user seek
                 hops++
 
                 if (hops >= 80 || target >= duration - 500) break
@@ -11460,6 +11890,18 @@ class MusicService :
                     true,
                     safeVolumeAppliedGain(lastAppliedGain * lastAppliedMakeup),
                 )
+            }
+            // Row 1229 (review 2): the output picked in the app, set before prepare() as the crossfade does with its
+            // secondary (CrossfadeEngine), so the published player plays where the speaker cap measures and its
+            // AudioTrack is never rebuilt at the swap (row 421).
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                preferredDeviceId?.let { id ->
+                    runCatching {
+                        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                            .find { it.id == id }
+                            ?.let { pre.setPreferredAudioDevice(it) }
+                    }
+                }
             }
             pre.prepare()
             instantVideoPlayer = pre
@@ -11942,6 +12384,8 @@ class MusicService :
         eqProcessor: CustomEqualizerAudioProcessor,
         normProcessor: iad1tya.echo.music.eq.audio.NormalizationGainAudioProcessor,
         limiterProcessor: iad1tya.echo.music.eq.audio.TruePeakLimiterAudioProcessor,
+        djFilter: iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor,
+        highFrequencyRestorer: iad1tya.echo.music.playback.audio.HighFrequencyRestorationAudioProcessor,
     ) =
         object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -11987,7 +12431,9 @@ class MusicService :
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .setAudioProcessorChain(
                         DefaultAudioSink.DefaultAudioProcessorChain(
+                            highFrequencyRestorer, // row 1200: first, on the decoder's own output (its cutoff is measured there)
                             silenceProcessor,
+                            djFilter, // row 1180: before the EQ, whose -1 dBFS limiter must follow the filter
                             eqProcessor,
                             normProcessor,
                             limiterProcessor
@@ -12021,6 +12467,16 @@ class MusicService :
                     private var tapChannels = 0
                     private var tapLastBuffer: java.nio.ByteBuffer? = null
                     private var tapMeasuredEnd = -1
+                    /** Row 1201: «Forma de onda» bar. Reads this sink's input; a no-op unless that style is selected. */
+                    private val waveTap = iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.tapFor(silenceProcessor)
+                    /** Row 1229: player.volume × the phone-speaker cap, set on the AudioTrack (after its buffer). */
+                    private val speakerCapVolume = iad1tya.echo.music.playback.audio.SpeakerVolumeCap.SinkVolume()
+
+                    /** Row 1229: called by this thread's own sink calls (every render loop while playing); no timer. */
+                    private fun followSpeakerCap() {
+                        speakerCapVolume.onTick(speakerVolumeCapGain, android.os.SystemClock.elapsedRealtime())
+                            ?.let { super.setVolume(it) }
+                    }
 
                     /** Non-null only while the delegate would take its float branch: the custom chain,
                      *  driven from here because the sink refuses to. Null = the sink's own int16 pipeline
@@ -12087,6 +12543,8 @@ class MusicService :
                         audioSinkConfig: androidx.media3.exoplayer.audio.AudioSink.AudioSinkConfig,
                     ) {
                         val inputFormat = audioSinkConfig.format
+                        // Row 1200 (review 2): the period this stream starts; it decides the track on both routes.
+                        highFrequencyRestorer.onSinkConfigured(audioSinkConfig.mediaPeriodId?.periodUid)
                         tapEncoding = inputFormat.pcmEncoding
                         tapSampleRate = inputFormat.sampleRate
                         tapChannels = inputFormat.channelCount
@@ -12142,7 +12600,9 @@ class MusicService :
                             // (isActive() == false) that an AudioProcessingPipeline would drop anyway.
                             val built = androidx.media3.common.audio.AudioProcessingPipeline(
                                 com.google.common.collect.ImmutableList.of(
+                                    highFrequencyRestorer, // row 1200: first here too (16-bit or float in, same format out)
                                     androidx.media3.exoplayer.audio.ToFloatPcmAudioProcessor(),
+                                    djFilter, // row 1180: the same filter on the float route, before the EQ's limiter
                                     eqProcessor,
                                 ),
                             )
@@ -12259,6 +12719,7 @@ class MusicService :
                         presentationTimeUs: Long,
                         encodedAccessUnitCount: Int,
                     ): Boolean {
+                        followSpeakerCap() // row 1229
                         // PLAN A3 revert runs BEFORE the tap: once it hands back to the int16 chain the
                         // detector is fed in-chain, and measuring this buffer here as well would count it twice.
                         // Only on a FRESH renderer buffer: one with nothing left was already queued into the
@@ -12322,6 +12783,13 @@ class MusicService :
                                 tapMeasuredEnd = end
                             }
                         }
+                        // Row 1201: absolute reads only (no copy, no position change); first offer of each timestamp only.
+                        if (iad1tya.echo.music.playback.waveseek.WaveSeekTap.enabled) {
+                            try {
+                                waveTap.record(buffer, presentationTimeUs, tapEncoding, tapSampleRate, tapChannels)
+                            } catch (_: RuntimeException) {
+                            }
+                        }
                         val dsp = hiResDsp
                             ?: return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
                         // (dspActivationPending is resolved by the chainDrainPending block above: it is only
@@ -12348,6 +12816,7 @@ class MusicService :
                     }
 
                     override fun playToEndOfStream() {
+                        followSpeakerCap() // row 1229
                         // FLOAT pipeline never calls the processor's queueEndOfStream (it isn't in the
                         // chain) — mirror the EOS trailing-silence snapshot from here. Idempotent.
                         runCatching { silenceProcessor.markEndOfStreamExternal() }
@@ -12376,6 +12845,8 @@ class MusicService :
                     }
 
                     override fun flush() {
+                        // Row 1200 (round 2): only the renderer's seek/discontinuity flush comes through here, on both routes.
+                        highFrequencyRestorer.onSeek()
                         hiResDsp?.flush()
                         hiResEosQueued = false
                         // The flush above activates a deferred 16-bit pipeline, and it is safe here: the
@@ -12392,6 +12863,7 @@ class MusicService :
                         // decoder may hand back the SAME ByteBuffer instance with new content.
                         tapLastBuffer = null
                         tapMeasuredEnd = -1
+                        waveTap.onFlush() // row 1201
                         super.flush()
                     }
 
@@ -12411,7 +12883,25 @@ class MusicService :
                         lastSinkConfig = null
                         tapLastBuffer = null
                         tapMeasuredEnd = -1
+                        waveTap.onFlush() // row 1201
                         super.reset()
+                    }
+
+                    // Row 1229: every player.volume write (slider, mute, fades, crossfade, sleep timer) arrives here through the
+                    // renderer; the cap multiplies in, so no writer has to know about it.
+                    override fun setVolume(volume: Float) {
+                        super.setVolume(speakerCapVolume.onRequested(volume))
+                    }
+
+                    override fun play() {
+                        speakerCapVolume.onStart(speakerVolumeCapGain)?.let { super.setVolume(it) } // row 1229
+                        super.play()
+                    }
+
+                    /** Row 1201: media time = pts − this offset (media3 1.11.1 DefaultAudioSink does the same). */
+                    override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
+                        waveTap.onStreamOffset(outputStreamOffsetUs)
+                        super.setOutputStreamOffsetUs(outputStreamOffsetUs)
                     }
 
                     override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
@@ -13158,6 +13648,7 @@ class MusicService :
         }
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         if (lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.release() // row 918
+        runCatching { speakerVolumeCap.release() } // row 1229
         castConnectionHandler?.release()
         // Registry 764: same exact non-blocking read as the shutdown receiver.
         runCatching { saveNoRepeatMemory(synchronous = true) }
@@ -13234,7 +13725,38 @@ class MusicService :
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession
 
+    /**
+     * Registry 1099: the widget buttons and the media buttons start this service with startForegroundService(), which
+     * obliges a startForeground() within seconds or the system shows «Aura no responde». media3 only calls it when local
+     * playback really starts, so a like, a next/previous while paused, remote mode or nothing to resume never did. Go
+     * foreground with the notification already shown (or a bare one) and let media3 take it over at its next update;
+     * with an empty queue media3 never posts one, so that case leaves the foreground at once.
+     */
+    private fun satisfyForegroundStart() {
+        runCatching {
+            val shown = getSystemService(NotificationManager::class.java)?.activeNotifications
+                ?.firstOrNull { it.id == NOTIFICATION_ID }?.notification
+            val notification = shown ?: NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_nobg)
+                .setContentTitle(getString(R.string.music_player))
+                .build()
+            androidx.core.app.ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0,
+            )
+            if (player.currentTimeline.isEmpty) {
+                androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
+            }
+        }.onFailure { Timber.tag(TAG).w(it, "Could not satisfy the foreground start of a widget or media button") }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            MusicWidgetReceiver.ACTION_PLAY_PAUSE, MusicWidgetReceiver.ACTION_LIKE, MusicWidgetReceiver.ACTION_NEXT,
+            MusicWidgetReceiver.ACTION_PREVIOUS, Intent.ACTION_MEDIA_BUTTON -> satisfyForegroundStart()
+        }
         when (intent?.action) {
             MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
                 if (player.isPlaying) {
@@ -13271,6 +13793,7 @@ class MusicService :
                 updateWidgetUI(player.isPlaying)
             }
             MusicWidgetReceiver.ACTION_UPDATE_WIDGET -> {
+                widgetManager.requestFullRender()
                 updateWidgetUI(player.isPlaying)
             }
             ACTION_CLEAR_SONG_CACHE -> {
@@ -13287,7 +13810,19 @@ class MusicService :
             }
             // Turntable widget: sent when a widget is added/resized so it stops showing the default layout.
             TurntableWidgetReceiver.ACTION_UPDATE_TURNTABLE_WIDGET -> {
+                widgetManager.requestFullRender()
                 updateWidgetUI(player.isPlaying)
+            }
+        }
+
+        // Fresh review (row 1099): a widget tap that leaves nothing playing here (remote mode, Me gusta or a skip in pause)
+        // gets no notification update from media3, so the start's foreground ends now; the notification stays.
+        when (intent?.action) {
+            MusicWidgetReceiver.ACTION_PLAY_PAUSE, MusicWidgetReceiver.ACTION_LIKE, MusicWidgetReceiver.ACTION_NEXT,
+            MusicWidgetReceiver.ACTION_PREVIOUS -> if (!player.playWhenReady) {
+                runCatching {
+                    androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_DETACH)
+                }
             }
         }
 
@@ -13453,6 +13988,15 @@ class MusicService :
                 val screenOn = (getSystemService(POWER_SERVICE) as? android.os.PowerManager)
                     ?.isInteractive != false
                 when {
+                    hasWidgets && player.isPlaying && screenOn && iad1tya.echo.music.utils.AppForeground.visible.value &&
+                        !iad1tya.echo.music.utils.AppForeground.inPictureInPicture.value -> {
+                        // Row 1274: Aura itself fills the screen, so no home-screen widget is visible; park until it leaves
+                        // or shrinks to a picture-in-picture window, which leaves the home screen showing (no polling).
+                        combine(
+                            iad1tya.echo.music.utils.AppForeground.visible,
+                            iad1tya.echo.music.utils.AppForeground.inPictureInPicture,
+                        ) { visible, inPip -> visible && !inPip }.first { !it }
+                    }
                     hasWidgets && player.isPlaying && screenOn -> {
                         updateWidgetUI(true)
                         delay(1000)
@@ -13508,6 +14052,10 @@ class MusicService :
             try {
                 if (castConnectionHandler == null) castConnectionHandler = CastConnectionHandler(this, scope, this)
                 castConnectionHandler?.initialize()
+                // Row 1229 (review 5): while casting, Aura's music is not on the phone speaker (offload veto and its reason).
+                castConnectionHandler?.isCasting?.let { casting ->
+                    scope.launch { casting.collect { speakerVolumeCap.onCastingChanged(it) } }
+                }
                 timber.log.Timber.d("Google Cast initialized")
             } catch (e: Exception) {
                 timber.log.Timber.e(e, "Failed to initialize Google Cast")
@@ -13574,6 +14122,9 @@ class MusicService :
 
 
     internal var lastCrossfadeTraceKey: String? = null
+    internal var lastArmedTraceKey: String? = null // row 1260: `armed` once per song and player
+    // Row 1260: when the crossfade's outgoing player was paused for the crossfade (0 = it was not); only that one resumes.
+    internal var crossfadeOutPausedAtMs = 0L
 
 
 
@@ -13643,6 +14194,12 @@ class MusicService :
          * whole play history (owner: never bring back anything ever played); the query scans every event either way.
          */
         private const val NO_REPEAT_HISTORY_LIMIT = Int.MAX_VALUE
+
+        /**
+         * Row 1218: how long a burst of like / dislike / «Menos de esto» taps waits before the upcoming smart songs are re-ranked
+         * once. A chosen value (not measured): long enough for a double tap or an undo, short enough to look immediate.
+         */
+        private const val TASTE_REACT_DEBOUNCE_MS = 1500L
 
         const val ROOT = "root"
         const val SONG = "song"

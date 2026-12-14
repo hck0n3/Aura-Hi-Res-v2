@@ -77,6 +77,8 @@ import iad1tya.echo.music.constants.LibraryFilter
 import iad1tya.echo.music.constants.ListenTogetherInTopBarKey
 import iad1tya.echo.music.constants.LyricsAnimationStyle
 import iad1tya.echo.music.constants.LyricsAnimationStyleKey
+import iad1tya.echo.music.constants.LyricsUnderCoverDefault
+import iad1tya.echo.music.constants.LyricsUnderCoverKey
 import iad1tya.echo.music.constants.LyricsStandardBlurKey
 import iad1tya.echo.music.constants.LyricsTextPositionKey
 import iad1tya.echo.music.constants.LyricsTextSizeKey
@@ -113,6 +115,7 @@ import iad1tya.echo.music.ui.component.Material3SettingsItem
 import iad1tya.echo.music.ui.component.PlayerSliderTrack
 import iad1tya.echo.music.ui.component.SquigglySlider
 import iad1tya.echo.music.ui.component.WavySlider
+import iad1tya.echo.music.ui.component.WaveformSliderTrack
 import iad1tya.echo.music.ui.theme.DefaultThemeColor
 import iad1tya.echo.music.ui.theme.PlayerSliderColors
 import iad1tya.echo.music.ui.theme.rememberNewUiForcesDarkTheme
@@ -220,6 +223,7 @@ fun AppearanceSettings(
         LyricsAnimationStyleKey,
         defaultValue = LyricsAnimationStyle.echomusic_1
     )
+    val (lyricsUnderCover, onLyricsUnderCoverChange) = rememberPreference(LyricsUnderCoverKey, defaultValue = LyricsUnderCoverDefault)
     val (lyricsTextSize, onLyricsTextSizeChange) = rememberPreference(LyricsTextSizeKey, defaultValue = 24f)
     val (lyricsLineSpacing, onLyricsLineSpacingChange) = rememberPreference(LyricsLineSpacingKey, defaultValue = 1.3f)
     val (lyricsGlowEffect, onLyricsGlowEffectChange) = rememberPreference(LyricsGlowEffectKey, defaultValue = false)
@@ -423,6 +427,7 @@ fun AppearanceSettings(
                     LyricsAnimationStyle.echomusic_1 -> stringResource(R.string.echomusic_1)
                     LyricsAnimationStyle.LYRICS_V2 -> stringResource(R.string.lyrics_v2_fluid)
                     LyricsAnimationStyle.METRO_LYRICS -> stringResource(R.string.lyrics_animation_metro)
+                    LyricsAnimationStyle.SIMPMUSIC -> stringResource(R.string.lyrics_animation_simpmusic)
                 }
             }
         )
@@ -912,6 +917,60 @@ fun AppearanceSettings(
                         )
                     }
                 }
+                // Registry row 1201: «Forma de onda», a fifth choice on its own row; the four above are unchanged.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .aspectRatio(1f)
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(
+                                1.dp,
+                                if (sliderStyle == SliderStyle.WAVEFORM) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(16.dp)
+                            )
+                            .clickable {
+                                onSliderStyleChange(SliderStyle.WAVEFORM)
+                                onSquigglySliderChange(false)
+                                showSliderOptionDialog = false
+                            }
+                            .padding(12.dp)
+                    ) {
+                        val waveformPreviewState = remember { SliderState(0.4f, trackRange = 0f..1f) }
+                        // A fixed sample shape for the preview only; the player draws each song's own waveform.
+                        val waveformPreviewLevels = remember {
+                            FloatArray(40) { i -> 0.25f + 0.75f * kotlin.math.abs(kotlin.math.sin(i * 0.7f) * kotlin.math.cos(i * 0.23f)) }
+                        }
+                        Slider(
+                            state = waveformPreviewState,
+                            onValueChange = {  },
+                            // Row 1224: the waveform rail draws its own thumb, as in the player.
+                            thumb = { Spacer(modifier = Modifier.size(0.dp)) },
+                            track = { sliderState ->
+                                WaveformSliderTrack(
+                                    sliderState = sliderState,
+                                    colors = sliderPreviewColors,
+                                    enabled = true,
+                                    levels = waveformPreviewLevels,
+                                )
+                            },
+                            colors = sliderPreviewColors,
+                            enabled = false,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = stringResource(R.string.slider_style_waveform),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
     }
@@ -926,10 +985,11 @@ fun AppearanceSettings(
         .then(Modifier.fillMaxSize().auraScreenBackground(bloom, intensity = 0.32f))
         .windowInsetsPadding(
             LocalPlayerAwareWindowInsets.current.only(
-                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                WindowInsetsSides.Horizontal
             )
         )
         .verticalScroll(rememberScrollState())
+        .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
         .padding(horizontal = 16.dp)
 
     Column(contentModifier) {
@@ -1095,6 +1155,7 @@ fun AppearanceSettings(
 
         Material3SettingsGroup(
             title = stringResource(id = R.string.mini_player),
+            dialLabel = stringResource(R.string.settings_dial_mini_player),
             items = buildList {
                 add(
                     Material3SettingsItem(
@@ -1376,6 +1437,7 @@ fun AppearanceSettings(
                                     R.string.wavy
                                 )
                                 SliderStyle.SLIM -> stringResource(R.string.slim)
+                                SliderStyle.WAVEFORM -> stringResource(R.string.slider_style_waveform)
                             }
                         )
                     },
@@ -1668,10 +1730,33 @@ fun AppearanceSettings(
                                 LyricsAnimationStyle.APPLE_V2 -> stringResource(R.string.apple_music_style_letter)
                                 LyricsAnimationStyle.LYRICS_V2 -> stringResource(R.string.lyrics_v2_fluid)
                                 LyricsAnimationStyle.METRO_LYRICS -> stringResource(R.string.lyrics_animation_metro)
+                                LyricsAnimationStyle.SIMPMUSIC -> stringResource(R.string.lyrics_animation_simpmusic)
                             }
                         )
                     },
                     onClick = { ActionLog.tap(ActionId.SETAPP_LYRICS_ANIMATION_STYLE); showLyricsAnimationStyleDialog = true }
+                ),
+                // Row 1196 (owner 2026-12-13): the SimpMusic-style lyrics card under the new design's phone player.
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
+                    title = { Text(stringResource(R.string.lyrics_under_cover)) },
+                    description = { Text(stringResource(R.string.lyrics_under_cover_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = lyricsUnderCover,
+                            onCheckedChange = onLyricsUnderCoverChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (lyricsUnderCover) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onLyricsUnderCoverChange(!lyricsUnderCover) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.lyrics),
@@ -1991,6 +2076,7 @@ fun AppearanceSettings(
 
         Material3SettingsGroup(
             title = stringResource(R.string.auto_playlists),
+            dialLabel = stringResource(R.string.settings_dial_auto_playlists),
             items = listOf(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.favorite),

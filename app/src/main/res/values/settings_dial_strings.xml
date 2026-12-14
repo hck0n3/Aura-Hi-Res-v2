@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Registry 1113: short group names for the jump dial of the Ajustes pages («C · Dial»), where the title does not fit a cell. -->
+    <string name="settings_dial_mini_player">Mini</string>
+    <string name="settings_dial_auto_playlists">Lists</string>
+</resources>

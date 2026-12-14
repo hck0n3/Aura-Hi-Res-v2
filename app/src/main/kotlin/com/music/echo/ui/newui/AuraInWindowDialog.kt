@@ -40,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.widthIn
+import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
 import iad1tya.echo.music.ui.utils.tvModalFocusGroup
 
@@ -164,7 +165,12 @@ private fun AuraInWindowDialogPanel(
 
     // WIDE WINDOWS (owner 2026-10-19): in an unfolded foldable EVERY floating window is a card — centred, four large
     // corners, a soft shadow and a lit edge, no drag handle (see AuraWindowRecipe.kt). A phone keeps what it had.
-    val wide = rememberAuraWideWindows()
+    // Row 1214 (owner 2026-12-14, «en modo plegable siento que no se parecen los menús flotantes al estilo que ya tenemos en el
+    // móvil»): an unfolded foldable or a tablet now shows the phone's windows (the sheet from the bottom edge with its drag
+    // handle, or the centred card) at the wide widths; the card stays only on a remote-driven wide window — TV, car, TV box (D-pad).
+    val wideWidths = rememberAuraWideWindows()
+    val tvOrCar = rememberIsTvOrCar()
+    val wide = wideWidths && tvOrCar
     val windowEnter = rememberAuraWindowEnter(wide)
     val windowExit = rememberAuraWindowExit(wide)
     val shape = when {
@@ -241,8 +247,9 @@ private fun AuraInWindowDialogPanel(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .auraSheetDragOffset(drag)
-                        // widthIn VA ANTES de fillMaxWidth: así fillMaxWidth llena el tope, no la ventana.
-                        .widthIn(max = AuraSheetMaxWidthDp.dp)
+                        // widthIn VA ANTES de fillMaxWidth: así fillMaxWidth llena el tope, no la ventana. Row 1214: a wide window,
+                        // the wide widths (a compact sheet — audio output, downloads, the account — narrower than a full page).
+                        .widthIn(max = (if (!wideWidths) AuraSheetMaxWidthDp else if (fullHeight) AuraWidePageWidthDp else AuraWideCompactWidthDp).dp)
                         .fillMaxWidth()
                         .then(if (fullHeight) Modifier.fillMaxHeight(fraction = 0.85f) else Modifier)
                 },
@@ -263,6 +270,8 @@ private fun AuraInWindowDialogPanel(
                         // A tap on the panel must not reach the scrim's dismiss detector (nor, fading out, eat the next one).
                         .then(if (visible) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier)
                         .then(
+                            // Row 1139 (owner 2026-12-13): no window is a solid sheet — the account sheet's opaque fill of row 1112 is
+                            // gone; every window wears this glass.
                             when {
                                 // PORTED: a sibling of the haze source — the glass renders, so this is
                                 // the mini pill's exact material (shellGlass film + hairline). The one

@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.screens.settings
 
+import iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -26,6 +27,9 @@ import iad1tya.echo.music.ui.newui.AuraPanel
 import iad1tya.echo.music.ui.newui.AuraPanelSkin
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlateLabel
+import iad1tya.echo.music.ui.component.auraSettingsDialOn
+import iad1tya.echo.music.ui.component.dialPlates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -106,13 +110,18 @@ fun UptimeScreen(
     // ONE flag read for the whole screen, mirroring AboutScreen: this is a
     // hand-rolled-card screen (no Material3SettingsGroup / Items.kt row to inherit the skin from),
     // so it goes through the AuraPanel seam directly. See ui/newui/AuraPanel.kt.
-    val skin = rememberAuraPanelSkin()
-    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    // Row 1137: on «C · Dial» each service card is a group's opaque plate under the group's label.
+    val skin = rememberAuraPanelSkin().dialPlates()
+    val dial = auraSettingsDialOn()
+    // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
+    val deepSettings = skin.darkGround && auraOnSettingsDeepGround()
+    val ground = if (deepSettings) Color.Transparent else if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
 
     Scaffold(
         containerColor = ground,
         topBar = {
             iad1tya.echo.music.ui.component.AuraTopAppBar(
+                deepGround = deepSettings, // Row 1131 review: a flat ground keeps a flat bar; row 1213: on the Ajustes deep ground, its depth.
                 title = { Text(stringResource(R.string.service_uptime)) },
                 navigationIcon = {
                     IconButton(onClick = navController::navigateUp) {
@@ -133,17 +142,17 @@ fun UptimeScreen(
                 ),
             )
         },
-        contentWindowInsets = LocalPlayerAwareWindowInsets.current
+        contentWindowInsets = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text(
+                if (dial) AuraSettingsDialPlateLabel(stringResource(R.string.music_providers)) else Text(
                     text = stringResource(R.string.music_providers),
                     style = AuraType.MenuGroupLabel,
                     fontWeight = FontWeight.Normal,
@@ -156,7 +165,7 @@ fun UptimeScreen(
             }
             item {
                 Spacer(modifier = Modifier.height(16.dp))
-                Text(
+                if (dial) AuraSettingsDialPlateLabel(stringResource(R.string.canvas_providers)) else Text(
                     text = stringResource(R.string.canvas_providers),
                     style = AuraType.MenuGroupLabel,
                     fontWeight = FontWeight.Normal,

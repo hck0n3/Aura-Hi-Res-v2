@@ -240,6 +240,7 @@ fun AuraAutoPlaylistScreen(
         songs = currentSongs,
         contextId = contextId,
         aboutTitleRes = R.string.about_album,
+        navController = navController,
         aboutText = stringResource(R.string.aura_auto_playlist_about, playlist),
         onBack = { navController.navigateUp() },
         emptyText = emptyText,
@@ -436,7 +437,7 @@ private fun AuraDownloadStorageCard(
             // Row 897: the TV remote's ring (the collection list around it rings its own rows).
             .tvFocusable(rememberAuraTvFocus(), AuraShapes.Card, scaleFocused = 1f)
             .clip(AuraShapes.Card)
-            .background(AuraPalette.SurfaceFill)
+            .background(AuraPalette.CardFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .auraClickableInternal(
                 onClick = { ActionLog.tap(ActionId.AUTOPL_STORAGE); onOpenStorageSettings() },

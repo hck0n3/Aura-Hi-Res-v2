@@ -20,6 +20,12 @@ crons = ["*/30 * * * *"]
 # Secrets (wrangler secret put …):
 #   SIGNING_KEY  PKCS8 private key printed by `npm run keygen`
 #   ADMIN_TOKEN  a long random string only you know
+#   GH_APP_ID, GH_APP_PRIVATE_KEY, GH_APP_INSTALLATION_ID (optional)
+#                      preferred: a GitHub App installed ONLY on hck0n3/Aura-Hi-Res-v2 with ONLY «Actions: Read and write». The
+#                      */30 cron mints a one-hour token per run and starts «Player autoheal» (workflow_dispatch). Its runs show as
+#                      «<app>[bot]», which gradle.yml and player-publish.yml refuse. Without these the cron only watches.
+#   GH_DISPATCH_TOKEN  fallback only: a fine-grained personal token. WARNING: it acts as YOU, so «Actions: write» also lets it start
+#                      gradle.yml (beta AND stable releases) and the manual «Publicar»; the owner-only guards cannot tell it apart.
 # Optional email alert (verify the address once in Cloudflare ▸ Email Routing, then uncomment):
 # [[send_email]]
 # name = "ALERT"

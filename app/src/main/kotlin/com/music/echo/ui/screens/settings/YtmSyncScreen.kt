@@ -126,8 +126,9 @@ fun YtmSyncScreen(
         Column(
             modifier = Modifier
                 .padding(padding)
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal))
                 .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
                 .padding(horizontal = 16.dp),
         ) {
             if (!isLoggedIn) {
@@ -154,7 +155,7 @@ fun YtmSyncScreen(
             Text(
                 "Sincroniza toda tu biblioteca con la cuenta: me gusta, playlists, suscripciones y lo que " +
                     "crees aquí. Puedes hacerlo ahora (sigue en segundo plano aunque cierres la app) o " +
-                    "dejar que se actualice sola cada 3 días.",
+                    "activar que se actualice sola cada día, cada 3 días o cada semana.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 12.dp),

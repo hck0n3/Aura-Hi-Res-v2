@@ -31,7 +31,9 @@ val ThumbnailCornerRadius = 6.dp
 
 val PlayerHorizontalPadding = 32.dp
 
+// Row 1159 (owner 2026-12-13: «sus animaciones se traban»): StiffnessMediumLow, was StiffnessLow (a ~0.7 s tail on every
+// fold of the bar and every slide of the mini to its new rest).
 val NavigationBarAnimationSpec = spring<Dp>(
     dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessLow
+    stiffness = Spring.StiffnessMediumLow
 )

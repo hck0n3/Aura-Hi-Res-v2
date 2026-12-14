@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.newui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -20,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -28,12 +28,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.stats.StatsFormat
+import iad1tya.echo.music.ui.theme.AuraInterDisplay
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -51,18 +54,29 @@ import kotlin.math.sin
  * Static drawings of the user's own numbers, nothing else: no image is loaded here and nothing leaves the phone. Each chart
  * grows once when its card settles: [progress] is the card's finite entry animation (snapped with reduced motion), read only
  * in the draw phase, so a growing chart redraws its own canvas and nothing else. No loop, no clock, no blur.
+ *
+ * Style B (owner 2026-12-12, registry row 1104): drawn in the ink of the card's flat colour ([LocalAuraWrappedSwatch]) as
+ * solid square blocks, the highlight in the colour each chart is given.
  */
 
 /** Small labels under a chart (months, days of the week). */
 private val AuraWrappedChartLabel = AuraType.Technical.copy(fontSize = 11.sp)
 
-/** The quiet ink of the values that are not the highlight. */
+/** The ink of the values that are not the highlight: the card's own ink, solid (style B). */
 @Composable
-private fun auraWrappedChartRest(): Color = AuraPalette.OnGround.copy(alpha = 0.30f)
+private fun auraWrappedChartRest(): Color = LocalAuraWrappedSwatch.current.ink
+
+/** The empty track under a chart: the card's ink, faint. */
+@Composable
+private fun auraWrappedChartTrack(): Color = LocalAuraWrappedSwatch.current.ink.copy(alpha = 0.12f)
+
+/** The labels round a chart: the card's ink, a step quieter than the highlight's (85 %, fresh review: at 70 % the 11 sp labels fell under 4.5:1 on some swatches). */
+@Composable
+private fun auraWrappedChartLabelInk(): Color = LocalAuraWrappedSwatch.current.ink.copy(alpha = 0.85f)
 
 /**
- * One rounded bar per value, the tallest filling [height]; the bar at [highlight] (the peak) in [accent], the others in a
- * quieter ink, over the empty track. [labels], when given, sit one under each bar.
+ * One solid block per value, the tallest filling [height]; the block at [highlight] (the peak) in [accent], the others in
+ * the card's ink, over the empty track. [labels], when given, sit one under each bar.
  */
 @Composable
 internal fun AuraWrappedBars(
@@ -76,7 +90,8 @@ internal fun AuraWrappedBars(
 ) {
     val fractions = remember(values) { StatsFormat.fractions(values) }
     val rest = auraWrappedChartRest()
-    val track = AuraPalette.TrackEmpty
+    val track = auraWrappedChartTrack()
+    val labelInk = auraWrappedChartLabelInk()
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Canvas(
             Modifier
@@ -86,18 +101,16 @@ internal fun AuraWrappedBars(
             if (fractions.isEmpty()) return@Canvas
             val grow = progress().coerceIn(0f, 1f)
             val slot = size.width / fractions.size
-            val width = (slot * 0.62f).coerceAtLeast(1f)
-            val corner = CornerRadius(width / 2f, width / 2f)
+            val width = (slot * 0.8f).coerceAtLeast(1f)
             fractions.forEachIndexed { i, f ->
                 val x = mirrored(i * slot + (slot - width) / 2f, width)
-                drawRoundRect(color = track, topLeft = Offset(x, 0f), size = Size(width, size.height), cornerRadius = corner)
+                drawRect(color = track, topLeft = Offset(x, 0f), size = Size(width, size.height))
                 if (f > 0f) {
-                    val h = (size.height * f).coerceAtLeast(width) * grow
-                    drawRoundRect(
+                    val h = (size.height * f).coerceAtLeast(2.dp.toPx()) * grow
+                    drawRect(
                         color = if (i == highlight) accent else rest,
                         topLeft = Offset(x, size.height - h),
                         size = Size(width, h),
-                        cornerRadius = corner,
                     )
                 }
             }
@@ -108,7 +121,7 @@ internal fun AuraWrappedBars(
                     Text(
                         text = label,
                         style = AuraWrappedChartLabel,
-                        color = if (i == highlight) AuraPalette.OnGround else AuraPalette.OnGroundFaint,
+                        color = if (i == highlight) rest else labelInk,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
@@ -140,7 +153,8 @@ internal fun AuraWrappedClock(
 ) {
     val fractions = remember(values) { StatsFormat.fractions(values.take(24)) }
     val rest = auraWrappedChartRest()
-    val track = AuraPalette.TrackEmpty
+    val track = auraWrappedChartTrack()
+    val labelInk = auraWrappedChartLabelInk()
     Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(
             Modifier
@@ -169,7 +183,7 @@ internal fun AuraWrappedClock(
             "0" to Alignment.TopCenter, "6" to AbsoluteAlignment.CenterRight,
             "12" to Alignment.BottomCenter, "18" to AbsoluteAlignment.CenterLeft,
         )) {
-            Text(text = text, style = AuraWrappedChartLabel, color = AuraPalette.OnGroundFaint, modifier = Modifier.align(place))
+            Text(text = text, style = AuraWrappedChartLabel, color = labelInk, modifier = Modifier.align(place))
         }
         center()
     }
@@ -187,7 +201,7 @@ internal fun AuraWrappedRing(
     progress: () -> Float,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val track = AuraPalette.TrackEmpty
+    val track = auraWrappedChartTrack()
     Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val grow = progress().coerceIn(0f, 1f)
@@ -211,12 +225,11 @@ internal fun AuraWrappedRing(
 /** A bar split into [segments] (fraction and colour each), the whole width = 100 %. */
 @Composable
 internal fun AuraWrappedSegments(segments: List<Pair<Float, Color>>, height: Dp, progress: () -> Float) {
-    val track = AuraPalette.TrackEmpty
+    val track = auraWrappedChartTrack()
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(height)
-            .clip(AuraShapes.Pill),
+            .height(height),
     ) {
         drawRect(track)
         val grow = progress().coerceIn(0f, 1f)
@@ -230,15 +243,14 @@ internal fun AuraWrappedSegments(segments: List<Pair<Float, Color>>, height: Dp,
     }
 }
 
-/** A thin bar, [fraction] of the width filled with [color] (the songs' minutes). */
+/** A thick rule, [fraction] of the width filled with [color] (the songs' minutes), over a faint full-width one. */
 @Composable
 internal fun AuraWrappedMeter(fraction: Float, color: Color, progress: () -> Float, modifier: Modifier = Modifier) {
-    val track = AuraPalette.TrackEmpty
+    val track = LocalAuraWrappedSwatch.current.ink.copy(alpha = 0.22f)
     Canvas(
         modifier
             .fillMaxWidth()
-            .height(5.dp)
-            .clip(AuraShapes.Pill),
+            .height(3.dp),
     ) {
         drawRect(track)
         val w = size.width * fraction.coerceIn(0f, 1f) * progress().coerceIn(0f, 1f)
@@ -265,9 +277,10 @@ internal fun AuraWrappedCalendar(
     val locale = Locale.getDefault()
     val firstDay = remember(locale) { auraWrappedWeek(locale).first() }
     val max = remember(days) { days.values.maxOrNull()?.coerceAtLeast(1L) ?: 1L }
-    val lit = AuraPalette.OnGround
-    val track = AuraPalette.TrackEmpty
-    val ring = AuraPalette.OnGround
+    val lit = auraWrappedChartRest()
+    val track = auraWrappedChartTrack()
+    val ring = auraWrappedChartRest()
+    val labelInk = auraWrappedChartLabelInk()
     if (month == null) {
         Canvas(
             Modifier
@@ -302,7 +315,7 @@ internal fun AuraWrappedCalendar(
                     Text(
                         text = name,
                         style = AuraWrappedChartLabel,
-                        color = AuraPalette.OnGroundFaint,
+                        color = labelInk,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
@@ -346,7 +359,7 @@ private fun DrawScope.calendarCell(
     ring: Color,
     shown: Float,
 ) {
-    val corner = CornerRadius(side * 0.28f, side * 0.28f)
+    val corner = CornerRadius.Zero
     drawRoundRect(track, topLeft = Offset(x, y), size = Size(side, side), cornerRadius = corner)
     if (shown <= 0f) return
     val ms = days[day] ?: 0L
@@ -363,44 +376,53 @@ private fun DrawScope.calendarCell(
             ring.copy(alpha = shown),
             topLeft = Offset(x - width, y - width),
             size = Size(side + 2 * width, side + 2 * width),
-            cornerRadius = CornerRadius(side * 0.36f, side * 0.36f),
+            cornerRadius = CornerRadius.Zero,
             style = Stroke(width),
         )
     }
 }
 
-/** A calendar sheet for one day: the month on a band of [accent], the day's number large, the day of the week under it. */
+/**
+ * A calendar sheet for one day, style B: framed in the card's ink, the month on an ink band in the card's colour, the
+ * day's number large in [accent], the day of the week under it.
+ */
 @Composable
 internal fun AuraWrappedDaySheet(day: LocalDate, accent: Color, width: Dp) {
     val locale = Locale.getDefault()
-    val monthName = remember(day, locale) { day.month.getDisplayName(TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) } }
+    val swatch = LocalAuraWrappedSwatch.current
+    val monthName = remember(day, locale) { day.month.getDisplayName(TextStyle.FULL_STANDALONE, locale).uppercase(locale) }
     val weekday = remember(day, locale) { day.dayOfWeek.getDisplayName(TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) } }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(width)
-            .clip(AuraShapes.Card)
-            .background(AuraPalette.OnGround.copy(alpha = 0.10f)),
+            .border(3.dp, swatch.ink),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(accent)
+                .background(swatch.ink)
                 .padding(vertical = 8.dp),
         ) {
-            Text(text = monthName, style = AuraType.CalloutTitle, color = AuraPalette.OnAccent, maxLines = 1, overflow = AuraDefaultOverflow)
+            Text(
+                text = monthName,
+                style = AuraType.CalloutTitle.copy(fontWeight = FontWeight.W800, letterSpacing = 0.12.em),
+                color = swatch.ground,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
         }
         Text(
             text = day.dayOfMonth.toString(),
-            style = AuraType.ScreenTitle.copy(fontSize = 72.sp, lineHeight = 80.sp),
-            color = AuraPalette.OnGround,
+            style = AuraType.ScreenTitle.copy(fontFamily = AuraInterDisplay, fontWeight = FontWeight.W900, fontSize = 72.sp, lineHeight = 80.sp),
+            color = accent,
             modifier = Modifier.padding(top = 6.dp),
         )
         Text(
             text = weekday,
-            style = AuraType.RowSubtitle,
-            color = AuraPalette.OnGroundMuted,
+            style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.W700),
+            color = swatch.ink,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
             modifier = Modifier.padding(bottom = 12.dp),

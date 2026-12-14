@@ -1,7 +1,10 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -31,25 +34,59 @@ import androidx.compose.ui.graphics.lerp
 @Composable
 fun AuraCoverThemeScope(enabled: Boolean, content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
+    val scheme = rememberAuraCoverScheme(enabled, base)
+    // Row 1150 (review): the app's own scheme, as the outermost scope received it, for [AuraCoverThemeEntryScope].
+    CompositionLocalProvider(LocalAuraAppColorScheme provides (LocalAuraAppColorScheme.current ?: base)) {
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = MaterialTheme.typography,
+            shapes = MaterialTheme.shapes,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Row 1150 (review; owner 2026-12-13: «cada sección que toco hace un destello»): the cover's scheme for ONE screen of the
+ * NavHost, decided by that screen's own route ([auraCoverThemeRoute]) instead of the route on top. The shell's
+ * [AuraCoverThemeScope] follows the route on top, so a settings page still on screen while it left (back to the index, or out
+ * of the right pane) was recoloured with the app's accents for the frames of the move. [enabled] false is the app's own scheme
+ * (not the shell's), so a screen that is not a settings page keeps its colours while a page comes in over it. Nothing changes
+ * at rest: a screen is only ever on top with the scheme its own route gives it.
+ */
+@Composable
+internal fun AuraCoverThemeEntryScope(enabled: Boolean, content: @Composable () -> Unit) {
+    val app = LocalAuraAppColorScheme.current ?: MaterialTheme.colorScheme
+    MaterialTheme(
+        colorScheme = rememberAuraCoverScheme(enabled, app),
+        typography = MaterialTheme.typography,
+        shapes = MaterialTheme.shapes,
+        content = content,
+    )
+}
+
+/** The routes whose screen wears the cover's scheme (and stands on the cover's ground the shell paints): `settings/…`, `uptime`. */
+fun auraCoverThemeRoute(route: String?): Boolean = route?.startsWith("settings/") == true || route == "uptime"
+
+/** Row 1150 (review): the app's own scheme under the shell's [AuraCoverThemeScope]; null outside it. */
+private val LocalAuraAppColorScheme = compositionLocalOf<ColorScheme?> { null }
+
+/** [base] with the cover's accents and ink when [enabled]; [base] itself otherwise. */
+@Composable
+private fun rememberAuraCoverScheme(enabled: Boolean, base: ColorScheme): ColorScheme {
     val ground = AuraPalette.Ground
     val teal = AuraPalette.Teal
     val blue = AuraPalette.Blue
     val violet = AuraPalette.Violet
     val ink = AuraPalette.OnGround
     val onAccent = AuraPalette.OnAccent
-    val scheme = remember(enabled, base, ground, teal, blue, violet, ink, onAccent) {
+    return remember(enabled, base, ground, teal, blue, violet, ink, onAccent) {
         if (!enabled) {
             base
         } else {
             auraCoverScheme(base, ground, teal, blue, violet, ink, onAccent)
         }
     }
-    MaterialTheme(
-        colorScheme = scheme,
-        typography = MaterialTheme.typography,
-        shapes = MaterialTheme.shapes,
-        content = content,
-    )
 }
 
 /** The scheme [AuraCoverThemeScope] provides. Pure on colours, so it can be pinned by a test. */

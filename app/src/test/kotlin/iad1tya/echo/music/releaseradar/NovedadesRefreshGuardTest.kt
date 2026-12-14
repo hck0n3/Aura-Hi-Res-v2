@@ -56,6 +56,51 @@ class NovedadesRefreshGuardTest {
     }
 
     @Test
+    fun `the Proximamente scan pages through every followed artist, a page per scan`() {
+        // 30 followed artists, 12 a scan: 0 → 12 → 24 → back to 0.
+        assertEquals(12, ReleaseRadarRetention.nextPageOffset(0, 12, 30))
+        assertEquals(24, ReleaseRadarRetention.nextPageOffset(12, 12, 30))
+        assertEquals(0, ReleaseRadarRetention.nextPageOffset(24, 6, 30))
+        // Past a shrunk list (unfollows) the page is empty: the next scan starts again at 0.
+        assertEquals(0, ReleaseRadarRetention.nextPageOffset(36, 0, 20))
+        // No total from Spotify: it goes on until a page comes back empty.
+        assertEquals(24, ReleaseRadarRetention.nextPageOffset(12, 12, 0))
+        assertEquals(0, ReleaseRadarRetention.nextPageOffset(24, 0, 0))
+
+        // Wiring: one page of 12 from the stored offset (no longer always the first 12), advanced only when a discography answered.
+        val scan = kt("viewmodels/NovedadesViewModel.kt").substringAfter("private suspend fun scanUpcoming()")
+        assertFalse("the first 12 only", scan.contains("take(12)") || scan.contains("offset = 0)"))
+        assertTrue(scan.contains("Spotify.myArtists(limit = UPCOMING_SCAN_ARTISTS, offset = offset)"))
+        assertTrue(scan.contains("ReleaseRadarRetention.nextPageOffset(offset, page.rawCount, page.total)"))
+        assertTrue(scan.contains("if (scanned.any { it != null }) prefs.edit().putInt(UPCOMING_SCAN_OFFSET_KEY, next).apply()"))
+        assertTrue(scan.contains("const val UPCOMING_SCAN_ARTISTS = 12"))
+    }
+
+    @Test
+    fun `an open Novedades turns the day at midnight and on resume, phone and TV`() {
+        val screen = kt("ui/newui/AuraNovedadesScreen.kt")
+        val day = screen.substringAfter("internal fun rememberNovedadesToday(): LocalDate {").substringBefore("\n}\n")
+        // One wait until midnight (again if the clock moved back), never a poll; a fresh read on every resume.
+        val turn = day.substringAfter("LaunchedEffect(day) {").substringBefore("\n    }\n")
+        assertTrue(turn.contains("while (today == day) {"))
+        assertTrue(turn.contains("delay(Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay()).toMillis().coerceAtLeast(1L))"))
+        assertEquals("one delay only", 1, Regex("""\bdelay\(""").findAll(turn).count())
+        assertTrue(day.contains("LifecycleResumeEffect(Unit) {\n        day = LocalDate.now().toEpochDay()"))
+        val tv = kt("ui/tv/TvNovedadesScreen.kt")
+        for (src in listOf(screen, tv)) {
+            assertTrue(src.contains("val today = rememberNovedadesToday()\n    LaunchedEffect(today) { viewModel.onDayChanged(today) }"))
+            assertTrue("the card's label is asked again on a new day", src.contains("val status = key(today) { upcomingStatusLabel(item) }"))
+        }
+        // «Hoy» / «Ayer» pills: computed again on a new day, from that day.
+        assertTrue(screen.contains("val ages: Map<String, ReleaseAge> = remember(radar, today) {"))
+        assertTrue(screen.contains("NovedadesShelves.ageOf(r.releaseDate.toLocalDate(), today)"))
+        // «Próximamente» is filtered again on a new day, not only when a table changes.
+        val vm = kt("viewmodels/NovedadesViewModel.kt")
+        assertTrue(vm.contains("combine(database.upcomingReleases(), database.releasesByDateDesc(), dayTick) { upcoming, radar, _ ->"))
+        assertTrue(vm.contains("dayTick.value = day.toEpochDay()"))
+    }
+
+    @Test
     fun `the three artist lists rotate, persisted, and nothing else trims them to the first 80`() {
         for (key in listOf("SCAN_OFFSET_SPOTIFY_KEY", "SCAN_OFFSET_ITUNES_KEY", "SCAN_OFFSET_APPLE_KEY")) {
             assertTrue(key, worker.contains(".let { scanShare(it, $key) }"))
@@ -104,7 +149,8 @@ class NovedadesRefreshGuardTest {
         assertTrue(screen.contains("onClick = { ActionLog.tap(ActionId.NOV_RETRY); viewModel.refreshByUser() },"))
         val vm = kt("viewmodels/NovedadesViewModel.kt")
         val scan = vm.substringAfter("private suspend fun scanUpcoming()")
-        val prune = scan.indexOf("database.prunePastUpcoming(System.currentTimeMillis())")
+        // Row 1217: by the user's date (AppleReleases.pruneBefore), no longer the instant — still before (and without) the token.
+        val prune = scan.indexOf("database.prunePastUpcoming(AppleReleases.pruneBefore(LocalDate.now()))")
         val token = scan.indexOf("if (!ReleaseRadarWorker.spotifyTokenReady(context)) return")
         assertTrue("pruned before (and without) the token", prune in 0 until token)
         assertEquals("pruned once", 1, Regex("""prunePastUpcoming\(""").findAll(vm).count())

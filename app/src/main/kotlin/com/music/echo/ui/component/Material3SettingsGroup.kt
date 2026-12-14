@@ -42,8 +42,60 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import android.os.SystemClock
+import android.view.View
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import iad1tya.echo.music.LocalPlayerAwareWindowInsets
+import iad1tya.echo.music.R
+import iad1tya.echo.music.ui.newui.AuraDefaultOverflow
+import iad1tya.echo.music.ui.newui.AuraDialOnFill
+import iad1tya.echo.music.ui.newui.AuraDialOnInk
+import iad1tya.echo.music.ui.newui.AuraDialSquareColors
+import iad1tya.echo.music.ui.newui.AuraGlassCorner
+import iad1tya.echo.music.ui.newui.AuraIconDial
+import iad1tya.echo.music.ui.newui.AuraSearchSolidFill
+import kotlin.math.abs
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.AuraPanelSkin
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.AuraType
@@ -172,10 +224,22 @@ fun Material3SettingsGroup(
      * for the account menu; every settings screen keeps the flat sheet. Only on the dark premium ground.
      */
     glass: Boolean = false,
-    items: List<Material3SettingsItem>
+    items: List<Material3SettingsItem>,
+    /** Row 1113: the group's name in the page's jump dial when [title] is too long for a cell («Datos» for «Ahorro de datos»). */
+    dialLabel: String? = null,
+    /** Row 1113: false keeps a titled group out of the page's jump dial (the «Más ajustes de letras» links). */
+    inDial: Boolean = true,
 ) {
     val skin = rememberAuraSettingsSkin()
     val glassSlab = glass && skin.darkGround
+    // Row 1113 («C · Dial», owner 2026-12-12): on an Ajustes page (the frame provides the page, never on the TV or the car)
+    // the group is a small-capitals label over one opaque plate. Dialogs, the equalizer, glass slabs and every other screen
+    // keep the sheet below.
+    val dialPage = LocalAuraSettingsDialPage.current
+    if (dialPage != null && skin.darkGround && !glass) {
+        AuraSettingsDialGroup(page = dialPage, title = title, dialLabel = dialLabel, inDial = inDial, scrollState = scrollState, skin = skin, items = items)
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -447,5 +511,741 @@ data class Material3SettingsItem(
      * in the app keeps the inventory's behaviour exactly.
      */
     val keepDescriptionLegible: Boolean = false,
-    val onClick: (() -> Unit)? = null
+    val onClick: (() -> Unit)? = null,
+    /**
+     * Row 1113: a choice drawn inside the row on an Ajustes page in «C · Dial» — two options as an «A | B» control, more as
+     * tiles under the row. Ignored everywhere else, where [onClick] opens the page's dialog as before.
+     */
+    val choices: Material3SettingsChoices? = null,
 )
+
+/** Row 1113: the options of a choice shown in its row ([Material3SettingsItem.choices]); [selected] is an index of [options]. */
+@Immutable
+class Material3SettingsChoices(
+    val options: List<String>,
+    val selected: Int,
+    val onSelect: (Int) -> Unit,
+)
+
+// ──────────────────────────────────────────────────────────────────────────────────────────────────
+// «C · Dial» for the Ajustes pages (owner 2026-12-12, registry row 1113)
+// ──────────────────────────────────────────────────────────────────────────────────────────────────
+//
+// The template the owner chose for every page behind the Ajustes index: small-capitals group labels over opaque plates, a
+// coloured square per setting, the description in grey under the title, the page's switches and sliders in the cover's
+// teal (AuraCoverThemeScope already gives every `settings/…` page `primary = Teal`), choices opened INSIDE their plate,
+// and, on the phone, a dial with an icon per group under the top bar that jumps to that group.
+//
+// One seam, like the rest of this file: `AuraSettingsPaneFrame` (AuraSettingsTwoPane.kt) wraps each `settings/…` page in
+// [AuraSettingsDialScope], and every group and row below reads it. No page builds its rows differently because of it.
+//  · Not on the TV or the car (the frame leaves the scope off there: the D-pad keeps today's rows and focus ring), not on the
+//    equalizer's two screens (AGENTS.md rule 6), not in a page's welcome mode, not in dialogs or other screens.
+//  · The jump dial only on a phone held upright (Compact width, not a landscape phone) with one page on screen — never in
+//    the right pane of the two-pane Ajustes — and only for a page with three groups or more.
+//  · Settings search (row 735): the group label keeps its text exactly as the page passes it for TalkBack and the jump
+//    (only what is drawn is in capitals), and every row and label still wears `rememberSettingsJumpAnchor`.
+//  · Cost (AGENTS.md rule 7): the dial reads where each group is only while the page moves (a scroll or the jump), from the
+//    layout callback; nothing runs while it is still. A jump is one walk of the semantics tree, on the tap.
+
+/** The Ajustes page a group sits on in «C · Dial», or null (everything that is not such a page). */
+internal val LocalAuraSettingsDialPage = staticCompositionLocalOf<AuraSettingsDialPage?> { null }
+
+/** Row 1113: an [EnumDialog] with more options than this keeps its window instead of opening in its row. */
+internal const val AURA_SETTINGS_INLINE_MAX_OPTIONS = 12
+
+/** Semantics tag of a group's label, so a jump finds the label and the scroller it is in. Not an accessibility property. */
+private val AuraSettingsDialGroupKey = SemanticsPropertyKey<Any>("AuraSettingsDialGroup")
+
+/** One titled group of a page, as its cell in the jump dial. */
+internal class AuraSettingsDialGroupEntry(val label: String, icon: Painter?) {
+    /** The icon of the group's first row: it may change (an account picture loading) without moving the group's cell. */
+    var icon by mutableStateOf(icon)
+
+    /** Top of the group's label in the window, px; written by the layout callback while the dial is shown. */
+    var top: Float = Float.NaN
+}
+
+/** What a page in «C · Dial» shares between its groups, its rows and its top bar. */
+@Stable
+internal class AuraSettingsDialPage {
+    /** The page's titled groups, in the order they were composed (the page's own order). */
+    internal val groups = mutableStateListOf<AuraSettingsDialGroupEntry>()
+
+    /** May this page show the jump dial (an upright phone, one page on screen)? Set by [AuraSettingsDialScope]. */
+    internal var jumpAllowed by mutableStateOf(false)
+
+    /** Is the jump dial on screen? Only then do the groups report where they are. */
+    internal var jumpShown by mutableStateOf(false)
+
+    /** The dial's height, px: the page's content starts that much lower (see [AuraSettingsDialScope]). */
+    internal var dialHeightPx by mutableIntStateOf(0)
+
+    /** The dial's cell that is lit: the group at the top of the page. */
+    internal var current by mutableIntStateOf(0)
+
+    /** Bottom of the dial in the window, px: where a jump puts the group's label. */
+    internal var dialBottom: Float = 0f
+
+    /** After a jump the lit cell stays the one tapped until the scroll has run (the last groups cannot reach the top). */
+    private var holdUntil = 0L
+
+    /** The options of an [EnumDialog] opened from a row, by the row's token: drawn in the row instead of a window. */
+    internal val inline = mutableStateMapOf<Any, AuraSettingsInlineChoice>()
+
+    /** The row tapped last and when: an [EnumDialog] composed right after it opens inside that row. */
+    private var armedRow: Any? = null
+    private var armedAt = 0L
+
+    internal fun arm(row: Any) {
+        armedRow = row
+        armedAt = SystemClock.uptimeMillis()
+    }
+
+    /** The row whose tap opened the dialog being composed now, or null (it was opened some other way: a window as before). */
+    internal fun claimArmedRow(): Any? {
+        val row = armedRow
+        armedRow = null
+        return if (row != null && SystemClock.uptimeMillis() - armedAt <= ARM_WINDOW_MS) row else null
+    }
+
+    /** Lights the cell of the group at the top of the page. [linePx] below the dial still counts as the top. */
+    internal fun follow(linePx: Float) {
+        if (SystemClock.uptimeMillis() < holdUntil) return
+        // The cells in the page's order: a group composed late (a conditional one) is put back where it is drawn.
+        // Checked without allocating (this runs on every scrolled frame); sorted only when a group is out of place.
+        var outOfOrder = false
+        for (i in 1 until groups.size) {
+            val above = groups[i - 1].top
+            val below = groups[i].top
+            if (above.isNaN() || below.isNaN()) { outOfOrder = false; break }
+            if (above > below) outOfOrder = true
+        }
+        if (outOfOrder) {
+            val byTop = groups.sortedBy { it.top }
+            groups.clear()
+            groups.addAll(byTop)
+        }
+        val line = dialBottom + linePx
+        var index = 0
+        groups.forEachIndexed { i, group -> if (!group.top.isNaN() && group.top <= line) index = i }
+        if (index != current) current = index
+    }
+
+    /** Scrolls the page so the label of group [index] sits right under the dial. */
+    internal fun jumpTo(view: View, index: Int) {
+        val group = groups.getOrNull(index) ?: return
+        current = index
+        holdUntil = SystemClock.uptimeMillis() + JUMP_HOLD_MS
+        val root = (view as? RootForTest)?.semanticsOwner?.rootSemanticsNode ?: return
+        val node = findGroupNode(root, group) ?: return
+        var scroller = node.parent
+        while (scroller != null &&
+            !(scroller.config.contains(SemanticsActions.ScrollBy) &&
+                scroller.config.contains(SemanticsProperties.VerticalScrollAxisRange))
+        ) {
+            scroller = scroller.parent
+        }
+        if (scroller == null) return
+        val dy = node.positionInRoot.y - dialBottom
+        if (abs(dy) >= 1f) scroller.config[SemanticsActions.ScrollBy].action?.invoke(0f, dy)
+    }
+
+    private fun findGroupNode(root: SemanticsNode, group: AuraSettingsDialGroupEntry): SemanticsNode? {
+        val stack = ArrayDeque<SemanticsNode>()
+        stack.addLast(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeLast()
+            if (node.config.getOrNull(AuraSettingsDialGroupKey) === group) return node
+            node.children.forEach { stack.addLast(it) }
+        }
+        return null
+    }
+
+    private companion object {
+        const val ARM_WINDOW_MS = 1_000L
+        const val JUMP_HOLD_MS = 700L
+    }
+}
+
+/** An [EnumDialog]'s options, drawn in the row that opened it. */
+@Immutable
+internal class AuraSettingsInlineChoice(
+    val labels: List<String>,
+    val descriptions: List<String>?,
+    val selected: Int,
+    val onSelect: (Int) -> Unit,
+    val onDismiss: () -> Unit,
+)
+
+/**
+ * Wraps one Ajustes page ([enabled]: see `auraSettingsDialRoute` and the frame) so its groups, rows and top bar draw
+ * «C · Dial». [jumpAllowed]: the jump dial may show (an upright phone, one page on screen). While the dial is shown the
+ * page's top inset grows by its height, so the first group starts under it as it starts under the bar today.
+ */
+@Composable
+internal fun AuraSettingsDialScope(enabled: Boolean, jumpAllowed: Boolean, content: @Composable () -> Unit) {
+    if (!enabled) {
+        content()
+        return
+    }
+    val page = remember { AuraSettingsDialPage() }
+    SideEffect { page.jumpAllowed = jumpAllowed }
+    val base = LocalPlayerAwareWindowInsets.current
+    val dialHeight = page.dialHeightPx
+    val insets = remember(base, dialHeight) { if (dialHeight > 0) base.add(WindowInsets(top = dialHeight)) else base }
+    CompositionLocalProvider(
+        LocalAuraSettingsDialPage provides page,
+        LocalPlayerAwareWindowInsets provides insets,
+    ) {
+        content()
+    }
+}
+
+/** Is this page drawn in «C · Dial»? For a page that lays a row out differently there (a choice shown in its row). */
+@Composable
+internal fun auraSettingsDialOn(): Boolean =
+    LocalAuraSettingsDialPage.current != null && rememberAuraSettingsSkin().darkGround
+
+/** Row 1137: the opaque plate of a «C · Dial» group, for a page that draws its own block (a form, a text, a card). */
+internal val AuraSettingsDialPlateShape = RoundedCornerShape(AuraGlassCorner)
+internal val AuraSettingsDialPlateFill: Color = AuraSearchSolidFill
+
+/**
+ * Row 1137: a group's small-capitals label in «C · Dial», for a page that draws its own blocks. Only the capitals are drawn:
+ * TalkBack reads [title] as the page wrote it, as a heading.
+ */
+@Composable
+internal fun AuraSettingsDialPlateLabel(title: String) {
+    val skin = rememberAuraSettingsSkin()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 6.dp, end = 6.dp, top = 16.dp, bottom = 7.dp)
+            .clearAndSetSemantics {
+                text = AnnotatedString(title)
+                heading()
+            },
+    ) {
+        Text(
+            text = title.uppercase(),
+            style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+            color = skin.inkMuted,
+            maxLines = 3,
+            overflow = AuraDefaultOverflow,
+        )
+    }
+}
+
+/** Row 1137: a «C · Dial» coloured square around a page's own icon (white glyph), for a page that draws its own rows. */
+@Composable
+internal fun AuraSettingsDialIconSquare(icon: Painter, fill: Color) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(fill),
+    ) {
+        Icon(painter = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Row 1137: the square colour for a row keyed by [key] (its title): fixed per row, from the index's palette. */
+internal fun auraSettingsDialSquareFill(key: String): Color =
+    AuraDialSquareColors[key.hashCode().mod(AuraDialSquareColors.size)]
+
+/** Row 1137: a row a page draws on its own, set on «C · Dial» on a group's opaque plate (unchanged elsewhere). */
+@Composable
+internal fun Modifier.auraSettingsDialRowPlate(): Modifier =
+    if (auraSettingsDialOn()) clip(AuraSettingsDialPlateShape).background(AuraSettingsDialPlateFill) else this
+
+/**
+ * Row 1137: the inset inside such a row's plate, set after its click (so the whole plate stays the touch target): long
+ * text stops clear of the plate's rounded end. Nothing elsewhere.
+ */
+@Composable
+internal fun Modifier.auraSettingsDialRowInset(): Modifier =
+    if (auraSettingsDialOn()) padding(start = 4.dp, end = 14.dp) else this
+
+/** Row 1137: a page's [AuraPanelSkin] on «C · Dial»: every [AuraPanel] of the page becomes a group's opaque plate. */
+@Composable
+internal fun AuraPanelSkin.dialPlates(): AuraPanelSkin =
+    if (auraSettingsDialOn()) copy(fill = AuraSettingsDialPlateFill, line = Color.Transparent) else this
+
+/**
+ * Row 1137 (owner 2026-12-13, «todo lo quiero en ese estilo»): a block of a page that is not a list of [Material3SettingsGroup]
+ * rows (a form, a long text, a card) wears «C · Dial» on the same opaque plate as a group, under the same small-capitals
+ * label ([title], read by TalkBack as written). Off «C · Dial» (the old design, the TV, the car, any other screen) [content]
+ * is drawn exactly as before, straight into the caller's layout, and [title] is not drawn.
+ */
+@Composable
+internal fun AuraSettingsDialPlate(
+    title: String? = null,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues =
+        androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    content: @Composable () -> Unit,
+) {
+    if (!auraSettingsDialOn()) {
+        content()
+        return
+    }
+    Column(Modifier.fillMaxWidth()) {
+        if (title != null) AuraSettingsDialPlateLabel(title) else Spacer(Modifier.height(12.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(AuraSettingsDialPlateShape)
+                .background(AuraSettingsDialPlateFill)
+                .padding(contentPadding),
+        ) {
+            content()
+        }
+    }
+}
+
+/**
+ * The jump dial under a page's top bar (`AuraTopAppBar`): one cell per titled group, icon over name, that scrolls the page
+ * to that group; the group at the top is lit. Nothing on a page with fewer than three groups, off the phone, or off
+ * «C · Dial».
+ */
+@Composable
+internal fun AuraSettingsJumpDial(modifier: Modifier = Modifier) {
+    val page = LocalAuraSettingsDialPage.current ?: return
+    val groups = page.groups.toList()
+    if (!page.jumpAllowed || groups.size < 3) return
+    val view = LocalView.current
+    val fallbackIcon = painterResource(R.drawable.settings)
+    DisposableEffect(page) {
+        page.jumpShown = true
+        onDispose {
+            page.jumpShown = false
+            page.dialHeightPx = 0
+        }
+    }
+    AuraIconDial(
+        cells = groups.map { (it.icon ?: fallbackIcon) to it.label },
+        selected = page.current.coerceIn(0, groups.lastIndex),
+        onSelect = { page.jumpTo(view, it) },
+        labelLines = 2,
+        modifier = modifier.onGloballyPositioned {
+            page.dialBottom = it.positionInRoot().y + it.size.height
+            page.dialHeightPx = it.size.height
+        },
+    )
+}
+
+/** «C · Dial»: the group's label in small capitals and its rows on one opaque plate. */
+@Composable
+private fun AuraSettingsDialGroup(
+    page: AuraSettingsDialPage,
+    title: String?,
+    dialLabel: String?,
+    inDial: Boolean,
+    scrollState: ScrollState?,
+    skin: AuraSettingsSkin,
+    items: List<Material3SettingsItem>,
+) {
+    // The group's cell in the jump dial: its name and the icon of its first row.
+    val icon = items.firstOrNull { it.icon != null && it.tintIcon }?.icon
+    val entry = if (title != null && inDial) {
+        remember(title, dialLabel) { AuraSettingsDialGroupEntry(dialLabel ?: title, icon) }.also { it.icon = icon }
+    } else {
+        null
+    }
+    if (entry != null) {
+        DisposableEffect(page, entry) {
+            page.groups.add(entry)
+            onDispose { page.groups.remove(entry) }
+        }
+    }
+    val followLinePx = with(LocalDensity.current) { 24.dp.toPx() }
+    // The square's colour: the index's palette, from where the group starts in it (fixed per group, never the cover).
+    val colorSeed = title?.hashCode() ?: 0
+    Column(Modifier.fillMaxWidth()) {
+        title?.let {
+            Box(
+                // Settings-search jump target (P22D): identity unless a search result was just tapped.
+                modifier = rememberSettingsJumpAnchor(settingsJumpWash(skin))
+                    .then(
+                        if (entry != null) {
+                            Modifier
+                                .semantics { this[AuraSettingsDialGroupKey] = entry }
+                                .then(
+                                    if (page.jumpShown) {
+                                        Modifier.onGloballyPositioned { c ->
+                                            entry.top = c.positionInRoot().y
+                                            page.follow(followLinePx)
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .fillMaxWidth()
+                    .padding(start = 6.dp, end = 6.dp, top = 16.dp, bottom = 7.dp)
+                    // The capitals are only drawn: TalkBack and the settings search read the title as the page wrote it.
+                    .clearAndSetSemantics {
+                        text = AnnotatedString(it)
+                        heading()
+                    },
+            ) {
+                Text(
+                    text = it.uppercase(),
+                    style = AuraType.RowSubtitle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+                    color = skin.inkMuted,
+                    maxLines = 3,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(AuraGlassCorner))
+                .background(AuraSearchSolidFill),
+        ) {
+            items.forEachIndexed { index, item ->
+                val shape = if (item.isHighlighted) AuraShapes.Highlight else RectangleShape
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(),
+                    shape = shape,
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (item.isHighlighted) skin.highlightFill else Color.Transparent
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = if (item.isHighlighted) BorderStroke(1.dp, skin.highlightLine) else null
+                ) {
+                    AuraSettingsDialRow(
+                        page = page,
+                        item = item,
+                        scrollState = scrollState,
+                        skin = skin,
+                        squareFill = AuraDialSquareColors[(colorSeed + index).mod(AuraDialSquareColors.size)],
+                    )
+                }
+                if (index < items.size - 1 && !item.isHighlighted && !items[index + 1].isHighlighted) {
+                    Spacer(
+                        Modifier
+                            .padding(start = if (item.icon != null) 54.dp else 12.dp)
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(skin.hairline)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One setting in «C · Dial»: the coloured square (a service logo keeps its own picture), the title over its grey
+ * description, the row's own control on the right, and its choice inside the plate — the row's [Material3SettingsItem.choices],
+ * or the options of the page's dialog it opened.
+ */
+@Composable
+private fun AuraSettingsDialRow(
+    page: AuraSettingsDialPage,
+    item: Material3SettingsItem,
+    scrollState: ScrollState?,
+    skin: AuraSettingsSkin,
+    squareFill: Color,
+) {
+    val token = remember { Any() }
+    val open = page.inline[token]
+    val choices = item.choices
+    val inlineSegments = choices != null && choices.options.size == 2
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                // Settings-search jump target (P22D): identity unless a search result was just tapped.
+                .then(rememberSettingsJumpAnchor(settingsJumpWash(skin)))
+                .fillMaxWidth()
+                // A row without its own action (its control is inside it, «Alta | Ahorro») is not a disabled button for TalkBack.
+                .then(
+                    if (item.onClick != null || open != null) {
+                        Modifier.clickable(
+                            enabled = item.enabled,
+                            onClick = {
+                                if (open != null) {
+                                    open.onDismiss()
+                                } else {
+                                    page.arm(token)
+                                    item.onClick?.invoke()
+                                }
+                            }
+                        )
+                    } else {
+                        // TalkBack still reads the row's name with the control inside it (the control keeps its own node).
+                        Modifier.semantics(mergeDescendants = true) {}
+                    }
+                )
+                .then(if (scrollState != null) Modifier.scrollToOnHighlight(scrollState, item.isHighlighted) else Modifier)
+                .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
+                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            item.icon?.let { icon ->
+                val square: @Composable () -> Unit = {
+                    if (item.tintIcon) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (item.enabled) squareFill else squareFill.copy(alpha = 0.38f)),
+                        ) {
+                            Icon(
+                                painter = icon,
+                                contentDescription = null,
+                                tint = if (item.enabled) Color.White else Color.White.copy(alpha = 0.6f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    } else {
+                        Image(
+                            painter = icon,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alpha = if (item.enabled) 1f else 0.38f,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(item.iconShape ?: RoundedCornerShape(8.dp)),
+                        )
+                    }
+                }
+                // The novelty dot (Transición suave) sits on the square.
+                if (item.showBadge) {
+                    BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.error) }) { square() }
+                } else {
+                    square()
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                ProvideTextStyle(
+                    AuraType.RowTitle.copy(color = if (!item.enabled) skin.ink.copy(alpha = 0.38f) else skin.ink)
+                ) {
+                    item.title()
+                }
+                item.description?.let { desc ->
+                    Spacer(modifier = Modifier.height(2.dp))
+                    // Same rule as the sheet: a description that says why the row is off stays legible.
+                    val dimDescription = !item.enabled && !item.keepDescriptionLegible
+                    ProvideTextStyle(
+                        AuraType.RowSubtitle.copy(color = if (dimDescription) skin.ink.copy(alpha = 0.38f) else skin.inkMuted)
+                    ) {
+                        desc()
+                    }
+                }
+                // Two options: the «Alta | Ahorro» control, always in the row.
+                if (inlineSegments && choices != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    AuraSettingsDialSegments(
+                        labels = choices.options,
+                        selected = choices.selected,
+                        enabled = item.enabled,
+                        onSelect = choices.onSelect,
+                    )
+                }
+            }
+
+            item.trailingContent?.let { trailing ->
+                Spacer(modifier = Modifier.width(8.dp))
+                trailing()
+            }
+
+            // A row that leads somewhere keeps its chevron; one whose options are open below it points up.
+            if (item.trailingContent == null && (item.onClick != null || open != null)) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = if (open != null) AuraIcons.ChevronDown else AuraIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = if (item.enabled) skin.chevron else skin.chevron.copy(alpha = skin.chevron.alpha * 0.38f),
+                    modifier = Modifier
+                        .size(20.dp)
+                        .then(if (open != null) Modifier.rotate(180f) else Modifier),
+                )
+            }
+        }
+
+        // More than two options: the tiles, under the row and inside its plate.
+        when {
+            open != null -> AuraSettingsDialOptions(
+                labels = open.labels,
+                descriptions = open.descriptions,
+                selected = open.selected,
+                enabled = item.enabled,
+                onSelect = open.onSelect,
+            )
+            choices != null && !inlineSegments -> AuraSettingsDialOptions(
+                labels = choices.options,
+                descriptions = null,
+                selected = choices.selected,
+                enabled = item.enabled,
+                onSelect = choices.onSelect,
+            )
+        }
+    }
+}
+
+/** Two options side by side, the chosen one a white pill (the index's «Alta | Ahorro»); each option a 48 dp radio button. */
+@Composable
+private fun AuraSettingsDialSegments(
+    labels: List<String>,
+    selected: Int,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+) {
+    val trackShape = RoundedCornerShape(10.dp)
+    val cellShape = RoundedCornerShape(8.dp)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(trackShape)
+            .background(Color.Black.copy(alpha = 0.22f))
+            .padding(2.dp)
+            .selectableGroup(),
+    ) {
+        labels.forEachIndexed { index, label ->
+            val chosen = index == selected
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(cellShape)
+                    .then(if (chosen) Modifier.background(AuraDialOnFill) else Modifier)
+                    .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(index) })
+                    .heightIn(min = AuraSpacing.MinTouchTarget)
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (chosen) AuraDialOnInk else AuraPalette.OnGround.copy(alpha = 0.85f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A choice's options inside the plate: two options as [AuraSettingsDialSegments], more as tiles — two per line when every
+ * name is short and keeps room at the user's font size, otherwise one per line (a long name such as «Cruce natural (una baja
+ * mientras la otra sube)» is never cut); the chosen one teal with a check.
+ */
+@Composable
+private fun AuraSettingsDialOptions(
+    labels: List<String>,
+    descriptions: List<String>?,
+    selected: Int,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+) {
+    if (labels.size == 2 && descriptions == null) {
+        Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
+            AuraSettingsDialSegments(labels = labels, selected = selected, enabled = enabled, onSelect = onSelect)
+        }
+        return
+    }
+    val tileShape = RoundedCornerShape(12.dp)
+    BoxWithConstraints(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
+        val shortNames = labels.all { it.length <= SHORT_OPTION_CHARS }
+        val columns = if (descriptions == null && shortNames && (maxWidth - 8.dp) / 2 >= 132.dp * LocalDensity.current.fontScale) 2 else 1
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+        ) {
+            labels.indices.chunked(columns).forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    line.forEach { index ->
+                        val chosen = index == selected
+                        val ink = if (chosen) AuraPalette.OnAccent else AuraPalette.OnGround
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(tileShape)
+                                .background(if (chosen) AuraPalette.Teal else AuraPalette.SurfaceFill)
+                                .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(index) })
+                                .heightIn(min = AuraSpacing.MinTouchTarget)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = labels[index],
+                                    style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.SemiBold),
+                                    color = ink,
+                                )
+                                descriptions?.getOrNull(index)?.let { description ->
+                                    Text(
+                                        text = description,
+                                        style = AuraType.RowSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                                        color = ink.copy(alpha = 0.75f),
+                                    )
+                                }
+                            }
+                            if (chosen) {
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = AuraIcons.Check,
+                                    contentDescription = null,
+                                    tint = ink,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                    // A last line with one tile keeps the tile at half width.
+                    if (line.size < columns) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** Longest option name (characters) that still shares its line with another tile. */
+private const val SHORT_OPTION_CHARS = 16
+
+/**
+ * For [EnumDialog]: the row of an Ajustes page in «C · Dial» whose tap opened the dialog being composed, or null — then the
+ * dialog opens as a window, as before (any other page, the TV, a dialog not opened by a row tap).
+ */
+@Composable
+internal fun rememberAuraSettingsInlineRow(): Any? {
+    val page = LocalAuraSettingsDialPage.current ?: return null
+    return remember(page) { page.claimArmedRow() }
+}
+
+/**
+ * For [EnumDialog]: shows its options in [row] instead of a window while the dialog is open. Back closes them, as it closed
+ * the window.
+ */
+@Composable
+internal fun AuraSettingsInlineChoiceHost(
+    row: Any,
+    labels: List<String>,
+    descriptions: List<String>?,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val page = LocalAuraSettingsDialPage.current ?: return
+    val choice = AuraSettingsInlineChoice(labels, descriptions, selected, onSelect, onDismiss)
+    SideEffect { page.inline[row] = choice }
+    DisposableEffect(page, row) {
+        onDispose { page.inline.remove(row) }
+    }
+    BackHandler(onBack = onDismiss)
+}

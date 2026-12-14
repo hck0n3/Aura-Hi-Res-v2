@@ -170,7 +170,8 @@ internal fun AuraTopPicksShelf(
                 .padding(horizontal = TopPickGutter, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
+            // Row 1107 (owner 2026-12-12, «C · Revista»): on a phone, the small grey capitals of every shelf of Inicio.
+            if (auraBitChordHomePhone()) AuraRevistaShelfTitle(heading ?: title, Modifier.weight(1f)) else Text(
                 text = heading ?: title,
                 style = AuraType.RowTitle,
                 color = AuraPalette.OnGround,
@@ -833,7 +834,7 @@ private fun AuraTopPickSongCard(
     modifier: Modifier,
 ) {
     val database = LocalDatabase.current
-    val song by database.song(originalSong.id).collectAsState(initial = originalSong)
+    val song by remember(originalSong.id) { database.song(originalSong.id) }.collectAsState(initial = originalSong)
     val current = song ?: originalSong
     AuraTopPickFrame(
         seed = current.id,

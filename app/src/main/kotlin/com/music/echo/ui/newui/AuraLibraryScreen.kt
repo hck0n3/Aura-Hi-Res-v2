@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -135,6 +134,11 @@ fun AuraLibraryScreen(navController: NavController) {
     // The hub scrolls its big title and the chips under BitChord's frosted bar; a chip's full list is a pushed page of BitChord's
     // («Ver todo»): the bar with «Atrás» and its title, the chips under it. Off: exactly as before.
     val bitChord = rememberAuraNewHomeScale() != null
+    // Row 1124 (owner 2026-12-13, Biblioteca «C · Compacto sólido»): the compact solid hub on an upright phone with the new design
+    // (the rule of the other «Dial»-era phone pages); tablet, fold, wide windows, TV and car keep the hub as it was. On that hub the
+    // «+» is the last cell of its segmented control (the same menu); the floating «+» stays on Listas.
+    val compactoPhone = rememberAuraSearchDialPhone()
+    val showFab = isPlaylists && !(compactoPhone && filterType == LibraryFilter.LIBRARY)
 
     // Same trick as the classic screen: on the tabs that show the floating buttons, extend the bottom
     // inset so the list can scroll clear of them.
@@ -161,8 +165,8 @@ fun AuraLibraryScreen(navController: NavController) {
     // were laid out at y = 0, i.e. behind the status bar and behind the top bar that used to be drawn
     // here, while each tab list still reserved the full top inset below them.)
     val topInsetOnly = remember(currentInsets) { currentInsets.only(WindowInsetsSides.Top) }
-    val tabInsets = remember(paddedInsets, currentInsets, isPlaylists) {
-        val source = if (isPlaylists) paddedInsets else currentInsets
+    val tabInsets = remember(paddedInsets, currentInsets, showFab) {
+        val source = if (showFab) paddedInsets else currentInsets
         object : WindowInsets {
             override fun getLeft(density: Density, layoutDirection: LayoutDirection) =
                 source.getLeft(density, layoutDirection)
@@ -181,7 +185,7 @@ fun AuraLibraryScreen(navController: NavController) {
     // here and the button (a SIBLING of it, never a descendant) samples it with the shell's glass — the album hero's pattern.
     // Liquid Glass off or lean mode (registry 395): no source, the plate as before.
     val fabHaze = remember { dev.chrisbanes.haze.HazeState() }
-    val fabGlass = isPlaylists && LocalShellHazeState.current != null && !iad1tya.echo.music.utils.rememberLeanMode()
+    val fabGlass = showFab && LocalShellHazeState.current != null && !iad1tya.echo.music.utils.rememberLeanMode()
     // Owner 2026-12-03 («los botones flotantes no son de cristal líquido como lo pedí»): with «Cristal interactivo» on, the
     // «+» is the mini player's liquid glass. Row 289's safe way: the list records ITS OWN layer and the button, a sibling
     // of it, samples that layer — never the NavHost's (row 281: a descendant sampling its own layer closed the app).
@@ -222,16 +226,13 @@ fun AuraLibraryScreen(navController: NavController) {
                 val tabTitle = stringResource(
                     auraLibraryChips().firstOrNull { it.first == filterType }?.second ?: R.string.filter_local,
                 )
-                // Review: the open pill scrolls inside the bar's width, never over «Atrás».
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val barWidth = maxWidth
-                    AuraFrostedTopBar(
-                        title = auraBitChordBarTitle(tabTitle),
-                        scrolled = { true },
-                        onBack = { filterType = LibraryFilter.LIBRARY },
-                        actions = if (auraHasTopActions()) ({ AuraBitChordTopActions(barWidth = barWidth, withBack = true) }) else null,
-                    )
-                }
+                // Row 1151: no account pill here (Inicio alone has it), so the title never gives way to it.
+                AuraFrostedTopBar(
+                    // Owner 2026-12-12 («Lista como Apple Music»): Listas carries Inicio's big title in its list instead.
+                    title = if (filterType == LibraryFilter.PLAYLISTS) null else tabTitle,
+                    scrolled = { true },
+                    onBack = { filterType = LibraryFilter.LIBRARY },
+                )
             }
             // The chip row owns the FULL width. It used to share a Row with a search glyph pinned at
             // the right, and that glyph is the owner's "lupa que se ve superpuesta a los chips": the
@@ -265,7 +266,22 @@ fun AuraLibraryScreen(navController: NavController) {
             }
             }
             // Row 1032: on BitChord's hub the chips scroll with the page, under its big title (AuraLibraryHub).
-            if (!bitChord || filterType != LibraryFilter.LIBRARY) chipRow()
+            // Owner 2026-12-12: Listas too, under its big title (AuraLibraryPlaylistsTab).
+            if (!bitChord || (filterType != LibraryFilter.LIBRARY && filterType != LibraryFilter.PLAYLISTS)) chipRow()
+            // Row 1124: on the «C · Compacto sólido» hub the same four destinations are a solid segmented control (same taps as the
+            // chips; «Listas» short, as the pins' filter says it) whose last cell is the «+» with the floating button's menu.
+            val compactoTabs: @Composable () -> Unit = {
+                AuraCompactoSegmented(
+                    options = auraLibraryChips().map { (chip, labelRes) ->
+                        chip to stringResource(if (chip == LibraryFilter.PLAYLISTS) R.string.library_pins_filter_playlists else labelRes)
+                    },
+                    selected = filterType,
+                    onSelect = { chip -> filterType = if (filterType == chip) LibraryFilter.LIBRARY else chip },
+                    plusDescription = stringResource(R.string.create_playlist),
+                    onPlus = { ActionLog.tap(ActionId.LIB_ADD_MENU); showImportMenu = true },
+                    modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 10.dp),
+                )
+            }
 
             CompositionLocalProvider(
                 LocalPlayerAwareWindowInsets provides tabInsets,
@@ -280,7 +296,8 @@ fun AuraLibraryScreen(navController: NavController) {
                             // «Ver todo» and the empty «Fijados» card jump to the full lists through the same chips.
                             onOpenFilter = { filterType = it },
                             bitChordTitle = if (bitChord) stringResource(R.string.filter_library) else null,
-                            bitChordChips = if (bitChord) chipRow else null,
+                            bitChordChips = if (bitChord) (if (compactoPhone) compactoTabs else chipRow) else null,
+                            compacto = compactoPhone,
                         )
                         LibraryFilter.PLAYLISTS ->
                             AuraLibraryPlaylistsTab(
@@ -288,6 +305,8 @@ fun AuraLibraryScreen(navController: NavController) {
                                 searchOpen,
                                 toggleSearch,
                                 onCreatePlaylist = { showCreatePlaylistDialog = true },
+                                bitChordTitle = if (bitChord) stringResource(R.string.filter_playlists) else null,
+                                bitChordChips = if (bitChord) chipRow else null,
                             )
 
                         LibraryFilter.SONGS ->
@@ -344,7 +363,8 @@ fun AuraLibraryScreen(navController: NavController) {
                 // ONE round "+" button (owner 2026-09-14: the three always-open pills covered the shelf
                 // and the section title). Every action lives in the same floating Aura menu it opens.
                 Box(modifier = Modifier.align(Alignment.BottomEnd)) {
-                    AuraFab(
+                    // Row 1124: hidden on the «C · Compacto sólido» hub, whose «+» cell opens this same menu (kept composed here).
+                    if (showFab) AuraFab(
                         icon = AuraIcons.Plus,
                         label = null,
                         glassState = if (fabGlass) fabHaze else null,

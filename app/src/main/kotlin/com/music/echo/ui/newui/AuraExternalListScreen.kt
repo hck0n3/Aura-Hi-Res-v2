@@ -96,8 +96,15 @@ internal fun AuraExternalListScreen(
     navController: NavController,
     viewModel: ArtistItemsViewModel,
 ) {
-    // Row 1044 (owner 2026-12-09, «estos estilos me gustan más»): the new design no longer draws this page as BitChord's release
-    // page (row 1030); it keeps the page's own layout with BitChord's glass on its buttons.
+    // Row 1080 (owner 2026-12-12, «las portadas de las playlist… tienen que salir con el mismo estilo de las portadas de los
+    // álbumes», «Todas las listas»), reversing row 1044 here: the new design draws this page as the album's release page
+    // (row 1030, LocalAuraBitChordRelease) — the framed, centred sleeve, never the full-screen cover.
+    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+            AuraExternalListScreen(navController, viewModel)
+        }
+        return
+    }
     val bitChordRelease = LocalAuraBitChordRelease.current
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
@@ -126,7 +133,9 @@ internal fun AuraExternalListScreen(
         onDispose { viewModel.setListShown(false) }
     }
 
-    val page = itemsPage
+    // Row 1095: the header (the name and cover its opener gave) shows at once, before the first track is matched; the rows fill in under it.
+    val page = itemsPage ?: iad1tya.echo.music.models.ItemsPage(items = emptyList(), continuation = "")
+        .takeIf { viewModel.listKey != null && !hasFailed }
     val rows = remember(page) {
         page?.items.orEmpty().filterIsInstance<SongItem>().distinctBy { it.id }
             .let { auraExternalListVideosFirst(viewModel.listKind, it) }
@@ -134,6 +143,13 @@ internal fun AuraExternalListScreen(
     // What every action works on: a track still looked for ([ArtistListResolver.isMissingRow]) is not a song.
     val songs = remember(rows) { rows.filterNot { ArtistListResolver.isMissingRow(it) } }
     val heardIds = rememberHeardSongIds(songs.map { it.id })
+    // Row 1205 (review 2): at screen level, not in the foot's list item: the item leaves composition when scrolled away and would
+    // come back with no page, its shelf popping in above «Seguir escuchando» again.
+    // Review 3: only once the list is whole (its foot shows only then): while a Spotify or Apple list fills, its rows arrive one at a
+    // time and each would walk the whole list again.
+    val footerPage = rememberFooterPage<SongItem>(if (bitChordRelease && page != null && page.continuation == null) songs else emptyList()) {
+        it.asFooterSong()
+    }
 
     val lazyListState = rememberLazyListState()
     // Row 876: in two columns the header has a list of its own.
@@ -186,7 +202,7 @@ internal fun AuraExternalListScreen(
     val heroListState = if (headerWidth != null) headerListState else lazyListState
     // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
     val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && page != null && !isSearching
-    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn || bitChordRelease && auraDetailTopFadeOn()) else null
     // The release page's download button is in the top bar, so its sheet lives here (the header may be scrolled away).
     var releaseSheetSongs by remember { mutableStateOf<List<SongItem>?>(null) }
     if (bitChordRelease) {
@@ -359,6 +375,11 @@ internal fun AuraExternalListScreen(
                             )
                         }
                     }
+                    if (itemsPage == null) {
+                        item(key = "aura_xl_opening", contentType = "aura_xl_opening") {
+                            AuraEmpty(text = stringResource(R.string.please_wait))
+                        }
+                    }
                     if (query.isNotEmpty() && shownRows.isEmpty()) {
                         item(key = "aura_xl_no_results", contentType = "aura_xl_no_results") {
                             AuraEmpty(
@@ -525,6 +546,18 @@ internal fun AuraExternalListScreen(
                                 artists = remember(footerState.artists) {
                                     footerState.artists.map { ArtistEntity(id = it.id, name = it.title, thumbnailUrl = it.thumbnail) }
                                 },
+                                navController = navController,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                    // Owner 2026-12-12 («siempre tiene que haber abajo contenido sugerido»): the foot always ends with suggestions.
+                    if (bitChordRelease && !isSearching && page.continuation == null && songs.isNotEmpty()) {
+                        item(key = "aura_xl_suggested", contentType = "aura_xl_suggested") {
+                            AuraSuggestedFooter(
+                                footerPage = footerPage,
+                                withOnline = footer == null || footerState.ownLists.isEmpty() && footerState.otherLists.isEmpty(),
+                                excludeIds = emptySet(),
                                 navController = navController,
                                 modifier = Modifier.animateItem(),
                             )
@@ -702,38 +735,26 @@ private fun AuraExternalListHeader(
     val totalDuration = remember(songs) { songs.sumOf { it.duration ?: 0 } }
     val hasExplicitContent = remember(songs) { songs.any { it.explicit } }
 
-    // The image the list was opened from, or — with none — the first covers of its songs as the library lists' 2×2 mosaic.
+    // The image the list was opened from, or — with none — the cover of its first song. Row 1236 (owner 2026-12-14: «No quiero
+    // cuadrícula en las listas solo quiero una sola portada»): one cover, never the 2×2 mosaic of its first songs.
     val covers = remember(coverUrl, songs) {
         if (!coverUrl.isNullOrBlank()) listOf(coverUrl)
-        else songs.map { it.thumbnail }.filter { it.isNotBlank() }.distinct().take(4)
+        else songs.map { it.thumbnail }.filter { it.isNotBlank() }.take(1)
     }
 
     val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize ->
+        // Row 1080: inside the album's sleeve, the sleeve's square corners (it clips at 12 dp) and its sharpness.
+        val sleeve = LocalAuraBitChordRelease.current
+        val decode = if (sleeve) auraReleaseSleeveDecode() else 512
         when (covers.size) {
-            0 -> AuraCover(thumbnailUrl = null, size = coverSize, seed = title, shape = AuraShapes.Artwork)
-            1 -> AuraCover(
+            0 -> AuraCover(thumbnailUrl = null, size = coverSize, seed = title, shape = if (sleeve) RectangleShape else AuraShapes.Artwork)
+            else -> AuraCover(
                 thumbnailUrl = covers[0],
                 size = coverSize,
                 seed = title,
-                shape = AuraShapes.Artwork,
-                decodeTo = 512,
+                shape = if (sleeve) RectangleShape else AuraShapes.Artwork,
+                decodeTo = decode,
             )
-            else -> Column(Modifier.fillMaxSize()) {
-                repeat(2) { rowIndex ->
-                    Row(Modifier.weight(1f)) {
-                        repeat(2) { columnIndex ->
-                            val index = rowIndex * 2 + columnIndex
-                            AuraCover(
-                                thumbnailUrl = covers.getOrNull(index) ?: covers[index % covers.size],
-                                size = coverSize / 2,
-                                seed = "$title#$index",
-                                shape = RectangleShape,
-                                decodeTo = 256,
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -955,7 +976,7 @@ private fun AuraExternalListHeader(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 AuraAlbumHero(
-                    thumbnailUrl = covers.firstOrNull().takeIf { covers.size == 1 },
+                    thumbnailUrl = covers.firstOrNull(),
                     albumId = null,
                     canvasPrimaryUrl = null,
                     canvasFallbackUrl = null,
@@ -963,8 +984,8 @@ private fun AuraExternalListHeader(
                     isPlaying = false,
                     listState = listState,
                     seed = title,
-                    // Cycled to four so 2–3 covers never leave an empty cell in the 2×2.
-                    mosaic = if (covers.size >= 2) List(4) { covers[it % covers.size] } else null,
+                    // Row 1236: one cover, never the 2×2 mosaic.
+                    mosaic = null,
                 )
 
                 info(false)

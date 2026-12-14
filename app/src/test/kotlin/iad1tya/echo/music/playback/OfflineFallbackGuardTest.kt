@@ -183,6 +183,13 @@ class OfflineFallbackGuardTest {
         assertTrue(home.contains("if (automatic && playbackOffline && online) {"))
         assertTrue(home.contains("PlaybackOfflineSession.requestRetryOnline()"))
         assertTrue(home.contains("R.string.offline_retry_online"))
+        // Row 1109: the new design's phone runs the «C · Dial» status group, not the card: its copy of the three cases is pinned
+        // too (fresh review), so a later edit cannot drop the session's end there while the card's test stays green.
+        val dial = home.substringAfter("private fun OfflineDialStatusGroup(").substringBefore("Column(Modifier.fillMaxWidth())")
+        assertTrue(dial.contains("!automatic && showDisable -> OfflineStatusAction(goOnline) { ActionLog.tap(ActionId.OFFHOME_GO_ONLINE); onDisable() }"))
+        assertTrue(dial.contains("automatic && playbackOffline && online -> OfflineStatusAction(retry) {"))
+        assertTrue(dial.contains("if (iad1tya.echo.music.utils.NetworkState.retryInternet()) {\n                iad1tya.echo.music.playback.PlaybackOfflineSession.requestRetryOnline()"))
+        assertTrue(dial.indexOf("automatic && playbackOffline && online") < dial.indexOf("automatic && online -> OfflineStatusAction(retry)"))
         for (values in listOf("values", "values-es")) {
             assertTrue(File(root, "app/src/main/res/$values/strings.xml").readText().contains("name=\"offline_retry_online\""))
         }
@@ -417,7 +424,13 @@ class OfflineFallbackGuardTest {
         assertTrue(state.contains("if (AppForeground.visible.value) checkInternet()"))
         assertTrue(main("MainActivity.kt").contains("NetworkState.refresh()\n        // On any tab: a network that arrived without validation while the app was off screen (or before it started) is asked.\n        iad1tya.echo.music.utils.NetworkState.checkInternet()"))
         // The screens read the verdict only on its own network and only while Android has not validated it.
-        assertTrue(main("utils/AutoOfflineMode.kt").contains("val reachable = online && !(lackedInternetEpoch == epoch && !validated)"))
+        // Row 1236 seventh review: one formula, shared with the list cover's retry (never copied).
+        assertTrue(
+            main("utils/AutoOfflineMode.kt").contains(
+                "val reachable = AutoOfflinePolicy.reachable(online = online, lackedInternetEpoch = lackedInternetEpoch, epoch = epoch, validated = validated)",
+            ),
+        )
+        assertTrue(main("utils/AutoOfflinePolicy.kt").contains("online && !(lackedInternetEpoch == epoch && !validated)"))
         assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("(!isInternetAvailable(context) || (feedLackedInternetEpoch == networkEpoch && !networkValidated))"))
         val home = main("ui/screens/OfflineHome.kt")
         assertTrue(home.contains("} else if (automatic && online) {"))

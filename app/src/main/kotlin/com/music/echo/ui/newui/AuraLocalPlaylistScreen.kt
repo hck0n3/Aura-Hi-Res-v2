@@ -73,6 +73,7 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.abs
@@ -105,6 +106,7 @@ import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
+import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.constants.AiPlaylistEnabledKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.PlaylistEditLockKey
@@ -204,8 +206,15 @@ fun AuraLocalPlaylistScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: LocalPlaylistViewModel = hiltViewModel(),
 ) {
-    // Row 1044 (owner 2026-12-09, «estos estilos me gustan más»): the new design no longer draws this page as BitChord's release
-    // page (row 1030); it keeps the page's own layout with BitChord's glass on its buttons.
+    // Row 1080 (owner 2026-12-12, «las portadas de las playlist… tienen que salir con el mismo estilo de las portadas de los
+    // álbumes», «Todas las listas»), reversing row 1044 here: the new design draws this page as the album's release page
+    // (row 1030, LocalAuraBitChordRelease) — the framed, centred sleeve, never the full-screen cover.
+    if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
+            AuraLocalPlaylistScreen(navController, scrollBehavior, viewModel)
+        }
+        return
+    }
     val bitChordRelease = LocalAuraBitChordRelease.current
     val context = LocalContext.current
     val menuState = LocalMenuState.current
@@ -312,7 +321,11 @@ fun AuraLocalPlaylistScreen(
     val smartMixBuilding by viewModel.smartMixBuilding.collectAsState()
 
     // Row 427: a playlist the user follows gets YouTube's related shelf as its footer (an owned one gets suggested songs).
-    val relatedItems by viewModel.relatedItems.collectAsState()
+    // Row 1205 (review 1): of YouTube Music's related items of a followed list, only what is tied to the list's artists; the same
+    // page also seeds the foot below.
+    val allRelatedItems by viewModel.relatedItems.collectAsState()
+    val footerPage = rememberFooterPage(songs) { it.song.asFooterSong() }
+    val relatedItems = rememberRelatedForPage(allRelatedItems, footerPage)
     val followedBrowseId = if (!editable) playlist?.playlist?.browseId else null
     val offlineNow = iad1tya.echo.music.utils.rememberOfflineState().offline
     LaunchedEffect(followedBrowseId, offlineNow) {
@@ -513,14 +526,16 @@ fun AuraLocalPlaylistScreen(
                         onClick = {
                             ActionLog.tap(ActionId.LPL_DELETE_ALSO_YOUTUBE)
                             deletePlaylistLocally(true)
-                            viewModel.viewModelScope.launch(Dispatchers.IO) {
+                            // Owner 2026-12-12: «le doy que sí y no lo elimina». popBackStack below clears this screen's view
+                            // model, cancelling the request; the next sync then brought the list back.
+                            context.applicationScope.launch(Dispatchers.IO) {
                                 // Surface a remote failure: fire-and-forget made a YouTube rejection
                                 // look like success (the playlist vanished locally either way).
                                 YouTube.deletePlaylist(ytBrowseId).onFailure { e ->
                                     reportException(e)
                                     withContext(Dispatchers.Main) {
                                         Toast.makeText(
-                                            context,
+                                            context.applicationContext,
                                             context.getString(R.string.delete_playlist_youtube_failed),
                                             Toast.LENGTH_LONG,
                                         ).show()
@@ -651,8 +666,10 @@ fun AuraLocalPlaylistScreen(
 
     // Fila 360: this screen wears ITS cover's colours (not the song playing) while it is shown.
     val screenCover = (playlist?.playlist?.thumbnailUrl ?: playlist?.thumbnails?.firstOrNull())
-    AuraCoverFocusEffect(screenCover)
-    val bloom = rememberAuraBloomForCover(screenCover, mediaMetadata?.id)
+    // Row 1236 review: the list's own picture (not its first song's standing in) — the first cover's colours for YouTube's collage.
+    val screenListArt = playlist?.playlist?.thumbnailUrl != null
+    AuraCoverFocusEffect(screenCover, listArt = screenListArt)
+    val bloom = rememberAuraBloomForCover(screenCover, mediaMetadata?.id, listArt = screenListArt)
     // Owner 2026-10-06 ("no muestres canciones no disponibles, aunque estén en una lista mía"): hidden at
     // RENDER only. `songs` / `mutableSongs` keep every entry, so drag-reorder (key-mapped into the full
     // list above), AI edits, downloads and every write see the real playlist; nothing is removed.
@@ -690,7 +707,7 @@ fun AuraLocalPlaylistScreen(
     val heroListState = if (headerWidth != null) headerListState else lazyListState
     // Row 1064: BitChord's top blur stays over the list while it scrolls; not while the inline search field holds the top.
     val topFadeOn = !bitChordRelease && auraDetailTopFadeOn() && playlist != null && !isSearching
-    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn) else null
+    val fadeHaze = if (bitChordRelease || topFadeOn) rememberAuraTopFadeHazeState(phoneDetail = topFadeOn || bitChordRelease && auraDetailTopFadeOn()) else null
     if (bitChordRelease) {
         // BitChord brings the opened field up under the top bar (its SEARCH_ITEM_INDEX, offset by topBarContentPadding).
         val topPadPx = with(androidx.compose.ui.platform.LocalDensity.current) { auraTopBarContentPadding().roundToPx() }
@@ -1251,6 +1268,18 @@ fun AuraLocalPlaylistScreen(
                     )
                 }
             }
+            // Owner 2026-12-12 («siempre tiene que haber abajo contenido sugerido»): the foot always ends with suggestions.
+            if (bitChordRelease && current != null && !isSearching && !inSelectMode && songs.isNotEmpty()) {
+                item(key = "aura_lp_foot_suggested", contentType = "aura_lp_foot_suggested") {
+                    AuraSuggestedFooter(
+                        footerPage = footerPage,
+                        withOnline = editable || relatedItems.isEmpty(),
+                        excludeIds = setOfNotNull(current.id, current.playlist.browseId),
+                        navController = navController,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
 
             // Only once the playlist is there. This footer used to be emitted while the playlist was still loading, when it was
             // the ONLY item: the list state then followed it to the bottom when the header and the songs were inserted above
@@ -1485,7 +1514,12 @@ private fun AuraLocalPlaylistHeader(
     val generated = auraGeneratedCoverFor(playlist.playlist)?.takeUnless { coverEditor.isCustomThumbnail }
     // Row 1049 (review): with the new design no list header draws the frame, the wide one included — its plain cover or mosaic.
     val headerFrame = if (auraBitChordChrome()) null else generated
+    // Row 1236: the list's own picture (a saved YouTube list's 2×2 collage is cut to its first cover); a song's cover standing in
+    // for a list with none is drawn as it comes.
+    val ownArt = playlist.playlist.thumbnailUrl != null
     val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize ->
+                // Row 1080: inside the album's sleeve, the sleeve's square corners (it clips at 12 dp) and its sharpness.
+                val sleeve = LocalAuraBitChordRelease.current
                 when {
                     headerFrame != null -> AuraCover(
                         thumbnailUrl = coverEditor.displayThumbnail,
@@ -1500,7 +1534,7 @@ private fun AuraLocalPlaylistHeader(
                         thumbnailUrl = null,
                         size = coverSize,
                         seed = contextId,
-                        shape = AuraShapes.Artwork,
+                        shape = if (sleeve) RectangleShape else AuraShapes.Artwork,
                     )
 
                     // BitChord / Apple Music: single first sleeve (not a 2×2 mosaic).
@@ -1511,8 +1545,9 @@ private fun AuraLocalPlaylistHeader(
                             ?: playlist.thumbnails.firstOrNull(),
                         size = coverSize,
                         seed = contextId,
-                        shape = AuraShapes.Artwork,
-                        decodeTo = 512,
+                        shape = if (sleeve) RectangleShape else AuraShapes.Artwork,
+                        decodeTo = if (sleeve) auraReleaseSleeveDecode() else 512,
+                        listArt = ownArt,
                     )
                 }
                 if (editable) {
@@ -1807,8 +1842,10 @@ private fun AuraLocalPlaylistHeader(
                 seed = contextId,
                 lean = rememberLeanMode(),
                 modifier = Modifier.padding(bottom = 8.dp),
+                coverModifier = Modifier.auraSharedHeaderElement(AuraSharedHeroKind.Playlist, playlist.playlist.browseId ?: playlist.playlist.id),
                 coverContent = { cover(AURA_WIDE_TOP_COVER) },
                 info = { info(true) },
+                listArt = ownArt,
             )
         } else {
             // The album page's phone design (owner 2026-10-18: «las portadas de las listas en la parte de arriba cuando el
@@ -1843,6 +1880,7 @@ private fun AuraLocalPlaylistHeader(
                     listState = listState,
                     seed = contextId,
                     mosaic = null,
+                    listArt = ownArt,
                     overlay = if (editable) {
                         {
                             OverlayEditButton(

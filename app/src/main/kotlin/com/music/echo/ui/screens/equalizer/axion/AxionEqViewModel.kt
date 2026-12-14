@@ -757,6 +757,9 @@ class AxionEqViewModel @Inject constructor(
             eqProfileRepository.setActiveProfile(profile.id)
             iad1tya.echo.music.eq.data.SoundEffectsSnapshot.apply(context, profile.effects)
             iad1tya.echo.music.playback.audio.ProfileFidelityField.apply(context, profile.effects)
+            // Row 1228 (owner 2026-12-14): picking «Aura Universal Pro v2» also writes his Sound settings (any other profile brings
+            // only its own saved snapshot, above). All 14: its snapshot (above) cannot carry «Recuperar agudos».
+            if (profile.id == AuraUniversalProV2.ID) AuraUniversalProV2.applySoundSettings(context)
         }
     }
 

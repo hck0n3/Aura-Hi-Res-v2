@@ -1,6 +1,5 @@
 package iad1tya.echo.music.ui.newui
 
-import androidx.compose.ui.unit.dp
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.pages.ArtistSection
@@ -8,6 +7,9 @@ import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.screens.artist.ArtistThisIs
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -58,6 +60,10 @@ class AuraFramedCoverGuardTest {
         assertEquals("PLabc", auraGeneratedCoverFor(ytList("VLPLabc", editable = true))?.frameKey)
         assertEquals("LPabcdefgh", auraGeneratedCoverFor(list("LPabcdefgh"))?.frameKey)
         assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("PLmine", editable = true))?.origin)
+        // Row 1236 review: only a picture of the list's own may be cut as a YouTube collage; without one, its first song's never.
+        assertEquals(false, auraGeneratedCoverFor(list("LPabcdefgh"))?.ownArt)
+        assertEquals(true, auraGeneratedCoverFor(list("LPabcdefgh", thumb = "https://lh3.googleusercontent.com/abc=w544-h544"))?.ownArt)
+        assertEquals(true, auraGeneratedCoverFor(ytList("PLmine", editable = true))?.ownArt)
     }
 
     @Test
@@ -160,23 +166,53 @@ class AuraFramedCoverGuardTest {
     }
 
     @Test
-    fun `the photo, the name and the mark keep their places`() {
-        // The photo is about three quarters of the square, inset at its left and foot.
-        assertTrue(AuraFrameGeometry.PHOTO in 0.70f..0.78f)
-        // The mark's drawable box ends above the photo's top.
-        assertTrue(AuraFrameGeometry.MARK_BOX < 1f - AuraFrameGeometry.MARGIN - AuraFrameGeometry.PHOTO)
-        // From the smallest cover that writes the name, the band beside the photo holds it.
-        assertTrue(AuraFrameGeometry.band(AURA_GENERATED_TEXT_MIN) > 12.dp)
-        // The wide header's ✎: the name still has most of the photo's height above it.
-        assertTrue(AURA_WIDE_TOP_COVER * (AuraFrameGeometry.PHOTO + AuraFrameGeometry.MARGIN) - AURA_GENERATED_BUTTON_CLEAR > 120.dp)
-        val framed = main("ui/newui/AuraFramedCover.kt")
-        assertTrue(framed.contains("if (cover.buttonBottomEnd) margin.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else margin"))
-        assertTrue(
-            "two lines at most (one for a single word), the size that fits",
-            framed.contains("maxLines = if (cover.title.trim().any { it.isWhitespace() }) 2 else 1,") &&
-                framed.contains("overflow = AuraDefaultOverflow,") && framed.contains("TextAutoSize.StepBased("),
-        )
-        assertTrue("read from the bottom up", framed.contains("rotationZ = -90f"))
+    fun `no text inside the frame - the photo fills it, clear of the mark`() {
+        // Row 1091, owner 2026-12-12 («A · Pila»); row 1153, owner 2026-12-13: «tienen que ser más grandes dentro del marco»; row
+        // 1208, owner 2026-12-14: «EN LAS MINIATURAS DE LAS PLAYLISTS NO LAS QUIERO CON TEXTO ADENTRO … APROVECHEMOS ESE ESPACIO CON
+        // LA MINIATURA MÁS GRANDE DENTRO DE TODO EL MARCO» — bigger than row 1153's two thirds, centred in the whole square.
+        val side = AuraFrameGeometry.STACK.toDouble()
+        assertTrue(side in 0.76..0.80)
+        val art = main("ui/newui/AuraFramedCover.kt").substringAfter("internal fun AuraFramedArt(").substringBefore("\n}\n")
+        for (text in listOf("Text(", "TextAutoSize", "text = ", "nameInk", "AURA_GENERATED_TEXT_MIN")) {
+            assertFalse("no text inside the frame: $text", art.contains(text))
+        }
+        assertTrue("centred in the whole frame", art.contains("val stackTop = (frame - stack) / 2"))
+        // What the frame had besides the name stays: the pile (two tilted copies) and Aura's mark.
+        assertTrue(art.contains("for (turn in listOf(-1f, 1f, 0f)) {") && art.contains("if (mark) {"))
+
+        // Geometry, as shares of the side: the front cover and the two copies (scaled 0.94, turned ±GHOST_TURN, shifted ±GHOST_SHIFT)
+        // around the frame's centre, and the mark's painted dots measured from its own vector (108-unit box, top-right corner).
+        val turn = Math.toRadians(AuraFrameGeometry.GHOST_TURN.toDouble())
+        val squares = listOf(Triple(0.0, side / 2, 0.0)) +
+            listOf(-1.0, 1.0).map { Triple(it * turn, 0.94 * side / 2, it * AuraFrameGeometry.GHOST_SHIFT) }
+        fun inside(x: Double, y: Double, square: Triple<Double, Double, Double>): Boolean {
+            val (angle, half, shift) = square
+            val dx = x - 0.5 - shift
+            val dy = y - 0.5
+            return abs(dx * cos(angle) + dy * sin(angle)) <= half && abs(-dx * sin(angle) + dy * cos(angle)) <= half
+        }
+        val dots = Regex("""M([\d.]+),([\d.]+) a([\d.]+),""")
+            .findAll(File(root, "app/src/main/res/drawable/ic_launcher_aura_mono.xml").readText())
+            .map { Triple(it.groupValues[1].toDouble(), it.groupValues[2].toDouble(), it.groupValues[3].toDouble()) }.toList()
+        assertEquals("the mark's seven samples", 7, dots.size)
+        val box = AuraFrameGeometry.MARK_BOX.toDouble()
+        val left = 1 - box + box * dots.minOf { it.first } / 108
+        val right = 1 - box + box * dots.maxOf { it.first + 2 * it.third } / 108
+        val top = box * dots.minOf { it.second - it.third } / 108
+        val foot = box * dots.maxOf { it.second + it.third } / 108
+        for (i in 0..20) for (j in 0..20) {
+            val x = left + (right - left) * i / 20
+            val y = top + (foot - top) * j / 20
+            assertFalse("the mark's dots stay on the frame's colour ($x, $y)", squares.any { inside(x, y, it) })
+        }
+        // The copies stay inside the frame: every corner of each turned square.
+        for ((angle, half, shift) in squares) {
+            for ((cx, cy) in listOf(-1.0 to -1.0, -1.0 to 1.0, 1.0 to -1.0, 1.0 to 1.0)) {
+                val x = 0.5 + shift + half * (cx * cos(angle) - cy * sin(angle))
+                val y = 0.5 + half * (cx * sin(angle) + cy * cos(angle))
+                assertTrue("inside the frame ($x, $y)", x in 0.0..1.0 && y in 0.0..1.0)
+            }
+        }
     }
 
     @Test

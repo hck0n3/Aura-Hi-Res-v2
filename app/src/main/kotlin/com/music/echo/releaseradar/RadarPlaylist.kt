@@ -232,6 +232,6 @@ object RadarPlaylist {
     /** A failure on the way (no route, timeout, connection reset), not an answer: ktor's timeouts are IOExceptions too. */
     private fun isNetworkError(e: Throwable?): Boolean = generateSequence(e) { it.cause }.take(8).any { it is java.io.IOException }
 
-    private fun metered(context: Context): Boolean =
+    internal fun metered(context: Context): Boolean =
         runCatching { context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered }.getOrDefault(true)
 }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fila 1229: el motivo de «Activar descarga (offload)» mientras la música suena por el altavoz del teléfono (ahí actúa el tope de volumen). -->
+    <string name="audio_offload_disabled_by_speaker_volume_cap">En pausa mientras la música suena por el altavoz del teléfono, para protegerlo</string>
+</resources>

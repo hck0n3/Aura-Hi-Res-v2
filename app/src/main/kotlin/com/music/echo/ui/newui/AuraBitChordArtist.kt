@@ -343,12 +343,16 @@ internal fun AuraBitChordTopReleaseCard(
 internal fun AuraBitChordSongColumns(
     itemCount: Int,
     modifier: Modifier = Modifier,
+    /** Row 1107 (Inicio «C · Revista», phone): each column as a glass group (Radio's [auraGlassSegment] rows), a hairline between rows. */
+    glass: Boolean = false,
     itemContent: @Composable (index: Int) -> Unit,
 ) {
     if (itemCount <= 0) return
     val columns = (itemCount + AURA_BITCHORD_SONGS_PER_COLUMN - 1) / AURA_BITCHORD_SONGS_PER_COLUMN
+    // Row 1133: on a wide pane of the new design, the sizing rule's song columns (2 or 3 and a sliver of the next).
+    val widePane = auraWideSizingPaneDp()
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val columnWidth = auraBitChordSongColumnWidth(maxWidth)
+        val columnWidth = auraWideShelfItemWidthDp(widePane, AuraWideItem.SongColumn)?.dp ?: auraBitChordSongColumnWidth(maxWidth)
         val (listState, fling) = rememberAuraShelfFlingBehavior()
         LazyRow(
             state = listState,
@@ -363,7 +367,16 @@ internal fun AuraBitChordSongColumns(
             items(count = columns, key = { column -> "aura_bitchord_song_column_$column" }) { column ->
                 val start = column * AURA_BITCHORD_SONGS_PER_COLUMN
                 Column(Modifier.width(columnWidth)) {
-                    for (i in start until minOf(start + AURA_BITCHORD_SONGS_PER_COLUMN, itemCount)) itemContent(i)
+                    val end = minOf(start + AURA_BITCHORD_SONGS_PER_COLUMN, itemCount)
+                    for (i in start until end) {
+                        if (glass) {
+                            Box(
+                                Modifier
+                                    .auraGlassSegment(first = i == start, last = i == end - 1, dividerInset = 12.dp)
+                                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                            ) { itemContent(i) }
+                        } else itemContent(i)
+                    }
                 }
             }
         }
@@ -405,6 +418,8 @@ internal fun AuraBitChordArtistHeader(
     modifier: Modifier = Modifier,
     canvas: (@Composable BoxScope.() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
+    /** Row 1298: on the photo's whole box (its scrim and dissolve with it): the tapped artist's picture grows into it. */
+    photoModifier: Modifier = Modifier,
 ) {
     val lean = rememberLeanMode()
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -420,6 +435,7 @@ internal fun AuraBitChordArtistHeader(
                     .fillMaxWidth()
                     .wrapContentHeight(align = Alignment.Top, unbounded = true)
                     .height(photoHeight)
+                    .then(photoModifier)
                     // Review 2: the foot dissolves into whatever the page draws behind it (the two-tone ground, the bloom's
                     // lobes with AMOLED or a custom «Fondo»), from where BitChord's scrim starts — never a flat edge (row 355).
                     .auraHeroDissolve(fadeFraction = AURA_BITCHORD_HEADER_DISSOLVE),

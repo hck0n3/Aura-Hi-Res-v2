@@ -51,10 +51,20 @@ private const val HEAD_CUT_LIMIT = 30
 object KuGou {
     var useTraditionalChinese: Boolean = false
 
-    suspend fun getLyrics(title: String, artist: String, duration: Int, album: String? = null): Result<String> =
+    /**
+     * [isSameSong] gets each hit's title, artist and length in seconds (any of them may be missing); only hits it accepts
+     * are used (Aura row 1233).
+     */
+    suspend fun getLyrics(
+        title: String,
+        artist: String,
+        duration: Int,
+        album: String? = null,
+        isSameSong: (title: String?, artist: String?, seconds: Double?) -> Boolean,
+    ): Result<String> =
         runCatching {
             val keyword = generateKeyword(title, artist, album)
-            getLyricsCandidate(keyword, duration)?.let { candidate ->
+            getLyricsCandidate(keyword, duration, isSameSong)?.let { candidate ->
                 Base64.Default.decode(downloadLyrics(candidate.id, candidate.accesskey).content).decodeToString()
                     .normalize()
             } ?: throw IllegalStateException("No lyrics candidate")
@@ -79,15 +89,20 @@ object KuGou {
     }
 
     suspend fun getLyricsCandidate(
-        keyword: Keyword, duration: Int
+        keyword: Keyword,
+        duration: Int,
+        isSameSong: (title: String?, artist: String?, seconds: Double?) -> Boolean,
     ): SearchLyricsResponse.Candidate? {
         searchSongs(keyword).data.info.forEach { song ->
-            if (duration == -1 || abs(song.duration - duration) <= DURATION_TOLERANCE) { // if duration == -1, we don't care duration
+            if ((duration == -1 || abs(song.duration - duration) <= DURATION_TOLERANCE) && // if duration == -1, we don't care duration
+                isSameSong(song.songname, song.singername, song.duration.toDouble())
+            ) {
                 val candidate = searchLyricsByHash(song.hash).candidates.firstOrNull()
                 if (candidate != null) return candidate
             }
         }
-        return searchLyricsByKeyword(keyword, duration).candidates.firstOrNull()
+        // A lyrics candidate gives its length in milliseconds.
+        return searchLyricsByKeyword(keyword, duration).candidates.firstOrNull { isSameSong(it.song, it.singer, it.duration / 1000.0) }
     }
 
     suspend fun searchSongs(keyword: Keyword) =

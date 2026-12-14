@@ -39,6 +39,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.movableContentWithReceiverOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -102,6 +105,25 @@ private const val SLEEVE_MAX_HEIGHT = 0.5f
 private val SleeveShape = RoundedCornerShape(12.dp)
 private val SleeveShadow = 18.dp
 
+/**
+ * Row 1134: the wide release page (Apple Music's album page at 1194 dp, the owner's approved mock): a sleeve of fixed size
+ * with the information beside it.
+ */
+private val ReleaseWideSleeve = 270.dp
+private val ReleaseWideGap = 28.dp
+
+/** Row 1134 review: below ~710 dp the sleeve shrinks to this share of the row, so the buttons beside it keep their labels. */
+private const val RELEASE_WIDE_SLEEVE_SHARE = 0.38f
+
+/**
+ * Row 1134: a release header [paneWidth] wide draws its wide form — from [AURA_MEDIUM_MIN_WIDTH_DP] of its own width
+ * (an open foldable, a tablet, the split player's left pane when it is that wide), never on a phone on its side, which
+ * keeps the phone page.
+ */
+@Composable
+internal fun auraReleaseWide(paneWidth: Dp): Boolean =
+    paneWidth >= AURA_MEDIUM_MIN_WIDTH_DP.dp && !auraWindowInfo().isCompactHeight
+
 /** The action row (`RELEASE_SIDE_BUTTON`, `RELEASE_ACTION_GAP`, `RELEASE_ACTIONS_MAX_WIDTH`). */
 internal val AuraReleaseButtonSize = 50.dp
 private val ReleaseActionGap = 14.dp
@@ -120,8 +142,12 @@ internal val AuraReleaseRowMinHeight = RowArt + 8.dp
 /** «Acerca de» sits 22 dp in (`ABOUT_GUTTER` = page gutter + 6). */
 internal val AuraReleaseAboutGutter = 22.dp
 
-/** The shelves' cards: 150 dp covers, 248 dp videos (`SHELF_CARD_WIDTH`, `VIDEO_CARD_WIDTH`), the new Inicio's sizes. */
-internal fun auraReleaseShelfCardScale(item: YTItem): Float = auraNewHomeCardScale(item, 1f)
+/**
+ * The shelves' cards: 150 dp covers, 248 dp videos (`SHELF_CARD_WIDTH`, `VIDEO_CARD_WIDTH`), the new Inicio's sizes.
+ * Row 1133: on a wide pane of the new design, the sizing rule's (AuraWideSizing.kt).
+ */
+@Composable
+internal fun auraReleaseShelfCardScale(item: YTItem): Float = auraNewHomeCardScale(item, 1f, auraWideSizingPaneDp())
 
 /** Material's minimum touch target, kept under BitChord's smaller controls (row 1030 review). */
 private val ReleaseTouchTarget = 48.dp
@@ -156,6 +182,16 @@ internal fun auraReleaseHeaderTop(listTop: Dp = 0.dp): Dp = (auraTopBarContentPa
  * BitChord's `ReleaseHeader`: the framed sleeve ([sleeve] draws inside a 12 dp frame with an 18 dp shadow and a 1 dp edge),
  * the title, the credit (tappable when [onCredit] is set; [credit] may carry its own links), the meta line, [extras] (what
  * Aura adds under the meta: Apple's date and ℗, the audio label, «E», the download state), the action row, then [below].
+ *
+ * Row 1134 (owner 2026-12-13, «cuando abro un álbum con el cel desplegado no me gusta como sale»): on a wide pane
+ * ([auraReleaseWide]: ≥ [AURA_MEDIUM_MIN_WIDTH_DP] of its own width and not a phone on its side) it is Apple Music's album
+ * page — the sleeve fixed at [ReleaseWideSleeve] on the left, the same lines, [about] and actions start-aligned on its right;
+ * the caller's list continues full width below. Narrow (the phone, the split player's left pane under 560 dp) is unchanged,
+ * with [about] right under the header as the pages drew it before.
+ *
+ * Row 1147: the sleeve and [about] are each ONE movable piece of content that the wide and narrow arrangements place, so
+ * crossing the threshold (opening or closing the split player on a Fold) moves them instead of composing them anew: the
+ * animated cover keeps playing and «Mostrar más» stays as it was.
  */
 @Composable
 internal fun AuraBitChordReleaseHeader(
@@ -175,38 +211,45 @@ internal fun AuraBitChordReleaseHeader(
     creditWraps: Boolean = false,
     extras: (@Composable ColumnScope.() -> Unit)? = null,
     below: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Row 1134: the page's «Acerca de» — beside the sleeve on a wide pane (`wide` = true), under the header otherwise. */
+    about: (@Composable ColumnScope.(wide: Boolean) -> Unit)? = null,
 ) {
+    val currentSleeve by rememberUpdatedState(sleeve)
+    val currentSleeveModifier by rememberUpdatedState(sleeveModifier)
+    val currentAbout by rememberUpdatedState(about)
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val windowHeight = auraWindowInfo().heightDp.dp
-        val side = min(maxWidth * SLEEVE_FRACTION, windowHeight * SLEEVE_MAX_HEIGHT)
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = topPadding, bottom = 18.dp),
-        ) {
-            Box(
-                modifier = sleeveModifier
-                    .size(side)
-                    .shadow(SleeveShadow, SleeveShape)
-                    .clip(SleeveShape)
-                    .background(AuraPalette.GroundRaised),
-            ) {
-                sleeve(side)
-                // BitChord's 1 dp white rim, drawn AFTER the cover: a `.border` on this box would sit under the opaque
-                // cover child and never show (registry 385's lesson).
-                Box(Modifier.matchParentSize().border(1.dp, Color.White.copy(alpha = 0.15f), SleeveShape))
+        val wide = auraReleaseWide(maxWidth)
+        val wideSleeve = min(ReleaseWideSleeve, (maxWidth - ReleaseHeaderGutter * 2) * RELEASE_WIDE_SLEEVE_SHARE)
+        val textAlign = if (wide) TextAlign.Start else TextAlign.Center
+        val textGutter = if (wide) 0.dp else ReleaseHeaderGutter
+        val sleeveBox = remember {
+            movableContentOf { side: Dp ->
+                Box(
+                    modifier = currentSleeveModifier
+                        .size(side)
+                        .shadow(SleeveShadow, SleeveShape)
+                        .clip(SleeveShape)
+                        .background(AuraPalette.GroundRaised),
+                ) {
+                    currentSleeve.invoke(this, side)
+                    // BitChord's 1 dp white rim, drawn AFTER the cover: a `.border` on this box would sit under the opaque
+                    // cover child and never show (registry 385's lesson).
+                    Box(Modifier.matchParentSize().border(1.dp, Color.White.copy(alpha = 0.15f), SleeveShape))
+                }
             }
-
-            Spacer(Modifier.height(20.dp))
+        }
+        val aboutBlock = remember {
+            movableContentWithReceiverOf<ColumnScope, Boolean> { aboutWide -> currentAbout?.invoke(this, aboutWide) }
+        }
+        val info: @Composable ColumnScope.() -> Unit = {
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineMedium,
                 color = AuraPalette.OnGround,
-                textAlign = TextAlign.Center,
+                textAlign = textAlign,
                 maxLines = 2,
                 overflow = AuraDefaultOverflow,
-                modifier = Modifier.padding(horizontal = ReleaseHeaderGutter),
+                modifier = Modifier.padding(horizontal = textGutter),
             )
             if (credit != null && credit.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
@@ -214,11 +257,11 @@ internal fun AuraBitChordReleaseHeader(
                     text = credit,
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal, fontSize = 19.sp),
                     color = AuraPalette.OnGroundMuted,
-                    textAlign = TextAlign.Center,
+                    textAlign = textAlign,
                     maxLines = if (creditWraps) Int.MAX_VALUE else 1,
                     overflow = AuraDefaultOverflow,
                     modifier = Modifier
-                        .padding(horizontal = ReleaseHeaderGutter)
+                        .padding(horizontal = textGutter)
                         .then(
                             if (onCredit == null) Modifier else {
                                 Modifier
@@ -236,27 +279,67 @@ internal fun AuraBitChordReleaseHeader(
                     text = meta,
                     style = MaterialTheme.typography.labelMedium,
                     color = AuraPalette.OnGroundMuted,
-                    textAlign = TextAlign.Center,
+                    textAlign = textAlign,
                     maxLines = 1,
                     overflow = AuraDefaultOverflow,
-                    modifier = Modifier.padding(horizontal = ReleaseHeaderGutter),
+                    modifier = Modifier.padding(horizontal = textGutter),
                 )
             }
             extras?.invoke(this)
+            if (wide && about != null) {
+                Spacer(Modifier.height(10.dp))
+                aboutBlock(this, true)
+            }
             Spacer(Modifier.height(18.dp))
             Row(
                 modifier = Modifier
                     .widthIn(max = ReleaseActionsMaxWidth)
                     .fillMaxWidth()
-                    .padding(horizontal = ReleaseHeaderGutter),
+                    .padding(horizontal = textGutter),
                 horizontalArrangement = Arrangement.spacedBy(ReleaseActionGap),
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions,
             )
             below?.invoke(this)
         }
+        if (wide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = ReleaseHeaderGutter, end = ReleaseHeaderGutter, top = topPadding, bottom = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(ReleaseWideGap),
+                verticalAlignment = Alignment.Top,
+            ) {
+                sleeveBox(wideSleeve)
+                Column(
+                    horizontalAlignment = Alignment.Start,
+                    modifier = Modifier.weight(1f),
+                    content = info,
+                )
+            }
+        } else {
+            val windowHeight = auraWindowInfo().heightDp.dp
+            val side = min(maxWidth * SLEEVE_FRACTION, windowHeight * SLEEVE_MAX_HEIGHT)
+            Column(Modifier.fillMaxWidth()) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = topPadding, bottom = 18.dp),
+                ) {
+                    sleeveBox(side)
+                    Spacer(Modifier.height(20.dp))
+                    info()
+                }
+                if (about != null) aboutBlock(this, false)
+            }
+        }
     }
 }
+
+/** Row 1080: what a list's own cover decodes to inside the sleeve — the album sleeve's size (Modo ligero: smaller). */
+@Composable
+internal fun auraReleaseSleeveDecode(): Int = if (iad1tya.echo.music.utils.rememberLeanMode()) 640 else 1080
 
 /** The release's cover in its sleeve: [AuraCover] filling the frame (the frame clips and rims it), optional [overlay]. */
 @Composable
@@ -265,6 +348,8 @@ internal fun AuraReleaseSleeveCover(
     side: Dp,
     seed: String?,
     generated: AuraGeneratedCover? = null,
+    /** Row 1298 third review: see [AuraCover.onShown]. */
+    onShown: (() -> Unit)? = null,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     AuraCover(
@@ -276,6 +361,7 @@ internal fun AuraReleaseSleeveCover(
         decodeTo = if (iad1tya.echo.music.utils.rememberLeanMode()) 640 else 1080,
         fillBleed = true,
         generated = generated,
+        onShown = onShown,
         overlay = overlay,
     )
 }
@@ -488,8 +574,9 @@ internal fun AuraReleaseAboutTitle(text: String) {
 }
 
 /**
- * The top of a release page (MainActivity.kt over a detail page): BitChord's top blur at full strength (a release page has
- * no hero to protect), then the floating bar — the back circle and the actions in their glass pill. Row 1037 (owner
+ * The top of a release page (MainActivity.kt over a detail page): BitChord's top blur, then the floating bar — the back
+ * circle and the actions in their glass pill. Owner 2026-12-11: like Inicio — [topFadeAlpha] is 0 over the cover at rest
+ * and only rises once the header (cover) has scrolled away; once past it, it stays on (row 1064). Row 1037 (owner
  * 2026-12-09): no title comes in on scroll; the page's big heading is its title. Selection mode keeps Aura's own:
  * «N seleccionadas» as the title and the selection's controls.
  */
@@ -505,10 +592,12 @@ internal fun AuraReleaseTopChrome(
     actions: (@Composable () -> Unit)? = null,
     /** True while the page has no header to carry the name (a list loading, or its error): the bar shows it from the start. */
     showTitle: Boolean = false,
+    /** 0 over the cover at rest; 1 once the header has scrolled away (caller: [rememberAuraTopChromeScroll]). */
+    topFadeAlpha: () -> Float,
 ) {
     val currentShowTitle by rememberUpdatedState(showTitle)
     Box(modifier.fillMaxWidth()) {
-        AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = { AuraPalette.PageGroundDrawn }, topFadeAlpha = { 1f }, phoneDetail = auraDetailTopFadeOn())
+        AuraTopFadeBlur(hazeState = topFadeHaze, pageColor = { AuraPalette.PageGroundDrawn }, topFadeAlpha = topFadeAlpha, phoneDetail = auraDetailTopFadeOn())
         val shownActions = if (inSelectMode) selectionActions else actions
         val barActions: (@Composable RowScope.() -> Unit)? = if (shownActions != null) {
             { shownActions() }

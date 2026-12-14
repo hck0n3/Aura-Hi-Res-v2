@@ -42,7 +42,8 @@ class PlayerMenuSubscribeGuardTest {
         assertTrue("and the question's «Dejar de seguir» too", player.contains("pendingUnfollow = null\n                        followArtistFromPlayer(artist, true)"))
         // Same state source: the door reads the channel exactly as the chips do.
         assertTrue(player.contains("channelIdOf = { artist -> $chipChannel },"))
-        assertEquals("the single chip, the several chip, the chooser row, the door and the cover's star read it the same way", 5, player.split(chipChannel).size - 1)
+        // Row 1139: the «Ver artista» chooser's rows show the same follow state, read the same way.
+        assertEquals("the single chip, the several chip, the chooser row, the door, the cover's star and the «Ver artista» rows read it the same way", 6, player.split(chipChannel).size - 1)
         // Same chooser: several artists open the chip's follow-mode chooser.
         val door = player.substringAfter("val followDoor = remember(mediaMetadata?.id, followChannelIds) {").substringBefore("var showDownloadOrExportDialog")
         assertTrue(door.contains("chooserSongId = songId"))

@@ -303,7 +303,9 @@ class TvShellGuardTest {
             assertTrue("Aura: $call", auraArtist.contains(call))
         }
         assertTrue(artist.contains("viewModel.loadLatestReleaseDates(name)") && artist.contains("artistBioSourceRes("))
-        assertTrue(tv.contains("albumStaticDescription(album, albumReleaseType(album, radarType, youTubeType))"))
+        // Row 1205 (owner 2026-12-14, «Los álbumes tiene información genérica»): no made-up sentence; the card only with a real text.
+        assertFalse(tv.contains("albumStaticDescription("))
+        assertTrue(tv.contains("if (aboutText != null) item(key = \"about\") {"))
         val home = main("ui/tv/TvHomeScreen.kt")
         assertTrue(home.contains("auraPlayAllSongs(playerConnection, title, songs)") && home.contains("auraPlayAllYtSongs(playerConnection, title, items)"))
         assertEquals("the four YouTube shelves with «Reproducir todo»", 4, Regex("""playAllYt\(""").findAll(home).count())

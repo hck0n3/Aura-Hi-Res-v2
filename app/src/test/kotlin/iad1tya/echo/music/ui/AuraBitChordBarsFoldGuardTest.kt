@@ -33,6 +33,7 @@ class AuraBitChordBarsFoldGuardTest {
         val icons = main("ui/newui/AuraBitChordBarIcons.kt")
         assertTrue(icons.contains("Screens.Home -> AuraBitChordBarIcons.Home"))
         assertTrue(icons.contains("Screens.Novedades -> AuraBitChordBarIcons.Explore"))
+        assertTrue(icons.contains("Screens.Radio -> AuraIcons.Radio"))
         assertTrue(icons.contains("Screens.Library -> AuraBitChordBarIcons.Library"))
         assertTrue(icons.contains("Screens.Search -> AuraBitChordBarIcons.Search"))
         assertTrue(icons.contains("Screens.ListenTogether -> Icons.Rounded.Groups"))
@@ -133,7 +134,7 @@ class AuraBitChordBarsFoldGuardTest {
         assertTrue("off by default: every other sheet as before", sheet.contains("holdRestWhileFollowing: Boolean = false,"))
         assertTrue(sheet.contains("if (holdRestWhileFollowing && followingCollapsedBound) {"))
         // Row 473's mark is still cleared on every exit (TapReliabilityGuardTest), and so is the running slide.
-        assertTrue(sheet.contains("if (followingRun[0] === state) followingRun[0] = null"))
+        assertTrue(sheet.contains("if (followingRun[0] === run) followingRun[0] = null"))
     }
 
     @Test
@@ -159,10 +160,17 @@ class AuraBitChordBarsFoldGuardTest {
         assertTrue(side.contains("awaitFirstDown(requireUnconsumed = false)"))
         assertTrue(side.contains("if (down.isConsumed || up.isConsumed) return@awaitEachGesture"))
         assertTrue(side.contains("viewConfiguration.touchSlop"))
-        // Review 2: during the fold / unfold cross-fade the outgoing bar takes no touch (consumed on the Initial pass).
+        // Review 2: during the fold / unfold transition the outgoing bar takes no touch (consumed on the Initial pass).
         val entry = bars.substringAfter("internal fun AuraNewDesignNavigationBar(").substringBefore("private fun AuraNewDesignExpandedBar(")
         assertTrue(entry.contains("val leaving = isFolded != AuraNavFold.folded"))
         assertTrue(entry.contains("Box(modifier = if (leaving) Modifier.auraSwallowTouches() else Modifier) {"))
+        // Owner 2026-12-11: shrink / grow with the same spring as the mini gutter — not fade-only (ugly without a mini).
+        assertTrue(entry.contains("SizeTransform(clip = false)"))
+        assertTrue(entry.contains("scaleIn(initialScale = if (folding) 0.92f else 1.04f"))
+        assertTrue(entry.contains("scaleOut(targetScale = if (folding) 1.04f else 0.92f"))
+        // Row 1159: still the mini gutter's spring (NavigationBarAnimationSpec), both now StiffnessMediumLow.
+        assertTrue(entry.contains("Spring.StiffnessMediumLow"))
+        assertFalse(entry.contains("Spring.StiffnessLow"))
         val swallow = bars.substringAfter("private fun Modifier.auraSwallowTouches(): Modifier = pointerInput(Unit) {").substringBefore("\n}\n")
         assertTrue(swallow.contains("awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }"))
         val circle = bars.substringAfter("private fun AuraFoldTabCircle(").substringBefore("\n}\n")
@@ -182,8 +190,12 @@ class AuraBitChordBarsFoldGuardTest {
         // Row 1045 (owner 2026-12-09, BitChord's buttons): next keeps this gate; previous also leaves the new design's phone mini.
         assertEquals(1, Regex("""if \(widePillMode\?\.miniCompact != true && miniSkipsRoom\) \{""").findAll(mini).count())
         assertEquals(1, Regex("""if \(widePillMode\?\.miniCompact != true && miniSkipsRoom && !bitChordTransport\) \{""").findAll(mini).count())
-        assertTrue(mini.contains("val miniSkipsRoom = !foldedAccessory && miniGutter <= AuraBarGutter - AuraFloatingInset + 1.dp"))
+        assertTrue(mini.contains("derivedStateOf { !foldedAccessory && miniGutter <= AuraBarGutter - AuraFloatingInset + 1.dp }"))
         assertTrue(mini.contains("foldedAccessory -> AuraFoldGutter + AuraFoldCircle + AuraFoldSpacing - AuraFloatingInset"))
+        // Owner 2026-12-11: beside the wide nav capsule the mini fills the same 64 dp glass (no 4 dp inset).
+        assertTrue(mini.contains("bitChordTransport -> AURA_MINI_TALL_INSET"))
+        assertTrue(mini.contains("widePillMode != null -> 0.dp"))
+        assertTrue(mini.contains("else -> AURA_MINI_BAR_INSET"))
         // The previous design, TV and car keep Aura's glyphs.
         assertTrue(mini.contains("icon = if (fixedGlass) AuraBitChordBarIcons.SkipPrevious else AuraIcons.SkipPrevious,"))
         assertTrue(mini.contains("icon = if (fixedGlass) AuraBitChordBarIcons.SkipNext else AuraIcons.SkipNext,"))

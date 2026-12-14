@@ -21,8 +21,9 @@ object YouLyPlusLyricsProvider : LyricsProvider {
         duration: Int,
         album: String?,
     ): Result<String> {
-        return runCatching {
-            YouLyPlus.getLyrics(title, artist, duration, album, id)
+        val check = LyricsSongCheck(title, artist, duration)
+        return check.verdict(runCatching {
+            YouLyPlus.getLyrics(title, artist, duration, album, id, isSameSong = check::accepts)
         }.getOrElse { e ->
             when (e) {
                 is CancellationException -> throw e
@@ -32,7 +33,7 @@ object YouLyPlusLyricsProvider : LyricsProvider {
                     throw IllegalStateException("Lyrics unavailable")
                 }
             }
-        }
+        })
     }
 
     override suspend fun getAllLyrics(

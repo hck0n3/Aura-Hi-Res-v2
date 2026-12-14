@@ -17,6 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +45,7 @@ import iad1tya.echo.music.ui.newui.SeenWhenVisible
 import iad1tya.echo.music.ui.newui.auraPlayAllSongs
 import iad1tya.echo.music.ui.newui.novedadesPlayRelease
 import iad1tya.echo.music.ui.newui.novedadesVisitEnds
+import iad1tya.echo.music.ui.newui.rememberNovedadesToday
 import iad1tya.echo.music.ui.newui.upcomingStatusLabel
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
@@ -80,6 +82,9 @@ internal fun TvNovedadesScreen(
     val loaded by viewModel.loaded.collectAsState()
     val radarList by viewModel.radarPlaylist.collectAsState()
     val radarListSongs by viewModel.radarPlaylistSongs.collectAsState()
+    // «Próximamente» by today's date, which turns at midnight on an open Novedades and on every resume (as on the phone).
+    val today = rememberNovedadesToday()
+    LaunchedEffect(today) { viewModel.onDayChanged(today) }
 
     // Row 675: the visit ends only once this entry is off the back stack (an album opened on top is not leaving).
     val visitEntryId = (LocalLifecycleOwner.current as? NavBackStackEntry)?.id
@@ -247,7 +252,7 @@ internal fun TvNovedadesScreen(
                         ) {
                             items(upcomingShown, key = { it.id }) { item ->
                                 // Owner 2026-12-03: «Próximamente · fecha» / «No disponible aún», as on the Aura card.
-                                val status = upcomingStatusLabel(item)
+                                val status = key(today) { upcomingStatusLabel(item) }
                                 val tile = TvTile(
                                     key = item.id,
                                     title = item.title,

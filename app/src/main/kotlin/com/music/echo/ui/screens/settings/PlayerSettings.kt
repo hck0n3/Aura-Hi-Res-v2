@@ -76,6 +76,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.EnumDialog
 import iad1tya.echo.music.ui.component.IconButton
+import iad1tya.echo.music.ui.component.Material3SettingsChoices
 import iad1tya.echo.music.ui.component.Material3SettingsGroup
 import iad1tya.echo.music.ui.component.Material3SettingsItem
 import iad1tya.echo.music.utils.rememberEnumPreference
@@ -120,6 +121,11 @@ fun PlayerSettings(
     val (crossfadeGapless, onCrossfadeGaplessChange) = rememberPreference(
         CrossfadeGaplessKey,
         defaultValue = false
+    )
+    // Row 1180: «Transición DJ» (default ON, same default as MusicService.crossfadeDjHint).
+    val (crossfadeDj, onCrossfadeDjChange) = rememberPreference(
+        iad1tya.echo.music.constants.CrossfadeDjTransitionKey,
+        defaultValue = true
     )
     // Row 902: «Modo Fidelidad» (Ajustes ▸ Sonido) pauses the crossfade and the soft start; both rows say so.
     val fidelityMode = iad1tya.echo.music.ui.component.rememberFidelityModeOn()
@@ -196,6 +202,13 @@ fun PlayerSettings(
         key = iad1tya.echo.music.constants.VirtualBassEnabledKey,
         defaultValue = iad1tya.echo.music.constants.VirtualBassDefault,
     )
+    // Row 1200: «Recuperar agudos» vetoes offload while it is on and not paused by Fidelidad (same terms as the service).
+    val (highFrequencyRestoration, _) = rememberPreference(
+        key = iad1tya.echo.music.constants.HighFrequencyRestorationKey,
+        defaultValue = iad1tya.echo.music.constants.HighFrequencyRestorationDefault,
+    )
+    // Row 1229: the phone-speaker cap vetoes offload while the music plays on the phone speaker (live: the route).
+    val speakerVolumeCapActive by iad1tya.echo.music.playback.audio.SpeakerVolumeCap.onSpeakerRoute.collectAsState()
     val listenTogetherRoom = LocalListenTogetherManager.current?.roomState?.collectAsState()?.value
     val inListenTogetherRoom = listenTogetherRoom?.inRoom == true
 
@@ -213,6 +226,8 @@ fun PlayerSettings(
             ),
             listenTogetherActive = inListenTogetherRoom,
             masteringActive = glueCompressorEnabled || speakerBassProtectEnabled || stereoWidth != 1f || virtualBassEnabled,
+            highFrequencyRestorationActive = highFrequencyRestoration && !fidelityMode,
+            speakerVolumeCapActive = speakerVolumeCapActive,
         ),
     )
     val offloadBlockedReason: String? = when (offloadBlock) {
@@ -228,8 +243,17 @@ fun PlayerSettings(
             stringResource(R.string.audio_offload_disabled_by_listen_together)
         iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.MASTERING ->
             stringResource(R.string.audio_offload_disabled_by_mastering)
+        iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.HIGH_FREQUENCY_RESTORATION ->
+            stringResource(R.string.audio_offload_disabled_by_high_frequency_restoration)
+        iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.SPEAKER_VOLUME_CAP ->
+            stringResource(R.string.audio_offload_disabled_by_speaker_volume_cap)
         null -> null
     }
+    // Row 1229 (review 5): the phone-speaker route only PAUSES offload while the music plays there. The switch stays
+    // operable and shows the user's own choice (rule 5: hiding is losing); the line under it says so while it is on.
+    val offloadPausedOnSpeaker =
+        offloadBlock == iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.SPEAKER_VOLUME_CAP
+    val offloadSwitchLocked = offloadBlockedReason != null && !offloadPausedOnSpeaker
 
 
     val (preloadNextSongEnabled, onPreloadNextSongEnabledChange) = rememberPreference(
@@ -267,6 +291,26 @@ fun PlayerSettings(
     val streamQualityForced = stringResource(R.string.stream_quality_forced_by_data_saver)
     val streamQualityName: (iad1tya.echo.music.playback.NetworkStreamQuality.Level) -> String = {
         if (it == iad1tya.echo.music.playback.NetworkStreamQuality.Level.SAVER) streamQualitySaver else streamQualityHigh
+    }
+    // Row 1113 («C · Dial»): the page's rows are the Dial template; the two levels are then an «Alta | Ahorro» control in the
+    // row (the index's words) instead of the window, same keys and same setters.
+    val dialOn = iad1tya.echo.music.ui.component.auraSettingsDialOn()
+    val streamQualityHighShort = stringResource(R.string.stream_quality_high_short)
+    val streamQualitySaverShort = stringResource(R.string.stream_quality_saver_short)
+    val streamQualityChoices: (
+        iad1tya.echo.music.playback.NetworkStreamQuality.Level,
+        (iad1tya.echo.music.playback.NetworkStreamQuality.Level) -> Unit,
+    ) -> Material3SettingsChoices = { level, onLevel ->
+        Material3SettingsChoices(
+            options = listOf(streamQualityHighShort, streamQualitySaverShort),
+            selected = if (level == iad1tya.echo.music.playback.NetworkStreamQuality.Level.SAVER) 1 else 0,
+            onSelect = {
+                onLevel(
+                    if (it == 1) iad1tya.echo.music.playback.NetworkStreamQuality.Level.SAVER
+                    else iad1tya.echo.music.playback.NetworkStreamQuality.Level.HIGH
+                )
+            },
+        )
     }
 
     val (fadeOnManualChange, onFadeOnManualChangeChange) = rememberPreference(
@@ -367,8 +411,8 @@ fun PlayerSettings(
             2 -> "Suave larga (curva S)"
             3 -> "Exponencial (rápida)"
             // Registry 812 (owner H17, 2026-11-24): the shape is CrossfadeMath curve 4 — both songs move together,
-            // one lowering while the other rises, equal power, done by 85% of the window. The old label described an
-            // earlier asymmetric tuning. Only the label changed: the stored value is still 4.
+            // one lowering while the other rises, equal power (row 1256: sin/cos over the whole window). The old label
+            // described an earlier asymmetric tuning. Only the label changed: the stored value is still 4.
             4 -> "Cruce natural (una baja mientras la otra sube)"
             5 -> "V (sale, luego entra)"
             6 -> "Logarítmica (muere de verdad)"
@@ -411,10 +455,11 @@ fun PlayerSettings(
         Modifier
             .windowInsetsPadding(
                 LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                    WindowInsetsSides.Horizontal
                 )
             )
             .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
             .padding(horizontal = 16.dp)
     ) {
         var showCrossfadeBetaDialog by remember { mutableStateOf(false) }
@@ -449,6 +494,7 @@ fun PlayerSettings(
 
         Material3SettingsGroup(
             title = "Ahorro de datos",
+            dialLabel = "Datos",
             items = buildList {
                 add(Material3SettingsItem(
                     icon = painterResource(R.drawable.offline),
@@ -474,14 +520,17 @@ fun PlayerSettings(
                 add(Material3SettingsItem(
                     icon = painterResource(R.drawable.network_node),
                     title = { Text(stringResource(R.string.stream_quality_wifi)) },
-                    description = { Text(if (dataSaverEnabled) streamQualityForced else streamQualityName(wifiStreamQuality)) },
-                    onClick = { ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_WIFI); streamQualityDialogFor = "wifi" }
+                    // «C · Dial»: the control shows the level; the line stays only to say data saver fixes it.
+                    description = if (dialOn && !dataSaverEnabled) null else ({ Text(if (dataSaverEnabled) streamQualityForced else streamQualityName(wifiStreamQuality)) }),
+                    choices = if (dialOn) streamQualityChoices(wifiStreamQuality) { ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_WIFI); onWifiStreamQualityChange(it) } else null,
+                    onClick = if (dialOn) null else ({ ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_WIFI); streamQualityDialogFor = "wifi" })
                 ))
                 add(Material3SettingsItem(
                     icon = painterResource(R.drawable.network_node),
                     title = { Text(stringResource(R.string.stream_quality_mobile)) },
-                    description = { Text(if (dataSaverEnabled) streamQualityForced else streamQualityName(mobileStreamQuality)) },
-                    onClick = { ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_MOBILE); streamQualityDialogFor = "mobile" }
+                    description = if (dialOn && !dataSaverEnabled) null else ({ Text(if (dataSaverEnabled) streamQualityForced else streamQualityName(mobileStreamQuality)) }),
+                    choices = if (dialOn) streamQualityChoices(mobileStreamQuality) { ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_MOBILE); onMobileStreamQualityChange(it) } else null,
+                    onClick = if (dialOn) null else ({ ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_MOBILE); streamQualityDialogFor = "mobile" })
                 ))
             }
         )
@@ -535,7 +584,8 @@ fun PlayerSettings(
                         title = { Text(stringResource(R.string.crossfade_duration)) },
                         description = {
                             Column {
-                                Text(pluralStringResource(R.plurals.seconds, crossfadeDuration.toInt(), crossfadeDuration.toInt()))
+                                // «C · Dial»: the value goes on the right of the row, as the other sliders'.
+                                if (!dialOn) Text(pluralStringResource(R.plurals.seconds, crossfadeDuration.toInt(), crossfadeDuration.toInt()))
                                 Slider(
                                     value = crossfadeDuration,
                                     onValueChange = onCrossfadeDurationChange,
@@ -543,7 +593,10 @@ fun PlayerSettings(
                                     steps = 14
                                 )
                             }
-                        }
+                        },
+                        trailingContent = if (dialOn) ({
+                            Text(pluralStringResource(R.plurals.seconds, crossfadeDuration.toInt(), crossfadeDuration.toInt()))
+                        }) else null
                     ))
                     add(Material3SettingsItem(
                         icon = painterResource(R.drawable.graphic_eq),
@@ -571,6 +624,27 @@ fun PlayerSettings(
                             )
                         },
                         onClick = { onCrossfadeGaplessChange(!crossfadeGapless) }
+                    ))
+                    add(Material3SettingsItem(
+                        icon = painterResource(R.drawable.graphic_eq),
+                        title = { Text(stringResource(R.string.crossfade_dj_transition)) },
+                        description = { Text(stringResource(R.string.crossfade_dj_transition_desc)) },
+                        trailingContent = {
+                            Switch(
+                                checked = crossfadeDj,
+                                onCheckedChange = onCrossfadeDjChange,
+                                thumbContent = {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = if (crossfadeDj) R.drawable.check else R.drawable.close
+                                        ),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize)
+                                    )
+                                }
+                            )
+                        },
+                        onClick = { onCrossfadeDjChange(!crossfadeDj) }
                     ))
                 }
                 // Smooth entry on MANUAL track changes. Its consumer (MusicService.fadeOnManualChangeHint)
@@ -631,17 +705,20 @@ fun PlayerSettings(
                     icon = painterResource(R.drawable.graphic_eq),
                     title = { Text(stringResource(R.string.audio_offload)) },
                     description = {
-                        Text(offloadBlockedReason ?: stringResource(R.string.audio_offload_description))
+                        Text(
+                            offloadBlockedReason?.takeIf { !offloadPausedOnSpeaker || audioOffload }
+                                ?: stringResource(R.string.audio_offload_description),
+                        )
                     },
                     trailingContent = {
                         Switch(
-                            checked = if (offloadBlockedReason != null) false else audioOffload,
+                            checked = if (offloadSwitchLocked) false else audioOffload,
                             onCheckedChange = onAudioOffloadChange,
-                            enabled = offloadBlockedReason == null,
+                            enabled = !offloadSwitchLocked,
                             thumbContent = {
                                 Icon(
                                     painter = painterResource(
-                                        id = if (offloadBlockedReason == null && audioOffload) R.drawable.check else R.drawable.close
+                                        id = if (!offloadSwitchLocked && audioOffload) R.drawable.check else R.drawable.close
                                     ),
                                     contentDescription = null,
                                     modifier = Modifier.size(SwitchDefaults.IconSize)
@@ -649,7 +726,7 @@ fun PlayerSettings(
                             }
                         )
                     },
-                    onClick = { if (offloadBlockedReason == null) onAudioOffloadChange(!audioOffload) }
+                    onClick = { if (!offloadSwitchLocked) onAudioOffloadChange(!audioOffload) }
                 ))
                 
 

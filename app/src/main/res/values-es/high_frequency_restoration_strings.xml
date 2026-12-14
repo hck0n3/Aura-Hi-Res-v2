@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fila 1200: «Recuperar agudos», Ajustes ▸ Sonido ▸ Calidad de salida. -->
+    <string name="high_frequency_restoration_title">Recuperar agudos</string>
+    <string name="high_frequency_restoration_desc">Añade agudos estimados; no estaban en el archivo. Como el DSEE de Sony, rehace la banda que la compresión cortó. Solo actúa si mide ese corte por debajo de 19 kHz (AAC o MP3 de baja calidad). En la mayoría de canciones del catálogo en línea no falta nada, así que puede que no notes ningún cambio. Nunca en archivos sin pérdida (FLAC, WAV, ALAC) ni con el Modo Fidelidad. Mientras está activo no se usa la descarga de audio (offload). Activado por defecto.</string>
+    <string name="audio_offload_disabled_by_high_frequency_restoration">Desactivado porque «Recuperar agudos» está activo</string>
+</resources>

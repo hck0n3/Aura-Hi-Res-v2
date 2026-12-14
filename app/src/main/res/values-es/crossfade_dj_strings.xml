@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fila 1180: «Transición DJ», bajo los ajustes de la transición suave. -->
+    <string name="crossfade_dj_transition">Transición DJ</string>
+    <string name="crossfade_dj_transition_desc">Durante la transición, la canción que termina pierde los agudos y la siguiente entra sin graves, como en una mesa de DJ. Misma velocidad y tono.</string>
+</resources>

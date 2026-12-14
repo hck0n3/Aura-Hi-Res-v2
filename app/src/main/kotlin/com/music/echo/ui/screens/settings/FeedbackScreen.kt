@@ -4,6 +4,9 @@ package iad1tya.echo.music.ui.screens.settings
 
 import android.net.Uri
 import android.widget.Toast
+import iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround
+import iad1tya.echo.music.ui.component.auraSettingsBarPlate
+import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import iad1tya.echo.music.ui.component.AuraSettingsDialPlate
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,7 +73,9 @@ fun FeedbackScreen(
 ) {
     val context = LocalContext.current
     val skin = rememberAuraPanelSkin()
-    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    // Row 1213 (owner 2026-12-14, «todo tiene que coincidir»): on the Ajustes deep ground the page lets the index's ground show.
+    val deepSettings = skin.darkGround && auraOnSettingsDeepGround()
+    val ground = if (deepSettings) Color.Transparent else if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
     val ink = skin.ink
 
     var kind by remember { mutableStateOf(SupportContact.Kind.BUG) }
@@ -88,6 +94,7 @@ fun FeedbackScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             LargeTopAppBar(
+                modifier = Modifier.auraSettingsBarPlate(deepSettings),
                 title = {
                     Text(
                         text = stringResource(R.string.feedback_title),
@@ -124,12 +131,15 @@ fun FeedbackScreen(
                 .padding(padding)
                 .windowInsetsPadding(
                     LocalPlayerAwareWindowInsets.current.only(
-                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                        WindowInsetsSides.Horizontal,
                     ),
                 )
                 .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
                 .padding(horizontal = 16.dp),
         ) {
+            // Row 1137: on «C · Dial» each block sits on a group's plate (elsewhere drawn exactly as before).
+            AuraSettingsDialPlate {
             Text(
                 text = stringResource(R.string.feedback_howto_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -142,8 +152,10 @@ fun FeedbackScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = ink.copy(alpha = 0.85f),
             )
+            }
             Spacer(Modifier.height(16.dp))
 
+            AuraSettingsDialPlate {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AuraChip(
                     text = stringResource(R.string.feedback_kind_bug),
@@ -174,8 +186,10 @@ fun FeedbackScreen(
                     .height(180.dp),
                 placeholder = { Text(stringResource(R.string.feedback_message_hint)) },
             )
+            }
 
             Spacer(Modifier.height(8.dp))
+            AuraSettingsDialPlate {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -211,6 +225,7 @@ fun FeedbackScreen(
                         "${stringResource(R.string.feedback_attach_screenshot)} (${screenshots.size})"
                     },
                 )
+            }
             }
 
             Spacer(Modifier.height(16.dp))

@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeSource
 import android.content.res.Configuration
 import android.os.Build
 import android.widget.Toast
@@ -32,6 +33,7 @@ import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -198,6 +200,7 @@ import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.PlayerProgressSlider
 import iad1tya.echo.music.ui.component.rememberBottomSheetState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.clickable
 import iad1tya.echo.music.ui.menu.AddToPlaylistDialog
 import iad1tya.echo.music.ui.player.CanvasArtworkPlaybackCache
@@ -241,7 +244,9 @@ import iad1tya.echo.music.utils.resolveOnlineAlbumBrowseId
 import iad1tya.echo.music.utils.resolveOnlineArtistBrowseId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -551,6 +556,11 @@ private fun AuraPlayerShape(
     val (newDesignOn) = rememberPreference(
         iad1tya.echo.music.constants.AuraNewDesignKey,
         iad1tya.echo.music.constants.AuraNewDesignDefault,
+    )
+    // Row 1196 (owner 2026-12-13): «Letra bajo la portada», the SimpMusic-style lyrics card under the new design's controls.
+    val (lyricsUnderCover) = rememberPreference(
+        iad1tya.echo.music.constants.LyricsUnderCoverKey,
+        iad1tya.echo.music.constants.LyricsUnderCoverDefault,
     )
     // «Comentarios» (the queue bar's switch of the same name): in the new design its row moves into the ⋯ menu.
     val (showCommentButton) = rememberPreference(iad1tya.echo.music.constants.ShowCommentButtonKey, defaultValue = false)
@@ -919,6 +929,17 @@ private fun AuraPlayerShape(
     val newDesignPortrait = newDesignOn && !isTvOrCar && !isWideLayout && !useWideShape && !inSplitPane && !immersiveVideo &&
         immersiveCanvasArtwork == null
     val newDesignPlayer = newDesignPortrait && !isFullScreen
+    // Row 1304 (owner 2026-12-14, «Todo lo anterior + listas»): the mini's cover grows into this artwork while the sheet rises
+    // ([AuraMiniCoverHero]); null — the sheet's fade, as before — off this design's phone portrait with a song's own cover.
+    val miniHero = rememberAuraMiniCoverHero(
+        state = state,
+        newDesignPortrait = newDesignPortrait,
+        videoMode = videoMode,
+        videoSong = mediaMetadata?.isVideoSong == true,
+        canvas = canvasEnabled,
+        lyrics = showInlineLyrics || isFullScreen,
+        tvOrCar = isTvOrCar,
+    )
     // Owner 2026-12-09 (registry 1020): a WIDE portrait window (open foldable) playing a video keeps the previous layout, but with
     // the switch on its video card takes his reference's size and place (see [NEW_DESIGN_WIDE_VIDEO_WIDTH]). It is the vertical
     // branch (the wide shape steps aside while a video shows, [auraUsesWideShape]); lyrics and PiP keep their own slot.
@@ -932,6 +953,38 @@ private fun AuraPlayerShape(
     // Hoisted for the same reason: the wide arrangements' controls column scrolls when the window is
     // too short, and its position must not be a state that only exists while rotated.
     val wideControlsScroll = rememberScrollState()
+    // Row 1196: the portrait page's scroll down to the lyrics card, hoisted for the same reason (the full-screen lyrics take the
+    // branch away and must give the card back where it was), and whether those full-screen lyrics were opened from the card.
+    val lyricsCardScroll = rememberScrollState()
+    var lyricsFullFromCard by rememberSaveable { mutableStateOf(false) }
+    // Row 1209 (owner 2026-12-14, tablet: «NO ME SALEN LAS LETRAS DEBAJO DE LA PORTADA»): the same card in the large-screen player —
+    // the split pane here, the wide shape with the cover on top of the controls in its branch. Same switches as the phone's card
+    // (the new design and «Letra bajo la portada»), never TV / car, never with the lyrics or a video already in the cover's slot.
+    val largeLyricsCardWanted = newDesignOn && lyricsUnderCover && !isTvOrCar && !showInlineLyrics && !showVideoSurface
+    val splitLyricsCardShown = largeLyricsCardWanted && inSplitPane
+    val openLyricsFullFromCard: () -> Unit = {
+        lyricsFullFromCard = true
+        showInlineLyrics = true
+        isFullScreen = true
+    }
+    LaunchedEffect(showInlineLyrics) {
+        if (!showInlineLyrics) lyricsFullFromCard = false
+    }
+    // Review: the player opens on its cover again, never on the card it was left scrolled to.
+    LaunchedEffect(state.isCollapsed) {
+        if (state.isCollapsed) lyricsCardScroll.scrollTo(0)
+    }
+    // The card's lyrics only peek in: their automatic translation runs here, in the player's scope, so it is not cancelled
+    // when the card scrolls away (Lyrics.kt, LyricsPeek).
+    val lyricsCardPeek = remember(coroutineScope) { iad1tya.echo.music.ui.component.LyricsPeek(coroutineScope) }
+    // Review 2: a translation left running for one song never outlives it (its result would mark the next one as translated).
+    // Keyed on the AUDIBLE song (the lyrics' song during a crossfade), collected here: no recomposition.
+    LaunchedEffect(playerConnection) {
+        playerConnection.lyricsMediaMetadata
+            .map { it?.id }
+            .distinctUntilChanged()
+            .collect { iad1tya.echo.music.lyrics.LyricsTranslationHelper.cancelForOtherSong(it) }
+    }
 
     val keepScreenOnView = LocalView.current
     DisposableEffect(videoMode, isPlaying) {
@@ -1067,8 +1120,10 @@ private fun AuraPlayerShape(
     if (showSelectArtistDialog && chooserIsCurrent && selectArtistToFollow) {
         val artists = mediaMetadata?.artists.orEmpty().filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
         // Stays open: each row shows its own «Suscrito» and flips in place, so several can be followed in one visit.
+        // Owner 2026-12-13: the ⋯ menu's glass slab (row 498), like every other floating window.
+        val artistSlab = rememberAuraPanelSkin().darkGround
         ListDialog(onDismiss = { showSelectArtistDialog = false; selectArtistToFollow = false; chooserFromStar = false }) {
-            items(items = artists, key = { "${it.id}_${it.name}" }) { artist ->
+            itemsIndexed(items = artists, key = { _, it -> "${it.id}_${it.name}" }) { index, artist ->
                 val followed by rememberPlayerArtistFollowed(
                     database,
                     followChannelIds[PlayerArtistFollow.key(artist)] ?: artist.id?.takeIf { PlayerArtistFollow.isChannelId(it) },
@@ -1076,12 +1131,22 @@ private fun AuraPlayerShape(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .then(
+                            if (artistSlab) {
+                                Modifier
+                                    .padding(horizontal = 20.dp)
+                                    .fillMaxWidth()
+                                    .auraGlassSegment(first = index == 0, last = index == artists.lastIndex)
+                                    .heightIn(min = AuraGlassRowMinHeight)
+                            } else {
+                                Modifier.fillMaxWidth()
+                            },
+                        )
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = artist.name,
-                        style = AuraType.MenuLabel,
+                        style = auraMenuRowLabel(),
                         color = AuraPalette.OnGround,
                         maxLines = 1,
                         overflow = AuraDefaultOverflow,
@@ -1105,14 +1170,25 @@ private fun AuraPlayerShape(
         }
     } else if (showSelectArtistDialog && chooserIsCurrent) {
         val artists = mediaMetadata?.artists.orEmpty().filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
+        val artistSlab = rememberAuraPanelSkin().darkGround
+        // Row 1139 (owner 2026-12-13, «que ese submenú me diga si estoy o no suscrito»): new design, each row also shows the follow
+        // chooser's own chip — the same local follow state (no request per row) and the same tap; a tap on the name still opens it.
+        val followChips = newDesignOn && !isTvOrCar
         ListDialog(onDismiss = { showSelectArtistDialog = false }) {
-            items(items = artists, key = { "${it.id}_${it.name}" }) { artist ->
-                Text(
-                    text = artist.name,
-                    style = AuraType.MenuLabel,
-                    color = AuraPalette.OnGround,
+            itemsIndexed(items = artists, key = { _, it -> "${it.id}_${it.name}" }) { index, artist ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .then(
+                            if (artistSlab) {
+                                Modifier
+                                    .padding(horizontal = 20.dp)
+                                    .fillMaxWidth()
+                                    .auraGlassSegment(first = index == 0, last = index == artists.lastIndex)
+                            } else {
+                                Modifier.fillMaxWidth()
+                            },
+                        )
                         .clickable {
                             ActionLog.tap(ActionId.PLR_ARTIST_PICK)
                             showSelectArtistDialog = false
@@ -1134,8 +1210,37 @@ private fun AuraPlayerShape(
                                 state.collapseAfterNavigate()
                             }
                         }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                )
+                        .heightIn(min = AuraGlassRowMinHeight)
+                        // Same row height as the follow chooser's (its 48 dp chip + 4 dp).
+                        .padding(horizontal = 16.dp, vertical = if (followChips) 4.dp else 8.dp),
+                ) {
+                    Text(
+                        text = artist.name,
+                        style = auraMenuRowLabel(),
+                        color = AuraPalette.OnGround,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (followChips) {
+                        val followed by rememberPlayerArtistFollowed(
+                            database,
+                            followChannelIds[PlayerArtistFollow.key(artist)] ?: artist.id?.takeIf { PlayerArtistFollow.isChannelId(it) },
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        AuraChip(
+                            text = stringResource(if (followed) R.string.subscribed else R.string.subscribe),
+                            selected = followed,
+                            onClick = {
+                                val songId = chooserSongId
+                                if (followed && chooserFromStar && songId != null) pendingUnfollow = songId to artist
+                                else followArtistFromPlayer(artist, followed)
+                            },
+                            // Row 836: a plain tap only, as the follow chooser's chip.
+                            firstTap = false,
+                        )
+                    }
+                }
             }
         }
     }
@@ -1145,20 +1250,37 @@ private fun AuraPlayerShape(
         val playlistsSongId = chooserSongId.orEmpty()
         val songPlaylists by remember(playlistsSongId) { database.playlistsContainingSong(playlistsSongId) }
             .collectAsState(initial = emptyList())
+        // Row 1139: the ⋯ menu's glass slab rows, as the artists' chooser (row 1127).
+        val playlistSlab = rememberAuraPanelSkin().darkGround
+        val usersPlaylists = PlayerPlaylistRoute.usersPlaylists(songPlaylists)
         ListDialog(onDismiss = { showSongPlaylistChooser = false }) {
             items(items = PlayerPlaylistRoute.usersPlaylists(songPlaylists), key = { it.id }) { playlist ->
                 Text(
                     text = playlist.name,
-                    style = AuraType.MenuLabel,
+                    style = if (playlistSlab) auraMenuRowLabel() else AuraType.MenuLabel,
                     color = AuraPalette.OnGround,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .then(
+                            if (playlistSlab) {
+                                Modifier
+                                    .padding(horizontal = 20.dp)
+                                    .fillMaxWidth()
+                                    .auraGlassSegment(
+                                        first = playlist.id == usersPlaylists.firstOrNull()?.id,
+                                        last = playlist.id == usersPlaylists.lastOrNull()?.id,
+                                    )
+                                    .heightIn(min = AuraGlassRowMinHeight)
+                            } else {
+                                Modifier.fillMaxWidth()
+                            },
+                        )
                         .clickable {
                             ActionLog.tap(ActionId.PLR_PLAYLIST_PICK)
                             showSongPlaylistChooser = false
                             navController.navigateOnce(PlayerPlaylistRoute.route(playlist.id))
                             state.collapseAfterNavigate()
                         }
+                        .wrapContentHeight(Alignment.CenterVertically)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                 )
             }
@@ -1266,6 +1388,10 @@ private fun AuraPlayerShape(
             onDismiss = { showNewDesignComments = false },
         )
     }
+    // Row 1152 (owner 2026-12-13, «no quiero nada repetido en ese menú que ya se muestre en el reproductor»): whether the
+    // cover's «Letra» / ⭐ and the header's «Canción | Vídeo» are drawn right now, so the ⋯ menu leaves out their rows then.
+    var newDesignCoverButtonsDrawn by remember { mutableStateOf(false) }
+    var newDesignPillDrawn by remember { mutableStateOf(false) }
 
     // ── Queue sheet ───────────────────────────────────────────────────────────────────────────────
     val dismissedBound = QueuePeekHeight +
@@ -1292,19 +1418,52 @@ private fun AuraPlayerShape(
     // capture (Visualizer + a per-frame smoothing loop while expanded) fed only that pulse, so it is gone
     // with it; the colours are unchanged and the drift is calmer ([AURA_PLAYER_GROUND_MOTION]).
 
+    // DESTRUCTIVE GESTURE, PRESERVED VERBATIM: dragging the sheet below the dismiss threshold stops
+    // playback and wipes the queue + automix. Identical to the classic player (Player.kt:1550). One body for the sheet's
+    // own drag and for a drag down that the lyrics card's scrolling page hands over (row 1196 review).
+    val dismissPlayerSheet: () -> Unit = {
+        ActionLog.tap(ActionId.MINI_DISMISS)
+        // Row 733 (audit P22B): snapshot the queue BEFORE the wipe so «Cola cerrada · Deshacer» can put it back.
+        // Not offered in remote-control mirror mode nor to a Listen Together guest — see DismissedQueueUndoRule.canOffer.
+        iad1tya.echo.music.playback.DismissedQueueUndo.capture(playerConnection.service)
+        // Audit R1: the queue ends here — a radio seed still in flight must not land in whatever is played next.
+        playerConnection.service.queueGeneration++
+        playerConnection.service.clearAutomix()
+        playerConnection.player.stop()
+        playerConnection.player.clearMediaItems()
+    }
+    // Row 1196: the lyrics card's scrolling page hands the drags it cannot use to the player sheet and the queue. Review 2: it
+    // lives HERE, outside the sheet's content (which leaves composition at the collapsed rest), so a drag it handed over always
+    // ends through the sheet — fling and dismiss included — and nothing is left half way when the page or the card goes.
+    val lyricsCardScrollConnection = remember(state, queueSheetState) {
+        AuraPlayerScrollConnection(state, queueSheetState, coroutineScope, onDismiss = { dismissPlayerSheet() }) {
+            state.isExpanded && !queueSheetState.isExpanded
+        }
+    }
+    DisposableEffect(lyricsCardScrollConnection) {
+        onDispose { lyricsCardScrollConnection.letGo() }
+    }
+
     BottomSheet(
         state = state,
         modifier = modifier,
         background = {
+            // Row 1139 (owner 2026-12-13, «no se ven de cristal translúcido, son de un color sólido»): a window opened from the
+            // player blurs the player's haze source, which held only what is drawn OVER this ground; where nothing is drawn haze
+            // fills with the glass' opaque background colour, so a short window over the lower half was a solid slab. The ground
+            // is a source of the same state too, under the content (zIndex -1). New design only (not TV / car).
+            val groundHaze = LocalPlayerSheetHazeState.current?.takeIf { newDesignOn && !isTvOrCar }
             AuraGroundLayer(
                 ground,
                 // Split pane: the ground stays inside the player's CARD. Left full-pane it tinted the status-bar strip
                 // above the card while the frame was still translucent — the flash at the top of the flip (owner 2026-10-20).
-                modifier = if (widePlayerMode != null && widePlayerMode.split) {
-                    Modifier.clip(AuraSplitPaneCardShape(widePlayerMode.cardTopInset, widePlayerMode.cardBottomInset))
-                } else {
-                    Modifier
-                },
+                modifier = (if (groundHaze != null) Modifier.hazeSource(groundHaze, zIndex = -1f) else Modifier).then(
+                    if (widePlayerMode != null && widePlayerMode.split) {
+                        Modifier.clip(AuraSplitPaneCardShape(widePlayerMode.cardTopInset, widePlayerMode.cardBottomInset))
+                    } else {
+                        Modifier
+                    },
+                ),
                 // Row 1028: the song playing's own flat tone, also beside a page that wears its own (split pane).
                 base = AuraPalette.PlayerGround,
                 motion = AURA_PLAYER_GROUND_MOTION,
@@ -1314,19 +1473,20 @@ private fun AuraPlayerShape(
                 recipe = auraNewDesignGroundRecipe(newDesignOn && !isTvOrCar, ground.style, ground.recipe),
             )
         },
-        // DESTRUCTIVE GESTURE, PRESERVED VERBATIM: dragging the sheet below the dismiss threshold stops
-        // playback and wipes the queue + automix. Identical to the classic player (Player.kt:1550).
-        onDismiss = {
-            ActionLog.tap(ActionId.MINI_DISMISS)
-            // Row 733 (audit P22B): snapshot the queue BEFORE the wipe so «Cola cerrada · Deshacer» can put it back.
-            // Not offered in remote-control mirror mode nor to a Listen Together guest — see DismissedQueueUndoRule.canOffer.
-            iad1tya.echo.music.playback.DismissedQueueUndo.capture(playerConnection.service)
-            // Audit R1: the queue ends here — a radio seed still in flight must not land in whatever is played next.
-            playerConnection.service.queueGeneration++
-            playerConnection.service.clearAutomix()
-            playerConnection.player.stop()
-            playerConnection.player.clearMediaItems()
-        },
+        // The destructive gesture: [dismissPlayerSheet] above (stops playback, wipes the queue + automix).
+        onDismiss = dismissPlayerSheet,
+        // Row 1304: the mini's cover flying into the artwork (null: the fade, as before).
+        overlay = if (miniHero != null) {
+            {
+                AuraMiniCoverFlight(
+                    hero = miniHero,
+                    queue = queueSheetState,
+                    url = mediaMetadata?.thumbnailUrl,
+                    seed = mediaMetadata?.id,
+                    fallbackUrl = youtubeCoverOrFallback(mediaMetadata?.id, null),
+                )
+            }
+        } else null,
         collapsedContent = {
             // Was the CLASSIC [MiniPlayer] verbatim — which is why Liquid Glass kept appearing inside
             // the new player: the classic mini reads MiniPlayerBackgroundStyleKey, and the one-time
@@ -1336,6 +1496,8 @@ private fun AuraPlayerShape(
             // Owner 2026-12-05: the pill keeps its glass for as long as it shows during the sheet drag. Derived, so
             // this content recomposes twice per gesture, not once per frame (HALLAZGO-027).
             val miniGlassLive by remember(state) { derivedStateOf { BottomSheetVisuals.miniAlpha(state.progress) > 0f } }
+            // Row 1156: the fold slide of the new design's phone pill; derived, so it flips twice per slide, not per frame.
+            val miniGlassMoving by remember(state) { derivedStateOf { state.slidingToFoldRest } }
             AuraMiniPlayer(
                 positionState = positionState,
                 durationState = durationState,
@@ -1345,6 +1507,8 @@ private fun AuraPlayerShape(
                 // [AuraMiniPlayer.gesturesEnabled].
                 gesturesEnabled = state.isCollapsed,
                 glassLive = miniGlassLive,
+                glassMoving = { miniGlassMoving },
+                coverHero = miniHero,
             )
         },
     ) {
@@ -1659,7 +1823,9 @@ private fun AuraPlayerShape(
                         enabled = isFullScreen,
                         onSwipeRight = { if (!isListenTogetherGuest) playerConnection.seekToPrevious() },
                         onSwipeLeft = { if (!isListenTogetherGuest) playerConnection.seekToNext() },
-                    ),
+                    )
+                    // Row 1304: where the mini's cover lands (the slot's centred square), hidden while it flies.
+                    .then(miniHero?.playerSlot() ?: Modifier),
             ) {
                 if (showInlineLyrics) {
                     // Owner 2026-10-13 ("las letras: no funciona el botón de pantalla completa"): while the
@@ -1868,6 +2034,7 @@ private fun AuraPlayerShape(
                                     else -> followArtistFromPlayer(firstArtist, false)
                                 }
                             },
+                            onDrawn = { newDesignCoverButtonsDrawn = it },
                             modifier = Modifier.matchParentSize(),
                         )
                     }
@@ -2406,6 +2573,9 @@ private fun AuraPlayerShape(
                         // (`tidalColors`), which paints no gradient and reads no clock; its other styles keep the gradient.
                         activeTrackPaint = remember(effectiveIsPlaying) { AuraTimelinePaint(animated = effectiveIsPlaying) },
                         tidalColors = if (newDesignPlayer) auraTidalSliderColors() else null,
+                        // Row 1224 review: the bar bleeds TIDAL_SLIDER_BLEED past the column and the times sit as much inside it,
+                        // so the waveform rail is drawn 2 × that in from the slider's sides to start and end where the times do.
+                        waveformRailInset = if (tidal != null) TIDAL_SLIDER_BLEED * 2 else 0.dp,
                         // D3: buffered extent of the timeline (0 when unknown). The scrub haptic is
                         // NOT wired here on purpose — MainActivity's global haptics layer already
                         // ticks CLOCK_TICK on every drag (audit finding: no double-buzz).
@@ -3052,6 +3222,7 @@ private fun AuraPlayerShape(
                             playerConnection.toggleVideoMode()
                         }
                     },
+                    onDrawn = { newDesignPillDrawn = it },
                     modifier = Modifier.fillMaxWidth().height(TidalPlayerMetrics.Circle).graphicsLayer { alpha = behindFan.value },
                 )
             }
@@ -3066,11 +3237,14 @@ private fun AuraPlayerShape(
             val meta = mediaMetadata ?: return@extras AuraPlayerMenuExtras(emptyList(), emptyList(), playsHere = !isCasting)
             val offersVideo = newDesignOffersVideo(meta)
             val playback = mutableListOf<AuraPlayerMenuRow>()
-            playback += AuraPlayerMenuRow(AuraIcons.Lyrics, stringResource(R.string.queue_tab_lyrics), active = showInlineLyrics, atHand = true) {
+            // Row 1152 (owner 2026-12-13): no row for what the player shows — «Letra» only while the cover's own is not drawn (the
+            // video card, a cover too small for it) and the lyrics are closed (their header closes them); «Vídeo / Música» only
+            // while the header's «Canción | Vídeo» is not drawn.
+            if (!newDesignCoverButtonsDrawn && !showInlineLyrics) playback += AuraPlayerMenuRow(AuraIcons.Lyrics, stringResource(R.string.queue_tab_lyrics), active = showInlineLyrics, atHand = true) {
                 ActionLog.tap(ActionId.QBAR_LYRICS)
                 showInlineLyrics = !showInlineLyrics
             }
-            if (offersVideo) {
+            if (offersVideo && !newDesignPillDrawn) {
                 playback += AuraPlayerMenuRow(
                     icon = if (videoMode) AuraIcons.Music else AuraIcons.Video,
                     label = stringResource(if (videoMode) R.string.music else R.string.video),
@@ -3085,7 +3259,7 @@ private fun AuraPlayerShape(
                 // Owner 2026-12-09: Cast left the header for this row; the same picker as the button (it logs CAST_BUTTON).
                 playback += AuraPlayerMenuRow(AuraIcons.Cast, stringResource(R.string.google_cast), active = castingReal, onClick = openCastPicker)
             }
-            playback += AuraPlayerMenuRow(AuraIcons.Search, stringResource(R.string.search)) {
+            playback += AuraPlayerMenuRow(AuraIcons.Search, stringResource(R.string.search), more = true) {
                 ActionLog.tap(ActionId.PLR_SEARCH)
                 bottomSheetPageState.show(spotlight = true) {
                     AuraPlayerQuickSearchContent(
@@ -3100,7 +3274,7 @@ private fun AuraPlayerShape(
                 }
             }
             if (showCommentButton) {
-                playback += AuraPlayerMenuRow(ImageVector.vectorResource(R.drawable.chat_msg), stringResource(R.string.comments)) {
+                playback += AuraPlayerMenuRow(ImageVector.vectorResource(R.drawable.chat_msg), stringResource(R.string.comments), more = true) {
                     ActionLog.tap(ActionId.QBAR_COMMENTS)
                     showNewDesignComments = true
                 }
@@ -3110,21 +3284,22 @@ private fun AuraPlayerShape(
                 playback += AuraPlayerMenuRow(
                     icon = if (widePlayerMode.split) AuraIcons.FullView else AuraIcons.SplitView,
                     label = stringResource(if (widePlayerMode.split) R.string.cd_player_full_view else R.string.cd_player_split_view),
+                    more = true,
                 ) { widePlayerMode.onToggle() }
             }
             // The chevron's minimize. This design is never the split pane (newDesignPortrait), so the split-aware collapse
             // always minimizes here, and SplitPlayerNavigationGuardTest keeps the chevron as the one plain collapse.
-            playback += AuraPlayerMenuRow(AuraIcons.ChevronDown, stringResource(R.string.cd_minimize_player)) { state.collapseAfterNavigate() }
+            playback += AuraPlayerMenuRow(AuraIcons.ChevronDown, stringResource(R.string.cd_minimize_player), more = true) { state.collapseAfterNavigate() }
 
             val song = mutableListOf<AuraPlayerMenuRow>()
             val mixSource = smartMixSource
             if (mixSource != null && mixSource.isPending(meta) && !isListenTogetherGuest) {
                 // «Mezcla inteligente» (the chip that opened the previous design's row under the title).
-                song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add, mixSource.name)) {
+                song += AuraPlayerMenuRow(AuraIcons.Plus, stringResource(R.string.smart_mix_add, mixSource.name), atHand = true) {
                     ActionLog.tap(ActionId.PLR_SMART_MIX_ADD)
                     addSmartMixSuggestion(coroutineScope, context, database, mixSource, meta)
                 }
-                song += AuraPlayerMenuRow(AuraIcons.ThumbDown, stringResource(R.string.smart_mix_remove)) {
+                song += AuraPlayerMenuRow(AuraIcons.ThumbDown, stringResource(R.string.smart_mix_remove), atHand = true) {
                     ActionLog.tap(ActionId.PLR_SMART_MIX_REMOVE)
                     val player = playerConnection.player
                     if (SmartMix.isSuggestion(player.currentMediaItem)) player.removeMediaItem(player.currentMediaItemIndex)
@@ -3134,10 +3309,7 @@ private fun AuraPlayerShape(
                 ActionLog.tap(ActionId.PLR_DISLIKE)
                 playerConnection.toggleDislikeCurrentSong()
             }
-            song += AuraPlayerMenuRow(AuraIcons.PlaylistAdd, stringResource(R.string.add_to_playlist), atHand = true) {
-                ActionLog.tap(ActionId.PLR_ADD_PLAYLIST)
-                showChoosePlaylistDialog = true
-            }
+            // «Añadir a una lista» is the «+» next to the ❤ (row 1152: not repeated here).
             // The download button's own rules (the quick row's, row 505): a song that is downloading, held, downloaded or
             // exported opens the sheet that says so; otherwise «Exportar como MP3» off downloads straight away.
             val phoneTrack = (meta.id.isLocalMediaId() || currentSong?.song?.isLocal == true) && !meta.id.isCloudMediaId()
@@ -3238,7 +3410,7 @@ private fun AuraPlayerShape(
                     openSongPlaylistChooser(meta)
                 }
             }
-            AuraPlayerMenuExtras(playback = playback, song = song, playsHere = !isCasting)
+            AuraPlayerMenuExtras(playback = playback, song = song, playsHere = !isCasting, coverButtons = newDesignCoverButtonsDrawn)
         }
 
         // The full player menu, from the queue bar's ⋯ (and, in the new design, from its bottom row's).
@@ -3532,6 +3704,9 @@ private fun AuraPlayerShape(
                     val paneTallEnoughForCover = maxHeight >= AURA_WIDE_COVER_MIN_PANE_HEIGHT
                     val showQueuePane = auraShowsQueueColumn(isWideLayout, showInlineLyrics) &&
                         paneTallEnoughForCover
+                    // Row 1209: with the cover on top of the controls (a tablet or an open foldable, not a rotated phone) the
+                    // now-playing pane scrolls on into the lyrics card, as the phone's page does.
+                    val wideLyricsCardShown = largeLyricsCardWanted && showQueuePane
                     Row(modifier = Modifier.fillMaxSize()) {
                         if (showQueuePane) {
                             AuraWideQueuePane(
@@ -3597,6 +3772,36 @@ private fun AuraPlayerShape(
                                         )
                                     }
                                 }
+                            } else if (wideLyricsCardShown) {
+                                AuraLyricsCardPage(
+                                    sheet = state,
+                                    queue = queueSheetState,
+                                    scroll = lyricsCardScroll,
+                                    connection = lyricsCardScrollConnection,
+                                    mediaMetadata = mediaMetadata,
+                                    positionProvider = { sliderPosition ?: if (isCasting) castPosition else null },
+                                    peek = lyricsCardPeek,
+                                    onOpenFullScreen = openLyricsFullFromCard,
+                                    cardPadding = PaddingValues(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 8.dp, bottom = 24.dp),
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                ) {
+                                    // The same now-playing pane as below (cover on top, then the controls and the engine bar).
+                                    artworkContent(
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .padding(horizontal = AuraSpacing.Gutter),
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.fillMaxWidth().verticalScroll(wideControlsScroll),
+                                    ) {
+                                        controlsContent(true)
+                                        Spacer(Modifier.height(6.dp))
+                                        AuraEngineStatusBar()
+                                    }
+                                }
                             } else if (showQueuePane) {
                                 // Cover ON TOP of the controls — the balanced now-playing pane, not a
                                 // huge cover beside a thin column jammed against the screen edge. The
@@ -3615,7 +3820,7 @@ private fun AuraPlayerShape(
                             // tall enough for all of it the scroll never engages and this measures
                             // exactly like a plain Column; on a short one the engine bar is one flick
                             // away instead of cut off the bottom edge.
-                            Column(
+                            if (!wideLyricsCardShown) Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.fillMaxWidth().verticalScroll(wideControlsScroll),
                             ) {
@@ -3667,19 +3872,77 @@ private fun AuraPlayerShape(
                             timesLineHeight = with(tidalDensity) { AuraType.NewDesignTimecode.lineHeight.toDp() },
                         )
                     } else null
+                    // Row 1196 (owner 2026-12-13, «letra por letra abajo de la portada… tal cual como lo hace SimpMusic»): with
+                    // «Letra bajo la portada» the page scrolls on past the controls into the lyrics card, as SimpMusic's does. The
+                    // page keeps this box's height, so the cover and the controls sit exactly where they did. Not while the lyrics
+                    // already hold the cover's slot (one lyrics clock, row 369) nor while a video plays there (one surface).
+                    val lyricsCardShown = tidalLayout != null && lyricsUnderCover && !showInlineLyrics && !showVideoSurface
                     if (tidalLayout != null) {
+                        val lyricsCardPageHeight = maxHeight
+                        val lyricsCardRevealPx = with(LocalDensity.current) { AURA_LYRICS_CARD_REVEAL.roundToPx() }
+                        // The card's lyrics (and their clock) only once a good part of the card is on screen, the player is fully
+                        // open (not during its opening slide) and the queue is at rest — so the queue's LETRA tab does not run
+                        // beside them. Review: a gesture they carry is never cut — while a finger is on the page, the page is
+                        // scrolling or the queue follows the drag, lyrics that were in stay in (`lyricsCardHeld`).
+                        val lyricsCardSeen by remember(state, queueSheetState, lyricsCardRevealPx) {
+                            derivedStateOf {
+                                auraLyricsCardSeen(lyricsCardScroll.value, lyricsCardRevealPx) && state.isExpanded &&
+                                    queueSheetState.isCollapsed && !queueSheetState.contentWarm
+                            }
+                        }
+                        val lyricsCardBusy by remember(lyricsCardScrollConnection) {
+                            derivedStateOf {
+                                lyricsCardScrollConnection.pressed || lyricsCardScroll.isScrollInProgress ||
+                                    lyricsCardScrollConnection.queueFollows
+                            }
+                        }
+                        var lyricsCardHeld by remember { mutableStateOf(false) }
+                        LaunchedEffect(lyricsCardSeen, lyricsCardBusy) {
+                            lyricsCardHeld = lyricsCardBusy && (lyricsCardSeen || lyricsCardHeld)
+                        }
+                        val lyricsCardLive = lyricsCardSeen || lyricsCardHeld
                         Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = if (lyricsCardShown) {
+                                Modifier.fillMaxSize()
+                                    .auraTrackPagePress(lyricsCardScrollConnection)
+                                    .nestedScroll(lyricsCardScrollConnection)
+                                    .verticalScroll(lyricsCardScroll)
+                            } else Modifier.fillMaxSize(),
                         ) {
-                            Spacer(Modifier.height(tidalLayout.slotTop))
-                            // The one part that gives way (review 2026-12-09): the cover slot takes at most Tidal's height and
-                            // only what the controls leave, so the read-out the centre label opens or a large font shrinks the
-                            // cover instead of pushing the transport under the docked bar.
-                            artworkContent(Modifier.weight(1f, fill = false).heightIn(max = tidalLayout.slotHeight).fillMaxWidth())
-                            Spacer(Modifier.height(tidalLayout.coverToTitle))
-                            CompositionLocalProvider(LocalAuraTidalLayout provides tidalLayout) {
-                                controlsContent(denseControls)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = if (lyricsCardShown) {
+                                    Modifier.fillMaxWidth().height(lyricsCardPageHeight)
+                                } else Modifier.fillMaxSize(),
+                            ) {
+                                Spacer(Modifier.height(tidalLayout.slotTop))
+                                // The one part that gives way (review 2026-12-09): the cover slot takes at most Tidal's height and
+                                // only what the controls leave, so the read-out the centre label opens or a large font shrinks the
+                                // cover instead of pushing the transport under the docked bar.
+                                artworkContent(Modifier.weight(1f, fill = false).heightIn(max = tidalLayout.slotHeight).fillMaxWidth())
+                                Spacer(Modifier.height(tidalLayout.coverToTitle))
+                                CompositionLocalProvider(LocalAuraTidalLayout provides tidalLayout) {
+                                    controlsContent(denseControls)
+                                }
+                            }
+                            if (lyricsCardShown) {
+                                AuraPlayerLyricsCard(
+                                    live = lyricsCardLive,
+                                    mediaMetadata = mediaMetadata,
+                                    positionProvider = { sliderPosition ?: if (isCasting) castPosition else null },
+                                    peek = lyricsCardPeek,
+                                    onOpenFullScreen = {
+                                        lyricsFullFromCard = true
+                                        showInlineLyrics = true
+                                        isFullScreen = true
+                                    },
+                                    modifier = Modifier.padding(
+                                        start = TidalPlayerMetrics.SideMargin,
+                                        end = TidalPlayerMetrics.SideMargin,
+                                        top = 8.dp,
+                                        bottom = 24.dp,
+                                    ),
+                                )
                             }
                         }
                     }
@@ -3691,6 +3954,8 @@ private fun AuraPlayerShape(
                             newDesignHeader(
                                 Modifier
                                     .fillMaxWidth()
+                                    // Row 1196 review: over the scrolled page the header gets the player's ground (read in draw).
+                                    .then(if (lyricsCardShown) Modifier.auraLyricsCardHeaderScrim { lyricsCardScroll.value } else Modifier)
                                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
                                     .padding(start = TidalPlayerMetrics.SideMargin, end = TidalPlayerMetrics.SideMargin, top = TidalPlayerMetrics.HeaderTop),
                             )
@@ -3707,6 +3972,23 @@ private fun AuraPlayerShape(
                             artworkContent(Modifier.fillMaxWidth())
                             Spacer(Modifier.height(NEW_DESIGN_WIDE_VIDEO_GAP))
                             controlsContent(denseControls)
+                        } else if (splitLyricsCardShown && tidalLayout == null) {
+                            // Row 1209: the split pane's page scrolls on into the lyrics card; the header above stays.
+                            AuraLyricsCardPage(
+                                sheet = state,
+                                queue = queueSheetState,
+                                scroll = lyricsCardScroll,
+                                connection = lyricsCardScrollConnection,
+                                mediaMetadata = mediaMetadata,
+                                positionProvider = { sliderPosition ?: if (isCasting) castPosition else null },
+                                peek = lyricsCardPeek,
+                                onOpenFullScreen = openLyricsFullFromCard,
+                                cardPadding = PaddingValues(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 8.dp, bottom = 24.dp),
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                            ) {
+                                artworkContent(Modifier.weight(1f).fillMaxWidth())
+                                controlsContent(denseControls)
+                            }
                         } else if (tidalLayout == null) {
                             artworkContent(Modifier.weight(1f).fillMaxWidth())
                             controlsContent(denseControls)
@@ -3725,7 +4007,14 @@ private fun AuraPlayerShape(
         if (isFullScreen && showInlineLyrics && !immersiveVideo) {
             AuraLyricsScreen(
                 navController = navController,
-                onClose = { isFullScreen = false },
+                // Row 1196: opened from the lyrics card, closing goes back to the card, not to the lyrics in the cover's slot.
+                onClose = {
+                    isFullScreen = false
+                    if (lyricsFullFromCard) {
+                        lyricsFullFromCard = false
+                        showInlineLyrics = false
+                    }
+                },
                 // Consumes taps on empty areas so they never fall through to the player drawn underneath.
                 modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } },
                 positionProvider = { sliderPosition ?: if (isCasting) castPosition else null },
@@ -4461,10 +4750,18 @@ internal fun AuraGroundLayer(
     val baseBrush = remember(base, baseBottom) {
         if (base == baseBottom) null else auraGroundBrush(base, baseBottom)
     }
+    // Row 1131: the new design's deep ground on the player and its queue (only they pass [drawnBase]; the mini pill does not).
+    // Row 1148: painted from the cached layer of [AuraDeepGroundElement] (the tone still read while drawing); the plain fill under
+    // it is skipped there, so a frame with something animating above costs one blit instead of four passes.
+    val deepTone = remember(drawnBase) { drawnBase?.let { tone -> { if (AuraPalette.FlatGround) tone() else null } } }
     Box(
         modifier.fillMaxSize().then(if (drawnBase != null) Modifier.graphicsLayer() else Modifier).drawBehind {
-            if (baseBrush != null) drawRect(baseBrush) else drawRect(drawnBase?.invoke() ?: base)
-        },
+            if (baseBrush != null) {
+                drawRect(baseBrush)
+            } else if (drawnBase == null || !AuraPalette.FlatGround) {
+                drawRect(drawnBase?.invoke() ?: base)
+            }
+        }.then(if (baseBrush == null && deepTone != null) AuraDeepGroundElement(deepTone) else Modifier),
     ) {
         val cover = ground.coverUrl
         if (recipe.cover > 0f && cover != null) {

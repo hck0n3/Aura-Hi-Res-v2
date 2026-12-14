@@ -66,6 +66,11 @@ object ArtistExtraSources {
         val appleIds: Map<String, String> = emptyMap(),
         /** Row 1069: Apple's «Álbumes imprescindibles» as Apple lists them; the page shows them as its own items ([essentialItems]). */
         val essentials: List<AppleMusicArtistPage.Essential> = emptyList(),
+        /**
+         * Row 1221 (second review): the store release each «Aparece en» item stands for, by item id (Apple's plain id, Spotify's
+         * [SPOTIFY_ID_PREFIX]) — so [withoutSources] takes away one store's guests alone. Empty in a copy kept before it.
+         */
+        val appearsOnIds: Map<String, String> = emptyMap(),
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && playlists.isEmpty() &&
@@ -93,6 +98,48 @@ object ArtistExtraSources {
                 other.years + years,
                 other.appleIds + appleIds,
                 essentials.ifEmpty { other.essentials },
+                other.appearsOnIds + appearsOnIds,
+            )
+        }
+
+        /**
+         * Row 1221 (review): these extras without what came from a source that answered with a catalogue that is not the artist's
+         * ([apple], [spotify], [deezer]: true = take it away) — each added release by the store id it stands for ([appleIds]: Apple's
+         * plain, Spotify's [SPOTIFY_ID_PREFIX], Deezer's [DEEZER_ID_PREFIX]); with Apple's, also its playlists, similar artists,
+         * «Imprescindibles» and a latest release no other store's id stands for. «Aparece en» (only Apple and Spotify add to it): each
+         * store's guests by [appearsOnIds]; one with no store noted (a copy kept before them) goes when either store is taken away. A copy
+         * kept from another day or an older rule never keeps a namesake's releases once his source answers.
+         */
+        fun withoutSources(apple: Boolean, spotify: Boolean, deezer: Boolean): Extras {
+            if (!apple && !spotify && !deezer) return this
+            fun gone(id: String): Boolean {
+                val source = appleIds[id] ?: return false
+                return when {
+                    source.startsWith(SPOTIFY_ID_PREFIX) -> spotify
+                    source.startsWith(DEEZER_ID_PREFIX) -> deezer
+                    else -> apple
+                }
+            }
+            fun <T : YTItem> kept(items: List<T>): List<T> = items.filterNot { gone(it.id) }
+            fun guestGone(id: String): Boolean {
+                val source = appearsOnIds[id] ?: return apple || spotify
+                return if (source.startsWith(SPOTIFY_ID_PREFIX)) spotify else apple
+            }
+            val latestId = latest?.item?.id
+            val latestGone = latestId != null && (gone(latestId) || (apple && appleIds[latestId] == null))
+            return copy(
+                liveAlbums = kept(liveAlbums),
+                appearsOn = appearsOn.filterNot { guestGone(it.id) },
+                similarArtists = if (apple) emptyList() else similarArtists,
+                playlists = if (apple) emptyList() else playlists,
+                albums = kept(albums),
+                singles = kept(singles),
+                compilations = kept(compilations),
+                latest = latest.takeUnless { latestGone },
+                liveLists = kept(liveLists),
+                essentials = if (apple) emptyList() else essentials,
+                appleIds = appleIds.filterKeys { !gone(it) },
+                appearsOnIds = appearsOnIds.filterKeys { !guestGone(it) },
             )
         }
 
@@ -206,6 +253,17 @@ object ArtistExtraSources {
             for ((key, match) in found) if (key !in entries) entries[key] = match
         }
 
+        /** Row 1239 (review): the answers to [keys] this session has — a match, or null for «none» — by key. */
+        @Synchronized
+        fun answersFor(keys: Collection<String>): Map<String, YTItem?> =
+            keys.mapNotNull { key -> entries[key]?.let { key to (it as? YTItem) } }.toMap()
+
+        /** Row 1239 (review): answers kept on the phone, «none» ones too ([answersFor]): an answer this session already has wins. */
+        @Synchronized
+        fun restoreAnswers(answers: Map<String, YTItem?>) {
+            for ((key, match) in answers) if (key !in entries) entries[key] = match ?: None
+        }
+
         data class Answer(val match: YTItem?)
     }
 
@@ -224,8 +282,81 @@ object ArtistExtraSources {
         sections.filter { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
             .filter { it is AlbumItem || it is SongItem }.mapTo(HashSet()) { albumKey(it.title) }
 
-    private fun creditedToAny(album: AlbumItem, names: Set<String>): Boolean =
-        album.artists.orEmpty().any { artist -> creditNames(artist.name).any { it in names } }
+    /**
+     * Row 1239 (third review): the stores' «Aparece en» records [resolve] matches — none a guest shelf of the page ([sections]) already
+     * shows by title ([guestKeysOf]); the backlog restored from the phone is cut the same way.
+     */
+    internal fun appearsCandidates(records: List<AppleMusicArtistPage.Album>, sections: List<ArtistSection>): List<AppleMusicArtistPage.Album> {
+        val shown = guestKeysOf(sections)
+        return records.filter { albumKey(it.title) !in shown }
+    }
+
+    private fun creditsOf(item: YTItem): Set<String> = when (item) {
+        is AlbumItem -> item.artists.orEmpty().flatMapTo(HashSet()) { creditNames(it.name) }
+        is SongItem -> item.artists.flatMapTo(HashSet()) { creditNames(it.name) }
+        is PlaylistItem -> creditNames(item.author?.name.orEmpty())
+        else -> emptySet()
+    }
+
+    private fun leadOf(item: YTItem): String? = when (item) {
+        is AlbumItem -> item.artists?.firstOrNull()?.name
+        is SongItem -> item.artists.firstOrNull()?.name
+        else -> null
+    }?.let(ArtistDiscography::fold)?.takeIf { it.isNotEmpty() }
+
+    private fun ownCopiesByTitle(sections: List<ArtistSection>): Map<String, List<YTItem>> =
+        sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
+            .filter { it is AlbumItem || (it is PlaylistItem && ArtistLists.isListTile(it)) }
+            .groupBy { albumKey(displayTitle(it.title)) }
+
+    private fun isOnOwnShelf(item: YTItem, ownByKey: Map<String, List<YTItem>>): Boolean {
+        if (item !is AlbumItem && item !is SongItem) return false
+        val lead = leadOf(item) ?: return false
+        return ownByKey[albumKey(displayTitle(item.title))].orEmpty().any { lead in creditsOf(it) }
+    }
+
+    /**
+     * Row 1239: whether a store's guest may join the guest shelves of [sections] — not a collaboration a guest shelf shows by title
+     * (an album or a song: studio vs live edition, album vs song), not one of the artist's own shelves' items (row 319: by id, or the
+     * same title with its lead among the own copy's credits — a co-lead single Apple files as «Appears On»). [merge]'s rule; fourth
+     * review: also for what «Aparece en» «Ver todo» adds outside the page (found as it is scrolled, or brought back), against the page's
+     * shelves as drawn. Fifth review: plus [ownReleases], the stores' releases his page added to his own shelves since those were drawn
+     * (a pass still running). Pure.
+     */
+    class GuestShelfRule(sections: List<ArtistSection>, ownReleases: List<YTItem> = emptyList()) {
+        private val shownGuests = guestKeysOf(sections)
+        private val ownIds = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMapTo(HashSet()) { section -> section.items.map { it.id } }
+            .apply { ownReleases.mapTo(this) { it.id } }
+        private val ownByKey = ownCopiesByTitle(sections + ArtistSection(OWN_RELEASES, ownReleases, null))
+
+        // Row 1288 (review): a tile built from its songs ([ArtistLists.tile]) carries no credits — one of his own releases' title is his.
+        fun admits(item: YTItem): Boolean = albumKey(item.title) !in shownGuests && item.id !in ownIds && !isOnOwnShelf(item, ownByKey) &&
+            !(item is PlaylistItem && ArtistLists.isListTile(item) && albumKey(displayTitle(item.title)) in ownByKey)
+    }
+
+    // Row 1239 (fifth review): the title [GuestShelfRule] files [GuestShelfRule]'s own releases under — no guest shelf's.
+    private const val OWN_RELEASES = "aura_own_releases"
+
+    /**
+     * Row 1221 (fifth review, owner 2026-12-14: «cosas que nada que ver»): [artists] (a YouTube Music release's or song's credit) are
+     * this artist's — by his channel ([channelIds]) when the credit carries ids (the electronic Mora's «La Culpa» shares the urban Mora's
+     * name, never his channel), else by one credited artist whose whole name (as [ArtistDiscography.fold]) is in [names]. Sixth review:
+     * a credit YouTube sends as plain text with no link («Mora & Jhayco», innertube `Runs.clean()`) also by its FIRST artist — never by
+     * another part: «Jesse & Joy» is not «Joy», «Jhayco & Mora» is not Mora's. Pure.
+     */
+    internal fun creditsOwn(artists: List<com.music.innertube.models.Artist>, names: Set<String>, channelIds: Set<String>): Boolean {
+        if (channelIds.isNotEmpty() && artists.any { !it.id.isNullOrBlank() }) return artists.any { a -> a.id?.let { it in channelIds } == true }
+        return artists.any { artist ->
+            ArtistDiscography.fold(artist.name) in names ||
+                (artist.id.isNullOrBlank() && ArtistDiscography.fold(artist.name.split(CREDIT_SPLIT).first()) in names)
+        }
+    }
+
+    /** Row 1221 (fifth review): this artist's whole name, folded, as [creditsOwn] compares it. */
+    internal fun ownName(artistName: String): Set<String> = setOf(ArtistDiscography.fold(artistName)).filterTo(HashSet()) { it.isNotEmpty() }
+
+    private fun creditedToAny(album: AlbumItem, names: Set<String>, channelIds: Set<String> = emptySet()): Boolean =
+        creditsOwn(album.artists.orEmpty(), names, channelIds)
 
     /**
      * The same live release: same title once edition words are dropped, and the same year (±1: Apple and YouTube Music date some
@@ -251,9 +382,10 @@ object ArtistExtraSources {
         candidates: List<AlbumItem>,
         artistName: String?,
         appleStudioKeys: Set<String> = emptySet(),
+        channelIds: Set<String> = emptySet(),
     ): AlbumItem? {
-        val names = artistName?.let(::creditNames)
-        val same = candidates.filter { yt -> sameLiveAlbum(apple, yt) && (names == null || creditedToAny(yt, names)) }
+        val names = artistName?.let(::ownName)
+        val same = candidates.filter { yt -> sameLiveAlbum(apple, yt) && (names == null || creditedToAny(yt, names, channelIds)) }
         same.firstOrNull { isLive(it.title) }?.let { return it }
         if (isLive(apple.title) || albumKey(apple.title) in appleStudioKeys) return null
         val only = same.distinctBy { ArtistDiscography.fold(it.title) }.singleOrNull() ?: return null
@@ -274,8 +406,59 @@ object ArtistExtraSources {
         val key = albumKey(apple.title)
         if (key.isEmpty()) return null
         val live = isLive(apple.title)
-        val names = creditNames(apple.subtitle.orEmpty()).ifEmpty { creditNames(artistName) }
+        // Apple's subtitle is plain text naming the primary artists (split at its «&», «,»…); YouTube's credit is compared whole.
+        // Row 1239 (eleventh review): a Spotify record names its artists each whole («Tyler, The Creator», never «Tyler»); twelfth
+        // review: and all of them as one, as the line did (Spotify's ["Wisin", "Yandel"] is YouTube Music's «Wisin & Yandel»).
+        val names = (
+            apple.leadArtists?.let { artists ->
+                (artists + artists.joinToString(" ")).mapTo(HashSet(), ArtistDiscography::fold).apply { remove("") }
+            } ?: creditNames(apple.subtitle.orEmpty())
+            ).ifEmpty { ownName(artistName) }
+        // Row 1239 (review, «nada ajeno al artista»): a «Various Artists» compilation of a generic title («Navidad», «Worship Hits») is
+        // also another label's — it is this one only of the same year (±1, as [sameLiveAlbum]); a year unknown on either side: none.
+        if (names.any { it in VARIOUS_ARTISTS }) {
+            val year = apple.guestYear ?: return null
+            return candidates.firstOrNull { yt ->
+                albumKey(yt.title) == key && isLive(yt.title) == live && creditedToAny(yt, names + VARIOUS_ARTISTS) &&
+                    yt.year?.let { abs(it - year) <= 1 } == true
+            }
+        }
         return candidates.firstOrNull { yt -> albumKey(yt.title) == key && isLive(yt.title) == live && creditedToAny(yt, names) }
+    }
+
+    /** Row 1288: an «Aparece en» record credited to «Various Artists» (its primary artists, as [pickAppearsOnMatch] reads them). */
+    internal fun isVariousArtistsRecord(album: AppleMusicArtistPage.Album): Boolean =
+        (album.leadArtists?.map(ArtistDiscography::fold) ?: creditNames(album.subtitle.orEmpty())).any { it in VARIOUS_ARTISTS }
+
+    /** The YouTube Music album search for one «Aparece en» record: its primary artist (this artist when it names none) and its title. */
+    internal fun appearsQuery(album: AppleMusicArtistPage.Album, artistName: String): String {
+        // Row 1239 (eleventh review): Spotify's first artist whole («Tyler, The Creator»), not the first piece of its «, » line.
+        val primary = (album.leadArtists?.firstOrNull() ?: album.subtitle?.split(CREDIT_SPLIT)?.firstOrNull())?.trim().orEmpty()
+            .ifEmpty { artistName }
+        return "$primary ${album.title}"
+    }
+
+    /** Row 1239 (review): the [MatchMemo] key of one «Aparece en» record of [store] — the artist page's and its «Ver todo»'s alike. */
+    fun appearsMemoKey(store: String, appleId: String): String = "$store|appears|$appleId"
+
+    /**
+     * Row 1239 (review, rule 7): one «Aparece en» record matched outside the artist page (its «Ver todo», [ArtistGuestBacklog]) exactly
+     * as [resolve] matches it: [memo] first, else one album search ([appearsQuery]) and [pickAppearsOnMatch], the answer remembered.
+     * (whether it was answered, its album); a search that failed is no answer.
+     */
+    suspend fun matchGuest(
+        album: AppleMusicArtistPage.Album,
+        store: String,
+        artistName: String,
+        searchAlbums: suspend (String) -> List<AlbumItem>?,
+        memo: MatchMemo?,
+    ): Pair<Boolean, AlbumItem?> {
+        val key = appearsMemoKey(store, album.appleId)
+        memo?.lookup(key)?.let { return true to (it.match as? AlbumItem) }
+        val found = runCatching { searchAlbums(appearsQuery(album, artistName)) }.getOrNull() ?: return false to null
+        val match = pickAppearsOnMatch(album, found, artistName)
+        memo?.put(key, match)
+        return true to match
     }
 
     /**
@@ -291,10 +474,33 @@ object ArtistExtraSources {
         return shared >= 2 || (shared == 1 && minOf(source.size, own.size) <= 3)
     }
 
+    /**
+     * Row 1221 (owner 2026-12-14, «en las discografías me sigue agregando cosas que nada que ver»): [sameArtistCatalog] for what ADDS
+     * releases to his discography, without what measured namesakes of iTunes share by chance — one title («Runaway» of AURORA and of a
+     * house act Aurora, «La Culpa» of two Mora), a song named after themselves («Nova» of three Nova, «Angel») or an «Intro»: at least two
+     * titles in common, neither the artist's own name ([artistName]) nor an intro, outro, interlude or skit. Review: one title in common
+     * is never enough, not even when it is all [sourceTitles] has — such a source does add things beyond its titles (Apple's «Aparece
+     * en», «Esenciales», playlists and similar artists, Spotify's «Aparece en»), and one chance title («Runaway») let a namesake's in.
+     * The owner prefers a discography that lacks something to one with a stranger's records: a newcomer with one song on YouTube Music
+     * gets nothing from the stores until he has two. Nothing to compare is no proof: false.
+     */
+    internal fun provenSameArtist(sourceTitles: Collection<String>, ownTitles: Collection<String>, artistName: String): Boolean {
+        val source = sourceTitles.mapTo(HashSet()) { albumKey(displayTitle(it)) }.apply { remove("") }
+        val own = ownTitles.mapTo(HashSet()) { albumKey(displayTitle(it)) }.apply { remove("") }
+        val name = albumKey(artistName)
+        val shared = source.count { it in own && it != name && !NO_PROOF_TITLE.matches(it) }
+        return shared >= 2
+    }
+
+    /** Row 1221: a title (as [albumKey]) many artists' records carry, so no proof of whose a catalogue is. */
+    private val NO_PROOF_TITLE = Regex("""(?:intro|outro|interlude|interludio|skit)(?: \d+)?""")
+
     /** Row 1039: the titles of the songs and releases on the page's own shelves (no guest shelf), for [sameArtistCatalog]. */
-    internal fun ownTitlesOf(sections: List<ArtistSection>): List<String> =
-        sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
-            .filter { it is SongItem || it is AlbumItem }.map { it.title }
+    internal fun ownTitlesOf(sections: List<ArtistSection>): List<String> = ownItemsOf(sections).map { it.title }
+
+    /** Row 1221 (second review): the songs and releases of [ownTitlesOf], for [iad1tya.echo.music.viewmodels.ArtistHomonyms.noteProof]. */
+    internal fun ownItemsOf(sections: List<ArtistSection>): List<YTItem> =
+        sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filter { it is SongItem || it is AlbumItem }
 
     /** Row 1039: the titles of an Apple page that tell whose it is: its releases and top songs. */
     internal fun catalogTitles(apple: AppleMusicArtistPage.Sections): List<String> =
@@ -305,11 +511,15 @@ object ArtistExtraSources {
     internal fun catalogTitles(spotify: iad1tya.echo.music.spotify.SpotifyArtistInfo.Info): List<String> =
         (spotify.discography + listOfNotNull(spotify.latestRelease)).map { it.name } + spotify.topTracks.map { it.name }
 
-    /** Row 1039: [apple] without anything it would add as the artist's releases — its page could not be confirmed as his. */
+    /**
+     * Row 1039: [apple] without anything it would add as the artist's releases — its page could not be confirmed as his. Row 1221
+     * (review): nor its playlists and similar artists — a namesake's «Esenciales» and fans are not his. Its top songs stay: they only
+     * order the songs his page already shows.
+     */
     internal fun withoutReleases(apple: AppleMusicArtistPage.Sections): AppleMusicArtistPage.Sections =
         apple.copy(
             studioAlbums = emptyList(), singles = emptyList(), liveAlbums = emptyList(), compilations = emptyList(),
-            appearsOn = emptyList(), latestRelease = null, essentials = emptyList(),
+            appearsOn = emptyList(), latestRelease = null, essentials = emptyList(), playlists = emptyList(), similarArtists = emptyList(),
         )
 
     private val FIRST_VOLUME = Regex("""^(.*?)[\s,]*\(?\s*vol(?:ume|\.)?\s*(?:1|i|one)\s*\)?$""", RegexOption.IGNORE_CASE)
@@ -347,8 +557,9 @@ object ArtistExtraSources {
 
     /**
      * Matches the Apple shelves on YouTube Music — every item of them (round 4: no cap), in the order the page
-     * draws its shelves (the latest release, the albums and singles the page lacks, the live albums, the compilations, «Aparece en», the
-     * similar artists) so the shelves on screen fill first. Each Apple item is looked for, before any search, in [memo] and — an own
+     * draws its shelves (the latest release, the albums and singles the page lacks, the live albums, the compilations, the similar
+     * artists; row 1239's review: «Aparece en» last, only its first [appearsBudget] records) so the shelves on screen fill first.
+     * Each Apple item is looked for, before any search, in [memo] and — an own
      * release, never an «Aparece en» album — among the page's own albums and the artist's other YouTube Music releases ([ownCatalog]: its
      * own «Ver todos» lists, the library's albums of this artist); else with ONE search. At most [PARALLEL_SEARCHES] searches run at a time ([searchLimit]: the artist page passes the limit all its
      * background matching shares). [onProgress] gets what is matched so far each time an item is found, so the shelves fill in gradually.
@@ -379,9 +590,16 @@ object ArtistExtraSources {
         onLatestReady: () -> Unit = {},
         /** Row 1039: the songs of a YouTube Music album (null: unanswered), to tell Apple's «X, Vol. 1» is it ([sameFirstVolume]). */
         albumSongs: suspend (String) -> List<SongItem>? = { null },
+        /** Row 1221 (fifth review): this artist's channel ids — a search hit carrying ids is his only by one of them. */
+        artistChannelIds: Set<String> = setOfNotNull(artistChannelId.takeIf { it.startsWith("UC") }),
+        /** Row 1239 (review, rule 7): the first «Aparece en» records searched here ([APPEARS_PAGE_BUDGET]); the rest only from [memo]. */
+        appearsBudget: Int = Int.MAX_VALUE,
+        /** Row 1239 (review): what the «Aparece en» searches wait for — the page's other matching (similar artists, Populares) first. */
+        beforeGuests: suspend () -> Unit = {},
+        /** Row 1239 (review): the «Aparece en» records past [appearsBudget] that [memo] has no answer for — its «Ver todo»'s to match. */
+        onGuestBacklog: (List<AppleMusicArtistPage.Album>) -> Unit = {},
     ): Resolved = coroutineScope {
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
-        val guestKeys = guestKeysOf(sections)
         val knownArtists = sections.flatMap { it.items }.filterIsInstance<ArtistItem>()
             .mapTo(HashSet()) { ArtistDiscography.fold(it.title) }
             .apply { add(ArtistDiscography.fold(artistName)) }
@@ -405,7 +623,7 @@ object ArtistExtraSources {
         // Round 7: how many of the artist's own Apple releases bear each title (liveness included): one only lets [pickReleaseMatch] look past the year.
         fun titleOf(album: AppleMusicArtistPage.Album) = albumKey(displayTitle(album.title)) + if (isLive(album.title)) "|live" else ""
         val titleCount = (apple.studioAlbums + apple.singles + apple.liveAlbums + apple.compilations).distinctBy { it.appleId }.groupingBy(::titleOf).eachCount()
-        val appearsWanted = apple.appearsOn.filter { albumKey(it.title) !in guestKeys }
+        val appearsWanted = appearsCandidates(apple.appearsOn, sections)
         // Round 4 («A los fans también les podría interesar» = YouTube Music + Apple Music + Spotify, sin repetir): every one of Apple's
         // similar artists, a name the page already shows never searched.
         val similarWanted = apple.similarArtists
@@ -442,6 +660,7 @@ object ArtistExtraSources {
                 }
             },
             essentials = apple.essentials,
+            appearsOnIds = HashMap<String, String>().apply { for ((appleId, item) in appears) put(item.id, appleId) },
         )
         val publishLock = Any()
         fun publish() = synchronized(publishLock) { onProgress(snapshot()) }
@@ -462,6 +681,15 @@ object ArtistExtraSources {
 
         // What the page and the artist's own catalogue already have needs no search: shown at once.
         for (album in wanted) inCatalog(album)?.let { releases[album.appleId] = it }
+        // Row 1239 (review, rule 7): past the page's budget, an «Aparece en» record is shown only from an answer already given (this
+        // session's, or kept on the phone); the others wait for its «Ver todo».
+        val appearsBacklog = appearsWanted.drop(appearsBudget.coerceAtLeast(0))
+        val appearsUnanswered = ArrayList<AppleMusicArtistPage.Album>()
+        for (album in appearsBacklog) {
+            val answer = memo?.lookup(appearsMemoKey(apple.store, album.appleId))
+            if (answer == null) appearsUnanswered += album else (answer.match as? AlbumItem)?.let { appears[album.appleId] = it }
+        }
+        onGuestBacklog(appearsUnanswered)
         for (album in apple.liveAlbums) {
             pickLiveMatch(album, ownAlbums + ownCatalog, artistName = null, studioKeys)?.let { live[album.appleId] = it }
         }
@@ -541,7 +769,7 @@ object ArtistExtraSources {
                     for (candidate in worth) {
                         // Null: the network failed (the next pass asks again); empty: a list that cannot be read (deleted, private).
                         val songs = run.search { playlistSongs(candidate.id) } ?: return null
-                        if (acceptPlaylist(album.title, titles, artistName, candidate, songs, lengths)) {
+                        if (acceptPlaylist(album.title, titles, artistName, candidate, songs, lengths, channelIds = artistChannelIds)) {
                             val tile = candidate.copy(
                                 title = title,
                                 author = com.music.innertube.models.Artist(artistName, null),
@@ -589,10 +817,11 @@ object ArtistExtraSources {
         // served), so the shelves higher on the page are matched first; a release's fallback ([fallback]) queues after its album search.
         val releaseWanted = wanted.filterNot { releases.containsKey(it.appleId) }
         val liveWanted = apple.liveAlbums.filterNot { live.containsKey(it.appleId) }
-        val appearsLeft = appearsWanted.filterNot { appears.containsKey(it.appleId) }
+        val appearsLeft = appearsWanted.take(appearsBudget.coerceAtLeast(0)).filterNot { appears.containsKey(it.appleId) }
         // Review fix: [onShelvesMatched] once every item's own search answered (or failed) — the slow part (each release's iTunes
-        // lookup, playlists, built lists) goes on after it, so the page's next stages never wait for it.
-        val mainLeft = AtomicInteger(releaseWanted.size + liveWanted.size + appearsLeft.size + similarWanted.size)
+        // lookup, playlists, built lists) goes on after it, so the page's next stages never wait for it. Row 1239 (review): nor for the
+        // «Aparece en» searches, the last of the page's matching ([beforeGuests]).
+        val mainLeft = AtomicInteger(releaseWanted.size + liveWanted.size + similarWanted.size)
         fun mainDone() {
             if (mainLeft.decrementAndGet() == 0) onShelvesMatched()
         }
@@ -601,7 +830,10 @@ object ArtistExtraSources {
         jobs += releaseWanted.map { album ->
             async(start = CoroutineStart.UNDISPATCHED) {
                 val (answered, match) = matchOnce("release|${album.appleId}", { searchAlbums("$artistName ${displayTitle(album.title)}") }) {
-                    pickReleaseMatch(album, it, artistName, uniqueTitle = album.appleId != latestAppleId && titleCount[titleOf(album)] == 1)
+                    pickReleaseMatch(
+                        album, it, artistName, uniqueTitle = album.appleId != latestAppleId && titleCount[titleOf(album)] == 1,
+                        channelIds = artistChannelIds,
+                    )
                 }
                 fun show(item: YTItem) {
                     releases[album.appleId] = item
@@ -620,7 +852,7 @@ object ArtistExtraSources {
         jobs += liveWanted.map { album ->
             async(start = CoroutineStart.UNDISPATCHED) {
                 val (answered, match) = matchOnce("live|${album.appleId}", { searchAlbums("$artistName ${album.title}") }) {
-                    pickLiveMatch(album, it, artistName, studioKeys)
+                    pickLiveMatch(album, it, artistName, studioKeys, channelIds = artistChannelIds)
                 }
                 if (match is AlbumItem) {
                     live[album.appleId] = match
@@ -635,19 +867,6 @@ object ArtistExtraSources {
                 }
             }
         }
-        jobs += appearsLeft.map { album ->
-            async(start = CoroutineStart.UNDISPATCHED) {
-                val primary = album.subtitle?.split(CREDIT_SPLIT)?.firstOrNull()?.trim().orEmpty().ifEmpty { artistName }
-                val (_, match) = matchOnce("appears|${album.appleId}", { searchAlbums("$primary ${album.title}") }) {
-                    pickAppearsOnMatch(album, it, artistName)
-                }
-                if (match is AlbumItem) {
-                    appears[album.appleId] = match
-                    publish()
-                }
-                mainDone()
-            }
-        }
         jobs += similarWanted.map { artist ->
             async(start = CoroutineStart.UNDISPATCHED) {
                 val (_, match) = matchOnce("artist|${artist.appleId}", { searchArtists(artist.name) }) { pickArtistMatch(artist.name, it) }
@@ -656,6 +875,22 @@ object ArtistExtraSources {
                     publish()
                 }
                 mainDone()
+            }
+        }
+        // Row 1239 (review, rule 7): the «Aparece en» records within the budget are searched last — after the similar artists, and
+        // after what [beforeGuests] waits for — so they never hold the page's other shelves back.
+        // Started by the first of them only (none: never created — a lazy child never started would hold this scope open).
+        val guestsTurn = if (appearsLeft.isEmpty()) null else async(start = CoroutineStart.LAZY) { runCatching { beforeGuests() } }
+        jobs += appearsLeft.map { album ->
+            async(start = CoroutineStart.UNDISPATCHED) {
+                guestsTurn?.await()
+                val (_, match) = matchOnce("appears|${album.appleId}", { searchAlbums(appearsQuery(album, artistName)) }) {
+                    pickAppearsOnMatch(album, it, artistName)
+                }
+                if (match is AlbumItem) {
+                    appears[album.appleId] = match
+                    publish()
+                }
             }
         }
 
@@ -747,13 +982,15 @@ object ArtistExtraSources {
         searchAlbums: suspend (String) -> List<AlbumItem>?,
         buildRelease: suspend () -> Built?,
         searchLimit: Semaphore = Semaphore(PARALLEL_SEARCHES),
+        /** Row 1221 (fifth review): this artist's channel ids ([pickReleaseMatch]). */
+        channelIds: Set<String> = emptySet(),
     ): LatestResolved {
         val release = AppleMusicArtistPage.Album(appleId = "", title = title, subtitle = year?.toString())
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
         ownAlbums.firstOrNull { sameRelease(release, it) }?.let { return LatestResolved(Latest(it, releaseDate), complete = true) }
         val found = searchLimit.withPermit { runCatching { searchAlbums("$artistName ${displayTitle(title)}") }.getOrNull() }
             ?: return LatestResolved(null, complete = false)
-        pickReleaseMatch(release, found, artistName)?.let { return LatestResolved(Latest(it, releaseDate), complete = true) }
+        pickReleaseMatch(release, found, artistName, channelIds = channelIds)?.let { return LatestResolved(Latest(it, releaseDate), complete = true) }
         val built = runCatching { buildRelease() }.getOrNull() ?: return LatestResolved(null, complete = false)
         return LatestResolved(built.tile?.let { Latest(it, releaseDate) }, complete = true)
     }
@@ -1001,6 +1238,7 @@ object ArtistExtraSources {
         candidate: PlaylistItem,
         songs: List<SongItem>,
         appleDurationsMs: List<Long?> = emptyList(),
+        channelIds: Set<String> = emptySet(),
     ): Boolean {
         val n = appleTracks.size
         if (n < PLAYLIST_MIN_TRACKS) return false
@@ -1021,8 +1259,7 @@ object ArtistExtraSources {
         if (songs.size * 10 < n * 7 || songs.size * 10 > n * 15) return false
         val (found, timed) = matchedTracks(appleTitle, appleTracks, appleDurationsMs, songs)
         if (found * 10 < n * 7) return false
-        val names = creditNames(artistName)
-        val byArtist = songs.count { song -> song.artists.any { artist -> creditNames(artist.name).any { it in names } } }
+        val byArtist = songs.count { song -> creditsOwn(song.artists, ownName(artistName), channelIds) }
         return byArtist * 2 > songs.size || timed * 10 >= n * 7
     }
 
@@ -1032,12 +1269,19 @@ object ArtistExtraSources {
      * artist in their title — and is not mostly karaoke, covers or other alternative versions ([isAltVersion]) unless
      * [allowAltVersions]: the release itself is an instrumental or backing-track one.
      */
-    internal fun mostlyArtistSongs(artistName: String, songs: List<SongItem>, allowAltVersions: Boolean = false): Boolean {
+    internal fun mostlyArtistSongs(
+        artistName: String,
+        songs: List<SongItem>,
+        allowAltVersions: Boolean = false,
+        channelIds: Set<String> = emptySet(),
+    ): Boolean {
         if (songs.isEmpty()) return false
-        val names = creditNames(artistName)
+        val names = ownName(artistName)
         val wanted = ArtistDiscography.fold(artistName)
+        // Row 1221 (fifth review): credited to him by his channel, or by his whole name ([creditsOwn]) — the electronic Mora's songs
+        // («Mora», another channel) do not make a list the urban Mora's.
         val own = songs.count { song ->
-            song.artists.any { artist -> creditNames(artist.name).any { it in names } } ||
+            creditsOwn(song.artists, names, channelIds) ||
                 hasWords(ArtistDiscography.fold(song.title), wanted)
         }
         val alternative = songs.count { isAltVersion(it.title) }
@@ -1047,8 +1291,37 @@ object ArtistExtraSources {
     /** The id prefix of a Spotify release among the Apple ones ([withSpotifyReleases]): `sp:<Spotify album id>`. */
     const val SPOTIFY_ID_PREFIX = "sp:"
 
-    /** Rule 7: each Spotify «Aparece en» record is one YouTube Music search; at most this many join Apple's, in Spotify's order. */
-    const val MAX_SPOTIFY_APPEARS_ON = 15
+    /**
+     * At most this many Spotify «Aparece en» records join Apple's, in Spotify's order. Row 1239 (owner, beta 19: «autocompleta de
+     * verdad»): the 200 that bound Apple's own lookup of them ([AppleMusicArtistPage.LOOKUP_CAP]), no longer 15. Review (rule 7): what
+     * bounds the searches is [APPEARS_PAGE_BUDGET] on the artist page, the rest only in its «Ver todo» ([ArtistGuestBacklog]).
+     */
+    const val MAX_SPOTIFY_APPEARS_ON = AppleMusicArtistPage.LOOKUP_CAP
+
+    /**
+     * Row 1239 (review, rule 7): the stores' «Aparece en» records the artist page itself searches on YouTube Music — the first ones, in
+     * the stores' order (Apple's shelf, its lookup newest first, then Spotify's), what the shelf's preview needs; the others are matched
+     * only when its «Ver todo» is scrolled ([ArtistGuestBacklog]) or from answers already kept. Reviewer's value, not measured.
+     */
+    const val APPEARS_PAGE_BUDGET = 12
+
+    /** Row 1239: a compilation's credit in place of its artists («Various Artists», Apple's «Varios artistas»). */
+    private val VARIOUS_ARTISTS = setOf("various artists", "varios artistas", "varios interpretes")
+    private const val VARIOUS = "various artists"
+
+    /**
+     * Row 319: whether [title]'s «(feat. …)» part names [artistName] — a guest spot of his. Row 1239 (twelfth review): his name
+     * [ArtistDiscography.fold]ed as the part is, so a Devanagari, Bengali or Thai name («शंकर महादेवन») is found as a Latin one is;
+     * thirteenth review: or as [albumKey] has it, without its brackets («Lisa (BLACKPINK)» is the «LISA» of «(feat. LISA)», as before).
+     */
+    private fun namesGuest(title: String, artistName: String): Boolean {
+        val names = listOf(ArtistDiscography.fold(artistName), albumKey(artistName)).filter { it.isNotEmpty() }.distinct()
+        if (names.isEmpty()) return false
+        return GUEST_PART.findAll(title).any { part ->
+            val guests = " ${ArtistDiscography.fold(part.groupValues[1])} "
+            names.any { guests.contains(" $it ") }
+        }
+    }
 
     /** The guests a title credits in brackets: «(feat. A & B)», «[ft. A]» — never a «with» / «con» of the title itself. */
     private val GUEST_PART = Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring)\s+([^)\]]+)[)\]]""", RegexOption.IGNORE_CASE)
@@ -1112,7 +1385,7 @@ object ArtistExtraSources {
             return bare.ifEmpty { full } + if (isLive(title)) "|live" else ""
         }
         // Review fix: the version a title names counts, as in [sameRelease] — «X (Versión Cumbia)» or «X (Remix)» is not «X».
-        fun markers(title: String) = versionMarkers(VERSION_PLURAL.replace(title, "$1$2")) - "feat"
+        fun markers(title: String) = storeVersion(title)
         val byKey = known.groupBy { key(it.title) }
         fun near(album: AppleMusicArtistPage.Album, year: Int?) = year == null || album.year.let { it == null || abs(it - year) <= 1 }
         fun edition(title: String) = ArtistDiscography.fold(title).split(' ').any { it in EDITION_WORDS }
@@ -1147,10 +1420,7 @@ object ArtistExtraSources {
             }
         }
         // Row 319: a record of another artist the artist is a guest on («Ya Hit (feat. Drake, Travis Scott…)» in Drake's singles).
-        fun guestOn(release: iad1tya.echo.music.spotify.SpotifyArtistInfo.Release): Boolean {
-            if (artist.isEmpty()) return false
-            return GUEST_PART.findAll(release.name).any { " ${ArtistDiscography.fold(it.groupValues[1])} ".contains(" $artist ") }
-        }
+        fun guestOn(release: iad1tya.echo.music.spotify.SpotifyArtistInfo.Release): Boolean = namesGuest(release.name, artistName)
         // Row 1039: nor its instrumental / backing-track editions («UNO (Pistas Originales)»), as the «Ver todos» completion leaves out;
         // a release instrumental by itself («Instrumental Worship, Vol. 3») is added, as there.
         val added = spotify.filter { release ->
@@ -1178,9 +1448,13 @@ object ArtistExtraSources {
     /**
      * Owner 2026-12-08 («que se combine el "Se incluye en" de Spotify con el "Aparece en" de Apple, sin repetir»): [apple] with Spotify's
      * «Aparece en» records ([spotify]) its own «Aparece en» lacks, after Apple's, as Apple-like entries (id [SPOTIFY_ID_PREFIX] + Spotify's,
-     * the primary artists as the subtitle) — so [resolve] matches them on YouTube Music the same way and the page's own guest shelf, its own
-     * releases and Apple's copy of a record each keep it from showing twice. Never one of the artist's own records (he is its first
-     * artist), nor one without a title.
+     * the primary artists as the subtitle, Spotify's year as [AppleMusicArtistPage.Album.guestYear]) — so [resolve] matches them on
+     * YouTube Music the same way and the page's own guest shelf, its own releases and Apple's copy of a record each keep it from showing
+     * twice. Never one of the artist's own records (he is its first artist), nor one without a title.
+     * Row 1239 (review): one record is the same title ([albumKey]) credited to at least one same artist, in any order and the artist
+     * himself aside (Apple's «A & B» is Spotify's ["B", "A"]); with no one else credited on either side, the title alone. A «Various
+     * Artists» compilation of Spotify's is Apple's of the same title (Apple's lacking a year takes Spotify's); a concrete artist's record
+     * is never dropped for sharing a generic title with Apple's compilation.
      */
     fun withSpotifyAppearsOn(
         apple: AppleMusicArtistPage.Sections,
@@ -1189,23 +1463,134 @@ object ArtistExtraSources {
     ): AppleMusicArtistPage.Sections {
         if (spotify.isEmpty()) return apple
         val artist = ArtistDiscography.fold(artistName)
-        fun primary(credit: String?) = ArtistDiscography.fold(credit?.split(CREDIT_SPLIT)?.firstOrNull()?.trim().orEmpty())
-        val appleKeys = apple.appearsOn.mapTo(HashSet()) { albumKey(it.title) + "|" + primary(it.subtitle) }
-        val appleTitles = apple.appearsOn.mapTo(HashSet()) { albumKey(it.title) }
-        val added = spotify.mapNotNull { entry ->
-            val key = albumKey(entry.release.name)
-            val credit = entry.artists.joinToString(", ")
-            val lead = primary(credit)
-            when {
-                key.isEmpty() -> null
-                artist.isNotEmpty() && ArtistDiscography.fold(entry.artists.firstOrNull().orEmpty()) == artist -> null
-                "$key|$lead" in appleKeys || (lead.isEmpty() && key in appleTitles) -> null
-                else -> AppleMusicArtistPage.Album(SPOTIFY_ID_PREFIX + entry.release.id, entry.release.name, credit.ifEmpty { null }, entry.release.artwork)
+        val appleRecords = apple.appearsOn.mapTo(ArrayList()) {
+            GuestRecord(albumKey(it.title), guestCredits(listOfNotNull(it.subtitle), artist), it.guestYear)
+        }
+        val lentYears = HashMap<Int, Int>()
+        val accepted = ArrayList<GuestRecord>()
+        val added = ArrayList<AppleMusicArtistPage.Album>()
+        for (entry in spotify) {
+            val record = GuestRecord(albumKey(entry.release.name), guestCredits(entry.artists, artist), entry.release.year)
+            if (record.key.isEmpty()) continue
+            if (artist.isNotEmpty() && ArtistDiscography.fold(entry.artists.firstOrNull().orEmpty()) == artist) continue
+            val sameTitle = appleRecords.indices.filter { appleRecords[it].key == record.key }
+            // Second review (M-b): Apple's undated «Various Artists» compilation of that title is this one (and takes its year, once);
+            // a dated one is only of the same year (±1, [GuestRecord.sameAs]); a record of a concrete artist is never it.
+            if (VARIOUS in record.names) {
+                val undated = sameTitle.firstOrNull { VARIOUS in appleRecords[it].names && appleRecords[it].year == null }
+                if (undated != null) {
+                    record.year?.let { year ->
+                        lentYears[undated] = year
+                        appleRecords[undated] = appleRecords[undated].copy(year = year)
+                    }
+                    continue
+                }
             }
-        }.distinctBy { albumKey(it.title) + "|" + primary(it.subtitle) }.take(MAX_SPOTIFY_APPEARS_ON)
-        if (added.isEmpty()) return apple
-        return apple.copy(appearsOn = apple.appearsOn + added)
+            if (sameTitle.any { appleRecords[it].sameAs(record) } || accepted.any { it.sameAs(record) }) continue
+            if (added.size >= MAX_SPOTIFY_APPEARS_ON) break
+            accepted += record
+            val credit = entry.artists.joinToString(", ")
+            added += AppleMusicArtistPage.Album(
+                SPOTIFY_ID_PREFIX + entry.release.id, entry.release.name, credit.ifEmpty { null }, entry.release.artwork, entry.release.year,
+                leadArtists = entry.artists,
+            )
+        }
+        if (added.isEmpty() && lentYears.isEmpty()) return apple
+        val appleShelf = apple.appearsOn.mapIndexed { index, album -> lentYears[index]?.let { album.copy(guestYear = it) } ?: album }
+        return apple.copy(appearsOn = appleShelf + added)
     }
+
+    /** The version a store's title names ([versionMarkers], plural «Remixes» as «Remix»), a «(feat. X)» aside — [withStoreReleases]'s. */
+    private fun storeVersion(title: String): Set<String> = versionMarkers(VERSION_PLURAL.replace(title, "$1$2")) - "feat"
+
+    /** A name's words as [ArtistDiscography.fold] keeps them, with its «,» and «&»: «Crosby, Stills & Nash» is not «Crosby, Stills, Nash». */
+    private fun nameKey(name: String): String = name.replace(NAME_MARK, " $1 ").split(' ').filter { it.isNotBlank() }
+        .map { if (it == "," || it == "&") it else ArtistDiscography.fold(it) }.filter { it.isNotEmpty() }.joinToString(" ")
+
+    private val NAME_MARK = Regex("""\s*([,&])\s*""")
+
+    /**
+     * Row 1239 (seventh review): whether [artistName] LEADS a store's «Aparece en» [record] — never as a guest: its line is cut where
+     * the guests start ([AppleMusicArtistPage.GUEST_CREDIT]: iTunes' «… feat. 21 Savage & Rvssian» is no record of Rvssian's). Tenth
+     * review, his WHOLE name, «,» and «&» included ([nameKey]): Spotify's record by its artists, each whole ([AppleMusicArtistPage.Album.
+     * leadArtists]: «Earth, Wind & Fire» is neither Earth's nor Fire's, «Jesse & Joy» not Joy's, «Crosby, Stills, Nash & Young» not
+     * Crosby, Stills & Nash's). Apple's one line («A & B», «A, B & C») by a piece that starts the line or follows a «,» or «&», and ends
+     * the line or comes before a separator — what follows it in a joint credit («Mau y Ricky & Camilo» is Mau y Ricky's, Mau's and
+     * Camilo's, as [creditsOwn] takes its first artist; «Tyler, The Creator & Kali Uchis» is Tyler, The Creator's). Apple's line cannot
+     * tell a name holding «,» or «&» from a list: «Popcaan & Drake» is Drake's, so «Jesse & Joy» counts for Joy and «Earth, Wind & Fire»
+     * for Wind or Fire — only ever against that artist's own copy, from another store, of the very same release ([withoutOwnStoreGuests]).
+     * Pure.
+     */
+    private fun leadsCredit(record: AppleMusicArtistPage.Album, artistName: String): Boolean {
+        val me = nameKey(artistName).takeIf { it.isNotEmpty() } ?: return false
+        record.leadArtists?.let { artists -> return artists.any { nameKey(it) == me } }
+        val head = record.subtitle.orEmpty().split(AppleMusicArtistPage.GUEST_CREDIT, limit = 2).first()
+        val separators = CREDIT_SPLIT.findAll(head).toList()
+        // A Spotify line kept without its artists: only its «, » separates them.
+        val joiners = if (storeOf(record.appleId) == SPOTIFY_ID_PREFIX) setOf(",") else setOf(",", "&")
+        val starts = listOf(0) + separators.filter { it.value.trim() in joiners }.map { it.range.last + 1 }
+        val ends = separators.map { it.range.first } + head.length
+        return starts.any { from -> ends.any { to -> to > from && nameKey(head.substring(from, to)) == me } }
+    }
+
+    /** The store an [AppleMusicArtistPage.Album] id stands for: Spotify's, Deezer's or Apple's (plain). */
+    private fun storeOf(id: String): String = when {
+        id.startsWith(SPOTIFY_ID_PREFIX) -> SPOTIFY_ID_PREFIX
+        id.startsWith(DEEZER_ID_PREFIX) -> DEEZER_ID_PREFIX
+        else -> ""
+    }
+
+    /**
+     * Row 1239 (sixth review, row 319): [stores] without the «Aparece en» records that are his own releases in those very stores — a
+     * co-lead single Apple files under «Appears On» too («Te Boté (Remix)»; Drake's «act ii: date @ 8 (remix)», «4batz & Drake»).
+     * Eighth review: first by id — the store's own record on both shelves (Apple's, Spotify's) is his, whoever its credit names.
+     * Ninth review: otherwise only a copy of ANOTHER store on his shelves ties a record by its title — a store that holds its own copy
+     * of that very release gives it the same id, so another id there is another record (Apple's own 2010 «Frente a Frente» is not
+     * Apple's 1992 one). Apple shows only its first 20 singles and the iTunes lookup skips what «Appears On» already lists, so a co-lead
+     * single can reach his shelves only from Spotify or Deezer (their id, their year) while Apple's «Appears On» keeps it with its own
+     * id and no year. Then only the very release: the same title ([albumKey] of [displayTitle]), version ([storeVersion]: «Krippy Kush
+     * (Remix)» is not «Krippy Kush»), liveness ([isLive]) and year (±1, when both sides say it — Apple's shelf never does), with him
+     * among its leads ([leadsCredit]: Spotify's artists each whole; Apple's one line, «Popcaan & Drake» too), never as a guest. (A record of
+     * iTunes' lookup he co-leads never gets here: [AppleMusicArtistPage.completeFromLookup] files it on his own shelves.) Known before
+     * any YouTube Music match, so neither the page nor its «Ver todo» (its queue, its answers kept on the phone) ever searches or shows
+     * it as a guest. Pure.
+     */
+    fun withoutOwnStoreGuests(stores: AppleMusicArtistPage.Sections, artistName: String): AppleMusicArtistPage.Sections {
+        val releases = stores.studioAlbums + stores.singles + stores.compilations + stores.liveAlbums + listOfNotNull(stores.latestRelease)
+        if (releases.isEmpty() || stores.appearsOn.isEmpty()) return stores
+        val ownIds = releases.mapTo(HashSet()) { it.appleId }.apply { remove("") }
+        val own = releases.groupBy { albumKey(displayTitle(it.title)) }.filterKeys { it.isNotEmpty() }
+        fun isHis(record: AppleMusicArtistPage.Album): Boolean {
+            if (record.appleId in ownIds) return true
+            val cuts = own[albumKey(displayTitle(record.title))].orEmpty()
+                .filter { isLive(it.title) == isLive(record.title) && storeVersion(it.title) == storeVersion(record.title) }
+            val store = storeOf(record.appleId)
+            if (cuts.isEmpty() || cuts.any { storeOf(it.appleId) == store }) return false
+            // Eleventh review: Apple names a record's guests in its title («Ojalá (feat. Joy)», credited «Jesse & Joy»): one that names
+            // him there is a guest spot of his, whatever its line — as [withStoreReleases] leaves out of his shelves.
+            if (namesGuest(record.title, artistName) || !leadsCredit(record, artistName)) return false
+            val year = record.guestYear // its subtitle is its credit, never its year
+            return cuts.any { copy -> copy.year.let { it == null || year == null || abs(year - it) <= 1 } }
+        }
+        val kept = stores.appearsOn.filterNot(::isHis)
+        return if (kept.size == stores.appearsOn.size) stores else stores.copy(appearsOn = kept)
+    }
+
+    /**
+     * Row 1239 (review): one «Aparece en» record as [withSpotifyAppearsOn] compares them: its title key, who else it credits and its year.
+     * Second review (M-b): two «Various Artists» compilations of one title are one record only of the same year (±1) or when one is undated.
+     */
+    private data class GuestRecord(val key: String, val names: Set<String>, val year: Int? = null) {
+        fun sameAs(other: GuestRecord): Boolean {
+            if (key != other.key) return false
+            if (VARIOUS in names && VARIOUS in other.names && year != null && other.year != null && abs(year - other.year) > 1) return false
+            return names.isEmpty() || other.names.isEmpty() || names.any { it in other.names }
+        }
+    }
+
+    /** The artists [credits] name, folded, every «Various Artists» spelling as one, without the artist himself ([artist], folded). */
+    private fun guestCredits(credits: Collection<String>, artist: String): Set<String> =
+        credits.flatMap { creditNames(it) }.mapTo(HashSet()) { if (it in VARIOUS_ARTISTS) VARIOUS else it }.apply { remove(artist) }
 
     /** The YouTube Music album of one of the artist's own Apple releases: the same release, credited to this artist. */
     internal fun pickReleaseMatch(
@@ -1213,12 +1598,15 @@ object ArtistExtraSources {
         candidates: List<AlbumItem>,
         artistName: String,
         uniqueTitle: Boolean = false,
+        channelIds: Set<String> = emptySet(),
     ): AlbumItem? {
-        val names = creditNames(artistName)
-        candidates.firstOrNull { yt -> sameRelease(apple, yt) && creditedToAny(yt, names) }?.let { return it }
+        val names = ownName(artistName)
+        candidates.firstOrNull { yt -> sameRelease(apple, yt) && creditedToAny(yt, names, channelIds) }?.let { return it }
         // Round 7: YouTube Music often dates a re-delivered album by its upload, not its release («Lenguaje de Amor», 2010 on Apple).
         // When the artist has no other release of that title ([uniqueTitle], liveness included), the one album of that title and
-        // version credited to the artist (by name: any of his channels) is it, whatever its year. Never for the latest release (row 319).
+        // version credited to the artist is it, whatever its year. Never for the latest release (row 319). Row 1221 (fifth review):
+        // credited as [creditsOwn] says — by this page's channels ([channelIds]) when the hit carries ids, so one his other profile
+        // (another channel) carries is not taken (row 1221, limitations (m) and (p)); by his name only when it carries none.
         // Review fix: only one dated AFTER Apple's (a re-delivery) — YouTube Music's album search also brings singles and EPs, and the
         // single «X» that came before the album «X» would take its place (a one-song tile, and no fallback run for the album).
         if (!uniqueTitle) return null
@@ -1227,7 +1615,7 @@ object ArtistExtraSources {
         val markers = versionMarkers(apple.title) - "feat"
         return candidates.filter { yt ->
             key.isNotEmpty() && albumKey(yt.title) == key && isLive(yt.title) == isLive(apple.title) && (yt.year ?: 0) > appleYear &&
-                versionMarkers(yt.title) - "feat" == markers && creditedToAny(yt, names)
+                versionMarkers(yt.title) - "feat" == markers && creditedToAny(yt, names, channelIds)
         }.distinctBy { it.id }.singleOrNull()
     }
 
@@ -1309,43 +1697,22 @@ object ArtistExtraSources {
         // Review fix: a release the artist's own shelves show (a co-primary single Apple files as his: «Te Boté (Remix)») leaves the
         // guest shelves — YouTube Music's «Aparece en» and its «feat.» songs — and Apple's «Aparece en»: the own copy stays.
         // The same release: the same title and its lead artist among the own copy's (Kygo's «Say Say Say» is not Michael Jackson's own).
-        fun creditsOf(item: YTItem): Set<String> = when (item) {
-            is AlbumItem -> item.artists.orEmpty().flatMapTo(HashSet()) { creditNames(it.name) }
-            is SongItem -> item.artists.flatMapTo(HashSet()) { creditNames(it.name) }
-            is PlaylistItem -> creditNames(item.author?.name.orEmpty())
-            else -> emptySet()
-        }
-        fun leadOf(item: YTItem): String? = when (item) {
-            is AlbumItem -> item.artists?.firstOrNull()?.name
-            is SongItem -> item.artists.firstOrNull()?.name
-            else -> null
-        }?.let(ArtistDiscography::fold)?.takeIf { it.isNotEmpty() }
-        val ownByKey = out.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
-            .filter { it is AlbumItem || (it is PlaylistItem && ArtistLists.isListTile(it)) }
-            .groupBy { albumKey(displayTitle(it.title)) }
-        fun onOwnShelf(item: YTItem): Boolean {
-            if (item !is AlbumItem && item !is SongItem) return false
-            val lead = leadOf(item) ?: return false
-            return ownByKey[albumKey(displayTitle(item.title))].orEmpty().any { lead in creditsOf(it) }
-        }
+        val ownByKey = ownCopiesByTitle(out)
+        fun onOwnShelf(item: YTItem): Boolean = isOnOwnShelf(item, ownByKey)
         if (out.any { section -> isArtistGuestSectionTitle(section.title) && section.items.any(::onOwnShelf) }) {
             out = out.mapNotNull { section ->
                 if (!isArtistGuestSectionTitle(section.title)) return@mapNotNull section
                 section.items.filterNot(::onOwnShelf).takeIf { it.isNotEmpty() }?.let { section.copy(items = it) }
             }
         }
-        // A collaboration the page's guest shelf already shows (under another id: studio vs live edition, album vs song) is not added again.
-        val shownGuests = guestKeysOf(out)
-        // Nor one of the artist's OWN releases (row 319, the other way round): a guest record is never on his own shelves too.
-        val ownIds = out.filterNot { isArtistGuestSectionTitle(it.title) }.flatMapTo(HashSet()) { section -> section.items.map { it.id } }
+        // A collaboration the page's guest shelf already shows (under another id: studio vs live edition, album vs song) is not added
+        // again, nor one of the artist's OWN releases (row 319, the other way round): [GuestShelfRule], also what «Ver todo» adds.
         // «Aparece en» = album/song collaborations only (Spotify / Apple Music). Playlists go to Listas elsewhere.
-        val appearsOn = extras.appearsOn.filter {
-            albumKey(it.title) !in shownGuests && it.id !in ownIds && !onOwnShelf(it)
-        }
+        val appearsOn = extras.appearsOn.filter(GuestShelfRule(out)::admits)
         if (appearsOn.isNotEmpty()) {
-            out = unionInto(out, appearsOn, appearsOnTitle) { section ->
-                isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem && !ArtistLists.isListTile(it) }
-            }
+            // Prefer a guest shelf that is not playlist-only (YTM «Featured on»). When every guest shelf is
+            // playlist-only, [unionInto] creates [appearsOnTitle] so collaborations still land in Aparece en.
+            out = unionInto(out, appearsOn, appearsOnTitle, ::isRecordsGuestShelf)
         }
         // Round 4: YouTube Music's own similar artists, then Apple's, then Spotify's ([spotifySimilar]), none twice (id or name).
         if (extras.similarArtists.isNotEmpty() || spotifySimilar.isNotEmpty()) {
@@ -1384,6 +1751,13 @@ object ArtistExtraSources {
         val missing = added.filter { it.id !in ids && reconKey(it.title) !in titles }
         return if (missing.isEmpty()) items else items + missing
     }
+
+    /**
+     * A guest shelf of records — not YouTube Music's playlist-only «Featured on»: the one the stores' «Aparece en» records join ([merge]),
+     * whose «Ver todo» goes on with those its page left unmatched (row 1239's review, [ArtistGuestBacklog]).
+     */
+    fun isRecordsGuestShelf(section: ArtistSection): Boolean =
+        isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem && !ArtistLists.isListTile(it) }
 
     /** [appleArtistSectionRank] of the artist's own albums, singles & EPs and compilations shelves. */
     private const val ALBUMS_RANK = 3

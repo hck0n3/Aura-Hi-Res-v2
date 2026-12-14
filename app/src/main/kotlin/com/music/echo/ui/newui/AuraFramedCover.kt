@@ -15,25 +15,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.pages.ArtistSection
@@ -41,7 +40,6 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.devicesync.LibrarySyncCore
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
-import iad1tya.echo.music.ui.theme.AppFontFamily
 import java.net.URI
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -190,24 +188,26 @@ internal object AuraFrameColours {
 
 /** The frame's proportions, as shares of its side. */
 internal object AuraFrameGeometry {
-    const val MARGIN = 0.04f
-    const val PHOTO = 0.73f
-    const val GAP = 0.03f
-    const val PHOTO_CORNER = 0.025f
+    /**
+     * The list's own cover, centred in the frame; two tilted, dimmed copies of it stand behind it (the «pila»). Row 1153: owner
+     * 2026-12-13, the covers inside the frame were too small — about two thirds of the side. Row 1208: owner 2026-12-14, no name
+     * inside («ya tienen su nombre afuera»), the cover takes that space — the largest that keeps the copies inside the frame and
+     * the front cover under the mark's dots.
+     */
+    const val STACK = 0.78f
+    const val STACK_CORNER = 0.03f
+    const val GHOST_TURN = 8f
+    const val GHOST_SHIFT = 0.06f
 
     /** The mark's drawable is the launcher's 108-unit square: at this size its dots end ~4 % from the right, ~6 % from the top. */
-    const val MARK_BOX = 0.19f
-
-    /** The name's line height, in ems: one line at the largest size fills the band beside the photo. */
-    const val LINE_HEIGHT = 1.05f
-
-    /** Thickness of the band the name runs up, beside the photo. */
-    fun band(frame: Dp): Dp = frame * (1f - 2 * MARGIN - PHOTO - GAP)
+    const val MARK_BOX = 0.15f
 }
 
 /**
- * The frame, drawn inside [AuraCover]'s frame by [AuraGeneratedArt]. Below [AURA_GENERATED_TEXT_MIN] the colour, the photo and
- * the mark (the name would not be legible); without [AuraGeneratedCover.lettering], only the colour and the photo.
+ * The frame, drawn inside [AuraCover]'s frame by [AuraGeneratedArt]: the colour shading down, the list's cover on a stack of two
+ * tilted copies of itself, centred, and Aura's mark in the top-right corner (row 1091, «A · Pila»). Row 1208: no text inside —
+ * every card, row and header that draws it writes the list's name outside. Without [AuraGeneratedCover.lettering], only the
+ * colour and the stack.
  */
 @Composable
 internal fun AuraFramedArt(
@@ -226,28 +226,62 @@ internal fun AuraFramedArt(
         if (tidalTones) AuraFrameColours.tidalGround(colourKey) else AuraFrameColours.ground(colourKey)
     }
     val ink = remember(ground) { Color(AuraFrameColours.ink(ground)) }
-    val lettering = cover.lettering && frame >= AURA_GENERATED_TEXT_MIN
+    val shade = remember(ground) { Brush.verticalGradient(listOf(Color(ground), lerp(Color(ground), Color.Black, 0.35f))) }
     // Row 1002: a small cover (a list row, a small tile) keeps the mark, so it reads as the same frame.
     val mark = cover.lettering
-    val margin = frame * AuraFrameGeometry.MARGIN
-    val photo = frame * AuraFrameGeometry.PHOTO
-    Box(modifier = modifier.fillMaxSize().background(Color(ground))) {
-        if (artUrl != null) {
+    val stack = frame * AuraFrameGeometry.STACK
+    // Row 1208: no name under it, so the stack sits in the middle of the whole frame.
+    val stackTop = (frame - stack) / 2
+    val shape = RoundedCornerShape(frame * AuraFrameGeometry.STACK_CORNER)
+    // One request, one decode: the front copy loads the cover and records it ([art]); the two tilted copies draw that recording
+    // (row 1236 second review, rule 7: three requests of the same picture each fetched and decoded it when nothing was cached yet).
+    val art = rememberGraphicsLayer()
+    val decodeSide = (decodeTo * AuraFrameGeometry.STACK).roundToInt().coerceAtLeast(64)
+    // Row 1236 review (row 1003's fallback): a song's cover standing in, by its id ([seed]), tries the song's own YouTube picture once.
+    val fallbackUrl = if (cover.ownArt) null else youtubeCoverOrFallback(seed, null)
+    Box(modifier = modifier.fillMaxSize().background(shade)) {
+        for (turn in listOf(-1f, 1f, 0f)) {
+            val ghost = turn != 0f
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = margin, bottom = margin)
-                    .size(photo)
-                    .clip(RoundedCornerShape(frame * AuraFrameGeometry.PHOTO_CORNER))
+                    .align(Alignment.TopCenter)
+                    .padding(top = stackTop)
+                    .size(stack)
+                    .graphicsLayer {
+                        if (ghost) {
+                            rotationZ = turn * AuraFrameGeometry.GHOST_TURN
+                            translationX = turn * frame.toPx() * AuraFrameGeometry.GHOST_SHIFT
+                            scaleX = 0.94f
+                            scaleY = 0.94f
+                        } else {
+                            this.shape = shape
+                            shadowElevation = frame.toPx() * 0.05f
+                        }
+                    }
+                    .clip(shape)
                     .background(Color.Black.copy(alpha = 0.18f)),
             ) {
-                AuraStableCoverImage(
-                    url = artUrl,
-                    contentScale = ContentScale.Crop,
-                    decodeTo = (decodeTo * AuraFrameGeometry.PHOTO).roundToInt().coerceAtLeast(64),
-                    seed = seed,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (artUrl != null && ghost) {
+                    Box(Modifier.fillMaxSize().drawBehind { drawLayer(art) })
+                } else if (artUrl != null) {
+                    AuraStableCoverImage(
+                        url = artUrl,
+                        contentScale = ContentScale.Crop,
+                        decodeTo = decodeSide,
+                        seed = seed,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithContent {
+                                art.record { this@drawWithContent.drawContent() }
+                                drawLayer(art)
+                            },
+                        fallbackUrl = fallbackUrl,
+                        // Row 1236: YouTube's 2×2 collage of a list drawn as its first cover. Review: only the list's own picture; a
+                        // song's cover standing in is never cut (it can be a real 2×2).
+                        listArt = cover.ownArt,
+                    )
+                }
+                if (ghost) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
             }
         }
         if (mark) {
@@ -258,54 +292,11 @@ internal fun AuraFramedArt(
                 modifier = Modifier.align(Alignment.TopEnd).size(frame * AuraFrameGeometry.MARK_BOX),
             )
         }
-        if (lettering) {
-            // The name runs up beside the photo, from its foot to its top; above the ✎ when the card draws one there.
-            val band = AuraFrameGeometry.band(frame)
-            val bottom = if (cover.buttonBottomEnd) margin.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else margin
-            val length = photo + margin - bottom
-            if (length > 0.dp) {
-                val largest = with(LocalDensity.current) { (band / AuraFrameGeometry.LINE_HEIGHT).toSp() }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = margin, bottom = bottom)
-                        .size(width = band, height = length),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    BasicText(
-                        text = cover.title,
-                        style = TextStyle(
-                            fontFamily = AppFontFamily,
-                            fontWeight = FontWeight.Black,
-                            lineHeight = AuraFrameGeometry.LINE_HEIGHT.em,
-                            letterSpacing = (-0.01).em,
-                            color = ink,
-                        ),
-                        // A single word shrinks on one line instead of being cut in two.
-                        maxLines = if (cover.title.trim().any { it.isWhitespace() }) 2 else 1,
-                        overflow = AuraDefaultOverflow,
-                        autoSize = TextAutoSize.StepBased(minFontSize = largest * 0.25f, maxFontSize = largest),
-                        modifier = Modifier.auraReadsUpward(),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** Lays its content out along the height and turns it a quarter to the left, so it reads from the bottom up. */
-private fun Modifier.auraReadsUpward(): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(Constraints(maxWidth = constraints.maxHeight, maxHeight = constraints.maxWidth))
-    layout(placeable.height, placeable.width) {
-        placeable.placeWithLayer(
-            x = (placeable.height - placeable.width) / 2,
-            y = (placeable.width - placeable.height) / 2,
-        ) { rotationZ = -90f }
     }
 }
 
 /**
- * Row 1002, a list's page on the phone: the frame whole, with its name and mark, as a square card centred under the top bar,
+ * Row 1002, a list's page on the phone: the frame whole, with its mark, as a square card centred under the top bar,
  * the wide pane's size ([AURA_WIDE_TOP_COVER]) or the pane's width when that is narrower; [content] gets that side. The
  * full-bleed hero would start the name inside the band that blurs and dissolves into the page, and put the mark under the status
  * bar. [statusBarInset]: the list's own padding does not already hold the status bar (a local list with songs).

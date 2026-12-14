@@ -139,7 +139,8 @@ class AuraFramedEverywhereGuardTest {
         val framed = main("ui/newui/AuraFramedCover.kt")
         assertTrue(framed.contains("val mark = cover.lettering"))
         assertTrue(framed.contains("if (mark) {\n            Image(\n                painter = painterResource(R.drawable.ic_launcher_aura_mono),"))
-        assertTrue("the name only where it is legible", framed.contains("val lettering = cover.lettering && frame >= AURA_GENERATED_TEXT_MIN"))
+        // Row 1208 (owner 2026-12-14: «NO LAS QUIERO CON TEXTO ADENTRO»): no name at any size, it is written outside.
+        assertFalse("no name inside the frame", framed.contains("BasicText(") || framed.contains("text = cover.title"))
         // «Aparece en» wears it (row 979 had left it alone).
         assertTrue(framed.contains("AuraArtistShelfKind.Guest, AuraArtistShelfKind.Playlists ->"))
     }
