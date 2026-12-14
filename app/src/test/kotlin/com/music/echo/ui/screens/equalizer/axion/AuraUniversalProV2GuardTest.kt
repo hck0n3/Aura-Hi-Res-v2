@@ -176,6 +176,27 @@ class AuraUniversalProV2GuardTest {
     }
 
     @Test
+    fun `assigned in EQ por dispositivo, it brings «Recuperar agudos» too, once per assignment change`() {
+        val service = main("playback/MusicService.kt")
+        val eq = service.substringAfter("private fun applyEqForCurrentOutput() {").substringBefore("\n    }\n")
+        // The other 13 come with the profile's snapshot, as for any assigned profile.
+        assertTrue(eq.contains("iad1tya.echo.music.eq.data.SoundEffectsSnapshot.apply(this@MusicService, profile.effects)"))
+        // The 14th through the same function as the migration and the chip, only when output → profile changed: device
+        // callbacks repeat with the same profile, and they must not rewrite the setting each time.
+        assertTrue(service.contains("private var lastOutputProfileAssignment: Pair<String, String?>? = null"))
+        assertTrue(eq.contains("val assignmentChanged = (key to profile?.id) != lastOutputProfileAssignment\n            lastOutputProfileAssignment = key to profile?.id"))
+        assertTrue(eq.contains("lastOutputProfileAssignment = null\n                applyDeviceAutoEq(key, releaseOnly = true)"))
+        assertTrue(eq.contains("if (assignmentChanged && profile.id == iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2.ID) {\n                    iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2.applyHighFrequencyRestoration(this@MusicService)"))
+        // Decided before the first suspension point, on the service's Main scope.
+        assertTrue(eq.indexOf("lastOutputProfileAssignment = key to profile?.id") < eq.indexOf("eqProfileRepository.setUnsavedProfile(profile)"))
+        val callers = java.io.File(root, "app/src/main/kotlin").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .flatMap { f -> Regex("""applyHighFrequencyRestoration\((this@MusicService|context)\)""").findAll(f.readText()).map { f.name }.toList() }
+            .toList()
+        assertEquals(listOf("AuraUniversalProV2.kt", "MusicService.kt"), callers.sorted())
+    }
+
+    @Test
     fun `the descriptions that state a default say the truth`() {
         // Volumen seguro now ships OFF: its description no longer says «Activado por defecto».
         val es = res("values-es/sound_texts_strings.xml")

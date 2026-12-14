@@ -2577,6 +2577,12 @@ class MusicService :
         secondaryPlayer?.setOffloadEnabled(enabled)
     }
 
+    /**
+     * Row 1228: the output → profile pair [applyEqForCurrentOutput] last applied (Main only), so «Recuperar agudos» of «Aura
+     * Universal Pro v2» is written when that assignment changes, not on every device callback with the same profile.
+     */
+    private var lastOutputProfileAssignment: Pair<String, String?>? = null
+
     private fun applyEqForCurrentOutput() {
         if (!::eqProfileRepository.isInitialized || !::equalizerService.isInitialized) return
         scope.launch {
@@ -2586,11 +2592,14 @@ class MusicService :
             val key = store.currentOutputKey(this@MusicService)
             if (!store.isAutoApplyEnabled(this@MusicService)) {
                 // Row 915: even then a headphone's correction goes away on any other output, as its offer promised.
+                lastOutputProfileAssignment = null
                 applyDeviceAutoEq(key, releaseOnly = true)
                 return@launch
             }
             val profileId = store.assignedProfileId(this@MusicService, key)
             val profile = profileId?.let { id -> eqProfileRepository.getAllProfiles().firstOrNull { it.id == id } }
+            val assignmentChanged = (key to profile?.id) != lastOutputProfileAssignment
+            lastOutputProfileAssignment = key to profile?.id
             // Row 915: the headphone's automatic AutoEq correction, on top of whatever profile the output has.
             if (profile == null) {
                 applyDeviceAutoEq(key)
@@ -2619,6 +2628,10 @@ class MusicService :
             runCatching {
                 iad1tya.echo.music.eq.data.SoundEffectsSnapshot.apply(this@MusicService, profile.effects)
                 iad1tya.echo.music.playback.audio.ProfileFidelityField.apply(this@MusicService, profile.effects)
+                // Row 1228: the one setting of «Aura Universal Pro v2» its snapshot cannot carry.
+                if (assignmentChanged && profile.id == iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2.ID) {
+                    iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2.applyHighFrequencyRestoration(this@MusicService)
+                }
             }
             applyDeviceAutoEq(key, afterDeviceProfile = true)
         }
