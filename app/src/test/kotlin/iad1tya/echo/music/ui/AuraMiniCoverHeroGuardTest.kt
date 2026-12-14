@@ -5,6 +5,9 @@ import iad1tya.echo.music.ui.newui.auraMiniCoverHeroOn
 import iad1tya.echo.music.ui.newui.auraMiniHeroArms
 import iad1tya.echo.music.ui.newui.auraMiniHeroCoverSide
 import iad1tya.echo.music.ui.newui.auraMiniHeroFrame
+import iad1tya.echo.music.ui.newui.auraMiniHeroQueueRests
+import iad1tya.echo.music.ui.newui.auraMiniHeroReach
+import iad1tya.echo.music.ui.component.BottomSheetVisuals
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,13 +57,62 @@ class AuraMiniCoverHeroGuardTest {
 
     @Test
     fun `a picture starts the flight only at or next to an end, never half way`() {
-        assertEquals(0.1f, AuraRichMotionValues.MINI_HERO_ARM_EDGE)
+        // Review: 0.1 let the 48 dp pill's cover swap for an ~80 dp cover already on its way (and the pill 60 % faded).
+        assertEquals(0.0125f, AuraRichMotionValues.MINI_HERO_ARM_EDGE)
+        assertEquals(0.14f, AuraRichMotionValues.MINI_HERO_ARM_EDGE_PLAYER)
         assertTrue(auraMiniHeroArms(0f))
-        assertTrue(auraMiniHeroArms(0.1f))
+        assertTrue(auraMiniHeroArms(0.0125f))
+        assertFalse("the pill already fading", auraMiniHeroArms(0.05f))
+        assertFalse(auraMiniHeroArms(0.1f))
         assertFalse(auraMiniHeroArms(0.5f))
         assertFalse(auraMiniHeroArms(0.85f))
-        assertTrue(auraMiniHeroArms(0.95f))
+        assertTrue("a close's first 60 Hz frame (or two at 120 Hz)", auraMiniHeroArms(0.863f))
+        assertTrue("a close's first 120 Hz frame", auraMiniHeroArms(0.958f))
         assertTrue(auraMiniHeroArms(1f))
+        // The pill is still 95 % opaque where the flight can take over from it; the player's content still opaque at its edge.
+        assertEquals(0.95f, BottomSheetVisuals.miniAlpha(AuraRichMotionValues.MINI_HERO_ARM_EDGE), 0.0001f)
+        assertEquals(1f, BottomSheetVisuals.contentAlpha(1f - AuraRichMotionValues.MINI_HERO_ARM_EDGE_PLAYER), 0f)
+        // The flying picture is the list rendition the player's prewarm keeps in the memory cache for the playing song.
+        assertEquals(iad1tya.echo.music.ui.utils.COVER_LIST_BUCKET, AuraRichMotionValues.MINI_HERO_DECODE_PX)
+        assertTrue(main("ui/player/Thumbnail.kt").contains("val listUri = artworkUri.listCoverUrl()"))
+    }
+
+    @Test
+    fun `the flight starts on the real cover wherever it arms, and lands on the other end`() {
+        // Armed on a close's first frame: on the player's artwork then, on the mini's at the end, half way at half.
+        assertEquals(1f, auraMiniHeroReach(0.958f, 0.958f), 0f)
+        assertEquals(0.5f, auraMiniHeroReach(0.479f, 0.958f), 0.0001f)
+        assertEquals(0f, auraMiniHeroReach(0f, 0.958f), 0f)
+        assertEquals("a drag back holds it on the artwork", 1f, auraMiniHeroReach(0.99f, 0.958f), 0f)
+        // Armed on an open, a little after the pill's rest: on the mini's cover then, on the player's at the end.
+        assertEquals(0f, auraMiniHeroReach(0.01f, 0.01f), 0f)
+        assertEquals(0.5f, auraMiniHeroReach(0.505f, 0.01f), 0.0001f)
+        assertEquals(1f, auraMiniHeroReach(1f, 0.01f), 0f)
+        // Armed at a rest: the sheet's own progress.
+        assertEquals(0.3f, auraMiniHeroReach(0.3f, 0f), 0.0001f)
+        assertEquals(0.3f, auraMiniHeroReach(0.3f, 1f), 0.0001f)
+    }
+
+    @Test
+    fun `never over the queue, and a new song ends the flight at once`() {
+        assertTrue(auraMiniHeroQueueRests(collapsed = true, warm = false))
+        assertFalse("the queue open (Acerca del artista, Ir al álbum from it)", auraMiniHeroQueueRests(collapsed = false, warm = false))
+        assertFalse("the queue opening", auraMiniHeroQueueRests(collapsed = true, warm = true))
+        val hero = main("ui/newui/AuraMiniCoverHero.kt")
+        val flying = hero.substringAfter("fun flying(): Boolean =").substringBefore("\n")
+        assertEquals(" armed && !state.isCollapsed && !state.isExpanded && queueAtRest()", flying)
+        assertFalse("hide and show read snapshot state only", flying.contains("isAttached") || flying.contains("slotWhole") || flying.contains("laidSide"))
+        assertTrue(hero.contains("private fun queueAtRest(): Boolean = queue?.let { auraMiniHeroQueueRests(it.isCollapsed, it.contentWarm) } ?: false"))
+        assertTrue(hero.contains("DisposableEffect(hero, seed) { onDispose { hero.newPicture() } }"))
+        val newPicture = hero.substringAfter("internal fun newPicture() {").substringBefore("\n    }")
+        assertTrue(newPicture.contains("armed = false"))
+        assertTrue(newPicture.contains("shown = false"))
+        // The non-observable checks are taken once, when it arms, in the flying cover's placement.
+        assertTrue(hero.contains("layout(side, side) {\n                        hero.settle()\n                        placeable.place(0, 0)"))
+        assertTrue(hero.contains("onShown = { hero.pictureShown() },"))
+        assertTrue(main("ui/newui/AuraPlayer.kt").contains("hero = miniHero,\n                    queue = queueSheetState,"))
+        // The lyrics card waits for the same queue rest.
+        assertTrue(main("ui/newui/AuraPlayer.kt").contains("queueSheetState.isCollapsed && !queueSheetState.contentWarm"))
     }
 
     @Test
@@ -112,7 +164,7 @@ class AuraMiniCoverHeroGuardTest {
         assertTrue("the flight follows the sheet in the layer", hero.contains(".graphicsLayer {\n                    val frame = hero.frame(this, size.width)"))
         assertTrue("both real covers hide only while it flies", hero.split(".drawWithContent { if (!flying()) drawContent() }").size == 3)
         assertTrue(
-            hero.contains("armed && !state.isCollapsed && !state.isExpanded && laidSide > 0 &&"),
+            hero.contains("laidSide > 0 && anchor?.isAttached == true && mini?.isAttached == true && slot?.isAttached == true && slotWhole()"),
         )
         assertTrue("the shared switch's terms", hero.contains("rich = auraRichMotion(lean = lean, reducedMotion = reducedMotion, tvOrCar = tvOrCar),"))
     }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,6 +49,12 @@ import kotlin.math.roundToInt
  * cover lands exactly where each one draws. The real covers hide only while the flying one draws ([flying]), and it draws only
  * if its picture was on screen while the sheet was still at (or next to) an end ([armed]): a picture that is not ready yet
  * leaves that gesture with today's fade, never an empty frame or a cover that pops in half way.
+ *
+ * Row 1304 review: the hide (the mini's cover, the player's artwork) and the show (the flying cover) read the SAME snapshot
+ * state ([flying]: armed, the sheet's rests, the queue's rest), so a change redraws all three together; what is not observable
+ * (where the covers are laid out, whether the artwork is whole on the page) is checked once, when the flight arms, in the
+ * flying cover's placement ([settle]). The flight starts from the progress it armed at ([auraMiniHeroReach]): it takes over
+ * exactly where the real cover is, with no jump. A new song or a queue that is not at rest ends it at once.
  */
 @Stable
 class AuraMiniCoverHero internal constructor(private val state: BottomSheetState) {
@@ -57,6 +64,12 @@ class AuraMiniCoverHero internal constructor(private val state: BottomSheetState
     private var miniShape: CornerBasedShape? = null
     private var slot: LayoutCoordinates? = null
     private var laidSide = 0
+
+    /** Row 1304 review: the player's queue sheet ([AuraMiniCoverFlight]); the cover flies only while it rests (never over it). */
+    private var queue: BottomSheetState? = null
+
+    /** The last place drawn: a cover in the air never vanishes for a frame its ends cannot be measured in. */
+    private var lastFrame: AuraMiniHeroFrame? = null
 
     /** The artwork slot's size: the flying cover is laid out at the slot's cover side, so it changes only when the slot does. */
     private var slotSize by mutableStateOf(IntSize.Zero)
@@ -68,10 +81,22 @@ class AuraMiniCoverHero internal constructor(private val state: BottomSheetState
     var armed by mutableStateOf(false)
         private set
 
-    /** Whether the flying cover draws now (and so the mini's cover and the player's artwork do not). Draw-phase reads only. */
-    fun flying(): Boolean =
-        armed && !state.isCollapsed && !state.isExpanded && laidSide > 0 &&
-            anchor?.isAttached == true && mini?.isAttached == true && slot?.isAttached == true && slotWhole()
+    /** Row 1304 review: the sheet's progress when it armed — the flight starts there, on the real cover. */
+    private var armedAt by mutableFloatStateOf(0f)
+
+    /** Row 1304 review: the flying cover's picture of this song is on screen ([pictureShown]). */
+    private var shown by mutableStateOf(false)
+
+    /** Row 1304 review: this gesture keeps the fade (the picture came half way, or the queue was not at rest). */
+    private var declined by mutableStateOf(false)
+
+    /**
+     * Whether the flying cover draws now (and so the mini's cover and the player's artwork do not). Snapshot state only, read by
+     * all three at draw time: the hide and the show change in the same frame.
+     */
+    fun flying(): Boolean = armed && !state.isCollapsed && !state.isExpanded && queueAtRest()
+
+    private fun queueAtRest(): Boolean = queue?.let { auraMiniHeroQueueRests(it.isCollapsed, it.contentWarm) } ?: false
 
     // The artwork scrolled (part) out of the page (the lyrics card below it, row 1196): no flight, the cover would cross the header.
     private fun slotWhole(): Boolean {
@@ -102,15 +127,53 @@ class AuraMiniCoverHero internal constructor(private val state: BottomSheetState
         anchor = coordinates
     }
 
-    internal fun leave() {
-        armed = false
-        anchor = null
-        laidSide = 0
+    internal fun join(queue: BottomSheetState) {
+        this.queue = queue
     }
 
-    internal fun arm() {
-        if (auraMiniHeroArms(state.progress)) armed = true
+    internal fun leave() {
+        newPicture()
+        anchor = null
+        laidSide = 0
+        lastFrame = null
     }
+
+    /** Row 1304 review: another song — the flight ends at once (the real covers come back) and waits for its own picture. */
+    internal fun newPicture() {
+        armed = false
+        shown = false
+        declined = false
+    }
+
+    internal fun pictureShown() {
+        shown = true
+    }
+
+    /**
+     * Row 1304 review: from the flying cover's placement. A queue that is not at rest ends the flight for this gesture; a picture
+     * shown at (or next to) an end arms it once the covers are laid out, anywhere else the gesture keeps the fade. The progress is
+     * read only until that is decided: an armed or declined flight places nothing per frame.
+     */
+    internal fun settle() {
+        if (!queueAtRest()) {
+            if (armed) armed = false
+            if (!declined) declined = true
+            return
+        }
+        if (armed || declined || !shown) return
+        val progress = state.progress
+        if (!auraMiniHeroArms(progress)) {
+            declined = true
+            return
+        }
+        // Not laid out yet (the artwork's first placement): its size arriving re-measures this cover, which decides then.
+        if (!ready()) return
+        armedAt = progress
+        armed = true
+    }
+
+    private fun ready(): Boolean =
+        laidSide > 0 && anchor?.isAttached == true && mini?.isAttached == true && slot?.isAttached == true && slotWhole()
 
     internal fun side(density: Density): Int {
         val size = slotSize
@@ -127,12 +190,19 @@ class AuraMiniCoverHero internal constructor(private val state: BottomSheetState
     }
 
     internal fun frame(density: Density, side: Float): AuraMiniHeroFrame? {
-        if (!flying() || side <= 0f) return null
-        val anchor = anchor ?: return null
-        val from = anchor.localBoundingBoxOf(mini ?: return null, clipBounds = false)
-        val to = anchor.localBoundingBoxOf(slot ?: return null, clipBounds = false)
+        if (!flying()) return null
+        val measured = measure(density, side)
+        if (measured != null) lastFrame = measured
+        return measured ?: lastFrame
+    }
+
+    private fun measure(density: Density, side: Float): AuraMiniHeroFrame? {
+        if (side <= 0f) return null
+        val anchor = anchor?.takeIf { it.isAttached } ?: return null
+        val from = anchor.localBoundingBoxOf(mini?.takeIf { it.isAttached } ?: return null, clipBounds = false)
+        val to = anchor.localBoundingBoxOf(slot?.takeIf { it.isAttached } ?: return null, clipBounds = false)
         return auraMiniHeroFrame(
-            progress = state.progress,
+            progress = auraMiniHeroReach(state.progress, armedAt),
             fromLeft = from.left,
             fromTop = from.top,
             fromSide = from.width,
@@ -197,11 +267,18 @@ private val NoPlaybackError: StateFlow<androidx.media3.common.PlaybackException?
 @Composable
 internal fun BoxScope.AuraMiniCoverFlight(
     hero: AuraMiniCoverHero,
+    /** Row 1304 review: the player's queue sheet — the cover never flies over it while it is open or moving. */
+    queue: BottomSheetState,
     url: String?,
     seed: String?,
     fallbackUrl: String?,
 ) {
-    DisposableEffect(hero) { onDispose { hero.leave() } }
+    DisposableEffect(hero, queue) {
+        hero.join(queue)
+        onDispose { hero.leave() }
+    }
+    // Row 1304 review: a new song mid-flight ends the flight in the same frame (applied before that frame is drawn).
+    DisposableEffect(hero, seed) { onDispose { hero.newPicture() } }
     Box(Modifier.fillMaxSize().onPlaced { hero.place(it) }) {
         AuraStableCoverImage(
             url = url,
@@ -209,12 +286,15 @@ internal fun BoxScope.AuraMiniCoverFlight(
             decodeTo = AuraRichMotionValues.MINI_HERO_DECODE_PX,
             seed = seed,
             fallbackUrl = fallbackUrl,
-            onShown = { hero.arm() },
+            onShown = { hero.pictureShown() },
             modifier = Modifier
                 .layout { measurable, _ ->
                     val side = hero.side(this)
                     val placeable = measurable.measure(Constraints.fixed(side, side))
-                    layout(side, side) { placeable.place(0, 0) }
+                    layout(side, side) {
+                        hero.settle()
+                        placeable.place(0, 0)
+                    }
                 }
                 .graphicsLayer {
                     val frame = hero.frame(this, size.width)
@@ -253,7 +333,20 @@ internal fun auraMiniCoverHeroOn(
 
 /** Whether a picture shown at [progress] may start the flight: at or next to an end, never half way. Pure, for test. */
 internal fun auraMiniHeroArms(progress: Float): Boolean =
-    progress <= AuraRichMotionValues.MINI_HERO_ARM_EDGE || progress >= 1f - AuraRichMotionValues.MINI_HERO_ARM_EDGE
+    progress <= AuraRichMotionValues.MINI_HERO_ARM_EDGE || progress >= 1f - AuraRichMotionValues.MINI_HERO_ARM_EDGE_PLAYER
+
+/** Row 1304 review: the queue rests (closed and not opening): the same rest the player's lyrics card waits for (AuraPlayer.kt). */
+internal fun auraMiniHeroQueueRests(collapsed: Boolean, warm: Boolean): Boolean = collapsed && !warm
+
+/**
+ * Row 1304 review, pure, for test: how far along its way the cover is (0 = the mini's, 1 = the player's) at [progress], for a
+ * flight armed at [armedAt]: it starts there on the real cover (no jump) and still lands on the other end exactly.
+ */
+internal fun auraMiniHeroReach(progress: Float, armedAt: Float): Float {
+    val p = progress.coerceIn(0f, 1f)
+    val reach = if (armedAt >= 0.5f) p / armedAt else (p - armedAt) / (1f - armedAt)
+    return reach.coerceIn(0f, 1f)
+}
 
 /** The player cover's side in its slot (px): Thumbnail's TIDAL square, as [AuraCoverCornerButtons] measures it. Pure, for test. */
 internal fun auraMiniHeroCoverSide(widthPx: Int, heightPx: Int, sideMarginPx: Float, shadowRoomPx: Float): Int =

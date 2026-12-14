@@ -46,10 +46,26 @@ object AuraRichMotionValues {
 
     /**
      * Row 1304: the mini's cover flies into the player only if its picture is on screen while the sheet is still within this
-     * fraction of an end; a picture that comes later leaves that gesture with the fade (no cover popping in half way).
+     * fraction of the pill's end; a picture that comes later leaves that gesture with the fade (no cover popping in half way).
+     * Review: the pill fades as 1 − 4 × progress ([iad1tya.echo.music.ui.component.BottomSheetVisuals.miniAlpha]); at 0.0125 it is
+     * still 95 % opaque, so the opaque flying cover takes over from it with no visible step. A tap gets there: the sheet composes
+     * the player two frames before its spring starts ([iad1tya.echo.music.ui.component.BottomSheetState.contentWarm]) and the
+     * spring's first frame is still its start.
      */
-    const val MINI_HERO_ARM_EDGE = 0.1f
+    const val MINI_HERO_ARM_EDGE = 0.0125f
 
-    /** …and that picture is asked at this size (px): sharp at the player's size, the real cover takes over when it lands. */
-    const val MINI_HERO_DECODE_PX = 544
+    /**
+     * …and of the player's end: the flying cover is composed only once the sheet leaves its expanded rest, and the close's spring
+     * (StiffnessMedium, no bounce: 1 − (1 + ωt)·e^(−ωt) of its way, ω = √1500 ≈ 38.7/s) is 4.2 % down after one 120 Hz frame and
+     * 13.7 % after one 60 Hz frame (or two at 120 Hz). Up to here the player's content is still opaque (it fades below 0.4) and
+     * the flight starts on the artwork itself ([auraMiniHeroReach]), so a picture on screen within that first 16.7 ms flies.
+     */
+    const val MINI_HERO_ARM_EDGE_PLAYER = 0.14f
+
+    /**
+     * …and that picture is the list rendition (544 px) — the very request the player's prewarm puts in the memory cache for the
+     * playing song (`listCoverUrl()`, Thumbnail.kt), so on a close it is usually there on the first frame. Sharp enough in the
+     * air; the real cover takes over when it lands.
+     */
+    const val MINI_HERO_DECODE_PX = iad1tya.echo.music.ui.utils.COVER_LIST_BUCKET
 }

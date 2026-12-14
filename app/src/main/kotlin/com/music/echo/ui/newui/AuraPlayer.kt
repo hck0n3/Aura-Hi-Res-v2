@@ -1480,6 +1480,7 @@ private fun AuraPlayerShape(
             {
                 AuraMiniCoverFlight(
                     hero = miniHero,
+                    queue = queueSheetState,
                     url = mediaMetadata?.thumbnailUrl,
                     seed = mediaMetadata?.id,
                     fallbackUrl = youtubeCoverOrFallback(mediaMetadata?.id, null),
