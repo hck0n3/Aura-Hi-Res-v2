@@ -276,8 +276,13 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
      *    boundary (review 5): a peak in the first few ms of a block, which the previous block could not see, used to
      *    drop the carried gain in one sample (0.67 -> 0.48, a tick at decoder block edges). Carrying the lookahead
      *    into the next block would need a delay line, i.e. latency on the live player, so instead the frames the ramp
-     *    cannot reach in time are capped sample by sample at the threshold: a brief flattening (a few samples, at the
-     *    very start of a block only) instead of a step.
+     *    cannot reach in time are capped sample by sample at the threshold, at the start of a block only. That cap is
+     *    a hard clip, and it is the unavoidable residual of zero latency (review 6). It is worst when the gain had
+     *    fully recovered (after silence, or a bass gap over ~300 ms) and an overshooting peak lands in the first 1-2 ms
+     *    of a decoder block: the worst measured case, 45-65 Hz square bursts at 0.85 under a 25-30 Hz high-pass, clips
+     *    up to ~5.5 dB over about 27 samples (0.56 ms) at 960-frame blocks, a little more at other block sizes (5.7 dB,
+     *    28 samples, 480-2048 frames). On realistic material it is far smaller: at most 0.2 dB on a saturated 808,
+     *    and about 2 dB on at most 2 samples on a mixed master peaking at 0.98.
      *  - Going forwards, a reduction is held for one period of 20 Hz ([CrossfadeDjSweep.HIGH_PASS_END_HZ], the lowest
      *    frequency the sweep lets through) so the gain does not ripple inside a bass cycle (that would be distortion),
      *    then released with the 100 ms time constant of the dry/filtered ramps ([RAMP_SECONDS]): slow enough not to

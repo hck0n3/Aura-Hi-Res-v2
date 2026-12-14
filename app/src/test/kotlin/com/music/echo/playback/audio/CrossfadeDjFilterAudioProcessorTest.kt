@@ -399,6 +399,11 @@ class CrossfadeDjFilterAudioProcessorTest {
                 }
                 assertTrue("$name/$blockFrames: gain step $gainStep", gainStep <= attackStep + 1e-3)
                 assertTrue("$name/$blockFrames: output steeper than the waveform by $excess", excess <= 0.01)
+                // Review 6: the cap is a hard clip, so bound how long it flattens the wave. Python ports (this one and
+                // the reviewer's) agree: longest run at the peak 5 samples on the bass-heavy signal with 865-frame
+                // blocks (also when only the first block is 865), 1 everywhere else.
+                val flat = longestRunAtPeak(y, 1e-5)
+                assertTrue("$name/$blockFrames: capped flat for $flat samples", flat <= 8)
             }
         }
     }
