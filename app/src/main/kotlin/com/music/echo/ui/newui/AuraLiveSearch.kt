@@ -995,7 +995,7 @@ private fun AuraLiveLibraryRow(
             AuraSongRow(
                 title = item.artist.name,
                 subtitle = pluralStringResource(R.plurals.n_song, item.songCount, item.songCount),
-                thumbnailUrl = item.artist.thumbnailUrl,
+                thumbnailUrl = iad1tya.echo.music.utils.rememberLibraryArtistPhoto(item.artist),
                 seed = item.id,
                 artworkShape = visual.shape,
                 artworkSize = visual.rowWidth,

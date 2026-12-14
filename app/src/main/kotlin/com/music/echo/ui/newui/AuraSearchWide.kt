@@ -308,7 +308,7 @@ internal fun auraLocalSearchEntry(item: LocalItem): AuraSearchEntry {
             artist = null,
             meta = pluralStringResource(R.plurals.n_song, item.songCount, item.songCount),
             duration = null,
-            thumbnailUrl = item.artist.thumbnailUrl,
+            thumbnailUrl = iad1tya.echo.music.utils.rememberLibraryArtistPhoto(item.artist),
             seed = item.id,
             explicit = false,
         )

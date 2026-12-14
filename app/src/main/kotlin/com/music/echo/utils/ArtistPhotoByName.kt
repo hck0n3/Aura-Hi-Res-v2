@@ -197,7 +197,7 @@ object ArtistPhotoByName {
         }
     }
 
-    private fun onMobileData(context: Context): Boolean =
+    internal fun onMobileData(context: Context): Boolean =
         context.getSystemService(ConnectivityManager::class.java)?.let {
             NetworkStreamQuality.currentNetwork(it) == NetworkStreamQuality.Network.MOBILE
         } == true
