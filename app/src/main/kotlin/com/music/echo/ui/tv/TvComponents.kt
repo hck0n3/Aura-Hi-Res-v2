@@ -580,7 +580,7 @@ internal fun TvBackdrop(
                     // Row 1236 fifth review: the retry keeps the stored picture on screen while it loads (row 940: never a blank backdrop).
                     onLoading = { if (stored != null) whole.started() },
                     onSuccess = {
-                        AuraInternetProof.note(it.result)
+                        if (!whole.failed) AuraInternetProof.note(it.result)
                         if (stored != null) {
                             whole.painted(it.result.memoryCacheKey)
                             if (wash && whole.recovered && shownArt == url?.let { now -> now to listArt }) washAgain++

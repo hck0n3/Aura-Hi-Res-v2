@@ -1234,8 +1234,9 @@ fun ItemThumbnail(
                 fallback = painterResource(R.drawable.ic_launcher_nobg),
                 onLoading = { if (stored != null) whole.started() },
                 onSuccess = {
-                    // Row 1236 ninth review: a picture over the network proves the internet to the covers waiting for theirs.
-                    AuraInternetProof.note(it.result)
+                    // Row 1236 ninth/tenth review: a picture over the network proves the internet to the covers waiting for theirs
+                    // (never a stand-in's own load).
+                    if (!whole.failed) AuraInternetProof.note(it.result)
                     if (stored != null) whole.painted(it.result.memoryCacheKey)
                 },
                 onError = { if (stored != null) whole.markFailed() },
@@ -1313,8 +1314,13 @@ fun PlaylistThumbnail(
     // time — so on primary failure fall back to the song-cover mosaic instead of painting the
     // error logo. Keyed on the URL list: a genuinely new cover retries the primary.
     var primaryFailed by remember(thumbnails) { mutableStateOf(false) }
+    // Row 1236 third/tenth review: the list's own picture as it is stored, and the watch of its whole one, held whatever stands in
+    // — also once the stored one failed too and the songs' covers stand in — so the whole one is still asked again when the
+    // internet returns ([rememberAuraListArtWhole]); while it is asked, the list's own picture is drawn again.
+    val ownStored = if (listArt) thumbnails.firstOrNull()?.let { auraListArtStored(auraSpotifyMosaicFirst(it).resize(544, 544)) } else null
+    val whole = rememberAuraListArtWhole(ownStored)
     val effectiveThumbnails =
-        if (thumbnails.size == 1 && primaryFailed) fallbackThumbnails else thumbnails
+        if (thumbnails.size == 1 && primaryFailed && (ownStored == null || whole.failed)) fallbackThumbnails else thumbnails
 
     // BitChord / Apple Music: one clean framed sleeve, never a 2×2 mosaic.
     // Adapted from kushagrasinghx/BitChord@06b658585891248bb7dafa117000b22540a96673 (GPL-3.0).
@@ -1333,10 +1339,8 @@ fun PlaylistThumbnail(
             val shown = auraSpotifyMosaicFirst(effectiveThumbnails[0]).resize(544, 544)
             val own = listArt && effectiveThumbnails === thumbnails
             // Row 1236 third review: when the whole one fails (offline after the update), the list's picture as it is stored — the one
-            // in the disk cache — before the songs' covers stand in. Fourth review: the whole one asked once more when the network
-            // is back ([rememberAuraListArtWhole]).
-            val stored = if (own) auraListArtStored(shown) else null
-            val whole = rememberAuraListArtWhole(stored)
+            // in the disk cache — before the songs' covers stand in.
+            val stored = if (own) ownStored else null
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .apply { if (own && !whole.failed) auraListArt(shown, 544).auraListArtOver(whole) else data(shown) }
@@ -1351,11 +1355,18 @@ fun PlaylistThumbnail(
                 error = painterResource(R.drawable.ic_launcher_nobg),
                 onLoading = { if (stored != null) whole.started() },
                 onSuccess = {
-                    // Row 1236 ninth review: a picture over the network proves the internet to the covers waiting for theirs.
-                    AuraInternetProof.note(it.result)
-                    if (stored != null) whole.painted(it.result.memoryCacheKey)
+                    // Row 1236 ninth/tenth review: a picture over the network proves the internet to the covers waiting for theirs
+                    // (never a stand-in's own load); a stand-in drawn (the stored one, or the songs' covers) is noted by the watch.
+                    if (!whole.failed) AuraInternetProof.note(it.result)
+                    if (ownStored != null) whole.painted(it.result.memoryCacheKey)
                 },
-                onError = { if (stored != null && !whole.failed) whole.markFailed() else primaryFailed = true },
+                onError = {
+                    // The whole one failing, the stored one standing in; the stored one failing too, the songs' covers — the watch
+                    // goes on either way (row 1236 tenth review).
+                    val standInFailed = ownStored != null && whole.failed
+                    if (ownStored != null) whole.markFailed()
+                    if (stored == null || standInFailed) primaryFailed = true
+                },
                 modifier = Modifier
                     .size(size)
                     .clip(frameShape)
