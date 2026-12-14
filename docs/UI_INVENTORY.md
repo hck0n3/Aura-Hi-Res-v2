@@ -229,7 +229,7 @@ Todas en `app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt`.
 | 70 | `ambient_mode` | `AmbientModeScreen` | `:553` | sí (menú de la cola) |
 | 71 | `settings/content/hidden` | `HiddenItemsScreen` («Ocultos», fila 811) | `:439` | sí (Ajustes > Contenido > Inicio y descubrimiento) |
 | 71b | `settings/cloud` | `ui/screens/settings/CloudAccountsScreen.kt` `CloudAccountsScreen` («Nube (OneDrive y Dropbox)», fila 890) | NavigationBuilder | sí (Ajustes ▸ Cuentas y sincronización; en pantalla ancha, en el panel derecho) |
-| 71c | `cloud_library` | `ui/newui/AuraCloudLibraryScreen.kt` `CloudLibraryScreenHost` («Nube» de Biblioteca, fila 1207) | NavigationBuilder | sí (Biblioteca ▸ atajo «Nube», tras «Local») |
+| 71c | `cloud_library` | `ui/newui/AuraCloudLibraryScreen.kt` `CloudLibraryScreenHost` («Nube» de Biblioteca, fila 1212) | NavigationBuilder | sí (Biblioteca ▸ atajo «Nube», tras «Local») |
 
 ## 1.5 Barra superior del esqueleto
 
@@ -7392,7 +7392,7 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > Novedades, páginas de lista y TV) ya lo escriben debajo o al lado, y así sigue. Una lista vacía muestra el color, la pila sin
 > foto y la marca. Nada más se quita ni se oculta.
 
-## Anexo 2026-12-14 (fila 1207): Biblioteca ▸ «Nube» — se añade, no se quitó ni se ocultó nada
+## Anexo 2026-12-14 (fila 1212): Biblioteca ▸ «Nube» — se añade, no se quitó ni se ocultó nada
 
 Petición del dueño: «necesito que en la biblioteca haya un apartado para esa música de nube, que se sincronice desde allí».
 La música de la nube ya estaba en la Biblioteca (artistas, álbumes, búsqueda, fila 891) pero sin un sitio propio; Local sigue

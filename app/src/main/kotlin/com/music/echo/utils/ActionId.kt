@@ -298,7 +298,7 @@ enum class ActionId(val code: String) {
     LIB_IMPORT_SPOTIFY("UI.LIB.IMPORT_SPOTIFY"),
     LIB_IMPORT_YOUTUBE("UI.LIB.IMPORT_YOUTUBE"),
     LIB_MIGRATE("UI.LIB.MIGRATE"),
-    // Registry row 1207: the «Nube» shortcut of the Library hub.
+    // Registry row 1212: the «Nube» shortcut of the Library hub.
     LIB_CLOUD("UI.LIB.CLOUD"),
     LIB_SORT_OPEN("UI.LIB.SORT_OPEN"),
     LIB_SEARCH("UI.LIB.SEARCH"),
@@ -1850,7 +1850,7 @@ enum class ActionId(val code: String) {
     CLOUD_FOLDERS_CANCEL("UI.CLOUD.FOLDERS_CANCEL"),
     CLOUD_INDEX_NOW("UI.CLOUD.INDEX_NOW"),
 
-    // ── Biblioteca ▸ Nube (the cloud's songs), registry row 1207 ──
+    // ── Biblioteca ▸ Nube (the cloud's songs), registry row 1212 ──
     CLOUDLIB_SYNC("UI.CLOUDLIB.SYNC"),
     CLOUDLIB_PULL_SYNC("UI.CLOUDLIB.PULL_SYNC"),
     CLOUDLIB_SETTINGS("UI.CLOUDLIB.SETTINGS"),

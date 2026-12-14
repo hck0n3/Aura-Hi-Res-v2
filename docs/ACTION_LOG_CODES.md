@@ -423,7 +423,7 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.LIB.IMPORT_SPOTIFY` | Importar de Spotify |
 | `UI.LIB.IMPORT_YOUTUBE` | Importar de YouTube |
 | `UI.LIB.MIGRATE` | Migrar |
-| `UI.LIB.CLOUD` | Atajo «Nube» del inicio de Biblioteca (abre Biblioteca ▸ Nube, fila 1207) |
+| `UI.LIB.CLOUD` | Atajo «Nube» del inicio de Biblioteca (abre Biblioteca ▸ Nube, fila 1212) |
 | `UI.LIB.SORT_OPEN` | Abrir el orden |
 | `UI.LIB.SEARCH` | Buscar dentro de la pestaña |
 | `UI.LIB.SEARCH_CLEAR` | Borrar lo escrito en esa búsqueda |
@@ -2340,7 +2340,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.CLOUD.FOLDERS_SAVE` | «Guardar» en «Elegir carpetas de música» (guarda y busca la música) |
 | `UI.CLOUD.FOLDERS_CANCEL` | «Cancelar» o cerrar «Elegir carpetas de música» |
 | `UI.CLOUD.INDEX_NOW` | «Actualizar música de la nube» |
-| `UI.CLOUDLIB.SYNC` | Biblioteca ▸ Nube (fila 1207): tarjeta «Sincronizar» (busca la música de las carpetas elegidas) |
+| `UI.CLOUDLIB.SYNC` | Biblioteca ▸ Nube (fila 1212): tarjeta «Sincronizar» (busca la música de las carpetas elegidas) |
 | `UI.CLOUDLIB.PULL_SYNC` | Biblioteca ▸ Nube: tirar de la lista hacia abajo para sincronizar |
 | `UI.CLOUDLIB.SETTINGS` | Biblioteca ▸ Nube: tarjeta «Nube (OneDrive y Dropbox)» o el botón del estado vacío (abre Ajustes ▸ Nube) |
 | `UI.TVLINK.BACK` | Atrás en «Iniciar sesión con el móvil» o «Iniciar sesión en la TV» (fila 907) |
@@ -2380,7 +2380,7 @@ el texto de rclone (regla 4).
 | `cloud: <nube> check failed (<motivo>)` | Una cuenta guardada no respondió al abrir la página |
 | `cloud: <nube> folder listing failed (<etiqueta>)` | «Elegir carpetas de música» no pudo leer una carpeta |
 | `cloud: index <USER/FOLDERS_CHOSEN/APP_START> failed (<etiqueta>)` | «Actualizar música de la nube» falló |
-| `cloud: library sync failed (<etiqueta>)` | «Sincronizar» de Biblioteca ▸ Nube falló (fila 1207) |
+| `cloud: library sync failed (<etiqueta>)` | «Sincronizar» de Biblioteca ▸ Nube falló (fila 1212) |
 | `cloud: index … songs=N read=N pending=N …` | Resultado de buscar la música de la nube |
 | `cloud: <nube> disconnect failed (<etiqueta>)` | «Desconectar» no pudo borrar la cuenta |
 | `CLOUD_PLAY_FAIL reason=<motivo>` | Una canción de la nube no empezó a sonar (`NOT_INDEXED` = ya no está en el índice) |

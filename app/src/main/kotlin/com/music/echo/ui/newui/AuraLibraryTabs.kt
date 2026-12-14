@@ -670,7 +670,7 @@ fun AuraLibraryHub(
         // Owner request: Local must be visible the moment Biblioteca opens — it switches to the LOCAL chip in place (same
         // embedded LocalSongScreen, same scan sheet — no second route, no second screen).
         add(AuraLibraryShortcut(AuraIcons.Device, localLabel, onOpenLocal))
-        // Row 1207 (owner 2026-12-14: «en la biblioteca haya un apartado para esa música de nube»): the cloud's songs, next to Local
+        // Row 1212 (owner 2026-12-14: «en la biblioteca haya un apartado para esa música de nube»): the cloud's songs, next to Local
         // (which stays what is on the phone, row 855).
         add(AuraLibraryShortcut(cloudLibraryIcon, cloudLibraryLabel) { ActionLog.tap(ActionId.LIB_CLOUD); navController.navigate("cloud_library") })
     }

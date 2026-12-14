@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
- * Registry row 1207 — Biblioteca ▸ «Nube». The songs come from the library itself (the rows the cloud index wrote, row 891),
+ * Registry row 1212 — Biblioteca ▸ «Nube». The songs come from the library itself (the rows the cloud index wrote, row 891),
  * so the page follows every index, wherever it was started. «Sincronizar» runs the SAME index as «Actualizar música de la
  * nube» in Ajustes ▸ Nube, only when the user asks (no timer, no polling, nothing on opening: battery rule 7); it belongs
  * to the app, so leaving the page never stops it half-way.
