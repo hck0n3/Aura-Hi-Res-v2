@@ -1190,6 +1190,13 @@ interface DatabaseDao {
         AlbumSortType.PLAY_TIME -> albumsUploadedByPlayTimeAsc()
     }.map { it.reversed(descending) }
 
+    /**
+     * Row 1268 (seventh review): every stored album whose title contains [title], saved or not, with or without artists or songs — a
+     * removed edition (or a device sync's shell) keeps «Guardar … los estrenos de los artistas que sigo» from saving its release again.
+     */
+    @Query("SELECT * FROM album WHERE title LIKE '%' || :title || '%'")
+    suspend fun albumsTitledLike(title: String): List<AlbumEntity>
+
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     @Query("SELECT * FROM album WHERE id = :id")

@@ -92,8 +92,11 @@ object FollowedReleaseSave {
      * number of songs ([closeCounts]: a YouTube clean edition can lack songs, 14 against 16, and a stored count is never updated). A
      * year or a count unknown (null, 0) is no difference.
      */
-    fun sameRelease(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copy: AlbumFacts): Boolean {
-        if (!byRowArtist(row, rowAlbum, copy)) return false
+    fun sameRelease(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copy: AlbumFacts): Boolean =
+        byRowArtist(row, rowAlbum, copy) && sameYearAndSize(row, rowAlbum, copy)
+
+    /** Seventh review: [sameRelease] without the artist — of the row's year and a close number of songs (unknown: no difference). */
+    fun sameYearAndSize(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copy: AlbumFacts): Boolean {
         if (copy.year != null && copy.year != (rowAlbum.year ?: row.releaseDate.year)) return false
         return closeCounts(rowAlbum.songCount, copy.songCount)
     }
@@ -134,28 +137,31 @@ object FollowedReleaseSave {
 
     /**
      * Sixth review of row 1268 (owner's order: an album taken out of the library is never put back): [row]'s release is one the user
-     * had in hand when another album stored in the database ([stored]: of the row's artist, saved or not — an edition saved and taken
-     * out stays stored without its bookmark) is that release ([titleKey] of the store's or YouTube's title, [sameRelease]). Never one
-     * the radar stored itself ([radarStored]).
+     * had in hand when another album stored in the database ([stored], saved or not — an edition saved and taken out stays stored
+     * without its bookmark) is that release ([titleKey] of the store's or YouTube's title, [sameRelease]). Seventh review: an album
+     * stored with no artist (a device sync's shell) is it when its year and size fit — when in doubt, not saved. Also one this option
+     * stored and could not tell whether it saved (a cancel between storing and saving).
      */
-    fun hadInHand(
-        row: ReleaseRadarItem,
-        rowAlbum: AlbumFacts,
-        youtubeTitle: String?,
-        stored: List<LibraryAlbum>,
-        radarStored: Set<String>,
-    ): Boolean {
-        val keys = listOfNotNull(titleKey(row.title), youtubeTitle?.let(::titleKey)).filterTo(HashSet()) { it.isNotBlank() }
-        return stored.any {
-            it.id != row.playId && it.id !in radarStored && titleKey(it.title) in keys && sameRelease(row, rowAlbum, it.facts)
+    fun hadInHand(row: ReleaseRadarItem, rowAlbum: AlbumFacts, youtubeTitle: String?, stored: List<LibraryAlbum>): Boolean =
+        stored.any {
+            val noArtist = it.facts.artists.isEmpty() && it.facts.artistIds.all { id -> id.isBlank() }
+            it.id != row.playId && sameTitle(row, youtubeTitle, it.title) &&
+                (if (noArtist) sameYearAndSize(row, rowAlbum, it.facts) else sameRelease(row, rowAlbum, it.facts))
         }
+
+    /** Seventh review: [title] is [row]'s by [titleKey] — the store's title or YouTube's ([youtubeTitle]). */
+    fun sameTitle(row: ReleaseRadarItem, youtubeTitle: String?, title: String): Boolean {
+        val key = titleKey(title)
+        return key.isNotBlank() && (key == titleKey(row.title) || (youtubeTitle != null && key == titleKey(youtubeTitle)))
     }
 
     /**
-     * Sixth review: a failed read counts against [MAX_TRIES] only when it was no network failure ([networkFailed]) and another read of
-     * this pass answered ([answeredThisPass]: the network works) — on a train or behind a network that blocks YouTube, nothing is given up.
+     * Sixth review: a failed read counts against [MAX_TRIES] only when it was no network failure ([networkFailed]) and the server
+     * answered — another read of this pass did, before or after ([answeredThisPass]), or (seventh review) YouTube said this album does
+     * not exist ([serverSaidNo]; also a save that failed). On a train or behind a network that blocks YouTube, nothing is given up.
      */
-    fun countsAsTry(networkFailed: Boolean, answeredThisPass: Int): Boolean = !networkFailed && answeredThisPass > 0
+    fun countsAsTry(networkFailed: Boolean, answeredThisPass: Int, serverSaidNo: Boolean = false): Boolean =
+        !networkFailed && (serverSaidNo || answeredThisPass > 0)
 
     /** Sixth review: a network failure (as [RadarPlaylist]'s): an [java.io.IOException] in the cause chain. */
     fun isNetworkError(e: Throwable?): Boolean = generateSequence(e) { it.cause }.take(8).any { it is java.io.IOException }

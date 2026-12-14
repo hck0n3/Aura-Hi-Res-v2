@@ -1539,6 +1539,8 @@ class ReleaseRadarWorker(
         val offline = HashSet<String>()
         var answered = 0
         var rowOffline = false
+        // Seventh review: YouTube said this album does not exist (an HTTP 4xx answer): the server answered.
+        var rowRefused = false
         suspend fun page(albumId: String): AlbumPage? {
             if (albumId in offline) rowOffline = true
             if (pages.containsKey(albumId)) return pages[albumId]
@@ -1556,6 +1558,7 @@ class ReleaseRadarWorker(
                 offline += albumId
                 rowOffline = true
             }
+            if (generateSequence(error) { it.cause }.take(8).any { it is io.ktor.client.plugins.ClientRequestException }) rowRefused = true
             return result.getOrNull().also {
                 if (it != null) answered++
                 pages[albumId] = it
@@ -1566,12 +1569,12 @@ class ReleaseRadarWorker(
             return FollowedReleaseSave.AlbumFacts(artists.map { it.name }, artists.mapNotNull { it.id }, page.album.year, page.songs.size)
         }
         val tries = FollowedReleaseSave.readTries(prefs.getStringSet(AUTO_SAVE_TRIES_KEY, null).orEmpty()).toMutableMap()
-        // Sixth review: the albums this option stored itself (before its insert): one stored but not bookmarked (a cancel between the
-        // two) is not taken for one the user had in hand.
-        val radarStored = prefs.getStringSet(AUTO_SAVE_STORED_KEY, null).orEmpty().toMutableSet()
         val saved = ArrayList<String>()
         val setAside = ArrayList<String>()
         var undecided = 0
+        // Seventh review: the rows whose read failed (not the network's fault), decided after the loop — with every read of the pass
+        // known (before or after); true: YouTube said the album does not exist, or it could not be saved.
+        val failed = ArrayList<Pair<String, Boolean>>()
         for (row in due) {
             if (outOfReads) {
                 undecided++
@@ -1580,19 +1583,25 @@ class ReleaseRadarWorker(
             // Fifth review (owner's order: an album taken out of the library is never put back): an album stored in the database is
             // one the user had in hand — saved (it is in the library), or opened, played or saved and taken out (Aura keeps no record
             // of which; the radar never stores one it does not save). When in doubt, not saved: it stays in Novedades to save by hand.
-            if (row.playId !in radarStored && database.album(row.playId).first() != null) {
+            // Seventh review: also one this option stored and then could not tell whether it saved (a cancel between the two).
+            if (database.album(row.playId).first() != null) {
                 setAside += row.playId
                 continue
             }
             rowOffline = false
+            rowRefused = false
             val rowPage = page(row.playId)
             val have: Boolean? = rowPage?.let { found ->
                 val rowAlbum = factsOf(found)
                 val songs = if (FollowedReleaseSave.isSingle(rowAlbum)) found.songs.map { it.id } else emptyList()
-                // Sixth review: another edition of it stored in the database (of the row's artist, saved or not): saved and taken out,
-                // it stays out.
-                val stored = (rowAlbum.artistIds + row.artistId).filter { it.isNotBlank() }.distinct().flatMap { artistId ->
-                    database.artistAlbumsPreview(artistId, Int.MAX_VALUE).first().map { a ->
+                // Sixth review: another edition of it stored in the database, saved or not (saved and taken out, it stays out) — seventh
+                // review: found by its title, also an album stored without artists or songs (a device sync) or whose songs point elsewhere.
+                val stored = listOf(UpcomingDueCheck.creditlessTitle(row.title).trim(), found.album.title.trim())
+                    .filter { it.isNotBlank() }.distinct()
+                    .flatMap { database.albumsTitledLike(it) }.distinctBy { it.id }
+                    .filter { it.id != row.playId && FollowedReleaseSave.sameTitle(row, found.album.title, it.title) }
+                    .mapNotNull { entity -> database.album(entity.id).first() }
+                    .map { a ->
                         FollowedReleaseSave.LibraryAlbum(
                             a.album.id,
                             a.album.title,
@@ -1600,8 +1609,7 @@ class ReleaseRadarWorker(
                             a.album.isLocal,
                         )
                     }
-                }
-                if (FollowedReleaseSave.hadInHand(row, rowAlbum, found.album.title, stored, radarStored)) {
+                if (FollowedReleaseSave.hadInHand(row, rowAlbum, found.album.title, stored)) {
                     true
                 } else if (songs.isNotEmpty() && database.getSongsByIds(songs).any { it.song.liked || it.song.inLibrary != null }) {
                     true
@@ -1614,48 +1622,53 @@ class ReleaseRadarWorker(
             when {
                 // A release already in the library as another copy is remembered too — taken out later, it is not saved again.
                 have == true -> setAside += row.playId
-                have == false -> if (run {
-                        // Recorded (on disk) before the album is stored.
-                        radarStored += row.playId
-                        prefs.edit().putStringSet(AUTO_SAVE_STORED_KEY, HashSet(radarStored)).commit()
-                        try {
-                            saveAlbumToLibrary(database, row.playId, download = false, known = rowPage)
-                        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            false
-                        }
+                have == false -> if (
+                    try {
+                        saveAlbumToLibrary(database, row.playId, download = false, known = rowPage)
+                    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        false
                     }
                 ) {
                     saved += row.playId
                     tries -= row.playId
-                    // Saved: from now on a copy of it stored and not bookmarked is one the user took out.
-                    radarStored -= row.playId
+                    // Seventh review: on disk at once — a pass cancelled at its next row does not lose the mark (taken out of the
+                    // library, it is not saved again).
+                    prefs.edit().putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved + setAside, rows, parked)).commit()
                     // Fifth review: what this pass saved is in the library for the next rows (one album, two rows).
                     rowPage?.let { libraryAlbums += FollowedReleaseSave.LibraryAlbum(row.playId, it.album.title, factsOf(it)) }
                     library = FollowedReleaseSave.libraryByTitle(libraryAlbums)
+                } else {
+                    // Seventh review: not saved (a database failure): a try, whatever the network.
+                    failed += row.playId to true
                 }
                 // Read budget spent: asked again next pass, not counted.
                 outOfReads -> undecided++
-                // A page that did not answer: asked again next pass; after MAX_TRIES passes, left unsaved for good — sixth review:
-                // counted only when the network was not at fault and another read of this pass answered.
-                !FollowedReleaseSave.countsAsTry(rowOffline, answered) -> undecided++
-                else -> {
-                    val count = (tries[row.playId] ?: 0) + 1
-                    if (count >= FollowedReleaseSave.MAX_TRIES) {
-                        tries -= row.playId
-                        setAside += row.playId
-                    } else {
-                        tries[row.playId] = count
-                        undecided++
-                    }
-                }
+                // A page the network did not bring: asked again next pass, never counted.
+                rowOffline -> undecided++
+                else -> failed += row.playId to rowRefused
+            }
+        }
+        // A failed read counts against MAX_TRIES (then left unsaved for good) only when the server answered: it said the album does not
+        // exist, or another read of this pass answered (sixth review: never a network failure).
+        for ((playId, refused) in failed) {
+            if (!FollowedReleaseSave.countsAsTry(networkFailed = false, answeredThisPass = answered, serverSaidNo = refused)) {
+                undecided++
+                continue
+            }
+            val count = (tries[playId] ?: 0) + 1
+            if (count >= FollowedReleaseSave.MAX_TRIES) {
+                tries -= playId
+                setAside += playId
+            } else {
+                tries[playId] = count
+                undecided++
             }
         }
         prefs.edit()
             .putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved + setAside, rows, parked))
             .putStringSet(AUTO_SAVE_TRIES_KEY, FollowedReleaseSave.writeTries(tries, due))
-            .putStringSet(AUTO_SAVE_STORED_KEY, radarStored.filterTo(HashSet()) { id -> rows.any { it.playId == id } })
             .apply()
         // Counts only (rule 4).
         if (due.isNotEmpty()) {
@@ -1784,7 +1797,6 @@ class ReleaseRadarWorker(
         /** Row 1268: the albums «Guardar en mi Biblioteca los estrenos…» already saved (playIds), so one taken out stays out. */
         private const val AUTO_SAVED_KEY = "release_radar_auto_saved"
         private const val AUTO_SAVE_TRIES_KEY = "release_radar_auto_save_tries"
-        private const val AUTO_SAVE_STORED_KEY = "release_radar_auto_save_stored"
 
         /** When the Apple step last met the iTunes rate limit ([AppleReleases.coolingDown]). */
         private const val APPLE_LIMITED_AT_KEY = "release_radar_apple_limited_at"
