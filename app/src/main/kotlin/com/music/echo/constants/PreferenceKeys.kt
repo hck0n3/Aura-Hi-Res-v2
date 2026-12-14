@@ -1367,6 +1367,9 @@ val GlueCompressorOff20261124AppliedKey = booleanPreferencesKey("glue_compressor
 /** Owner 2026-12-01 — one-shot: «Aura Universal Pro» + his Sound settings for everyone (App.migrateUniversalProDefaults20261201). */
 val UniversalProDefaults20261201AppliedKey = booleanPreferencesKey("universal_pro_defaults_20261201_applied")
 
+/** Row 1228 (owner 2026-12-14) — one-shot: «Aura Universal Pro v2» + his Sound settings for everyone (App.migrateUniversalProV2Defaults20261214). */
+val UniversalProV2Defaults20261214AppliedKey = booleanPreferencesKey("universal_pro_v2_defaults_20261214_applied")
+
 /** Mastering: TPDF dither + noise shaping on the 16-bit output. Default ON (inaudible, cleaner quiet passages). */
 val OutputDitherEnabledKey = booleanPreferencesKey("mastering_output_dither_enabled")
 
@@ -1379,12 +1382,12 @@ val SpeakerBassProtectEnabledKey = booleanPreferencesKey("mastering_speaker_bass
 
 /**
  * Row 920: «Graves para altavoces pequeños» — psychoacoustic bass (cpp/superpowered/AuraVirtualBass.h), only while the
- * PHONE SPEAKER is the output. New key, default OFF: MusicService and the switch both read [VirtualBassDefault].
+ * PHONE SPEAKER is the output. Default ON since row 1228 (owner 2026-12-14): MusicService and the switch both read [VirtualBassDefault].
  */
 val VirtualBassEnabledKey = booleanPreferencesKey("mastering_virtual_bass_enabled")
 
 /** The ONE default of [VirtualBassEnabledKey]. */
-const val VirtualBassDefault = false
+const val VirtualBassDefault = true
 
 /**
  * Plan A3: run the EQ chain and the AudioTrack in 32-bit float ALSO for 16-bit decoder output (the

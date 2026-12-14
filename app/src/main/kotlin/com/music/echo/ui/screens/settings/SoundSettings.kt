@@ -140,7 +140,7 @@ fun SoundSettings(
             iad1tya.echo.music.constants.LoudnessCompensationIntensityKey,
             defaultValue = iad1tya.echo.music.constants.LoudnessCompensationIntensityDefault,
         )
-        // Row 920: off by default (same constant as MusicService). Suggested, never switched on, while the phone's own
+        // Row 920: on by default since row 1228 (same constant as MusicService). Suggested, never switched on, while the phone's own
         // speaker plays: re-read on each audio-device event (AudioDeviceCallback), nothing polls.
         val (virtualBass, onVirtualBassChange) = rememberPreference(
             iad1tya.echo.music.constants.VirtualBassEnabledKey,

@@ -1232,7 +1232,7 @@
     <string name="loudness_comp_intensity">Intensity: %1$d %%</string>
     <!-- Row 920: psychoacoustic bass (Ajustes > Sonido). -->
     <string name="sound_virtual_bass_title">Bass for small speakers</string>
-    <string name="sound_virtual_bass_desc">Lets you hear the bass the phone speaker cannot play: it removes what the speaker cannot reproduce (below ≈150 Hz) and adds its harmonics. Only on the phone speaker; never with headphones, Bluetooth, a USB DAC or in Fidelity mode. Off by default.</string>
+    <string name="sound_virtual_bass_desc">Lets you hear the bass the phone speaker cannot play: it removes what the speaker cannot reproduce (below ≈150 Hz) and adds its harmonics. Only on the phone speaker; never with headphones, Bluetooth, a USB DAC or in Fidelity mode. On by default.</string>
     <string name="sound_virtual_bass_suggested">Recommended now: music is playing through the phone speaker.</string>
     <string name="eq_ab_compare_button">Compare A/B (hold to hear B)</string>
     <string name="eq_ab_compare_desc">A is your sound. B is the same song without the equalizer or its effects, played at the same level (pink-noise match, within about 0.5 dB), so the louder one does not win just by being louder. Nothing is saved.</string>

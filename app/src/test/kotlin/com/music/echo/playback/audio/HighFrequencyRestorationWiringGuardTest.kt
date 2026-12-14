@@ -42,6 +42,8 @@ class HighFrequencyRestorationWiringGuardTest {
             .forEach { f ->
                 val text = f.readText()
                 Regex("""HighFrequencyRestorationKey(\]|,)""").findAll(text).forEach { m ->
+                    // Row 1228: the owner's «Aura Universal Pro v2» writes it ON (`…Key] = true`); a write is not a read.
+                    if (Regex("""^\]\s*=[^=]""").containsMatchIn(text.substring(m.range.last))) return@forEach
                     val window = text.substring(m.range.first, minOf(text.length, m.range.last + 160))
                     assertTrue("${f.name}: $window", window.contains("HighFrequencyRestorationDefault"))
                 }

@@ -814,6 +814,9 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // SEPARATE (PackageManager component toggling; only acts when the removed Legacy Icon was enabled).
         // Owner 2026-12-01: «Aura Universal Pro» + his Sound settings for everyone, once, after every older audio migration.
         migrateUniversalProDefaults20261201(settings)
+        // Row 1228 (owner 2026-12-14): «Aura Universal Pro v2» + his Sound settings for everyone, once. MUST run after
+        // migrateUniversalProDefaults20261201 and every older EQ/Sound writer so none of them can undo it.
+        migrateUniversalProV2Defaults20261214(settings)
 
         migrateLegacyIcon(settings)
         val locale = Locale.getDefault()
@@ -1756,6 +1759,58 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             true
         }.onFailure { reportException(it) }.getOrDefault(false)
         if (!applied) Timber.w("UNIVERSAL_PRO_DEFAULTS not applied; retrying next start")
+    }
+
+    /**
+     * Row 1228 — owner 2026-12-14: «Quiero esta nueva ecualización con el preamp a 0.0 dB predeterminada para todos los usuarios por
+     * default después de la actualización y también quiero todos estos ajustes aplicados en sonido por default activados después de
+     * la actualización». Once, for every install (update, restore or fresh), after [migrateUniversalProDefaults20261201]:
+     *  - «Aura Universal Pro v2» ([AuraUniversalProV2]) saved in «Míos» (a profile with the same id is overwritten) and made the
+     *    active profile; the live EQ (`echo_tuning`, as the EQ screen writes it after picking the chip) gets its curve, Q, «Auto»
+     *    filter types and preamp 0.0 dB, and the `echo_eq_prefs` mirror the same, EQ on, graphic mode;
+     *  - his Sound settings ([AuraUniversalProV2.applySoundSettings]).
+     * An Auto-EQ correction stage is left as it is (it stacks on top). Stamped only on success, so a failure retries.
+     */
+    private suspend fun migrateUniversalProV2Defaults20261214(settings: androidx.datastore.preferences.core.Preferences) {
+        if (settings[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] == true) return
+        val applied = runCatching {
+            val v2 = iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2
+            val gains = v2.gains
+            val qs = v2.qs
+            val types = v2.types
+            val eqRepo = eqProfileRepository.get()
+            val previous = runCatching { eqRepo.getAllProfiles().firstOrNull { it.id == "echo_tuning" } }.getOrNull()
+            val live = iad1tya.echo.music.eq.data.SavedEQProfile(
+                id = "echo_tuning",
+                name = previous?.name ?: "JR Tuning",
+                deviceModel = "Equalizer",
+                bands = v2.bands(),
+                autoBands = previous?.autoBands ?: emptyList(),
+                preamp = v2.PREAMP_DB.toDouble(),
+                isCustom = false,
+                isActive = true,
+            )
+            eqRepo.saveProfile(live)
+            eqRepo.saveProfile(v2.profile())
+            eqRepo.setUnsavedProfile(live)
+            eqRepo.setActiveProfile(v2.ID)
+            val eqPrefs = applicationContext.getSharedPreferences("echo_eq_prefs", Context.MODE_PRIVATE)
+            eqPrefs.edit().apply {
+                putBoolean("enabled", true)
+                putString("eq_mode", iad1tya.echo.music.eq.data.EqMode.GRAPHIC.name)
+                putFloat("preampDb", v2.PREAMP_DB)
+                gains.forEachIndexed { i, g -> putFloat("band24_$i", g) }
+                qs.forEachIndexed { i, q -> putFloat("gq_$i", q) }
+                types.forEachIndexed { i, t -> putInt("gtype_$i", t) }
+            }.commit()
+            dataStore.edit { p ->
+                v2.applySoundSettings(p)
+                p[iad1tya.echo.music.constants.UniversalProV2Defaults20261214AppliedKey] = true
+            }
+            Timber.i("UNIVERSAL_PRO_V2_DEFAULTS applied")
+            true
+        }.onFailure { reportException(it) }.getOrDefault(false)
+        if (!applied) Timber.w("UNIVERSAL_PRO_V2_DEFAULTS not applied; retrying next start")
     }
 
     /**

@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.screens.equalizer.axion
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import iad1tya.echo.music.constants.FidelityModeKey
@@ -757,6 +758,9 @@ class AxionEqViewModel @Inject constructor(
             eqProfileRepository.setActiveProfile(profile.id)
             iad1tya.echo.music.eq.data.SoundEffectsSnapshot.apply(context, profile.effects)
             iad1tya.echo.music.playback.audio.ProfileFidelityField.apply(context, profile.effects)
+            // Row 1228 (owner 2026-12-14): picking «Aura Universal Pro v2» also writes his Sound settings (any other profile brings
+            // only its own saved snapshot, above).
+            if (profile.id == AuraUniversalProV2.ID) context.dataStore.edit { AuraUniversalProV2.applySoundSettings(it) }
         }
     }
 

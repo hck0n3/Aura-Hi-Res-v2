@@ -1175,7 +1175,7 @@
     <string name="loudness_comp_intensity">Intensidad: %1$d %%</string>
     <!-- Row 920: psychoacoustic bass (Ajustes > Sonido). -->
     <string name="sound_virtual_bass_title">Graves para altavoces pequeños</string>
-    <string name="sound_virtual_bass_desc">Hace oír los graves que el altavoz del teléfono no puede dar: quita los que no reproduce (por debajo de ≈150 Hz) y añade sus armónicos. Solo actúa en el altavoz del teléfono; nunca con auriculares, Bluetooth, un DAC USB ni en Modo Fidelidad. Apagado por defecto.</string>
+    <string name="sound_virtual_bass_desc">Hace oír los graves que el altavoz del teléfono no puede dar: quita los que no reproduce (por debajo de ≈150 Hz) y añade sus armónicos. Solo actúa en el altavoz del teléfono; nunca con auriculares, Bluetooth, un DAC USB ni en Modo Fidelidad. Activado por defecto.</string>
     <string name="sound_virtual_bass_suggested">Recomendado ahora: la música sale por el altavoz del teléfono.</string>
     <string name="eq_ab_compare_button">Comparar A/B (mantén presionado para oír B)</string>
     <string name="eq_ab_compare_desc">A es tu sonido. B es la misma canción sin el ecualizador ni sus efectos, al mismo nivel (igualado con ruido rosa, ±0,5 dB), para que no gane el que suena más fuerte. No se guarda nada.</string>
