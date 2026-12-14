@@ -34,23 +34,28 @@ class SyncRetryQuietGuardTest {
     }
 
     @Test
-    fun `no attempt starts without a network and the wait for one is event driven`() {
+    fun `no attempt starts without a network and the state is chosen before the one wait`() {
         val b = backoff()
-        val gate = b.indexOf("if (!woken && !iad1tya.echo.music.utils.NetworkState.online.value) {")
-        assertTrue("checks for a network after the backoff, before the next attempt", gate > b.indexOf("withTimeoutOrNull(wait * 1_000L) { wake.receive() }"))
-        assertTrue("says so instead of a frozen countdown", b.indexOf("state.value = DeviceSyncHub.Connection.WaitingForNetwork") > gate)
+        val gate = b.indexOf("if (net.online.value || net.validated.value) {")
+        assertTrue("the network is read once, before any wait", gate in 0 until b.indexOf("withTimeoutOrNull("))
+        // Second review: one wait per attempt (the network wait used to come AFTER a full backoff: twice the pause, and
+        // «Reintentando…» shown offline half the time).
+        assertEquals("one backoff-length wait per branch", 2, Regex("""withTimeoutOrNull\(wait \* 1_000L\)""").findAll(b).count())
+        val offline = b.substringAfter("} else {").substringBefore("\n            }\n        }\n")
+        assertTrue(offline.contains("state.value = DeviceSyncHub.Connection.WaitingForNetwork"))
+        assertFalse("offline never says Retrying", offline.contains("Connection.Retrying("))
         assertFalse(b.contains("delay("))
     }
 
     @Test
     fun `the wait for a network can always end without a network event`() {
         val b = backoff()
-        // Review fix: `online` reads false on a Bluetooth/USB tether that has internet; a wait only a network event could end
-        // left sync off for good there. The user coming back (wake) or another backoff of the same length also ends it.
-        assertTrue(b.contains("val woken = withTimeoutOrNull(wait * 1_000L) { wake.receive() } != null"))
-        val netWait = b.substringAfter("state.value = DeviceSyncHub.Connection.WaitingForNetwork")
-        assertTrue(netWait.contains("withTimeoutOrNull(wait * 1_000L) {"))
-        assertTrue(netWait.contains("merge(iad1tya.echo.music.utils.NetworkState.online.filter { it }.map { }, wake.receiveAsFlow()).first()"))
+        val offline = b.substringAfter("state.value = DeviceSyncHub.Connection.WaitingForNetwork")
+        assertTrue(offline.contains("withTimeoutOrNull(wait * 1_000L) {"))
+        assertTrue("a validated link (BT/USB tether) counts", offline.contains(
+            "combine(net.online, net.validated) { online, validated -> online || validated }.filter { it }.map { },",
+        ))
+        assertTrue("the user coming back ends it", offline.contains("wake.receiveAsFlow(),"))
         assertFalse("no unbounded wait for the network", b.contains("NetworkState.online.first { it }"))
     }
 
