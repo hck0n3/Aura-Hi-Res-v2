@@ -129,7 +129,7 @@ class LrcRedLyricsProviderTest {
         assertEquals(emptyList<String>(), LrcRedLyricsProvider.pickLyricsUrls("""{"results":[]}""", "Song", "A", 200))
     }
 
-    // Row 1207 changed this pin by the owner's order («QUIERO QUE LA PRIORIDAD SEA EL NUEVO PROVEEDOR DE SIMPMUSIC»): lrc.red
+    // Row 1210 changed this pin by the owner's order («QUIERO QUE LA PRIORIDAD SEA EL NUEVO PROVEEDOR DE SIMPMUSIC»): lrc.red
     // moved from right after the word-synced providers to first.
     @Test
     fun `lrc red is on by default, first`() {
@@ -149,7 +149,7 @@ class LrcRedLyricsProviderTest {
         return asked.indexOf(name) in 0 until lazyFrom
     }
 
-    // Row 1207: lrc.red leads the default order, so it leads an order saved before it too (was: right after SimpMusic).
+    // Row 1210: lrc.red leads the default order, so it leads an order saved before it too (was: right after SimpMusic).
     @Test
     fun `an order saved before lrc red puts it first and keeps it eager`() {
         // What the priority dialog writes: the enabled providers in the user's order, then the rest (disabled ones
@@ -164,7 +164,7 @@ class LrcRedLyricsProviderTest {
         assertTrue(isEagerInHelper(order, disabled, "LrcRed"))
     }
 
-    // Row 1207: first, whatever is disabled (was: right after the nearest enabled provider ahead of it, YouLyPlus).
+    // Row 1210: first, whatever is disabled (was: right after the nearest enabled provider ahead of it, YouLyPlus).
     @Test
     fun `with SimpMusic disabled, lrc red still goes first, not after Unison`() {
         // The dialog saves a disabled SimpMusic after Unison, with the rest.

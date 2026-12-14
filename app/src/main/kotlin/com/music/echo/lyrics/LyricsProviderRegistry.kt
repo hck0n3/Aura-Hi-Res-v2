@@ -53,7 +53,7 @@ object LyricsProviderRegistry {
             val limit = if (name in LyricsHelper.LAST_RESORT_PROVIDERS) lastTwo else minOf(lastTwo, lastResortRun)
             val head = order.take(limit)
             val ahead = defaultOrder.take(defaultOrder.indexOf(name)).lastOrNull { it in head && it in enabled }
-            // Row 1207: the provider that leads the default order (lrc.red, the owner's priority) leads here too.
+            // Row 1210: the provider that leads the default order (lrc.red, the owner's priority) leads here too.
             order.add(ahead?.let { head.indexOf(it) + 1 } ?: if (defaultOrder.first() == name) 0 else limit, name)
         }
         return order
@@ -63,7 +63,7 @@ object LyricsProviderRegistry {
         providers.filter { it in providerNames }.joinToString(",")
 
     /**
-     * Row 1207 (owner 2026-12-14): «QUIERO QUE LA PRIORIDAD SEA EL NUEVO PROVEEDOR DE SIMPMUSIC Y LOS DEMÁS DE RESPALDO, PERO
+     * Row 1210 (owner 2026-12-14): «QUIERO QUE LA PRIORIDAD SEA EL NUEVO PROVEEDOR DE SIMPMUSIC Y LOS DEMÁS DE RESPALDO, PERO
      * LOS DE RESPALDO QUE SEAN PRIMERO LOS DE LETRA POR LETRA Y DE ALLÍ LOS DEMÁS». lrc.red first, then the providers whose
      * code can return word timings (read in each: BetterLyrics' TTML, YouLyPlus' syllables, SimpMusic's richSyncLyrics,
      * Limusic's words), then the rest. Paxsenix can return word timings too but stays in the lazy last-resort tail
@@ -72,7 +72,7 @@ object LyricsProviderRegistry {
     private const val PRIORITY_PROVIDER = "LrcRed"
     internal val WORD_SYNCED_PROVIDERS = setOf("BetterLyrics", "YouLyPlus", "SimpMusic", "Limusic")
 
-    /** [order] with the owner's priority (row 1207): lrc.red, the word-synced providers, the rest; stable within each group. */
+    /** [order] with the owner's priority (row 1210): lrc.red, the word-synced providers, the rest; stable within each group. */
     fun applyWordFirstPriority(order: List<String>): List<String> = order.sortedBy { name ->
         when (name) {
             PRIORITY_PROVIDER -> 0
@@ -81,12 +81,12 @@ object LyricsProviderRegistry {
         }
     }
 
-    /** Row 1207: the one-time migration of a SAVED order (App.kt); which providers are on is not touched. */
+    /** Row 1210: the one-time migration of a SAVED order (App.kt); which providers are on is not touched. */
     fun wordFirstOrder(orderString: String): String =
         serializeProviderOrder(applyWordFirstPriority(deserializeProviderOrder(orderString)))
 
     fun getDefaultProviderOrder(): List<String> = listOf(
-        // Row 1207: lrc.red (row 1190: word-timed TTML for many songs, line-timed for the rest) first; then the providers
+        // Row 1210: lrc.red (row 1190: word-timed TTML for many songs, line-timed for the rest) first; then the providers
         // that can return word timings; then the line-synced and plain-text ones. LyricsHelper prefers a word-synced
         // result over a line-synced one, and any SYNCED result over an earlier plaintext hit.
         "LrcRed",

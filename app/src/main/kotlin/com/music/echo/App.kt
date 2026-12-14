@@ -796,7 +796,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             }.onFailure { reportException(it) }
         }
 
-        // Row 1207 (owner 2026-12-14): lrc.red first, then the word-by-word providers, then the rest — also on an order
+        // Row 1210 (owner 2026-12-14): lrc.red first, then the word-by-word providers, then the rest — also on an order
         // saved from «Prioridad de proveedores», once. Which providers are on (their own switches) is not touched.
         if (settings[iad1tya.echo.music.constants.LyricsProviderOrderWordFirstV1AppliedKey] != true) {
             runCatching {

@@ -53,7 +53,7 @@ constructor(
             .toEnum(PreferredLyricsProvider.YOULYPLUS)
         val preferredName = LyricsProviderRegistry.getProviderNameForEnum(preferredEnum)
         val defaultOrder = LyricsProviderRegistry.getDefaultProviderOrder()
-        // Row 1207: the owner's priority (lrc.red, then the word-synced providers) also with no saved order.
+        // Row 1210: the owner's priority (lrc.red, then the word-synced providers) also with no saved order.
         val migratedOrder = LyricsProviderRegistry.applyWordFirstPriority(listOf(preferredName) + defaultOrder.filter { it != preferredName })
         return migratedOrder.mapNotNull { LyricsProviderRegistry.getProviderByName(it) }
     }
@@ -207,7 +207,7 @@ constructor(
             // result we give the remaining providers only SYNCED_HUNT_MS to produce synced lyrics, then
             // return the fallback. The synced-first case is unaffected: a high-priority provider that
             // returns synced still wins immediately.
-            // Row 1207 (owner: «primero los de letra por letra»): a WORD-synced result is the winner; a line-synced one is kept
+            // Row 1210 (owner: «primero los de letra por letra»): a WORD-synced result is the winner; a line-synced one is kept
             // like the plaintext fallback, with the same bounded hunt, so a word-synced result from the providers already
             // running behind it wins. The order still breaks ties.
             var syncedWinner: LyricsWithProvider? = null
@@ -402,7 +402,7 @@ constructor(
         // NOT a bare "[" — otherwise "[Verse 1]" plaintext headers would be mistaken for synced.
         private val SYNCED_LINE = Regex("""^\[\d{1,2}:\d{2}""")
 
-        /** Row 1207: the lyrics carry word timings the player's karaoke can use (the same parser the player reads them with). */
+        /** Row 1210: the lyrics carry word timings the player's karaoke can use (the same parser the player reads them with). */
         internal fun isWordSynced(lyrics: String): Boolean =
             runCatching { LyricsUtils.parseLyrics(lyrics).any { !it.words.isNullOrEmpty() } }.getOrDefault(false)
     }
