@@ -207,6 +207,8 @@ fun PlayerSettings(
         key = iad1tya.echo.music.constants.HighFrequencyRestorationKey,
         defaultValue = iad1tya.echo.music.constants.HighFrequencyRestorationDefault,
     )
+    // Row 1229: the phone-speaker cap vetoes offload while it turns the level down (live: route + volume).
+    val speakerVolumeCapActive by iad1tya.echo.music.playback.audio.SpeakerVolumeCap.attenuating.collectAsState()
     val listenTogetherRoom = LocalListenTogetherManager.current?.roomState?.collectAsState()?.value
     val inListenTogetherRoom = listenTogetherRoom?.inRoom == true
 
@@ -225,6 +227,7 @@ fun PlayerSettings(
             listenTogetherActive = inListenTogetherRoom,
             masteringActive = glueCompressorEnabled || speakerBassProtectEnabled || stereoWidth != 1f || virtualBassEnabled,
             highFrequencyRestorationActive = highFrequencyRestoration && !fidelityMode,
+            speakerVolumeCapActive = speakerVolumeCapActive,
         ),
     )
     val offloadBlockedReason: String? = when (offloadBlock) {
@@ -242,6 +245,8 @@ fun PlayerSettings(
             stringResource(R.string.audio_offload_disabled_by_mastering)
         iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.HIGH_FREQUENCY_RESTORATION ->
             stringResource(R.string.audio_offload_disabled_by_high_frequency_restoration)
+        iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.SPEAKER_VOLUME_CAP ->
+            stringResource(R.string.audio_offload_disabled_by_speaker_volume_cap)
         null -> null
     }
 

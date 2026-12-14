@@ -988,6 +988,12 @@ class MusicService :
         }
     }
     private val lowVolumeLoudness by lowVolumeLoudnessDelegate
+    // Row 1229: the phone-speaker cap at the 80 % volume level. Written on Main by the controller, read per block by
+    // every player's SpeakerVolumeCapAudioProcessor.
+    @Volatile private var speakerVolumeCapGain: Float = 1f
+    private val speakerVolumeCap by lazy {
+        iad1tya.echo.music.playback.audio.SpeakerVolumeCapController(this) { gain -> speakerVolumeCapGain = gain }
+    }
     // Row 920: «Graves para altavoces pequeños», the user's switch (the route and Fidelidad are applied on top).
     @Volatile private var virtualBassHint: Boolean = iad1tya.echo.music.constants.VirtualBassDefault
     // PLAN A3: 32-bit float processing for 16-bit decoder output (Opus/AAC). Read by the audio sink on
@@ -2352,6 +2358,7 @@ class MusicService :
             applySpatialFromPrefs()
             applyMasteringFromPrefs()
             if (lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.onOutputChanged() // row 918
+            speakerVolumeCap.onOutputChanged() // row 1229
             bitPerfectUsb.onAudioDevicesChanged() // row 902: a DAC plugged in
         }
 
@@ -2361,6 +2368,7 @@ class MusicService :
             applySpatialFromPrefs()
             applyMasteringFromPrefs()
             if (lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.onOutputChanged() // row 918
+            speakerVolumeCap.onOutputChanged() // row 1229
             bitPerfectUsb.onAudioDevicesChanged() // row 902: unplugged → cleared
         }
     }
@@ -3049,6 +3057,7 @@ class MusicService :
         registerReceiver(screenStateReceiver, screenStateFilter)
 
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
+        speakerVolumeCap.start() // row 1229: always on, follows the volume broadcast and the device callback
         registerReceiver(
             becomingNoisyReceiver,
             IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
@@ -3809,10 +3818,15 @@ class MusicService :
                             (it[iad1tya.echo.music.constants.HighFrequencyRestorationKey] ?: iad1tya.echo.music.constants.HighFrequencyRestorationDefault) &&
                                 !(it[iad1tya.echo.music.constants.FidelityModeKey] ?: false)
                         }.distinctUntilChanged(),
-                    ) { (tone, mastering), inRoom, highFrequency -> Triple(tone, mastering, inRoom) to highFrequency }
+                        // Row 1229: the phone-speaker cap while it turns the level down (route + volume, event-driven).
+                        iad1tya.echo.music.playback.audio.SpeakerVolumeCap.attenuating,
+                    ) { (tone, mastering), inRoom, highFrequency, speakerCap ->
+                        Triple(tone, mastering, inRoom) to (highFrequency to speakerCap)
+                    }
                 },
-        ) { offloadPref, (crossfadeKey, perfMode), safeVolume, eqActive, (dspState, highFrequency) ->
+        ) { offloadPref, (crossfadeKey, perfMode), safeVolume, eqActive, (dspState, pcmStages) ->
             val (tone, mastering, inRoom) = dspState
+            val (highFrequency, speakerCap) = pcmStages
             AudioOffloadGate.allowOffload(
                 AudioOffloadGate.Inputs(
                     userWantsOffload = offloadPref,
@@ -3824,6 +3838,7 @@ class MusicService :
                     listenTogetherActive = inRoom,
                     masteringActive = mastering,
                     highFrequencyRestorationActive = highFrequency,
+                    speakerVolumeCapActive = speakerCap,
                 ),
             )
         }.distinctUntilChanged()
@@ -12276,6 +12291,10 @@ class MusicService :
                 val hiResTempoAllowed: () -> Boolean = {
                     !fidelityModeHint && !runCatching { listenTogetherManager.isInRoom }.getOrDefault(true)
                 }
+                // Row 1229: the phone-speaker cap, LAST on both routes (after the EQ and its -1 dBTP limiter), so the cut is
+                // exactly the dB measured on the platform's volume curve; at gain 1 it hands buffers on uncopied.
+                val speakerVolumeCapProcessor =
+                    iad1tya.echo.music.playback.audio.SpeakerVolumeCapAudioProcessor { speakerVolumeCapGain }
                 val delegateSink = DefaultAudioSink
                     .Builder(this@MusicService)
                     .setEnableFloatOutput(!lowEnd)
@@ -12287,7 +12306,8 @@ class MusicService :
                             djFilter, // row 1180: before the EQ, whose -1 dBFS limiter must follow the filter
                             eqProcessor,
                             normProcessor,
-                            limiterProcessor
+                            limiterProcessor,
+                            speakerVolumeCapProcessor, // row 1229: last, after every stage that sets the level
                         )
                     ).build()
                 // SINK-LEVEL silence tap: DefaultAudioSink routes the hi-res FLOAT pipeline AROUND the
@@ -12447,6 +12467,7 @@ class MusicService :
                                     androidx.media3.exoplayer.audio.ToFloatPcmAudioProcessor(),
                                     djFilter, // row 1180: the same filter on the float route, before the EQ's limiter
                                     eqProcessor,
+                                    speakerVolumeCapProcessor, // row 1229: last here too
                                 ),
                             )
                             val outFormat = try {
@@ -13444,6 +13465,7 @@ class MusicService :
         }
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         if (lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.release() // row 918
+        runCatching { speakerVolumeCap.release() } // row 1229
         castConnectionHandler?.release()
         // Registry 764: same exact non-blocking read as the shutdown receiver.
         runCatching { saveNoRepeatMemory(synchronous = true) }

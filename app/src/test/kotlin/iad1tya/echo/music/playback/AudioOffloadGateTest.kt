@@ -103,10 +103,32 @@ class AudioOffloadGateTest {
         assertEquals(BlockReason.EQUALIZER, AudioOffloadGate.blockReason(restore.copy(equalizerActive = true)))
         assertEquals(BlockReason.MASTERING, AudioOffloadGate.blockReason(restore.copy(masteringActive = true)))
         assertEquals(BlockReason.LISTEN_TOGETHER, AudioOffloadGate.blockReason(restore.copy(listenTogetherActive = true)))
-        assertEquals(BlockReason.HIGH_FREQUENCY_RESTORATION, BlockReason.entries.last())
+        // Row 1229 appends its reason after this one: it stays right after MASTERING (appended last in its turn).
+        assertEquals(BlockReason.HIGH_FREQUENCY_RESTORATION, BlockReason.entries[BlockReason.MASTERING.ordinal + 1])
         // Off (the default) changes nothing.
         assertNull(AudioOffloadGate.blockReason(passthrough.copy(highFrequencyRestorationActive = false)))
         assertEquals(false, Inputs(true, false, false, false, false).highFrequencyRestorationActive)
+    }
+
+    /**
+     * Row 1229 — the phone-speaker volume cap works on the decoded PCM: while it turns the level down, an offloaded stream
+     * would play uncapped. Its reason is appended last, so a configuration that already had a reason keeps it.
+     */
+    @Test
+    fun `the speaker volume cap vetoes offload while it attenuates, with its own reason, appended last`() {
+        val cap = passthrough.copy(speakerVolumeCapActive = true)
+        assertFalse(AudioOffloadGate.allowOffload(cap))
+        assertEquals(BlockReason.SPEAKER_VOLUME_CAP, AudioOffloadGate.blockReason(cap))
+        assertEquals(BlockReason.EQUALIZER, AudioOffloadGate.blockReason(cap.copy(equalizerActive = true)))
+        assertEquals(BlockReason.MASTERING, AudioOffloadGate.blockReason(cap.copy(masteringActive = true)))
+        assertEquals(
+            BlockReason.HIGH_FREQUENCY_RESTORATION,
+            AudioOffloadGate.blockReason(cap.copy(highFrequencyRestorationActive = true)),
+        )
+        assertEquals(BlockReason.SPEAKER_VOLUME_CAP, BlockReason.entries.last())
+        // Not attenuating (another output, or the volume at or below its 80 % index) changes nothing.
+        assertNull(AudioOffloadGate.blockReason(passthrough.copy(speakerVolumeCapActive = false)))
+        assertEquals(false, Inputs(true, false, false, false, false).speakerVolumeCapActive)
     }
 
     /**

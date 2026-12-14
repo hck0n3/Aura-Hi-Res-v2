@@ -101,6 +101,11 @@ object AudioOffloadGate {
          * so an offloaded (still encoded) stream would make the switch a placebo.
          */
         val highFrequencyRestorationActive: Boolean = false,
+        /**
+         * Row 1229: the phone-speaker volume cap is turning the level down (the phone's own speaker, the system volume
+         * above its 80 % index). It works on the decoded PCM, so an offloaded stream would play uncapped.
+         */
+        val speakerVolumeCapActive: Boolean = false,
     )
 
     /** Why offload is impossible right now, independently of the user's own switch. */
@@ -112,6 +117,7 @@ object AudioOffloadGate {
         LISTEN_TOGETHER,
         MASTERING,
         HIGH_FREQUENCY_RESTORATION,
+        SPEAKER_VOLUME_CAP,
     }
 
     /**
@@ -141,6 +147,8 @@ object AudioOffloadGate {
         inputs.masteringActive -> BlockReason.MASTERING
         // Row 1200, appended last for the same reason.
         inputs.highFrequencyRestorationActive -> BlockReason.HIGH_FREQUENCY_RESTORATION
+        // Row 1229, appended last for the same reason.
+        inputs.speakerVolumeCapActive -> BlockReason.SPEAKER_VOLUME_CAP
         else -> null
     }
 
