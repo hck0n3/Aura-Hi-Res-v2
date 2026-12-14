@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 1206. Owner 2026-12-14 (dictated): «LA PARTE DE ABAJO DE TU AÑO EN AURA, DONDE SALEN LOS GÉNEROS, QUIERO QUE TENGA
+ * Registry row 1207. Owner 2026-12-14 (dictated): «LA PARTE DE ABAJO DE TU AÑO EN AURA, DONDE SALEN LOS GÉNEROS, QUIERO QUE TENGA
  * EL MISMO ESTILO DE LOS GÉNEROS DE LA BÚSQUEDA, Y LAS LISTAS TAMBIÉN: QUIERO EL MISMO ESTILO DE TODO AURA DENTRO DE ESE APARTADO».
  * The page's shelves (lists, songs, artists, albums) are Aura's shelf ([AuraShelf]) of Aura's card ([AuraCoverCard]) at Aura's size
  * for each kind, and its genres are Buscar's tile with Buscar's rule — the same composables, not copies. Every item, its order, its

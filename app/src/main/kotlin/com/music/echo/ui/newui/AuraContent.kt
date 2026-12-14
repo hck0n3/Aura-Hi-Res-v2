@@ -843,7 +843,7 @@ fun AuraCoverCard(
     generated: AuraGeneratedCover? = null,
     /** Row 1069: the title and the subtitle centred under the cover, as Apple Music's round artist photos. */
     centerText: Boolean = false,
-    /** Row 1206: the lines the subtitle may take («Tu año en Aura»'s lists keep their two-line description); 1 everywhere else. */
+    /** Row 1207: the lines the subtitle may take («Tu año en Aura»'s lists keep their two-line description); 1 everywhere else. */
     subtitleLines: Int = 1,
 ) {
     // Row 1031: on the new design's Inicio, BitChord's shelf card (ShelfRow.kt `ShelfCard`): 12 dp corners on the cover (a

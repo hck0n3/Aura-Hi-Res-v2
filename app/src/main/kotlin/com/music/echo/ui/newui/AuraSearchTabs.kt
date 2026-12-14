@@ -208,7 +208,7 @@ internal fun auraExploreColumns(paneWidth: Dp, wide: Boolean): Int {
 }
 
 /**
- * Buscar's mood / genre tiles per row, shared with «Tu año en Aura»'s genres (row 1206): on the dial phone (row 1110) three while
+ * Buscar's mood / genre tiles per row, shared with «Tu año en Aura»'s genres (row 1207): on the dial phone (row 1110) three while
  * each keeps room for a long word at the user's font size (review 2026-12-12, row 1072), else two; elsewhere [auraExploreColumns]. Pure.
  */
 internal fun auraExploreTileColumns(paneWidth: Dp, fontScale: Float, dial: Boolean, wide: Boolean): Int =
@@ -218,7 +218,7 @@ internal fun auraExploreTileColumns(paneWidth: Dp, fontScale: Float, dial: Boole
         auraExploreColumns(paneWidth, wide)
     }
 
-/** Buscar's mood / genre tile height, shared with «Tu año en Aura»'s genres (row 1206). Pure. */
+/** Buscar's mood / genre tile height, shared with «Tu año en Aura»'s genres (row 1207). Pure. */
 internal fun auraExploreTileHeight(dial: Boolean, wide: Boolean): Dp = if (dial) 58.dp else if (wide) 84.dp else 64.dp
 
 /** How much bigger the shelf covers of the Sugerencias tab are in a wide window. */

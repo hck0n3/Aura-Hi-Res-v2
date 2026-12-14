@@ -411,7 +411,7 @@ private fun AuraWrappedHub(
     val tiles = remember(cards, summary) { WrappedHub.tiles(cards, summary.topSongs) }
     val playTopSongs = rememberAuraWrappedPlay(title = listTitle, entries = summary.topSongs, songs = songs)
     val openSongMenu = rememberAuraWrappedSongMenu(navController)
-    // Row 1206 (owner 2026-12-14, «el mismo estilo de todo Aura»): the shelves' cards at Aura's size for their kind — the new
+    // Row 1207 (owner 2026-12-14, «el mismo estilo de todo Aura»): the shelves' cards at Aura's size for their kind — the new
     // Inicio's (and its wide-pane rule) in the new design, the typed shelf size in the previous one.
     val newHomeScale = rememberAuraNewHomeScale()
     val sizingPaneDp = auraWideSizingPaneDp()
@@ -649,7 +649,7 @@ private fun AuraWrappedHub(
         if (genres.isNotEmpty()) {
             item(key = "wrapped_hub_genres", contentType = "wrapped_hub_genres") { Column {
                 AuraSectionHeader(title = stringResource(R.string.wrapped_top_genres), onClick = { openTile(WrappedHub.Tile.TOP_GENRES) })
-                // Row 1206 (owner 2026-12-14): Buscar's genre tiles — its tile, its solid look in the new design, its rows and height.
+                // Row 1207 (owner 2026-12-14): Buscar's genre tiles — its tile, its solid look in the new design, its rows and height.
                 BoxWithConstraints(
                     Modifier
                         .fillMaxWidth()
@@ -1818,7 +1818,7 @@ private fun AuraWrappedListArt(entries: List<ListeningStats.Entry>, size: Dp, ar
 }
 
 /**
- * Row 1206 (owner 2026-12-14, «las listas también: el mismo estilo de todo Aura»): a list of the page's shelves as Aura's shelf
+ * Row 1207 (owner 2026-12-14, «las listas también: el mismo estilo de todo Aura»): a list of the page's shelves as Aura's shelf
  * card ([AuraCoverCard], the list's whole name as every list shows it), its square drawn by [AuraWrappedListArt]. The period
  * stays in [title].
  */

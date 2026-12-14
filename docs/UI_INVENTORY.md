@@ -7266,7 +7266,7 @@ Los estantes que cada página ya tenía siguen en su sitio y en su orden.
 > (y la de cada género) abre con su portada a todo el ancho fundida a negro y el **←** de cristal; Reproducir, aleatorio,
 > «Guardar en tu biblioteca» ↔ «Guardada…» y las filas siguen igual. «Aún no hay suficiente música» y Cargando, igual, sobre el
 > negro. Sin cambios: las historias, la tarjeta de Inicio, la tableta, el plegable abierto, la TV, el coche y el diseño anterior.
-> **Fila 1206 (2026-12-14), «Tu año en Aura» / «Tu mes», la parte de abajo de la página con el estilo de todo Aura (no se quitó
+> **Fila 1207 (2026-12-14), «Tu año en Aura» / «Tu mes», la parte de abajo de la página con el estilo de todo Aura (no se quitó
 > ni se ocultó nada):** dueño, dictado: «la parte de abajo de tu año en Aura, donde salen los géneros, quiero que tenga el mismo
 > estilo de los géneros de la búsqueda, y las listas también: el mismo estilo de todo Aura … álbumes, artistas, playlists,
 > géneros». Teléfono, tableta y plegable (la TV, `TvWrappedScreen.kt`, no cambia). Los cinco apartados siguen, en el mismo orden,
