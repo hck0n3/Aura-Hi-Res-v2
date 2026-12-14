@@ -1501,10 +1501,12 @@ class ArtistExtraSourcesTest {
         val duo = AppleMusicArtistPage.Album("sp:wy", "Pam Pam", "Wisin, Yandel", guestYear = 2005, leadArtists = listOf("Wisin", "Yandel"))
         val wy = album("MPREb_wy", "Pam Pam", 2005, "Wisin & Yandel")
         assertEquals(wy, ArtistExtraSources.pickAppearsOnMatch(duo, listOf(wy), "Daddy Yankee"))
-        // The page's search and its «Ver todo» remember a Spotify record under one key (its current search, twelfth review).
+        // The page's search and its «Ver todo» remember a Spotify record under one key — the one the published app keeps (thirteenth
+        // review: never versioned, so the answers on the phones go on being read).
         val memo = ArtistExtraSources.MatchMemo()
         runBlocking { ArtistExtraSources.matchGuest(record, "us", "Kali Uchis", { listOf(yt) }, memo) }
         assertEquals(yt, memo.lookup(ArtistExtraSources.appearsMemoKey("us", record.appleId))?.match)
+        assertEquals("us|appears|sp:tyk", ArtistExtraSources.appearsMemoKey("us", record.appleId))
     }
 
     @Test
@@ -1565,6 +1567,14 @@ class ArtistExtraSourcesTest {
         assertEquals(singer, ArtistExtraSources.withSpotifyReleases(singer, listOf(guestSpot), "शंकर महादेवन"))
         val own = SpotifyArtistInfo.Release("bt2", "Breathless", null, 2008, null, "SINGLE")
         assertEquals(listOf("sp:bt2"), ArtistExtraSources.withSpotifyReleases(singer, listOf(own), "शंकर महादेवन").singles.map { it.appleId })
+        // Thirteenth review: a name with brackets is also found without them, as before — «Lisa (BLACKPINK)» is the «LISA» of
+        // «(feat. LISA)», «(G)I-DLE» the «i-dle» of «(feat. i-dle)»: another artist's single never joins her shelves from Spotify.
+        val lisaGuest = SpotifyArtistInfo.Release("sz", "SG (feat. LISA)", null, 2021, null, "SINGLE")
+        assertEquals(singer, ArtistExtraSources.withSpotifyReleases(singer, listOf(lisaGuest), "Lisa (BLACKPINK)"))
+        val idleGuest = SpotifyArtistInfo.Release("ig", "Song (feat. i-dle)", null, 2023, null, "SINGLE")
+        assertEquals(singer, ArtistExtraSources.withSpotifyReleases(singer, listOf(idleGuest), "(G)I-DLE"))
+        assertEquals(ap, kept("Lisa (BLACKPINK)", "SG", apple("SG (feat. LISA)", "DJ Snake, Ozuna & Megan Thee Stallion")))
+        assertEquals(listOf("sp:lm"), ArtistExtraSources.withSpotifyReleases(singer, listOf(SpotifyArtistInfo.Release("lm", "LALISA", null, 2021, null, "SINGLE")), "Lisa (BLACKPINK)").singles.map { it.appleId })
         val noCopy = AppleMusicArtistPage.Sections(
             liveAlbums = emptyList(), appearsOn = listOf(apple("Ojalá", "Jesse & Joy")), similarArtists = emptyList(),
             singles = listOf(AppleMusicArtistPage.Album("dz:own", "Ojalá (Remix)", "2008")), store = "us",

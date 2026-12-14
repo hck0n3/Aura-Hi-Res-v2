@@ -433,29 +433,7 @@ object ArtistExtraSources {
     }
 
     /** Row 1239 (review): the [MatchMemo] key of one «Aparece en» record of [store] — the artist page's and its «Ver todo»'s alike. */
-    fun appearsMemoKey(store: String, appleId: String): String = "$store|${appearsKey(appleId)}"
-
-    /**
-     * Row 1239 (twelfth review): [appearsMemoKey] without its store, as [resolve]'s searches name it. A Spotify record's carries
-     * [SPOTIFY_APPEARS_QUERY]: its search and match changed (its artists each whole), so what was answered before is asked again.
-     */
-    private fun appearsKey(appleId: String): String =
-        if (appleId.startsWith(SPOTIFY_ID_PREFIX)) "appears|$SPOTIFY_APPEARS_QUERY|$appleId" else "appears|$appleId"
-
-    /** Row 1239 (twelfth review): the version of a Spotify record's «Aparece en» search and match ([appearsKey]). */
-    private const val SPOTIFY_APPEARS_QUERY = "q2"
-
-    /**
-     * Row 1239 (twelfth review): a kept «Aparece en» answer's key as [appearsMemoKey] writes it now — null to forget it. A Spotify
-     * record's answer from before [SPOTIFY_APPEARS_QUERY]: the album it found is still that record's (moved to the current key); its
-     * «none» is forgotten, so the record is searched again — within the page's budget, or by its «Ver todo» (rule 7). Others as kept.
-     */
-    fun currentAppearsKey(key: String, found: Boolean): String? {
-        val old = "|appears|$SPOTIFY_ID_PREFIX"
-        val at = key.indexOf(old)
-        if (at < 0) return key
-        return if (found) key.substring(0, at) + "|appears|$SPOTIFY_APPEARS_QUERY|" + key.substring(at + "|appears|".length) else null
-    }
+    fun appearsMemoKey(store: String, appleId: String): String = "$store|appears|$appleId"
 
     /**
      * Row 1239 (review, rule 7): one «Aparece en» record matched outside the artist page (its «Ver todo», [ArtistGuestBacklog]) exactly
@@ -900,7 +878,7 @@ object ArtistExtraSources {
         jobs += appearsLeft.map { album ->
             async(start = CoroutineStart.UNDISPATCHED) {
                 guestsTurn?.await()
-                val (_, match) = matchOnce(appearsKey(album.appleId), { searchAlbums(appearsQuery(album, artistName)) }) {
+                val (_, match) = matchOnce("appears|${album.appleId}", { searchAlbums(appearsQuery(album, artistName)) }) {
                     pickAppearsOnMatch(album, it, artistName)
                 }
                 if (match is AlbumItem) {
@@ -1326,12 +1304,17 @@ object ArtistExtraSources {
     private const val VARIOUS = "various artists"
 
     /**
-     * Row 319: whether [title]'s «(feat. …)» part names [artistName] — a guest spot of his. Row 1239 (twelfth review): both sides
-     * [ArtistDiscography.fold]ed alike, so a Devanagari, Bengali or Thai name («शंकर महादेवन») is found as a Latin one is.
+     * Row 319: whether [title]'s «(feat. …)» part names [artistName] — a guest spot of his. Row 1239 (twelfth review): his name
+     * [ArtistDiscography.fold]ed as the part is, so a Devanagari, Bengali or Thai name («शंकर महादेवन») is found as a Latin one is;
+     * thirteenth review: or as [albumKey] has it, without its brackets («Lisa (BLACKPINK)» is the «LISA» of «(feat. LISA)», as before).
      */
     private fun namesGuest(title: String, artistName: String): Boolean {
-        val artist = ArtistDiscography.fold(artistName).takeIf { it.isNotEmpty() } ?: return false
-        return GUEST_PART.findAll(title).any { " ${ArtistDiscography.fold(it.groupValues[1])} ".contains(" $artist ") }
+        val names = listOf(ArtistDiscography.fold(artistName), albumKey(artistName)).filter { it.isNotEmpty() }.distinct()
+        if (names.isEmpty()) return false
+        return GUEST_PART.findAll(title).any { part ->
+            val guests = " ${ArtistDiscography.fold(part.groupValues[1])} "
+            names.any { guests.contains(" $it ") }
+        }
     }
 
     /** The guests a title credits in brackets: «(feat. A & B)», «[ft. A]» — never a «with» / «con» of the title itself. */
@@ -1431,10 +1414,7 @@ object ArtistExtraSources {
             }
         }
         // Row 319: a record of another artist the artist is a guest on («Ya Hit (feat. Drake, Travis Scott…)» in Drake's singles).
-        fun guestOn(release: iad1tya.echo.music.spotify.SpotifyArtistInfo.Release): Boolean {
-            if (artist.isEmpty()) return false
-            return namesGuest(release.name, artistName)
-        }
+        fun guestOn(release: iad1tya.echo.music.spotify.SpotifyArtistInfo.Release): Boolean = namesGuest(release.name, artistName)
         // Row 1039: nor its instrumental / backing-track editions («UNO (Pistas Originales)»), as the «Ver todos» completion leaves out;
         // a release instrumental by itself («Instrumental Worship, Vol. 3») is added, as there.
         val added = spotify.filter { release ->
