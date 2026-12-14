@@ -90,34 +90,103 @@ class CloudSignInStepsTest {
         )
     }
 
+    /** rclone's config_driveid question (onedrive.go `chooseDrive`: value = drive id, help = "<name> (<driveType>)"). */
+    private fun drives(vararg examples: Pair<String, String>) = JSONObject()
+        .put("State", "driveid_final")
+        .put(
+            "Option",
+            JSONObject().put("Name", "config_driveid").put("Help", "Select drive you want to use").put(
+                "Examples",
+                org.json.JSONArray(examples.map { (value, help) -> JSONObject().put("Value", value).put("Help", help) }),
+            ),
+        )
+        .put("Error", "").put("Result", "")
+
+    /** Shaped like the account in the rclone forum thread (made-up ids): Bundles and OneDrive share one id. */
+    private val forumDrives = drives(
+        "drive-main" to "Bundles_XXX (personal)",
+        "drive-archive" to "ODCMetadataArchive (personal)",
+        "drive-main" to "OneDrive (personal)",
+        "drive-x1" to "XXX (personal)",
+        "drive-x2" to "YYY (personal)",
+    )
+    private val noOneDrive = drives(
+        "drive-archive" to "ODCMetadataArchive (personal)",
+        "drive-other" to "Photos (personal)",
+        "drive-docs" to "Documents (documentLibrary)",
+        "drive-more" to "More (personal)",
+    )
+
     /**
      * The loop of [CloudRepository] over OneDrive's real steps (fs/backend_config.go + backend/onedrive/onedrive.go): the
-     * number of `config/update` calls it makes, and whether the config ended.
+     * number of `config/update` calls it makes, whether the config ended, and the drives it offered.
      */
-    private fun run(steps: List<JSONObject>): Pair<Int, Boolean> {
+    private fun run(steps: List<JSONObject>): Triple<Int, Boolean, List<String>> {
         var i = 0
         var out = RcResponses.configOut(steps[i])
         var asked = 0
-        var stepErrors = 0
+        var stepFailures = 0
+        val tried = mutableSetOf<String>()
+        val offered = mutableListOf<String>()
+        var driveCount = 0
         while (out.state.isNotEmpty()) {
-            if (out.error.isNotEmpty() && ++stepErrors >= CloudLoginPolicy.MAX_STEP_ERRORS) return i to false
-            val answer = CloudLoginPolicy.reply(ONEDRIVE, out)
-            if (answer == null || ++asked > CloudLoginPolicy.MAX_QUESTIONS) return i to false
+            if (out.error.isNotEmpty() && ++stepFailures >= CloudLoginPolicy.stepErrorLimit(driveCount)) return Triple(i, false, offered)
+            val question = out.question
+            val answer = CloudLoginPolicy.reply(ONEDRIVE, out, tried)
+            if (answer == null || ++asked > CloudLoginPolicy.MAX_QUESTIONS) return Triple(i, false, offered)
+            if (question?.name == "config_driveid") {
+                driveCount = CloudLoginPolicy.driveCandidates(question.examples).size
+                tried += answer
+                offered += answer
+            }
             out = RcResponses.configOut(steps[++i])
         }
-        return i to true
+        return Triple(i, true, offered)
     }
 
     @Test
-    fun `OneDrive's steps end, and a drive that keeps failing stops at its second error`() {
-        assertEquals("drive chosen, root answers, config_drive_ok from the parameters", 1 to true, run(listOf(driveQuestion, finished)))
-        assertEquals("one refusal, then the drive answers", 3 to true, run(listOf(driveQuestion, rootRefused, driveQuestion, finished)))
+    fun `OneDrive's steps end, and a lone drive that keeps failing stops at its second error`() {
+        assertEquals("drive chosen, root answers, config_drive_ok from the parameters", Triple(1, true, listOf("b!me")), run(listOf(driveQuestion, finished)))
+        assertEquals("one refusal, then the drive answers", Triple(3, true, listOf("b!me", "b!me")), run(listOf(driveQuestion, rootRefused, driveQuestion, finished)))
         val forever = List(20) { if (it % 2 == 0) driveQuestion else rootRefused }
-        assertEquals("the second refusal ends it: no further round trip to Microsoft", 3 to false, run(forever))
+        assertEquals("the second refusal ends it: no further round trip to Microsoft", Triple(3, false, listOf("b!me", "b!me")), run(forever))
         assertEquals(2, CloudLoginPolicy.MAX_STEP_ERRORS)
         // The parameters answer every other OneDrive question of v1.76.0 inside rclone (choices).
         val od = CloudLoginPolicy.createParameters(ONEDRIVE)
         for (name in listOf("config_is_local", "config_type", "config_drive_ok")) assertTrue(name, od.containsKey(name))
+    }
+
+    @Test
+    fun `the drive named OneDrive goes first, then the user's own, without repeats, three at most`() {
+        val forum = RcResponses.configOut(forumDrives).question!!.examples
+        assertEquals(listOf("drive-main", "drive-archive", "drive-x1"), CloudLoginPolicy.driveCandidates(forum))
+        assertEquals("drive-main", CloudLoginPolicy.pickDrive(forum))
+        val other = RcResponses.configOut(noOneDrive).question!!.examples
+        assertEquals("own drives before a library", listOf("drive-archive", "drive-other", "drive-more"), CloudLoginPolicy.driveCandidates(other))
+        assertEquals("a business account keeps its own drive", "b!1", CloudLoginPolicy.pickDrive(listOf("b!2" to "Docs (documentLibrary)", "b!1" to "OneDrive (business)")))
+        assertEquals("drive-archive", CloudLoginPolicy.nextDrive(other, setOf("drive-x")))
+        assertEquals("drive-other", CloudLoginPolicy.nextDrive(other, setOf("drive-archive")))
+        assertEquals("all tried: the best again", "drive-archive", CloudLoginPolicy.nextDrive(other, setOf("drive-archive", "drive-other", "drive-more")))
+        assertNull(CloudLoginPolicy.nextDrive(emptyList(), emptySet()))
+        assertEquals(2, CloudLoginPolicy.stepErrorLimit(0))
+        assertEquals(2, CloudLoginPolicy.stepErrorLimit(1))
+        assertEquals(3, CloudLoginPolicy.stepErrorLimit(3))
+        assertEquals(3, CloudLoginPolicy.stepErrorLimit(9))
+    }
+
+    @Test
+    fun `a refused drive is followed by the next untried one, one try each, then the sign-in ends`() {
+        assertEquals(
+            Triple(5, true, listOf("drive-archive", "drive-other", "drive-more")),
+            run(listOf(noOneDrive, rootRefused, noOneDrive, rootRefused, noOneDrive, finished)),
+        )
+        assertEquals(
+            "three candidates, three refusals: no fourth round trip",
+            Triple(5, false, listOf("drive-archive", "drive-other", "drive-more")),
+            run(List(20) { if (it % 2 == 0) noOneDrive else rootRefused }),
+        )
+        assertEquals(Triple(1, true, listOf("drive-main")), run(listOf(forumDrives, finished)))
+        assertTrue("every candidate fits the question bound", 2 * CloudLoginPolicy.MAX_DRIVE_CANDIDATES <= CloudLoginPolicy.MAX_QUESTIONS)
     }
 
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
@@ -130,14 +199,19 @@ class CloudSignInStepsTest {
         listOf(
             "var failure = CloudFailure.OTHER",
             "while (out.state.isNotEmpty()) {",
-            "var stepErrors = 0",
+            "var stepFailures = 0",
+            "val triedDrives = mutableSetOf<String>()",
             "failure = CloudLoginPolicy.classifyStep(out.error)",
             "val status = CloudLoginPolicy.httpStatusOf(out.error)",
-            "if (++stepErrors >= CloudLoginPolicy.MAX_STEP_ERRORS) {\n" +
-                "                    Timber.tag(TAG).w(\"cloud: %s sign-in step failed twice (%s, http=%d)\", provider.label, failure, status)\n" +
+            "if (++stepFailures >= CloudLoginPolicy.stepErrorLimit(driveCount)) {\n" +
+                "                    Timber.tag(TAG).w(\"cloud: %s sign-in step failed %d times (%s, http=%d)\", provider.label, stepFailures, failure, status)\n" +
                 "                    return on(CloudLoginEvent.Fail(failure))",
             "Timber.tag(TAG).w(\"cloud: %s sign-in step reported a problem (%s, http=%d)\", provider.label, failure, status)",
-            "val answer = CloudLoginPolicy.reply(provider, out)",
+            "val answer = CloudLoginPolicy.reply(provider, out, triedDrives)",
+            "driveCount = candidates.size",
+            "triedDrives += answer",
+            // Only the rank and the number of drives: never a drive id or name.
+            "Timber.tag(TAG).i(\"cloud: %s drive candidate %d/%d\", provider.label, candidates.indexOf(answer) + 1, question.examples.size)",
             "if (answer == null || ++asked > CloudLoginPolicy.MAX_QUESTIONS) {",
             "return on(CloudLoginEvent.Fail(failure))",
             "out = RcResponses.configOut(client.call(RcRequests.continueConfig(provider.remoteName, out.state, answer, parameters)))",
