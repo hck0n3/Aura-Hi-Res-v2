@@ -371,6 +371,18 @@ class TasteProfile internal constructor(
         return (artistWeightByName[name.lowercase()] ?: 0.0) > 0.0
     }
 
+    /** An artist the user marked, or whose plays weigh against him: not «new» for the queue's «discover». */
+    fun isRejectedArtist(name: String): Boolean =
+        name.trim().lowercase() in dislikedArtistNames || (artistWeightByName[name.lowercase()] ?: 0.0) < 0.0
+
+    /** [iad1tya.echo.music.reco.QueueMode.Companion.Kind] of [name] for the queue's mode; null for a blank name. */
+    fun queueKind(name: String): QueueMode.Companion.Kind? = when {
+        name.isBlank() -> null
+        isRejectedArtist(name) -> QueueMode.Companion.Kind.REJECTED
+        isKnownArtist(name) -> QueueMode.Companion.Kind.KNOWN
+        else -> QueueMode.Companion.Kind.NEW
+    }
+
     /** Row 721 — what «Menos de esto» takes from a Home candidate ([SoftDislikeRank]); 0 when nothing of it was marked. */
     fun softPenalty(songId: String?, artistIds: List<String?>, artistNames: List<String>): Double =
         if (SoftDislikeRank.matches(disliked, songId, artistIds, artistNames)) SoftDislikeRank.HOME_PENALTY else 0.0

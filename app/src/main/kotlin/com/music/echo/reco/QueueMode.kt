@@ -16,16 +16,19 @@ enum class QueueMode(val pref: String) {
     companion object {
         fun fromPref(value: String?): QueueMode = entries.firstOrNull { it.pref == value } ?: BLEND
 
+        /** What the taste profile says of a candidate's artist. */
+        enum class Kind { KNOWN, NEW, REJECTED }
+
         /**
-         * [items] as [mode] wants them, order kept. [isKnown] says whether the taste profile knows the
-         * candidate's artist; null = cannot tell (no artist, no profile), which never counts against it.
-         * The other kind is dropped only when at least [minSurvivors] candidates remain; otherwise it is
-         * kept behind them, so a mode can never empty a batch.
+         * [items] as [mode] wants them, order kept. [kindOf] is null when nobody can tell (no artist, no
+         * profile), which never counts against a candidate; an artist the user rejected fits neither
+         * «familiar» nor «discover». What does not fit is dropped only when at least [minSurvivors]
+         * candidates remain; otherwise it is kept behind them, so a mode can never empty a batch.
          */
-        fun <T> select(items: List<T>, mode: QueueMode, minSurvivors: Int, isKnown: (T) -> Boolean?): List<T> {
+        fun <T> select(items: List<T>, mode: QueueMode, minSurvivors: Int, kindOf: (T) -> Kind?): List<T> {
             if (mode == BLEND) return items
-            val wantKnown = mode == FAMILIAR
-            val (fits, others) = items.partition { isKnown(it).let { known -> known == null || known == wantKnown } }
+            val wanted = if (mode == FAMILIAR) Kind.KNOWN else Kind.NEW
+            val (fits, others) = items.partition { kindOf(it).let { kind -> kind == null || kind == wanted } }
             return if (fits.size >= minSurvivors) fits else fits + others
         }
 

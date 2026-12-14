@@ -6,7 +6,18 @@ import org.junit.Test
 
 class QueueModeTest {
     private val known = setOf("a", "b", "c")
-    private fun isKnown(s: String): Boolean? = if (s == "?") null else s in known
+    private fun isKnown(s: String): QueueMode.Companion.Kind? = when {
+        s == "?" -> null
+        s == "bad" -> QueueMode.Companion.Kind.REJECTED
+        s in known -> QueueMode.Companion.Kind.KNOWN
+        else -> QueueMode.Companion.Kind.NEW
+    }
+
+    @Test
+    fun `an artist the user rejected fits neither mode`() {
+        assertEquals(listOf("x", "y", "z"), QueueMode.select(listOf("bad", "x", "y", "z"), QueueMode.DISCOVER, 3, ::isKnown))
+        assertEquals(listOf("a", "b", "c"), QueueMode.select(listOf("a", "bad", "b", "c"), QueueMode.FAMILIAR, 3, ::isKnown))
+    }
 
     @Test
     fun `blend changes nothing`() {

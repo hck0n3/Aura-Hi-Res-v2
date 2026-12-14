@@ -6239,6 +6239,14 @@ class MusicService :
                 else initialStatus.items.mapNotNull { it.metadata }
             // Row 345b — the collection's own NAME ("Cumbias cristianas") is the clearest style signal it has.
             radioSeedTitle = if (queue is iad1tya.echo.music.playback.queues.YouTubeQueue) null else initialStatus.title
+            // A tapped song's radio is the infinite queue's first batch (row 311): the mode judges it too.
+            if (!isRestore && queue is YouTubeQueue && initialStatus.items.size > 1 &&
+                (queue.automaticRadio || (tappedAnchor != null && queue.metricsPlaylistId.let { it == null || it.startsWith("RD") }))
+            ) {
+                val started = player.currentMediaItem?.mediaId
+                queueAddedIds.addAll(initialStatus.items.mapNotNull { it.mediaId.takeIf { id -> id != started } })
+                applyQueueMode(queueModeHint)
+            }
             // STUDY THE COLLECTION NOW, not when it ends (owner 2026-10-04: "quiero que la cola antes de
             // empezar estudie la playlist para saber con qué seguir"). The genre profile that steers the
             // continuation is built from GenreCache, and the only lookup of the collection's own artists
@@ -6778,12 +6786,32 @@ class MusicService :
     }
 
     /**
+     * Songs the queue added and then took back before they played were never heard: the no-repeat memories
+     * that counted them as queued let them go, so another mode can offer them again. Anything actually
+     * heard stays.
+     */
+    private fun forgetUnplayedQueued(items: List<MediaItem>) {
+        val unplayed = items.filter { it.mediaId.isNotEmpty() && it.mediaId !in sessionHeardIds }
+        if (unplayed.isEmpty()) return
+        val ids = unplayed.mapTo(HashSet()) { it.mediaId }
+        sessionPlayedIds.removeAll(ids)
+        queueAddedIds.removeAll(ids)
+        sessionPlayedDedupKeys.removeAll(unplayed.mapNotNull { it.dedupKeyOrNull() }.filterTo(HashSet()) { it !in sessionHeardDedupKeys })
+        noRepeatVersion.incrementAndGet()
+        val contextId = radioOriginContextId ?: return
+        scope.launch(Dispatchers.IO + SilentHandler) {
+            runCatching { database.deleteRadioContinuationPlayed(contextId, ids.toList()) }
+        }
+    }
+
+    /**
      * The user picked what the infinite queue leans towards. What the queue already added and has not
      * played is re-judged at once, like [setExactStyleOverride] does for the style.
      */
     internal fun applyQueueMode(mode: iad1tya.echo.music.reco.QueueMode) {
         queueModeHint = mode
-        if (mode == iad1tya.echo.music.reco.QueueMode.BLEND) return
+        // Shuffle plays in its own order: «what comes after the current index» is not what is left to play.
+        if (mode == iad1tya.echo.music.reco.QueueMode.BLEND || player.shuffleModeEnabled) return
         val tail = (player.currentMediaItemIndex + 1 until player.mediaItemCount)
             .map { player.getMediaItemAt(it) }
             .filter { it.mediaId in queueAddedIds }
@@ -6793,16 +6821,19 @@ class MusicService :
             val p = tasteProfile() ?: return@launch
             if (queueGeneration != generation) return@launch
             val keep = iad1tya.echo.music.reco.QueueMode.select(tail, mode, CONTEXT_DROP_MIN_SURVIVORS) { mi ->
-                mi.metadata?.artists?.firstOrNull()?.name?.let { p.isKnownArtist(it) }
+                mi.metadata?.artists?.firstOrNull()?.name?.let { p.queueKind(it) }
             }.mapTo(HashSet()) { it.mediaId }
             val drop = tail.map { it.mediaId }.filter { it !in keep }.toHashSet()
-            var removed = 0
+            val taken = ArrayList<MediaItem>()
             for (i in player.mediaItemCount - 1 downTo player.currentMediaItemIndex + 1) {
-                if (player.getMediaItemAt(i).mediaId in drop) {
+                val item = player.getMediaItemAt(i)
+                if (item.mediaId in drop) {
                     player.removeMediaItem(i)
-                    removed++
+                    taken.add(item)
                 }
             }
+            val removed = taken.size
+            forgetUnplayedQueued(taken)
             Timber.tag(TAG).i("QUEUE_MODE re-judged the queued tail: removed=%d of %d", removed, tail.size)
             if (removed > 0 && !player.hasNextMediaItem()) startRadioSeamlessly()
         }
@@ -7192,8 +7223,11 @@ class MusicService :
             val freshKey = k == null || batchKeys.add(k)
             freshId && freshKey
         }.let { ranked ->
-            iad1tya.echo.music.reco.QueueMode.select(ranked, queueModeHint, CONTEXT_DROP_MIN_SURVIVORS) { mi ->
-                mi.metadata?.artists?.firstOrNull()?.name?.let { name -> p?.isKnownArtist(name) }
+            // Only what the infinite queue adds on its own ([strictNoRepeat]); a list the user chose keeps every
+            // song (row 400) and a shaped artist radio keeps its mix ([keepOrder]).
+            if (!strictNoRepeat || keepOrder) ranked
+            else iad1tya.echo.music.reco.QueueMode.select(ranked, queueModeHint, CONTEXT_DROP_MIN_SURVIVORS) { mi ->
+                mi.metadata?.artists?.firstOrNull()?.name?.let { name -> p?.queueKind(name) }
             }
         }
         val unheard = if (usePattern && patternLane != null && patternContextArtist != null && ctxProfile != null) {
