@@ -112,21 +112,52 @@ object FollowedReleaseSave {
         return gap <= 2 || gap * 5 <= maxOf(a, b)
     }
 
+    /** Ninth review: what a copy's YouTube page read gave — its facts, «no such album» (HTTP 404), or nothing (any other failure). */
+    sealed interface PageRead {
+        data class Read(val facts: AlbumFacts) : PageRead
+        data object Gone : PageRead
+        data object Failed : PageRead
+    }
+
+    /**
+     * Ninth review: whether the library or the database already has [row]'s release. [YES]/[NO]: decided. [UNKNOWN]: a copy could not
+     * be read (network, 401/403/429, 5xx, the pass's read budget) — undecided this pass, never a try. [TOO_MANY]: more than
+     * [MAX_COPY_READS] copies to read — counted as a try (then left unsaved: when in doubt, not saved).
+     */
+    enum class Have { YES, NO, UNKNOWN, TOO_MANY }
+
+    /** Ninth review: at most this many copies' pages read for one row (rule 7; one row never takes the whole pass's budget). */
+    const val MAX_COPY_READS = 4
+
     /**
      * Fifth review: whether the library already has [row]'s release — the first copy that is it ends the search (each page read is a
      * request: rule 7). An album of the device's files ([LibraryAlbum.isLocal]) has no page: sixth review, it is compared by what its
      * tags gave (artist, year, songs; unknown is no difference). Eighth review: [copies] are the library's and the other albums stored
      * in the database (saved or not); one stored without its artist (a Spotify import, a device sync's shell, a compilation) is
-     * compared by its YouTube page ([read]; null when it could not be read or the read budget is spent), never by its title alone —
-     * those come last. Null: such a copy could not be read and none was it — undecided this pass, nothing saved.
+     * compared by its YouTube page ([read]), never by its title alone — those come last. Ninth review: a copy YouTube says does not
+     * exist (404) is no copy; one that could not be read leaves the row [Have.UNKNOWN]; past [MAX_COPY_READS], [Have.TOO_MANY].
      */
-    inline fun haveCopy(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copies: List<LibraryAlbum>, read: (String) -> AlbumFacts?): Boolean? {
+    inline fun haveCopy(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copies: List<LibraryAlbum>, read: (String) -> PageRead): Have {
         var unread = false
+        var reads = 0
         for (copy in copies.sortedBy { needsPage(it) }) {
-            val facts = if (needsPage(copy)) read(copy.id) else copy.facts
-            if (facts == null) unread = true else if (sameRelease(row, rowAlbum, facts)) return true
+            val facts = if (!needsPage(copy)) {
+                copy.facts
+            } else {
+                if (reads == MAX_COPY_READS) return if (unread) Have.UNKNOWN else Have.TOO_MANY
+                reads++
+                when (val page = read(copy.id)) {
+                    is PageRead.Read -> page.facts
+                    PageRead.Gone -> null
+                    PageRead.Failed -> {
+                        unread = true
+                        null
+                    }
+                }
+            }
+            if (facts != null && sameRelease(row, rowAlbum, facts)) return Have.YES
         }
-        return if (unread) null else false
+        return if (unread) Have.UNKNOWN else Have.NO
     }
 
     /** Eighth review: a copy stored without its artist that YouTube can tell about (not an album of the device's files). */
@@ -136,23 +167,17 @@ object FollowedReleaseSave {
     fun isSingle(rowAlbum: AlbumFacts): Boolean = rowAlbum.songCount in 1..MAX_SINGLE_SONGS
 
     /**
-     * Eighth review of row 1268: the part of a title SQLite's `LIKE` can find whatever its case and accents
-     * (`DatabaseDao.albumIdsTitledLike`, case-insensitive only for ASCII): its longest run of ASCII letters and digits, at least
-     * [MIN_LIKE_CHARS] long («Mañana Será Bonito» → «Bonito»); a title without one, written in a script with no case («봄날»), as it is;
-     * none for a short one («A», «X», «1») nor for one in a cased script without such a run («Ñu», «Любовь»): the artist's albums are
-     * looked up instead (rule 7: never the whole table).
+     * Ninth review of row 1268: every album stored in the database by [titleKey] (`DatabaseDao.albumIdsAndTitles`, id and title only,
+     * read once a pass): compared in Kotlin, so «Tú», «AM», «Canción» against «Cancion», «Любовь» or «The End» among thousands are all
+     * found — SQLite's `LIKE` missed short, accented and cased non-ASCII titles and cut a common word's matches off.
      */
-    fun likeFragment(raw: String): String? {
-        val title = UpcomingDueCheck.creditlessTitle(raw).trim()
-        ASCII_WORD.findAll(title).map { it.value }.maxByOrNull { it.length }?.takeIf { it.length >= MIN_LIKE_CHARS }?.let { return it }
-        val caseless = title.codePoints().anyMatch { Character.isLetter(it) && !Character.isUpperCase(it) && !Character.isLowerCase(it) }
-        return title.takeIf { caseless && it.codePointCount(0, it.length) >= 2 }
-    }
+    fun titleIndex(albums: List<iad1tya.echo.music.db.entities.AlbumIdTitle>): Map<String, List<String>> =
+        albums.groupBy({ titleKey(it.title) }, { it.id }).filterKeys { it.isNotBlank() }
 
-    private val ASCII_WORD = Regex("[A-Za-z0-9]+")
-
-    /** Eighth review: shorter ASCII fragments are not searched with `LIKE`. */
-    const val MIN_LIKE_CHARS = 3
+    /** Ninth review: the stored albums of [row]'s title — the store's or YouTube's ([youtubeTitle]) — other than its own. */
+    fun storedTitled(row: ReleaseRadarItem, youtubeTitle: String?, index: Map<String, List<String>>): List<String> =
+        listOfNotNull(titleKey(row.title), youtubeTitle?.let(::titleKey)).filter { it.isNotBlank() }.distinct()
+            .flatMap { index[it].orEmpty() }.distinct().filter { it != row.playId }
 
     /** Seventh review: [title] is [row]'s by [titleKey] — the store's title or YouTube's ([youtubeTitle]). */
     fun sameTitle(row: ReleaseRadarItem, youtubeTitle: String?, title: String): Boolean {

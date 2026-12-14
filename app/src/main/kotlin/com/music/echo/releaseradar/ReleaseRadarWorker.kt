@@ -1535,14 +1535,12 @@ class ReleaseRadarWorker(
         val pages = HashMap<String, AlbumPage?>()
         var reads = 0
         var outOfReads = false
-        // Sixth review: a read the network failed is no reason to give a release up (a train, a network that blocks YouTube).
+        // Sixth review: a read the network failed is no reason to give a release up (a train, a network that blocks YouTube). Eighth
+        // review: only YouTube's «no such album» (HTTP 404) is a definite answer — a 401/403/429 fails every read alike.
         val offline = HashSet<String>()
+        val notFound = HashSet<String>()
         var answered = 0
-        var rowOffline = false
-        // Seventh review: YouTube said this album does not exist (an HTTP 4xx answer): the server answered.
-        var rowRefused = false
         suspend fun page(albumId: String): AlbumPage? {
-            if (albumId in offline) rowOffline = true
             if (pages.containsKey(albumId)) return pages[albumId]
             if (reads >= FollowedReleaseSave.MAX_PAGE_READS) {
                 outOfReads = true
@@ -1554,14 +1552,10 @@ class ReleaseRadarWorker(
             // A cancelled pass (WorkManager) stops here, nothing counted.
             if (error is kotlin.coroutines.cancellation.CancellationException) throw error
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            if (FollowedReleaseSave.isNetworkError(error)) {
-                offline += albumId
-                rowOffline = true
-            }
-            // Eighth review: only YouTube's «no such album» (HTTP 404) — a 401/403/429 fails every read alike.
+            if (FollowedReleaseSave.isNetworkError(error)) offline += albumId
             val status = generateSequence(error) { it.cause }.take(8)
                 .firstNotNullOfOrNull { (it as? io.ktor.client.plugins.ResponseException)?.response?.status?.value }
-            if (FollowedReleaseSave.isNotFound(status)) rowRefused = true
+            if (FollowedReleaseSave.isNotFound(status)) notFound += albumId
             return result.getOrNull().also {
                 if (it != null) answered++
                 pages[albumId] = it
@@ -1570,6 +1564,16 @@ class ReleaseRadarWorker(
         fun factsOf(page: AlbumPage): FollowedReleaseSave.AlbumFacts {
             val artists = page.album.artists.orEmpty()
             return FollowedReleaseSave.AlbumFacts(artists.map { it.name }, artists.mapNotNull { it.id }, page.album.year, page.songs.size)
+        }
+        // Ninth review: every stored album's id and title, read once a pass and only when a row needs it (a few thousand short rows:
+        // one query and one fold each, not per row); null when the read failed.
+        var index: Map<String, List<String>>? = null
+        suspend fun titleIndex(database: MusicDatabase): Map<String, List<String>>? = index ?: try {
+            FollowedReleaseSave.titleIndex(database.albumIdsAndTitles()).also { index = it }
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
         }
         val tries = FollowedReleaseSave.readTries(prefs.getStringSet(AUTO_SAVE_TRIES_KEY, null).orEmpty()).toMutableMap()
         val saved = ArrayList<String>()
@@ -1591,42 +1595,45 @@ class ReleaseRadarWorker(
                 setAside += row.playId
                 continue
             }
-            rowOffline = false
-            rowRefused = false
             val rowPage = page(row.playId)
-            val have: Boolean? = rowPage?.let { found ->
+            val have: FollowedReleaseSave.Have? = rowPage?.let { found ->
                 val rowAlbum = factsOf(found)
                 val songs = if (FollowedReleaseSave.isSingle(rowAlbum)) found.songs.map { it.id } else emptyList()
-                // Sixth review: another edition of it stored in the database, saved or not (saved and taken out, it stays out) — eighth
-                // review: the artist's stored albums, and the albums whose title holds the title's searchable part (likeFragment: also one
-                // stored without artists or songs, a device sync's shell, or whose songs point elsewhere); then by the title's key.
-                val byTitle = listOf(row.title, found.album.title).mapNotNull(FollowedReleaseSave::likeFragment).distinct()
-                    .flatMap { database.albumIdsTitledLike(it) }
-                    .filter { FollowedReleaseSave.sameTitle(row, found.album.title, it.title) }
-                    .mapNotNull { database.album(it.id).first() }
-                val byArtist = (rowAlbum.artistIds + row.artistId).filter { it.isNotBlank() }.distinct()
-                    .flatMap { database.artistAlbumsPreview(it, Int.MAX_VALUE).first() }
-                    .filter { FollowedReleaseSave.sameTitle(row, found.album.title, it.album.title) }
-                val stored = (byTitle + byArtist).distinctBy { it.album.id }.filter { it.album.id != row.playId }.map { a ->
-                    FollowedReleaseSave.LibraryAlbum(
-                        a.album.id,
-                        a.album.title,
-                        FollowedReleaseSave.AlbumFacts(a.artists.map { it.name }, a.artists.map { it.id }, a.album.year, a.album.songCount),
-                        a.album.isLocal,
-                    )
-                }
+                // Sixth review: another edition of it stored in the database, saved or not (saved and taken out, it stays out). Ninth
+                // review: by title among EVERY stored album (also one without artists or songs, a device sync's shell, or whose songs
+                // point elsewhere), with the artist's stored albums; the table's ids and titles are read once a pass. Not readable: the
+                // row is undecided — a lookup that could not be complete never lets it be saved.
+                val titled = titleIndex(database)?.let { FollowedReleaseSave.storedTitled(row, found.album.title, it) }
                 if (songs.isNotEmpty() && database.getSongsByIds(songs).any { it.song.liked || it.song.inLibrary != null }) {
-                    true
+                    FollowedReleaseSave.Have.YES
+                } else if (titled == null) {
+                    FollowedReleaseSave.Have.UNKNOWN
                 } else {
-                    // One stored without its artist is read from YouTube, never taken by its title alone (eighth review).
+                    val byTitle = titled.mapNotNull { database.album(it).first() }
+                    val byArtist = (rowAlbum.artistIds + row.artistId).filter { it.isNotBlank() }.distinct()
+                        .flatMap { database.artistAlbumsPreview(it, Int.MAX_VALUE).first() }
+                        .filter { FollowedReleaseSave.sameTitle(row, found.album.title, it.album.title) }
+                    val stored = (byTitle + byArtist).distinctBy { it.album.id }.filter { it.album.id != row.playId }.map { a ->
+                        FollowedReleaseSave.LibraryAlbum(
+                            a.album.id,
+                            a.album.title,
+                            FollowedReleaseSave.AlbumFacts(a.artists.map { it.name }, a.artists.map { it.id }, a.album.year, a.album.songCount),
+                            a.album.isLocal,
+                        )
+                    }
+                    // One stored without its artist is read from YouTube, never taken by its title alone (eighth review); ninth review: a
+                    // 404 is no copy, any other failure leaves the row undecided, more than MAX_COPY_READS to read is a try.
                     val copies = (FollowedReleaseSave.copiesOf(row, found.album.title, library) + stored).distinctBy { it.id }
-                    FollowedReleaseSave.haveCopy(row, rowAlbum, copies) { id -> page(id)?.let(::factsOf) }
+                    FollowedReleaseSave.haveCopy(row, rowAlbum, copies) { id ->
+                        page(id)?.let { FollowedReleaseSave.PageRead.Read(factsOf(it)) }
+                            ?: if (id in notFound) FollowedReleaseSave.PageRead.Gone else FollowedReleaseSave.PageRead.Failed
+                    }
                 }
             }
-            when {
+            when (have) {
                 // A release already in the library as another copy is remembered too — taken out later, it is not saved again.
-                have == true -> setAside += row.playId
-                have == false -> if (
+                FollowedReleaseSave.Have.YES -> setAside += row.playId
+                FollowedReleaseSave.Have.NO -> if (
                     try {
                         saveAlbumToLibrary(database, row.playId, download = false, known = rowPage)
                     } catch (e: kotlin.coroutines.cancellation.CancellationException) {
@@ -1647,11 +1654,15 @@ class ReleaseRadarWorker(
                     // Seventh review: not saved (a database failure): a try, whatever the network.
                     failed += row.playId to true
                 }
-                // Read budget spent: asked again next pass, not counted.
-                outOfReads -> undecided++
-                // A page the network did not bring: asked again next pass, never counted.
-                rowOffline -> undecided++
-                else -> failed += row.playId to rowRefused
+                // Ninth review: too many copies to read — a try (when in doubt, not saved).
+                FollowedReleaseSave.Have.TOO_MANY -> failed += row.playId to true
+                // A copy (or the stored albums) could not be read: asked again next pass, never a try.
+                FollowedReleaseSave.Have.UNKNOWN -> undecided++
+                // The row's own page: the read budget spent or the network — asked again, never counted; otherwise a failure.
+                null -> when {
+                    outOfReads || row.playId in offline -> undecided++
+                    else -> failed += row.playId to (row.playId in notFound)
+                }
             }
         }
         // A failed read counts against MAX_TRIES (then left unsaved for good) only when the server answered: it said the album does not

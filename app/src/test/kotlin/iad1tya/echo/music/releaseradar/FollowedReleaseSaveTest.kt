@@ -9,6 +9,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import iad1tya.echo.music.releaseradar.FollowedReleaseSave.Have
 
 /**
  * Registry row 1268 — owner 2026-12-14: a NEW option, OFF by default, «Guardar en mi Biblioteca los estrenos de los artistas que sigo».
@@ -167,32 +168,37 @@ class FollowedReleaseSaveTest {
         assertEquals(listOf("MPREb_ig"), FollowedReleaseSave.copiesOf(row("MPREb_new", title = "Insta"), "Instagram", library).map { it.id })
     }
 
+    /** A page read in a test: the facts given, «no such album» for an id starting «gone», else a failed read. */
+    private fun read(pages: Map<String, FollowedReleaseSave.AlbumFacts>, id: String): FollowedReleaseSave.PageRead =
+        pages[id]?.let { FollowedReleaseSave.PageRead.Read(it) }
+            ?: if (id.startsWith("gone")) FollowedReleaseSave.PageRead.Gone else FollowedReleaseSave.PageRead.Failed
+
     @Test
     fun `the first copy that is the release ends the search, and a page is read only when the library cannot tell`() {
         val row = row("MPREb_new", artist = "Bad Bunny", title = "Nadie Sabe")
         val reads = ArrayList<String>()
         fun have(copies: List<FollowedReleaseSave.LibraryAlbum>, pages: Map<String, FollowedReleaseSave.AlbumFacts> = emptyMap()) =
-            FollowedReleaseSave.haveCopy(row, facts(22), copies) { id -> reads += id; pages[id] }
+            FollowedReleaseSave.haveCopy(row, facts(22), copies) { id -> reads += id; read(pages, id) }
         // Lazy: a matching copy first, the import after it is never read.
-        assertEquals(true, have(listOf(lib("MPREb_explicit", "Nadie Sabe", facts(22)), lib("MPREb_import", "Nadie Sabe", unknown))))
+        assertEquals(Have.YES, have(listOf(lib("MPREb_explicit", "Nadie Sabe", facts(22)), lib("MPREb_import", "Nadie Sabe", unknown))))
         assertTrue(reads.isEmpty())
         // The import is read; once it is the release, the next one is not.
-        assertEquals(true, have(listOf(lib("MPREb_import", "Nadie Sabe", unknown), lib("MPREb_import2", "Nadie Sabe", unknown)), mapOf("MPREb_import" to facts(22))))
+        assertEquals(Have.YES, have(listOf(lib("MPREb_import", "Nadie Sabe", unknown), lib("MPREb_import2", "Nadie Sabe", unknown)), mapOf("MPREb_import" to facts(22))))
         assertEquals(listOf("MPREb_import"), reads)
         reads.clear()
         // An album of the device's files: never read; his → had, another artist's → not a copy.
-        assertEquals(true, have(listOf(lib("local1", "Nadie Sabe", facts(0, year = null), local = true))))
-        assertEquals(true, have(listOf(lib("local4", "Nadie Sabe", facts(21), local = true))))
+        assertEquals(Have.YES, have(listOf(lib("local1", "Nadie Sabe", facts(0, year = null), local = true))))
+        assertEquals(Have.YES, have(listOf(lib("local4", "Nadie Sabe", facts(21), local = true))))
         // Sixth review: by its tags too — a one-song FLAC «X» or a 2014 local record of the title is not the new album.
-        assertEquals(false, have(listOf(lib("local5", "Nadie Sabe", facts(1), local = true))))
-        assertEquals(false, have(listOf(lib("local6", "Nadie Sabe", facts(22, year = 2014), local = true))))
-        assertEquals(false, have(listOf(lib("local2", "Nadie Sabe", facts(0, year = null, artists = listOf("Otro")), local = true))))
-        assertEquals(false, have(listOf(lib("local3", "Nadie Sabe", unknown, local = true))))
+        assertEquals(Have.NO, have(listOf(lib("local5", "Nadie Sabe", facts(1), local = true))))
+        assertEquals(Have.NO, have(listOf(lib("local6", "Nadie Sabe", facts(22, year = 2014), local = true))))
+        assertEquals(Have.NO, have(listOf(lib("local2", "Nadie Sabe", facts(0, year = null, artists = listOf("Otro")), local = true))))
+        assertEquals(Have.NO, have(listOf(lib("local3", "Nadie Sabe", unknown, local = true))))
         assertTrue(reads.isEmpty())
         // A copy that could not be read and no other one: undecided; a later one that is the release still decides.
-        assertNull(have(listOf(lib("MPREb_gone", "Nadie Sabe", unknown))))
-        assertEquals(true, have(listOf(lib("MPREb_gone", "Nadie Sabe", unknown), lib("MPREb_explicit", "Nadie Sabe", facts(22)))))
-        assertEquals(false, have(listOf(lib("MPREb_single", "Nadie Sabe", facts(1)))))
+        assertEquals(Have.UNKNOWN, have(listOf(lib("MPREb_gone", "Nadie Sabe", unknown))))
+        assertEquals(Have.YES, have(listOf(lib("MPREb_gone", "Nadie Sabe", unknown), lib("MPREb_explicit", "Nadie Sabe", facts(22)))))
+        assertEquals(Have.NO, have(listOf(lib("MPREb_single", "Nadie Sabe", facts(1)))))
     }
 
     @Test
@@ -215,26 +221,26 @@ class FollowedReleaseSaveTest {
         val explicit = lib("MPREb_explicit", "Nadie Sabe", facts(22, ids = listOf("UCbb")))
         val reads = ArrayList<String>()
         fun have(stored: List<FollowedReleaseSave.LibraryAlbum>, pages: Map<String, FollowedReleaseSave.AlbumFacts> = emptyMap(), r: ReleaseRadarItem = row) =
-            FollowedReleaseSave.haveCopy(r, facts(22), stored) { id -> reads += id; pages[id] }
+            FollowedReleaseSave.haveCopy(r, facts(22), stored) { id -> reads += id; read(pages, id) }
         // Stored in the database, saved and taken out (no bookmark): still that release.
-        assertEquals(true, have(listOf(explicit)))
-        assertEquals(false, have(listOf(lib("MPREb_s", "Nadie Sabe", facts(1, ids = listOf("UCbb"))))))
-        assertEquals(false, have(listOf(lib("MPREb_y", "Nadie Sabe", facts(22, year = 2014, ids = listOf("UCbb"))))))
-        assertEquals(false, have(listOf(lib("MPREb_o", "Nadie Sabe", facts(22, artists = listOf("Otro"), ids = listOf("UCo"))))))
+        assertEquals(Have.YES, have(listOf(explicit)))
+        assertEquals(Have.NO, have(listOf(lib("MPREb_s", "Nadie Sabe", facts(1, ids = listOf("UCbb"))))))
+        assertEquals(Have.NO, have(listOf(lib("MPREb_y", "Nadie Sabe", facts(22, year = 2014, ids = listOf("UCbb"))))))
+        assertEquals(Have.NO, have(listOf(lib("MPREb_o", "Nadie Sabe", facts(22, artists = listOf("Otro"), ids = listOf("UCo"))))))
         assertTrue(reads.isEmpty())
         // Seventh review: the option saved K, the pass was cancelled before its last write, the user took K out — K stays stored without
         // its bookmark: another edition is not saved (and K itself is set aside by the stored-album check, pinned below).
-        assertEquals(true, have(listOf(lib("MPREb_K", "Nadie Sabe", facts(22, ids = listOf("UCbb")))), r = row.copy(playId = "MPREb_other")))
+        assertEquals(Have.YES, have(listOf(lib("MPREb_K", "Nadie Sabe", facts(22, ids = listOf("UCbb")))), r = row.copy(playId = "MPREb_other")))
         // Eighth review: one stored without its artist (a device sync's shell, a compilation) is read, never taken by its title alone —
         // another artist's single «Perdón» from the other phone does not keep his album out.
-        assertEquals(false, have(listOf(lib("MPREb_shell", "Nadie Sabe", unknown)), mapOf("MPREb_shell" to facts(1, artists = listOf("Otro"), ids = listOf("UCo")))))
+        assertEquals(Have.NO, have(listOf(lib("MPREb_shell", "Nadie Sabe", unknown)), mapOf("MPREb_shell" to facts(1, artists = listOf("Otro"), ids = listOf("UCo")))))
         assertEquals(listOf("MPREb_shell"), reads)
-        assertEquals(true, have(listOf(lib("MPREb_shell2", "Nadie Sabe", facts(0, artists = emptyList()))), mapOf("MPREb_shell2" to facts(22, ids = listOf("UCbb")))))
+        assertEquals(Have.YES, have(listOf(lib("MPREb_shell2", "Nadie Sabe", facts(0, artists = emptyList()))), mapOf("MPREb_shell2" to facts(22, ids = listOf("UCbb")))))
         // Not readable (or the budget spent): undecided this pass — asked again, not set aside for good by it.
-        assertNull(have(listOf(lib("MPREb_shell3", "Nadie Sabe", unknown))))
+        assertEquals(Have.UNKNOWN, have(listOf(lib("MPREb_shell3", "Nadie Sabe", unknown))))
         // Those that tell come first: the shell is not read when an edition already decides.
         reads.clear()
-        assertEquals(true, have(listOf(lib("MPREb_shell4", "Nadie Sabe", unknown), explicit)))
+        assertEquals(Have.YES, have(listOf(lib("MPREb_shell4", "Nadie Sabe", unknown), explicit)))
         assertTrue(reads.isEmpty())
         // By its title's key, the store's or YouTube's.
         assertTrue(FollowedReleaseSave.sameTitle(row, null, "NADIE SABE"))
@@ -244,17 +250,52 @@ class FollowedReleaseSaveTest {
     }
 
     @Test
-    fun `the stored albums are searched by a part of the title LIKE finds whatever its case and accents, never by a tiny one`() {
-        assertEquals("Bonito", FollowedReleaseSave.likeFragment("Mañana Será Bonito"))
-        assertEquals("Instagram", FollowedReleaseSave.likeFragment("Instagram (feat. Blessd & Wisin)"))
-        assertEquals("봄날", FollowedReleaseSave.likeFragment("봄날"))
-        assertEquals("Japanese", FollowedReleaseSave.likeFragment("사랑 (Japanese ver.)"))
-        assertNull(FollowedReleaseSave.likeFragment("A"))
-        assertNull(FollowedReleaseSave.likeFragment("X"))
-        assertNull(FollowedReleaseSave.likeFragment("1"))
-        assertNull(FollowedReleaseSave.likeFragment("Ñu"))
-        assertNull("a cased script: SQLite would miss its other case", FollowedReleaseSave.likeFragment("Любовь"))
-        assertNull(FollowedReleaseSave.likeFragment("ab"))
+    fun `a copy YouTube says does not exist is none, one that fails leaves the row undecided, too many is a try`() {
+        val row = row("MPREb_new", artist = "Bad Bunny", title = "Nadie Sabe")
+        val reads = ArrayList<String>()
+        fun have(copies: List<FollowedReleaseSave.LibraryAlbum>, pages: Map<String, FollowedReleaseSave.AlbumFacts> = emptyMap()) =
+            FollowedReleaseSave.haveCopy(row, facts(22), copies) { id -> reads += id; read(pages, id) }
+        // Ninth review: a 404 on a copy is no copy; a 401/403/429, 5xx or the network: undecided, never a try.
+        assertEquals(Have.NO, have(listOf(lib("gone1", "Nadie Sabe", unknown))))
+        assertEquals(Have.UNKNOWN, have(listOf(lib("gone1", "Nadie Sabe", unknown), lib("MPREb_429", "Nadie Sabe", unknown))))
+        // At most MAX_COPY_READS copies read for a row: «Greatest Hits» against eleven imports of other artists' is a try, not 12 reads.
+        reads.clear()
+        val imports = (1..11).map { lib("MPREb_gh$it", "Greatest Hits", unknown) }
+        val others = imports.associate { it.id to facts(15, artists = listOf("Otro ${it.id}"), ids = listOf("UC${it.id}")) }
+        assertEquals(Have.TOO_MANY, have(imports, others))
+        assertEquals(FollowedReleaseSave.MAX_COPY_READS, reads.size)
+        assertEquals(4, FollowedReleaseSave.MAX_COPY_READS)
+        // Within the cap it decides; one found within it still counts.
+        assertEquals(Have.NO, have(imports.take(4), others))
+        assertEquals(Have.YES, have(imports.take(3) + lib("MPREb_his", "Greatest Hits", unknown), others + ("MPREb_his" to facts(22))))
+        // A failure within the cap: undecided (never a try), even past it.
+        assertEquals(Have.UNKNOWN, have(imports.take(2) + lib("MPREb_fail", "Greatest Hits", unknown) + imports.drop(2), others))
+    }
+
+    @Test
+    fun `every stored album of the title is found - short, accented, in any script, among thousands`() {
+        fun t(id: String, title: String) = iad1tya.echo.music.db.entities.AlbumIdTitle(id, title)
+        // Ninth review: compared in Kotlin by the title's key, not by SQLite's LIKE (no fragment, no limit).
+        val noise = (1..5000).map { t("MPREb_n$it", "The Album $it") }
+        val index = FollowedReleaseSave.titleIndex(
+            noise + listOf(
+                t("MPREb_am", "AM"), t("MPREb_tu", "TÚ"), t("MPREb_cancion", "Canción"), t("MPREb_ru", "ЛЮБОВЬ"), t("MPREb_end", "The End"),
+                t("MPREb_x", "X (Explicit)"), t("MPREb_30", "30"), t("MPREb_dots", "..."),
+            ),
+        )
+        fun stored(title: String, yt: String? = null, playId: String = "MPREb_new") =
+            FollowedReleaseSave.storedTitled(row(playId, title = title), yt, index)
+        assertEquals(listOf("MPREb_am"), stored("AM"))
+        assertEquals(listOf("MPREb_tu"), stored("Tú"))
+        assertEquals("accents ignored", listOf("MPREb_cancion"), stored("Cancion"))
+        assertEquals(listOf("MPREb_ru"), stored("Любовь"))
+        assertEquals("a common word among thousands is not cut off", listOf("MPREb_end"), stored("The End"))
+        assertEquals(listOf("MPREb_x"), stored("X"))
+        assertEquals(listOf("MPREb_30"), stored("30"))
+        assertEquals("by YouTube's title", listOf("MPREb_am"), stored("A.M.", yt = "AM"))
+        assertTrue("never its own album", stored("AM", playId = "MPREb_am").isEmpty())
+        assertTrue(stored("Otro").isEmpty())
+        assertTrue(index.keys.none { it.isBlank() })
     }
 
     @Test
@@ -317,13 +358,21 @@ class FollowedReleaseSaveTest {
         // Sixth and seventh reviews.
         // Eighth review: the stored editions go with the library's copies (one without its artist is read).
         assertTrue("another edition stored", pass.contains(
-            "val copies = (FollowedReleaseSave.copiesOf(row, found.album.title, library) + stored).distinctBy { it.id }\n                    FollowedReleaseSave.haveCopy(row, rowAlbum, copies) { id -> page(id)?.let(::factsOf) }"))
-        assertTrue("by a searchable part of either title", pass.contains(
-            "val byTitle = listOf(row.title, found.album.title).mapNotNull(FollowedReleaseSave::likeFragment).distinct()\n                    .flatMap { database.albumIdsTitledLike(it) }"))
+            "val copies = (FollowedReleaseSave.copiesOf(row, found.album.title, library) + stored).distinctBy { it.id }\n                    FollowedReleaseSave.haveCopy(row, rowAlbum, copies) { id ->"))
+        assertTrue("a 404 is no copy, any other failure undecided", pass.contains(
+            "?: if (id in notFound) FollowedReleaseSave.PageRead.Gone else FollowedReleaseSave.PageRead.Failed"))
+        assertTrue("a copy that could not be read is never a try", pass.contains("FollowedReleaseSave.Have.UNKNOWN -> undecided++"))
+        assertTrue("too many copies to read is one", pass.contains("FollowedReleaseSave.Have.TOO_MANY -> failed += row.playId to true"))
+        assertTrue("by title among every stored album", pass.contains(
+            "val titled = titleIndex(database)?.let { FollowedReleaseSave.storedTitled(row, found.album.title, it) }"))
+        assertTrue("an incomplete lookup never saves", pass.contains("} else if (titled == null) {\n                    FollowedReleaseSave.Have.UNKNOWN"))
+        assertTrue("read once a pass", pass.contains("index ?: try {\n            FollowedReleaseSave.titleIndex(database.albumIdsAndTitles()).also { index = it }"))
+        assertTrue(pass.contains("val byTitle = titled.mapNotNull { database.album(it).first() }"))
         assertTrue("and by the artist's stored albums", pass.contains(".flatMap { database.artistAlbumsPreview(it, Int.MAX_VALUE).first() }"))
+        assertFalse(pass.contains("likeFragment"))
         assertTrue(pass.contains("val stored = (byTitle + byArtist).distinctBy { it.album.id }.filter { it.album.id != row.playId }"))
-        assertTrue("a plain read of two columns, no schema change", main("db/DatabaseDao.kt").contains(
-            "@Query(\"SELECT id, title FROM album WHERE title LIKE '%' || :fragment || '%' LIMIT 200\")\n    suspend fun albumIdsTitledLike(fragment: String): List<AlbumIdTitle>"))
+        assertTrue("a plain read of two columns, no schema change, no LIKE, no limit", main("db/DatabaseDao.kt").contains(
+            "@Query(\"SELECT id, title FROM album\")\n    suspend fun albumIdsAndTitles(): List<AlbumIdTitle>"))
         assertFalse(pass.contains("hadInHand"))
         assertFalse("no marker lets the option past a removal", pass.contains("radarStored"))
         assertFalse(worker.contains("release_radar_auto_save_stored"))
@@ -335,18 +384,19 @@ class FollowedReleaseSaveTest {
         assertFalse(pass.contains("runCatching { saveAlbumToLibrary"))
         assertTrue("a save that failed is a try", pass.contains("} else {\n                    // Seventh review: not saved (a database failure): a try, whatever the network.\n                    failed += row.playId to true"))
         assertTrue("nor in a read", pass.contains("if (error is kotlin.coroutines.cancellation.CancellationException) throw error"))
-        assertTrue(pass.contains("if (FollowedReleaseSave.isNetworkError(error)) {\n                offline += albumId\n                rowOffline = true"))
-        assertTrue("YouTube's «no such album», a 404 only", pass.contains("if (FollowedReleaseSave.isNotFound(status)) rowRefused = true"))
+        assertTrue(pass.contains("if (FollowedReleaseSave.isNetworkError(error)) offline += albumId"))
+        assertTrue("YouTube's «no such album», a 404 only", pass.contains("if (FollowedReleaseSave.isNotFound(status)) notFound += albumId"))
         assertFalse(pass.contains("ClientRequestException"))
-        assertTrue("a network failure is never a try", pass.contains("rowOffline -> undecided++\n                else -> failed += row.playId to rowRefused"))
-        assertTrue("decided with every read of the pass known", pass.indexOf("for ((playId, refused) in failed) {") > pass.lastIndexOf("page(id)?.let(::factsOf)"))
+        assertTrue("a network failure is never a try", pass.contains(
+            "null -> when {\n                    outOfReads || row.playId in offline -> undecided++\n                    else -> failed += row.playId to (row.playId in notFound)"))
+        assertTrue("decided with every read of the pass known", pass.indexOf("for ((playId, refused) in failed) {") > pass.lastIndexOf("page(id)?.let { FollowedReleaseSave.PageRead.Read(factsOf(it)) }").also { assertTrue(it > 0) })
         assertTrue(pass.contains("if (!FollowedReleaseSave.countsAsTry(networkFailed = false, answeredThisPass = answered, notFound = refused)) {"))
         assertTrue("pages read a pass are bounded", pass.contains("if (reads >= FollowedReleaseSave.MAX_PAGE_READS) {\n                outOfReads = true"))
         assertTrue("by the store's title and YouTube's", pass.contains("FollowedReleaseSave.copiesOf(row, found.album.title, library)"))
         assertTrue("a single's songs already his", pass.contains("database.getSongsByIds(songs).any { it.song.liked || it.song.inLibrary != null }"))
         assertTrue("given up after MAX_TRIES passes, never saved", pass.contains(
             "if (count >= FollowedReleaseSave.MAX_TRIES) {\n                tries -= playId\n                setAside += playId"))
-        assertTrue("the budget spent is not a failure", pass.contains("outOfReads -> undecided++"))
+        assertTrue("the budget spent is not a failure", pass.contains("outOfReads || row.playId in offline -> undecided++"))
         assertTrue("saved this pass: in the library for the next rows", pass.contains(
             "rowPage?.let { libraryAlbums += FollowedReleaseSave.LibraryAlbum(row.playId, it.album.title, factsOf(it)) }\n                    library = FollowedReleaseSave.libraryByTitle(libraryAlbums)"))
         assertTrue(pass.contains(".putStringSet(AUTO_SAVE_TRIES_KEY, FollowedReleaseSave.writeTries(tries, due))"))

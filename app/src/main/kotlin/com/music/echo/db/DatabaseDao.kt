@@ -1192,12 +1192,12 @@ interface DatabaseDao {
     }.map { it.reversed(descending) }
 
     /**
-     * Row 1268 (seventh review): the stored albums whose title contains [fragment], saved or not, with or without artists or songs — a
-     * removed edition (or a device sync's shell) keeps «Guardar … los estrenos de los artistas que sigo» from saving its release again.
-     * Eighth review: only id and title (rule 7), at most 200.
+     * Row 1268 (ninth review): every stored album's id and title, saved or not, with or without artists or songs — a removed edition (or
+     * a device sync's shell) keeps «Guardar … los estrenos de los artistas que sigo» from saving its release again. Two short columns,
+     * read once a radar pass; the titles are compared in Kotlin (SQLite's `LIKE` misses accents and non-ASCII case).
      */
-    @Query("SELECT id, title FROM album WHERE title LIKE '%' || :fragment || '%' LIMIT 200")
-    suspend fun albumIdsTitledLike(fragment: String): List<AlbumIdTitle>
+    @Query("SELECT id, title FROM album")
+    suspend fun albumIdsAndTitles(): List<AlbumIdTitle>
 
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
