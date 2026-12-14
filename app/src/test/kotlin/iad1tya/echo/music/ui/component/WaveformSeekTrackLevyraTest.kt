@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 1206 (owner 2026-12-14: «LA BARRA O LINEA DE TIEMPO DE LA CANCION NO ES COMO LA DE LEVYRA»): the «Forma de
+ * Registry row 1224 (owner 2026-12-14: «LA BARRA O LINEA DE TIEMPO DE LA CANCION NO ES COMO LA DE LEVYRA»): the «Forma de
  * onda» bar is drawn as Levyra's (LUC4N3X/Levyra-deepsound@6749643, PremiumSeekbar with the notched thumb of its default Flow
  * player): its numbers, its geometry, its own thumb instead of Material's 4 × 44 dp handle, and nothing per frame (rule 7).
  */

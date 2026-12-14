@@ -232,7 +232,7 @@ fun PlayerProgressSlider(
             val levels = rememberWaveSeekLevels()
             val state = remember(valueRange) { SliderState(value, trackRange = valueRange) }
             state.value = value
-            // Row 1206 (owner 2026-12-14, «no es como la de Levyra»): Levyra's bar draws its own round thumb in the rail, so
+            // Row 1224 (owner 2026-12-14, «no es como la de Levyra»): Levyra's bar draws its own round thumb in the rail, so
             // Material's 4 × 44 dp handle gives way to nothing (as SLIM does). Dragging grows rail and thumb with Levyra's
             // spring; paused or dragged, the bars lie down on the rail in 180 ms. Both run only on those events, never on the
             // position tick (rule 7), and the rail reads them while drawing.

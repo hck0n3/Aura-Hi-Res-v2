@@ -948,7 +948,7 @@ fun AppearanceSettings(
                         Slider(
                             state = waveformPreviewState,
                             onValueChange = {  },
-                            // Row 1206: the waveform rail draws its own thumb, as in the player.
+                            // Row 1224: the waveform rail draws its own thumb, as in the player.
                             thumb = { Spacer(modifier = Modifier.size(0.dp)) },
                             track = { sliderState ->
                                 WaveformSliderTrack(

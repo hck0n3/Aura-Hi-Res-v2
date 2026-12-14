@@ -4,7 +4,7 @@
  * Flow player draws it: drawMeasuredWaveform, drawNotchedThumb, the rail, its end stop and the buffered part) and
  * SeekbarGeometry.kt (seekbarHandleCenterX).
  * Copyright 2026 LUC4N3X and Levyra contributors. SPDX-License-Identifier: GPL-3.0-only
- * Modified for Aura Hi-Res (registry rows 1201, 1206): Material's SliderColors (enabled and disabled), right-to-left, the
+ * Modified for Aura Hi-Res (registry rows 1201, 1224): Material's SliderColors (enabled and disabled), right-to-left, the
  * notch clipped out instead of an offscreen layer, no tweened position between ticks and no decorative wave (rule 7).
  * See THIRD-PARTY-NOTICES.md.
  */
@@ -52,7 +52,7 @@ import kotlinx.coroutines.withContext
 /** Height of the waveform rail; the bars are drawn inside it, centred. */
 internal val WAVEFORM_TRACK_HEIGHT = 28.dp
 
-// Registry row 1206 (owner 2026-12-14: «no es como la de Levyra»): Levyra's own numbers (PlayerDesign.kt, PremiumSeekbar.kt,
+// Registry row 1224 (owner 2026-12-14: «no es como la de Levyra»): Levyra's own numbers (PlayerDesign.kt, PremiumSeekbar.kt,
 // PlayerProgress.kt at 6749643). The rail and the thumb grow while dragged; the bars stand from 72 % of the rail up to 20 dp.
 internal const val WAVEFORM_BAR_COUNT = 96
 internal val WAVEFORM_RAIL = 5.dp
@@ -69,7 +69,7 @@ private val WAVEFORM_STOP_RADIUS = 2.dp
 private const val WAVEFORM_STOP_ALPHA = 0.7f
 
 /**
- * Row 1206: where the thumb's centre sits, in px from the rail's start, for [fraction] of a rail [length] px long: Levyra's
+ * Row 1224: where the thumb's centre sits, in px from the rail's start, for [fraction] of a rail [length] px long: Levyra's
  * `seekbarHandleCenterX`, which keeps the whole thumb ([thumbRadius]) on the rail at both ends. Pure, for test.
  */
 internal fun waveformHandleOffset(fraction: Float, length: Float, thumbRadius: Float): Float {
@@ -79,7 +79,7 @@ internal fun waveformHandleOffset(fraction: Float, length: Float, thumbRadius: F
 }
 
 /**
- * Row 1206: half the height of one bar, in px: Levyra's `drawMeasuredWaveform`. [level] 0..1 maps from 72 % of the [rail]
+ * Row 1224: half the height of one bar, in px: Levyra's `drawMeasuredWaveform`. [level] 0..1 maps from 72 % of the [rail]
  * height to [maxHalf]; [swell] 0 lays every bar down on the rail (half the rail), 1 stands it up. Pure, for test.
  */
 internal fun waveformBarHalfHeight(level: Float, rail: Float, maxHalf: Float, swell: Float): Float {
@@ -89,7 +89,7 @@ internal fun waveformBarHalfHeight(level: Float, rail: Float, maxHalf: Float, sw
 }
 
 /**
- * Row 1206: what Levyra animates on this bar, handed over as states and read in the draw phase only, so a change redraws the
+ * Row 1224: what Levyra animates on this bar, handed over as states and read in the draw phase only, so a change redraws the
  * rail and recomposes nothing. [scrub] 0→1 while dragged (rail 5→8 dp, thumb 7→10 dp); [swell] 1 while playing and not
  * dragged (the bars stand up), 0 paused or dragged (they lie on the rail); [buffered] the fraction already buffered, or null.
  */
@@ -102,7 +102,7 @@ internal class WaveformRailMotion(
 
 /**
  * Registry row 1201: the levels for the song on screen, in [WaveSeekEnvelope.BUCKETS] steps, or null while nothing is known
- * (the track then draws Levyra's plain rail, row 1206). Order: the envelope kept for this song (disk, read off the main thread) → the live
+ * (the track then draws Levyra's plain rail, row 1224). Order: the envelope kept for this song (disk, read off the main thread) → the live
  * capture of the player that is playing it (first play: fills as the song plays) → null.
  *
  * Battery (rule 7): nothing here runs on a clock. The live envelope is rebuilt only when the capture has new audio AND the
@@ -160,7 +160,7 @@ internal fun rememberWaveSeekLevels(): FloatArray? {
 }
 
 /**
- * The «Forma de onda» rail, drawn as Levyra's bar (row 1206): a 5 dp rounded rail from the thumb on, with its end stop and the
+ * The «Forma de onda» rail, drawn as Levyra's bar (row 1224): a 5 dp rounded rail from the thumb on, with its end stop and the
  * buffered part; over it [WAVEFORM_BAR_COUNT] round bars 2 dp wide, centred, the played ones (clipped exactly at the thumb) in
  * [SliderColors.activeTrackColor] and the rest in [SliderColors.inactiveTrackColor] at ≥ 46 %; then a round thumb in
  * [SliderColors.thumbColor] with a 3 dp clear ring cut through rail and bars. With no levels yet the played part is the rail
