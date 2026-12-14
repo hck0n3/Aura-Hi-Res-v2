@@ -144,7 +144,7 @@ class AuraWrappedShareGuardTest {
         ))
         assertTrue(activity.contains("iad1tya.echo.music.ui.newui.LocalAuraFullScreenHost provides auraFullScreenHost,"))
         val outlet = activity.indexOf("iad1tya.echo.music.ui.newui.AuraOverlayOutlet(auraFullScreenHost)")
-        assertTrue("composed once", outlet >= 0 && activity.indexOf("AuraOverlayOutlet(auraFullScreenHost)", outlet + 1) < 0)
+        assertTrue("composed once", outlet >= 0 && activity.indexOf("AuraOverlayOutlet(auraFullScreenHost)", outlet + "iad1tya.echo.music.ui.newui.AuraOverlayOutlet(auraFullScreenHost)".length) < 0)
         assertTrue("above the page, the bars, the mini player, the player sheet and the menus",
             outlet > activity.indexOf("BottomSheetMenu(\n                        state = LocalMenuState.current,"))
         assertTrue("under the floating windows, so a dialog opened meanwhile shows above",
