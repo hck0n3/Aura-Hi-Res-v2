@@ -4308,7 +4308,11 @@ class MusicService :
             )
             .setLoadControl(
                 DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(
+                    // Row 1280: the STREAMING setters, so a local file (media3 1.11.1 tells it by the item's URI scheme:
+                    // file, content, data, android.resource, rawresource, asset — DefaultLoadControl.isLocalPlayback) is not held
+                    // to the 200 s that only exist for the network and the listen-cache (row 209). With the generic setters media3
+                    // copied these values onto local playback too (Builder.build, onlyGenericConfigurationMethodsCalled).
+                    .setBufferDurationsMsForStreaming(
                         // min == max (SimpMusic model, see the buffer-model note above): no dead
                         // zone, loading resumes the instant the buffer drains below the cap.
                         maxBufferMs,
@@ -4330,7 +4334,16 @@ class MusicService :
                     // duration is actually honored for hi-res streams instead of being clipped to the byte cap.
                     // (High-Performance Mode uses 32MB.)
                     .setTargetBufferBytes(targetBufferBytes)
-                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .setPrioritizeTimeOverSizeThresholdsForStreaming(true)
+                    // Row 1280: a local file buffers media3's own default (DEFAULT_MIN/MAX_BUFFER_MS, 50 s, still min == max so
+                    // no dead zone) with the same start gates; time still wins over the byte cap, as for streaming.
+                    .setBufferDurationsMsForLocalPlayback(
+                        DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                        DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                        if (useSmallBuffer) 400 else 700,
+                        if (useSmallBuffer) 1_500 else 2_000,
+                    )
+                    .setPrioritizeTimeOverSizeThresholdsForLocalPlayback(true)
                     .build(),
             )
             .setHandleAudioBecomingNoisy(true)
