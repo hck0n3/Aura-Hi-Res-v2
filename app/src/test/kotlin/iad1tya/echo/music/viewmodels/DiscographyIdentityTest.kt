@@ -180,4 +180,3 @@ class DiscographyIdentityTest {
         assertEquals(listOf("a1"), ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(now))?.extras?.value?.albums?.map { it.id })
     }
 }
-}
