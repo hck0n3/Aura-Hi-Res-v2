@@ -7,7 +7,8 @@ commit on a `claude/ejs-bump-<version>` branch. It never touches main and opens 
 message that a branch is ready for a private beta.
 
 It stops (and says why) when the bundled version cannot be read, when the bundled core carries changes the robot cannot
-reproduce from upstream, when the patch does not apply cleanly to the new core, or when the new solver fails the check.
+reproduce from upstream, when the patch does not apply cleanly to the new core, or when the new solver does not PASS the check
+(FAIL, and also INCONCLUSIVE: a branch is only "ready" when the new solver was really compared and agreed).
 
   check            decide and, when ready, write the new files       (outputs: status, version, why, warnings)
   notify ...       the Spanish Telegram message
@@ -33,6 +34,9 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SOLVER = os.path.join(ROOT, "app", "src", "main", "assets", "solver")
 VERSION_FILE = os.path.join(SOLVER, "EJS_VERSION")
 REFERENCE = os.path.join(ROOT, "scripts", "verify", "ejs-reference.txt")
+# The sha256 of the UPSTREAM core.min.js the bundled yt.solver.core.js was made from (before the AURA PATCH), so a test can tell
+# that the bundled file is «that upstream + the known patch» without trusting the bundled file itself (row 1202, review 1).
+BUNDLED_PIN = os.path.join(ROOT, "scripts", "verify", "ejs-bundled.json")
 PYPI = "https://pypi.org/pypi/yt-dlp-ejs/json"
 BRANCH = "claude/ejs-bump-{version}"
 
@@ -148,32 +152,41 @@ def verify_new(lib_path, core_path, ref_lib, ref_core, configs=pw.CONFIGS, find=
         return pc.FAIL, f"the new solver does not solve the live player {h}: {new_err}"
     with open(configs, encoding="utf-8") as f:
         live = next((e for e in json.load(f) if e.get("hash") == h), None)
-    checks = []
+    checks, verdicts = [], []
     if live is not None:
         aura, load_error, _ = pc.aura_answers(js, live, inputs, run=run)
         verdict, why = pc.compare(aura, load_error, new)
         if verdict == pc.FAIL:
             return pc.FAIL, f"the new solver disagrees with the live entry {h}: {why}"
         checks.append(f"live entry {h}: {verdict}")
+        verdicts.append(verdict)
     ref, _ = pc.ejs_answers(js, inputs, ref_lib, ref_core, run=run)
     verdict, why = pc.compare(new, None, ref)
     if verdict == pc.FAIL:
         return pc.FAIL, f"the new solver disagrees with the pinned one on {h}: {why}"
     checks.append(f"pinned solver: {verdict}")
+    verdicts.append(verdict)
     stream, stream_why = pc.stream_check(challenges, new, ref, client.get("userAgent", ""), get=get) if challenges else (
         pc.INCONCLUSIVE, "no real stream to try")
     checks.append(f"stream: {stream} ({stream_why}{'; ' + '; '.join(notes) if notes else ''})")
-    return pc.PASS, f"solves {h}; " + "; ".join(checks)
+    # Solving alone proves nothing: at least one real comparison must have agreed.
+    final = pc.PASS if pc.PASS in verdicts else pc.INCONCLUSIVE
+    return final, f"solves {h}; " + "; ".join(checks)
+
+
+def bundled_pin(version, upstream_core):
+    return json.dumps({"version": version, "upstream_core_sha256": hashlib.sha256(upstream_core.encode("utf-8")).hexdigest()},
+                      indent=2) + "\n"
 
 
 def remote_branch_exists(branch, git_fn=ah.git):
     return bool(git_fn(["ls-remote", "--heads", "origin", branch]).strip())
 
 
-def check(solver=SOLVER, reference=REFERENCE, get=http_get, verify=verify_new, branch_exists=remote_branch_exists,
+def check(solver=SOLVER, reference=REFERENCE, pin=BUNDLED_PIN, get=http_get, verify=verify_new, branch_exists=remote_branch_exists,
           ref_solver=pc.reference_solver):
     """(status, version, why, warnings). status: up_to_date | branch_exists | ready (files written) | unknown_version |
-    patch_failed | verify_failed."""
+    patch_failed | verify_failed | verify_inconclusive. Files are written only for «ready», which needs a check PASS."""
     current = bundled_version(solver)
     if current is None:
         return "unknown_version", "", "the app's EJS version is not recorded (app/src/main/assets/solver/EJS_VERSION)", []
@@ -207,6 +220,8 @@ def check(solver=SOLVER, reference=REFERENCE, get=http_get, verify=verify_new, b
             verdict, why = pc.INCONCLUSIVE, f"could not run the check ({type(e).__name__})"
     if verdict == pc.FAIL:
         return "verify_failed", latest, why, []
+    if verdict != pc.PASS:
+        return "verify_inconclusive", latest, why, []
     warnings = page_warnings(core, solver)
     with open(os.path.join(solver, "yt.solver.lib.js"), "w", encoding="utf-8", newline="") as f:
         f.write(lib)
@@ -218,6 +233,8 @@ def check(solver=SOLVER, reference=REFERENCE, get=http_get, verify=verify_new, b
         ref_text = f.read()
     with open(reference, "w", encoding="utf-8", newline="") as f:
         f.write(bump_reference(ref_text, latest, sha))
+    with open(pin, "w", encoding="utf-8", newline="") as f:
+        f.write(bundled_pin(latest, core))
     return "ready", latest, f"bundled {current} → {latest}; check {verdict}: {why}", warnings
 
 
@@ -226,6 +243,7 @@ def message(status, version, why, branch, run_url, warnings=""):
         "ready": f"Aura EJS: hay versión nueva {version} de yt-dlp EJS. Rama lista para una beta privada: {branch}. Nada llega a los usuarios hasta que se publique la beta.",
         "patch_failed": f"Aura EJS: hay versión nueva {version}, pero el parche de Aura no se puede volver a aplicar limpio. Hace falta revisarlo a mano; no se ha preparado nada.",
         "verify_failed": f"Aura EJS: hay versión nueva {version}, pero NO pasa la comprobación con el reproductor actual. No se ha preparado nada.",
+        "verify_inconclusive": f"Aura EJS: hay versión nueva {version}, pero no se pudo comprobar de verdad con el reproductor actual. No se ha preparado nada; se reintenta mañana.",
         "unknown_version": "Aura EJS: no se sabe qué versión de EJS lleva la app (falta app/src/main/assets/solver/EJS_VERSION). No se ha hecho nada.",
         "error": "Aura EJS: la comprobación diaria no pudo completarse. Se reintenta mañana.",
     }

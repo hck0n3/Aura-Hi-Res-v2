@@ -57,10 +57,17 @@ class FakePyPI:
 
 
 class PatchTest(unittest.TestCase):
-    def test_the_patch_rebuilds_the_bundled_core_byte_for_byte(self):
+    def test_the_bundled_core_is_exactly_the_pinned_upstream_plus_the_patch(self):
+        """Not circular: the pin is the sha256 of the upstream core.min.js taken from the PyPI wheel (itself checked against
+        PyPI's digest), so a bundled file with any other change, or a patch that does not round-trip, fails here."""
         with open(BUNDLED_CORE, encoding="utf-8") as f:
             bundled = f.read()
-        self.assertEqual(w.apply_aura_patch(unpatch(bundled)), bundled)
+        with open(w.BUNDLED_PIN, encoding="utf-8") as f:
+            pin = json.load(f)
+        upstream = unpatch(bundled)
+        self.assertEqual(hashlib.sha256(upstream.encode("utf-8")).hexdigest(), pin["upstream_core_sha256"])
+        self.assertEqual(w.apply_aura_patch(upstream), bundled)
+        self.assertEqual(w.bundled_version(os.path.dirname(BUNDLED_CORE)), pin["version"])
 
     def test_the_patch_refuses_anything_it_cannot_apply_cleanly(self):
         for bad in ("var jsc=1;", "/*!\n */ globalThis.location = new URL(1); globalThis.location = new URL(2);",
@@ -86,6 +93,10 @@ class VersionTest(unittest.TestCase):
         self.put("yt.solver.core.js", "/*!\n * yt-dlp ejs v0.8.0\n */\nvar a;")
         self.assertEqual(w.bundled_version(self.dir), "0.8.0")
         self.put("EJS_VERSION", "0.9.0\n")
+        self.assertEqual(w.bundled_version(self.dir), "0.9.0", "a trailing newline is not part of the version")
+        self.put("EJS_VERSION", "0.9.0\r\n")
+        self.assertEqual(w.bundled_version(self.dir), "0.9.0")
+        self.put("EJS_VERSION", "0.9.0")
         self.assertEqual(w.bundled_version(self.dir), "0.9.0")
         self.put("EJS_VERSION", "latest")
         self.assertIsNone(w.bundled_version(self.dir))
@@ -115,6 +126,8 @@ class CheckTest(unittest.TestCase):
         os.makedirs(self.solver)
         self.ref = os.path.join(self.dir, "ref.txt")
         shutil.copy(w.REFERENCE, self.ref)
+        self.pin = os.path.join(self.dir, "pin.json")
+        shutil.copy(w.BUNDLED_PIN, self.pin)
         self.put("EJS_VERSION", "0.8.0")
         self.put("yt.solver.lib.js", "LIB8")
         self.put("yt.solver.core.js", w.apply_aura_patch(UPSTREAM_OLD))
@@ -138,7 +151,7 @@ class CheckTest(unittest.TestCase):
             with open(core, encoding="utf-8") as f:
                 self.verified.append(f.read())
             return verdict, f"check {verdict}"
-        return w.check(solver=self.solver, reference=self.ref, get=pypi or FakePyPI(), verify=verify,
+        return w.check(solver=self.solver, reference=self.ref, pin=self.pin, get=pypi or FakePyPI(), verify=verify,
                        branch_exists=lambda b: exists, ref_solver=lambda: ("rl", "rc"))
 
     def test_ready_writes_the_patched_new_solver_its_version_and_the_pin(self):
@@ -149,12 +162,18 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(self.read("EJS_VERSION"), "0.9.0")
         with open(self.ref, encoding="utf-8") as f:
             self.assertIn("yt-dlp-ejs==0.9.0 --hash=sha256:", f.read())
+        with open(self.pin, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"version": "0.9.0",
+                                            "upstream_core_sha256": hashlib.sha256(UPSTREAM_NEW.encode()).hexdigest()})
         self.assertEqual(self.verified, [UPSTREAM_NEW], "the check runs the upstream solver, as yt-dlp does")
         self.assertTrue(any("require" in x for x in warnings))
         self.assertTrue(any("jsc.default" in x for x in warnings))
 
     def test_nothing_is_written_unless_everything_holds(self):
         before = {n: self.read(n) for n in ("yt.solver.lib.js", "yt.solver.core.js", "EJS_VERSION")}
+        with open(self.pin, encoding="utf-8") as f:
+            pin_before = f.read()
+        self.assertEqual(self.go(verdict=pc.INCONCLUSIVE)[0], "verify_inconclusive")
         self.assertEqual(self.go(FakePyPI(latest="0.8.0"))[0], "up_to_date")
         self.assertEqual(self.go(exists=True)[0], "branch_exists")
         self.assertEqual(self.go(verdict=pc.FAIL)[0], "verify_failed")
@@ -166,11 +185,48 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(self.go()[0], "unknown_version")
         for n in ("yt.solver.lib.js", "yt.solver.core.js"):
             self.assertEqual(self.read(n), before[n], n)
+        with open(self.pin, encoding="utf-8") as f:
+            self.assertEqual(f.read(), pin_before)
 
-    def test_an_inconclusive_check_still_prepares_the_branch_but_says_so(self):
-        status, _, why, _ = self.go(verdict=pc.INCONCLUSIVE)
-        self.assertEqual(status, "ready")
-        self.assertIn("INCONCLUSIVE", why)
+    def test_a_check_that_cannot_run_prepares_nothing(self):
+        def boom(*a):
+            raise OSError("no network")
+        status, _, why, _ = w.check(solver=self.solver, reference=self.ref, pin=self.pin, get=FakePyPI(), verify=boom,
+                                    branch_exists=lambda b: False, ref_solver=lambda: ("rl", "rc"))
+        self.assertEqual(status, "verify_inconclusive", why)
+        self.assertEqual(self.read("EJS_VERSION"), "0.8.0")
+
+
+class VerifyNewTest(unittest.TestCase):
+    """verify_new PASSes only when the new solver solved the live player AND a real comparison agreed."""
+
+    def go(self, live_verdict, ref_verdict, live=True):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        configs = os.path.join(tmp, "c.json")
+        with open(configs, "w", encoding="utf-8") as f:
+            json.dump([{"hash": "abcdef12"}] if live else [], f)
+        answers = {"n": {"a": "b"}, "sig": {"c": "d"}}
+        verdicts = iter([v for v in (live_verdict if live else None, ref_verdict) if v])
+        orig = (pc.ejs_answers, pc.aura_answers, pc.compare, pc.client_from_kotlin)
+        pc.ejs_answers = lambda *a, **k: (answers, None)
+        pc.aura_answers = lambda *a, **k: (answers, None, "")
+        pc.compare = lambda *a: (next(verdicts), "why")
+        pc.client_from_kotlin = lambda: (_ for _ in ()).throw(OSError("offline"))
+
+        def restore():
+            pc.ejs_answers, pc.aura_answers, pc.compare, pc.client_from_kotlin = orig
+        self.addCleanup(restore)
+        return w.verify_new("l", "c", "rl", "rc", configs=configs, find=lambda: ("abcdef12", "u"),
+                            fetch=lambda u: "var p={signatureTimestamp:1};")[0]
+
+    def test_inconclusive_comparisons_never_pass(self):
+        self.assertEqual(self.go(pc.PASS, pc.INCONCLUSIVE), pc.PASS)
+        self.assertEqual(self.go(pc.INCONCLUSIVE, pc.PASS), pc.PASS)
+        self.assertEqual(self.go(pc.INCONCLUSIVE, pc.INCONCLUSIVE), pc.INCONCLUSIVE)
+        self.assertEqual(self.go(None, pc.INCONCLUSIVE, live=False), pc.INCONCLUSIVE)
+        self.assertEqual(self.go(pc.PASS, pc.FAIL), pc.FAIL)
+        self.assertEqual(self.go(pc.FAIL, pc.PASS), pc.FAIL)
 
 
 class NeverMainTest(unittest.TestCase):
@@ -181,7 +237,10 @@ class NeverMainTest(unittest.TestCase):
         self.assertNotIn("HEAD:main", wf)
         self.assertNotIn("gh pr", wf)
         self.assertNotIn("pulls", wf)
-        self.assertIn('git push origin "HEAD:refs/heads/$BRANCH"', wf)
+        self.assertIn('"HEAD:refs/heads/$BRANCH"', wf)
+        self.assertIn("persist-credentials: false", wf)
+        self.assertIn("\npermissions:\n  contents: read\n", wf)
+        self.assertIn("scripts/verify/ejs-bundled.json", wf, "the pin moves with the bundled core")
         self.assertIn("claude/ejs-bump-*) ;;", wf)
 
     def test_messages_are_spanish_and_name_the_branch(self):
@@ -190,6 +249,7 @@ class NeverMainTest(unittest.TestCase):
         self.assertIn("beta privada", text)
         self.assertIn("Revisar antes de la beta: page", text)
         self.assertIn("no se puede volver a aplicar", w.message("patch_failed", "0.9.0", "", "", ""))
+        self.assertNotIn("Rama lista", w.message("verify_inconclusive", "0.9.0", "", "", ""))
 
 
 if __name__ == "__main__":

@@ -11,8 +11,9 @@ on:
     - cron: "41 3 * * *"
   workflow_dispatch:
 
+# Read-only by default; the one job that pushes asks for write, and the token reaches git only in the push itself.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ejs-watch
@@ -25,10 +26,14 @@ jobs:
   watch:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
+      # No token left on disk: the check runs YouTube's base.js in node.
       - uses: actions/checkout@v7
         with:
           ref: main
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -51,6 +56,7 @@ jobs:
         id: branch
         if: steps.check.outputs.status == 'ready'
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BRANCH: ${{ steps.check.outputs.branch }}
           VERSION: ${{ steps.check.outputs.version }}
           WHY: ${{ steps.check.outputs.why }}
@@ -61,11 +67,11 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
           git add app/src/main/assets/solver/yt.solver.lib.js app/src/main/assets/solver/yt.solver.core.js \
-            app/src/main/assets/solver/EJS_VERSION scripts/verify/ejs-reference.txt
+            app/src/main/assets/solver/EJS_VERSION scripts/verify/ejs-reference.txt scripts/verify/ejs-bundled.json
           git commit -m "EJS $VERSION: bundled solver and reference pin (prepared by ejs-watch for a private beta)" \
             -m "Upstream yt-dlp-ejs $VERSION from PyPI (sha256 checked), AURA PATCH re-applied, checked against the live player." \
             -m "$WHY"
-          git push origin "HEAD:refs/heads/$BRANCH"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
 
       - name: Already told the owner about this?
         id: seen
