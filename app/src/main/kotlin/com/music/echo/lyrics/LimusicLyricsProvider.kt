@@ -85,7 +85,7 @@ object LimusicLyricsProvider : LyricsProvider {
                     if (e.response.status == HttpStatusCode.NotFound) throw LyricsSourceMiss("Lyrics unavailable")
                     throw e
                 }
-            } ?: throw LyricsSourceMiss("Timed out", java.net.SocketTimeoutException()) // a timeout, not «no lyrics» (row 1233)
+            } ?: throw LyricsSourceMiss("Timed out")
             parse(body) ?: throw LyricsSourceMiss("Lyrics unavailable")
         }.onFailure { e -> Timber.tag(name).d("Lyrics fetch failed: ${e.message}") }
 

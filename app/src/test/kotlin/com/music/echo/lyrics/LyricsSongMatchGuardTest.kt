@@ -1,5 +1,6 @@
 package iad1tya.echo.music.lyrics
 
+import iad1tya.echo.music.db.entities.LyricsEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,17 +123,12 @@ class LyricsSongMatchGuardTest {
     }
 
     @Test
-    fun `traditional and simplified chinese spellings of one song pass only with artist and length`() {
-        // 周杰倫 / 周杰伦, 東風破 / 东风破.
-        assertTrue(LyricsSongMatch.isSameSong("晴天", "周杰倫", 269, "晴天", "周杰伦", 269.0))
-        assertTrue(LyricsSongMatch.isSameSong("東風破", "周杰倫", 315, "东风破", "周杰伦", 314.0))
-        // Without both lengths, or another length, or another artist, a different Han title is another song.
-        assertFalse(LyricsSongMatch.isSameSong("東風破", "周杰倫", 0, "东风破", "周杰伦", 314.0))
-        assertFalse(LyricsSongMatch.isSameSong("東風破", "周杰倫", 315, "东风破", "周杰伦", 340.0))
-        assertFalse(LyricsSongMatch.isSameSong("東風破", "周杰倫", 315, "东风破", "林俊杰", 315.0))
-        // Known limit (no conversion table): another Han title of the same length by the same artist, within 10 s, would pass.
-        assertFalse(LyricsSongMatch.isSameSong("東風破", "周杰倫", 315, "七里香", "周杰伦", 299.0))
-        assertFalse(LyricsSongMatch.isSameSong("東風破", "周杰倫", 315, "听妈妈的话", "周杰伦", 315.0))
+    fun `chinese names match only as written, traditional and simplified are different names`() {
+        assertTrue(LyricsSongMatch.isSameSong("晴天", "周杰倫", 269, "晴天", "周杰倫", 269.0))
+        // Accepted cost (row 1233): no Traditional/Simplified tolerance, for artists or titles.
+        assertFalse(LyricsSongMatch.isSameSong("晴天", "周杰倫", 269, "晴天", "周杰伦", 269.0))
+        assertFalse(LyricsSongMatch.isSameSong("東風破", "周杰倫", 315, "东风破", "周杰倫", 315.0))
+        assertFalse(LyricsSongMatch.isSameSong("東風破", "周杰倫", 315, "七里香", "周杰倫", 315.0))
     }
 
     @Test
@@ -152,29 +148,6 @@ class LyricsSongMatchGuardTest {
         assertFalse(LyricsSongCheck("A", "B", 1).verdict(Result.failure(IllegalStateException("x"))).exceptionOrNull() is LyricsSongMismatch)
         assertTrue(isNetworkTrouble(LyricsSourceMiss("SocketTimeoutException", java.net.SocketTimeoutException())))
         assertFalse(isNetworkTrouble(LyricsSourceMiss("No match")))
-    }
-
-    @Test
-    fun `no lyrics is conclusive only when every provider asked really answered`() {
-        fun tally(answers: List<Result<String>?>, thrown: BooleanArray = BooleanArray(answers.size)) =
-            SearchTally(someMuted = false).apply {
-                thrownMiss = thrown
-                answers.forEachIndexed { index, answer -> record(index, answer) }
-            }
-        assertTrue(tally(listOf(Result.failure(LyricsSourceMiss("No match")), Result.failure(LyricsSongMismatch()), Result.success(""))).conclusive)
-        assertTrue(tally(listOf(Result.failure(LyricsSongMismatch()))).mismatched)
-        // A timeout (null), a failure with network trouble, an unexpected error: not answered.
-        assertFalse(tally(listOf(Result.failure(LyricsSourceMiss("No match")), null)).conclusive)
-        assertFalse(tally(listOf(Result.failure(LyricsSourceMiss("HTTP 503", java.io.IOException())))).conclusive)
-        assertFalse(tally(listOf(Result.failure(IllegalArgumentException("bad json")))).conclusive)
-        assertFalse(tally(listOf(Result.failure(LyricsSourceMiss("Timed out", java.net.SocketTimeoutException())))).conclusive)
-        // A provider that THREW its plain «no lyrics» (LrcLib, SimpMusic) answered; one that threw anything else did not.
-        assertTrue(tally(listOf(null), thrown = booleanArrayOf(true)).conclusive)
-        assertTrue(SearchTally.isPlainMiss(IllegalStateException("Lyrics unavailable")))
-        assertFalse(SearchTally.isPlainMiss(IllegalStateException("x", java.io.IOException())))
-        assertFalse(SearchTally.isPlainMiss(RuntimeException("x")))
-        // A muted provider was not asked.
-        assertFalse(SearchTally(someMuted = true).conclusive)
     }
 
     @Test
@@ -214,21 +187,35 @@ class LyricsSongMatchGuardTest {
     }
 
     @Test
-    fun `the search tells nobody has it apart from could not ask, and skips the raw round after other songs`() {
-        val helper = app("lyrics/LyricsHelper.kt")
-        assertTrue(helper.contains("LyricsSongMatch.unknownArtistName = context.getString(R.string.unknown_artist)"))
-        assertTrue(helper.contains("if (result.lyrics == LYRICS_NOT_FOUND && !tally.mismatched &&"))
-        assertTrue(helper.contains("return result.copy(conclusive = tally.conclusive)"))
-        assertTrue(helper.contains("tally.thrownMiss[index] = SearchTally.isPlainMiss(e)"))
+    fun `the raw-title round still runs after a rejection and reload keeps lyrics on a miss`() {
+        // Row 242: the second round (raw title, every credited artist) is another query and can only add hits.
         assertTrue(
-            helper.contains(
-                "val picked = LyricsProviderRace.pick(entries, SYNCED_HUNT_MS) { index, providerResult ->\n" +
-                    "                val provider = providers[index]\n" +
-                    "                tally.record(index, providerResult)\n",
+            app("lyrics/LyricsHelper.kt").contains(
+                "if (result.lyrics == LYRICS_NOT_FOUND &&\n" +
+                    "            LyricsQuery.isWorthRetryingRaw(mediaMetadata.title, credited, cleanedTitle, cleanedArtist)\n",
             ),
         )
-        assertTrue(app("lyrics/LimusicLyricsProvider.kt").contains("throw LyricsSourceMiss(\"Timed out\", java.net.SocketTimeoutException())"))
-        assertFalse(LyricsWithProvider("x", "y").conclusive)
+        assertTrue(
+            app("viewmodels/LyricsMenuViewModel.kt").contains(
+                "if (lyricsWithProvider.lyrics == LYRICS_NOT_FOUND) {\n                return@launch\n            }",
+            ),
+        )
+    }
+
+    @Test
+    fun `a stored row is kept unless its own provider finds only other songs`() {
+        // 3a: found (even an empty text) or a plain miss: kept and settled; not asked: decided next session.
+        assertEquals(LyricsMatchRepair.OwnVerdict.KEEP, LyricsMatchRepair.ownVerdict(Result.success("[00:01.00]x")))
+        assertEquals(LyricsMatchRepair.OwnVerdict.KEEP, LyricsMatchRepair.ownVerdict(Result.success("")))
+        assertEquals(LyricsMatchRepair.OwnVerdict.KEEP, LyricsMatchRepair.ownVerdict(Result.failure(LyricsSourceMiss("No Netease match"))))
+        assertEquals(LyricsMatchRepair.OwnVerdict.ASK_LATER, LyricsMatchRepair.ownVerdict(null))
+        // 3b: only other songs: the stored text is evidence of a wrong match.
+        assertEquals(LyricsMatchRepair.OwnVerdict.WRONG_SONG, LyricsMatchRepair.ownVerdict(Result.failure(LyricsSongMismatch())))
+        // 3c: text is moved aside only into a free slot, and never on a user's row.
+        val row = LyricsEntity("id", "text", "Kugou", matchRulesVersion = 1)
+        assertTrue(LyricsMatchRepair.canMoveAside(row))
+        assertFalse(LyricsMatchRepair.canMoveAside(row.copy(supersededLyrics = "older")))
+        assertFalse(LyricsMatchRepair.canMoveAside(row.copy(userEdited = true)))
     }
 
     @Test
@@ -243,23 +230,36 @@ class LyricsSongMatchGuardTest {
             "\"Paxsenix\" to PaxSenixLyricsProvider,",
             "\"Unison\" to UnisonLyricsProvider,",
         ).forEach { assertTrue(it, repair.contains(it)) }
-        assertTrue(repair.contains("val own = lyricsHelper.askProvider(ownProvider, mediaMetadata) ?: return"))
-        // Its own provider still finds the song: settled, never replaced because today's text differs.
+        val verify = repair.substringAfter("suspend fun verifyAndRepair(")
+        // 3c before any request: no free slot, nothing is hidden or replaced, the row is settled.
         assertTrue(
-            repair.contains(
-                "if (own.isSuccess) {\n" +
-                    "                        database.query { markLyricsMatchVerified(stored.id, CURRENT_MATCH_RULES) }\n" +
-                    "                        return\n",
+            verify.contains(
+                "if (!canMoveAside(stored)) {\n" +
+                    "            database.query { markLyricsMatchVerified(stored.id, CURRENT_MATCH_RULES) }\n" +
+                    "            return\n",
             ),
         )
-        assertTrue(repair.contains("if (own.exceptionOrNull() !is LyricsSongMismatch) return"))
-        // Every provider answered and none has it: hidden, parked, settled.
-        assertTrue(repair.contains("if (!legacySuspect && refetched.conclusive) {"))
-        assertTrue(repair.contains("val updated = repairMismatchedLyrics(stored.id, LYRICS_NOT_FOUND, refetched.provider, CURRENT_MATCH_RULES)"))
+        assertTrue(verify.indexOf("if (!canMoveAside(stored)) {") in 0 until verify.indexOf("lyricsHelper.askProvider("))
+        // Once per session, then its own provider.
+        assertTrue(verify.indexOf("if (!attemptedThisSession.add(stored.id)) return") in 0 until verify.indexOf("lyricsHelper.askProvider("))
+        assertTrue(
+            verify.contains(
+                "when (ownVerdict(lyricsHelper.askProvider(ownProvider, mediaMetadata))) {\n" +
+                    "                        OwnVerdict.ASK_LATER -> return\n" +
+                    "                        OwnVerdict.KEEP -> {\n" +
+                    "                            database.query { markLyricsMatchVerified(stored.id, CURRENT_MATCH_RULES) }\n" +
+                    "                            return\n",
+            ),
+        )
+        // 3b: nothing found for it: hidden, parked, settled.
+        assertTrue(verify.contains("val updated = repairMismatchedLyrics(stored.id, LYRICS_NOT_FOUND, refetched.provider, CURRENT_MATCH_RULES)"))
         // The repair UPDATE parks the old text and never touches a row the user wrote.
         val dao = app("db/DatabaseDao.kt")
         assertTrue(dao.contains("\"supersededLyrics = CASE WHEN supersededLyrics = '' THEN lyrics ELSE supersededLyrics END, \" +"))
         assertTrue(dao.contains("\"translationMode = '' WHERE id = :id AND userEdited = 0\","))
+        // askProvider: only a plain «no lyrics» or other songs count as an answer.
+        assertTrue(app("lyrics/LyricsHelper.kt").contains("return if (error is IllegalStateException && !isNetworkTrouble(error)) answer else null"))
+        assertTrue(app("lyrics/LyricsHelper.kt").contains("LyricsSongMatch.unknownArtistName = context.getString(R.string.unknown_artist)"))
         // The names match what LyricsHelper stores as the provider.
         assertEquals(
             listOf("Kugou", "Netease", "QQMusic", "YouLyPlus", "Paxsenix", "Unison"),
@@ -272,20 +272,5 @@ class LyricsSongMatchGuardTest {
                 UnisonLyricsProvider.name,
             ),
         )
-    }
-
-    @Test
-    fun `reload clears lyrics no provider has, keeps them restorable and never touches the user's`() {
-        val vm = app("viewmodels/LyricsMenuViewModel.kt")
-        assertTrue(
-            vm.contains(
-                "if (lyricsWithProvider.conclusive && lyricsEntity != null && lyricsEntity.id == mediaMetadata.id &&\n" +
-                    "                    !lyricsEntity.userEdited && lyricsEntity.lyrics != LYRICS_NOT_FOUND && lyricsEntity.lyrics.isNotBlank() &&\n" +
-                    "                    lyricsEntity.supersededLyrics.isEmpty()\n",
-            ),
-        )
-        assertTrue(vm.contains("repairMismatchedLyrics(mediaMetadata.id, LYRICS_NOT_FOUND, lyricsWithProvider.provider, CURRENT_MATCH_RULES)"))
-        // The ⋮ menu offers the way back whenever text was parked.
-        assertTrue(app("ui/menu/LyricsMenu.kt").contains("lyricsProvider()?.takeIf { it.supersededLyrics.isNotBlank() }?.let { entity ->"))
     }
 }

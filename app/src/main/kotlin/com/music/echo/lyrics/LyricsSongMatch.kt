@@ -18,12 +18,8 @@ import kotlin.math.abs
  *
  * Review of row 1233: a leading «<playing artist> - » is not part of the title (a YouTube video «Artista - Título (Video
  * Oficial)»; the same rule as `ArtistMusicVideos.titleKey`), never any other prefix; with no artist of ours, or the local
- * scanner's «unknown artist» name ([unknownArtistName]), the artist does not decide. Traditional and Simplified Chinese
- * (周杰倫 / 周杰伦): the repo has no conversion table (android.icu's transliterator is API 29+, minSdk 26), so two artist names
- * written only in Han characters, of the same length and with at least half of them equal in place, count as the same
- * artist ([sameHanVariant]); two titles written only in Han characters that differ count as the same title only when they
- * have the same length, an artist is in common and both lengths are known and within the window ([sameHanLength]: 東風破 /
- * 东风破 share one character of three, so a closer test would still turn it away).
+ * scanner's «unknown artist» name ([unknownArtistName]), the artist does not decide. Otherwise names must be equal once
+ * normalized: a Traditional and a Simplified Chinese spelling (周杰倫 / 周杰伦) are different names here (accepted cost, row 1233).
  */
 object LyricsSongMatch {
     /** The length window lrc.red and SimpMusic use; a provider's own tighter window still applies on top of it. */
@@ -45,39 +41,16 @@ object LyricsSongMatch {
             if (unknownArtistName.isNotBlank() && normalize(artist) == normalize(unknownArtistName)) emptyList() else artistKeys(artist)
         val artistPrefixes = if (wantedArtists.isEmpty()) emptyList() else wantedArtists + normalize(artist)
         val wantedTitle = titleKey(title, artistPrefixes)
-        if (wantedTitle.isEmpty()) return false
-        val theirTitleKey = titleKey(theirTitle.orEmpty(), artistPrefixes)
+        if (wantedTitle.isEmpty() || titleKey(theirTitle.orEmpty(), artistPrefixes) != wantedTitle) return false
         val theirArtists = artistKeys(theirArtist.orEmpty())
-        val artistInCommon = wantedArtists.any { ours ->
-            theirArtists.any { it == ours || it.contains(ours) || ours.contains(it) || sameHanVariant(it, ours) }
-        }
-        if (wantedArtists.isNotEmpty() && theirArtists.isNotEmpty() && !artistInCommon) return false
-        val lengthsKnown = durationSeconds > 0 && theirSeconds != null && theirSeconds > 0
-        if (lengthsKnown && abs(theirSeconds!! - durationSeconds) > DURATION_TOLERANCE_SECONDS) return false
-        if (theirTitleKey == wantedTitle) return true
-        return sameHanLength(theirTitleKey, wantedTitle) && artistInCommon && lengthsKnown
+        if (wantedArtists.isNotEmpty() && theirArtists.isNotEmpty() &&
+            wantedArtists.none { ours -> theirArtists.any { it == ours || it.contains(ours) || ours.contains(it) } }
+        ) return false
+        if (durationSeconds > 0 && theirSeconds != null && theirSeconds > 0 &&
+            abs(theirSeconds - durationSeconds) > DURATION_TOLERANCE_SECONDS
+        ) return false
+        return true
     }
-
-    /**
-     * Two keys written only in Han characters, of the same length, with at least half of the characters equal in the same
-     * place: how a Traditional and a Simplified spelling of one name look (周杰倫 / 周杰伦) without a conversion table.
-     */
-    private fun sameHanVariant(first: String, second: String): Boolean {
-        if (!sameHanLength(first, second)) return false
-        val a = first.filterNot { it == ' ' }
-        val b = second.filterNot { it == ' ' }
-        return a.indices.count { a[it] == b[it] } * 2 >= a.length
-    }
-
-    /** Two keys written only in Han characters and of the same length (a Traditional/Simplified pair keeps the length). */
-    private fun sameHanLength(first: String, second: String): Boolean {
-        val a = first.filterNot { it == ' ' }
-        val b = second.filterNot { it == ' ' }
-        return a.isNotEmpty() && a.length == b.length && a.isAllHan() && b.isAllHan()
-    }
-
-    private fun String.isAllHan(): Boolean =
-        codePoints().allMatch { Character.UnicodeScript.of(it) == Character.UnicodeScript.HAN }
 
     private val BRACKETED_VERSION_NOISE =
         Regex("""[(\[]\s*(?:feat\.?|ft\.?|with|prod\.?)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)

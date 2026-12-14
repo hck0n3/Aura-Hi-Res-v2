@@ -8,7 +8,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.LyricsEntity
-import iad1tya.echo.music.db.entities.LyricsEntity.Companion.CURRENT_MATCH_RULES
 import iad1tya.echo.music.db.entities.LyricsEntity.Companion.LYRICS_NOT_FOUND
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.lyrics.LyricsHelper
@@ -100,17 +99,6 @@ constructor(
             // (LyricsHelper). In that case leave the previously-saved lyrics
             // intact instead of clobbering them with the sentinel.
             if (lyricsWithProvider.lyrics == LYRICS_NOT_FOUND) {
-                // Review of row 1233: every provider answered and none has THIS song, so the text on screen is not its
-                // lyrics. It stops showing (the same as «no lyrics») and is parked for ⋮ ▸ «Restaurar anteriores»; only
-                // when that slot is free, so nothing is ever lost, and never on a row the user wrote.
-                if (lyricsWithProvider.conclusive && lyricsEntity != null && lyricsEntity.id == mediaMetadata.id &&
-                    !lyricsEntity.userEdited && lyricsEntity.lyrics != LYRICS_NOT_FOUND && lyricsEntity.lyrics.isNotBlank() &&
-                    lyricsEntity.supersededLyrics.isEmpty()
-                ) {
-                    database.query {
-                        repairMismatchedLyrics(mediaMetadata.id, LYRICS_NOT_FOUND, lyricsWithProvider.provider, CURRENT_MATCH_RULES)
-                    }
-                }
                 return@launch
             }
             // upsert keys on mediaMetadata.id, so it overwrites any existing row
