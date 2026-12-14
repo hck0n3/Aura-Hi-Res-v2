@@ -93,6 +93,26 @@ class EjsSolverWiringGuardTest {
         // The core stays upstream + the one AURA PATCH line (the robot rebuilds it byte for byte); its version is recorded.
         assertTrue(core.contains("var location = new URL(") && !core.contains("globalThis.location = new URL("))
         assertTrue("EJS_VERSION sin salto de línea", Regex("^\\d+\\.\\d+\\.\\d+$").matches(file("$assets/EJS_VERSION")))
+        // Every assignment to `location` in the bundled core, wherever it is written: only the three known ones. The
+        // patched local var, the `typeof URL === "undefined"` branch (URL always exists in a WebView) and the 0.9.0
+        // statement the page's parser drops. A new EJS that writes location another way turns this red.
+        val assigns = listOf(
+            Regex("""(?<![\w$.])location\s*=(?!=)"""),
+            Regex("""\.location\s*=(?!=)"""),
+            Regex("""\blocation\s*\.\s*(?:href|hash|search|pathname|host|hostname|protocol|port|origin)\s*=(?!=)"""),
+            Regex("""\blocation\s*\.\s*(?:assign|replace|reload)\s*\("""),
+            Regex("""\[\s*["']location["']\s*]\s*=(?!=)"""),
+        ).flatMap { re -> re.findAll(core).map { core.substring(it.range.first).substringBefore('\n').trim() }.toList() }
+        assertTrue(
+            "asignaciones a location no previstas en el core: $assigns",
+            assigns.sorted() == listOf(
+                ".location = globalThis.location;",
+                ".location = {",
+                "location = new URL(\"https://www.youtube.com/watch?v=yt-dlp-wins\");",
+            ),
+        )
+        assertTrue(core.contains("\nglobalThis.window.location = globalThis.location;\n"))
+        assertTrue(core.contains("if (typeof URL === \"undefined\") {\n    globalThis.location = {"))
         val solver = file("$kt/sabr/EjsNTransformSolver.kt")
         assertFalse("la caché preprocesada no reutiliza la de 0.8.0", solver.contains("ejs_pre_080a1_"))
         assertTrue(solver.contains("dir.listFiles { f -> f.name.startsWith(\"ejs_pre_\") }?.forEach { it.delete() }"))
