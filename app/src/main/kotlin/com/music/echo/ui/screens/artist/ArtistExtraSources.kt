@@ -66,6 +66,11 @@ object ArtistExtraSources {
         val appleIds: Map<String, String> = emptyMap(),
         /** Row 1069: Apple's «Álbumes imprescindibles» as Apple lists them; the page shows them as its own items ([essentialItems]). */
         val essentials: List<AppleMusicArtistPage.Essential> = emptyList(),
+        /**
+         * Row 1221 (second review): the store release each «Aparece en» item stands for, by item id (Apple's plain id, Spotify's
+         * [SPOTIFY_ID_PREFIX]) — so [withoutSources] takes away one store's guests alone. Empty in a copy kept before it.
+         */
+        val appearsOnIds: Map<String, String> = emptyMap(),
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && playlists.isEmpty() &&
@@ -93,6 +98,7 @@ object ArtistExtraSources {
                 other.years + years,
                 other.appleIds + appleIds,
                 essentials.ifEmpty { other.essentials },
+                other.appearsOnIds + appearsOnIds,
             )
         }
 
@@ -100,8 +106,9 @@ object ArtistExtraSources {
          * Row 1221 (review): these extras without what came from a source that answered with a catalogue that is not the artist's
          * ([apple], [spotify], [deezer]: true = take it away) — each added release by the store id it stands for ([appleIds]: Apple's
          * plain, Spotify's [SPOTIFY_ID_PREFIX], Deezer's [DEEZER_ID_PREFIX]); with Apple's, also its playlists, similar artists,
-         * «Imprescindibles» and a latest release no other store's id stands for; with Apple's and Spotify's, «Aparece en» (only those two
-         * add to it). A copy kept from another day or an older rule never keeps a namesake's releases once his source answers.
+         * «Imprescindibles» and a latest release no other store's id stands for. «Aparece en» (only Apple and Spotify add to it): each
+         * store's guests by [appearsOnIds]; one with no store noted (a copy kept before them) goes when either store is taken away. A copy
+         * kept from another day or an older rule never keeps a namesake's releases once his source answers.
          */
         fun withoutSources(apple: Boolean, spotify: Boolean, deezer: Boolean): Extras {
             if (!apple && !spotify && !deezer) return this
@@ -114,11 +121,15 @@ object ArtistExtraSources {
                 }
             }
             fun <T : YTItem> kept(items: List<T>): List<T> = items.filterNot { gone(it.id) }
+            fun guestGone(id: String): Boolean {
+                val source = appearsOnIds[id] ?: return apple || spotify
+                return if (source.startsWith(SPOTIFY_ID_PREFIX)) spotify else apple
+            }
             val latestId = latest?.item?.id
             val latestGone = latestId != null && (gone(latestId) || (apple && appleIds[latestId] == null))
             return copy(
                 liveAlbums = kept(liveAlbums),
-                appearsOn = if (apple && spotify) emptyList() else appearsOn,
+                appearsOn = appearsOn.filterNot { guestGone(it.id) },
                 similarArtists = if (apple) emptyList() else similarArtists,
                 playlists = if (apple) emptyList() else playlists,
                 albums = kept(albums),
@@ -128,6 +139,7 @@ object ArtistExtraSources {
                 liveLists = kept(liveLists),
                 essentials = if (apple) emptyList() else essentials,
                 appleIds = appleIds.filterKeys { !gone(it) },
+                appearsOnIds = appearsOnIds.filterKeys { !guestGone(it) },
             )
         }
 
@@ -348,9 +360,11 @@ object ArtistExtraSources {
     private val NO_PROOF_TITLE = Regex("""(?:intro|outro|interlude|interludio|skit)(?: \d+)?""")
 
     /** Row 1039: the titles of the songs and releases on the page's own shelves (no guest shelf), for [sameArtistCatalog]. */
-    internal fun ownTitlesOf(sections: List<ArtistSection>): List<String> =
-        sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
-            .filter { it is SongItem || it is AlbumItem }.map { it.title }
+    internal fun ownTitlesOf(sections: List<ArtistSection>): List<String> = ownItemsOf(sections).map { it.title }
+
+    /** Row 1221 (second review): the songs and releases of [ownTitlesOf], for [iad1tya.echo.music.viewmodels.ArtistHomonyms.noteProof]. */
+    internal fun ownItemsOf(sections: List<ArtistSection>): List<YTItem> =
+        sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filter { it is SongItem || it is AlbumItem }
 
     /** Row 1039: the titles of an Apple page that tell whose it is: its releases and top songs. */
     internal fun catalogTitles(apple: AppleMusicArtistPage.Sections): List<String> =
@@ -502,6 +516,7 @@ object ArtistExtraSources {
                 }
             },
             essentials = apple.essentials,
+            appearsOnIds = HashMap<String, String>().apply { for ((appleId, item) in appears) put(item.id, appleId) },
         )
         val publishLock = Any()
         fun publish() = synchronized(publishLock) { onProgress(snapshot()) }

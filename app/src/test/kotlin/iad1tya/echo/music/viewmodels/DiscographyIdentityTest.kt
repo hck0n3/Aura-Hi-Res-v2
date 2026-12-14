@@ -111,11 +111,22 @@ class DiscographyIdentityTest {
         assertTrue(page.contains("val appleOwn = if (appleMine) apple else ArtistExtraSources.withoutReleases(apple)"))
         assertTrue(page.contains("?.takeIf { ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(it), ownTitles, name) }"))
         assertTrue(page.contains(".takeIf { releases -> ArtistExtraSources.provenSameArtist(releases.map { it.name }, ownTitles, name) }"))
-        assertTrue(page.contains("val ownTitles = proofTitles(artistPage?.sections ?: page.sections)\n" +
+        assertTrue(page.contains("val ownTitles = proofTitles(page.sections)\n" +
             "            val own = outcome.info?.takeIf { ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(it), ownTitles, name) }"))
-        assertTrue(page.contains("                val ownTitles = proofTitles(sections)\n"))
-        assertTrue(page.contains("val titles = ArtistExtraSources.ownTitlesOf(sections) + ownCatalogOnce(sections).map { it.title }"))
-        assertTrue(page.contains("ArtistHomonyms.noteProof(artistId, ArtistExtraSources.ownTitlesOf(filteredPage.sections))"))
+        assertTrue(page.contains("                val ownTitles = proofTitles(page.sections)\n"))
+        assertTrue(page.contains("ArtistHomonyms.noteProof(artistId, ownCatalogOnce(sections))\n        return pageProof(sections).toList()"))
+        assertTrue(page.contains("ArtistHomonyms.noteProof(artistId, ArtistExtraSources.ownItemsOf(sections))\n        return ArtistHomonyms.proofTitles(artistId)"))
+        assertTrue(page.contains("ArtistHomonyms.noteProof(artistId, ArtistExtraSources.ownItemsOf(filteredPage.sections))"))
+        // Second review: only the shelves YouTube Music sent for his channel prove it — never the page as drawn, which holds shelves
+        // the app built: «Videos oficiales» (searched by his NAME — a namesake's clips), «Aparece en», the stores' shelves.
+        assertTrue(page.contains("sentSections = filteredSections\n                    artistPage = filteredPage"))
+        assertTrue(page.contains("pageProof(page.sections),"))
+        assertTrue(page.contains("val ownCatalog = ownCatalogOnce(page.sections)"))
+        assertFalse(page.contains("proofTitles(artistPage?.sections"))
+        assertFalse(page.contains("proofTitles(sections)\n"))
+        assertFalse(page.contains("ownTitlesOf(artistPage?.sections"))
+        assertTrue(page.contains("if (base != previous) extrasProofReplaces.add(artistId)"))
+        assertTrue(page.contains("extras = if (extras != null && id in extrasProofReplaces) extras else ArtistCompletedData.next(extras, kept?.extras) { it.isEmpty },"))
         // An earlier run's copy loses what a source that answered and is not his had added; his playlists wait for the proof.
         assertTrue(page.contains("val base = previous?.withoutSources(\n"))
         assertTrue(page.contains("playlists = if (proven) ArtistExtraSources.playlistTiles(apple) else emptyList(),"))
@@ -124,7 +135,7 @@ class DiscographyIdentityTest {
         assertTrue(rule.trimEnd().endsWith("return shared >= 2"))
         assertFalse(rule.contains("shared == 1"))
         // The copy kept on the phone under the old rule shows none of what that rule decided.
-        assertTrue(read("viewmodels/ArtistCompletedData.kt").contains("?.let { if (it.v == BEFORE_PROOF) it.copy(v = VERSION, extras = null, latest = null) else it }"))
+        assertTrue(read("viewmodels/ArtistCompletedData.kt").contains("?.let { if (it.v <= PROVEN_BY_APP_SHELVES) it.copy(v = VERSION, extras = null, latest = null) else it }"))
     }
 
     private fun yt(id: String, title: String) = AlbumItem(browseId = id, playlistId = "OLAK$id", title = title, artists = null, year = 2024, thumbnail = "")
@@ -133,18 +144,23 @@ class DiscographyIdentityTest {
     fun `row 1221 - a kept copy loses what a source that is not his added, and an unproven Apple page adds nothing`() {
         val extras = ArtistExtraSources.Extras(
             liveAlbums = emptyList(),
-            appearsOn = listOf(yt("ap", "Guest")),
+            appearsOn = listOf(yt("ap", "Apple Guest"), yt("sp", "Spotify Guest"), yt("old", "Guest kept before")),
             similarArtists = emptyList(),
             playlists = emptyList(),
             albums = listOf(yt("a1", "From Apple"), yt("s1", "From Spotify"), yt("d1", "From Deezer"), yt("own", "No store id")),
             latest = ArtistExtraSources.Latest(yt("a2", "Apple Latest"), "2024-01-01"),
             appleIds = mapOf("a1" to "1001", "a2" to "1002", "s1" to ArtistExtraSources.SPOTIFY_ID_PREFIX + "x", "d1" to ArtistExtraSources.DEEZER_ID_PREFIX + "y"),
+            appearsOnIds = mapOf("ap" to "2001", "sp" to ArtistExtraSources.SPOTIFY_ID_PREFIX + "z"),
         )
         assertTrue(extras.withoutSources(apple = false, spotify = false, deezer = false) === extras)
         val noApple = extras.withoutSources(apple = true, spotify = false, deezer = false)
         assertEquals(listOf("s1", "d1", "own"), noApple.albums.map { it.id })
         assertEquals(null, noApple.latest)
-        assertEquals("Spotify still adds to «Aparece en»", listOf("ap"), noApple.appearsOn.map { it.id })
+        // Second review: each store's guests go on their own; one with no store noted (an older copy) goes with either.
+        assertEquals("Spotify's guests stay", listOf("sp"), noApple.appearsOn.map { it.id })
+        assertEquals(mapOf("sp" to ArtistExtraSources.SPOTIFY_ID_PREFIX + "z"), noApple.appearsOnIds)
+        assertEquals("Apple's guests stay", listOf("ap"), extras.withoutSources(apple = false, spotify = true, deezer = false).appearsOn.map { it.id })
+        assertEquals(listOf("ap", "sp", "old"), extras.withoutSources(apple = false, spotify = false, deezer = true).appearsOn.map { it.id })
         val noStores = extras.withoutSources(apple = true, spotify = true, deezer = true)
         assertEquals(listOf("own"), noStores.albums.map { it.id })
         assertTrue(noStores.appearsOn.isEmpty())
@@ -176,7 +192,46 @@ class DiscographyIdentityTest {
         assertEquals(null, read?.extras)
         assertEquals(null, read?.latest)
         assertEquals(ArtistCompletedData.BIO_CHAIN, read?.bioChain)
+        // Second review: a copy proven with the shelves the app built too is read again the same way; a current one is kept.
+        assertEquals(null, ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(old.copy(v = ArtistCompletedData.PROVEN_BY_APP_SHELVES)))?.extras)
         val now = old.copy(v = ArtistCompletedData.VERSION)
         assertEquals(listOf("a1"), ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(now))?.extras?.value?.albums?.map { it.id })
+    }
+
+    private fun song(id: String, title: String) =
+        com.music.innertube.models.SongItem(id = id, title = title, artists = listOf(com.music.innertube.models.Artist("Aurora", "UCaurora")), thumbnail = "")
+
+    @Test
+    fun `row 1221 second review - a shelf the app built never proves a namesake's store page`() {
+        // A small house act «Aurora» whose page has no video shelf: the app searches «Aurora» videos and draws AURORA's clips.
+        val sent = listOf(
+            com.music.innertube.pages.ArtistSection("Singles", listOf(yt("MPREb_deep", "Deep Inside"), yt("MPREb_night", "Night Drive")), null),
+        )
+        val drawn = sent + com.music.innertube.pages.ArtistSection(
+            "Videos oficiales",
+            listOf(song("v1", "Runaway"), song("v2", "Cure For Me"), song("v3", "Running With The Wolves")),
+            null,
+        )
+        // AURORA's Apple page, found by the same name.
+        val apple = listOf("All My Demons Greeting Me as a Friend", "Runaway", "Cure For Me", "Running With The Wolves", "Infections of a Different Kind")
+        assertTrue("the drawn page proved it (the defect)", ArtistExtraSources.provenSameArtist(apple, ArtistExtraSources.ownTitlesOf(drawn), "Aurora"))
+        assertFalse(ArtistExtraSources.provenSameArtist(apple, ArtistExtraSources.ownTitlesOf(sent), "Aurora"))
+        assertEquals(listOf("MPREb_deep", "MPREb_night"), ArtistExtraSources.ownItemsOf(sent).map { it.id })
+    }
+
+    @Test
+    fun `row 1221 second review - the albums the namesake rule hides prove nothing`() {
+        // Funky's channel merges a Lithuanian group's album; his page's other items are Spanish, with no Lithuanian letter.
+        val id = "UCfunky_proof_1221"
+        val own = listOf(yt("MPREb_f1", "Reflexiones"), yt("MPREb_f2", "Indestructible"), yt("MPREb_f3", "Un Nuevo Dia"))
+        val lithuanian = yt("MPREb_lt", "Dešimties Metų Istorija")
+        ArtistHomonyms.note(id, own + lithuanian, listOf("Funky", "La Locura", "Reflexiones"), page = true)
+        ArtistHomonyms.noteProof(id, own + lithuanian + song("s1", "La Locura"))
+        val proof = ArtistHomonyms.proofTitles(id)
+        assertFalse("the other group's album is no proof", "Dešimties Metų Istorija" in proof)
+        assertTrue(proof.containsAll(listOf("Reflexiones", "Indestructible", "Un Nuevo Dia", "La Locura")))
+        // With no namesake evidence, everything noted proves.
+        ArtistHomonyms.noteProof("UCplain_proof_1221", listOf(lithuanian))
+        assertEquals(setOf("Dešimties Metų Istorija"), ArtistHomonyms.proofTitles("UCplain_proof_1221"))
     }
 }

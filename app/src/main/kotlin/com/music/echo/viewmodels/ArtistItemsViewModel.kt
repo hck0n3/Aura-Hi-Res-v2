@@ -404,17 +404,33 @@ object ArtistHomonyms {
     // (no guest shelf, nothing Apple, Spotify or Deezer added) and of their «Ver todos» lists — by artist id, for the session. The only
     // proof whose an iTunes catalogue found by name is: the drawn shelves ([evidence]) hold the stores' additions, so a namesake's two
     // releases added there once would «prove» his whole catalogue.
-    private val proof = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+    // Second review: kept as the items (by id), so the albums the namesake rule hides are no proof either (below).
+    private val proof = java.util.concurrent.ConcurrentHashMap<String, Map<String, YTItem>>()
 
-    /** Row 1221: adds [titles] (YouTube Music's own items of [artistId]) to his proof. */
-    fun noteProof(artistId: String, titles: Collection<String>) {
-        if (titles.isEmpty()) return
+    /** Row 1221: adds [items] (YouTube Music's own items of [artistId]) to his proof. */
+    fun noteProof(artistId: String, items: Collection<YTItem>) {
+        if (items.isEmpty()) return
         if (proof.size >= 300) proof.clear()
-        proof.merge(artistId, titles.toHashSet()) { kept, new -> kept + new }
+        proof.merge(artistId, items.associateBy { it.id }) { kept, new -> if (kept.size >= 2_000) new else kept + new }
     }
 
-    /** Row 1221: YouTube Music's own titles of [artistId] noted this session ([noteProof]); empty when none. */
-    fun proofTitles(artistId: String): Set<String> = proof[artistId].orEmpty()
+    /**
+     * Row 1221: YouTube Music's own titles of [artistId] noted this session ([noteProof]); empty when none. Second review: without the
+     * albums the namesake rule (row 1039) hides or still holds back — YouTube Music merges namesakes into one channel (Funky: the
+     * Lithuanian and the Russian group), and the other group's albums would prove the other group's iTunes catalogue.
+     */
+    fun proofTitles(artistId: String): Set<String> {
+        val items = proof[artistId]?.values?.toList() ?: return emptySet()
+        val hidden = evidence(artistId)?.let { proofHiddenIds(items, it) }.orEmpty()
+        return items.filter { it.id !in hidden }.mapTo(HashSet()) { it.title }
+    }
+
+    /** Row 1221 (second review): the albums of [items] the namesake rule hides by [evidence] (with them added), pending ones too. */
+    internal fun proofHiddenIds(items: List<YTItem>, evidence: NamesakeEvidence): Set<String> {
+        val albums = items.filterIsInstance<AlbumItem>()
+        if (albums.isEmpty()) return emptySet()
+        return hiddenIds(items, evidence.with(albums, emptyList(), page = false).verdict(), holding = true)
+    }
 
     /**
      * Row 1221 (review): [knownCatalogue] of [artistName] kept only for an iTunes artist proven to be [artistId] ([provenCatalogue]
@@ -752,10 +768,25 @@ fun looksLikeClipBundle(durations: List<Int>): Boolean {
  * best of the group.
  */
 internal fun pickEdition(matches: List<AlbumItem>, floor: Int?, target: String, quality: (String) -> AlbumQuality?): AlbumItem? {
-    val ordered = matches.sortedByDescending { iTunesDiscography.normalizeTitle(it.title) == target }
+    val ordered = matches.filterNot { singleForAlbum(it, floor) }.sortedWith(
+        compareByDescending<AlbumItem> { iTunesDiscography.normalizeTitle(it.title) == target }
+            .thenByDescending { quality(it.browseId)?.songCount ?: 0 },
+    )
     return ordered.firstOrNull { isComplete(quality(it.browseId), floor) }
         ?: ordered.firstOrNull { quality(it.browseId) == null }
 }
+
+/**
+ * Row 1222 (second review): [hit] is a single YouTube Music offers for a release iTunes knows with [floor] ≥ 4 songs (an EP or an
+ * album; Apple calls a release of up to 3 a single). The normalized title drops «- Single» and YouTube titles its singles without it, so
+ * a same-titled single ties with the album as an exact match; it is never the album's edition. The type is the search line's first
+ * word ([AlbumItem.typeText]), known in English and Spanish ([iad1tya.echo.music.releaseradar.ReleaseRadarMatching.youTubeHeaderType]);
+ * in another language nothing is excluded (its song count then decides, once read).
+ */
+internal fun singleForAlbum(hit: AlbumItem, floor: Int?): Boolean =
+    floor != null && floor >= 4 &&
+        iad1tya.echo.music.releaseradar.ReleaseRadarMatching.youTubeHeaderType(hit.typeText) ==
+        iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_SINGLE
 
 /**
  * Row 1222 (review): the order the artist page reads its edition [candidates] in, within its few reads: a title the page lists twice
@@ -1207,11 +1238,13 @@ constructor(
             if (songs.isEmpty()) null else cacheAlbumVerdict(browseId, qualityFromSongs(songs))
 
         /**
-         * Row 1222 (review): the verdict on an album whose songs the phone keeps ((seconds, title), 0 = unknown), stored as one read from
-         * YouTube would be — so the artist page judges it without a read. Null for no songs.
+         * Row 1222 (review): the verdict on an album whose songs the phone keeps ((seconds, title), 0 or less = unknown), stored as one
+         * read from YouTube would be — so the artist page judges it without a read. Second review: only when there are at least two songs
+         * and the phone knows every one's duration (a song saved but never played keeps -1): unknown durations would read as a median
+         * of 0, a failing verdict kept for the session that «Ver todos» would then replace. Null otherwise — the album is read instead.
          */
         internal fun noteAlbumDurations(browseId: String, songs: List<Pair<Int, String>>): AlbumQuality? =
-            if (songs.isEmpty()) null else cacheAlbumVerdict(browseId, qualityOf(songs))
+            if (songs.size < 2 || songs.any { it.first <= 0 }) null else cacheAlbumVerdict(browseId, qualityOf(songs))
 
         private fun cacheAlbumVerdict(browseId: String, fresh: AlbumQuality): AlbumQuality {
             val prev = albumQualityCache[browseId]
@@ -1649,7 +1682,7 @@ constructor(
                     // bundle, filed under the album's own title) is skipped for one that passed or is not known yet; when every hit is
                     // known to fail, the community-playlist fallback below still runs, and the first hit stays the last resort.
                     val album = pickEdition(matches, floorTracks[target], target) { albumQualityCache[it] }
-                    val lastResort = matches.firstOrNull()?.let { key to (it as YTItem) }
+                    val lastResort = matches.firstOrNull { !singleForAlbum(it, floorTracks[target]) }?.let { key to (it as YTItem) }
                     if (album != null) {
                         // Quality is gated later during reconciliation (Phase C/D), so a truncated album
                         // hit here can still lose to a full community upload for the same title.

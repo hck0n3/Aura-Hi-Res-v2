@@ -70,6 +70,8 @@ data class AlbumItem(
     override val thumbnail: String,
     override val explicit: Boolean = false,
     val description: String? = null,
+    /** Aura row 1222: a search result's release type as YouTube words it first in its line («Single», «EP», «Álbum»…); null elsewhere. */
+    val typeText: String? = null,
 ) : YTItem() {
     override val shareLink: String
         get() = "https://music.youtube.com/playlist?list=$playlistId"

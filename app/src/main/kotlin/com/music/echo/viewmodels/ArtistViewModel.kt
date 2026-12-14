@@ -329,7 +329,8 @@ class ArtistViewModel @Inject constructor(
                 val sameLanguage = kept?.language == language
                 val merged = ArtistCompletedData(
                     artistId = id,
-                    extras = ArtistCompletedData.next(extras, kept?.extras) { it.isEmpty },
+                    // Row 1221 (second review): a complete pass that took a namesake's additions away replaces the kept copy, emptied too.
+                    extras = if (extras != null && id in extrasProofReplaces) extras else ArtistCompletedData.next(extras, kept?.extras) { it.isEmpty },
                     videos = ArtistCompletedData.next(videos, kept?.videos) { it.isEmpty() },
                     spotify = ArtistCompletedData.next(spotify, kept?.spotify) { it == null },
                     // Review fix: Spotify's answer that it has no (newer) latest release replaces the kept one.
@@ -453,8 +454,7 @@ class ArtistViewModel @Inject constructor(
         val floors = if (name.isEmpty()) {
             emptyMap()
         } else {
-            val pageOwn = ArtistExtraSources.ownTitlesOf(artistPage?.sections.orEmpty())
-            buildFloorTracks(ArtistHomonyms.provenKnownCatalogue(artistId, name, pageOwn).map { it.title to it.trackCount })
+            buildFloorTracks(ArtistHomonyms.provenKnownCatalogue(artistId, name, pageProof(sentSections)).map { it.title to it.trackCount })
         }
         val flooredIds = shelved.mapNotNull { album ->
             album.browseId.takeIf { floors[plainKey(reconKey(album.title))] != null }
@@ -735,7 +735,7 @@ class ArtistViewModel @Inject constructor(
                 }
                 val proven = appleProven || ArtistExtraSources.provenSameArtist(
                     ArtistExtraSources.catalogTitles(apple),
-                    ArtistExtraSources.ownTitlesOf(artistPage?.sections ?: page.sections),
+                    pageProof(page.sections),
                     name,
                 )
                 // Apple's «Top Songs» go with them: the popular songs' order waits for the first Apple answer that is not null.
@@ -755,7 +755,7 @@ class ArtistViewModel @Inject constructor(
             guestShelf.join()
             val sections = artistPage?.sections ?: page.sections
             // Round 4 («lo más rápido posible»): the artist's own YouTube Music releases are compared before any search.
-            val ownCatalog = ownCatalogOnce(sections)
+            val ownCatalog = ownCatalogOnce(page.sections)
             // Owner 2026-12-03, round 7 («la combinación de los resultados de Spotify, Apple Music y YouTube Music… su discografía
             // completa»): Spotify's releases Apple lacks go through the same completion. Review fix: never waited for — Apple's shelves
             // show at once; a pass run before Spotify answered is not final ([pass]), so the next one takes them.
@@ -780,7 +780,7 @@ class ArtistViewModel @Inject constructor(
                 // (found by name, a namesake's otherwise): titles in common with what YouTube Music lists as his.
                 // Row 1221 (review): the same own titles as Spotify's latest release ([proofTitles]): his page's own shelves and their
                 // «Ver todos» lists, YouTube Music's alone.
-                val ownTitles = proofTitles(sections)
+                val ownTitles = proofTitles(page.sections)
                 val appleTitles = ArtistExtraSources.catalogTitles(apple)
                 val appleMine = ArtistExtraSources.provenSameArtist(appleTitles, ownTitles, name)
                 if (appleMine) appleProven = true
@@ -799,6 +799,9 @@ class ArtistViewModel @Inject constructor(
                     spotify = spotifyInfo != null && spotifyOwn == null,
                     deezer = deezerReleases.isNotEmpty() && deezerOwn.isEmpty(),
                 )
+                // Second review: what the proof took away from that copy stays away on the phone, even when nothing is left
+                // ([extrasProofReplaces]: an empty answer otherwise never replaces a kept one).
+                if (base != previous) extrasProofReplaces.add(artistId)
                 val resolved = ArtistExtraSources.resolve(
                     apple = ArtistExtraSources.withSpotifyAppearsOn(
                         ArtistExtraSources.withDeezerReleases(
@@ -947,10 +950,25 @@ class ArtistViewModel @Inject constructor(
      * The shelves and Spotify's latest release ask the same; noted for his «Ver todos» lists ([ArtistHomonyms.noteProof]).
      */
     private suspend fun proofTitles(sections: List<ArtistSection>): List<String> {
-        val titles = ArtistExtraSources.ownTitlesOf(sections) + ownCatalogOnce(sections).map { it.title }
-        ArtistHomonyms.noteProof(artistId, titles)
-        return titles
+        ArtistHomonyms.noteProof(artistId, ownCatalogOnce(sections))
+        return pageProof(sections).toList()
     }
+
+    /**
+     * Row 1221 (second review): the proof without his «Ver todos» lists (no network): [sections] — the shelves YouTube Music sent for
+     * his channel ([sentSections]), never one the app built («Videos oficiales» is searched by his NAME: a namesake's clips) — noted with
+     * what was noted before, without the albums the namesake rule hides ([ArtistHomonyms.proofTitles]).
+     */
+    private fun pageProof(sections: List<ArtistSection>): Set<String> {
+        ArtistHomonyms.noteProof(artistId, ArtistExtraSources.ownItemsOf(sections))
+        return ArtistHomonyms.proofTitles(artistId)
+    }
+
+    /**
+     * Row 1221 (second review): the page's shelves as YouTube Music sent them for this channel (hide settings applied), before the app
+     * adds any («Aparece en», «Videos oficiales», the stores' shelves): the only ones that prove whose a store's catalogue is.
+     */
+    @Volatile private var sentSections: List<ArtistSection> = emptyList()
 
     /**
      * Round 4: the artist's own releases YouTube Music has beyond the page's shelves — each own album / single shelf's «Ver todos» list
@@ -1051,7 +1069,7 @@ class ArtistViewModel @Inject constructor(
             val outcome = spotifyInfoCache[artistId] ?: return@launch
             // Row 1039: a namesake's profile (no titles in common with the artist's page) brings no latest release.
             // Row 1221 (review): against the same own titles as the shelves ([proofTitles]) — a profile proven for one is for the other.
-            val ownTitles = proofTitles(artistPage?.sections ?: page.sections)
+            val ownTitles = proofTitles(page.sections)
             val own = outcome.info?.takeIf { ArtistExtraSources.provenSameArtist(ArtistExtraSources.catalogTitles(it), ownTitles, name) }
             val release = own?.latestRelease ?: return@launch settleNone()
             val date = release.releaseDate ?: release.year?.toString()
@@ -1541,6 +1559,10 @@ class ArtistViewModel @Inject constructor(
         // Artists whose cached Apple shelves came from a run with a failed search and have not been retried yet (at most once a session).
         private val artistExtrasRetryOwed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+        // Row 1221 (second review): artists whose earlier shelves (the copy on the phone) lost what a source proven not his had added: the
+        // session's complete answer replaces the kept one even when it is empty.
+        private val extrasProofReplaces = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
         // Round 4: Spotify's related artists matched on YouTube Music, keyed by the navigated artistId (only a run where every search
         // answered).
         private val spotifySimilarCache =
@@ -1775,6 +1797,7 @@ class ArtistViewModel @Inject constructor(
                         .filter { section -> section.items.isNotEmpty() }
 
                     val filteredPage = page.copy(sections = filteredSections)
+                    sentSections = filteredSections
                     artistPage = filteredPage
                     noteLibraryArtistName(filteredPage.artist.title)
                     pageCache[artistId] = filteredPage
@@ -1890,7 +1913,7 @@ class ArtistViewModel @Inject constructor(
                     }
                     // Row 1221 (review): his page's own shelves as YouTube sent them prove whose a store's catalogue is, here and in his
                     // «Ver todos» lists ([ArtistHomonyms.proofTitles]) — never the shelves as drawn, with the stores' additions.
-                    ArtistHomonyms.noteProof(artistId, ArtistExtraSources.ownTitlesOf(filteredPage.sections))
+                    ArtistHomonyms.noteProof(artistId, ArtistExtraSources.ownItemsOf(filteredPage.sections))
                     loadArtistExtras(filteredPage, guestShelf)
                     loadSpotifyLatest(filteredPage, guestShelf)
                     loadSpotifySimilar(filteredPage)
