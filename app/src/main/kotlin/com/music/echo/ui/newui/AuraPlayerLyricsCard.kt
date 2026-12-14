@@ -141,66 +141,6 @@ internal fun AuraPlayerLyricsCard(
     }
 }
 
-/**
- * Row 1209 (owner 2026-12-14, tablet / open foldable: «NO ME SALEN LAS LETRAS DEBAJO DE LA PORTADA»): the large-screen player —
- * the split pane and the wide shape with the cover on top of the controls — gets the phone's page (row 1196): it keeps the height
- * of this box, so the cover and the controls sit exactly where they did, and scrolls on into the lyrics card. The header stays
- * above this box (its scroll clips the page). The same rules as the phone's page: the card's lyrics (and their clock) only with a
- * good part of it on screen, the player fully open and the queue at rest; a gesture they carry is never cut; the drags the page
- * cannot use go to the sheet and the queue through [connection].
- */
-@Composable
-internal fun AuraLyricsCardPage(
-    sheet: BottomSheetState,
-    queue: BottomSheetState,
-    scroll: ScrollState,
-    connection: AuraPlayerScrollConnection,
-    mediaMetadata: MediaMetadata?,
-    positionProvider: () -> Long?,
-    peek: LyricsPeek,
-    onOpenFullScreen: () -> Unit,
-    cardPadding: PaddingValues,
-    modifier: Modifier = Modifier,
-    page: @Composable ColumnScope.() -> Unit,
-) {
-    BoxWithConstraints(modifier = modifier) {
-        val pageHeight = maxHeight
-        val revealPx = with(LocalDensity.current) { AURA_LYRICS_CARD_REVEAL.roundToPx() }
-        val seen by remember(sheet, queue, scroll, revealPx) {
-            derivedStateOf {
-                auraLyricsCardSeen(scroll.value, revealPx) && sheet.isExpanded &&
-                    queue.isCollapsed && !queue.contentWarm
-            }
-        }
-        val busy by remember(connection, scroll) {
-            derivedStateOf { connection.pressed || scroll.isScrollInProgress || connection.queueFollows }
-        }
-        var held by remember { mutableStateOf(false) }
-        LaunchedEffect(seen, busy) {
-            held = busy && (seen || held)
-        }
-        Column(
-            modifier = Modifier.fillMaxSize()
-                .auraTrackPagePress(connection)
-                .nestedScroll(connection)
-                .verticalScroll(scroll),
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth().height(pageHeight),
-                content = page,
-            )
-            AuraPlayerLyricsCard(
-                live = seen || held,
-                mediaMetadata = mediaMetadata,
-                positionProvider = positionProvider,
-                peek = peek,
-                onOpenFullScreen = onOpenFullScreen,
-                modifier = Modifier.padding(cardPadding),
-            )
-        }
-    }
-}
 
 /**
  * Review (row 1196): the header stays put over the scrolling page (as SimpMusic's top bar does), so once the page moves it
@@ -381,6 +321,67 @@ internal fun Modifier.auraTrackPagePress(connection: AuraPlayerScrollConnection)
             } while (event.changes.any { it.pressed })
         } finally {
             connection.onRelease()
+        }
+    }
+}
+
+/**
+ * Row 1209 (owner 2026-12-14, tablet / open foldable: «NO ME SALEN LAS LETRAS DEBAJO DE LA PORTADA»): the large-screen player —
+ * the split pane and the wide shape with the cover on top of the controls — gets the phone's page (row 1196): it keeps the height
+ * of this box, so the cover and the controls sit exactly where they did, and scrolls on into the lyrics card. The header stays
+ * above this box (its scroll clips the page). The same rules as the phone's page: the card's lyrics (and their clock) only with a
+ * good part of it on screen, the player fully open and the queue at rest; a gesture they carry is never cut; the drags the page
+ * cannot use go to the sheet and the queue through [connection].
+ */
+@Composable
+internal fun AuraLyricsCardPage(
+    sheet: BottomSheetState,
+    queue: BottomSheetState,
+    scroll: ScrollState,
+    connection: AuraPlayerScrollConnection,
+    mediaMetadata: MediaMetadata?,
+    positionProvider: () -> Long?,
+    peek: LyricsPeek,
+    onOpenFullScreen: () -> Unit,
+    cardPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+    page: @Composable ColumnScope.() -> Unit,
+) {
+    BoxWithConstraints(modifier = modifier) {
+        val pageHeight = maxHeight
+        val revealPx = with(LocalDensity.current) { AURA_LYRICS_CARD_REVEAL.roundToPx() }
+        val seen by remember(sheet, queue, scroll, revealPx) {
+            derivedStateOf {
+                auraLyricsCardSeen(scroll.value, revealPx) && sheet.isExpanded &&
+                    queue.isCollapsed && !queue.contentWarm
+            }
+        }
+        val busy by remember(connection, scroll) {
+            derivedStateOf { connection.pressed || scroll.isScrollInProgress || connection.queueFollows }
+        }
+        var held by remember { mutableStateOf(false) }
+        LaunchedEffect(seen, busy) {
+            held = busy && (seen || held)
+        }
+        Column(
+            modifier = Modifier.fillMaxSize()
+                .auraTrackPagePress(connection)
+                .nestedScroll(connection)
+                .verticalScroll(scroll),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth().height(pageHeight),
+                content = page,
+            )
+            AuraPlayerLyricsCard(
+                live = seen || held,
+                mediaMetadata = mediaMetadata,
+                positionProvider = positionProvider,
+                peek = peek,
+                onOpenFullScreen = onOpenFullScreen,
+                modifier = Modifier.padding(cardPadding),
+            )
         }
     }
 }
