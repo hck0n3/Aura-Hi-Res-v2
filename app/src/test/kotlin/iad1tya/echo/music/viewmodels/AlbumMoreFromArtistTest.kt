@@ -61,6 +61,26 @@ class AlbumMoreFromArtistTest {
     }
 
     @Test
+    fun `row 1262 - an explicit album shown as its better edition keeps its E, as on the artist page`() {
+        // The edition kept for it carries no mark (read from its own page or materialized from a list: neither sets one).
+        val real = album("real", "Lauren Daigle", 2023)
+        val clips = album("clips", "Lauren Daigle", 2023).copy(explicit = true)
+        val sections = listOf(section("Álbumes", clips, album("old", "Look Up Child", 2018)))
+        val shown = AlbumMoreFromArtist.releases(sections, artistId, "zz", null, guest, better = mapOf("clips" to real))
+        assertEquals(listOf("real", "old"), shown.map { it.id })
+        assertEquals(true, shown.first().explicit)
+        // The same rule as AlbumEditions.withBetter: never taken away, and an explicit edition gives a clean tile its own.
+        assertEquals(true, (AlbumEditions.withBetter(listOf(clips), mapOf("clips" to real)).single() as AlbumItem).explicit)
+        val explicitReal = real.copy(explicit = true)
+        val cleanClips = album("clips", "Lauren Daigle", 2023)
+        val cleanSections = listOf(section("Álbumes", cleanClips))
+        assertEquals(true, AlbumMoreFromArtist.releases(cleanSections, artistId, "zz", null, guest, better = mapOf("clips" to explicitReal)).single().explicit)
+        assertEquals(false, AlbumMoreFromArtist.releases(cleanSections, artistId, "zz", null, guest, better = mapOf("clips" to real)).single().explicit)
+        // Without a better edition, nothing changes.
+        assertEquals(true, AlbumMoreFromArtist.releases(listOf(section("Álbumes", clips)), artistId, "zz", null, guest).single().explicit)
+    }
+
+    @Test
     fun `each release once and at most the limit`() {
         val many = (1..20).map { album("x$it", "Disco $it", 2000 + it) }
         val sections = listOf(section("Álbumes", *many.toTypedArray()), section("Sencillos", album("x20", "Disco 20", 2020)))
