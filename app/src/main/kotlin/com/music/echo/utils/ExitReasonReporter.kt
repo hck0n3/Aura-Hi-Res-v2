@@ -11,6 +11,7 @@ import java.io.InputStreamReader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import timber.log.Timber
 
 /**
  * Mirrors Android's own record of WHY previous app processes died into a persistent, shareable log
@@ -159,6 +160,12 @@ object ExitReasonReporter {
             if (info.reason == ApplicationExitInfo.REASON_ANR) {
                 readAnrTrace(info)?.let { builder.append(it) }
             }
+            if (info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
+                readNativeTombstone(info)?.let {
+                    builder.append(it)
+                    Timber.w("CRASH_NATIVE %s\n%s", format.format(Date(info.timestamp)), it.trimEnd())
+                }
+            }
         }.onFailure { builder.append("<unreadable exit record>\n") }
         return builder.toString()
     }
@@ -184,6 +191,18 @@ object ExitReasonReporter {
         if (lines == 0) return@runCatching null
         runCatching { appendStuckThreads(info, builder) }
         builder.toString()
+    }.getOrNull()
+
+    /**
+     * Row 1264: where a native crash died (signal, abort message, crashing thread's top frames), read from the
+     * tombstone Android 12+ attaches to a REASON_CRASH_NATIVE record. Null below API 31, when the platform kept none,
+     * or on anything unexpected.
+     */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun readNativeTombstone(info: ApplicationExitInfo): String? = runCatching {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@runCatching null
+        val stream = info.traceInputStream ?: return@runCatching null
+        stream.use { NativeTombstoneSummary.summarize(it) }
     }.getOrNull()
 
     /** The "main" thread's block of the trace, then the block of the thread it waits for ("held by thread N"), if any. */
