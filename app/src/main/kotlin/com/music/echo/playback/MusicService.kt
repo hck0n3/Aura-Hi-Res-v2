@@ -4187,34 +4187,6 @@ class MusicService :
             }
         }
 
-        
-        scope.launch {
-            while (isActive) {
-                delay(10.seconds)
-                // POSITION only — not saveQueueToDisk(). This loop serialized THREE full object graphs
-                // (queue + automix + state, O(N) getMediaItemAt walk on Main) every 10 s of playback:
-                // on a 5000-item radio queue that was ~1 MB of flash writes six times a minute, all to
-                // refresh a position the periodic persist already saves.
-                // COHERENCE guard: while queueDirty, the queue FILE still describes the OLD timeline —
-                // writing a position/index measured against the NEW one would desync the pair, and a
-                // process kill in that window restored the wrong song (index applied to the old queue).
-                // So a dirty queue takes the full save here (clearing the flag); clean queues take the
-                // cheap position-only write. Net cost: one full save per real mutation, not six/minute.
-                if (dataStore.getNonBlocking(PersistentQueueKey, true) && player.isPlaying) {
-                    if (queueDirty) {
-                        queueDirty = false
-                        saveQueueToDisk()
-                    } else if (offlineQueueSwap != null && offlineSwapWriteFailed.get()) {
-                        // Review of row 953: a failed originals write is retried here, not only at the next queue change
-                        // (offline that can take long, and a kill before then lost the switch). Costs nothing unless one failed.
-                        saveQueueToDisk()
-                    } else {
-                        runCatching { savePlaybackPositionToDisk() }
-                        if (offlineSwapPersistDirty) saveOfflineSwapToDisk()
-                    }
-                }
-            }
-        }
     }
 
     internal fun createExoPlayer(isSecondary: Boolean = false): ExoPlayer {
@@ -9753,18 +9725,25 @@ class MusicService :
                 }
                 podcast?.let { (id, pos, dur) -> runCatching { podcastProgressStore.save(id, pos, dur) } }
                 // Persist queue position every other tick (~10s) so a mid-song kill resumes in place.
+                // Row 1284: the ONE 10 s checkpoint (a second, service-long loop in onCreate wrote the same position too).
+                // POSITION only on a clean queue — not saveQueueToDisk(), which serializes THREE full object graphs.
+                // COHERENCE guard: while queueDirty, the queue FILE still describes the OLD timeline — writing a
+                // position/index measured against the NEW one would desync the pair, and a process kill in that window
+                // restored the wrong song. So a dirty queue takes the full save here (clearing the flag); clean queues take
+                // the cheap position-only write. Net cost: one full save per real mutation, not six/minute.
                 if (tick % 2 == 0 && persistentQueueHint) {
                     val ok = withContext(Dispatchers.Main) { player.isPlaying && player.mediaItemCount > 0 }
-                    if (ok) {
-                        // COHERENCE: while queueDirty the queue FILE still describes the OLD timeline, so a
-                        // position written now would point INTO a queue that no longer matches — restore
-                        // then lands on the wrong song. This tick used to FLUSH the whole queue here
-                        // (a full triple-graph snapshot on Main) to close that window, but the dedicated
-                        // coherence loop already flushes dirty queues on its own 10 s cadence — doing it
-                        // from BOTH writers doubled the Main-thread churn for nothing. Now: skip the
-                        // position write while dirty (never write an incoherent pair) and let the
-                        // dedicated loop do the one flush.
-                        if (!queueDirty) runCatching { savePlaybackPositionToDisk() }
+                    if (!ok) continue
+                    if (queueDirty) {
+                        queueDirty = false
+                        saveQueueToDisk()
+                    } else if (offlineQueueSwap != null && offlineSwapWriteFailed.get()) {
+                        // Review of row 953: a failed originals write is retried here, not only at the next queue change
+                        // (offline that can take long, and a kill before then lost the switch). Costs nothing unless one failed.
+                        saveQueueToDisk()
+                    } else {
+                        runCatching { savePlaybackPositionToDisk() }
+                        if (offlineSwapPersistDirty) saveOfflineSwapToDisk()
                     }
                 }
             }

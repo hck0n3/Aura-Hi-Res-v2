@@ -26,8 +26,9 @@ class PersistentQueueReadGuardTest {
 
     @Test
     fun `the non-blocking reads are only the documented ones`() {
-        // 30 s save tick, its position twin, onCreate restore, shutdown/reboot receiver, onDestroy.
-        assertEquals(5, Regex("dataStore\\.getNonBlocking\\(PersistentQueueKey, true\\)").findAll(service).count())
+        // 30 s save tick, onCreate restore, shutdown/reboot receiver, onDestroy. Row 1284: the 10 s position twin is gone — the
+        // playing tick below (the mirror, as this row asks) is the one 10 s checkpoint.
+        assertEquals(4, Regex("dataStore\\.getNonBlocking\\(PersistentQueueKey, true\\)").findAll(service).count())
         assertTrue(service.contains("persistentQueueHint = prefs[PersistentQueueKey] ?: true"))
         assertTrue(service.contains("if (tick % 2 == 0 && persistentQueueHint) {"))
         assertTrue(service.contains("if (persistentQueueHint && !isSilenceSkipping) {"))
