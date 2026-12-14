@@ -15,6 +15,7 @@ never touched. INCONCLUSIVE never removes anything. Removal is a commit that dro
 import argparse
 import base64
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -36,7 +37,8 @@ PUBLISH_TRAILER = "Autoheal-Published"
 REMOVE_TRAILER = "Autoheal-Removed"
 
 # Outcomes the owner hears about every time (one-off events); the others once per player hash (or per day), not every run.
-ALWAYS = {"published", "removed", "reverted"}
+ALWAYS = {"published", "removed", "reverted", "takeback_failed", "postcheck_inconclusive",
+          "manual_published", "manual_refused", "manual_held", "manual_already"}
 SILENT = {"ok", "covered"}
 
 
@@ -70,8 +72,20 @@ def is_robot_entry(entry, git_fn=git):
     return email == BOT_EMAIL and f"{PUBLISH_TRAILER}: {entry.get('hash')}" in [l.strip() for l in message.splitlines()]
 
 
-def without(entries, h):
-    return [e for e in entries if e.get("hash") != h]
+def without_entry(entries, entry):
+    """The list minus exactly ONE element: [entry] itself (by identity), else the first element equal to it. Never every
+    entry that shares its hash: a hand-made entry for the same player must survive."""
+    idx = next((i for i, e in enumerate(entries) if e is entry), None)
+    if idx is None:
+        idx = next((i for i, e in enumerate(entries) if e == entry), None)
+    if idx is None:
+        raise ValueError("entry not in the file")
+    return entries[:idx] + entries[idx + 1:]
+
+
+def cache_busted(url):
+    """The same player file, past any cache between the runner and YouTube (for the confirming download)."""
+    return url + ("&" if "?" in url else "?") + f"aura_cb={int(time.time())}"
 
 
 def publish_commit_message(h, why):
@@ -85,7 +99,8 @@ def remove_commit_message(h, why):
 # ── signing (the app checks player_configs.json.sig: ECDSA P-256, SHA-256, base64 DER over the exact file bytes) ───────────
 
 def sign_file(json_path, key_pem, sig_path, run=subprocess.run):
-    """Writes base64(DER signature) without a trailing newline. The key only ever lives in a 0600 temp file."""
+    """Writes `<sha256 hex of the json bytes> <base64 DER signature>` on one line, no trailing newline: the hash lets the app
+    tell a stale pair (CDN skew, a hand edit) from a forgery. The key only ever lives in a 0600 temp file."""
     with tempfile.TemporaryDirectory() as tmp:
         kp, dp = os.path.join(tmp, "key.pem"), os.path.join(tmp, "sig.der")
         fd = os.open(kp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -94,8 +109,10 @@ def sign_file(json_path, key_pem, sig_path, run=subprocess.run):
         run(["openssl", "dgst", "-sha256", "-sign", kp, "-out", dp, json_path], check=True, capture_output=True)
         with open(dp, "rb") as f:
             der = f.read()
+    with open(json_path, "rb") as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
     with open(sig_path, "w", encoding="ascii", newline="") as f:
-        f.write(base64.b64encode(der).decode("ascii"))
+        f.write(digest + " " + base64.b64encode(der).decode("ascii"))
 
 
 def sign_or_drop(json_path=CONFIGS, sig_path=SIGNATURE, key_pem=None, run=subprocess.run):
@@ -113,10 +130,21 @@ def sign_or_drop(json_path=CONFIGS, sig_path=SIGNATURE, key_pem=None, run=subpro
 
 # ── Telegram ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-def message(outcome, h, why, run_url):
+def message(outcome, h, why, run_url, stream=""):
     h = h or "?"
+    heard = stream in ("", "PASS")
     texts = {
-        "published": f"Aura autoheal: publicado el reproductor {h}. Coincide con yt-dlp y sonaron canciones reales. Los usuarios se auto-reparan sin actualizar.",
+        "published": (f"Aura autoheal: publicado el reproductor {h}. Coincide con yt-dlp y sonaron canciones reales. Los usuarios se auto-reparan sin actualizar."
+                      if heard else
+                      f"Aura autoheal: publicado el reproductor {h} SIN oír una canción real: coincide con yt-dlp, pero YouTube no dejó probar el sonido "
+                      f"(comprobación {stream}). Se publicó porque la variable AUTOHEAL_ALLOW_INCONCLUSIVE_STREAM está activada."),
+        "manual_published": (f"Aura Publicar: publicado {h} a mano. Coincide con yt-dlp y sonaron canciones reales."
+                             if heard else
+                             f"Aura Publicar: publicado {h} a mano. ATENCIÓN: coincide con yt-dlp, pero NO se pudo oír una canción real (comprobación {stream})."),
+        "manual_refused": f"Aura Publicar: NO publicado {h}. La configuración no coincide con yt-dlp (o no se pudo construir): sería incorrecta.",
+        "manual_held": f"Aura Publicar: NO publicado {h}. No se pudo comparar con yt-dlp, así que no se puede demostrar que funciona.",
+        "manual_already": f"Aura Publicar: {h} ya estaba en player_configs.json. Nada que hacer.",
+        "takeback_failed": f"⚠️ Aura autoheal: la entrada {h} que publicó el robot FALLA y NO se pudo retirar. Retírala a mano de player_configs.json en main.",
         "postcheck_inconclusive": f"Aura autoheal: publicado {h}, pero la comprobación posterior (archivo en vivo) no fue concluyente. No se ha deshecho nada.",
         "held": f"Aura autoheal: NO publicado {h}. No se pudo demostrar que funciona (no es un fallo probado).",
         "refused": f"Aura autoheal: NO publicado {h}. La configuración no coincide con yt-dlp: sería incorrecta.",
@@ -125,7 +153,7 @@ def message(outcome, h, why, run_url):
         "manual_fail": f"Aura autoheal: la entrada {h} (hecha a mano) ya no coincide con yt-dlp. El robot no toca entradas manuales: revísala.",
         "recheck_inconclusive": f"Aura autoheal: no se pudo comprobar la entrada en vivo de {h}. No se toca nada.",
         "error": "Aura autoheal: no se pudo completar la ejecución (YouTube o GitHub no respondieron). Se reintenta en la próxima.",
-        "disabled": "Aura autoheal está APAGADO (variable AUTOHEAL_ENABLED = false). No se publica ni se retira nada.",
+        "disabled": "Aura autoheal está APAGADO (variable AUTOHEAL_ENABLED). No se publica ni se retira nada.",
     }
     text = texts.get(outcome, f"Aura autoheal: {outcome} {h}.")
     if why:
@@ -137,7 +165,7 @@ def message(outcome, h, why, run_url):
 
 def dedupe_key(outcome, h, today=None):
     """'' = always notify; otherwise the cache key that makes it once per hash (or per day without one)."""
-    if outcome in ALWAYS or outcome in SILENT or outcome == "postcheck_inconclusive":
+    if outcome in ALWAYS or outcome in SILENT:
         return ""
     today = today or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
     return f"autoheal-note-{outcome}-{h or today}"
@@ -171,26 +199,43 @@ def write_outputs(**values):
     print(lines, end="")
 
 
-def recheck(h, js, entry, lib_path, core_path, is_robot=is_robot_entry, check=pc.deterministic_check):
+def confirmed_fail(h, entry, refetch, lib_path, core_path, check):
+    """(True, why) only when a SECOND check, on a freshly downloaded (cache-busted) player file, also FAILs."""
+    try:
+        js2 = refetch()
+    except Exception as e:  # noqa: BLE001
+        return False, f"the confirming download failed ({type(e).__name__})"
+    verdict, why, _, _ = check(js2, entry, pc.challenge_inputs(h), lib_path, core_path)
+    return verdict == pc.FAIL, why
+
+
+def recheck(h, js, entry, lib_path, core_path, is_robot=is_robot_entry, check=pc.deterministic_check, refetch=None):
     """(outcome, why) for the live entry of the live player: ok | removed (caller rewrites the file) | manual_fail |
-    recheck_inconclusive. Only (b): a flaky network can never take an entry back."""
+    recheck_inconclusive. Only (b), and a removal needs two FAILs on two downloads: a flaky network never takes an entry back."""
     verdict, why, _, _ = check(js, entry, pc.challenge_inputs(h), lib_path, core_path)
     if verdict == pc.PASS:
         return "ok", why
     if verdict == pc.INCONCLUSIVE:
         return "recheck_inconclusive", why
-    return ("removed" if is_robot(entry) else "manual_fail"), why
+    if not is_robot(entry):
+        return "manual_fail", why
+    if refetch is None:
+        return "recheck_inconclusive", "failed once; no confirming download: " + why
+    confirmed, why2 = confirmed_fail(h, entry, refetch, lib_path, core_path, check)
+    if not confirmed:
+        return "recheck_inconclusive", f"failed once ({why}) but the confirming check did not: {why2}"
+    return "removed", why
 
 
 def run(configs=CONFIGS, player_dir=None, find=pw.find_current_player, fetch=pw.fetch, solver=pc.reference_solver,
         attempt=pp.attempt, recheck_fn=recheck, kotlin_known=None):
-    """(outcome, hash, why). May rewrite [configs]; never commits."""
+    """(outcome, hash, why, stream). May rewrite [configs]; never commits."""
     try:
         h, url = find()
     except Exception as e:  # noqa: BLE001
-        return "error", "", f"could not read the player hash ({type(e).__name__})"
+        return "error", "", f"could not read the player hash ({type(e).__name__})", ""
     if not h or not re.fullmatch(r"[0-9a-f]{8}", h):
-        return "error", "", "could not read the player hash"
+        return "error", "", "could not read the player hash", ""
     with open(configs, encoding="utf-8") as f:
         entries = json.load(f)
     live = next((e for e in entries if e.get("hash") == h), None)
@@ -198,27 +243,27 @@ def run(configs=CONFIGS, player_dir=None, find=pw.find_current_player, fetch=pw.
         with open(pw.KT, encoding="utf-8") as f:
             kotlin_known = pw.hashes_in_kotlin(f.read())
     if live is None and h in kotlin_known:
-        return "covered", h, "known to the app's built-in table"
+        return "covered", h, "known to the app's built-in table", ""
     try:
         js = fetch(url)
     except Exception as e:  # noqa: BLE001
-        return "error", h, f"could not download the player ({type(e).__name__})"
+        return "error", h, f"could not download the player ({type(e).__name__})", ""
     if player_dir:
         with open(os.path.join(player_dir, f"player-{h}.js"), "w", encoding="utf-8") as f:
             f.write(js)
     lib_path, core_path = solver()
     if live is not None:
-        outcome, why = recheck_fn(h, js, live, lib_path, core_path)
+        outcome, why = recheck_fn(h, js, live, lib_path, core_path, refetch=lambda: fetch(cache_busted(url)))
         if outcome == "removed":
             with open(configs, "w", encoding="utf-8") as f:
-                f.write(pp.render(without(entries, h)))
-        return outcome, h, why
-    outcome, why, cand = attempt(h, js, entries, lib_path, core_path, pp.allow_inconclusive_stream())
+                f.write(pp.render(without_entry(entries, live)))
+        return outcome, h, why, ""
+    outcome, why, cand, stream = attempt(h, js, entries, lib_path, core_path, pp.allow_inconclusive_stream())
     if outcome == "publish":
         with open(configs, "w", encoding="utf-8") as f:
             f.write(pp.render([cand] + entries))
-        return "published", h, why
-    return outcome, h, why
+        return "published", h, why, stream or ""
+    return outcome, h, why, stream or ""
 
 
 def raw_at_sha(repo, sha, opener=urllib.request.urlopen, tries=6, wait=10):
@@ -235,7 +280,7 @@ def raw_at_sha(repo, sha, opener=urllib.request.urlopen, tries=6, wait=10):
 
 
 def postcheck(h, js, repo, sha, configs=CONFIGS, solver=pc.reference_solver, fetch_raw=raw_at_sha,
-              check=pc.deterministic_check, is_robot=is_robot_entry):
+              check=pc.deterministic_check, is_robot=is_robot_entry, refetch=None):
     """(outcome, why): published (kept) | reverted (file rewritten) | postcheck_inconclusive."""
     text = fetch_raw(repo, sha)
     if text is None:
@@ -254,10 +299,15 @@ def postcheck(h, js, repo, sha, configs=CONFIGS, solver=pc.reference_solver, fet
         return "postcheck_inconclusive", why
     if not is_robot(served):
         return "postcheck_inconclusive", "failed, but the live entry is not the robot's: " + why
+    if refetch is None:
+        return "postcheck_inconclusive", "failed once; no confirming download: " + why
+    confirmed, why2 = confirmed_fail(h, served, refetch, lib_path, core_path, check)
+    if not confirmed:
+        return "postcheck_inconclusive", f"failed once ({why}) but the confirming check did not: {why2}"
     with open(configs, encoding="utf-8") as f:
         entries = json.load(f)
     with open(configs, "w", encoding="utf-8") as f:
-        f.write(pp.render(without(entries, h)))
+        f.write(pp.render(without_entry(entries, served)))
     return "reverted", why
 
 
@@ -275,22 +325,25 @@ def main(argv=None):
     n.add_argument("--outcome", required=True)
     n.add_argument("--hash", default="")
     n.add_argument("--why", default="")
+    n.add_argument("--stream", default="")
     k = sub.add_parser("dedupe-key")
     k.add_argument("--outcome", required=True)
     k.add_argument("--hash", default="")
     a = ap.parse_args(argv)
 
     if a.cmd == "run":
-        outcome, h, why = run(player_dir=a.player_dir)
+        outcome, h, why, stream = run(player_dir=a.player_dir)
         print(f"{outcome.upper()} {h}: {why}")
         player = os.path.join(a.player_dir, f"player-{h}.js") if h else ""
-        write_outputs(outcome=outcome, hash=h, why=why, player=player,
+        write_outputs(outcome=outcome, hash=h, why=why, stream=stream, player=player,
                       commit_message_file=_commit_message(outcome, h, why))
         return 0
     if a.cmd == "postcheck":
         with open(a.player, encoding="utf-8") as f:
             js = f.read()
-        outcome, why = postcheck(a.hash, js, os.environ["GITHUB_REPOSITORY"], a.sha)
+        url = pw.APP_PLAYER_JS_URL.format(hash=a.hash)
+        outcome, why = postcheck(a.hash, js, os.environ["GITHUB_REPOSITORY"], a.sha,
+                                 refetch=lambda: pw.fetch(cache_busted(url)))
         print(f"{outcome.upper()} {a.hash}: {why}")
         write_outputs(outcome=outcome, why=why, commit_message_file=_commit_message(outcome, a.hash, why))
         return 0
@@ -298,7 +351,7 @@ def main(argv=None):
         print(sign_or_drop())
         return 0
     if a.cmd == "notify":
-        text = message(a.outcome, a.hash, a.why, os.environ.get("RUN_URL", ""))
+        text = message(a.outcome, a.hash, a.why, os.environ.get("RUN_URL", ""), a.stream)
         telegram(text, os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT"))
         return 0
     if a.cmd == "dedupe-key":

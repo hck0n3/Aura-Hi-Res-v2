@@ -19,8 +19,9 @@ on:
         type: string
         default: manual
 
+# Read-only by default; only the autoheal job, which commits, gets write (review of row 1202).
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: player-autoheal
@@ -37,17 +38,19 @@ jobs:
       enabled: ${{ steps.gate.outputs.enabled }}
       day: ${{ steps.gate.outputs.day }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: scripts/autoheal_switch.py
+          sparse-checkout-cone-mode: false
       - name: Kill switch (AUTOHEAL_ENABLED)
         id: gate
         env:
           AUTOHEAL_ENABLED: ${{ vars.AUTOHEAL_ENABLED }}
         run: |
           echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
-          if [ "$(echo "$AUTOHEAL_ENABLED" | tr "[:upper:]" "[:lower:]" | tr -d "[:space:]")" = "false" ]; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"; echo "Autoheal is switched off (AUTOHEAL_ENABLED=false)"
-          else
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          fi
+          python3 scripts/autoheal_switch.py
 
   # Switched off: say so on Telegram once a day, never every half hour.
   disabled:
@@ -68,7 +71,7 @@ jobs:
           TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
         run: |
           if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$TELEGRAM_CHAT" ]; then echo "No Telegram secrets; skip notify"; exit 0; fi
-          TEXT="Aura autoheal está APAGADO (variable AUTOHEAL_ENABLED = false). No se publica ni se retira nada. $RUN_URL"
+          TEXT="Aura autoheal está APAGADO (variable AUTOHEAL_ENABLED). No se publica ni se retira nada. $RUN_URL"
           code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT}" --data-urlencode "text=${TEXT}")
           echo "Telegram answered $code"
@@ -87,6 +90,8 @@ jobs:
     if: needs.gate.outputs.enabled != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
     env:
       AUTOHEAL_ALLOW_INCONCLUSIVE_STREAM: ${{ vars.AUTOHEAL_ALLOW_INCONCLUSIVE_STREAM }}
       TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
@@ -97,6 +102,8 @@ jobs:
           ref: main
           # Full history of main: an entry is the robot's only if the commit that introduced its line is the bot's.
           fetch-depth: 0
+          # This job runs YouTube's base.js (jsdom, EJS): no credential stays on disk; only the push steps get the token.
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -119,6 +126,7 @@ jobs:
         id: push
         if: steps.run.outputs.outcome == 'published' || steps.run.outputs.outcome == 'removed'
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PLAYER_CONFIG_SIGNING_KEY: ${{ secrets.PLAYER_CONFIG_SIGNING_KEY }}
         run: |
           set -e
@@ -127,7 +135,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A player_configs.json player_configs.json.sig 2>/dev/null || git add -A player_configs.json
           git commit -F "${{ steps.run.outputs.commit_message_file }}"
-          git push origin HEAD:main || { git pull --rebase origin main && git push origin HEAD:main; }
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push "$remote" HEAD:main || { git pull --rebase origin main && git push "$remote" HEAD:main; }
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Re-check the published file by its commit SHA
@@ -141,13 +150,15 @@ jobs:
         id: takeback
         if: steps.post.outputs.outcome == 'reverted'
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PLAYER_CONFIG_SIGNING_KEY: ${{ secrets.PLAYER_CONFIG_SIGNING_KEY }}
         run: |
           set -e
           (cd scripts && python3 player_autoheal.py sign)
           git add -A player_configs.json player_configs.json.sig 2>/dev/null || git add -A player_configs.json
           git commit -F "${{ steps.post.outputs.commit_message_file }}"
-          git push origin HEAD:main || { git pull --rebase origin main && git push origin HEAD:main; }
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push "$remote" HEAD:main || { git pull --rebase origin main && git push "$remote" HEAD:main; }
 
       - name: Final outcome
         id: final
@@ -167,7 +178,7 @@ jobs:
           fi
           if [ -n "$POST_OUTCOME" ] && [ "$POST_OUTCOME" != "published" ]; then outcome="$POST_OUTCOME"; why="$POST_WHY"; fi
           if [ "$POST_OUTCOME" = "reverted" ] && [ "$TAKEBACK_OK" != "success" ]; then
-            outcome=error; why="the published entry FAILED the re-check but could not be taken back: remove it by hand. $POST_WHY"
+            outcome=takeback_failed; why="$POST_WHY"
           fi
           echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
           { echo "why<<AUTOHEAL_EOF"; echo "$why"; echo "AUTOHEAL_EOF"; } >> "$GITHUB_OUTPUT"
@@ -187,7 +198,8 @@ jobs:
           OUTCOME: ${{ steps.final.outputs.outcome }}
           HASH: ${{ steps.run.outputs.hash }}
           WHY: ${{ steps.final.outputs.why }}
-        run: cd scripts && python3 player_autoheal.py notify --outcome "$OUTCOME" --hash "$HASH" --why "$WHY"
+          STREAM: ${{ steps.run.outputs.stream }}
+        run: cd scripts && python3 player_autoheal.py notify --outcome "$OUTCOME" --hash "$HASH" --why "$WHY" --stream "$STREAM"
 
       - name: Remember it
         if: always() && steps.final.outputs.key != '' && steps.seen.outputs.cache-hit != 'true'

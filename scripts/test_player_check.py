@@ -8,6 +8,7 @@ import unittest
 import player_check as pc
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+JS = "var p={signatureTimestamp:20795};"
 ENTRY = {"hash": "abcdef12", "signatureTimestamp": 20795, "sigJsExpression": "A(1,2,B(3,4,INPUT))", "nJsExpression": "x(INPUT)"}
 
 
@@ -92,23 +93,32 @@ class CompareTest(unittest.TestCase):
     def test_the_b6fad11a_incident_an_entry_from_another_build_disagrees_with_ejs(self):
         """2026-12-11: the entry came from player_es6 while phones load player_ias; on the ias file its answers are not EJS's."""
         run = FakeRun(ejs=REV, aura={"n": lambda c: c + "es6", "sig": lambda c: c[1:] + c[0]})
-        verdict, why, _, _ = pc.deterministic_check("js", ENTRY, pc.challenge_inputs("abcdef12"), __file__, __file__, run=run)
+        verdict, why, _, _ = pc.deterministic_check(JS, ENTRY, pc.challenge_inputs("abcdef12"), __file__, __file__, run=run)
         self.assertEqual(verdict, pc.FAIL, why)
 
 
 class DeterministicTest(unittest.TestCase):
+    def test_the_signature_timestamp_must_be_the_player_s_own(self):
+        run = FakeRun(ejs=REV, aura=REV)
+        verdict, why, _, _ = pc.deterministic_check(JS, dict(ENTRY, signatureTimestamp=20794), pc.challenge_inputs("x"), __file__, __file__, run=run)
+        self.assertEqual(verdict, pc.FAIL)
+        self.assertIn("20795", why)
+        self.assertEqual(run.calls, [], "decided before running anything")
+        verdict, why, _, _ = pc.deterministic_check("no timestamp here", ENTRY, pc.challenge_inputs("x"), __file__, __file__, run=FakeRun(ejs=REV, aura=REV))
+        self.assertEqual(verdict, pc.INCONCLUSIVE, why)
+
     def test_pass_when_the_entry_answers_exactly_like_ejs(self):
-        verdict, why, aura, ejs = pc.deterministic_check("js", ENTRY, pc.challenge_inputs("abcdef12"), __file__, __file__, run=FakeRun(ejs=REV, aura=REV))
+        verdict, why, aura, ejs = pc.deterministic_check(JS, ENTRY, pc.challenge_inputs("abcdef12"), __file__, __file__, run=FakeRun(ejs=REV, aura=REV))
         self.assertEqual(verdict, pc.PASS, why)
         self.assertEqual(aura, ejs)
 
     def test_ejs_that_cannot_solve_the_player_is_inconclusive(self):
-        verdict, why, _, _ = pc.deterministic_check("js", ENTRY, pc.challenge_inputs("x"), __file__, __file__, run=FakeRun(ejs_fails=True, aura=REV))
+        verdict, why, _, _ = pc.deterministic_check(JS, ENTRY, pc.challenge_inputs("x"), __file__, __file__, run=FakeRun(ejs_fails=True, aura=REV))
         self.assertEqual(verdict, pc.INCONCLUSIVE)
         self.assertIn("addOnDisposeCallback", why)
 
     def test_a_player_that_does_not_load_in_the_verifier_is_inconclusive(self):
-        verdict, _, _, _ = pc.deterministic_check("js", ENTRY, pc.challenge_inputs("x"), __file__, __file__, run=FakeRun(ejs=REV, aura=None, load_error="boom"))
+        verdict, _, _, _ = pc.deterministic_check(JS, ENTRY, pc.challenge_inputs("x"), __file__, __file__, run=FakeRun(ejs=REV, aura=None, load_error="boom"))
         self.assertEqual(verdict, pc.INCONCLUSIVE)
 
 
@@ -193,7 +203,7 @@ class DecisionTest(unittest.TestCase):
         run = FakeRun(ejs=REV, aura={"n": lambda c: "wrong", "sig": REV["sig"]})
         streamed = []
         ch = [{"video": "a", "url": "https://h/v?n=REALN", "s": "REALS", "sp": "sig", "n": "REALN"}]
-        res = pc.full_check("abcdef12", "js", ENTRY, __file__, __file__, client={"userAgent": "UA"},
+        res = pc.full_check("abcdef12", JS, ENTRY, __file__, __file__, client={"userAgent": "UA"},
                             challenges_fn=lambda sts, client: (ch, []), run=run, get=lambda u, ua: streamed.append(u))
         self.assertEqual(res[:2], ("refused", pc.FAIL))
         self.assertEqual(streamed, [])
@@ -202,7 +212,7 @@ class DecisionTest(unittest.TestCase):
         self.assertIn("REALS", ejs_input)
 
     def test_full_check_holds_when_no_song_can_be_tried(self):
-        res = pc.full_check("abcdef12", "js", ENTRY, __file__, __file__, client={"userAgent": "UA"},
+        res = pc.full_check("abcdef12", JS, ENTRY, __file__, __file__, client={"userAgent": "UA"},
                             challenges_fn=lambda sts, client: ([], ["a: player request failed (URLError)"]), run=FakeRun(ejs=REV, aura=REV))
         self.assertEqual(res[0], "held")
         self.assertEqual(res[1], pc.PASS)

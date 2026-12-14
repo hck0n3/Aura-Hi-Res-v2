@@ -26,6 +26,8 @@ import urllib.parse
 import urllib.request
 import zipfile
 
+import player_extract as px
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 VERIFY = os.path.join(ROOT, "scripts", "verify", "player_verify.mjs")
 BUNDLED_SOLVER = os.path.join(ROOT, "app", "src", "main", "assets", "solver")
@@ -190,8 +192,22 @@ def compare(aura, load_error, ejs):
     return PASS, f"n and sig equal to yt-dlp EJS on {compared} inputs"
 
 
+def sts_check(player_js, entry):
+    """(verdict, why): the entry's signatureTimestamp must be the one in the same player_ias file (a wrong one makes YouTube
+    answer for another player). Not found in the file: nothing to compare."""
+    found = px.extract_sts(player_js)
+    if found is None:
+        return INCONCLUSIVE, "signatureTimestamp not found in the player"
+    if entry.get("signatureTimestamp") != found:
+        return FAIL, f"signatureTimestamp {entry.get('signatureTimestamp')} is not the player's {found}"
+    return PASS, ""
+
+
 def deterministic_check(player_js, entry, inputs, lib_path, core_path, run=subprocess.run):
     """(verdict, why, aura_answers, ejs_answers)."""
+    sts, sts_why = sts_check(player_js, entry)
+    if sts == FAIL:
+        return FAIL, sts_why, None, None
     ejs, ejs_err = ejs_answers(player_js, inputs, lib_path, core_path, run=run)
     aura, load_error, _ = aura_answers(player_js, entry, inputs, run=run)
     if aura is None and load_error is None:
@@ -199,6 +215,8 @@ def deterministic_check(player_js, entry, inputs, lib_path, core_path, run=subpr
     verdict, why = compare(aura, load_error, ejs)
     if verdict == INCONCLUSIVE and ejs_err:
         why = ejs_err + "; " + why
+    if verdict == PASS and sts == INCONCLUSIVE:
+        verdict, why = INCONCLUSIVE, sts_why
     return verdict, why, aura, ejs
 
 

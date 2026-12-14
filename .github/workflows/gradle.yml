@@ -36,6 +36,17 @@ jobs:
       contents: write
 
     steps:
+      # Registry row 1202 (review 1): a token that can only start workflows (the edge Worker's) must never release. Every
+      # path that creates a release (beta_tag, stable_tag, or a run on a tag ref, re-runs included) needs the owner himself
+      # as the one who triggered it. His own tag pushes and his own «Run workflow» are unchanged.
+      - name: Only the owner may trigger a release
+        if: github.triggering_actor != github.repository_owner && (startsWith(github.ref, 'refs/tags/v') || env.DISPATCH_BETA_TAG != '' || env.DISPATCH_STABLE_TAG != '')
+        env:
+          ACTOR: ${{ github.triggering_actor }}
+        run: |
+          echo "::error::A release can only be triggered by the repository owner (triggered by: $ACTOR)"
+          exit 1
+
       - name: Checkout Code
         uses: actions/checkout@v7
 
