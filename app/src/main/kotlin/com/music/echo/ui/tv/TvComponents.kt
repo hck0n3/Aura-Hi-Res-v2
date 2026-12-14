@@ -84,6 +84,7 @@ import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraGeneratedCover
 import iad1tya.echo.music.ui.newui.AuraCoverFocus
 import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.AuraInternetProof
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.auraGroundBrush
 import iad1tya.echo.music.ui.newui.auraListArt
@@ -579,6 +580,7 @@ internal fun TvBackdrop(
                     // Row 1236 fifth review: the retry keeps the stored picture on screen while it loads (row 940: never a blank backdrop).
                     onLoading = { if (stored != null) whole.started() },
                     onSuccess = {
+                        AuraInternetProof.note(it.result)
                         if (stored != null) {
                             whole.painted(it.result.memoryCacheKey)
                             if (wash && whole.recovered && shownArt == url?.let { now -> now to listArt }) washAgain++

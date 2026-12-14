@@ -113,6 +113,7 @@ import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.ShuffleContexts
 import iad1tya.echo.music.playback.queues.LocalAlbumRadio
 import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.AuraInternetProof
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraQualityBadge
 import iad1tya.echo.music.ui.newui.AuraShapes
@@ -1232,7 +1233,11 @@ fun ItemThumbnail(
                 error = painterResource(R.drawable.ic_launcher_nobg),
                 fallback = painterResource(R.drawable.ic_launcher_nobg),
                 onLoading = { if (stored != null) whole.started() },
-                onSuccess = { if (stored != null) whole.painted(it.result.memoryCacheKey) },
+                onSuccess = {
+                    // Row 1236 ninth review: a picture over the network proves the internet to the covers waiting for theirs.
+                    AuraInternetProof.note(it.result)
+                    if (stored != null) whole.painted(it.result.memoryCacheKey)
+                },
                 onError = { if (stored != null) whole.markFailed() },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1345,7 +1350,11 @@ fun PlaylistThumbnail(
                 placeholder = if (whole.retrying) null else painterResource(R.drawable.ic_launcher_nobg),
                 error = painterResource(R.drawable.ic_launcher_nobg),
                 onLoading = { if (stored != null) whole.started() },
-                onSuccess = { if (stored != null) whole.painted(it.result.memoryCacheKey) },
+                onSuccess = {
+                    // Row 1236 ninth review: a picture over the network proves the internet to the covers waiting for theirs.
+                    AuraInternetProof.note(it.result)
+                    if (stored != null) whole.painted(it.result.memoryCacheKey)
+                },
                 onError = { if (stored != null && !whole.failed) whole.markFailed() else primaryFailed = true },
                 modifier = Modifier
                     .size(size)

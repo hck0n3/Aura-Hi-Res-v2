@@ -394,12 +394,13 @@ class AuraListCollageGuardTest {
         // M5 (fifth review: the wiring; the rule itself is tested on [AuraListArtRetry] below).
         val src = main("ui/newui/AuraListCollage.kt")
         val remembered = src.substringAfter("internal fun rememberAuraListArtWhole(").substringBefore("\n}\n")
-        // Eighth review: woken by the network's own events (a capsEpoch reading comes after `validated` was re-read); one pending
-        // delay per failed cover, inside collectLatest (a network event replaces it, the cover leaving cancels it): never a loop.
+        // Eighth/ninth review: woken by the network's own events (a capsEpoch reading comes after `validated` was re-read) and the
+        // internet's proofs; one pending delay per failed cover, inside collectLatest (an event replaces it, the cover leaving
+        // cancels it): never a loop.
         assertTrue(
             "the network's events",
             remembered.contains(
-                "combine(\n                NetworkState.online,\n                NetworkState.epoch,\n                NetworkState.validated,\n                NetworkState.lackedInternetEpoch,\n                NetworkState.capsEpoch,\n            ) { _, _, _, _, _ -> }",
+                "combine(\n                listOf<Flow<Any?>>(\n                    NetworkState.online,\n                    NetworkState.epoch,\n                    NetworkState.validated,\n                    NetworkState.lackedInternetEpoch,\n                    NetworkState.capsEpoch,\n                    AuraInternetProof.count,\n                ),\n            ) { }",
             ),
         )
         assertTrue(
@@ -450,11 +451,17 @@ class AuraListCollageGuardTest {
         assertTrue(src.contains("whole.standInKey?.takeIf { whole.retrying }?.let { placeholderMemoryCacheKey(it) } ?: this"))
         val items = main("ui/component/Items.kt")
         assertEquals(2, items.split("placeholder = if (whole.retrying) null else painterResource(R.drawable.ic_launcher_nobg),").size - 1)
-        assertEquals("started at its start, the stored one's key kept", 2, items.split("onLoading = { if (stored != null) whole.started() },\n                onSuccess = { if (stored != null) whole.painted(it.result.memoryCacheKey) },").size - 1)
+        assertEquals(
+            "started at its start, the stored one's key kept, a picture over the network noted as proof",
+            2,
+            items.split(
+                "onLoading = { if (stored != null) whole.started() },\n                onSuccess = {\n                    // Row 1236 ninth review: a picture over the network proves the internet to the covers waiting for theirs.\n                    AuraInternetProof.note(it.result)\n                    if (stored != null) whole.painted(it.result.memoryCacheKey)\n                },",
+            ).size - 1,
+        )
         val tv = main("ui/tv/TvComponents.kt")
         assertTrue(
             tv.contains(
-                "onLoading = { if (stored != null) whole.started() },\n                    onSuccess = {\n                        if (stored != null) {\n                            whole.painted(it.result.memoryCacheKey)",
+                "onLoading = { if (stored != null) whole.started() },\n                    onSuccess = {\n                        AuraInternetProof.note(it.result)\n                        if (stored != null) {\n                            whole.painted(it.result.memoryCacheKey)",
             ),
         )
     }
@@ -466,14 +473,14 @@ class AuraListCollageGuardTest {
             AuraNetReading(online = online, epoch = epoch, validated = validated, lackedInternetEpoch = lacked, caps = caps)
         val home = net()
         // Failed on a good network: nothing at once, the time retry after the wait (exactly then, never before).
-        var w = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, now = home)
+        var w = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, startCaps = 10, now = home)
         assertNull(w.due(1_000 + wait - 1, home, standInDone = true, waitMs = wait))
         assertEquals(AuraListArtRetryWay.TIME, w.due(1_000 + wait, home, standInDone = true, waitMs = wait))
         assertEquals(wait - 1, w.waitLeftMs(1_001, wait))
         // Never before the stored picture's request ended: the retry keeps it on screen.
         assertNull(w.due(1_000 + wait, home, standInDone = false, waitMs = wait))
         // A network change while the request hung: an arrival, asked once a reading after it came (capsEpoch moved on).
-        val hung = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 4, now = home)
+        val hung = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 4, startCaps = 10, now = home)
         assertTrue(hung.arrivalPending)
         assertNull("not settled yet", hung.due(1_001, home, standInDone = true, waitMs = wait))
         val hungSettled = hung.seen(1_002, net(caps = 11))
@@ -497,21 +504,21 @@ class AuraListCollageGuardTest {
         assertEquals(AuraListArtRetryWay.ARRIVAL, w.due(2_000_100, backSettled, standInDone = true, waitMs = wait))
 
         // M2: the old network's validated=true read with the new epoch is only noted; the fresh reading decides, and is no «loss».
-        var race = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, now = home)
+        var race = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, startCaps = 10, now = home)
         race = race.seen(5_000, net(epoch = 6, validated = true, caps = 10))
         race = race.seen(5_001, net(epoch = 6, validated = false, caps = 11))
         assertTrue("not read as a loss", race.arrivalPending && race.settled && race.networkSinceMs == 5_000L)
 
         // A VPN (or IPv6 only) carries traffic and never validates (row 284): reachable, so its time retry comes.
         val vpn = net(validated = false)
-        val onVpn = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, now = vpn)
+        val onVpn = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, startCaps = 10, now = vpn)
         assertNull(onVpn.due(1_001, vpn, standInDone = true, waitMs = wait))
         assertEquals("the VPN user gets it", AuraListArtRetryWay.TIME, onVpn.due(1_000 + wait, vpn, standInDone = true, waitMs = wait))
 
         // A hotel portal with the automatic offline mode off (the app never marks it): reachable, so its arrival and its time
         // retry are spent there — and signing in (Android validates it) is a new arrival: asked again at once.
         val portal = net(epoch = 7, validated = false, caps = 20)
-        var p = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, now = home).seen(100_000, portal).seen(100_001, portal.copy(caps = 21))
+        var p = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, startCaps = 10, now = home).seen(100_000, portal).seen(100_001, portal.copy(caps = 21))
         assertEquals(AuraListArtRetryWay.ARRIVAL, p.due(100_001, portal.copy(caps = 21), standInDone = true, waitMs = wait))
         p = p.spent(AuraListArtRetryWay.ARRIVAL).retryFailed(100_500)
         assertEquals(AuraListArtRetryWay.TIME, p.due(100_500 + wait, portal.copy(caps = 21), standInDone = true, waitMs = wait))
@@ -523,11 +530,11 @@ class AuraListCollageGuardTest {
         assertEquals("signed in", AuraListArtRetryWay.ARRIVAL, p.due(100_000 + 10 * wait, signedIn, standInDone = true, waitMs = wait))
         // With the automatic mode on, the app marks the portal: unreachable, nothing is spent until it is signed in.
         val marked = net(epoch = 7, validated = false, lacked = 7, caps = 21)
-        val m = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, now = home).seen(100_000, portal).seen(100_001, marked)
+        val m = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, startCaps = 10, now = home).seen(100_000, portal).seen(100_001, marked)
         assertNull(m.due(100_001 + 10 * wait, marked, standInDone = true, waitMs = wait))
 
         // Wi-Fi ↔ data: each new network is an arrival of its own; a failed retry never blocks the next network.
-        var hop = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, now = home)
+        var hop = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, startCaps = 10, now = home)
         for (epoch in 6L..8L) {
             val there = net(epoch = epoch, caps = epoch * 10)
             hop = hop.seen(epoch * 1_000, net(epoch = epoch, caps = epoch * 10 - 1)).seen(epoch * 1_000 + 1, there)
@@ -545,13 +552,74 @@ class AuraListCollageGuardTest {
         assertTrue(whole.contains("private var watch: AuraListArtWatch? = null"))
         assertTrue(whole.contains("var standInKey: MemoryCache.Key? = null\n        private set"))
         assertFalse("no snapshot state of its own", whole.contains("mutableStateOf"))
-        assertTrue(whole.contains("fun started() {\n        if (!state.failed) startEpoch = NetworkState.epoch.value\n    }"))
+        assertTrue(whole.contains("fun started() {\n        if (state.failed) return\n        startEpoch = NetworkState.epoch.value\n        startCaps = NetworkState.capsEpoch.value\n    }"))
         val painted = whole.substringAfter("fun painted(").substringBefore("\n    }")
         assertTrue(painted.contains("standInKey = key\n        standInDone = true\n        retryIfDue()"))
         assertFalse("nothing observed written at the stand-in's paint", painted.contains("holder.value"))
-        assertTrue(whole.contains("watch = watch?.takeIf { now.retried }?.retryFailed(at) ?: AuraListArtWatch.failed(at, startEpoch ?: reading.epoch, reading)"))
+        assertTrue(
+            whole.contains(
+                "watch = watch?.takeIf { now.retried }?.retryFailed(at)\n                ?: AuraListArtWatch.failed(at, startEpoch ?: reading.epoch, startCaps ?: reading.caps, reading)",
+            ),
+        )
         val tv = main("ui/tv/TvComponents.kt")
         assertTrue(tv.contains("if (wash && whole.recovered && shownArt == url?.let { now -> now to listArt }) washAgain++"))
         assertTrue(tv.contains("produceState<AuraBloomEntry?>(memo?.let { tvWashColours[it] }, memo, again) {"))
+    }
+
+    @Test
+    fun `ninth review - one physical arrival is one retry at once, and a proof of internet rearms a network`() {
+        val wait = 30_000L
+        fun net(epoch: Long, caps: Long, proof: Long = 0, validated: Boolean = true) =
+            AuraNetReading(online = true, epoch = epoch, validated = validated, lackedInternetEpoch = null, caps = caps, proof = proof)
+        fun AuraListArtWatch.dueNow(at: Long, now: AuraNetReading) = due(at, now, standInDone = true, waitMs = wait)
+        // Failed on network 5 (caps 10), then Ethernet or a stable validated Wi-Fi arrives with the API 29+ callback order:
+        // onAvailable (epoch 6) → onCapabilitiesChanged (caps 11) → onBlockedStatusChanged(false) (epoch 7). Nothing changes after.
+        val start = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, startCaps = 10, now = net(5, 10))
+        // The collector reads only the end: the arrival is settled at once (a caps later than the last one read before it).
+        val onlyEnd = start.seen(2_000, net(7, 11))
+        assertEquals("at once, no further caps change needed", AuraListArtRetryWay.ARRIVAL, onlyEnd.dueNow(2_000, net(7, 11)))
+        // It reads every step: asked once, on the caps reading; the second epoch is no second arrival.
+        var every = start.seen(2_000, net(6, 10))
+        assertNull(every.dueNow(2_000, net(6, 10)))
+        every = every.seen(2_001, net(6, 11))
+        assertEquals(AuraListArtRetryWay.ARRIVAL, every.dueNow(2_001, net(6, 11)))
+        every = every.spent(AuraListArtRetryWay.ARRIVAL).retryFailed(2_100).seen(2_101, net(7, 11))
+        assertNull("one physical arrival, one retry", every.dueNow(2_101, net(7, 11)))
+        // It reads the first and the last: the same arrival, settled, asked once.
+        var firstLast = start.seen(2_000, net(6, 10)).seen(2_002, net(7, 11))
+        assertEquals(AuraListArtRetryWay.ARRIVAL, firstLast.dueNow(2_002, net(7, 11)))
+        firstLast = firstLast.spent(AuraListArtRetryWay.ARRIVAL)
+        assertNull(firstLast.dueNow(2_003, net(7, 11)))
+        // Settled but its stored picture not drawn yet when the second epoch comes: still the one arrival, still settled.
+        val waiting = start.seen(2_000, net(6, 11)).seen(2_002, net(7, 11))
+        assertNull(waiting.due(2_002, net(7, 11), standInDone = false, waitMs = wait))
+        assertEquals(AuraListArtRetryWay.ARRIVAL, waiting.dueNow(2_003, net(7, 11)))
+        // A genuine next network after that (Wi-Fi → data) brings its own caps: its own retry.
+        val next = every.seen(9_000, net(8, 11)).seen(9_001, net(8, 12))
+        assertEquals(AuraListArtRetryWay.ARRIVAL, next.dueNow(9_001, net(8, 12)))
+        // A network that arrived while the request hung (start: epoch 5, caps 10; failure read: epoch 7, caps 11): at once too.
+        val hung = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, startCaps = 10, now = net(7, 11))
+        assertEquals(AuraListArtRetryWay.ARRIVAL, hung.dueNow(1_000, net(7, 11)))
+
+        // Home Wi-Fi, the router's line down a few minutes: epoch and VALIDATED never move. Failed at 1 000, the time retry at
+        // 1 000 + wait fails too; the line comes back and another picture comes over the network (a proof): asked once more.
+        var home = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, startCaps = 10, now = net(5, 10, proof = 3))
+        assertEquals(AuraListArtRetryWay.TIME, home.dueNow(1_000 + wait, net(5, 10, proof = 3)))
+        home = home.spent(AuraListArtRetryWay.TIME).retryFailed(2_000 + wait)
+        assertNull("nothing moves: nothing", home.seen(200_000, net(5, 10, proof = 3)).dueNow(200_000, net(5, 10, proof = 3)))
+        assertNull(home.waitLeftMs(200_000, wait))
+        home = home.seen(200_000, net(5, 10, proof = 4))
+        assertEquals("the line is back", AuraListArtRetryWay.PROOF, home.dueNow(200_000, net(5, 10, proof = 4)))
+        home = home.spent(AuraListArtRetryWay.PROOF).retryFailed(200_100).seen(200_200, net(5, 10, proof = 9))
+        assertNull("one proof retry per network", home.dueNow(200_200, net(5, 10, proof = 9)))
+        // A proof before the failure counts for nothing; a loss cancels a pending proof; the next network rearms it.
+        val before = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, startCaps = 10, now = net(5, 10, proof = 7))
+        assertFalse(before.proofPending)
+        val lost = before.seen(1_100, net(5, 10, proof = 8)).seen(1_200, net(5, 11, proof = 8, validated = false))
+        assertFalse(lost.proofPending)
+        val rearmed = home.seen(300_000, net(6, 12, proof = 9)).spent(AuraListArtRetryWay.ARRIVAL).seen(300_100, net(6, 12, proof = 10))
+        assertEquals(AuraListArtRetryWay.PROOF, rearmed.dueNow(300_100, net(6, 12, proof = 10)))
+        // Wiring: only a picture that came over the NETWORK is a proof.
+        assertTrue(main("ui/newui/AuraListCollage.kt").contains("if (result.dataSource == DataSource.NETWORK) counted.update { it + 1 }"))
     }
 }
