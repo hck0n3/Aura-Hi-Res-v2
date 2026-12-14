@@ -216,6 +216,8 @@ class ArtistViewModel @Inject constructor(
         val guestAnswers = kept.freshGuestAnswers(now)
         appleMatchMemo.restoreAnswers(guestAnswers.mapValues { it.value.match })
         noteGuestKeys(id, guestAnswers.keys)
+        // Second review (D2): the records its «Ver todo» goes on with when the page is not matched again ([offerKeptGuestBacklog]).
+        kept.guestRecords?.let { guestRecordsByArtist.putIfAbsent(id, it) }
         // Review fix: the bios were read in the app's language of then; in another one they are due at once (and not shown).
         val sameLanguage = kept.language == language
         // Review fix (row 1043, round 2): a copy kept before Apple's page address was is not fresh — the page is read once more.
@@ -348,6 +350,7 @@ class ArtistViewModel @Inject constructor(
                     videoAnswers = kept?.videoAnswers.orEmpty() + iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.answers(id),
                     bioChain = if (bio != null) ArtistCompletedData.BIO_CHAIN else kept?.bioChain ?: 0,
                     guestAnswers = guestAnswersToKeep(id, kept, System.currentTimeMillis()),
+                    guestRecords = guestRecordsByArtist[id] ?: kept?.guestRecords,
                 )
                 if (merged.isEmpty) return@launch
                 val shown = merged.shownIds()
@@ -728,6 +731,8 @@ class ArtistViewModel @Inject constructor(
         val cached = artistExtrasCache[artistId]
         // A complete result is final for the session; a partial one (a search failed) is shown as it is and asked again once.
         if (cached != null && !artistExtrasRetryOwed.remove(artistId)) {
+            // Row 1239 (second review, D2): no pass runs, so its «Aparece en» «Ver todo» goes on with the records kept for it.
+            page.artist.title.trim().takeIf { it.isNotEmpty() }?.let(::offerKeptGuestBacklog)
             appleShelvesDone.complete()
             appleLatestReady.complete()
             loadMusicVideos(page)
@@ -867,6 +872,7 @@ class ArtistViewModel @Inject constructor(
                 // Row 1239 (review): the «Aparece en» answers of these records are kept on the phone a week ([keepGuestAnswers]).
                 val guestStore = stores.store
                 noteGuestKeys(artistId, stores.appearsOn.map { ArtistExtraSources.appearsMemoKey(guestStore, it.appleId) })
+                noteGuestRecords(artistId, guestStore, stores.appearsOn)
                 val resolved = ArtistExtraSources.resolve(
                     apple = stores,
                     artistName = name,
@@ -1382,6 +1388,19 @@ class ArtistViewModel @Inject constructor(
     }
 
     /**
+     * Row 1239 (second review, D2): the page kept on the phone (or this session's answer) is final, so no pass offers its «Aparece en»
+     * backlog: it is offered from the records kept with it — those no answer covers yet — unless one is already waiting.
+     */
+    private fun offerKeptGuestBacklog(name: String) {
+        if (iad1tya.echo.music.ui.screens.artist.ArtistGuestBacklog.hasMore(artistId)) return
+        val kept = guestRecordsByArtist[artistId] ?: return
+        val pending = kept.records
+            .filter { appleMatchMemo.lookup(ArtistExtraSources.appearsMemoKey(kept.store, it.appleId)) == null }
+            .map { it.toAlbum() }
+        offerGuestBacklog(artistId, context, kept.store, name, pending)
+    }
+
+    /**
      * Row 1239 (review, rule 7): the page's «Aparece en» searches wait for its other matching — Apple's shelves, Spotify's similar
      * artists' first pass, the popular songs' order — so they never delay them; at most [GUESTS_WAIT_MS].
      */
@@ -1638,6 +1657,9 @@ class ArtistViewModel @Inject constructor(
         private val pageCache =
             java.util.concurrent.ConcurrentHashMap<String, ArtistPage>()
 
+        /** Row 1239 (second review): this session's page of [artistId], if it was opened ([pageCache]). */
+        internal fun sessionPageOf(artistId: String): ArtistPage? = pageCache[artistId]
+
         // Data saving: the «Aparece en» shelf as it was built, before any filter, by artistId — what the page kept on the phone
         // stores ([pageCache] holds it filtered). Cleared with [pageCache].
         private val appearsOnRaw =
@@ -1761,6 +1783,16 @@ class ArtistViewModel @Inject constructor(
         // phone ([keepGuestAnswers]). Bounded: cleared past 200 artists.
         private val guestKeys = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
 
+        // Row 1239 (second review, D2): by artist id, the stores' «Aparece en» records his page listed, kept on the phone with the
+        // answers ([ArtistCompletedData.guestRecords]). Bounded as [guestKeys].
+        private val guestRecordsByArtist = java.util.concurrent.ConcurrentHashMap<String, ArtistCompletedData.GuestRecords>()
+
+        private fun noteGuestRecords(artistId: String, store: String, albums: List<iad1tya.echo.music.utils.AppleMusicArtistPage.Album>) {
+            if (guestRecordsByArtist.size >= 200 && !guestRecordsByArtist.containsKey(artistId)) guestRecordsByArtist.clear()
+            val records = albums.take(ArtistCompletedData.MAX_GUEST_ANSWERS).map(ArtistCompletedData.GuestRecord::of)
+            guestRecordsByArtist[artistId] = ArtistCompletedData.GuestRecords(store, records)
+        }
+
         private fun noteGuestKeys(artistId: String, keys: Collection<String>) {
             if (keys.isEmpty()) return
             if (guestKeys.size >= 200 && !guestKeys.containsKey(artistId)) guestKeys.clear()
@@ -1806,8 +1838,10 @@ class ArtistViewModel @Inject constructor(
                 val store = iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir)
                 synchronized(completedLock) {
                     val kept = store.read(file)?.let { ArtistCompletedData.decode(id, it) }
-                    val next = (kept ?: ArtistCompletedData(artistId = id))
-                        .copy(guestAnswers = guestAnswersToKeep(id, kept, System.currentTimeMillis()))
+                    val next = (kept ?: ArtistCompletedData(artistId = id)).copy(
+                        guestAnswers = guestAnswersToKeep(id, kept, System.currentTimeMillis()),
+                        guestRecords = guestRecordsByArtist[id] ?: kept?.guestRecords,
+                    )
                     if (next != kept && !next.isEmpty) store.write(file, ArtistCompletedData.encode(next))
                 }
             }

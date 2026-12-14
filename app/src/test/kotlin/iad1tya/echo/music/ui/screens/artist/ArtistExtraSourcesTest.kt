@@ -1534,7 +1534,9 @@ class ArtistExtraSourcesTest {
                 appears("s1", "Sonidos de Navidad (Edición Deluxe)", 2021, "COMPILATION", "Various Artists"), // Apple's, another edition and year
                 appears("s2", "Tu Fidelidad (Deluxe Edition)", 2020, "ALBUM", "Danilo Montero", "Marcos Witt"), // the deluxe of Apple's standard
                 appears("s3", "La Pasión (Banda Sonora Original)", 2004, "COMPILATION", "Various Artists"), // the soundtrack, Spotify's title
-                appears("s7", "Alabanzas Eternas", 2018, "COMPILATION", "Various Artists"), // Apple names its lead, Spotify the compilation
+                // Second review (M-b): a compilation beside a concrete artist's record of the same title is another record (kept; on
+                // YouTube Music it is matched only as a compilation of its year, so never as Apple's a4).
+                appears("s7", "Alabanzas Eternas", 2018, "COMPILATION", "Various Artists"),
                 appears("s4", "Gloria", 2019, "ALBUM", "Jesús Adrián Romero"), // only on Spotify
                 appears("s5", "Gloria", 2023, "ALBUM", "Jesús Adrián Romero"), // the same record, re-dated
                 appears("s6", "Navidad Juntos", 2022, "COMPILATION", "Various Artists"), // a compilation Apple does not list
@@ -1544,8 +1546,8 @@ class ArtistExtraSourcesTest {
         assertEquals(apple.appearsOn, merged.appearsOn.take(4).map { it.copy(guestYear = null) })
         // Review: Apple's compilations take the year of Spotify's copy (a «Various Artists» record is matched only with its year).
         assertEquals(listOf(2021, null, 2004, null), merged.appearsOn.take(4).map { it.guestYear })
-        assertEquals(listOf("sp:s4", "sp:s6"), merged.appearsOn.drop(4).map { it.appleId })
-        assertEquals(listOf(2019, 2022), merged.appearsOn.drop(4).map { it.guestYear })
+        assertEquals(listOf("sp:s7", "sp:s4", "sp:s6"), merged.appearsOn.drop(4).map { it.appleId })
+        assertEquals(listOf(2018, 2019, 2022), merged.appearsOn.drop(4).map { it.guestYear })
         // Past the old cap of 15: every Spotify-only record joins (each is matched on YouTube Music like Apple's).
         val many = (1..40).map { appears("m$it", "Colaboración $it", 2020, "SINGLE", "Artista $it") }
         assertEquals(40, ArtistExtraSources.withSpotifyAppearsOn(AppleMusicArtistPage.Sections.EMPTY, many, "Marcos Witt").appearsOn.size)
@@ -1579,6 +1581,49 @@ class ArtistExtraSourcesTest {
         )
         assertEquals(listOf("a1", "a2", "sp:s2", "sp:s4", "sp:s6"), merged.appearsOn.map { it.appleId })
         assertEquals(2019, merged.appearsOn[1].guestYear)
+    }
+
+    @Test
+    fun `row 1239 second review M-b - Spotify's compilation is Apple's only when Apple's is one too, of no year or the same one`() {
+        // Fixtures shaped as each store sends them; not recorded.
+        fun appears(id: String, year: Int) =
+            SpotifyArtistInfo.AppearsOn(SpotifyArtistInfo.Release(id, "Navidad", null, year, null, "COMPILATION"), listOf("Various Artists"))
+        fun merged(vararg apple: AppleMusicArtistPage.Album) = ArtistExtraSources.withSpotifyAppearsOn(
+            AppleMusicArtistPage.Sections(liveAlbums = emptyList(), appearsOn = apple.toList(), similarArtists = emptyList()),
+            listOf(appears("s1", 2020)),
+            "Marcos Witt",
+        ).appearsOn
+        // A concrete artist's «Navidad» on Apple: Spotify's compilation is another record, kept, and lends it no year.
+        val artists = merged(AppleMusicArtistPage.Album("a1", "Navidad", "Jesús Adrián Romero"))
+        assertEquals(listOf("a1", "sp:s1"), artists.map { it.appleId })
+        assertEquals(listOf(null, 2020), artists.map { it.guestYear })
+        // Apple's compilation of 2012 (its lookup dated it): another edition — kept, each with its own year.
+        val older = merged(AppleMusicArtistPage.Album("a1", "Navidad", "Varios artistas", guestYear = 2012))
+        assertEquals(listOf("a1", "sp:s1"), older.map { it.appleId })
+        assertEquals(listOf(2012, 2020), older.map { it.guestYear })
+        // Of the same year (±1): one record, Apple's.
+        assertEquals(listOf("a1"), merged(AppleMusicArtistPage.Album("a1", "Navidad", "Varios artistas", guestYear = 2019)).map { it.appleId })
+        // Undated: Apple's, which takes Spotify's year.
+        val undated = merged(AppleMusicArtistPage.Album("a1", "Navidad", "Varios artistas"))
+        assertEquals(listOf("a1"), undated.map { it.appleId })
+        assertEquals(2020, undated.single().guestYear)
+    }
+
+    @Test
+    fun `row 1239 second review B1 - the guest list is known whatever the percent-encoding of its params`() {
+        // YouTube Music's own params (artist_videos_es.json sends «ggMCCAI%3D»); the route hands them back decoded.
+        val list = ArtistSectionBuffer.GuestList("MPADUCa", "ggMIegYIARoCAQI%3D", emptyList())
+        assertTrue(list.isList("MPADUCa", "ggMIegYIARoCAQI="))
+        assertTrue(list.isList("MPADUCa", "ggMIegYIARoCAQI%3D"))
+        assertFalse(list.isList("MPADUCa", "ggMIegYIARoCAQM="))
+        assertFalse(list.isList("MPADUCb", "ggMIegYIARoCAQI="))
+        assertTrue(ArtistSectionBuffer.GuestList("MPADUCa", null, emptyList()).isList("MPADUCa", "null"))
+        assertFalse(ArtistSectionBuffer.GuestList("MPADUCa", null, emptyList()).isList("MPADUCa", "ggM="))
+        // Decoded as Navigation does: a «+» stays a «+»; a «%» that is no escape stays.
+        assertEquals("a+b=", ArtistSectionBuffer.percentDecoded("a+b%3D"))
+        assertEquals("50%zz", ArtistSectionBuffer.percentDecoded("50%zz"))
+        assertEquals("Ñ/", ArtistSectionBuffer.percentDecoded("%C3%91%2F"))
+        assertFalse(ArtistSectionBuffer.sameParams("a+b", "a b"))
     }
 
     @Test

@@ -213,6 +213,18 @@ class SpotifyArtistInfoTest {
         assertFalse(partial.complete)
         // Nothing answered: the overview's records, as before row 1239 (the query Spotify does not serve: final as the overview was).
         assertEquals(SpotifyArtistInfo.AppearsOnRead(preview, complete = true), SpotifyArtistInfo.allAppearsOn(preview) { null })
+        // Second review (M-a): the first page unanswered for another reason (a 429, the network) is no «not served»: partial, asked again.
+        assertEquals(
+            SpotifyArtistInfo.AppearsOnRead(preview, complete = false),
+            SpotifyArtistInfo.allAppearsOn(preview, notServed = { false }) { null },
+        )
+        // Only the first page asks why: a later one unanswered is partial whatever the reason.
+        var why = 0
+        val later = SpotifyArtistInfo.allAppearsOn(preview, notServed = { why++; true }) { offset ->
+            if (offset == 0) appearsOnPage(300, (0 until 50).map { "w$it" }) else null
+        }
+        assertFalse(later.complete)
+        assertEquals(0, why)
         // A huge list stops at the cap (rule 7: each record is one YouTube Music search).
         val asked = ArrayList<Int>()
         val capped = SpotifyArtistInfo.allAppearsOn(emptyList()) { offset ->

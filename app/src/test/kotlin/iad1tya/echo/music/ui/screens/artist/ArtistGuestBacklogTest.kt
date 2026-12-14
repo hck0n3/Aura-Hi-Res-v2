@@ -3,7 +3,10 @@ package iad1tya.echo.music.ui.screens.artist
 import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.Artist
 import iad1tya.echo.music.utils.AppleMusicArtistPage
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -73,5 +76,43 @@ class ArtistGuestBacklogTest {
         ArtistGuestBacklog.offer("UCc", emptyList(), { true to null })
         assertFalse(ArtistGuestBacklog.hasMore("UCc"))
         assertFalse(ArtistGuestBacklog.next("UCzz").more)
+    }
+
+    @Test
+    fun `second review D1 - leaving the list mid-page loses no record, and a search that throws keeps its own`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        ArtistGuestBacklog.offer("UCd", (1..5).map(::guest), { album ->
+            val n = album.appleId.drop(1).toInt()
+            started.complete(Unit)
+            if (n == 3) gate.await()
+            true to yt(n)
+        })
+        // «Ver todo» left while record 3's search is still out: the page is cancelled before its answers are in.
+        val leaving = launch { ArtistGuestBacklog.next("UCd") }
+        started.await()
+        repeat(5) { yield() }
+        leaving.cancel()
+        leaving.join()
+        assertTrue("the page in flight is still owed", ArtistGuestBacklog.hasMore("UCd"))
+        gate.complete(Unit)
+        val page = ArtistGuestBacklog.next("UCd")
+        assertEquals((1..5).map { "MPREb_$it" }, page.found.map { it.id }.sorted())
+        assertFalse(ArtistGuestBacklog.hasMore("UCd"))
+
+        // A search that throws (not a cancellation) is no answer: its record stays, the others leave.
+        var broken = true
+        ArtistGuestBacklog.offer("UCe", (1..4).map(::guest), { album ->
+            val n = album.appleId.drop(1).toInt()
+            if (broken && n == 2) throw IllegalStateException("search down")
+            true to yt(n)
+        })
+        val first = ArtistGuestBacklog.next("UCe")
+        assertEquals(3, first.found.size)
+        assertFalse(first.more)
+        assertTrue(ArtistGuestBacklog.hasMore("UCe"))
+        broken = false
+        assertEquals(listOf("MPREb_2"), ArtistGuestBacklog.next("UCe").found.map { it.id })
+        assertFalse(ArtistGuestBacklog.hasMore("UCe"))
     }
 }

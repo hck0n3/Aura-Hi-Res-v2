@@ -132,6 +132,22 @@ class ArtistCompletedDataTest {
     }
 
     @Test
+    fun `row 1239 second review D2 - the Aparece en records are kept with the answers, for a Ver todo with no pass behind it`() {
+        val albums = listOf(
+            iad1tya.echo.music.utils.AppleMusicArtistPage.Album("111", "Colaboración", "Otro Artista", guestYear = 2019),
+            iad1tya.echo.music.utils.AppleMusicArtistPage.Album("222", "Navidad", null),
+        )
+        val records = ArtistCompletedData.GuestRecords("mx", albums.map(ArtistCompletedData.GuestRecord::of))
+        val record = ArtistCompletedData(artistId = "UCa", guestRecords = records)
+        assertFalse("records alone are worth writing", record.isEmpty)
+        val read = ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(record))
+        assertEquals(records, read?.guestRecords)
+        assertEquals(albums, read?.guestRecords?.records?.map { it.toAlbum() })
+        // A copy kept before them reads none.
+        assertNull(ArtistCompletedData.decode("UCa", "{\"v\":3,\"artistId\":\"UCa\"}")?.guestRecords)
+    }
+
+    @Test
     fun `the matches worth keeping are those of the items shown`() {
         assertEquals(setOf("MPREb_a", "UCb", "aura~ar~us~123"), record().shownIds())
         assertTrue(ArtistCompletedData(artistId = "UCa").isEmpty)

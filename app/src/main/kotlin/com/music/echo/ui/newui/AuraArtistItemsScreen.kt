@@ -152,17 +152,19 @@ fun AuraArtistItemsScreen(
         }
     }
 
+    // Row 1239 (second review): keyed on the list's size and next page too — a short list whose end stays in sight after a page (on TV,
+    // an «Aparece en» that fits the screen) asks for the next one, instead of waiting for a scroll that cannot come.
     LaunchedEffect(lazyListState) {
         snapshotFlow {
-            lazyListState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }
-        }.collect { shouldLoadMore ->
+            Triple(lazyListState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }, itemsPage?.items?.size, itemsPage?.continuation)
+        }.collect { (shouldLoadMore) ->
             if (shouldLoadMore) viewModel.loadMore()
         }
     }
     LaunchedEffect(lazyGridState) {
         snapshotFlow {
-            lazyGridState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }
-        }.collect { shouldLoadMore ->
+            Triple(lazyGridState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }, itemsPage?.items?.size, itemsPage?.continuation)
+        }.collect { (shouldLoadMore) ->
             if (shouldLoadMore) viewModel.loadMore()
         }
     }

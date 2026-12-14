@@ -2529,29 +2529,36 @@ constructor(
     /** Row 1239 (review): the next records of the backlog ([guestMore]) at the end of the list, never repeating one it shows. */
     private suspend fun loadGuestMore() {
         val id = artistId ?: return
-        val page = ArtistGuestBacklog.next(id)
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
-        val found = page.found.filterNot { hideExplicit && it.explicit }
-        itemsPage.update { current ->
-            ItemsPage(
-                items = distinctReleases(
-                    iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(current?.items.orEmpty(), found),
-                ),
-                continuation = ArtistGuestBacklog.MORE.takeIf { page.more },
-            )
+        // Second review (D3): a page whose finds the list already shows adds nothing — the next one is asked at once (the backlog only
+        // says «more» after a page that found something, and each answered record leaves it: this ends).
+        while (true) {
+            val page = ArtistGuestBacklog.next(id)
+            val found = page.found.filterNot { hideExplicit && it.explicit }
+            var added = false
+            itemsPage.update { current ->
+                val before = current?.items.orEmpty()
+                val after = distinctReleases(iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(before, found))
+                added = after.size > before.size
+                ItemsPage(items = after, continuation = ArtistGuestBacklog.MORE.takeIf { page.more })
+            }
+            if (added || !page.more) return
         }
     }
 
     /**
-     * Review M3: a list opened with no artist page of this process behind it (the player's «Reproduciendo desde» after the app was
-     * closed) is the «Aparece en» one when the artist's page kept on the disk has a guest shelf with this very list ([browseId], [params]).
-     * Unknown (no kept page, or its guest shelf is the app's own, with no list): false, as before.
+     * Review M3: a list opened with no «Aparece en» «Ver todo» of this process behind it (the player's «Reproduciendo desde» after the app
+     * was closed) is the «Aparece en» one when the artist's page — this session's, else the one kept on the disk — has a guest shelf with
+     * this very list ([browseId], [params]). Unknown (no page, or its guest shelf is the app's own, with no list): false, as before.
+     * Second review (M-c): also when another shelf of the same artist was opened since the restart.
      */
     private suspend fun guestListFromKeptPage(): Boolean {
         val id = artistId ?: return false
-        if (ArtistSectionBuffer.liveAlbumsArtistId == id || ArtistSectionBuffer.guestListOf(id) != null) return false
+        if (ArtistSectionBuffer.guestListOf(id) != null) return false
         if (browseId.startsWith(ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID)) return false
-        val kept = runCatching { iad1tya.echo.music.utils.ArtistPageCache.load(context, id) }.getOrNull() ?: return false
+        val kept = ArtistViewModel.sessionPageOf(id)
+            ?: runCatching { iad1tya.echo.music.utils.ArtistPageCache.load(context, id) }.getOrNull()
+            ?: return false
         return kept.sections.any { section ->
             val more = section.moreEndpoint
             more != null && iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(section.title) &&

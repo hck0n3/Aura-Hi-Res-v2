@@ -45,7 +45,27 @@ internal data class ArtistCompletedData(
      * match memo's key, each with when it was answered; kept [GUEST_ANSWER_MS], so a revisit or its «Ver todo» searches nothing again.
      */
     val guestAnswers: Map<String, GuestAnswer> = emptyMap(),
+    /**
+     * Row 1239 (second review, D2): the stores' «Aparece en» records the page listed — what matching one needs — so its «Ver todo» goes
+     * on with those not answered yet when the page itself is not matched again (a fresh copy, after the app was closed).
+     */
+    val guestRecords: GuestRecords? = null,
 ) {
+    /** Row 1239 (second review): the «Aparece en» records of one store ([store]: the Apple storefront the page read). */
+    @Serializable
+    data class GuestRecords(val store: String, val records: List<GuestRecord>)
+
+    /** Row 1239 (second review): one «Aparece en» record, as [iad1tya.echo.music.utils.AppleMusicArtistPage.Album] holds it. */
+    @Serializable
+    data class GuestRecord(val appleId: String, val title: String, val subtitle: String? = null, val guestYear: Int? = null) {
+        fun toAlbum() = iad1tya.echo.music.utils.AppleMusicArtistPage.Album(appleId, title, subtitle, guestYear = guestYear)
+
+        companion object {
+            fun of(album: iad1tya.echo.music.utils.AppleMusicArtistPage.Album) =
+                GuestRecord(album.appleId, album.title, album.subtitle, album.guestYear)
+        }
+    }
+
     /** Row 1239 (review): one «Aparece en» answer ([guestAnswers]). */
     @Serializable
     data class GuestAnswer(val match: YTItem? = null, val at: Long)
@@ -81,7 +101,7 @@ internal data class ArtistCompletedData(
     /** No part kept: nothing to write. */
     val isEmpty: Boolean
         get() = extras == null && videos == null && spotify == null && latest == null && similar == null && ranking == null && bio == null &&
-            appleBio == null && guestAnswers.isEmpty()
+            appleBio == null && guestAnswers.isEmpty() && guestRecords == null
 
     companion object {
         /**

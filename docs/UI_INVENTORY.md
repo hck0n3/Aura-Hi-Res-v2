@@ -7567,3 +7567,5 @@ Sin cambios: los accesos de arriba de la página (la ficha «Canciones» con sus
 > (más los que ya encontró antes); el resto llega en su «Ver todo» a medida que se desplaza hasta el final (de 12 en 12, en la lista
 > de YouTube Music y en la cuadrícula, también en TV). Los discos de otros artistas ya no aparecen al final de sus Canciones,
 > Álbumes o Sencillos. Nada se quita ni se oculta: lo que antes salía de golpe ahora sale al desplazarse.
+> Segunda revisión (mismo día): ese «Ver todo» sigue cargando el resto también después de cerrar la app, y una lista corta que
+> cabe en la pantalla (sobre todo en TV) sigue cargando sola, sin tener que desplazarse. Nada se quita ni se oculta.

@@ -23,10 +23,14 @@ class AppearsOnCompletionGuardTest {
     @Test
     fun `Spotify's Aparece en is read page by page, not only the overview's first records`() {
         val info = read("spotify/SpotifyArtistInfo.kt")
-        assertTrue(info.contains("val appearsOn = allAppearsOn(info.appearsOn) { offset -> Spotify.artistAppearsOn(id, APPEARS_ON_PAGE, offset).getOrNull() }"))
+        assertTrue(
+            info.contains("val appearsOn = allAppearsOn(info.appearsOn, notServed = { (firstFailure as? Spotify.SpotifyException)?.statusCode == 412 })"),
+        )
+        assertTrue(info.contains("Spotify.artistAppearsOn(id, APPEARS_ON_PAGE, offset).onFailure { if (offset == 0) firstFailure = it }.getOrNull()"))
         // Review M1: a read whose later pages went unanswered is marked partial — never kept on the phone as complete for a day.
         assertTrue(info.contains("failed = false, partial = !appearsOn.complete)"))
-        assertTrue(info.contains("                complete = offset == 0\n"))
+        // Second review (M-a): the first page unanswered is final only when Spotify refused the query (412), not on a 429 or the network.
+        assertTrue(info.contains("                complete = offset == 0 && notServed()\n"))
         // The old gate read the query only when the overview carried none (it carries the first records alone).
         assertFalse(info.contains("info.appearsOn.isNotEmpty() || Spotify.accessToken == null"))
         // Never a fresh token for it: only the one already in hand.
@@ -120,13 +124,41 @@ class AppearsOnCompletionGuardTest {
         assertFalse(screen.contains("guestShelf -> sectionItems.filter { it.id in storeGuests }"))
         val buffer = read("ui/screens/artist/ArtistAlbumsGridScreen.kt")
         assertFalse(buffer.contains("var guestBrowseId"))
-        // Review M3: known by browse id AND params, per artist.
-        assertTrue(buffer.contains("browseId == this.browseId && params.takeUnless { it == \"null\" } == this.params.takeUnless { it == \"null\" }"))
+        // Review M3: known by browse id AND params, per artist. Second review (B1): compared percent-decoded (YouTube's «%3D», the route's «=»).
+        assertTrue(buffer.contains("percentDecoded(browseId) == percentDecoded(this.browseId) && sameParams(params, this.params)"))
+        assertTrue(
+            buffer.contains("a.takeUnless { it == \"null\" }?.let(::percentDecoded) == b.takeUnless { it == \"null\" }?.let(::percentDecoded)"),
+        )
         val items = read("viewmodels/ArtistItemsViewModel.kt")
         assertTrue(items.contains("artistId?.let { ArtistSectionBuffer.guestListOf(it) }?.takeIf { it.isList(browseId, params) }"))
         assertTrue(items.contains("                    if (guestList) guestAdditions else appleAdditions,\n"))
         assertTrue(items.contains("                    if (!guestList) guestList = guestListFromKeptPage()\n"))
         assertTrue(items.contains("        val id = artistId ?: return\n        if (guestList) return\n"))
         assertTrue(items.contains("if (baseItems.any { it is AlbumItem } && !guestList) {\n                        // Key by artist AND browse:"))
+    }
+
+    @Test
+    fun `second review - the guest list survives a restart, goes on when its end stays in sight, and is known after another shelf`() {
+        // D2: the records the page listed are kept with its answers, and a page not matched again offers those left to «Ver todo».
+        val page = read("viewmodels/ArtistViewModel.kt")
+        assertTrue(page.contains("noteGuestRecords(artistId, guestStore, stores.appearsOn)"))
+        assertTrue(page.contains("kept.guestRecords?.let { guestRecordsByArtist.putIfAbsent(id, it) }"))
+        assertTrue(page.contains("guestRecords = guestRecordsByArtist[id] ?: kept?.guestRecords,"))
+        val cached = page.indexOf("        if (cached != null && !artistExtrasRetryOwed.remove(artistId)) {\n")
+        val offer = page.indexOf("page.artist.title.trim().takeIf { it.isNotEmpty() }?.let(::offerKeptGuestBacklog)")
+        assertTrue(cached in 0 until offer && offer - cached < 300)
+        assertTrue(page.contains(".filter { appleMatchMemo.lookup(ArtistExtraSources.appearsMemoKey(kept.store, it.appleId)) == null }"))
+        // D3: the lists' end is watched with their size and next page, so a list that fits the screen asks for the next page.
+        val key = "itemsPage?.items?.size, itemsPage?.continuation)"
+        val aura = read("ui/newui/AuraArtistItemsScreen.kt")
+        assertTrue(aura.contains("Triple(lazyListState.layoutInfo.visibleItemsInfo.any { it.key == \"loading\" }, $key"))
+        assertTrue(aura.contains("Triple(lazyGridState.layoutInfo.visibleItemsInfo.any { it.key == \"loading\" }, $key"))
+        assertTrue(read("ui/tv/TvArtistItemsScreen.kt").contains("Triple(gridState.layoutInfo.visibleItemsInfo.any { it.key == \"loading\" }, $key"))
+        val items = read("viewmodels/ArtistItemsViewModel.kt")
+        assertTrue(items.contains("            if (added || !page.more) return\n"))
+        // M-c: another shelf of the same artist opened since the restart no longer hides the guest list from «Reproduciendo desde».
+        assertTrue(items.contains("        if (ArtistSectionBuffer.guestListOf(id) != null) return false\n"))
+        assertFalse(items.contains("if (ArtistSectionBuffer.liveAlbumsArtistId == id || ArtistSectionBuffer.guestListOf(id) != null) return false"))
+        assertTrue(items.contains("val kept = ArtistViewModel.sessionPageOf(id)\n"))
     }
 }

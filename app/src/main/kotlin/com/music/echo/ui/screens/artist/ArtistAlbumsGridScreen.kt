@@ -96,9 +96,39 @@ object ArtistSectionBuffer {
      * playlist-only «Featured on» ([ArtistExtraSources.isRecordsGuestShelf]) — only that list goes on with them ([ArtistGuestBacklog]).
      */
     class GuestList(val browseId: String, val params: String?, val additions: List<YTItem>, val records: Boolean = true) {
-        /** Whether the list opened with [browseId] and [params] is this one (a missing params may come back as the text "null"). */
+        /**
+         * Whether the list opened with [browseId] and [params] is this one (a missing params may come back as the text "null"). Second
+         * review (B1): compared percent-decoded — YouTube Music sends «ggMCCAI%3D», the route hands back «ggMCCAI=».
+         */
         fun isList(browseId: String, params: String?): Boolean =
-            browseId == this.browseId && params.takeUnless { it == "null" } == this.params.takeUnless { it == "null" }
+            percentDecoded(browseId) == percentDecoded(this.browseId) && sameParams(params, this.params)
+    }
+
+    /** Second review (B1): two `params` of one list, whatever their percent-encoding; a missing one may read "null". */
+    fun sameParams(a: String?, b: String?): Boolean =
+        a.takeUnless { it == "null" }?.let(::percentDecoded) == b.takeUnless { it == "null" }?.let(::percentDecoded)
+
+    /** [text] with its %XX escapes decoded (UTF-8), as Navigation hands a route argument back; a «+» stays a «+». Pure, for tests. */
+    fun percentDecoded(text: String): String {
+        if ('%' !in text) return text
+        val out = java.io.ByteArrayOutputStream()
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            val hex = if (c == '%' && i + 2 < text.length) {
+                text.substring(i + 1, i + 3).takeIf { it.all { ch -> ch in '0'..'9' || ch.lowercaseChar() in 'a'..'f' } }?.toInt(16)
+            } else {
+                null
+            }
+            if (hex != null) {
+                out.write(hex)
+                i += 3
+            } else {
+                out.write(c.toString().toByteArray(Charsets.UTF_8))
+                i++
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
     }
 
     // Review M3: by artist id, so the list is still known when another shelf's «Ver todo» was opened since (or the player's «Reproduciendo

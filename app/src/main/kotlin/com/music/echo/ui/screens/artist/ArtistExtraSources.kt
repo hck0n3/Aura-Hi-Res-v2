@@ -1386,20 +1386,28 @@ object ArtistExtraSources {
     ): AppleMusicArtistPage.Sections {
         if (spotify.isEmpty()) return apple
         val artist = ArtistDiscography.fold(artistName)
-        val appleRecords = apple.appearsOn.map { GuestRecord(albumKey(it.title), guestCredits(listOfNotNull(it.subtitle), artist)) }
+        val appleRecords = apple.appearsOn.mapTo(ArrayList()) {
+            GuestRecord(albumKey(it.title), guestCredits(listOfNotNull(it.subtitle), artist), it.guestYear)
+        }
         val lentYears = HashMap<Int, Int>()
         val accepted = ArrayList<GuestRecord>()
         val added = ArrayList<AppleMusicArtistPage.Album>()
         for (entry in spotify) {
-            val record = GuestRecord(albumKey(entry.release.name), guestCredits(entry.artists, artist))
+            val record = GuestRecord(albumKey(entry.release.name), guestCredits(entry.artists, artist), entry.release.year)
             if (record.key.isEmpty()) continue
             if (artist.isNotEmpty() && ArtistDiscography.fold(entry.artists.firstOrNull().orEmpty()) == artist) continue
             val sameTitle = appleRecords.indices.filter { appleRecords[it].key == record.key }
-            if (VARIOUS in record.names && sameTitle.isNotEmpty()) {
-                val year = entry.release.year
-                val various = sameTitle.firstOrNull { VARIOUS in appleRecords[it].names && apple.appearsOn[it].guestYear == null }
-                if (year != null && various != null) lentYears.putIfAbsent(various, year)
-                continue
+            // Second review (M-b): Apple's undated «Various Artists» compilation of that title is this one (and takes its year, once);
+            // a dated one is only of the same year (±1, [GuestRecord.sameAs]); a record of a concrete artist is never it.
+            if (VARIOUS in record.names) {
+                val undated = sameTitle.firstOrNull { VARIOUS in appleRecords[it].names && appleRecords[it].year == null }
+                if (undated != null) {
+                    record.year?.let { year ->
+                        lentYears[undated] = year
+                        appleRecords[undated] = appleRecords[undated].copy(year = year)
+                    }
+                    continue
+                }
             }
             if (sameTitle.any { appleRecords[it].sameAs(record) } || accepted.any { it.sameAs(record) }) continue
             if (added.size >= MAX_SPOTIFY_APPEARS_ON) break
@@ -1414,9 +1422,16 @@ object ArtistExtraSources {
         return apple.copy(appearsOn = appleShelf + added)
     }
 
-    /** Row 1239 (review): one «Aparece en» record as [withSpotifyAppearsOn] compares them: its title key and who else it credits. */
-    private class GuestRecord(val key: String, val names: Set<String>) {
-        fun sameAs(other: GuestRecord) = key == other.key && (names.isEmpty() || other.names.isEmpty() || names.any { it in other.names })
+    /**
+     * Row 1239 (review): one «Aparece en» record as [withSpotifyAppearsOn] compares them: its title key, who else it credits and its year.
+     * Second review (M-b): two «Various Artists» compilations of one title are one record only of the same year (±1) or when one is undated.
+     */
+    private data class GuestRecord(val key: String, val names: Set<String>, val year: Int? = null) {
+        fun sameAs(other: GuestRecord): Boolean {
+            if (key != other.key) return false
+            if (VARIOUS in names && VARIOUS in other.names && year != null && other.year != null && abs(year - other.year) > 1) return false
+            return names.isEmpty() || other.names.isEmpty() || names.any { it in other.names }
+        }
     }
 
     /** The artists [credits] name, folded, every «Various Artists» spelling as one, without the artist himself ([artist], folded). */

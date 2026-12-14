@@ -201,9 +201,14 @@ object SpotifyArtistInfo {
      * empty page or [iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.MAX_SPOTIFY_APPEARS_ON] — then the overview's [preview]
      * (its first records), each record once, in Spotify's order. An unanswered page keeps what came before it; none answered: [preview].
      * Review M1: a page past the first that went unanswered leaves the read not [AppearsOnRead.complete] (asked again on a later visit);
-     * the first one unanswered is the query Spotify does not serve: the overview's records, as before row 1239.
+     * the first one unanswered is complete only when [notServed] says Spotify does not serve the query (its hash refused): the overview's
+     * records, as before row 1239. Second review (M-a): a 429 or the network on the first page is no such answer.
      */
-    internal suspend fun allAppearsOn(preview: List<AppearsOn>, page: suspend (offset: Int) -> JsonObject?): AppearsOnRead {
+    internal suspend fun allAppearsOn(
+        preview: List<AppearsOn>,
+        notServed: () -> Boolean = { true },
+        page: suspend (offset: Int) -> JsonObject?,
+    ): AppearsOnRead {
         val max = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.MAX_SPOTIFY_APPEARS_ON
         val read = ArrayList<AppearsOn>()
         var offset = 0
@@ -211,7 +216,7 @@ object SpotifyArtistInfo {
         while (offset < max) {
             val union = page(offset)
             if (union == null) {
-                complete = offset == 0
+                complete = offset == 0 && notServed()
                 break
             }
             val section = union["relatedContent"].obj()?.get("appearsOn").obj()
@@ -265,7 +270,11 @@ object SpotifyArtistInfo {
         if (!withAppearsOn || info == null || Spotify.accessToken == null) {
             return Outcome(info, failed = false)
         }
-        val appearsOn = allAppearsOn(info.appearsOn) { offset -> Spotify.artistAppearsOn(id, APPEARS_ON_PAGE, offset).getOrNull() }
+        // Second review (M-a): why the first page went unanswered — only a refused hash (412) is «Spotify does not serve it».
+        var firstFailure: Throwable? = null
+        val appearsOn = allAppearsOn(info.appearsOn, notServed = { (firstFailure as? Spotify.SpotifyException)?.statusCode == 412 }) { offset ->
+            Spotify.artistAppearsOn(id, APPEARS_ON_PAGE, offset).onFailure { if (offset == 0) firstFailure = it }.getOrNull()
+        }
         currentCoroutineContext().ensureActive()
         val items = appearsOn.items
         return Outcome(if (items == info.appearsOn) info else info.copy(appearsOn = items), failed = false, partial = !appearsOn.complete)

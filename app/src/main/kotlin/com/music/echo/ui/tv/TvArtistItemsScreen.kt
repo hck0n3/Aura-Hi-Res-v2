@@ -156,9 +156,11 @@ internal fun TvArtistItemsScreen(
         }
     }
     val gridState = rememberLazyGridState()
+    // Row 1239 (second review): also keyed on the list's size and next page — a list that fits the screen goes on after each page.
     LaunchedEffect(gridState) {
-        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.any { it.key == "loading" } }
-            .collect { shouldLoadMore -> if (shouldLoadMore) viewModel.loadMore() }
+        snapshotFlow {
+            Triple(gridState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }, itemsPage?.items?.size, itemsPage?.continuation)
+        }.collect { (shouldLoadMore) -> if (shouldLoadMore) viewModel.loadMore() }
     }
 
     memory.RestoreFocus(ready = itemsPage != null || hasFailed)

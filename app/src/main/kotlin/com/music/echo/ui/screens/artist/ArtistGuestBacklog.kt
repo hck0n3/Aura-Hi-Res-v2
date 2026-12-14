@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.screens.artist
 
 import com.music.innertube.models.AlbumItem
 import iad1tya.echo.music.utils.AppleMusicArtistPage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -65,6 +66,7 @@ object ArtistGuestBacklog {
      * The next page of [artistId]'s backlog: [BATCH] records at a time (searched together, each under the matcher's own limit) until one
      * page finds something, [MAX_EMPTY_BATCHES] pages found nothing, or a search failed (that record stays for later). [Page.more] only
      * when records are left and this page found something: an end of list still in sight never runs the whole backlog on its own.
+     * Second review (D1): a record leaves the backlog only once answered — the «Ver todo» left mid-page (cancelled) loses none.
      */
     suspend fun next(artistId: String): Page {
         val entry = synchronized(entries) { entries[artistId] } ?: return Page(emptyList(), more = false)
@@ -74,18 +76,26 @@ object ArtistGuestBacklog {
             var answered = false
             var batches = 0
             while (found.isEmpty() && !failed && batches < MAX_EMPTY_BATCHES) {
-                val batch = synchronized(entry.pending) { List(minOf(BATCH, entry.pending.size)) { entry.pending.removeFirst() } }
+                val batch = synchronized(entry.pending) { entry.pending.take(BATCH) }
                 if (batch.isEmpty()) break
                 batches++
                 val answers = coroutineScope {
-                    batch.map { album -> async { runCatching { entry.match(album) }.getOrDefault(false to null) } }.awaitAll()
+                    batch.map { album ->
+                        async {
+                            try {
+                                entry.match(album)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                false to null
+                            }
+                        }
+                    }.awaitAll()
                 }
-                val unanswered = batch.filterIndexed { index, _ -> !answers[index].first }
-                if (unanswered.isNotEmpty()) {
-                    failed = true
-                    synchronized(entry.pending) { unanswered.asReversed().forEach { entry.pending.addFirst(it) } }
-                }
-                if (unanswered.size < batch.size) answered = true
+                val done = batch.filterIndexedTo(HashSet()) { index, _ -> answers[index].first }
+                synchronized(entry.pending) { entry.pending.removeAll { it in done } }
+                if (done.size < batch.size) failed = true
+                if (done.isNotEmpty()) answered = true
                 answers.mapNotNullTo(found) { it.second }
             }
             if (answered) runCatching { entry.onAnswered() }
