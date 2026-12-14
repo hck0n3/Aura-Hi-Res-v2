@@ -120,7 +120,8 @@ class ArtistExtraSourcesTest {
         // Row 1221 (sixth review): a joint credit YouTube sends unlinked counts for its FIRST artist, never another part («Jesse & Joy»).
         val cienYt = album("MPREb_cien", "Cien", 2025, "Cultura Tres & Juanes")
         assertEquals(cienYt, ArtistExtraSources.pickAppearsOnMatch(cien, listOf(cienYt), "Juanes"))
-        assertEquals(cienYt, ArtistExtraSources.pickAppearsOnMatch(cien, listOf(album("MPREb_cien", "Cien", 2025, "Cultura Tres", "Juanes")), "Juanes"))
+        val cienTwo = album("MPREb_cien", "Cien", 2025, "Cultura Tres", "Juanes")
+        assertEquals(cienTwo, ArtistExtraSources.pickAppearsOnMatch(cien, listOf(cienTwo), "Juanes"))
         assertNull(ArtistExtraSources.pickAppearsOnMatch(apple("Song - Single", "Joy"), listOf(album("MPREb_jj", "Song", 2025, "Jesse & Joy")), "Juanes"))
         assertNull(ArtistExtraSources.pickAppearsOnMatch(apple("Cien - Single", "Juanes"), listOf(album("MPREb_cj", "Cien", 2025, "Cultura Tres & Juanes")), "Otro"))
         assertTrue("antonio orozco" in ArtistExtraSources.creditNames("Aitana, Alejandro Sanz, Antonio José & Antonio Orozco"))
