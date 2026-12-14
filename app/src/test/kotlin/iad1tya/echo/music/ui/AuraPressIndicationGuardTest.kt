@@ -2,10 +2,18 @@ package iad1tya.echo.music.ui
 
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.unit.IntSize
 import iad1tya.echo.music.ui.newui.AuraPressIndication
 import iad1tya.echo.music.ui.newui.auraPressIndication
+import iad1tya.echo.music.ui.newui.auraPressPivot
 import iad1tya.echo.music.ui.newui.auraPressScale
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -15,8 +23,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row 1300 (owner 2026-12-14): cards, buttons and rows sink a little under the finger and spring back — drawn only, never
- * the touch target (row 825); on the browsing pages only (not Ajustes, the equalizer, the bars or the player); only with the
+ * Row 1300 (owner 2026-12-14): cards, buttons and rows sink a little under the finger and spring back — around the finger, so a
+ * tap near an edge is never cancelled (row 825), with the ripple sinking with them; on the browsing pages only (not Ajustes, the equalizer, the bars or the player); only with the
  * rich motion (row 1298's switch), today's ripple otherwise.
  */
 class AuraPressIndicationGuardTest {
@@ -59,14 +67,44 @@ class AuraPressIndicationGuardTest {
     }
 
     @Test
-    fun `the sink is drawn, follows presses only and wraps the ripple`() {
+    fun `the sink follows presses only and wraps the ripple`() {
         val press = main("ui/newui/AuraPressIndication.kt")
-        assertTrue(press.contains("if (s == 1f) drawContent() else scale(s) { this@draw.drawContent() }"))
-        assertFalse("never the layout or a layer that moves the touch target", press.contains("graphicsLayer") || press.contains("LayoutModifierNode"))
         assertTrue(press.contains("is PressInteraction.Press -> presses += interaction"))
         assertFalse("focus is the TV ring's", press.contains("FocusInteraction"))
         assertTrue(press.contains("delegate(base)"))
         assertTrue(press.contains("progress.animateTo(target, AuraMotion.press())"))
+    }
+
+    @Test
+    fun `the ripple is still drawn - review of row 1300`() {
+        // ui 1.13.0 LayoutNodeDrawScope.draw: a node that IS a DrawModifierNode is drawn alone, its delegates never are. The
+        // press node must not be one, or the delegated ripple disappears (the first version did exactly that).
+        val node = AuraPressIndication(ripple).create(MutableInteractionSource())
+        assertTrue(node is DelegatingNode)
+        assertFalse("the ripple delegate would never draw", node is DrawModifierNode)
+        assertFalse("its sink is a delegate, not the node itself", node is LayoutModifierNode)
+        val press = main("ui/newui/AuraPressIndication.kt")
+        val pressNode = press.substringAfter("private class AuraPressNode(").substringBefore("\n}\n")
+        assertTrue(pressNode.contains(") : DelegatingNode() {"))
+        assertFalse(pressNode.contains("DrawModifierNode") || pressNode.contains("fun ContentDrawScope.draw()"))
+        assertTrue(pressNode.contains("delegate(AuraPressSinkNode(interactionSource))\n        delegate(base)"))
+        // The sink is a layer the content — the ripple included — is placed in, never a draw of its own.
+        val sink = press.substringAfter("private class AuraPressSinkNode(").substringBefore("\n}\n")
+        assertTrue(sink.contains(": Modifier.Node(), LayoutModifierNode {"))
+        assertTrue(sink.contains("placeable.placeWithLayer(0, 0, layerBlock = sink)"))
+        assertFalse(sink.contains("DrawModifierNode"))
+        assertFalse("no draw-phase copy of the content", press.contains("drawContent()"))
+    }
+
+    @Test
+    fun `it sinks around the finger, so a tap near an edge is never cancelled - row 825`() {
+        assertEquals(TransformOrigin(0.25f, 0.5f), auraPressPivot(Offset(50f, 100f), IntSize(200, 200)))
+        assertEquals("an edge stays an edge", TransformOrigin(1f, 0f), auraPressPivot(Offset(200f, 0f), IntSize(200, 200)))
+        assertEquals("clamped", TransformOrigin(0f, 1f), auraPressPivot(Offset(-5f, 250f), IntSize(200, 200)))
+        assertEquals("not measured yet: the centre", TransformOrigin.Center, auraPressPivot(Offset(50f, 50f), IntSize.Zero))
+        val sink = main("ui/newui/AuraPressIndication.kt").substringAfter("private class AuraPressSinkNode(").substringBefore("\n}\n")
+        assertTrue(sink.contains("if (interaction is PressInteraction.Press) pivot = auraPressPivot(interaction.pressPosition, measured)"))
+        assertTrue(sink.contains("transformOrigin = pivot"))
     }
 
     @Test
