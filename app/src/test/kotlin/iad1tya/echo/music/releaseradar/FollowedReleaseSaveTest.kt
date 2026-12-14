@@ -22,8 +22,9 @@ class FollowedReleaseSaveTest {
         artistId: String = "UCx",
         artist: String = "Artist",
         title: String = "Title $playId",
+        type: String = ReleaseRadarMatching.TYPE_ALBUM,
     ) = ReleaseRadarItem(
-        id = "artist|$playId", artistId = artistId, title = title, artist = artist, type = "Album",
+        id = "artist|$playId", artistId = artistId, title = title, artist = artist, type = type,
         releaseDate = day.atStartOfDay(), source = source, playId = playId, fetchedAt = today.atStartOfDay(),
     )
 
@@ -31,9 +32,10 @@ class FollowedReleaseSaveTest {
         rows: List<ReleaseRadarItem>,
         handled: Set<String> = emptySet(),
         disliked: Set<String> = emptySet(),
-        followedOn: Map<String, LocalDate> = emptyMap(),
-        library: Set<String> = emptySet(),
-    ) = FollowedReleaseSave.due(rows, since, followedOn, handled, library, { it.playId in disliked }).map { it.playId }
+        followedOn: Map<String, LocalDate> = mapOf("UCx" to since.minusDays(30)),
+        library: List<FollowedReleaseSave.LibraryAlbum> = emptyList(),
+    ) = FollowedReleaseSave.due(rows, since, followedOn, handled, FollowedReleaseSave.libraryByKey(library), { it.playId in disliked })
+        .save.map { it.playId }
 
     @Test
     fun `only exact-dated releases out since the option was turned on`() {
@@ -66,6 +68,16 @@ class FollowedReleaseSaveTest {
     }
 
     @Test
+    fun `an artist unfollowed in Aura brings nothing more, a Spotify follow goes by the day it was turned on`() {
+        val rows = listOf(
+            row("MPREb_unfollowed", artistId = "UCgone"),
+            row("MPREb_spotifyOnly", artistId = ""),
+            row("MPREb_followed", artistId = "UCx"),
+        )
+        assertEquals(listOf("MPREb_spotifyOnly", "MPREb_followed"), due(rows))
+    }
+
+    @Test
     fun `never twice, never one taken out again, never a hidden one`() {
         val rows = listOf(row("MPREb_a"), row("MPREb_a"), row("MPREb_b"), row("MPREb_c"))
         assertEquals(listOf("MPREb_a"), due(rows, handled = setOf("MPREb_b"), disliked = setOf("MPREb_c")))
@@ -73,19 +85,44 @@ class FollowedReleaseSaveTest {
     }
 
     @Test
-    fun `another copy of a release already in the library is not saved again`() {
-        val library = FollowedReleaseSave.libraryKeys(
-            listOf("Debí Tirar Más Fotos" to listOf("Bad Bunny", "Guest"), "봄날" to listOf("Bad Bunny")),
+    fun `another copy of the same release is not saved again, a different release of that name is`() {
+        val year = today.minusDays(1).year
+        val library = listOf(
+            FollowedReleaseSave.LibraryAlbum("Debí Tirar Más Fotos", listOf("Bad Bunny", "Guest"), year, 17),
+            FollowedReleaseSave.LibraryAlbum("X", listOf("Bad Bunny"), year, 1),
+            FollowedReleaseSave.LibraryAlbum("Old", listOf("Bad Bunny"), year - 1, 12),
+            FollowedReleaseSave.LibraryAlbum("봄날", listOf("Bad Bunny"), year, 1),
         )
         // A title with no key (another script) gives none: it would stand for every such title of the artist.
-        assertTrue(library.none { it.endsWith("|") })
+        assertTrue(FollowedReleaseSave.libraryByKey(library).keys.none { it.endsWith("|") })
         val rows = listOf(
             row("MPREb_clean", artist = "Bad Bunny", title = "DeBÍ TiRAR MáS FOToS"),
+            row("MPREb_xAlbum", artist = "Bad Bunny", title = "X"),
+            row("MPREb_xSingle", artist = "Bad Bunny", title = "X", type = ReleaseRadarMatching.TYPE_SINGLE),
+            row("MPREb_xUnknown", artist = "Bad Bunny", title = "X", type = ReleaseRadarMatching.TYPE_UNKNOWN),
+            row("MPREb_oldName", artist = "Bad Bunny", title = "Old"),
             row("MPREb_other", artist = "Bad Bunny", title = "Nadie Sabe"),
-            row("MPREb_ko", artist = "Bad Bunny", title = "Spring Day 봄날"),
-            row("MPREb_ko2", artist = "Bad Bunny", title = "봄날"),
+            row("MPREb_ko2", artist = "Bad Bunny", title = "봄날", type = ReleaseRadarMatching.TYPE_SINGLE),
         )
-        assertEquals(listOf("MPREb_other", "MPREb_ko", "MPREb_ko2"), due(rows, library = library))
+        val result = FollowedReleaseSave.due(rows, since, mapOf("UCx" to since), emptySet(), FollowedReleaseSave.libraryByKey(library)) { false }
+        // The saved single «X» never stands for the album «X»; another year's «Old» is another release.
+        assertEquals(listOf("MPREb_xAlbum", "MPREb_xUnknown", "MPREb_oldName", "MPREb_other", "MPREb_ko2"), result.save.map { it.playId })
+        assertEquals(listOf("MPREb_clean", "MPREb_xSingle"), result.alreadyHave.map { it.playId })
+    }
+
+    @Test
+    fun `a release the library already had is remembered, so taken out later it is not saved again`() {
+        val year = today.minusDays(1).year
+        // Pass 1: «Guardar al estrenarse» (or the user) saved the explicit copy; the radar's clean copy is set aside, not saved.
+        val rows = listOf(row("MPREb_clean", artist = "Bad Bunny", title = "Nadie Sabe"))
+        val had = listOf(FollowedReleaseSave.LibraryAlbum("Nadie Sabe", listOf("Bad Bunny"), year, 22))
+        val pass1 = FollowedReleaseSave.due(rows, since, mapOf("UCx" to since), emptySet(), FollowedReleaseSave.libraryByKey(had)) { false }
+        assertTrue(pass1.save.isEmpty())
+        val handled = FollowedReleaseSave.keep(pass1.alreadyHave.mapTo(HashSet()) { it.playId }, rows)
+        // Pass 2: the user took it out of the library — nothing comes back.
+        assertTrue(FollowedReleaseSave.due(rows, since, mapOf("UCx" to since), handled, emptyMap()) { false }.save.isEmpty())
+        val worker = main("releaseradar/ReleaseRadarWorker.kt")
+        assertTrue(worker.contains("FollowedReleaseSave.keep(handled + saved + setAside, rows)"))
     }
 
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
@@ -100,9 +137,8 @@ class FollowedReleaseSaveTest {
         assertTrue(pass.contains("?: 0L\n        if (sinceMs <= 0L) return"))
         assertTrue("data saver waits for Wi-Fi (row 994)", pass.contains("DataSaverEnabledKey] == true && RadarPlaylist.metered(context)) return"))
         assertTrue("the «Guardar al estrenarse» save, without download-on-like", pass.contains("saveAlbumToLibrary(database, it.playId, download = false)"))
-        assertTrue("counts only (rule 4)", pass.contains("\"RADAR_AUTOSAVE due=%d saved=%d\", due.size, saved.size)"))
-        assertTrue(pass.contains("putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved, rows))"))
-        assertTrue(pass.contains("FollowedReleaseSave.due(rows, since, followedOn, handled, library, disliked)"))
+        assertTrue("counts only (rule 4)", pass.contains("\"RADAR_AUTOSAVE due=%d saved=%d had=%d\", due.save.size, saved.size, setAside.size)"))
+                assertTrue(pass.contains("FollowedReleaseSave.due(rows, since, followedOn, handled, library, disliked)"))
         // Owner asked to SAVE, not to download: the no-download branch is the bookmark (and account save) alone.
         val save = worker.substringAfter("private suspend fun saveAlbumToLibrary(").substringBefore("\n    }\n")
         assertTrue(save.startsWith("database: MusicDatabase, albumId: String, download: Boolean = true): Boolean {"))

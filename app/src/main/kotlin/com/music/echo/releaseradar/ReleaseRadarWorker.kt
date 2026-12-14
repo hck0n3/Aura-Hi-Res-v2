@@ -1486,15 +1486,21 @@ class ReleaseRadarWorker(
         val since = LocalDateTime.ofInstant(Instant.ofEpochMilli(sinceMs), ZoneId.systemDefault()).toLocalDate()
         val followedOn = database.artistsBookmarkedByNameAsc().first()
             .mapNotNull { a -> a.artist.followedByUserAt?.let { a.artist.id to it.toLocalDate() } }.toMap()
-        val library = FollowedReleaseSave.libraryKeys(
-            database.albumsLikedByCreateDateAsc().first().map { a -> a.album.title to a.artists.map { it.name } },
+        val library = FollowedReleaseSave.libraryByKey(
+            database.albumsLikedByCreateDateAsc().first().map { a ->
+                FollowedReleaseSave.LibraryAlbum(a.album.title, a.artists.map { it.name }, a.album.year, a.album.songCount)
+            },
         )
         val due = FollowedReleaseSave.due(rows, since, followedOn, handled, library, disliked)
-        val saved = due.filter { runCatching { saveAlbumToLibrary(database, it.playId, download = false) }.getOrDefault(false) }
+        val saved = due.save.filter { runCatching { saveAlbumToLibrary(database, it.playId, download = false) }.getOrDefault(false) }
             .map { it.playId }
-        prefs.edit().putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved, rows)).apply()
+        // Review: a release already in the library as another copy is remembered too — taken out later, it is not saved again.
+        val setAside = due.alreadyHave.map { it.playId }
+        prefs.edit().putStringSet(AUTO_SAVED_KEY, FollowedReleaseSave.keep(handled + saved + setAside, rows)).apply()
         // Counts only (rule 4).
-        if (due.isNotEmpty()) Timber.tag(TAG).i("RADAR_AUTOSAVE due=%d saved=%d", due.size, saved.size)
+        if (due.save.isNotEmpty() || setAside.isNotEmpty()) {
+            Timber.tag(TAG).i("RADAR_AUTOSAVE due=%d saved=%d had=%d", due.save.size, saved.size, setAside.size)
+        }
     }
 
     /**
