@@ -114,16 +114,19 @@ object SpeakerVolumeCap {
         }
     }
 
-    private val attenuatingState = MutableStateFlow(false)
+    private val onSpeakerRouteState = MutableStateFlow(false)
 
     /**
-     * True while the cap is turning the speaker down. Process-wide so the offload gate (MusicService) and the reason the
-     * offload switch shows (PlayerSettings) read the same value; written only by [SpeakerVolumeCapController].
+     * True while the music plays on the phone's own speaker and the cap can act there (Android 9+). It follows the ROUTE
+     * only, never the volume (review 4): the offload veto keys on it, so a volume key crossing 80 % never resets the
+     * renderer mid-song; only a change of output does, and that already re-routes the track. Process-wide so the offload
+     * gate (MusicService) and the reason the offload switch shows (PlayerSettings) read the same value; written only by
+     * [SpeakerVolumeCapController].
      */
-    val attenuating: StateFlow<Boolean> = attenuatingState.asStateFlow()
+    val onSpeakerRoute: StateFlow<Boolean> = onSpeakerRouteState.asStateFlow()
 
-    internal fun publishAttenuating(on: Boolean) {
-        attenuatingState.value = on
+    internal fun publishOnSpeakerRoute(on: Boolean) {
+        onSpeakerRouteState.value = on
     }
 
     private val gainState = MutableStateFlow(1f)

@@ -102,10 +102,10 @@ object AudioOffloadGate {
          */
         val highFrequencyRestorationActive: Boolean = false,
         /**
-         * Row 1229: the phone-speaker volume cap is turning the level down (the phone's own speaker, the system volume
-         * above its 80 % index). The cap rides on the AudioTrack volume, which media3 also sets on an offloaded track, but
-         * there the vendor's DSP applies it and that is not verified on any device: a veto only while it is cutting keeps
-         * the speaker protected without betting on it.
+         * Row 1229: the music plays on the phone's own speaker, where the volume cap acts. The cap rides on the AudioTrack
+         * volume, which media3 also sets on an offloaded track, but there the vendor's DSP applies it and that is not
+         * verified on any device, so the speaker route vetoes offload. The route, not «cutting right now» (review 4): a
+         * volume key crossing the 80 % index must never re-init the renderer mid-song.
          */
         val speakerVolumeCapActive: Boolean = false,
     )

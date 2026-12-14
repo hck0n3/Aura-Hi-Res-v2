@@ -785,6 +785,7 @@ class MusicService :
             val deviceInfo = devices.find { it.id == deviceId }
             player.setPreferredAudioDevice(deviceInfo)
             instantVideoPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229: paused pre-player, not yet published
+            secondaryPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229: crossfade's incoming player, as its prepare did
             preferredDeviceId = deviceId
             speakerVolumeCap.onOutputChanged() // row 1229
         }
@@ -3835,8 +3836,9 @@ class MusicService :
                             (it[iad1tya.echo.music.constants.HighFrequencyRestorationKey] ?: iad1tya.echo.music.constants.HighFrequencyRestorationDefault) &&
                                 !(it[iad1tya.echo.music.constants.FidelityModeKey] ?: false)
                         }.distinctUntilChanged(),
-                        // Row 1229: the phone-speaker cap while it turns the level down (route + volume, event-driven).
-                        iad1tya.echo.music.playback.audio.SpeakerVolumeCap.attenuating,
+                        // Row 1229: music on the phone speaker, where the cap acts (the route only: volume keys never
+                        // change the offload decision, review 4).
+                        iad1tya.echo.music.playback.audio.SpeakerVolumeCap.onSpeakerRoute,
                     ) { (tone, mastering), inRoom, highFrequency, speakerCap ->
                         Triple(tone, mastering, inRoom) to (highFrequency to speakerCap)
                     }

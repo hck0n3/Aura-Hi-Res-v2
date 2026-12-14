@@ -207,8 +207,8 @@ fun PlayerSettings(
         key = iad1tya.echo.music.constants.HighFrequencyRestorationKey,
         defaultValue = iad1tya.echo.music.constants.HighFrequencyRestorationDefault,
     )
-    // Row 1229: the phone-speaker cap vetoes offload while it turns the level down (live: route + volume).
-    val speakerVolumeCapActive by iad1tya.echo.music.playback.audio.SpeakerVolumeCap.attenuating.collectAsState()
+    // Row 1229: the phone-speaker cap vetoes offload while the music plays on the phone speaker (live: the route).
+    val speakerVolumeCapActive by iad1tya.echo.music.playback.audio.SpeakerVolumeCap.onSpeakerRoute.collectAsState()
     val listenTogetherRoom = LocalListenTogetherManager.current?.roomState?.collectAsState()?.value
     val inListenTogetherRoom = listenTogetherRoom?.inRoom == true
 

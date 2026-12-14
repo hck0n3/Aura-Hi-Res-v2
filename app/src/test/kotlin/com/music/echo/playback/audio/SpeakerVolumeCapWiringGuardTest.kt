@@ -125,9 +125,10 @@ class SpeakerVolumeCapWiringGuardTest {
         assertTrue(prepare.indexOf("pre.prepare()") > setDevice)
         val swap = service.substringAfter("internal fun tryInstantVideoSwap(): Boolean {").substringBefore("\n    }\n")
         assertFalse(swap.contains("setPreferredAudioDevice"))
-        // A device picked while the pre-player waits reaches it too.
-        assertTrue(service.substringAfter("fun setPreferredAudioDevice(deviceId: Int?) {").substringBefore("\n    }\n")
-            .contains("instantVideoPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229"))
+        // A device picked while the pre-player or the crossfade's incoming player waits reaches it too (review 4).
+        val pick = service.substringAfter("fun setPreferredAudioDevice(deviceId: Int?) {").substringBefore("\n    }\n")
+        assertTrue(pick.contains("instantVideoPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229"))
+        assertTrue(pick.contains("secondaryPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229"))
         assertTrue(engine.contains("?.let { sec.setPreferredAudioDevice(it) }"))
     }
 
@@ -155,14 +156,19 @@ class SpeakerVolumeCapWiringGuardTest {
     }
 
     @Test
-    fun `offload is vetoed while the cap turns the level down, in the service and in the screen's reason`() {
+    fun `offload is vetoed while the music plays on the phone speaker, in the service and in the screen's reason`() {
         val gate = service.substringBefore("AudioOffloadGate.allowOffload(").takeLast(4000)
-        assertTrue(gate.contains("iad1tya.echo.music.playback.audio.SpeakerVolumeCap.attenuating,"))
+        // Review 4: the speaker ROUTE vetoes offload, never «cutting now» — a volume key crossing 80 % must not reset the
+        // renderer mid-song.
+        assertTrue(gate.contains("iad1tya.echo.music.playback.audio.SpeakerVolumeCap.onSpeakerRoute,"))
+        assertFalse(service.contains("SpeakerVolumeCap.attenuating"))
+        assertFalse(cap.contains("attenuating"))
         val inputs = service.substringAfter("AudioOffloadGate.allowOffload(").substringBefore("\n            )")
         assertTrue(inputs.contains("speakerVolumeCapActive = speakerCap,"))
-        assertTrue(controller.contains("SpeakerVolumeCap.publishAttenuating(gain < 1f)"))
+        assertTrue(controller.contains("SpeakerVolumeCap.publishOnSpeakerRoute(onSpeaker && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)"))
+        assertTrue(controller.contains("SpeakerVolumeCap.publishOnSpeakerRoute(false)"))
         val player = source("app/src/main/kotlin/com/music/echo/ui/screens/settings/PlayerSettings.kt")
-        assertTrue(player.contains("val speakerVolumeCapActive by iad1tya.echo.music.playback.audio.SpeakerVolumeCap.attenuating.collectAsState()"))
+        assertTrue(player.contains("val speakerVolumeCapActive by iad1tya.echo.music.playback.audio.SpeakerVolumeCap.onSpeakerRoute.collectAsState()"))
         assertTrue(player.contains("speakerVolumeCapActive = speakerVolumeCapActive,"))
         assertTrue(player.contains("AudioOffloadGate.BlockReason.SPEAKER_VOLUME_CAP ->"))
         assertTrue(player.contains("stringResource(R.string.audio_offload_disabled_by_speaker_volume_cap)"))

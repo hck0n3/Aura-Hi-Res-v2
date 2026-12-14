@@ -92,7 +92,7 @@ class SpeakerVolumeCapController(
         registered = false
         if (playbackCallbackRegistered) runCatching { audioManager?.unregisterAudioPlaybackCallback(playbackCallback) }
         playbackCallbackRegistered = false
-        SpeakerVolumeCap.publishAttenuating(false)
+        SpeakerVolumeCap.publishOnSpeakerRoute(false)
         SpeakerVolumeCap.publishGain(1f)
     }
 
@@ -102,7 +102,7 @@ class SpeakerVolumeCapController(
         val cutDb = if (onSpeaker) speakerCutDb(systemOnSpeaker) else 0.0
         val gain = SpeakerVolumeCap.gainFor(cutDb)
         log(onSpeaker, if (gain < 1f) cutDb else 0.0)
-        SpeakerVolumeCap.publishAttenuating(gain < 1f)
+        SpeakerVolumeCap.publishOnSpeakerRoute(onSpeaker && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
         SpeakerVolumeCap.publishGain(gain)
         if (gain == lastGain) return
         lastGain = gain

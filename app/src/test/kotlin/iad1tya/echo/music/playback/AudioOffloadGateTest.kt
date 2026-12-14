@@ -111,11 +111,11 @@ class AudioOffloadGateTest {
     }
 
     /**
-     * Row 1229 — the phone-speaker volume cap works on the decoded PCM: while it turns the level down, an offloaded stream
-     * would play uncapped. Its reason is appended last, so a configuration that already had a reason keeps it.
+     * Row 1229 — the phone-speaker volume cap rides on the AudioTrack volume, unverified on an offloaded track: the speaker
+     * route vetoes offload (review 4: the route, not the volume). Its reason is appended last, so a configuration that already had a reason keeps it.
      */
     @Test
-    fun `the speaker volume cap vetoes offload while it attenuates, with its own reason, appended last`() {
+    fun `the phone speaker route vetoes offload for the volume cap, with its own reason, appended last`() {
         val cap = passthrough.copy(speakerVolumeCapActive = true)
         assertFalse(AudioOffloadGate.allowOffload(cap))
         assertEquals(BlockReason.SPEAKER_VOLUME_CAP, AudioOffloadGate.blockReason(cap))
@@ -126,7 +126,7 @@ class AudioOffloadGateTest {
             AudioOffloadGate.blockReason(cap.copy(highFrequencyRestorationActive = true)),
         )
         assertEquals(BlockReason.SPEAKER_VOLUME_CAP, BlockReason.entries.last())
-        // Not attenuating (another output, or the volume at or below its 80 % index) changes nothing.
+        // Another output changes nothing.
         assertNull(AudioOffloadGate.blockReason(passthrough.copy(speakerVolumeCapActive = false)))
         assertEquals(false, Inputs(true, false, false, false, false).speakerVolumeCapActive)
     }
