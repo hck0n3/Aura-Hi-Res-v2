@@ -120,6 +120,7 @@ import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.auraArtworkEdge
 import iad1tya.echo.music.ui.newui.auraListArt
 import iad1tya.echo.music.ui.newui.auraListArtOver
+import iad1tya.echo.music.ui.newui.auraListArtShown
 import iad1tya.echo.music.ui.newui.auraListArtStored
 import iad1tya.echo.music.ui.newui.rememberAuraListArtWhole
 import iad1tya.echo.music.ui.newui.auraSpotifyMosaicFirst
@@ -1319,8 +1320,7 @@ fun PlaylistThumbnail(
     // internet returns ([rememberAuraListArtWhole]); while it is asked, the list's own picture is drawn again.
     val ownStored = if (listArt) thumbnails.firstOrNull()?.let { auraListArtStored(auraSpotifyMosaicFirst(it).resize(544, 544)) } else null
     val whole = rememberAuraListArtWhole(ownStored)
-    val effectiveThumbnails =
-        if (thumbnails.size == 1 && primaryFailed && (ownStored == null || whole.failed)) fallbackThumbnails else thumbnails
+    val effectiveThumbnails = auraListArtShown(thumbnails, fallbackThumbnails, primaryFailed, ownStored != null, whole.failed)
 
     // BitChord / Apple Music: one clean framed sleeve, never a 2×2 mosaic.
     // Adapted from kushagrasinghx/BitChord@06b658585891248bb7dafa117000b22540a96673 (GPL-3.0).
@@ -1363,8 +1363,12 @@ fun PlaylistThumbnail(
                 onError = {
                     // The whole one failing, the stored one standing in; the stored one failing too, the songs' covers — the watch
                     // goes on either way (row 1236 tenth review).
+                    // Eleventh review: the whole one failing again with nothing to stand in (the stored one failed before, a list
+                    // with no songs' covers): no stand-in to wait for, the retries go on.
                     val standInFailed = ownStored != null && whole.failed
-                    if (ownStored != null) whole.markFailed()
+                    val standIn =
+                        auraListArtShown(thumbnails, fallbackThumbnails, primaryFailed, ownStored = true, wholeFailed = true).isNotEmpty()
+                    if (ownStored != null) whole.markFailed(standIn)
                     if (stored == null || standInFailed) primaryFailed = true
                 },
                 modifier = Modifier

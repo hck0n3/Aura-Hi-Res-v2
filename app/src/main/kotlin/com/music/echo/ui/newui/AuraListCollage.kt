@@ -351,12 +351,17 @@ internal data class AuraListArtWatch(
     fun seen(nowMs: Long, now: AuraNetReading): AuraListArtWatch {
         val next = when {
             // The same arrival's second epoch (API 29+: onBlockedStatusChanged): the very next one, its retry still to be asked,
-            // no capsEpoch since the last reading. Anything else is a new network (below).
+            // no capsEpoch since the last reading. Anything else is a new network (below). Eleventh review: a merge never leaves
+            // fewer chances than a fresh arrival — a real next network read before its caps (a lingering arrival, its time or
+            // proof spent) gets them back, with its own wait; the one arrival retry stays one.
             now.epoch == epoch + 1 && arrivalPending && now.caps == lastCaps -> copy(
                 epoch = now.epoch,
                 settled = settled || now.caps != capsAtArrival,
                 online = now.online,
                 validated = now.validated,
+                networkSinceMs = if (timeUsed || proofUsed) nowMs else networkSinceMs,
+                proofUsed = false,
+                timeUsed = false,
             )
             now.epoch != epoch -> copy(
                 epoch = now.epoch,
@@ -426,6 +431,19 @@ internal data class AuraListArtWatch(
 }
 
 /**
+ * What `PlaylistThumbnail` draws: the songs' covers stand in for a single list picture that failed ([primaryFailed]) — when the
+ * list has its own stored picture ([ownStored]), only while its whole one failed ([wholeFailed]). Empty: nothing to draw (row 1236
+ * eleventh review: a whole one failing into it has no stand-in, so its watch must not wait for one).
+ */
+internal fun auraListArtShown(
+    thumbnails: List<String>,
+    fallbacks: List<String>,
+    primaryFailed: Boolean,
+    ownStored: Boolean,
+    wholeFailed: Boolean,
+): List<String> = if (thumbnails.size == 1 && primaryFailed && (!ownStored || wholeFailed)) fallbacks else thumbnails
+
+/**
  * [AuraListArtRetry] held for one cover, with its [AuraListArtWatch]. [standInKey]: the memory-cache key of the stored picture
  * once drawn, so the whole one's retry keeps it on screen while it loads (`placeholderMemoryCacheKey`; [retrying]: the caller
  * drops its own placeholder then) instead of the logo or a blank backdrop (row 940). Only the failure and the retry are snapshot
@@ -472,15 +490,18 @@ internal class AuraListArtWhole internal constructor(
         startEpoch = NetworkState.epoch.value
     }
 
-    /** A request's `onError`: the whole one's failure, or the stored one's (which then stood in as far as it could). */
-    fun markFailed() {
+    /**
+     * A request's `onError`: the whole one's failure, or the stored one's (which then stood in as far as it could). [standIn]:
+     * something is drawn in the whole one's place; false (nothing left to draw), its turn is over at once, so the retries go on.
+     */
+    fun markFailed(standIn: Boolean = true) {
         val now = state
         if (now.failed) {
             standInDone = true
         } else {
             val at = SystemClock.elapsedRealtime()
             val reading = readNetwork()
-            standInDone = false
+            standInDone = !standIn
             watch = watch?.takeIf { now.retried }?.retryFailed(at, reading.proof)
                 ?: AuraListArtWatch.failed(at, startEpoch ?: reading.epoch, startCaps ?: reading.caps, reading)
             holder.value = now.wholeFailed()

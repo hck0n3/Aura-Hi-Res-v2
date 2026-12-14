@@ -355,12 +355,16 @@ class AuraListCollageGuardTest {
         // Tenth review: the list's own stored picture and its watch are held above the stand-ins, so the songs' covers standing in
         // (the stored one failed too) never end the watch; while the whole one is asked, the list's own picture is drawn again.
         assertTrue(playlist.contains("val ownStored = if (listArt) thumbnails.firstOrNull()?.let { auraListArtStored(auraSpotifyMosaicFirst(it).resize(544, 544)) } else null"))
-        assertTrue(playlist.contains("val whole = rememberAuraListArtWhole(ownStored)\n    val effectiveThumbnails =\n        if (thumbnails.size == 1 && primaryFailed && (ownStored == null || whole.failed)) fallbackThumbnails else thumbnails"))
+        assertTrue(playlist.contains("val whole = rememberAuraListArtWhole(ownStored)\n    val effectiveThumbnails = auraListArtShown(thumbnails, fallbackThumbnails, primaryFailed, ownStored != null, whole.failed)"))
         assertTrue(playlist.contains("val stored = if (own) ownStored else null"))
         assertTrue(
             "the stored one before the songs' covers stand in, the watch going on",
             playlist.contains(
-                "val standInFailed = ownStored != null && whole.failed\n                    if (ownStored != null) whole.markFailed()\n                    if (stored == null || standInFailed) primaryFailed = true",
+                "val standInFailed = ownStored != null && whole.failed\n" +
+                    "                    val standIn =\n" +
+                    "                        auraListArtShown(thumbnails, fallbackThumbnails, primaryFailed, ownStored = true, wholeFailed = true).isNotEmpty()\n" +
+                    "                    if (ownStored != null) whole.markFailed(standIn)\n" +
+                    "                    if (stored == null || standInFailed) primaryFailed = true",
             ),
         )
         assertEquals("one watch per cover", 1, playlist.split("rememberAuraListArtWhole(").size - 1)
@@ -691,5 +695,69 @@ class AuraListCollageGuardTest {
         assertEquals(2, items.split("if (!whole.failed) AuraInternetProof.note(it.result)").size - 1)
         assertEquals(1, tv.split("if (!whole.failed) AuraInternetProof.note(it.result)").size - 1)
         assertEquals(0, (items + tv).split("                    AuraInternetProof.note(it.result)\n").size - 1)
+    }
+
+    @Test
+    fun `eleventh review - a list with nothing to stand in keeps retrying, and a merge never leaves fewer chances`() {
+        val wait = 30_000L
+        fun net(epoch: Long, caps: Long, proof: Long = 0, online: Boolean = true) =
+            AuraNetReading(online = online, epoch = epoch, validated = online, lackedInternetEpoch = null, caps = caps, proof = proof)
+        val own = listOf("https://yt3.ggpht.com/list=s1200")
+        val none = emptyList<String>()
+        // What PlaylistThumbnail draws: its own picture; the songs' covers only once the stored one failed and the whole one too.
+        assertEquals(own, auraListArtShown(own, none, primaryFailed = false, ownStored = true, wholeFailed = true))
+        assertEquals("the whole one asked again", own, auraListArtShown(own, none, primaryFailed = true, ownStored = true, wholeFailed = false))
+        assertEquals(none, auraListArtShown(own, none, primaryFailed = true, ownStored = true, wholeFailed = true))
+        assertEquals(listOf("song"), auraListArtShown(own, listOf("song"), primaryFailed = true, ownStored = true, wholeFailed = true))
+        assertEquals("no stored picture of its own", listOf("song"), auraListArtShown(own, listOf("song"), primaryFailed = true, ownStored = false, wholeFailed = false))
+
+        // A saved YouTube list with no songs here (no covers to stand in), offline: the whole one fails, the stored one too.
+        // AuraListArtWhole.markFailed: a new failure's stand-in turn is over at once when nothing is left to draw.
+        var primaryFailed = false
+        fun standIn() = auraListArtShown(own, none, primaryFailed, ownStored = true, wholeFailed = true).isNotEmpty()
+        assertTrue("first failure: the stored one is asked", standIn())
+        var w = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, startCaps = 10, now = net(5, 10, online = false))
+        var standInDone = !standIn()
+        assertFalse(standInDone)
+        standInDone = true // the stored one failed too (markFailed on a failed cover)
+        primaryFailed = true
+        // The network returns: asked once; that retry fails (the new network passes no traffic yet). Nothing is drawn now.
+        w = w.seen(5_000, net(6, 11))
+        assertEquals(AuraListArtRetryWay.ARRIVAL, w.due(5_000, net(6, 11), standInDone, wait))
+        w = w.spent(AuraListArtRetryWay.ARRIVAL).retryFailed(5_500, proof = 0)
+        assertFalse("nothing to stand in", standIn())
+        standInDone = !standIn()
+        assertNull("the old wait for a stand-in that never comes", w.due(5_500 + wait, net(6, 11), standInDone = false, waitMs = wait))
+        assertEquals(AuraListArtRetryWay.TIME, w.due(5_500 + wait, net(6, 11), standInDone, wait))
+        // The time retry fails too: the next network still asks it.
+        w = w.spent(AuraListArtRetryWay.TIME).retryFailed(6_000 + wait, proof = 0)
+        standInDone = !standIn()
+        w = w.seen(90_000, net(7, 12))
+        assertEquals(AuraListArtRetryWay.ARRIVAL, w.due(90_000, net(7, 12), standInDone, wait))
+        val src = main("ui/newui/AuraListCollage.kt")
+        assertTrue(src.contains("fun markFailed(standIn: Boolean = true) {"))
+        assertTrue(src.contains("val reading = readNetwork()\n            standInDone = !standIn\n"))
+
+        // A lingering unsettled arrival whose time and proof were spent; a real next network read between its epoch and its caps
+        // looks like the API 29 double bump: merged, but with its chances and its wait back, and still one arrival retry.
+        var l = AuraListArtWatch.failed(nowMs = 1_000, startEpoch = 5, startCaps = 10, now = net(5, 10)).seen(2_000, net(6, 10))
+        assertEquals(AuraListArtRetryWay.TIME, l.due(2_000 + wait, net(6, 10), standInDone = true, waitMs = wait))
+        l = l.spent(AuraListArtRetryWay.TIME).retryFailed(3_000 + wait, proof = 0).seen(3_001 + wait, net(6, 10, proof = 1))
+        assertEquals(AuraListArtRetryWay.PROOF, l.due(3_001 + wait, net(6, 10, proof = 1), standInDone = true, waitMs = wait))
+        l = l.spent(AuraListArtRetryWay.PROOF).retryFailed(3_100 + wait, proof = 1)
+        val merged = l.seen(100_000, net(7, 10, proof = 1))
+        assertTrue(merged.arrivalPending && !merged.settled)
+        assertFalse("time re-armed", merged.timeUsed)
+        assertFalse("proof re-armed", merged.proofUsed)
+        assertEquals("its own wait", 100_000L, merged.networkSinceMs)
+        var m = merged.seen(100_001, net(7, 11, proof = 1))
+        assertEquals(AuraListArtRetryWay.ARRIVAL, m.due(100_001, net(7, 11, proof = 1), standInDone = true, waitMs = wait))
+        m = m.spent(AuraListArtRetryWay.ARRIVAL).retryFailed(100_500, proof = 1)
+        assertNull("one arrival retry", m.seen(100_600, net(7, 11, proof = 1)).due(100_600, net(7, 11, proof = 1), true, wait))
+        assertEquals(
+            "a VPN that never validates still gets its time retry",
+            AuraListArtRetryWay.TIME,
+            m.due(100_500 + wait, net(7, 11, proof = 1), standInDone = true, waitMs = wait),
+        )
     }
 }
