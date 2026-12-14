@@ -593,7 +593,7 @@ internal fun AuraSongCollectionScaffold(
             if (bitChordRelease && navController != null && !isSearching && !inSelectMode && !footSongs.isNullOrEmpty()) {
                 item(key = "aura_coll_suggested", contentType = "aura_coll_suggested") {
                     AuraSuggestedFooter(
-                        seedSongId = footSongs.first().id,
+                        pageSongs = remember(footSongs) { footSongs.map { it.asFooterSong() } },
                         withOnline = true,
                         excludeIds = emptySet(),
                         navController = navController,

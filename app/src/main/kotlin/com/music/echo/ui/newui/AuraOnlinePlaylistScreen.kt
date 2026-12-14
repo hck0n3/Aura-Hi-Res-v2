@@ -715,7 +715,7 @@ fun AuraOnlinePlaylistScreen(
                 if (bitChordRelease && !isSearching && !isLoading && !isLoadingMore && !hasMorePages && songs.isNotEmpty()) {
                     item(key = "aura_op_suggested", contentType = "aura_op_suggested") {
                         AuraSuggestedFooter(
-                            seedSongId = songs.first().id,
+                            pageSongs = remember(songs) { songs.map { it.asFooterSong() } },
                             withOnline = shelfItems.isEmpty(),
                             excludeIds = setOf(currentPlaylist.id),
                             navController = navController,

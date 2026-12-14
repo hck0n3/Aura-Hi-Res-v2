@@ -1266,7 +1266,7 @@ fun AuraLocalPlaylistScreen(
             if (bitChordRelease && current != null && !isSearching && !inSelectMode && songs.isNotEmpty()) {
                 item(key = "aura_lp_foot_suggested", contentType = "aura_lp_foot_suggested") {
                     AuraSuggestedFooter(
-                        seedSongId = songs.first().song.id,
+                        pageSongs = remember(songs) { songs.map { it.song.asFooterSong() } },
                         withOnline = editable || relatedItems.isEmpty(),
                         excludeIds = setOfNotNull(current.id, current.playlist.browseId),
                         navController = navController,

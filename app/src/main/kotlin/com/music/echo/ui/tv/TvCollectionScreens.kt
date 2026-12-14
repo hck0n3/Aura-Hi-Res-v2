@@ -93,11 +93,9 @@ import iad1tya.echo.music.ui.newui.AuraExplicitBadge
 import iad1tya.echo.music.ui.newui.AuraGeneratedCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
-import iad1tya.echo.music.ui.newui.albumReleaseType
 import iad1tya.echo.music.ui.newui.appleAudioLabel
 import iad1tya.echo.music.ui.newui.rememberAlbumSwap
 import iad1tya.echo.music.ui.newui.appleReleaseDateText
-import iad1tya.echo.music.ui.newui.albumStaticDescription
 import iad1tya.echo.music.ui.newui.auraAutoPlaylistTitle
 import iad1tya.echo.music.ui.newui.auraGeneratedCoverFor
 import iad1tya.echo.music.ui.newui.auraSortedCachedSongs
@@ -394,8 +392,6 @@ internal fun TvAlbumScreen(
     val descriptionFromApple by viewModel.descriptionFromApple.collectAsState()
     val descriptionLanguage by viewModel.descriptionLanguage.collectAsState()
     val appleInfo by viewModel.appleInfo.collectAsState()
-    val radarType by viewModel.radarType.collectAsState()
-    val youTubeType by viewModel.youTubeType.collectAsState()
     var aboutExpanded by rememberSaveable { mutableStateOf(false) }
     val hideExplicit by rememberPreference(HideExplicitKey, false)
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
@@ -441,13 +437,12 @@ internal fun TvAlbumScreen(
     val artist = album.artists.firstOrNull()
     val year = album.album.year?.toString()
     val meta = listOfNotNull(kinds.album, year, pluralStringResource(R.plurals.n_song, songs.size, songs.size)).joinToString(" • ")
-    // «Acerca de este álbum», as the Aura album page shows it: YouTube Music's text, else the sentence it writes for the type.
+    // «Acerca de este álbum», as the Aura album page shows it: only a text written about this album (row 1205: without one, no card).
     val aboutTitle = stringResource(R.string.about_album)
     val fetchedAbout = descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description
     // Owner 2026-12-03: a fetched description not in the app's language is offered translated, as on the phone.
     val aboutTranslation = iad1tya.echo.music.ui.newui.rememberAboutTranslation(fetchedAbout, descriptionLanguage)
-    val aboutText = aboutTranslation.text
-        ?: albumStaticDescription(album, albumReleaseType(album, radarType, youTubeType))
+    val aboutText = aboutTranslation.text?.takeUnless { it.isBlank() }
 
     TvCollectionLayout(
         coverUrl = album.album.thumbnailUrl,
@@ -576,7 +571,7 @@ internal fun TvAlbumScreen(
                     { ActionLog.tap(ActionId.TV_COL_MORE_FROM_ARTIST_ALL); openArtistDiscography(navController, link) }
                 },
             )
-            item(key = "about") {
+            if (aboutText != null) item(key = "about") {
                 TvAboutCard(
                     title = aboutTitle,
                     text = aboutText,

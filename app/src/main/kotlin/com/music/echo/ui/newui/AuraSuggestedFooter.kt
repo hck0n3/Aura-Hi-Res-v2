@@ -19,6 +19,7 @@ import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.db.entities.Playlist
+import iad1tya.echo.music.utils.RelatedRelevance
 import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.CancellationException
@@ -46,26 +47,34 @@ internal object AuraFooterSuggestions {
     fun cached(seedVideoId: String): List<YTItem>? = synchronized(bySeed) { bySeed[seedVideoId] }
 
     /**
-     * Related lists, albums and artists of [seedVideoId]. A failed request is not kept, so a later visit can try again; an answer
-     * with nothing related is.
+     * Related lists, albums and artists of [seedVideoId], all of them: what the page may show of them is decided by
+     * [RelatedRelevance.footerItems] (row 1205). A failed request is not kept, so a later visit can try again; an answer with
+     * nothing related is.
      */
     suspend fun related(seedVideoId: String): List<YTItem> = mutex.withLock {
         cached(seedVideoId)?.let { return@withLock it }
         val next = YouTube.next(WatchEndpoint(videoId = seedVideoId)).getOrNull() ?: return@withLock emptyList()
         val items = next.relatedEndpoint?.let { endpoint ->
             val page = YouTube.related(endpoint).getOrNull() ?: return@withLock emptyList()
-            (page.playlists + page.albums + page.artists).distinctBy { it.id }.take(MAX_ITEMS)
+            (page.playlists + page.albums + page.artists).distinctBy { it.id }
         }.orEmpty()
         synchronized(bySeed) { bySeed[seedVideoId] = items }
         items
     }
-}
 
-/** A YouTube video id: a song of this device (local file) has none to ask about. */
-private val FOOTER_SEED = Regex("^[A-Za-z0-9_-]{11}$")
+    /** Row 1205: what the foot of a page with these [anchors] shows of [related]. */
+    fun shown(related: List<YTItem>, anchors: RelatedRelevance.Anchors): List<YTItem> = RelatedRelevance.footerItems(related, anchors, MAX_ITEMS)
+}
 
 /** How long the foot waits for the page's own suggestions before asking YouTube Music for its own. */
 private const val FOOTER_SETTLE_MS = 2_500L
+
+/** Row 1205: a song of the library as the foot sees it (its id and its credited artists). */
+internal fun iad1tya.echo.music.db.entities.Song.asFooterSong() =
+    RelatedRelevance.PageSong(id, artists.map { com.music.innertube.models.Artist(name = it.name, id = it.id) })
+
+/** Row 1205: a YouTube Music song as the foot sees it. */
+internal fun com.music.innertube.models.SongItem.asFooterSong() = RelatedRelevance.PageSong(id, artists)
 
 /** The user's own list as a card of the shelf (opened as a list of this device). */
 private fun Playlist.asFooterItem() = PlaylistItem(
@@ -80,12 +89,13 @@ private fun Playlist.asFooterItem() = PlaylistItem(
 )
 
 /**
- * The foot of an album / list page in the new design. [seedSongId]: the page's first song (null: no online shelf).
- * [withOnline]: false where the page already shows suggestions of its own. [excludeIds]: the page's own ids.
+ * The foot of an album / list page in the new design. [pageSongs]: the page's songs with their artists (row 1205: the online shelf
+ * is about the page's most credited artist and shows only what is tied to the page's artists). [withOnline]: false where the page
+ * already shows suggestions of its own. [excludeIds]: the page's own ids.
  */
 @Composable
 internal fun AuraSuggestedFooter(
-    seedSongId: String?,
+    pageSongs: List<RelatedRelevance.PageSong>,
     withOnline: Boolean,
     excludeIds: Set<String>,
     navController: NavController,
@@ -94,10 +104,12 @@ internal fun AuraSuggestedFooter(
     val database = LocalDatabase.current
     val offline = rememberOfflineState().offline
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
+    val seedSongId = remember(pageSongs) { RelatedRelevance.seedOf(pageSongs) }
+    val anchors = remember(pageSongs) { RelatedRelevance.anchorsOf(pageSongs) }
     var online by remember(seedSongId) {
         mutableStateOf(seedSongId?.let { AuraFooterSuggestions.cached(it) }.orEmpty())
     }
-    val fetch = withOnline && seedSongId != null && FOOTER_SEED.matches(seedSongId) && !offline && !dataSaver
+    val fetch = withOnline && seedSongId != null && !offline && !dataSaver
     LaunchedEffect(seedSongId, fetch) {
         if (!fetch || seedSongId == null) return@LaunchedEffect
         // The page's own suggestion shelves are still arriving when its foot first shows: a short wait lets them land, and
@@ -122,7 +134,7 @@ internal fun AuraSuggestedFooter(
     Column(modifier) {
         if (withOnline) {
             AuraRelatedShelf(
-                items = online.filterNot { it.id in excludeIds },
+                items = remember(online, anchors, excludeIds) { AuraFooterSuggestions.shown(online.filterNot { it.id in excludeIds }, anchors) },
                 navController = navController,
             )
         }

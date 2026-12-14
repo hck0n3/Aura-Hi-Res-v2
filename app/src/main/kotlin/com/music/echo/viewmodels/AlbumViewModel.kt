@@ -20,6 +20,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.music.innertube.pages.ArtistSection
 import iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle
 import iad1tya.echo.music.utils.ArtistPageCache
+import iad1tya.echo.music.utils.RelatedRelevance
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -285,7 +286,7 @@ constructor(
                 playlistId.value = cached.album.playlistId
                 youTubeType.value = ReleaseRadarMatching.youTubeHeaderType(cached.typeText)
                 otherVersions.value = cached.otherVersions
-                releasesForYou.value = cached.releasesForYou
+                releasesForYou.value = RelatedRelevance.ownArtistReleases(cached.releasesForYou, cached.album.artists)
                 if (description.value == null) description.value = cached.description
                 if (descriptionRuns.value == null) descriptionRuns.value = cached.descriptionRuns
                 if (!hasSongs && cached.songs.isNotEmpty()) {
@@ -329,7 +330,8 @@ constructor(
                     playlistId.value = it.album.playlistId
                     youTubeType.value = ReleaseRadarMatching.youTubeHeaderType(it.typeText)
                     otherVersions.value = it.otherVersions
-                    releasesForYou.value = it.releasesForYou
+                    // Row 1205: YouTube's «Releases for you» is new music for the account, not about this album: only its artists' releases.
+                    releasesForYou.value = RelatedRelevance.ownArtistReleases(it.releasesForYou, it.album.artists)
                     if (it.description != null) {
                         description.value = it.description
                         descriptionLanguage.value = null

@@ -725,7 +725,7 @@ fun AuraAlbumScreen(
                 if (bitChordRelease && album.songs.isNotEmpty()) {
                     item(key = "aura_album_suggested", contentType = "aura_album_suggested") {
                         AuraSuggestedFooter(
-                            seedSongId = album.songs.first().id,
+                            pageSongs = remember(album.songs) { album.songs.map { it.asFooterSong() } },
                             withOnline = versions.isEmpty() && releases.isEmpty() && related.isEmpty() && featuredOn.isEmpty() &&
                                 fromArtist.isEmpty(),
                             excludeIds = setOf(album.album.id),
@@ -1603,19 +1603,16 @@ private fun AuraAlbumHeader(
 
         Spacer(Modifier.height(20.dp))
 
-        // "Acerca de este álbum". The fallback sentence is the classic one, kept so an album with no
-        // fetched description still says something instead of showing an empty block.
-        val staticDescription = albumStaticDescription(album, releaseType)
-        // Owner 2026-12-03: a fetched description not in the app's language is offered translated (the static sentence never is).
-        val translation = rememberAboutTranslation(
-            descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description,
-            descriptionLanguage,
-        )
-        Column(Modifier.fillMaxWidth()) {
+        // "Acerca de este álbum". Row 1205 (owner 2026-12-14, «Los álbumes tiene información genérica»): only a text written about
+        // this album; without one there is no block (the sentence made up from its title, artist and song count is gone).
+        val fetchedAbout = descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description
+        // Owner 2026-12-03: a fetched description not in the app's language is offered translated.
+        val translation = rememberAboutTranslation(fetchedAbout, descriptionLanguage)
+        if (!fetchedAbout.isNullOrBlank()) Column(Modifier.fillMaxWidth()) {
             AuraSectionLabel(text = stringResource(R.string.about_album).uppercase(Locale.ROOT))
             Spacer(Modifier.height(6.dp))
             AuraDetailDescription(
-                text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: staticDescription,
+                text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: fetchedAbout,
                 runs = descriptionRuns?.takeUnless { translation.showsTranslation }?.map {
                     LinkSegment(text = it.text, url = it.navigationEndpoint?.urlEndpoint?.url)
                 },
@@ -1739,11 +1736,9 @@ private fun AuraAlbumReleaseHeader(
     }
     val saved = album.album.bookmarkedAt != null
     val playingThis = isPlaying && isCurrentAlbum
-    val staticDescription = albumStaticDescription(album, releaseType)
-    val translation = rememberAboutTranslation(
-        descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description,
-        descriptionLanguage,
-    )
+    // Row 1205: only a text written about this album, never the sentence made up from its title, artist and song count.
+    val fetchedAbout = descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description
+    val translation = rememberAboutTranslation(fetchedAbout, descriptionLanguage)
     Column(modifier.fillMaxWidth()) {
         AuraBitChordReleaseHeader(
             title = album.album.title,
@@ -1849,13 +1844,13 @@ private fun AuraAlbumReleaseHeader(
             },
             // Row 1134: on a wide pane «Acerca de» sits beside the sleeve, under the title (Apple Music's album page).
             about = { wide ->
-                if (!wide) AuraReleaseAboutTitle(stringResource(R.string.about_album))
+                if (!wide && !fetchedAbout.isNullOrBlank()) AuraReleaseAboutTitle(stringResource(R.string.about_album))
                 // Row 1147: beside the sleeve it is never shorter than the loading header's reserved room, so the buttons stay put.
                 Box {
                     if (wide) AuraReleaseWideAboutRoom()
                     Column(Modifier.fillMaxWidth().padding(horizontal = if (wide) 0.dp else AuraReleaseAboutGutter)) {
-                        AuraDetailDescription(
-                            text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: staticDescription,
+                        if (!fetchedAbout.isNullOrBlank()) AuraDetailDescription(
+                            text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: fetchedAbout,
                             runs = descriptionRuns?.takeUnless { translation.showsTranslation }?.map {
                                 LinkSegment(text = it.text, url = it.navigationEndpoint?.urlEndpoint?.url)
                             },
@@ -2049,21 +2044,6 @@ internal fun albumTypeLabelRes(releaseType: String): Int = when (releaseType) {
     iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_SINGLE -> R.string.novedades_type_single
     iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_EP -> R.string.novedades_type_ep
     else -> R.string.album_text
-}
-
-/** The «Acerca de» fallback sentence when nothing was fetched, worded for [releaseType]. */
-@Composable
-internal fun albumStaticDescription(album: iad1tya.echo.music.db.entities.AlbumWithSongs, releaseType: String): String {
-    val year = album.album.year?.let { stringResource(R.string.about_release_year, it) }.orEmpty()
-    val title = album.album.title
-    val artists = album.artists.joinToString { it.name }
-    return when (releaseType) {
-        iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_SINGLE ->
-            stringResource(R.string.about_release_single, title, artists, year)
-        iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_EP ->
-            stringResource(R.string.about_release_ep, title, artists, year, album.songs.size)
-        else -> stringResource(R.string.about_release_album, title, artists, year, album.songs.size)
-    }
 }
 
 // ── Piezas compartidas con AuraArtistScreen ───────────────────────────────────────────────────────
