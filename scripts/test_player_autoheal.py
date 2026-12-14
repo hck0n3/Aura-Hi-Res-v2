@@ -219,5 +219,20 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(sent, [("https://api.telegram.org/bot123:abc/sendMessage", {"chat_id": "42", "text": "hola"})])
 
 
+class WorkflowPinTest(unittest.TestCase):
+    def test_the_kill_switch_runs_first_and_gates_everything(self):
+        with open(os.path.join(ah.ROOT, ".github", "workflows", "player-autoheal.yml"), encoding="utf-8") as f:
+            wf = f.read()
+        jobs = wf[wf.index("\njobs:\n"):]
+        self.assertLess(jobs.index("\n  gate:\n"), jobs.index("\n  autoheal:\n"))
+        self.assertIn("AUTOHEAL_ENABLED: ${{ vars.AUTOHEAL_ENABLED }}", wf)
+        self.assertIn("    needs: gate\n    if: needs.gate.outputs.enabled != 'false'", wf)
+        self.assertIn("AUTOHEAL_ALLOW_INCONCLUSIVE_STREAM: ${{ vars.AUTOHEAL_ALLOW_INCONCLUSIVE_STREAM }}", wf)
+        self.assertIn("PLAYER_CONFIG_SIGNING_KEY: ${{ secrets.PLAYER_CONFIG_SIGNING_KEY }}", wf)
+        self.assertNotIn("repository_dispatch", wf, "Contents: write token; the Worker uses workflow_dispatch")
+        self.assertIn("\n  schedule:\n", wf)
+        self.assertIn("\n  workflow_dispatch:\n", wf)
+
+
 if __name__ == "__main__":
     unittest.main()
