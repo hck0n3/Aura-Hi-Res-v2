@@ -1183,6 +1183,8 @@ private fun ColumnScope.EqMainContent(
         enabled = graphicEnabled,
         customCount = customProfiles.size,
         onPresetClick = { viewModel.applyPreset(it) },
+        // Row 1234: the same call as its chip in «Míos».
+        onUniversalProV2Click = { viewModel.applySavedProfile(AuraUniversalProV2.profileIn(customProfiles)) },
         onOpenAll = { openSheet = EqSheetKind.PRESETS },
     )
 
@@ -1300,6 +1302,8 @@ private fun ColumnScope.EqMainContent(
                     bandGains = selectionGains,
                     enabled = graphicEnabled,
                     onPresetClick = { viewModel.applyPreset(it) },
+                    // Row 1234: the same call as its chip in «Míos».
+                    onUniversalProV2Click = { viewModel.applySavedProfile(AuraUniversalProV2.profileIn(customProfiles)) },
                 )
             }
             if (customProfiles.isNotEmpty()) {
@@ -2043,6 +2047,7 @@ private fun EqPresetsRow(
     enabled: Boolean,
     customCount: Int,
     onPresetClick: (FactoryPreset) -> Unit,
+    onUniversalProV2Click: () -> Unit,
     onOpenAll: () -> Unit,
 ) {
     // As before: in Paramétrico only the saved presets show, and nothing when there are none.
@@ -2070,7 +2075,7 @@ private fun EqPresetsRow(
                     .padding(horizontal = 8.dp),
             ) {
                 Text(
-                    text = if (graphic) "Todos (${FactoryPreset.entries.size}) · Míos ($customCount)" else "Míos ($customCount)",
+                    text = if (graphic) "Todos (${FactoryPreset.entries.size + 1}) · Míos ($customCount)" else "Míos ($customCount)",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = skin.accent,
@@ -2089,6 +2094,16 @@ private fun EqPresetsRow(
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // Row 1234 (owner 2026-12-14): «Aura Universal Pro v2» first; no factory preset is within 1 dB of it in every
+                // band, so it never shows selected together with one.
+                EqPresetChip(
+                    skin = skin,
+                    name = AuraUniversalProV2.NAME,
+                    selected = AuraUniversalProV2.matches(selectionGains),
+                    enabled = enabled,
+                    tv = tv,
+                    onClick = { ActionLog.tap(ActionId.EQ_PROFILE_APPLY); onUniversalProV2Click() },
+                )
                 FactoryPreset.entries.forEach { preset ->
                     key(preset) {
                         EqPresetChip(
@@ -2678,6 +2693,7 @@ private fun FactoryPresetGrid(
     bandGains: FloatArray,
     enabled: Boolean,
     onPresetClick: (FactoryPreset) -> Unit,
+    onUniversalProV2Click: () -> Unit,
 ) {
     val accent = skin.accent
     val fill = skin.fill
@@ -2698,6 +2714,46 @@ private fun FactoryPresetGrid(
             color = inkMuted,
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
         )
+        // Row 1234 (owner 2026-12-14): «Aura Universal Pro v2» first, on a row of its own so the grid's row balancing below
+        // stays as it was; never selected together with a factory preset (see the presets row).
+        val universalProV2Selected = AuraUniversalProV2.matches(bandGains)
+        val universalProV2Shape = RoundedCornerShape(14.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(universalProV2Shape)
+                .background(if (universalProV2Selected) accent.copy(alpha = 0.12f) else fill)
+                .border(
+                    width = if (universalProV2Selected) 2.dp else 1.dp,
+                    color = if (universalProV2Selected) accent else line,
+                    shape = universalProV2Shape,
+                )
+                .clickable(enabled = enabled) { ActionLog.tap(ActionId.EQ_PROFILE_APPLY); onUniversalProV2Click() }
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (universalProV2Selected) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                Text(
+                    text = AuraUniversalProV2.NAME,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (universalProV2Selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (enabled) ink else inkMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

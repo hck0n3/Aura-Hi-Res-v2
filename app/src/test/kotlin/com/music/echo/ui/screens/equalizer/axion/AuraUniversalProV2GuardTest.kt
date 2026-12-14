@@ -2,9 +2,14 @@ package iad1tya.echo.music.ui.screens.equalizer.axion
 
 import iad1tya.echo.music.constants.VirtualBassDefault
 import iad1tya.echo.music.eq.data.EqConstants
+import iad1tya.echo.music.eq.data.FACTORY_PRESET_MATCH_TOLERANCE_DB
 import iad1tya.echo.music.eq.data.FactoryPreset
 import iad1tya.echo.music.eq.data.FilterType
+import iad1tya.echo.music.eq.data.eqFactoryPresetMatch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -213,5 +218,70 @@ class AuraUniversalProV2GuardTest {
         assertTrue(VirtualBassDefault)
         assertTrue(res("values-es/strings.xml").contains("ni en Modo Fidelidad. Activado por defecto.</string>"))
         assertTrue(res("values/strings.xml").contains("or in Fidelity mode. On by default.</string>"))
+    }
+
+    // ── Row 1234 (owner 2026-12-14): «El perfil de aura universal pro 2 tiene que estar en los preset de audiofilos» ──────────
+
+    private val screen: String by lazy { main("ui/screens/equalizer/axion/AxionEqScreen.kt") }
+
+    @Test
+    fun `row 1234 - its chip heads «Preajustes audiófilos», on its own row above the balanced grid`() {
+        val grid = screen.substringAfter("private fun FactoryPresetGrid(").substringBefore("\n}\n")
+        assertTrue(grid.contains("onUniversalProV2Click: () -> Unit,"))
+        assertTrue(grid.contains("val universalProV2Selected = AuraUniversalProV2.matches(bandGains)"))
+        assertTrue(grid.contains("text = AuraUniversalProV2.NAME,"))
+        assertTrue(grid.contains(".clickable(enabled = enabled) { ActionLog.tap(ActionId.EQ_PROFILE_APPLY); onUniversalProV2Click() }"))
+        // After the group label, before the grid: the grid and its row balancing are still only the factory presets.
+        assertTrue(grid.indexOf("text = \"Preajustes audiófilos\",") < grid.indexOf("text = AuraUniversalProV2.NAME,"))
+        assertTrue(grid.indexOf("text = AuraUniversalProV2.NAME,") < grid.indexOf("FlowRow("))
+        assertTrue(grid.contains("val sorted = FactoryPreset.entries.sortedWith("))
+        assertTrue(grid.contains("val orphanCount = sorted.size % 3"))
+    }
+
+    @Test
+    fun `row 1234 - its chip heads the presets row, and «Todos (N)» counts it`() {
+        val row = screen.substringAfter("private fun EqPresetsRow(").substringBefore("\n}\n")
+        assertTrue(row.contains("onUniversalProV2Click: () -> Unit,"))
+        assertTrue(row.contains("\"Todos (\${FactoryPreset.entries.size + 1}) · Míos (\$customCount)\""))
+        assertTrue(row.contains("name = AuraUniversalProV2.NAME,"))
+        assertTrue(row.contains("selected = AuraUniversalProV2.matches(selectionGains),"))
+        assertTrue(row.contains("onClick = { ActionLog.tap(ActionId.EQ_PROFILE_APPLY); onUniversalProV2Click() },"))
+        assertTrue(row.indexOf("name = AuraUniversalProV2.NAME,") < row.indexOf("FactoryPreset.entries.forEach { preset ->"))
+    }
+
+    @Test
+    fun `row 1234 - tapping it does what its «Míos» chip does`() {
+        // Both chips (row and grid) call the same ViewModel path as «Míos», with the copy «Míos» holds.
+        val call = "onUniversalProV2Click = { viewModel.applySavedProfile(AuraUniversalProV2.profileIn(customProfiles)) },"
+        assertEquals(2, Regex(Regex.escape(call)).findAll(screen).count())
+        assertTrue(screen.contains("onApplyProfile = { viewModel.applySavedProfile(it) },"))
+        // The copy in «Míos» when there is one; its source when the user deleted it.
+        val v2 = AuraUniversalProV2
+        val stored = v2.profile().copy(isActive = false)
+        val other = v2.profile().copy(id = "custom_1", name = "Mine")
+        assertSame(stored, v2.profileIn(listOf(other, stored)))
+        // (each profile() stamps its own addedTimestamp)
+        assertEquals(v2.profile().copy(addedTimestamp = 0L), v2.profileIn(listOf(other)).copy(addedTimestamp = 0L))
+        assertEquals(v2.profile().copy(addedTimestamp = 0L), v2.profileIn(emptyList()).copy(addedTimestamp = 0L))
+    }
+
+    @Test
+    fun `row 1234 - selected by the «Míos» rule, never together with a factory preset`() {
+        val v2 = AuraUniversalProV2
+        // The «Míos» chips' rule: every band within 0.5 dB.
+        assertTrue(screen.contains("val selected = bandGains.indices.all { abs(bandGains[it] - gains[it]) < 0.5f }"))
+        assertEquals(0.5f, FACTORY_PRESET_MATCH_TOLERANCE_DB, 0f)
+        assertTrue(v2.matches(v2.gains))
+        assertTrue(v2.matches(FloatArray(v2.gains.size) { v2.gains[it] + 0.49f }))
+        assertFalse(v2.matches(FloatArray(v2.gains.size) { if (it == 0) v2.gains[it] + 0.5f else v2.gains[it] }))
+        assertFalse(v2.matches(FloatArray(v2.gains.size - 1) { v2.gains[it] }))
+        // #181's factory match never picks a preset on its curve, and no curve can be within 0.5 dB of both: every factory
+        // preset is at least 1 dB (twice the tolerance) away from it in some band.
+        assertNull(eqFactoryPresetMatch(v2.gains))
+        for (preset in FactoryPreset.entries) {
+            assertFalse(preset.name, v2.matches(preset.gains))
+            val farthest = preset.gains.indices.maxOf { kotlin.math.abs(preset.gains[it] - v2.gains[it]) }
+            assertTrue("${preset.name} is $farthest dB away at most", farthest >= 2 * FACTORY_PRESET_MATCH_TOLERANCE_DB)
+        }
     }
 }

@@ -3,11 +3,13 @@ package iad1tya.echo.music.ui.screens.equalizer.axion
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import iad1tya.echo.music.constants.HighFrequencyRestorationKey
+import iad1tya.echo.music.eq.data.FACTORY_PRESET_MATCH_TOLERANCE_DB
 import iad1tya.echo.music.eq.data.ParametricEQBand
 import iad1tya.echo.music.eq.data.SavedEQProfile
 import iad1tya.echo.music.eq.data.SoundEffectsSnapshot
 import iad1tya.echo.music.playback.audio.ProfileFidelityField
 import iad1tya.echo.music.utils.dataStore
+import kotlin.math.abs
 
 /**
  * Row 1228 (owner 2026-12-14): «Aura Universal Pro v2», his profile in «Míos» — the 10-band curve of his screenshot (every band
@@ -37,6 +39,19 @@ object AuraUniversalProV2 {
         isActive = true,
         effects = effects,
     )
+
+    /**
+     * Row 1234 (owner 2026-12-14): what its chip in «Preajustes audiófilos» applies — the copy in «Míos» its chip there applies,
+     * or [profile] when the user deleted that copy.
+     */
+    fun profileIn(customProfiles: List<SavedEQProfile>): SavedEQProfile =
+        customProfiles.firstOrNull { it.id == ID } ?: profile()
+
+    /** Row 1234: its preset chips show selected by the rule of the «Míos» chips — every band within 0.5 dB of [gains]. */
+    fun matches(bandGains: FloatArray): Boolean {
+        val g = gains
+        return bandGains.size == g.size && bandGains.indices.all { abs(bandGains[it] - g[it]) < FACTORY_PRESET_MATCH_TOLERANCE_DB }
+    }
 
     /**
      * Ajustes ▸ Sonido as in his screenshot, plus Firma Tidal and De-esser on (his answer), as the profile's own snapshot: the
