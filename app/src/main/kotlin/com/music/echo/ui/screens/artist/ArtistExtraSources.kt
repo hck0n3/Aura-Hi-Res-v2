@@ -1483,17 +1483,23 @@ object ArtistExtraSources {
     /**
      * Row 1239 (seventh review): whether [artistName] LEADS a store's «Aparece en» credit — the line cut where its guests start
      * ([AppleMusicArtistPage.GUEST_CREDIT]: «… feat. 21 Savage & Rvssian» is no record of Rvssian's), split only at the store's list
-     * separators (Spotify's «, » between its artists; Apple's «A, B & C» when [appleList]), each lead whole or as the leading names of
-     * a joint credit — as [creditsOwn] takes an unlinked one (row 1221): «Wisin & Yandel, Daddy Yankee» is Wisin & Yandel's, «Mau y
-     * Ricky & Camilo» Mau y Ricky's, but «Jesse & Joy» is never Joy's (a line without a comma cannot be told from one name). After a comma
-     * Apple's last «&» joins two leads, so Apple's «Daddy Yankee, Wisin & Yandel» counts for Wisin and Yandel too (Spotify's, two artists,
-     * does not). Eighth review: a name with a comma of its own («Tyler, The Creator», «Earth, Wind & Fire») counts as a run of whole
-     * words of the leads. Pure.
+     * separators (Spotify's «, » between its artists; Apple's shelf «A, B & C» when [appleList]), each lead whole or as the leading
+     * names of a joint credit — as [creditsOwn] takes an unlinked one (row 1221): «Chris Brown, Wisin & Yandel» is Wisin & Yandel's,
+     * «Mau y Ricky & Camilo» Mau y Ricky's, but «Jesse & Joy» is never Joy's (a line without a comma cannot be told from one name). After
+     * a comma Apple's last «&» joins two leads, so Apple's «Daddy Yankee, Wisin & Yandel» counts for Wisin and Yandel too (Spotify's, two
+     * artists, does not). Ninth review: a name with a comma of its own («Tyler, The Creator», «Earth, Wind & Fire») counts only as a
+     * whole credit name — after the line's start, a comma or an «&», and before a comma or the line's end: «Crosby, Stills, Nash &
+     * Young» is not Crosby, Stills & Nash's. Pure.
      */
     private fun leadsCredit(credit: String, artistName: String, appleList: Boolean): Boolean {
         val me = ArtistDiscography.fold(artistName).takeIf { it.isNotEmpty() } ?: return false
         val head = credit.split(AppleMusicArtistPage.GUEST_CREDIT, limit = 2).first()
-        if (',' in artistName && " ${ArtistDiscography.fold(head)} ".contains(" $me ")) return true
+        if (',' in artistName) {
+            val separators = CREDIT_SPLIT.findAll(head).toList()
+            val starts = listOf(0) + separators.filter { it.value.trim() == "," || it.value.trim() == "&" }.map { it.range.last + 1 }
+            val ends = separators.filter { it.value.trim() == "," }.map { it.range.first } + head.length
+            if (starts.any { from -> ends.any { to -> to > from && ArtistDiscography.fold(head.substring(from, to)) == me } }) return true
+        }
         val entries = head.split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val listed = if (appleList && entries.size > 1) entries.dropLast(1) + entries.last().split(LAST_LIST_JOINER, limit = 2) else entries
         return (listed + entries.takeLast(1)).any { entry ->
@@ -1510,12 +1516,16 @@ object ArtistExtraSources {
 
     /**
      * Row 1239 (sixth review, row 319): [stores] without the «Aparece en» records that are his own releases in those very stores — a
-     * co-lead single Apple files under «Appears On» too (Drake's «act ii: date @ 8 (remix)», «4batz & Drake»). Eighth review: first by
-     * id — the store's own record on both shelves (Apple's, Spotify's) is his, whoever its credit names. A title only ties records of
-     * two different stores (ids never match across them), and only when both sides are dated — Apple's own shelf never dates its
-     * «Appears On», so its records leave by id alone (a 1992 «Frente a Frente» is not his 2010 one) — and then only the very release:
-     * the same title ([albumKey] of [displayTitle]), version ([storeVersion]: «Krippy Kush (Remix)» is not «Krippy Kush»), liveness
-     * ([isLive]) and year (±1), with him among its leads ([leadsCredit]), never as a guest nor as a piece of another name. Known before
+     * co-lead single Apple files under «Appears On» too («Te Boté (Remix)»; Drake's «act ii: date @ 8 (remix)», «4batz & Drake»).
+     * Eighth review: first by id — the store's own record on both shelves (Apple's, Spotify's) is his, whoever its credit names.
+     * Ninth review: otherwise only a copy of ANOTHER store on his shelves ties a record by its title — a store that holds its own copy
+     * of that very release gives it the same id, so another id there is another record (Apple's own 2010 «Frente a Frente» is not
+     * Apple's 1992 one). Apple shows only its first 20 singles and the iTunes lookup skips what «Appears On» already lists, so a co-lead
+     * single can reach his shelves only from Spotify or Deezer (their id, their year) while Apple's «Appears On» keeps it with its own
+     * id and no year. Then only the very release: the same title ([albumKey] of [displayTitle]), version ([storeVersion]: «Krippy Kush
+     * (Remix)» is not «Krippy Kush»), liveness ([isLive]) and year (±1, when both sides say it — Apple's shelf never does), with him
+     * among its leads ([leadsCredit], in the record's store's format), never as a guest nor as a piece of another name. (A record of
+     * iTunes' lookup he co-leads never gets here: [AppleMusicArtistPage.completeFromLookup] files it on his own shelves.) Known before
      * any YouTube Music match, so neither the page nor its «Ver todo» (its queue, its answers kept on the phone) ever searches or shows
      * it as a guest. Pure.
      */
@@ -1526,15 +1536,13 @@ object ArtistExtraSources {
         val own = releases.groupBy { albumKey(displayTitle(it.title)) }.filterKeys { it.isNotEmpty() }
         fun isHis(record: AppleMusicArtistPage.Album): Boolean {
             if (record.appleId in ownIds) return true
-            val year = record.guestYear ?: return false // its subtitle is its credit, never its year
-            val copies = own[albumKey(displayTitle(record.title))] ?: return false
+            val cuts = own[albumKey(displayTitle(record.title))].orEmpty()
+                .filter { isLive(it.title) == isLive(record.title) && storeVersion(it.title) == storeVersion(record.title) }
             val store = storeOf(record.appleId)
-            if (!leadsCredit(record.subtitle.orEmpty(), artistName, appleList = store != SPOTIFY_ID_PREFIX)) return false
-            return copies.any { copy ->
-                val copyYear = copy.year
-                copyYear != null && abs(year - copyYear) <= 1 && storeOf(copy.appleId) != store &&
-                    isLive(copy.title) == isLive(record.title) && storeVersion(copy.title) == storeVersion(record.title)
-            }
+            if (cuts.isEmpty() || cuts.any { storeOf(it.appleId) == store }) return false
+            if (!leadsCredit(record.subtitle.orEmpty(), artistName, appleList = store == "")) return false
+            val year = record.guestYear // its subtitle is its credit, never its year
+            return cuts.any { copy -> copy.year.let { it == null || year == null || abs(year - it) <= 1 } }
         }
         val kept = stores.appearsOn.filterNot(::isHis)
         return if (kept.size == stores.appearsOn.size) stores else stores.copy(appearsOn = kept)
