@@ -105,7 +105,7 @@ class LyricsWordFirstPriorityTest {
     fun `the helper hands the choice to the race with lrc red as priority and the word-capable providers`() {
         val helper = src("lyrics/LyricsHelper.kt")
         val search = helper.substringAfter("private suspend fun searchProviders(").substringBefore("suspend fun getAllLyrics(")
-        assertTrue(search.contains("priority = provider === priority,\n                    wordCapable = provider in wordCapable,\n                    lazy = index >= lazyFromIndex,"))
+        assertTrue(search.contains("priority = LyricsProviderRegistry.leadsWithPriority(providers, index),\n                    wordCapable = provider in wordCapable,\n                    lazy = index >= lazyFromIndex,"))
         assertTrue(search.contains("val picked = LyricsProviderRace.pick(entries, SYNCED_HUNT_MS) { index, providerResult ->"))
         assertEquals(LyricsProviderRegistry.getProviderByName("LrcRed"), LyricsProviderRegistry.priorityProvider)
         assertEquals(
@@ -113,5 +113,20 @@ class LyricsWordFirstPriorityTest {
                 .map { LyricsProviderRegistry.getProviderByName(it) }.toSet(),
             LyricsProviderRegistry.wordCapableProviders,
         )
+    }
+
+    @Test
+    fun `lrc red has priority only while it heads the order`() {
+        val lrcRed = requireNotNull(LyricsProviderRegistry.getProviderByName("LrcRed"))
+        val youLyPlus = requireNotNull(LyricsProviderRegistry.getProviderByName("YouLyPlus"))
+        // The default order (and any saved order that keeps it first).
+        val default = listOf(lrcRed, youLyPlus)
+        assertTrue(LyricsProviderRegistry.leadsWithPriority(default, 0))
+        assertFalse(LyricsProviderRegistry.leadsWithPriority(default, 1))
+        // The user dragged YouLyPlus first: lrc.red is a normal word-capable backup ranked by position.
+        val dragged = listOf(youLyPlus, lrcRed)
+        assertFalse(LyricsProviderRegistry.leadsWithPriority(dragged, 0))
+        assertFalse(LyricsProviderRegistry.leadsWithPriority(dragged, 1))
+        assertTrue(lrcRed in LyricsProviderRegistry.wordCapableProviders)
     }
 }

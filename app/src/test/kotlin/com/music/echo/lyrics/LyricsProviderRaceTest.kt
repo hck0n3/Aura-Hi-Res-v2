@@ -1,5 +1,6 @@
 package iad1tya.echo.music.lyrics
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -151,5 +152,76 @@ class LyricsProviderRaceTest {
         )
         assertNull(pick)
         assertTrue(tailAsked)
+    }
+
+    @Test
+    fun `a slow lrc red is awaited past the hunt deadline and beats a quick plain backup`() {
+        // Review 2: lrc.red's search + TTML requests take ~5 s on mobile; a plain YouTube Music text at 0.5 s used to start
+        // the deadline and win, and the shown lyrics are saved for good.
+        val (pick, ms) = race(
+            listOf(
+                entry(5_200, word, priority = true, wordCapable = true),
+                entry(500, plain), // YouTubeMusic
+            ),
+            huntMs = 4_500,
+        )
+        assertEquals(LyricsProviderRace.Pick(0, word), pick)
+        assertTrue("took $ms ms", ms in 5_100..7_500)
+    }
+
+    @Test
+    fun `lrc red dragged below the head is a normal backup ranked by position`() {
+        // The user put YouLyPlus first: both give word timings, so the order decides, however fast lrc.red is.
+        val (byPosition, _) = race(
+            listOf(
+                entry(300, word, wordCapable = true), // YouLyPlus, first by the user's drag
+                entry(20, word, wordCapable = true), // lrc.red, not priority
+            ),
+            huntMs = 3_000,
+        )
+        assertEquals(LyricsProviderRace.Pick(0, word), byPosition)
+        // And its line-timed lyrics no longer win at once: a later word-timed backup beats them.
+        val (byKind, _) = race(
+            listOf(
+                entry(5, null, wordCapable = true), // YouLyPlus, empty
+                entry(20, line, wordCapable = true), // lrc.red, not priority
+                entry(100, word, wordCapable = true), // BetterLyrics
+            ),
+            huntMs = 3_000,
+        )
+        assertEquals(LyricsProviderRace.Pick(2, word), byKind)
+    }
+
+    @Test
+    fun `between two line-timed backups the earlier in the order wins, within the deadline`() {
+        // Default order: LrcLib is 5th, KuGou 6th. KuGou answers first; LrcLib, ahead of it, is still waited for.
+        fun order(lrcLibMs: Long) = listOf(
+            entry(5, null, priority = true, wordCapable = true), // lrc.red
+            entry(5, null, wordCapable = true), // BetterLyrics
+            entry(5, null, wordCapable = true), // YouLyPlus
+            entry(5, null, wordCapable = true), // SimpMusic
+            entry(5, null, wordCapable = true), // Limusic
+            entry(lrcLibMs, line), // LrcLib
+            entry(20, "[00:02.00]KuGou\n[00:04.00]Line"), // KuGou
+        )
+        val (inTime, fast) = race(order(lrcLibMs = 200), huntMs = 3_000)
+        assertEquals(5, inTime?.index)
+        assertTrue("took $fast ms", fast < 1_500)
+        // LrcLib hangs: KuGou is shown at the deadline, not later.
+        val (late, ms) = race(order(lrcLibMs = 10_000), huntMs = 400)
+        assertEquals(6, late?.index)
+        assertTrue("took $ms ms", ms < 400 + 800)
+    }
+
+    @Test(timeout = 10_000)
+    fun `a provider ending in its own cancellation counts as no answer, not a hang`() {
+        // A provider's inner withTimeout escaping it is a CancellationException while the race is still running.
+        val cancelled = LyricsProviderRace.Entry(priority = true, wordCapable = true, lazy = false) {
+            delay(10)
+            throw CancellationException("provider's own timeout")
+        }
+        val (pick, ms) = race(listOf(cancelled, entry(20, line)), huntMs = 3_000)
+        assertEquals(LyricsProviderRace.Pick(1, line), pick)
+        assertTrue("took $ms ms", ms < 1_500)
     }
 }

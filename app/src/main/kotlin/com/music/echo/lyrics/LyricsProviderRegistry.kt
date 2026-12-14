@@ -72,8 +72,16 @@ object LyricsProviderRegistry {
     private const val PRIORITY_PROVIDER = "LrcRed"
     internal val WORD_SYNCED_PROVIDERS = setOf("BetterLyrics", "YouLyPlus", "SimpMusic", "Limusic")
 
-    /** Row 1210 (review): lrc.red's provider — its timed lyrics win at once (LyricsProviderRace). */
+    /** Row 1210 (review): lrc.red's provider — awaited, and its timed lyrics win at once (LyricsProviderRace). */
     internal val priorityProvider: LyricsProvider? get() = providerMap[PRIORITY_PROVIDER]
+
+    /**
+     * Row 1210 (review 2): lrc.red has priority only while it HEADS the order the song is searched with (the saved order,
+     * minus the providers turned off), as it does by default. If the user dragged another provider first, that drag is
+     * respected: lrc.red is then a normal word-capable backup, ranked by its position.
+     */
+    internal fun leadsWithPriority(order: List<LyricsProvider>, index: Int): Boolean =
+        index == 0 && order.isNotEmpty() && order[0] === priorityProvider
 
     /** Row 1210 (review): the providers that can return word timings — lrc.red, the group above and Paxsenix (lazy tail). */
     internal val wordCapableProviders: Set<LyricsProvider> by lazy {

@@ -2,28 +2,36 @@ package iad1tya.echo.music.lyrics
 
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Which provider's lyrics LyricsHelper shows (row 1210, owner 2026-12-14: «QUIERO QUE LA PRIORIDAD SEA [lrc.red] Y LOS DEMÁS
  * DE RESPALDO, PERO LOS DE RESPALDO QUE SEAN PRIMERO LOS DE LETRA POR LETRA Y DE ALLÍ LOS DEMÁS»).
  *
- *  · The [Entry.priority] provider (lrc.red) wins at once with any timed lyrics, word- or line-timed.
- *  · Only when it has nothing (or before it answers, for at most [pick]'s hunt) do the backups compete: word-timed beats
- *    line-timed, which beats plain text; the order breaks ties.
+ *  · The [Entry.priority] provider (lrc.red, only while it heads the order: [LyricsProviderRegistry.leadsWithPriority]) is
+ *    ALWAYS awaited, up to its own per-provider timeout, whatever the backups hold, and wins at once with any timed lyrics,
+ *    word- or line-timed. Its search + TTML requests can take ~5 s on mobile; a quicker backup must not beat it on timing,
+ *    because the shown lyrics are saved for good.
+ *  · Only when it has nothing do the backups compete: word-timed beats line-timed, which beats plain text; the order breaks
+ *    ties.
  *  · Answers are read as they COME, not in order, so a finished result is never lost behind a slow provider.
- *  · Once something displayable is in hand, the wait is bounded: one deadline, set at the first displayable answer and never
- *    extended; at the deadline the best answer already in is shown. Before it, the search only waits for a provider that could
- *    still beat what is held: lrc.red; with a line-timed result, a provider that can give word timings ([Entry.wordCapable]);
- *    with a word-timed one, a word-capable provider ahead of it in the order; with plain text, any.
+ *  · Among the backups the wait is bounded: one deadline, set at the first displayable answer and never extended; at the
+ *    deadline the best answer already in counts (lrc.red, if still pending, is still awaited). Before it, the search only
+ *    waits for a backup that could still beat what is held: with a word-timed result, a word-capable provider
+ *    ([Entry.wordCapable]) ahead of it in the order; with a line-timed one, a word-capable provider or one ahead of it in the
+ *    order; with plain text, any.
  *  · The lazy last-resort tail ([Entry.lazy]) starts only when everything ahead answered with nothing (rule 7), and then all
  *    of it at once; once started, its providers are waited for by the same rules, never dropped.
  */
+@OptIn(ExperimentalCoroutinesApi::class) // SelectBuilder.onTimeout
 internal object LyricsProviderRace {
     enum class Kind { PLAIN, LINE, WORD }
 
@@ -60,11 +68,15 @@ internal object LyricsProviderRace {
                 val answer = try {
                     entry.fetch()
                 } catch (e: CancellationException) {
-                    throw e
+                    // A provider's own withTimeout escaping it is a CancellationException too: while the race is still
+                    // running that is «no answer» (it must still be counted, or the search would wait for it forever);
+                    // a real cancellation (song skipped, race over) propagates.
+                    ensureActive()
+                    null
                 } catch (e: Exception) {
                     Result.failure(e)
                 }
-                answers.send(index to answer)
+                answers.trySend(index to answer) // unlimited channel: never suspends, never fails while open
             }
         }
         val started = BooleanArray(entries.size) { !entries[it].lazy }
@@ -81,18 +93,11 @@ internal object LyricsProviderRace {
         fun best(): Int? = entries.indices.filter { kinds[it] != null }
             .maxWithOrNull(compareBy<Int> { rank(it) }.thenByDescending { it })
 
-        fun couldStillBeat(best: Int): Boolean {
-            if (rank(best) == 3) return false
-            val held = kinds[best]
-            return entries.indices.any { index ->
-                started[index] && !answered[index] && (
-                    entries[index].priority || when (held) {
-                        Kind.WORD -> entries[index].wordCapable && index < best
-                        Kind.LINE -> entries[index].wordCapable
-                        else -> true
-                    }
-                    )
-            }
+        // A backup still running that could beat [best] (lrc.red as priority is handled apart: it is always awaited).
+        fun couldBeat(index: Int, best: Int): Boolean = when (kinds[best]) {
+            Kind.WORD -> entries[index].wordCapable && index < best
+            Kind.LINE -> entries[index].wordCapable || index < best
+            else -> true
         }
 
         suspend fun read(answer: Pair<Int, Result<String>?>) {
@@ -111,35 +116,45 @@ internal object LyricsProviderRace {
         try {
             search@ while (true) {
                 val best = best()
-                if (best != null && !couldStillBeat(best)) {
+                if (best != null && rank(best) == 3) {
                     chosen = best
                     break@search
                 }
-                if (entries.indices.none { started[it] && !answered[it] }) {
-                    val tail = entries.indices.filter { !started[it] }
-                    if (best == null && tail.isNotEmpty()) {
+                val pending = entries.indices.filter { started[it] && !answered[it] }
+                if (best == null) {
+                    if (pending.isEmpty()) {
+                        val tail = entries.indices.filter { !started[it] }
+                        if (tail.isEmpty()) break@search
                         tail.forEach {
                             started[it] = true
                             jobs[it].start()
                         }
                         continue@search
                     }
-                    chosen = best
-                    break@search
+                    read(answers.receive())
+                    continue@search
                 }
-                val next = if (deadlineMs == Long.MAX_VALUE) {
-                    answers.receive()
-                } else {
-                    val remaining = deadlineMs - nowMs()
-                    if (remaining > 0) withTimeoutOrNull(remaining) { answers.receive() } else null
+                // lrc.red is awaited whatever the backups hold, bounded only by its own per-provider timeout.
+                if (pending.any { entries[it].priority }) {
+                    read(answers.receive())
+                    continue@search
                 }
-                if (next == null) {
+                val remaining = deadlineMs - nowMs()
+                if (remaining <= 0) {
                     // The deadline: whatever already finished still counts, then the best answer in is shown.
                     while (true) read(answers.tryReceive().getOrNull() ?: break)
                     chosen = best()
                     break@search
                 }
-                read(next)
+                if (pending.none { couldBeat(it, best) }) {
+                    chosen = best
+                    break@search
+                }
+                // Atomic: an answer is either taken or left in the channel, never lost to the timeout.
+                select<Unit> {
+                    answers.onReceive { read(it) }
+                    onTimeout(remaining) {}
+                }
             }
         } finally {
             // Also completes the lazy jobs never started, so this scope does not wait on them.
