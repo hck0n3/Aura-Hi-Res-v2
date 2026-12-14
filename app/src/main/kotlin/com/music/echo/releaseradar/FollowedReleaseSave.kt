@@ -88,28 +88,39 @@ object FollowedReleaseSave {
 
     /**
      * Fifth review of row 1268 (owner's order: «sin repetir»; when in doubt, NOT saved — a release left unsaved is still in Novedades
-     * to save by hand): a library [copy] of [row]'s title is its release when it is by the row's artist and of its year, whatever its
-     * number of songs (a YouTube clean edition can lack songs, 14 against 16, and a stored count is never updated) — unless the counts
-     * clearly tell a single (one song) from a record of several: a single «X» never stands for the album «X», nor the album for it. A
+     * to save by hand): a library [copy] of [row]'s title is its release when it is by the row's artist, of its year and of a close
+     * number of songs ([closeCounts]: a YouTube clean edition can lack songs, 14 against 16, and a stored count is never updated). A
      * year or a count unknown (null, 0) is no difference.
      */
     fun sameRelease(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copy: AlbumFacts): Boolean {
         if (!byRowArtist(row, rowAlbum, copy)) return false
         if (copy.year != null && copy.year != (rowAlbum.year ?: row.releaseDate.year)) return false
-        return !(rowAlbum.songCount > 0 && copy.songCount > 0 && (rowAlbum.songCount == 1) != (copy.songCount == 1))
+        return closeCounts(rowAlbum.songCount, copy.songCount)
+    }
+
+    /**
+     * Sixth review of row 1268: two song counts of one work — at most 2 apart, or 20 % of the larger: 14 and 16, 1 and 1, 1 and 3 are;
+     * a single of 1 to 3 songs or an EP of 5 against an album of 12 are not (third review (d): the single or the EP «X» never stands
+     * for the album «X»). An unknown count (0) is no difference.
+     */
+    fun closeCounts(a: Int, b: Int): Boolean {
+        if (a <= 0 || b <= 0) return true
+        val gap = kotlin.math.abs(a - b)
+        return gap <= 2 || gap * 5 <= maxOf(a, b)
     }
 
     /**
      * Fifth review: whether the library already has [row]'s release — the first copy that is it ends the search (each page read is a
-     * request: rule 7). An album of the device's files ([LibraryAlbum.isLocal]) has no page: it is it when it is by the row's artist;
-     * a copy whose stored facts do not say it all is compared by its page ([read]; null when it could not be read). Null: a copy
+     * request: rule 7). An album of the device's files ([LibraryAlbum.isLocal]) has no page: sixth review, it is compared by what its
+     * tags gave (artist, year, songs; unknown is no difference); a copy whose stored facts do not say it all is compared by its page
+     * ([read]; null when it could not be read). Null: a copy
      * could not be read and none was it — undecided, nothing saved.
      */
     inline fun haveCopy(row: ReleaseRadarItem, rowAlbum: AlbumFacts, copies: List<LibraryAlbum>, read: (String) -> AlbumFacts?): Boolean? {
         var unread = false
         for (copy in copies) {
             val facts = when {
-                copy.isLocal -> if (byRowArtist(row, rowAlbum, copy.facts)) return true else continue
+                copy.isLocal -> copy.facts
                 copy.facts.complete -> copy.facts
                 else -> read(copy.id)
             }
@@ -120,6 +131,34 @@ object FollowedReleaseSave {
 
     /** Fifth review: a single of [MAX_SINGLE_SONGS] songs or fewer (its songs, when liked or in the library, are already his). */
     fun isSingle(rowAlbum: AlbumFacts): Boolean = rowAlbum.songCount in 1..MAX_SINGLE_SONGS
+
+    /**
+     * Sixth review of row 1268 (owner's order: an album taken out of the library is never put back): [row]'s release is one the user
+     * had in hand when another album stored in the database ([stored]: of the row's artist, saved or not — an edition saved and taken
+     * out stays stored without its bookmark) is that release ([titleKey] of the store's or YouTube's title, [sameRelease]). Never one
+     * the radar stored itself ([radarStored]).
+     */
+    fun hadInHand(
+        row: ReleaseRadarItem,
+        rowAlbum: AlbumFacts,
+        youtubeTitle: String?,
+        stored: List<LibraryAlbum>,
+        radarStored: Set<String>,
+    ): Boolean {
+        val keys = listOfNotNull(titleKey(row.title), youtubeTitle?.let(::titleKey)).filterTo(HashSet()) { it.isNotBlank() }
+        return stored.any {
+            it.id != row.playId && it.id !in radarStored && titleKey(it.title) in keys && sameRelease(row, rowAlbum, it.facts)
+        }
+    }
+
+    /**
+     * Sixth review: a failed read counts against [MAX_TRIES] only when it was no network failure ([networkFailed]) and another read of
+     * this pass answered ([answeredThisPass]: the network works) — on a train or behind a network that blocks YouTube, nothing is given up.
+     */
+    fun countsAsTry(networkFailed: Boolean, answeredThisPass: Int): Boolean = !networkFailed && answeredThisPass > 0
+
+    /** Sixth review: a network failure (as [RadarPlaylist]'s): an [java.io.IOException] in the cause chain. */
+    fun isNetworkError(e: Throwable?): Boolean = generateSequence(e) { it.cause }.take(8).any { it is java.io.IOException }
 
     /** Fifth review: the failed passes of each release ("playId\tcount"); an unreadable entry is dropped. */
     fun readTries(stored: Set<String>): Map<String, Int> = stored.mapNotNull { entry ->

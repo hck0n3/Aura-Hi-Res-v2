@@ -102,7 +102,13 @@ class FollowedReleaseSaveTest {
         assertTrue(FollowedReleaseSave.sameRelease(row, facts(5), facts(5)))
         // Fifth review: a YouTube clean edition can lack songs (14 against 16), a stored count is never updated: still the same.
         assertTrue(FollowedReleaseSave.sameRelease(row, facts(16), facts(14)))
-        assertTrue("an EP and the album of its title: when in doubt, not saved", FollowedReleaseSave.sameRelease(row, facts(12), facts(5)))
+        // Third review (d), restored by the sixth: a single of 2 or 3 songs or an EP of 5 never stands for the album of 12.
+        assertFalse(FollowedReleaseSave.sameRelease(row, facts(12), facts(5)))
+        assertFalse(FollowedReleaseSave.sameRelease(row, facts(12), facts(2)))
+        assertFalse(FollowedReleaseSave.sameRelease(row, facts(12), facts(3)))
+        assertFalse(FollowedReleaseSave.sameRelease(row, facts(5), facts(12)))
+        assertTrue(FollowedReleaseSave.sameRelease(row, facts(1), facts(1)))
+        assertTrue(FollowedReleaseSave.sameRelease(row, facts(24), facts(20)))
         assertTrue("his channel is enough", FollowedReleaseSave.sameRelease(row.copy(artistId = "UCbb"), facts(12), facts(12, artists = listOf("BB"), ids = listOf("UCbb"))))
         assertTrue("or a channel of the row's YouTube album", FollowedReleaseSave.sameRelease(row, facts(12, ids = listOf("UCyt")), facts(12, artists = listOf("BB"), ids = listOf("UCyt"))))
         assertTrue("an unknown count or year is no difference", FollowedReleaseSave.sameRelease(row, facts(0), facts(12, year = null)))
@@ -176,6 +182,10 @@ class FollowedReleaseSaveTest {
         reads.clear()
         // An album of the device's files: never read; his → had, another artist's → not a copy.
         assertEquals(true, have(listOf(lib("local1", "Nadie Sabe", facts(0, year = null), local = true))))
+        assertEquals(true, have(listOf(lib("local4", "Nadie Sabe", facts(21), local = true))))
+        // Sixth review: by its tags too — a one-song FLAC «X» or a 2014 local record of the title is not the new album.
+        assertEquals(false, have(listOf(lib("local5", "Nadie Sabe", facts(1), local = true))))
+        assertEquals(false, have(listOf(lib("local6", "Nadie Sabe", facts(22, year = 2014), local = true))))
         assertEquals(false, have(listOf(lib("local2", "Nadie Sabe", facts(0, year = null, artists = listOf("Otro")), local = true))))
         assertEquals(false, have(listOf(lib("local3", "Nadie Sabe", unknown, local = true))))
         assertTrue(reads.isEmpty())
@@ -183,6 +193,44 @@ class FollowedReleaseSaveTest {
         assertNull(have(listOf(lib("MPREb_gone", "Nadie Sabe", unknown))))
         assertEquals(true, have(listOf(lib("MPREb_gone", "Nadie Sabe", unknown), lib("MPREb_explicit", "Nadie Sabe", facts(22)))))
         assertEquals(false, have(listOf(lib("MPREb_single", "Nadie Sabe", facts(1)))))
+    }
+
+    @Test
+    fun `song counts of one work are close ones, an unknown one is no difference`() {
+        assertTrue(FollowedReleaseSave.closeCounts(14, 16))
+        assertTrue(FollowedReleaseSave.closeCounts(1, 3))
+        assertTrue(FollowedReleaseSave.closeCounts(20, 24))
+        assertTrue(FollowedReleaseSave.closeCounts(0, 12))
+        assertTrue(FollowedReleaseSave.closeCounts(12, 0))
+        assertFalse(FollowedReleaseSave.closeCounts(1, 4))
+        assertFalse(FollowedReleaseSave.closeCounts(2, 12))
+        assertFalse(FollowedReleaseSave.closeCounts(5, 12))
+        assertTrue("20 % of the larger", FollowedReleaseSave.closeCounts(20, 25))
+        assertFalse(FollowedReleaseSave.closeCounts(20, 26))
+    }
+
+    @Test
+    fun `an edition the user saved and took out keeps every edition of that release out`() {
+        val row = row("MPREb_clean", artistId = "UCbb", artist = "Bad Bunny", title = "Nadie Sabe (feat. X)")
+        val explicit = lib("MPREb_explicit", "Nadie Sabe", facts(22, ids = listOf("UCbb")))
+        assertTrue(FollowedReleaseSave.hadInHand(row, facts(22), "Nadie Sabe", listOf(explicit), emptySet()))
+        assertTrue("by the store's title alone", FollowedReleaseSave.hadInHand(row, facts(22), null, listOf(explicit), emptySet()))
+        assertFalse("never its own album", FollowedReleaseSave.hadInHand(row, facts(22), null, listOf(explicit.copy(id = "MPREb_clean")), emptySet()))
+        assertFalse("nor one this option stored itself", FollowedReleaseSave.hadInHand(row, facts(22), null, listOf(explicit), setOf("MPREb_explicit")))
+        assertFalse("another work", FollowedReleaseSave.hadInHand(row, facts(22), null, listOf(explicit.copy(title = "Otro")), emptySet()))
+        assertFalse("the single of its title", FollowedReleaseSave.hadInHand(row, facts(22), null, listOf(lib("MPREb_s", "Nadie Sabe", facts(1, ids = listOf("UCbb")))), emptySet()))
+        assertFalse("another year", FollowedReleaseSave.hadInHand(row, facts(22), null, listOf(lib("MPREb_y", "Nadie Sabe", facts(22, year = 2014, ids = listOf("UCbb")))), emptySet()))
+    }
+
+    @Test
+    fun `a failed read is a try only when the network works and was not at fault`() {
+        assertTrue(FollowedReleaseSave.countsAsTry(networkFailed = false, answeredThisPass = 1))
+        assertFalse(FollowedReleaseSave.countsAsTry(networkFailed = true, answeredThisPass = 5))
+        assertFalse(FollowedReleaseSave.countsAsTry(networkFailed = false, answeredThisPass = 0))
+        assertTrue(FollowedReleaseSave.isNetworkError(java.net.UnknownHostException("x")))
+        assertTrue(FollowedReleaseSave.isNetworkError(RuntimeException(java.net.SocketTimeoutException("x"))))
+        assertFalse(FollowedReleaseSave.isNetworkError(IllegalStateException("NOT_FOUND")))
+        assertFalse(FollowedReleaseSave.isNetworkError(null))
     }
 
     @Test
@@ -223,7 +271,20 @@ class FollowedReleaseSaveTest {
         assertTrue("YouTube's own page", pass.contains("FollowedReleaseSave.AlbumFacts(artists.map { it.name }, artists.mapNotNull { it.id }, page.album.year, page.songs.size)"))
         // Fifth review.
         assertTrue("an album the user had in hand (saved, opened, or taken out) is never saved by the option", pass.contains(
-            "if (database.album(row.playId).first() != null) {\n                setAside += row.playId\n                continue"))
+            "if (row.playId !in radarStored && database.album(row.playId).first() != null) {\n                setAside += row.playId\n                continue"))
+        // Sixth review.
+        assertTrue("another edition stored", pass.contains("if (FollowedReleaseSave.hadInHand(row, rowAlbum, found.album.title, stored, radarStored)) {"))
+        assertTrue("of the row's artist, saved or not", pass.contains("database.artistAlbumsPreview(artistId, Int.MAX_VALUE).first()"))
+        assertTrue("recorded on disk before it is stored", pass.indexOf("prefs.edit().putStringSet(AUTO_SAVE_STORED_KEY, HashSet(radarStored)).commit()")
+            in 0 until pass.indexOf("saveAlbumToLibrary(database, row.playId, download = false, known = rowPage)"))
+        assertTrue("saved: no longer the option's own", pass.contains("radarStored -= row.playId"))
+        assertTrue("a cancel is never swallowed", pass.contains(
+            "} catch (e: kotlin.coroutines.cancellation.CancellationException) {\n                            throw e\n                        } catch (e: Exception) {\n                            false"))
+        assertFalse(pass.contains("runCatching { saveAlbumToLibrary"))
+        assertTrue("nor in a read", pass.contains("if (error is kotlin.coroutines.cancellation.CancellationException) throw error"))
+        assertTrue(pass.contains("if (FollowedReleaseSave.isNetworkError(error)) {\n                offline += albumId\n                rowOffline = true"))
+        assertTrue("a try only with the network working", pass.contains("!FollowedReleaseSave.countsAsTry(rowOffline, answered) -> undecided++"))
+        assertTrue(pass.indexOf("!FollowedReleaseSave.countsAsTry(rowOffline, answered)") < pass.indexOf("val count = (tries[row.playId] ?: 0) + 1"))
         assertTrue("pages read a pass are bounded", pass.contains("if (reads >= FollowedReleaseSave.MAX_PAGE_READS) {\n                outOfReads = true"))
         assertTrue("by the store's title and YouTube's", pass.contains("FollowedReleaseSave.haveCopy(row, rowAlbum, FollowedReleaseSave.copiesOf(row, found.album.title, library))"))
         assertTrue("a single's songs already his", pass.contains("database.getSongsByIds(songs).any { it.song.liked || it.song.inLibrary != null }"))
