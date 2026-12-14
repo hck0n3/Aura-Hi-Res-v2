@@ -40,7 +40,30 @@ object QQMusicLyricsProvider : LyricsProvider {
         album: String?,
     ): Result<String> {
         val check = LyricsSongCheck(title, artist, duration)
-        return LyricsSourceSupport.fetch {
+        return lyricsFor(title, artist, duration, check).let(check::verdict)
+            .onFailure { e -> Timber.tag(name).d("Lyrics fetch failed: ${e.message}") }
+    }
+
+    /**
+     * Row 1233 (review): the manual «Buscar letra» panel is the user's way out when the check turns the right song away
+     * (another spelling, an alias, a radio edit), so here it lists the hit closest in length unchecked, as before row 1233.
+     */
+    override suspend fun getAllLyrics(
+        id: String,
+        title: String,
+        artist: String,
+        duration: Int,
+        album: String?,
+        callback: (String) -> Unit,
+    ) {
+        lyricsFor(title, artist, duration, check = null)
+            .onFailure { e -> Timber.tag(name).d("Lyrics fetch failed: ${e.message}") }
+            .onSuccess(callback)
+    }
+
+    /** The search, the pick ([check] null: unchecked) and the lyrics. */
+    private suspend fun lyricsFor(title: String, artist: String, duration: Int, check: LyricsSongCheck?): Result<String> =
+        LyricsSourceSupport.fetch {
             val found = LyricsSourceSupport.client.get("https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg") {
                 header(HttpHeaders.UserAgent, LyricsSourceSupport.USER_AGENT)
                 header("Referer", REFERER)
@@ -63,8 +86,7 @@ object QQMusicLyricsProvider : LyricsProvider {
                 header("Referer", REFERER)
             }.bodyAsText()
             lyricFrom(lyric) ?: throw LyricsSourceMiss("Lyrics unavailable")
-        }.let(check::verdict).onFailure { e -> Timber.tag(name).d("Lyrics fetch failed: ${e.message}") }
-    }
+        }
 
     /** `data.song.itemlist[].mid`; only plain alphanumeric mids, since they go into a URL as they are. */
     internal fun songMids(smartboxBody: String): List<String> {
@@ -77,20 +99,22 @@ object QQMusicLyricsProvider : LyricsProvider {
 
     /**
      * `data[]`; QQ reports the length in whole seconds, as `interval`. Only the songs that are this song
-     * ([LyricsSongMatch], row 1233: `name`, `singer[].name`), then the closest in length.
+     * ([LyricsSongMatch], row 1233: `title`, which carries the version «(Remix)», «(Live …)» that `name` leaves out, or
+     * `name` when `title` is missing or blank; `singer[].name`), then the closest in length.
      */
     internal fun pickMid(
         detailBody: String,
         durationSeconds: Int,
         title: String,
         artist: String,
-        check: LyricsSongCheck = LyricsSongCheck(title, artist, durationSeconds),
+        check: LyricsSongCheck? = LyricsSongCheck(title, artist, durationSeconds),
     ): String? {
         val root = Json.parseToJsonElement(detailBody) as? JsonObject ?: return null
         val songs = (root["data"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
             .filter { song ->
-                check.accepts(
-                    (song["name"] as? JsonPrimitive)?.contentOrNull,
+                check == null || check.accepts(
+                    (song["title"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                        ?: (song["name"] as? JsonPrimitive)?.contentOrNull,
                     (song["singer"] as? JsonArray)
                         ?.mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull }
                         ?.joinToString(", "),

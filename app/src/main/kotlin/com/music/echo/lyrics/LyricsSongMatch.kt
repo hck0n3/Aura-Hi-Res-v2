@@ -16,9 +16,11 @@ import kotlin.math.abs
  *  · a length within [DURATION_TOLERANCE_SECONDS], when both sides know it.
  * A hit without a title is not this song. Case, accents and apostrophes do not count, as in LrcLib's `tokenize`.
  *
- * Review of row 1233: a leading «<playing artist> - » is not part of the title (a YouTube video «Artista - Título (Video
- * Oficial)»; the same rule as `ArtistMusicVideos.titleKey`), never any other prefix; with no artist of ours, or the local
- * scanner's «unknown artist» name ([unknownArtistName]), the artist does not decide. Otherwise names must be equal once
+ * Review of row 1233: a leading «X - » is not part of the title when X credits one of our artists or one of the hit's (a
+ * YouTube video «Artista - Título (Video Oficial)», a channel upload «Adele - Hello (Lyrics)» by «7clouds», an untagged
+ * «Adele - Hello.mp3», «Bad Bunny x Jhay Cortez - Dákiti»; X is split like a credit list), never any other prefix. When X
+ * credits one of the hit's artists, the title has named the artist, so the artist check is met. With no artist of ours, or the
+ * local scanner's «unknown artist» name ([unknownArtistName]), the artist does not decide. Otherwise names must be equal once
  * normalized: a Traditional and a Simplified Chinese spelling (周杰倫 / 周杰伦) are different names here (accepted cost, row 1233).
  */
 object LyricsSongMatch {
@@ -39,11 +41,14 @@ object LyricsSongMatch {
     ): Boolean {
         val wantedArtists =
             if (unknownArtistName.isNotBlank() && normalize(artist) == normalize(unknownArtistName)) emptyList() else artistKeys(artist)
-        val artistPrefixes = if (wantedArtists.isEmpty()) emptyList() else wantedArtists + normalize(artist)
-        val wantedTitle = titleKey(title, artistPrefixes)
-        if (wantedTitle.isEmpty() || titleKey(theirTitle.orEmpty(), artistPrefixes) != wantedTitle) return false
         val theirArtists = artistKeys(theirArtist.orEmpty())
-        if (wantedArtists.isNotEmpty() && theirArtists.isNotEmpty() &&
+        val ourNames = if (wantedArtists.isEmpty()) emptyList() else creditNames(artist)
+        val theirNames = creditNames(theirArtist.orEmpty())
+        val artistNames = ourNames + theirNames
+        val wantedTitle = titleKey(title, artistNames)
+        if (wantedTitle.isEmpty() || titleKey(theirTitle.orEmpty(), artistNames) != wantedTitle) return false
+        val titleCreditsTheirArtist = leadingCredit(title)?.first?.any { it in theirNames } == true
+        if (!titleCreditsTheirArtist && wantedArtists.isNotEmpty() && theirArtists.isNotEmpty() &&
             wantedArtists.none { ours -> theirArtists.any { it == ours || it.contains(ours) || ours.contains(it) } }
         ) return false
         if (durationSeconds > 0 && theirSeconds != null && theirSeconds > 0 &&
@@ -53,7 +58,7 @@ object LyricsSongMatch {
     }
 
     private val BRACKETED_VERSION_NOISE =
-        Regex("""[(\[]\s*(?:feat\.?|ft\.?|with|prod\.?)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
+        Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring|with|prod\.?)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
 
     /**
      * A remaster mark and nothing else, in brackets or after " - ", with its year before or after:
@@ -64,16 +69,29 @@ object LyricsSongMatch {
         """(?:[(\[]\s*|\s[-–—]\s+)(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+(?:in\s+)?\d{4})?(?:\s+version)?\s*(?:[)\]]|$)""",
         RegexOption.IGNORE_CASE,
     )
-    private val TRAILING_FEATURE = Regex("""\s(?:feat\.?|ft\.?)\s.*$""", RegexOption.IGNORE_CASE)
-    private val ARTIST_SEPARATOR = Regex("""[,&/]|\b(?:feat\.?|ft\.?|with|x)\b""", RegexOption.IGNORE_CASE)
+    private val TRAILING_FEATURE = Regex("""\s(?:feat\.?|ft\.?|featuring)\s.*$""", RegexOption.IGNORE_CASE)
+    private val ARTIST_SEPARATOR = Regex("""[,&/]|\b(?:feat\.?|ft\.?|featuring|with|x)\b""", RegexOption.IGNORE_CASE)
+
+    /** A credit list before « - »: the artist separators plus «y» and «and» («Simon and Garfunkel - The Boxer»). */
+    private val CREDIT_SEPARATOR = Regex("""[,&/]|\b(?:feat\.?|ft\.?|featuring|with|x|y|and)\b""", RegexOption.IGNORE_CASE)
     private val NON_WORD = Regex("""[^\p{L}\p{N}]+""")
     private val ACCENT = Regex("""\p{Mn}+""")
     private val APOSTROPHE = Regex("""['’ʼ`´]""")
 
-    private fun titleKey(title: String, artistPrefixes: List<String>): String {
+    /** Each name a credit list names, and the list whole, normalized. */
+    private fun creditNames(credit: String): List<String> =
+        (credit.split(CREDIT_SEPARATOR).map(::normalize) + normalize(credit)).filter { it.isNotEmpty() }
+
+    /** «X - rest» as X's [creditNames] and rest; null without a credit before « - ». */
+    private fun leadingCredit(title: String): Pair<List<String>, String>? {
         val dash = title.indexOf(" - ")
-        val withoutArtist =
-            if (dash > 0 && normalize(title.substring(0, dash)).let { it.isNotEmpty() && it in artistPrefixes }) title.substring(dash + 3) else title
+        if (dash <= 0) return null
+        val names = creditNames(title.substring(0, dash))
+        return if (names.isEmpty()) null else names to title.substring(dash + 3)
+    }
+
+    private fun titleKey(title: String, artistNames: List<String>): String {
+        val withoutArtist = leadingCredit(title)?.takeIf { (names, _) -> names.any { it in artistNames } }?.second ?: title
         return normalize(
             LyricsQuery.cleanTitle(withoutArtist)
                 .replace(BRACKETED_VERSION_NOISE, " ")

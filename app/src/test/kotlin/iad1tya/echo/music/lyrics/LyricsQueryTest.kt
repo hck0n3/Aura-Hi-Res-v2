@@ -35,6 +35,15 @@ class LyricsQueryTest {
     fun `spanish upload tags too`() {
         assertEquals("La Bachata", clean("La Bachata [Video Oficial]"))
         assertEquals("Provenza", clean("Provenza (Audio Oficial)"))
+        // Row 1233 (review): more of the same video tags.
+        assertEquals("Dakiti", clean("Dakiti (Videoclip Oficial)"))
+    }
+
+    @Test
+    fun `official tags with a resolution are video tags too, row 1233`() {
+        assertEquals("Hello", clean("Hello (Official HD Video)"))
+        assertEquals("Hello", clean("Hello (Official Video HD)"))
+        assertEquals("Hello", clean("Hello [Official 4K Video]"))
     }
 
     @Test

@@ -38,13 +38,14 @@ object LyricsQuery {
      */
     private val BRACKETED_NOISE = Regex(
         """\s*[(\[]\s*(?:
-            official(?:\s+(?:music|lyric|lyrics|video|audio|visualizer|visualiser))*\s*(?:video|audio|visualizer|visualiser)?
+            official(?:\s+(?:music|lyric|lyrics|video|audio|visualizer|visualiser|hd|4k))*\s*(?:video|audio|visualizer|visualiser)?
             |lyrics?(?:\s+video)?
             |audio
             |visuali[sz]er
             |m/?v
             |music\s+video
             |video\s+oficial
+            |videoclip\s+oficial
             |audio\s+oficial
             |letra
             |hd|hq|4k|8k|1080p|720p

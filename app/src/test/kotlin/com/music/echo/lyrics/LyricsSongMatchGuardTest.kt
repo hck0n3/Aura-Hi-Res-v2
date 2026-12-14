@@ -87,6 +87,44 @@ class LyricsSongMatchGuardTest {
     }
 
     @Test
+    fun `qq music compares the title, which carries the version, and the name only when there is no title`() {
+        // fcg_play_single_song: `name` leaves the version out, `title` keeps it (measured in review of row 1233).
+        val detail =
+            """{"code":0,"data":[{"mid":"001rmx","name":"Despacito","title":"Despacito (Remix)","singer":[{"name":"Luis Fonsi"}],"interval":228},""" +
+                """{"mid":"002liv","name":"Hello","title":"Hello (Live)","singer":[{"name":"Adele"}],"interval":300}]}"""
+        assertNull(QQMusicLyricsProvider.pickMid(detail, 228, "Despacito", "Luis Fonsi"))
+        assertEquals("001rmx", QQMusicLyricsProvider.pickMid(detail, 228, "Despacito (Remix)", "Luis Fonsi"))
+        assertEquals("002liv", QQMusicLyricsProvider.pickMid(detail, 300, "Hello (Live)", "Adele"))
+        assertNull(QQMusicLyricsProvider.pickMid(detail, 300, "Hello", "Adele"))
+        val noTitle =
+            """{"code":0,"data":[{"mid":"003abc","name":"Hello","singer":[{"name":"Adele"}],"interval":295},""" +
+                """{"mid":"004def","name":"Hello","title":"","singer":[{"name":"Adele"}],"interval":250}]}"""
+        assertEquals("003abc", QQMusicLyricsProvider.pickMid(noTitle, 295, "Hello", "Adele"))
+        assertEquals("004def", QQMusicLyricsProvider.pickMid(noTitle, 250, "Hello", "Adele"))
+    }
+
+    @Test
+    fun `the manual search panel of netease and qq lists the closest hit unchecked, as before row 1233`() {
+        val search = """{"result":{"songs":[{"id":7,"name":"Alone","artists":[{"name":"Marshmello"}],"duration":200000}]},"code":200}"""
+        assertEquals(7L, NeteaseLyricsProvider.pickSongId(search, 200, "Alone", "Halsey", check = null))
+        val detail = """{"code":0,"data":[{"mid":"001abc","name":"Hello","singer":[{"name":"Adele"}],"interval":295}]}"""
+        assertEquals("001abc", QQMusicLyricsProvider.pickMid(detail, 295, "Hello", "Lionel Richie", check = null))
+        listOf("NeteaseLyricsProvider.kt", "QQMusicLyricsProvider.kt").forEach {
+            val provider = app("lyrics/$it")
+            assertTrue(it, provider.contains("return lyricsFor(title, artist, duration, check).let(check::verdict)\n"))
+            assertTrue(
+                it,
+                provider.contains(
+                    "        lyricsFor(title, artist, duration, check = null)\n" +
+                        "            .onFailure { e -> Timber.tag(name).d(\"Lyrics fetch failed: ${'$'}{e.message}\") }\n" +
+                        "            .onSuccess(callback)\n",
+                ),
+            )
+            assertTrue(it, provider.contains("check == null || check.accepts("))
+        }
+    }
+
+    @Test
     fun `a rejected hit lets the other providers answer, and with none left there are no lyrics`() = runBlocking {
         val line = "[00:01.00]Hello world\n[00:03.00]Again"
         fun miss() = LyricsProviderRace.Entry(priority = false, wordCapable = true, lazy = false) {
@@ -103,6 +141,47 @@ class LyricsSongMatchGuardTest {
         assertTrue(LyricsSongMatch.isSameSong("Bohemian Rhapsody", "Queen", 357, "Queen - Bohemian Rhapsody", "Queen", 357.0))
         assertFalse(LyricsSongMatch.isSameSong("Live - Bohemian Rhapsody", "Queen", 357, "Bohemian Rhapsody", "Queen", 357.0))
         assertFalse(LyricsSongMatch.isSameSong("Bohemian Rhapsody", "Queen", 357, "Freddie - Bohemian Rhapsody", "Queen", 357.0))
+    }
+
+    @Test
+    fun `a leading credit of the hit's artists is not the title either`() {
+        // Review of row 1233. An untagged local file «Adele - Hello.mp3»: no artist, or the scanner's unknown artist.
+        assertTrue(LyricsSongMatch.isSameSong("Adele - Hello", "", 295, "Hello", "Adele", 295.0))
+        val before = LyricsSongMatch.unknownArtistName
+        try {
+            LyricsSongMatch.unknownArtistName = "Artista desconocido"
+            assertTrue(LyricsSongMatch.isSameSong("Adele - Hello", "Artista desconocido", 295, "Hello", "Adele", 295.0))
+            assertFalse(LyricsSongMatch.isSameSong("Adele - Hello", "Artista desconocido", 295, "Hello", "Lionel Richie", 295.0))
+        } finally {
+            LyricsSongMatch.unknownArtistName = before
+        }
+        // A channel upload: the channel is our artist, the title names the singer.
+        assertTrue(LyricsSongMatch.isSameSong("Adele - Hello (Lyrics)", "7clouds", 295, "Hello", "Adele", 295.0))
+        assertFalse(LyricsSongMatch.isSameSong("Adele - Hello (Lyrics)", "7clouds", 295, "Hello", "Lionel Richie", 295.0))
+        assertFalse(LyricsSongMatch.isSameSong("Adele - Hello (Lyrics)", "7clouds", 295, "Someone Like You", "Adele", 295.0))
+        // Several credited artists before the dash.
+        assertTrue(LyricsSongMatch.isSameSong("Bad Bunny x Jhay Cortez - Dákiti (Video Oficial)", "Bad Bunny", 205, "Dákiti", "Bad Bunny", 205.0))
+        assertTrue(LyricsSongMatch.isSameSong("Bad Bunny x Jhay Cortez - Dákiti (Video Oficial)", "Bad Bunny Music", 205, "Dakiti", "Bad Bunny, Jhay Cortez", 205.0))
+        assertTrue(LyricsSongMatch.isSameSong("Bad Bunny ft. Jhay Cortez - Dakiti", "Bad Bunny", 205, "Dakiti", "Bad Bunny", 205.0))
+        assertTrue(LyricsSongMatch.isSameSong("Bad Bunny featuring Jhay Cortez - Dakiti", "", 205, "Dakiti", "Jhay Cortez", 205.0))
+        assertTrue(LyricsSongMatch.isSameSong("Simon and Garfunkel - The Boxer", "", 308, "The Boxer", "Simon & Garfunkel", 308.0))
+        assertTrue(LyricsSongMatch.isSameSong("Simon y Garfunkel - The Boxer", "", 308, "The Boxer", "Simon and Garfunkel", 308.0))
+        // A different song by the credited artist is still another song.
+        assertFalse(LyricsSongMatch.isSameSong("Bad Bunny ft. Jhay Cortez - Dakiti", "Bad Bunny", 205, "Yo Perreo Sola", "Bad Bunny", 205.0))
+    }
+
+    @Test
+    fun `featuring credits and more video tags do not count`() {
+        // Review of row 1233.
+        assertTrue(LyricsSongMatch.isSameSong("Song (featuring B)", "A", 200, "Song", "A", 200.0))
+        assertTrue(LyricsSongMatch.isSameSong("Song featuring B", "A", 200, "Song", "A featuring B", 200.0))
+        assertTrue(LyricsSongMatch.isSameSong("Song", "A featuring B", 200, "Song", "B", 200.0))
+        assertTrue(LyricsSongMatch.isSameSong("Hello (Official HD Video)", "Adele", 295, "Hello", "Adele", 295.0))
+        assertTrue(LyricsSongMatch.isSameSong("Hello (Official Video HD)", "Adele", 295, "Hello", "Adele", 295.0))
+        assertTrue(LyricsSongMatch.isSameSong("Hello (Official 4K Video)", "Adele", 295, "Hello", "Adele", 295.0))
+        assertTrue(LyricsSongMatch.isSameSong("Dakiti (Videoclip Oficial)", "Bad Bunny", 205, "Dakiti", "Bad Bunny", 205.0))
+        // «(con X)» is not taken for a credit: in a Spanish title it can be part of the name.
+        assertFalse(LyricsSongMatch.isSameSong("Song (con B)", "A", 200, "Song", "A", 200.0))
     }
 
     @Test
@@ -162,9 +241,7 @@ class LyricsSongMatchGuardTest {
         assertTrue(app("lyrics/LrcRedLyricsProvider.kt").contains("if (!check.accepts(hit.trackName, hit.artistName, hit.duration)) {"))
         assertTrue(app("lyrics/NeteaseLyricsProvider.kt").contains("val songId = pickSongId(search, duration, title, artist, check)"))
         assertTrue(app("lyrics/QQMusicLyricsProvider.kt").contains("val mid = pickMid(detail, duration, title, artist, check)"))
-        listOf("LrcRedLyricsProvider.kt", "NeteaseLyricsProvider.kt", "QQMusicLyricsProvider.kt").forEach {
-            assertTrue(it, app("lyrics/$it").contains("}.let(check::verdict).onFailure { e -> Timber.tag(name).d(\"Lyrics fetch failed: ${'$'}{e.message}\") }"))
-        }
+        assertTrue(app("lyrics/LrcRedLyricsProvider.kt").contains("}.let(check::verdict).onFailure { e -> Timber.tag(name).d(\"Lyrics fetch failed: ${'$'}{e.message}\") }"))
         assertTrue(app("lyrics/LyricsSourceSupport.kt").contains("Result.failure(LyricsSourceMiss(e.javaClass.simpleName, e))"))
 
         val kugou = src("kugou/src/main/kotlin/com/music/kugou/KuGou.kt")
@@ -229,7 +306,7 @@ class LyricsSongMatchGuardTest {
     }
 
     @Test
-    fun `a repair never overwrites lyrics saved meanwhile, and later saves keep the parked text`() {
+    fun `a repair never overwrites lyrics saved meanwhile, a reload keeps the parked text, the user's own text clears it`() {
         assertTrue(
             app("lyrics/LyricsMatchRepair.kt").contains("rulesVersion = CURRENT_MATCH_RULES,\n                    expectedLyrics = stored.lyrics,\n"),
         )
@@ -240,9 +317,11 @@ class LyricsSongMatchGuardTest {
         val vm = app("viewmodels/LyricsMenuViewModel.kt")
         assertTrue(vm.contains("val parked = database.lyrics(mediaMetadata.id).first()?.supersededLyrics.orEmpty()"))
         assertTrue(vm.contains("LyricsEntity(mediaMetadata.id, lyricsWithProvider.lyrics, lyricsWithProvider.provider, supersededLyrics = parked),"))
+        // «Editar» and a pick in «Buscar letra» save the user's own text and clear the parked one as before, so «Restaurar
+        // anteriores» can never wipe it (review of row 1233).
         val menu = app("ui/menu/LyricsMenu.kt")
-        assertTrue(menu.contains("supersededLyrics = lyricsProvider()?.takeIf { entity -> entity.id == mediaMetadataProvider().id }?.supersededLyrics.orEmpty(),"))
-        assertTrue(menu.contains("supersededLyrics = lyricsProvider()?.takeIf { it.id == searchMediaMetadata.id }?.supersededLyrics.orEmpty(),"))
+        assertFalse(menu.contains("supersededLyrics = lyricsProvider()?.takeIf"))
+        assertFalse(menu.contains("the text a repair parked stays restorable"))
         assertTrue(
             app("ui/player/InlineLyricsView.kt").contains(
                 "val parked = database.lyrics(meta.id).first()?.supersededLyrics.orEmpty()\n" +
