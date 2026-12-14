@@ -21,16 +21,15 @@ object UnisonLyricsProvider : LyricsProvider {
         duration: Int,
         album: String?,
     ): Result<String> {
-        return runCatching {
+        val check = LyricsSongCheck(title, artist, duration)
+        return check.verdict(runCatching {
             Unison.getLyrics(
                 videoId = id,
                 title = title,
                 artist = artist,
                 album = album,
                 durationSeconds = duration,
-                isSameSong = { theirTitle, theirArtist, theirSeconds ->
-                    LyricsSongMatch.isSameSong(title, artist, duration, theirTitle, theirArtist, theirSeconds)
-                },
+                isSameSong = check::accepts,
             ).map { convertIfTTML(it) }
         }.getOrElse { e ->
             when (e) {
@@ -41,7 +40,7 @@ object UnisonLyricsProvider : LyricsProvider {
                     throw IllegalStateException("Lyrics unavailable")
                 }
             }
-        }
+        })
     }
 
     override suspend fun getAllLyrics(

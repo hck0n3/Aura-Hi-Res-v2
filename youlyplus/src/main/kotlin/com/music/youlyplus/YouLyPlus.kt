@@ -125,9 +125,10 @@ object YouLyPlus {
     private fun LyricsResponse.isSameSongOrUnnamed(
         isSameSong: (title: String?, artist: String?, seconds: Double?) -> Boolean,
     ): Boolean {
-        val theirTitle = metadata?.text("title") ?: trackName
+        val names = metadata as? JsonObject
+        val theirTitle = names?.text("title") ?: trackName
         if (theirTitle.isNullOrBlank()) return true
-        return isSameSong(theirTitle, metadata?.text("artist") ?: artistName, duration)
+        return isSameSong(theirTitle, names?.text("artist") ?: artistName, duration)
     }
 
     private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull

@@ -61,15 +61,16 @@ object LrcRedLyricsProvider : LyricsProvider {
         artist: String,
         duration: Int,
         album: String?,
-    ): Result<String> =
-        LyricsSourceSupport.fetch {
+    ): Result<String> {
+        val check = LyricsSongCheck(title, artist, duration)
+        return LyricsSourceSupport.fetch {
             val query = "$title $artist".trim()
             if (query.isEmpty()) throw LyricsSourceMiss("No query")
             val search = LyricsSourceSupport.client.get(SEARCH_URL) {
                 header(HttpHeaders.UserAgent, LyricsSourceSupport.USER_AGENT)
                 parameter("q", query)
             }.bodyAsText()
-            val urls = pickLyricsUrls(search, title, artist, duration)
+            val urls = pickLyricsUrls(search, title, artist, duration, check)
             if (urls.isEmpty()) throw LyricsSourceMiss("No lrc.red match")
             var failure: Exception? = null
             for (url in urls) {
@@ -86,21 +87,28 @@ object LrcRedLyricsProvider : LyricsProvider {
                 }
             }
             throw failure ?: LyricsSourceMiss("Lyrics unavailable")
-        }.onFailure { e -> Timber.tag(name).d("Lyrics fetch failed: ${e.message}") }
+        }.let(check::verdict).onFailure { e -> Timber.tag(name).d("Lyrics fetch failed: ${e.message}") }
+    }
 
     /**
      * The lyrics URLs of the hits that are this song, best first. Only lrc.red's own URLs, since they are
      * fetched as they come. A hit too far off in length is rejected; with no length on our side, length
      * does not decide.
      */
-    internal fun pickLyricsUrls(searchBody: String, title: String, artist: String, durationSeconds: Int): List<String> {
+    internal fun pickLyricsUrls(
+        searchBody: String,
+        title: String,
+        artist: String,
+        durationSeconds: Int,
+        check: LyricsSongCheck = LyricsSongCheck(title, artist, durationSeconds),
+    ): List<String> {
         return json.decodeFromString<SearchAnswer>(searchBody).results
             .mapNotNull { hit ->
                 val url = hit.lyricsUrl?.trim()?.let { if (it.startsWith("/")) ORIGIN + it else it }
                     ?.takeIf { it.startsWith("$ORIGIN/") } ?: return@mapNotNull null
                 if (hit.timingType != "word" && hit.timingType != "line") return@mapNotNull null
                 // Row 1233: the same-song test every provider shares (it was this provider's own, moved out).
-                if (!LyricsSongMatch.isSameSong(title, artist, durationSeconds, hit.trackName, hit.artistName, hit.duration)) {
+                if (!check.accepts(hit.trackName, hit.artistName, hit.duration)) {
                     return@mapNotNull null
                 }
                 val theirSeconds = hit.duration

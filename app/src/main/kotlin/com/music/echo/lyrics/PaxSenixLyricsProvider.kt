@@ -30,10 +30,9 @@ object PaxSenixLyricsProvider : LyricsProvider {
         album: String?,
     ): Result<String> {
         Timber.tag(TAG).d("getLyrics: title='$title', artist='$artist', duration=$duration")
-        return runCatching {
-            Paxsenix.getLyrics(title, artist, duration, album) { theirTitle, theirArtist, theirSeconds ->
-                LyricsSongMatch.isSameSong(title, artist, duration, theirTitle, theirArtist, theirSeconds)
-            }
+        val check = LyricsSongCheck(title, artist, duration)
+        return check.verdict(runCatching {
+            Paxsenix.getLyrics(title, artist, duration, album, check::accepts)
         }.getOrElse { e ->
             // Silent failure — no stacktrace spam
             when (e) {
@@ -44,7 +43,7 @@ object PaxSenixLyricsProvider : LyricsProvider {
                     throw IllegalStateException("Lyrics unavailable")
                 }
             }
-        }
+        })
     }
 
     override suspend fun getAllLyrics(

@@ -38,8 +38,9 @@ object NeteaseLyricsProvider : LyricsProvider {
         artist: String,
         duration: Int,
         album: String?,
-    ): Result<String> =
-        LyricsSourceSupport.fetch {
+    ): Result<String> {
+        val check = LyricsSongCheck(title, artist, duration)
+        return LyricsSourceSupport.fetch {
             // POST /api/search/get: the GET /api/search/get/web form answers an encrypted blob (limusic).
             val search = LyricsSourceSupport.client.post("https://music.163.com/api/search/get") {
                 header(HttpHeaders.UserAgent, LyricsSourceSupport.USER_AGENT)
@@ -51,7 +52,7 @@ object NeteaseLyricsProvider : LyricsProvider {
                     append("offset", "0")
                 }))
             }.bodyAsText()
-            val songId = pickSongId(search, duration, title, artist) ?: throw LyricsSourceMiss("No Netease match")
+            val songId = pickSongId(search, duration, title, artist, check) ?: throw LyricsSourceMiss("No Netease match")
             val lyric = LyricsSourceSupport.client.get("https://music.163.com/api/song/lyric") {
                 header(HttpHeaders.UserAgent, LyricsSourceSupport.USER_AGENT)
                 header("Referer", REFERER)
@@ -61,22 +62,26 @@ object NeteaseLyricsProvider : LyricsProvider {
                 parameter("tv", -1)
             }.bodyAsText()
             lyricFrom(lyric) ?: throw LyricsSourceMiss("Lyrics unavailable")
-        }.onFailure { e -> Timber.tag(name).d("Lyrics fetch failed: ${e.message}") }
+        }.let(check::verdict).onFailure { e -> Timber.tag(name).d("Lyrics fetch failed: ${e.message}") }
+    }
 
     /**
      * `result.songs[]`; Netease reports `duration` in milliseconds. Only the hits that are this song
      * ([LyricsSongMatch], row 1233: `name`, `artists[].name`), then the closest in length.
      */
-    internal fun pickSongId(searchBody: String, durationSeconds: Int, title: String, artist: String): Long? {
+    internal fun pickSongId(
+        searchBody: String,
+        durationSeconds: Int,
+        title: String,
+        artist: String,
+        check: LyricsSongCheck = LyricsSongCheck(title, artist, durationSeconds),
+    ): Long? {
         val root = Json.parseToJsonElement(searchBody) as? JsonObject ?: return null
         val songs = ((root["result"] as? JsonObject)?.get("songs") as? JsonArray)
             ?.mapNotNull { it as? JsonObject }
             .orEmpty()
             .filter { song ->
-                LyricsSongMatch.isSameSong(
-                    title,
-                    artist,
-                    durationSeconds,
+                check.accepts(
                     (song["name"] as? JsonPrimitive)?.contentOrNull,
                     (song["artists"] as? JsonArray)
                         ?.mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull }

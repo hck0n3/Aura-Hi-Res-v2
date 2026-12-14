@@ -4,6 +4,7 @@ package iad1tya.echo.music.lyrics
 
 import android.content.Context
 import android.util.LruCache
+import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.LyricsProviderOrderKey
 import iad1tya.echo.music.constants.PreferredLyricsProvider
 import iad1tya.echo.music.constants.PreferredLyricsProviderKey
@@ -94,11 +95,15 @@ constructor(
         // Providers muted by a recent 4xx (Cloudflare block / rate limit) are dropped before any
         // coroutine is created — a blocked provider costs exactly one map lookup per song instead
         // of a request, a timeout and a stack trace.
-        val providers = resolveLyricsProviders()
+        val ordered = resolveLyricsProviders()
+        val providers = ordered
             .filter { it.isEnabled(context) && !LyricsProviderCircuitBreaker.isBlocked(it.name) }
         if (providers.isEmpty()) {
             return LyricsWithProvider(LYRICS_NOT_FOUND, "Unknown")
         }
+        // Review of row 1233: a muted provider was not asked, so «none of them has it» cannot be said.
+        val tally = SearchTally(someMuted = ordered.any { LyricsProviderCircuitBreaker.isBlocked(it.name) && it.isEnabled(context) })
+        LyricsSongMatch.unknownArtistName = context.getString(R.string.unknown_artist)
 
         // Structured concurrency (coroutineScope, NOT a detached SupervisorJob scope): every
         // provider is queried CONCURRENTLY so a slow/failing high-priority provider no longer
@@ -120,18 +125,21 @@ constructor(
         val credited = mediaMetadata.artists.joinToString { it.name }
         val cleanedTitle = LyricsQuery.cleanTitle(mediaMetadata.title)
         val cleanedArtist = LyricsQuery.primaryArtist(credited)
-        var result = searchProviders(providers, mediaMetadata, cleanedTitle, cleanedArtist)
-        if (result.lyrics == LYRICS_NOT_FOUND &&
+        var result = searchProviders(providers, mediaMetadata, cleanedTitle, cleanedArtist, tally)
+        // Review of row 1233 (rule 7): a provider that found only other songs for the cleaned title would be shown the same
+        // hits again for the raw one (the same-song test cleans both alike), so that second round is not run.
+        if (result.lyrics == LYRICS_NOT_FOUND && !tally.mismatched &&
             LyricsQuery.isWorthRetryingRaw(mediaMetadata.title, credited, cleanedTitle, cleanedArtist)
         ) {
             Timber.d("No lyrics for the cleaned query — retrying every provider with the raw title")
-            result = searchProviders(providers, mediaMetadata, mediaMetadata.title, credited)
+            result = searchProviders(providers, mediaMetadata, mediaMetadata.title, credited, tally)
         }
 
         if (result.lyrics != LYRICS_NOT_FOUND) {
             cache.put(mediaMetadata.id, listOf(LyricsResult(result.provider, result.lyrics)))
+            return result
         }
-        return result
+        return result.copy(conclusive = tally.conclusive)
     }
 
     /**
@@ -143,6 +151,7 @@ constructor(
         mediaMetadata: MediaMetadata,
         title: String,
         artist: String,
+        tally: SearchTally,
     ): LyricsWithProvider {
             // Lazy last-resort TAIL. The last two providers in the order (Paxsenix + Unison by
             // default) are both unreliable: Paxsenix's public endpoint 403s behind Cloudflare, and
@@ -167,6 +176,7 @@ constructor(
             // at once with timed lyrics; then word-timed, line-timed and plain backups, read as they come and bounded among
             // themselves by one SYNCED_HUNT_MS deadline — lives in [LyricsProviderRace].
             val wordCapable = LyricsProviderRegistry.wordCapableProviders
+            tally.thrownMiss = BooleanArray(providers.size)
             val entries = providers.mapIndexed { index, provider ->
                 LyricsProviderRace.Entry(
                     priority = LyricsProviderRegistry.leadsWithPriority(providers, index),
@@ -188,12 +198,14 @@ constructor(
                     } catch (e: Exception) {
                         LyricsProviderCircuitBreaker.recordFailure(provider.name, e)
                         Timber.w(e, "Lyrics provider %s threw", provider.name)
+                        tally.thrownMiss[index] = SearchTally.isPlainMiss(e)
                         null
                     }
                 }
             }
             val picked = LyricsProviderRace.pick(entries, SYNCED_HUNT_MS) { index, providerResult ->
                 val provider = providers[index]
+                tally.record(index, providerResult)
                 providerResult?.onFailure { error ->
                     // A third-party provider refusing us is an expected, unfixable-by-us condition,
                     // not a crash: log it, trip the breaker on 4xx, and do NOT file a non-fatal.
@@ -223,6 +235,43 @@ constructor(
             }
             return picked?.let { LyricsWithProvider(it.lyrics, providers[it.index].name) }
                 ?: LyricsWithProvider(LYRICS_NOT_FOUND, "Unknown")
+    }
+
+    /**
+     * Review of row 1233: asks ONE provider for this song, with the cleaned query getLyrics opens with (the repair's re-check
+     * of a stored row against the provider it came from). Null when the provider could not really be asked: switched off,
+     * muted by the circuit breaker, offline, timed out, threw, or failed with network trouble. A [LyricsSongMismatch] failure
+     * means it found only other songs.
+     */
+    internal suspend fun askProvider(provider: LyricsProvider, mediaMetadata: MediaMetadata): Result<String>? {
+        if (!provider.isEnabled(context) || LyricsProviderCircuitBreaker.isBlocked(provider.name)) return null
+        val online = try {
+            networkConnectivity.isCurrentlyConnected()
+        } catch (e: Exception) {
+            true
+        }
+        if (!online) return null
+        LyricsSongMatch.unknownArtistName = context.getString(R.string.unknown_artist)
+        val answer =
+            try {
+                withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+                    provider.getLyrics(
+                        mediaMetadata.id,
+                        LyricsQuery.cleanTitle(mediaMetadata.title),
+                        LyricsQuery.primaryArtist(mediaMetadata.artists.joinToString { it.name }),
+                        mediaMetadata.duration,
+                        mediaMetadata.album?.title,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LyricsProviderCircuitBreaker.recordFailure(provider.name, e)
+                null
+            } ?: return null
+        val error = answer.exceptionOrNull() ?: return answer
+        LyricsProviderCircuitBreaker.recordFailure(provider.name, error)
+        return if (isNetworkTrouble(error)) null else answer
     }
 
     suspend fun getAllLyrics(
@@ -332,4 +381,40 @@ data class LyricsResult(
 data class LyricsWithProvider(
     val lyrics: String,
     val provider: String,
+    /**
+     * Review of row 1233: with [LYRICS_NOT_FOUND], true only when the device was online, no provider was muted, and every
+     * provider asked really answered (none timed out, threw an unexpected error or failed with network trouble) without
+     * lyrics for this song. False tells «could not ask» apart from «nobody has it».
+     */
+    val conclusive: Boolean = false,
 )
+
+/**
+ * Review of row 1233: how the providers asked for one song in [LyricsHelper.getLyrics] answered. A provider counts as having
+ * answered «no lyrics» only with lyrics, an empty text, a [LyricsSongMismatch] or a plain [IllegalStateException] with no
+ * cause (the «no lyrics» signal every provider uses); a timeout, any other failure, or one with an I/O or HTTP error among its
+ * causes leaves the search inconclusive.
+ */
+internal class SearchTally(someMuted: Boolean) {
+    @Volatile var inconclusive = someMuted
+    @Volatile var mismatched = false
+    /** Per provider index of the round in progress: it threw a plain «no lyrics» rather than answering. */
+    @Volatile var thrownMiss = BooleanArray(0)
+
+    val conclusive: Boolean get() = !inconclusive
+
+    fun record(index: Int, answer: Result<String>?) {
+        val error = answer?.exceptionOrNull()
+        when {
+            answer == null -> if (!thrownMiss.getOrElse(index) { false }) inconclusive = true
+            error == null -> Unit
+            error is LyricsSongMismatch -> mismatched = true
+            !isPlainMiss(error) -> inconclusive = true
+        }
+    }
+
+    companion object {
+        fun isPlainMiss(error: Throwable): Boolean =
+            error is IllegalStateException && error.cause == null && !isNetworkTrouble(error)
+    }
+}

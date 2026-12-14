@@ -181,9 +181,9 @@ object Paxsenix {
             val searchResults = search(query)
             if (searchResults.isEmpty()) continue
             val scored = scoreAndFilterResults(searchResults, title, artist, duration)
-                .filter { (result, _) -> isSameSong(result.displayName, result.displayArtist, result.duration?.let { it / 1000.0 }) }
             if (scored.isNotEmpty()) {
-                allResults = scored
+                // Aura row 1233 (review): the next query variant is not asked when these turn out to be other songs.
+                allResults = scored.filter { (result, _) -> isSameSong(result.displayName, result.displayArtist, result.duration?.let { it / 1000.0 }) }
                 break
             }
         }

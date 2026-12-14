@@ -38,7 +38,8 @@ internal object LyricsSourceSupport {
         } catch (e: ResponseException) {
             Result.failure(LyricsSourceMiss("HTTP ${e.response.status.value}", e))
         } catch (e: Exception) {
-            Result.failure(LyricsSourceMiss(e.javaClass.simpleName))
+            // The cause stays (review of row 1233) so a network failure is told apart from «no lyrics»; the message is ours.
+            Result.failure(LyricsSourceMiss(e.javaClass.simpleName, e))
         }
 
     /**

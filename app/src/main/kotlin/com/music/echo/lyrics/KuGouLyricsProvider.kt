@@ -19,10 +19,10 @@ object KuGouLyricsProvider : LyricsProvider {
         artist: String,
         duration: Int,
         album: String?,
-    ): Result<String> =
-        KuGou.getLyrics(title, artist, duration, album) { theirTitle, theirArtist, theirSeconds ->
-            LyricsSongMatch.isSameSong(title, artist, duration, theirTitle, theirArtist, theirSeconds)
-        }
+    ): Result<String> {
+        val check = LyricsSongCheck(title, artist, duration)
+        return check.verdict(KuGou.getLyrics(title, artist, duration, album, check::accepts))
+    }
 
     override suspend fun getAllLyrics(
         id: String,
