@@ -104,7 +104,7 @@ class WaveSeekWiringGuardTest {
         assertTrue(offset.contains("waveTap.onStreamOffset(outputStreamOffsetUs)"))
         assertTrue("the delegate still gets the offset", offset.contains("super.setOutputStreamOffsetUs(outputStreamOffsetUs)"))
         // Row 1180's pins on the same lines stay as they were.
-        assertTrue(service.contains("createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor, djFilter),"))
+        assertTrue(service.contains("createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor, djFilter, highFrequencyRestorer),"))
         assertTrue(service.contains("playerDjFilters[player] = djFilter\n        iad1tya.echo.music.playback.waveseek.WaveSeekRuntime.bindPlayer(player, silenceProcessor)"))
     }
 
