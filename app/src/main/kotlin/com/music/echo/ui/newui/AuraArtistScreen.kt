@@ -134,6 +134,7 @@ import iad1tya.echo.music.utils.rememberDeviceThrottle
 import iad1tya.echo.music.utils.rememberPerfGatedBoolean
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.ArtistViewModel
+import iad1tya.echo.music.viewmodels.ArtistReleaseBuilds
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -2650,6 +2651,10 @@ internal fun auraArtistOpenSectionAll(
             // Row 1239 (review): an «Aparece en» grid goes on with the records its page left unmatched, as it is scrolled.
             if (ArtistExtraSources.isRecordsGuestShelf(section) && ArtistGuestBacklog.hasMore(artistId)) {
                 ArtistSectionBuffer.continuation = ArtistGuestBacklog.MORE
+            } else if (ArtistExtraSources.isRecordsGuestShelf(section)) {
+                // Row 1288: its records' matching over, it goes on with those answered «none», built from their songs as it is scrolled.
+                ArtistViewModel.offerGuestBuilds(artistId)
+                if (ArtistReleaseBuilds.hasMore(ArtistReleaseBuilds.guestList(artistId))) ArtistSectionBuffer.continuation = ArtistReleaseBuilds.MORE
             }
             navController.navigate("artist_section_buffer")
         }

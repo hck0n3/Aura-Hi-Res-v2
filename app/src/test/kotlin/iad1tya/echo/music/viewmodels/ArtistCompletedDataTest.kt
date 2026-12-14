@@ -186,4 +186,16 @@ class ArtistCompletedDataTest {
         assertEquals(none, ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(none)))
         assertNull(ArtistCompletedData.decode("UCa", "{\"v\":3,\"artistId\":\"UCa\"}")?.spotifyDiscography)
     }
+
+    @Test
+    fun `row 1288 - the releases Ver todo built are kept a week with their tile, a «none» too, and an older copy reads none`() {
+        val answers = mapOf(
+            "ar~mx~1" to ArtistCompletedData.GuestAnswer(built, at = 5L),
+            "sr~-~x" to ArtistCompletedData.GuestAnswer(null, at = 6L),
+        )
+        val record = ArtistCompletedData(artistId = "UCa", builtAnswers = answers)
+        assertFalse("the answers alone are worth writing", record.isEmpty)
+        assertEquals(answers, ArtistCompletedData.decode("UCa", ArtistCompletedData.encode(record))?.builtAnswers)
+        assertTrue(ArtistCompletedData.decode("UCa", "{\"v\":3,\"artistId\":\"UCa\"}")?.builtAnswers?.isEmpty() == true)
+    }
 }

@@ -56,6 +56,11 @@ internal data class ArtistCompletedData(
      * like the Spotify page ([Part.fresh]), so opening them again reads nothing.
      */
     val spotifyDiscography: Part<StoreDiscography>? = null,
+    /**
+     * Row 1288: the releases his «Ver todo» lists built from their songs ([ArtistReleaseBuilds]) — the tile, or null: none of its songs
+     * is on YouTube Music — by list key, each with when it was answered; kept [GUEST_ANSWER_MS], as [guestAnswers].
+     */
+    val builtAnswers: Map<String, GuestAnswer> = emptyMap(),
 ) {
     /** Row 1286: [releases] of the Spotify artist [spotifyId]; [spotifyId] null: Spotify has no artist of that name. */
     @Serializable
@@ -124,7 +129,8 @@ internal data class ArtistCompletedData(
     /** No part kept: nothing to write. */
     val isEmpty: Boolean
         get() = extras == null && videos == null && spotify == null && latest == null && similar == null && ranking == null && bio == null &&
-            appleBio == null && guestAnswers.isEmpty() && guestRecords == null && spotifyDiscography == null
+            appleBio == null && guestAnswers.isEmpty() && guestRecords == null && spotifyDiscography == null &&
+            builtAnswers.isEmpty()
 
     companion object {
         /**

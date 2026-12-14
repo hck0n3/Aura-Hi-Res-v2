@@ -424,6 +424,10 @@ object ArtistExtraSources {
         return candidates.firstOrNull { yt -> albumKey(yt.title) == key && isLive(yt.title) == live && creditedToAny(yt, names) }
     }
 
+    /** Row 1288: an «Aparece en» record credited to «Various Artists» (its primary artists, as [pickAppearsOnMatch] reads them). */
+    internal fun isVariousArtistsRecord(album: AppleMusicArtistPage.Album): Boolean =
+        (album.leadArtists?.map(ArtistDiscography::fold) ?: creditNames(album.subtitle.orEmpty())).any { it in VARIOUS_ARTISTS }
+
     /** The YouTube Music album search for one «Aparece en» record: its primary artist (this artist when it names none) and its title. */
     internal fun appearsQuery(album: AppleMusicArtistPage.Album, artistName: String): String {
         // Row 1239 (eleventh review): Spotify's first artist whole («Tyler, The Creator»), not the first piece of its «, » line.

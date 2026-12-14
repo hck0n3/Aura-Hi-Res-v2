@@ -944,7 +944,12 @@ private data class MaterializedAlbum(val album: AlbumItem, val quality: AlbumQua
  * nothing) and "this run was starved by the network" (a re-run on a better connection would find more) — the
  * only thing that makes a cached discography worth repairing later.
  */
-private data class DiscographyRun(val items: List<YTItem>, val degraded: Boolean)
+private data class DiscographyRun(
+    val items: List<YTItem>,
+    val degraded: Boolean,
+    /** Row 1288: the releases its searches answered with nothing, to build from their songs at the list's end ([ArtistReleaseBuilds]). */
+    val builds: List<ArtistReleaseBuilds.Candidate> = emptyList(),
+)
 
 /**
  * One completed discography as cached for the process (see ArtistItemsViewModel.completedCache).
@@ -965,6 +970,7 @@ private data class CompletedDiscography(
     val items: List<YTItem>,
     val degraded: Boolean,
     val builtAtElapsedMs: Long,
+    val builds: List<ArtistReleaseBuilds.Candidate> = emptyList(),
 )
 
 @HiltViewModel
@@ -1717,10 +1723,12 @@ constructor(
                             // whatever is already shown and KEEP the live continuation — never rewind paging.
                             // The reconciled `cached` is the authority, so mergeDiscography also drops any
                             // base duplicate (e.g. instrumental) that the fresh base publish re-introduced.
+                            // Row 1288: its releases to build, offered again (those answered cost nothing: their answer is kept).
+                            artistId?.let { id -> ArtistReleaseBuilds.offer(ArtistReleaseBuilds.ownList(id, browseId), id, cached.builds) }
                             val current = itemsPage.value
                             itemsPage.value = ItemsPage(
                                 items = withoutLive(mergeDiscography(cached.items, current?.items ?: emptyList())),
-                                continuation = current?.continuation ?: continuation,
+                                continuation = current?.continuation ?: continuation ?: guestMore(),
                             )
                             // ONLY AFTER that instant publish (no shimmer, no added latency, no network on
                             // this path): if the cached entry was built on a starved network it is stale-
@@ -1735,6 +1743,8 @@ constructor(
                                     runCatching { buildCompleteDiscography(baseItems, hideExplicit, isSinglesSection) }
                                         .getOrDefault(DiscographyRun(baseItems, degraded = true))
                                 val complete = completion.items
+                                // Row 1288: the releases its searches found nothing for, built at the list's end as it is scrolled.
+                                artistId?.let { id -> ArtistReleaseBuilds.offer(ArtistReleaseBuilds.ownList(id, browseId), id, completion.builds) }
                                 // Publish whenever reconciliation CHANGED the list — it may add albums, but it
                                 // may also just de-duplicate (drop an instrumental/truncated copy) or swap a
                                 // truncated upload for a full one, which need not grow the count. `!=` covers
@@ -1743,7 +1753,7 @@ constructor(
                                     putCapped(
                                         completedCache,
                                         cacheKey,
-                                        CompletedDiscography(complete, completion.degraded, SystemClock.elapsedRealtime()),
+                                        CompletedDiscography(complete, completion.degraded, SystemClock.elapsedRealtime(), completion.builds),
                                     )
                                     // Merge with whatever the user has scrolled in by now and keep the LIVE
                                     // continuation, so the completion never overwrites loaded pages or
@@ -1751,8 +1761,10 @@ constructor(
                                     val current = itemsPage.value
                                     itemsPage.value = ItemsPage(
                                         items = withoutLive(mergeDiscography(complete, current?.items ?: emptyList())),
-                                        continuation = current?.continuation ?: continuation,
+                                        continuation = current?.continuation ?: continuation ?: guestMore(),
                                     )
+                                } else if (completion.builds.isNotEmpty()) {
+                                    itemsPage.update { current -> current?.let { ItemsPage(it.items, it.continuation ?: guestMore()) } }
                                 }
                             }
                         }
@@ -1828,12 +1840,15 @@ constructor(
         val storeRead = artistId?.let { id ->
             async { withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) { ArtistViewModel.storeReleases(context, id, artistName, ownTitles) } }
         }
+        // Row 1288: the store each iTunes release was read from, by its id — what one YouTube Music has no album for is built from.
+        val storeOfRelease = java.util.concurrent.ConcurrentHashMap<String, String>()
         val itunesMeta = stores
             // Row 1039 (review): through the session's shared answers, so the artist page's and this list's look ask each store once;
             // review 2: a store another screen is still asking is waited for a bounded time, then left out.
             .map { store ->
                 async {
                     withTimeoutOrNull(ArtistHomonyms.CATALOGUE_WAIT_MS) { ArtistHomonyms.catalogue(artistName, store, paced = false) }.orEmpty()
+                        .onEach { hit -> hit.collectionId?.let { storeOfRelease.putIfAbsent(it, store) } }
                 }
             }
             .awaitAll()
@@ -1967,6 +1982,8 @@ constructor(
         )
 
         // Phase B — resolve each missing release on YouTube (album first, else community playlist).
+        // Row 1288: the releases whose album and playlist searches ran to their end (none cut off by its budget).
+        val answered: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         val found = missing.map { mt ->
             async {
                 semaphore.withPermit {
@@ -2100,6 +2117,7 @@ constructor(
                             }
                             if (picked != null) break
                         }
+                        answered.add(key)
                         picked ?: lastResort
                     }
                   }
@@ -2254,7 +2272,29 @@ constructor(
                     "playlist) → %d items cached as repairable", items.size,
             )
         }
-        DiscographyRun(items, degraded.get())
+        // Row 1288 (owner, point 16): a release its searches answered with nothing — no album, no list — is built from its songs at the
+        // list's end, as it is scrolled ([ArtistReleaseBuilds]): Apple's from the store it was read from, Spotify's and Deezer's by id.
+        val builds = missing.filter { reconKey(it) in answered && reconKey(it) !in emitted }.distinctBy { reconKey(it) }.mapNotNull { title ->
+            val apple = itunesMeta.firstOrNull { it.title == title && it.collectionId?.let(storeOfRelease::containsKey) == true }
+            val appleId = apple?.collectionId
+            val store = storeReleases.firstOrNull { storeCompletionTitle(it.release.name, it.release.kind) == title }
+            when {
+                apple != null && appleId != null -> iad1tya.echo.music.ui.screens.artist.ArtistLists
+                    .appleKey(iad1tya.echo.music.ui.screens.artist.ArtistLists.Kind.APPLE_RELEASE, storeOfRelease.getValue(appleId), appleId)
+                    ?.let { key ->
+                        ArtistReleaseBuilds.Candidate(
+                            key, iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.displayTitle(title), artistName,
+                            apple.artwork?.replace("100x100bb", "600x600bb"), apple.releaseDate?.take(4)?.toIntOrNull(),
+                        )
+                    }
+                store != null -> ArtistReleaseBuilds.keyOf(store.id, "-")?.let { key ->
+                    ArtistReleaseBuilds.Candidate(key, store.release.name, artistName, store.release.artwork, store.release.year)
+                }
+                else -> null
+            }
+        }
+        Timber.tag(TAG).i("RELEASES_TO_BUILD %d", builds.size)
+        DiscographyRun(items, degraded.get(), builds)
     }
 
     /**
@@ -2376,7 +2416,7 @@ constructor(
             putCapped(
                 completedCache,
                 cacheKey,
-                CompletedDiscography(healed, fresh.degraded, SystemClock.elapsedRealtime()),
+                CompletedDiscography(healed, fresh.degraded, SystemClock.elapsedRealtime(), fresh.builds),
             )
             if (healedIds == cachedIds) {
                 Timber.tag(TAG).i(
@@ -2605,7 +2645,51 @@ constructor(
      * left unmatched ([ArtistGuestBacklog]) — null for any other list, or when none is left.
      */
     private fun guestMore(): String? =
-        ArtistGuestBacklog.MORE.takeIf { guestEntry?.records == true && artistId?.let(ArtistGuestBacklog::hasMore) == true }
+        ArtistGuestBacklog.MORE.takeIf { guestEntry?.records == true && artistId?.let(ArtistGuestBacklog::hasMore) == true } ?: buildMore()
+
+    // Row 1288: the guest list's releases to build are offered once per opening, when its records' matching is over.
+    @Volatile private var guestBuildsOffered = false
+
+    /**
+     * Row 1288: the list's releases to build from their songs ([ArtistReleaseBuilds]) — its own releases the completion found nothing for,
+     * or, in the «Aparece en» list once its records' backlog is over, the records answered «none». Null when none is left.
+     */
+    private fun buildMore(): String? {
+        val id = artistId ?: return null
+        val list = if (guestList) {
+            if (guestEntry?.records != true || ArtistGuestBacklog.hasMore(id)) return null
+            if (!guestBuildsOffered) {
+                guestBuildsOffered = true
+                ArtistViewModel.offerGuestBuilds(id)
+            }
+            ArtistReleaseBuilds.guestList(id)
+        } else {
+            ArtistReleaseBuilds.ownList(id, browseId)
+        }
+        return ArtistReleaseBuilds.MORE.takeIf { ArtistReleaseBuilds.hasMore(list) }
+    }
+
+    /** Row 1288: the next releases built ([buildMore]) at the end of the list, as [loadGuestMore] does with the records. */
+    private suspend fun loadBuildMore() {
+        val id = artistId ?: return
+        val list = if (guestList) ArtistReleaseBuilds.guestList(id) else ArtistReleaseBuilds.ownList(id, browseId)
+        val rule = if (guestList) guestRule() else null
+        var batches = 0
+        while (batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES) {
+            val page = ArtistViewModel.nextBuilds(context, id, list, ArtistGuestBacklog.MAX_EMPTY_BATCHES - batches)
+            batches += page.batches
+            val found = page.found.filter { rule?.admits(it) != false }
+            var added = false
+            itemsPage.update { current ->
+                val before = current?.items.orEmpty()
+                val after = distinctReleases(iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(before, found))
+                added = after.size > before.size
+                val more = page.more && (added || batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES)
+                ItemsPage(items = after, continuation = ArtistReleaseBuilds.MORE.takeIf { more })
+            }
+            if (added || !page.more) return
+        }
+    }
 
     /** Row 1239 (review): the next records of the backlog ([guestMore]) at the end of the list, never repeating one it shows. */
     private suspend fun loadGuestMore() {
@@ -2627,7 +2711,7 @@ constructor(
                 val after = distinctReleases(iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(before, found))
                 added = after.size > before.size
                 val more = page.more && (added || batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES)
-                ItemsPage(items = after, continuation = ArtistGuestBacklog.MORE.takeIf { more })
+                ItemsPage(items = after, continuation = if (more) ArtistGuestBacklog.MORE else buildMore())
             }
             if (added || !page.more) return
         }
@@ -2679,6 +2763,10 @@ constructor(
             try {
                 if (continuation == ArtistGuestBacklog.MORE) {
                     loadGuestMore()
+                    return@launch
+                }
+                if (continuation == ArtistReleaseBuilds.MORE) {
+                    loadBuildMore()
                     return@launch
                 }
                 YouTube

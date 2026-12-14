@@ -30,6 +30,9 @@ internal data class ItunesAlbumHit(
     val releaseDate: String? = null,
     // iTunes' `artistName` of the hit, as given: lets the release radar take the artist's Apple id from this search (exact name).
     val artistName: String? = null,
+    // Row 1288: iTunes' `collectionId` and cover of the hit — what a release YouTube Music has no album for is built from.
+    val collectionId: String? = null,
+    val artwork: String? = null,
 )
 
 /**
@@ -172,6 +175,8 @@ object iTunesDiscography {
                         artistId = o["artistId"]?.jsonPrimitive?.contentOrNull,
                         releaseDate = o["releaseDate"]?.jsonPrimitive?.contentOrNull,
                         artistName = resultArtist,
+                        collectionId = o["collectionId"]?.jsonPrimitive?.contentOrNull,
+                        artwork = o["artworkUrl100"]?.jsonPrimitive?.contentOrNull,
                     )
                 }
             filterHomonyms(hits)

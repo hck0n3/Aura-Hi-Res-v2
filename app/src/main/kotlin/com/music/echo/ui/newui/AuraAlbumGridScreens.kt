@@ -63,6 +63,7 @@ import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.viewmodels.ArtistReleaseBuilds
 import iad1tya.echo.music.viewmodels.FavoriteAlbumsViewModel
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -183,7 +184,10 @@ internal class AuraArtistSectionGridState : ViewModel() {
     val musicVideos: Boolean = ArtistSectionBuffer.musicVideos
 
     // Row 1239 (review): an artist page's «Aparece en» grid that goes on with the records the page left unmatched ([ArtistGuestBacklog]).
-    val guestArtistId: String? = ArtistSectionBuffer.liveAlbumsArtistId.takeIf { ArtistSectionBuffer.continuation == ArtistGuestBacklog.MORE }
+    // Row 1288: also one that goes on with the records it builds from their songs ([iad1tya.echo.music.viewmodels.ArtistReleaseBuilds]).
+    val guestArtistId: String? = ArtistSectionBuffer.liveAlbumsArtistId.takeIf {
+        ArtistSectionBuffer.continuation == ArtistGuestBacklog.MORE || ArtistSectionBuffer.continuation == ArtistReleaseBuilds.MORE
+    }
 
     // Row 1239 (fourth review): what that grid adds is only what the page's guest-shelf rule admits. Fifth review: the page's shelves as
     // drawn, the rule read when a page is loaded ([iad1tya.echo.music.viewmodels.ArtistViewModel.guestRuleOf]: with its latest releases).
@@ -343,6 +347,7 @@ fun AuraArtistSectionGridScreen(
  */
 @Composable
 internal fun AuraArtistSectionGridLoadMore(gridState: LazyGridState, section: AuraArtistSectionGridState) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val hideExplicit by rememberPreference(HideExplicitKey, false)
     var items by section.items
     var continuation by section.continuation
@@ -376,10 +381,47 @@ internal fun AuraArtistSectionGridLoadMore(gridState: LazyGridState, section: Au
                     } else {
                         items to false
                     }
-                    val next = ArtistGuestBacklog.MORE.takeIf { more }
+                    // Row 1288: once its records' backlog is over, the records answered «none», built from their songs.
+                    val next = if (more) ArtistGuestBacklog.MORE else id?.takeUnless(ArtistGuestBacklog::hasMore)?.let { artist ->
+                        iad1tya.echo.music.viewmodels.ArtistViewModel.offerGuestBuilds(artist)
+                        ArtistReleaseBuilds.MORE.takeIf { ArtistReleaseBuilds.hasMore(ArtistReleaseBuilds.guestList(artist)) }
+                    }
                     items = merged
                     continuation = next
                     if (ArtistSectionBuffer.continuation == ArtistGuestBacklog.MORE) {
+                        ArtistSectionBuffer.items = merged
+                        ArtistSectionBuffer.continuation = next
+                    }
+                } finally {
+                    loadingMore = false
+                }
+                return@collect
+            }
+            // Row 1288: the records answered «none», built from their songs a page at a time, as the records above.
+            if (token == ArtistReleaseBuilds.MORE) {
+                loadingMore = true
+                try {
+                    val id = section.guestArtistId
+                    val rule = id?.let { section.guestSections?.let { drawn -> iad1tya.echo.music.viewmodels.ArtistViewModel.guestRuleOf(id, drawn) } }
+                    var merged = items
+                    var more = false
+                    if (id != null) {
+                        var batches = 0
+                        while (batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES) {
+                            val page = iad1tya.echo.music.viewmodels.ArtistViewModel.nextBuilds(
+                                context, id, ArtistReleaseBuilds.guestList(id), ArtistGuestBacklog.MAX_EMPTY_BATCHES - batches,
+                            )
+                            batches += page.batches
+                            val before = merged.size
+                            merged = ArtistExtraSources.withAdditions(merged, page.found.filter { rule?.admits(it) != false })
+                            more = page.more && (merged.size > before || batches < ArtistGuestBacklog.MAX_EMPTY_BATCHES)
+                            if (merged.size > before || !page.more) break
+                        }
+                    }
+                    val next = ArtistReleaseBuilds.MORE.takeIf { more }
+                    items = merged
+                    continuation = next
+                    if (ArtistSectionBuffer.continuation == ArtistReleaseBuilds.MORE) {
                         ArtistSectionBuffer.items = merged
                         ArtistSectionBuffer.continuation = next
                     }

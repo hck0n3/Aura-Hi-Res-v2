@@ -353,6 +353,10 @@ class ArtistViewModel @Inject constructor(
                     guestRecords = guestRecordsByArtist[id] ?: kept?.guestRecords,
                     // Row 1286: his «Ver todo» lists' read of Spotify's whole discography — this session's, else the one kept.
                     spotifyDiscography = ArtistCompletedData.next(spotifyDiscographyCache[id], kept?.spotifyDiscography),
+                    // Row 1288: the releases his «Ver todo» lists built — the kept ones still fresh and this session's.
+                    builtAnswers = ArtistCompletedData.keptGuestAnswers(
+                        kept?.builtAnswers.orEmpty(), ArtistReleaseBuilds.answersOf(id), System.currentTimeMillis(),
+                    ),
                 )
                 if (merged.isEmpty) return@launch
                 val shown = merged.shownIds()
@@ -1957,6 +1961,58 @@ class ArtistViewModel @Inject constructor(
                     val kept = store.read(file)?.let { ArtistCompletedData.decode(id, it) }
                     val next = (kept ?: ArtistCompletedData(artistId = id)).copy(spotifyDiscography = part)
                     if (next != kept) store.write(file, ArtistCompletedData.encode(next))
+                }
+            }
+        }
+
+        /**
+         * Row 1288: [artistId]'s «Aparece en» records row 1239 accepted as his ([guestRecordsByArtist]) whose matching answered «none»,
+         * offered to his «Ver todo» to build from their songs ([ArtistReleaseBuilds]) — never a «Various Artists» record (row 1239 places
+         * one only with its year, and a built one has none to compare). Holds no page.
+         */
+        internal fun offerGuestBuilds(artistId: String) {
+            val records = guestRecordsByArtist[artistId] ?: return
+            val candidates = records.records.map { it.toAlbum() }
+                .filter { appleMatchMemo.lookup(ArtistExtraSources.appearsMemoKey(records.store, it.appleId))?.let { answer -> answer.match == null } == true }
+                .filterNot(ArtistExtraSources::isVariousArtistsRecord)
+                .mapNotNull { album ->
+                    ArtistReleaseBuilds.keyOf(album.appleId, records.store)?.let { key ->
+                        ArtistReleaseBuilds.Candidate(
+                            key, ArtistExtraSources.displayTitle(album.title), album.leadArtists?.joinToString(", ") ?: album.subtitle, null, album.guestYear,
+                        )
+                    }
+                }
+            ArtistReleaseBuilds.offer(ArtistReleaseBuilds.guestList(artistId), artistId, candidates)
+        }
+
+        /**
+         * Row 1288: the next page of [artistId]'s list [list] ([ArtistReleaseBuilds.next]) — his answers kept on the phone read first, once
+         * per process; what it answers written there.
+         */
+        internal suspend fun nextBuilds(context: Context, artistId: String, list: String, maxBatches: Int): ArtistReleaseBuilds.Page {
+            val appContext = context.applicationContext
+            if (ArtistReleaseBuilds.firstRead(artistId)) {
+                readKept(appContext, artistId)?.builtAnswers
+                    ?.let { ArtistReleaseBuilds.restore(ArtistCompletedData.keptGuestAnswers(it, emptyMap(), System.currentTimeMillis())) }
+            }
+            return ArtistReleaseBuilds.next(list, maxBatches, onAnswered = { keepBuiltAnswers(appContext, it) }) { candidate ->
+                withContext(Dispatchers.IO) { ArtistReleaseBuilds.build(appContext, candidate) }
+            }
+        }
+
+        /** Row 1288: the releases [id]'s «Ver todo» lists built, written to the copy kept on the phone, nothing else changed. */
+        private fun keepBuiltAnswers(context: Context, id: String) {
+            val file = ArtistCompletedData.fileOf(id) ?: return
+            completedScope.launch {
+                val store = iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir)
+                synchronized(completedLock) {
+                    val kept = store.read(file)?.let { ArtistCompletedData.decode(id, it) }
+                    val next = (kept ?: ArtistCompletedData(artistId = id)).copy(
+                        builtAnswers = ArtistCompletedData.keptGuestAnswers(
+                            kept?.builtAnswers.orEmpty(), ArtistReleaseBuilds.answersOf(id), System.currentTimeMillis(),
+                        ),
+                    )
+                    if (next != kept && !next.isEmpty) store.write(file, ArtistCompletedData.encode(next))
                 }
             }
         }

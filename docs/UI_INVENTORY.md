@@ -7587,3 +7587,9 @@ Sin cambios: los accesos de arriba de la página (la ficha «Canciones» con sus
 > lo de otra sección abierta antes. Al completarse busca, además de la discografía de iTunes, la discografía entera del artista en
 > Spotify (antes solo sus primeros lanzamientos) y la de Deezer, cada una solo si es la del artista; un lanzamiento que no está en
 > YouTube Music no aparece. La página del artista no lee nada nuevo. Sin textos nuevos. Nada se quita ni se oculta.
+> **Fila 1288 (2026-12-14), Artista ▸ «Ver todo» de Álbumes, de Sencillos y EP y de «Aparece en» (teléfono, tableta, plegable y TV):**
+> al llegar al final de la lista se añaden, de 12 en 12, los lanzamientos que YouTube Music no tiene como álbum ni como lista,
+> **armados con las canciones que sí encuentra** (la misma baldosa de lista de la página del artista: al tocarla se abre la lista, con
+> las canciones que faltan atenuadas y «N canciones no disponibles»). En «Aparece en» solo después de los discos encontrados, solo los
+> que ya se aceptaron como del artista y nunca los recopilatorios de «Various Artists». La página del artista no cambia. Sin textos
+> nuevos. Nada se quita ni se oculta.
