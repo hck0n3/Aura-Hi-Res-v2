@@ -1448,11 +1448,11 @@ val LoudnessCompensationIntensityKey = floatPreferencesKey("loudness_compensatio
 const val LoudnessCompensationIntensityDefault = 1f
 
 // Registry row 1200: «Recuperar agudos» (Ajustes ▸ Sonido) — estimated treble above a lossy codec's cutoff, like Sony's
-// DSEE. Manual and OFF by default. MusicService (hint, offload gate) and the screens (switch, offload reason) read the same constants.
+// DSEE. ON by default (row 1226), the user can switch it off. MusicService (hint, offload gate) and the screens (switch, offload reason) read the same constants.
 val HighFrequencyRestorationKey = booleanPreferencesKey("high_frequency_restoration_enabled")
 
-/** The ONE default of [HighFrequencyRestorationKey]: off (owner: «que se pueda activar de manera manual»). */
-const val HighFrequencyRestorationDefault = false
+/** The ONE default of [HighFrequencyRestorationKey]: on (row 1226, owner: «LA QUIERO ACTIVADO POR DEFAULT»). */
+const val HighFrequencyRestorationDefault = true
 
 // Owner 2026-12-08: the new player (square cover, controls in one row, «Reproduciendo desde» at the foot) and the new Inicio
 // (one-size covers in one row, «Videos musicales», song lists in pages of four). Ajustes ▸ Apariencia; off = the previous design.

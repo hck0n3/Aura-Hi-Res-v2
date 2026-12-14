@@ -2,6 +2,6 @@
 <resources>
     <!-- Row 1200: «Recuperar agudos», Settings ▸ Sound ▸ Output quality. -->
     <string name="high_frequency_restoration_title">Restore treble</string>
-    <string name="high_frequency_restoration_desc">Adds estimated treble; it was not in the file. Like Sony\'s DSEE, it rebuilds the band that compression cut off. It only acts when it measures that cut below 19 kHz (low-quality AAC or MP3). Most songs from the online catalog are missing nothing, so you may hear no change. Never on lossless files (FLAC, WAV, ALAC) or in Fidelity mode. While it is on, audio offload is not used. Off by default.</string>
+    <string name="high_frequency_restoration_desc">Adds estimated treble; it was not in the file. Like Sony\'s DSEE, it rebuilds the band that compression cut off. It only acts when it measures that cut below 19 kHz (low-quality AAC or MP3). Most songs from the online catalog are missing nothing, so you may hear no change. Never on lossless files (FLAC, WAV, ALAC) or in Fidelity mode. While it is on, audio offload is not used. On by default.</string>
     <string name="audio_offload_disabled_by_high_frequency_restoration">Disabled because Restore treble is active</string>
 </resources>

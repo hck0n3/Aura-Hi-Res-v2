@@ -32,8 +32,10 @@ class HighFrequencyRestorationWiringGuardTest {
             Regex("""val HighFrequencyRestorationKey = booleanPreferencesKey\("high_frequency_restoration_enabled"\)""")
                 .findAll(keys).count(),
         )
-        // Owner: «QUIERO ESTO PERO QUE SE PUEDA ACTIVAR DE MANERA MANUAL».
-        assertTrue(keys.contains("const val HighFrequencyRestorationDefault = false"))
+        // Row 1200 owner: «QUIERO ESTO PERO QUE SE PUEDA ACTIVAR DE MANERA MANUAL» (a switch); row 1226 owner:
+        // «LA FUNCION DE RECUPERAR AGUDOS LA QUIERO ACTIVADO POR DEFAULT».
+        assertTrue(keys.contains("const val HighFrequencyRestorationDefault = true"))
+        assertTrue(keys.contains("ON by default (row 1226)"))
         // Every read pairs the key with that one default (no stray `?: true`).
         File(repoRoot, "app/src/main/kotlin").walkTopDown()
             .filter { it.isFile && it.extension == "kt" && it.name != "PreferenceKeys.kt" }

@@ -146,7 +146,7 @@ fun SoundSettings(
             iad1tya.echo.music.constants.VirtualBassEnabledKey,
             defaultValue = iad1tya.echo.music.constants.VirtualBassDefault,
         )
-        // Row 1200: «Recuperar agudos», manual, off by default (same constant MusicService reads).
+        // Row 1200: «Recuperar agudos», on by default since row 1226 (same constant MusicService reads).
         val (highFrequencyRestoration, onHighFrequencyRestorationChange) = rememberPreference(
             iad1tya.echo.music.constants.HighFrequencyRestorationKey,
             defaultValue = iad1tya.echo.music.constants.HighFrequencyRestorationDefault,
