@@ -91,14 +91,19 @@ object ReleaseRadarRetention {
 
     fun writeLookups(lookups: Map<String, Long>): Set<String> = lookups.map { (key, day) -> "$day:$key" }.toSet()
 
-    /** What a pass must change besides inserting new rows: fallback rows a Spotify row replaces. */
-    data class YtUpgrade(val deleteIds: List<String>, val upserts: List<ReleaseRadarItem>)
+    /**
+     * What a pass must change besides inserting new rows: fallback rows a Spotify row replaces. Row 1215 (sixth review): [changedIds],
+     * the upserts that play ANOTHER album than the year-only row they replace — a new release, counted for the notification.
+     */
+    data class YtUpgrade(val deleteIds: List<String>, val upserts: List<ReleaseRadarItem>, val changedIds: Set<String> = emptySet())
 
     /**
      * A Spotify row (exact date, real type — row 653) replaces a year-only YouTube-fallback row of the same release:
      * same id, or the same playable album ([ReleaseRadarItem.playId]) under another title spelling. The replacement
      * keeps `seen` (seen in either row) and the earliest `fetchedAt`; the other fallback rows are deleted, so the
-     * release is never listed twice. Insert-IGNORE alone could not do this: it keeps the fallback row.
+     * release is never listed twice. Insert-IGNORE alone could not do this: it keeps the fallback row. Row 1215 (sixth review): a
+     * year-only row proves nothing ([Held.UNKNOWN]), so the search may give ANOTHER album for its key: then the row is a new release —
+     * `seen` only from a replaced row of the same album, and its id is in [YtUpgrade.changedIds].
      */
     fun upgradeYtRows(known: Collection<ReleaseRadarItem>, items: List<ReleaseRadarItem>): YtUpgrade {
         val ytRows = known.filter { it.source == SOURCE_YT }
@@ -107,6 +112,7 @@ object ReleaseRadarRetention {
         val consumed = mutableSetOf<String>()
         val deletes = mutableListOf<String>()
         val upserts = mutableListOf<ReleaseRadarItem>()
+        val changed = HashSet<String>()
         for (item in items) {
             if (item.source == SOURCE_YT) continue
             val replaced = ytRows.filter { yt ->
@@ -114,11 +120,13 @@ object ReleaseRadarRetention {
             }
             if (replaced.isEmpty()) continue
             val merged = replaced + listOfNotNull(byId[item.id]?.takeIf { it.source != SOURCE_YT })
-            upserts += item.copy(seen = merged.any { it.seen }, fetchedAt = merged.minOf { it.fetchedAt })
+            val sameAlbum = merged.filter { it.playId == item.playId }
+            if (sameAlbum.isEmpty()) changed += item.id
+            upserts += item.copy(seen = sameAlbum.any { it.seen }, fetchedAt = merged.minOf { it.fetchedAt })
             replaced.forEach { consumed += it.id }
             deletes += replaced.map { it.id }.filter { it != item.id }
         }
-        return YtUpgrade(deletes, upserts)
+        return YtUpgrade(deletes, upserts, changed)
     }
 
     /**
@@ -156,13 +164,6 @@ object ReleaseRadarRetention {
     }
 
     /**
-     * Row 1215 (fifth review): the YouTube Music album for a release among the strict title/artist matches of one search ([matches], in
-     * YouTube's order). Never an album in [exclude] (the album of an OLDER release of that name the table holds), never one whose year
-     * YouTube gives as another than [year]. For an album ([releaseType] album or compilation) never a «Single»-typed one (the title
-     * single, also once the table no longer holds it), an album-typed one before an EP; for a single or an EP, a Single/EP-typed one
-     * first; type unknown, a «Single»-typed one last. Null when none fits: the release waits (a card a little longer beats a wrong album).
-     */
-    /**
      * Row 1215 (fifth review): the type [pickYouTubeAlbum] goes by when the store gave none ([ReleaseRadarMatching.releaseType] without
      * Spotify's type is [ReleaseRadarMatching.TYPE_UNKNOWN] for most iTunes/Apple albums): seven songs or more is an album — the stores'
      * own rule, a single up to three songs and an EP four to six, as [ReleaseRadarMatching.releaseType] files Spotify's singles.
@@ -170,15 +171,68 @@ object ReleaseRadarRetention {
     fun searchType(type: String, trackCount: Int): String =
         if (type == ReleaseRadarMatching.TYPE_UNKNOWN && trackCount >= 7) ReleaseRadarMatching.TYPE_ALBUM else type
 
-    fun pickYouTubeAlbum(matches: List<AlbumItem>, exclude: Set<String>, year: Int, releaseType: String?): AlbumItem? {
+    private val DIACRITICS = Regex("\\p{M}+")
+    private val FEAT = Regex("\\b(?:feat|ft|featuring)\\b")
+    private val NON_ALNUM = Regex("[^a-z0-9]+")
+
+    /**
+     * The radar's title/artist comparison form (`ReleaseRadarWorker.matchSpotifyToYoutubeAlbum`): lowercase, no diacritics (é→e), no
+     * feat./ft./featuring marker, punctuation as single spaces — «Beyoncé» ≈ «Beyonce», «Album (Deluxe)» ≈ «album deluxe».
+     */
+    fun matchTitle(raw: String): String =
+        java.text.Normalizer.normalize(raw.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(DIACRITICS, "")
+            .replace(FEAT, " ")
+            .replace(NON_ALNUM, " ")
+            .trim()
+
+    /**
+     * Row 1215 (sixth review): whether a YouTube Music result is the release's own title, not one that only CONTAINS it («Amor de
+     * Verano» for «Amor», «X Pt. 1» or «X (Remixes)» for «X»): the same [matchTitle], or the same title without a store suffix, an
+     * explicit mark or a guest credit ([UpcomingDueCheck.creditlessTitleKey]: Apple's «Instagram (feat. Blessd & Wisin)» is «Instagram»).
+     */
+    fun exactTitle(wanted: String, candidate: String): Boolean {
+        val want = matchTitle(wanted)
+        if (want.isNotEmpty() && want == matchTitle(candidate)) return true
+        val bare = UpcomingDueCheck.creditlessTitleKey(wanted)
+        return bare.isNotEmpty() && bare == UpcomingDueCheck.creditlessTitleKey(candidate)
+    }
+
+    /**
+     * Row 1215 (fifth and sixth reviews): the YouTube Music album for a release among the strict title/artist matches of one search
+     * ([matches], in YouTube's order). Never an album in [exclude] (the album of an OLDER release of that name the table holds), never one
+     * whose year YouTube gives as another than [year]. The release's own title first ([exactTitle]); a title that only contains it never
+     * when an exact one is there, and for an album or a release of unknown type never at all (an album not on YouTube Music yet does not
+     * take its «X Pt. 1» or «X (Remixes)»). The type only breaks ties among those: for an album ([releaseType] album or compilation) an
+     * album-typed one, then an EP, then a «Single» only for a release of one to three songs ([trackCount]; Spotify files a long two-song
+     * album as an album, YouTube Music as a single) — a longer one, or of unknown count, never takes a «Single»; for a single or an EP, a
+     * Single/EP-typed one first; type unknown, a «Single» after another exact one but never ruled out. Null when none fits: the release waits (a card a little
+     * longer beats a wrong album).
+     */
+    fun pickYouTubeAlbum(
+        matches: List<AlbumItem>,
+        exclude: Set<String>,
+        year: Int,
+        releaseType: String?,
+        title: String,
+        trackCount: Int,
+    ): AlbumItem? {
         val fitting = matches.filter { it.id !in exclude && (it.year == null || it.year == year) }
+        val exact = fitting.filter { exactTitle(title, it.title) }
         val ytType = { item: AlbumItem -> ReleaseRadarMatching.youTubeHeaderType(item.typeText) }
         return when (releaseType) {
             ReleaseRadarMatching.TYPE_ALBUM, ReleaseRadarMatching.TYPE_COMPILATION ->
-                fitting.filter { ytType(it) != ReleaseRadarMatching.TYPE_SINGLE }
-                    .minByOrNull { if (ytType(it) == ReleaseRadarMatching.TYPE_EP) 1 else 0 }
-            ReleaseRadarMatching.TYPE_SINGLE, ReleaseRadarMatching.TYPE_EP -> fitting.minByOrNull { if (ytType(it) != null) 0 else 1 }
-            else -> fitting.minByOrNull { if (ytType(it) == ReleaseRadarMatching.TYPE_SINGLE) 1 else 0 }
+                exact.filter { ytType(it) != ReleaseRadarMatching.TYPE_SINGLE || trackCount in 1..3 }
+                    .minByOrNull {
+                        when (ytType(it)) {
+                            null -> 0
+                            ReleaseRadarMatching.TYPE_EP -> 1
+                            else -> 2
+                        }
+                    }
+            ReleaseRadarMatching.TYPE_SINGLE, ReleaseRadarMatching.TYPE_EP ->
+                exact.ifEmpty { fitting }.minByOrNull { if (ytType(it) != null) 0 else 1 }
+            else -> exact.minByOrNull { if (ytType(it) == ReleaseRadarMatching.TYPE_SINGLE) 1 else 0 }
         }
     }
 

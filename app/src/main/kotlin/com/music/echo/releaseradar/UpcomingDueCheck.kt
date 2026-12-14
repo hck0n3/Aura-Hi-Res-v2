@@ -251,10 +251,21 @@ object UpcomingDueCheck {
     private fun heldFor(card: UpcomingReleaseEntity, row: ReleaseRadarItem): ReleaseRadarRetention.Held =
         ReleaseRadarRetention.heldRelease(row, AppleReleases.dayOf(card))
 
-    /** The rows of the card's release: its key, or the same title without a guest credit / store suffix ([AppleReleases.releaseKeys]). */
+    /**
+     * The rows of the card's release: its key; or, for a card whose title carries a guest credit or a store suffix, a single or an EP
+     * of the title without it ([AppleReleases.releasedOn]'s rule, one way only — sixth review: an album card «X» never takes the single
+     * «X (feat. Y)» of its eve).
+     */
     private fun rowsOfKey(card: UpcomingReleaseEntity, rows: Collection<ReleaseRadarItem>): List<ReleaseRadarItem> {
-        val keys = AppleReleases.releaseKeys(card.artistName, card.title).toSet()
-        return rows.filter { row -> row.playId.isNotBlank() && AppleReleases.releaseKeys(row.artist, row.title).any { it in keys } }
+        val key = ReleaseRadarMatching.dedupeKey(card.artistName, card.title).takeIf { !it.startsWith("|") && !it.endsWith("|") }
+        val bare = AppleReleases.creditFreeKey(card.artistName, card.title)
+        return rows.filter { row ->
+            val rowKey = ReleaseRadarMatching.dedupeKey(row.artist, row.title)
+            row.playId.isNotBlank() && (
+                (key != null && rowKey == key) ||
+                    (bare != null && rowKey == bare && (row.type == ReleaseRadarMatching.TYPE_SINGLE || row.type == ReleaseRadarMatching.TYPE_EP))
+                )
+        }
     }
 
     /** Fifth review of row 1215: the album «Guardar al estrenarse» saves for [card] — only a row of its own release's days ([heldFor]). */

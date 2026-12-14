@@ -7452,7 +7452,10 @@ interfaz clásica (`R.drawable.cached`, `Items.kt`). No se quitó nada.
 > «Instagram» de esos días (antes se quedaba 7 días y luego el disco salía dos veces); «Estrenos» ya no repite un mismo álbum;
 > una tarjeta con «Guardar al estrenarse» que no se pudo comprobar se busca su último día en lugar de borrarse sin guardar; y si
 > Apple cambia el id de una preventa, la tarjeta vieja se va y la nueva conserva «Guardar al estrenarse». Nada se quita ni se oculta
-> que no esté ya en «Estrenos». Mismos botones, mismo aspecto.
+> que no esté ya en «Estrenos». Sexta revisión: «Guardar al estrenarse» guarda el disco de su título exacto («Amor», nunca «Amor de
+> Verano»); la marca no salta a otra tarjeta del mismo nombre y otro día (el sencillo de la semana anterior al álbum); la tarjeta del
+> álbum «X» ya no desaparece porque salga el sencillo «X (feat. Y)»; y un estreno de solo año ya no desaparece de «Estrenos» sin otro
+> que lo sustituya. Mismos botones, mismo aspecto.
 
 > **Fila 1216 (2026-12-14), Novedades ▸ «Próximamente» (tarjetas de Spotify):** si Spotify adelanta la fecha de un disco o sale
 > antes, la tarjeta toma la fecha nueva y se va el día real en lugar de seguir con la vieja; cada actualización del radar la
